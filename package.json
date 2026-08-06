@@ -1,0 +1,64 @@
+{
+  "name": "mav-context-engine",
+  "version": "1.0.0",
+  "description": "MAV Context Engine — AI-powered contextualization, classification and analysis for SAP data (SAP CAP/BTP)",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@cap-js/hana": "^3",
+    "@sap/cds": "^10",
+    "@sap/cds-mtxs": "^4",
+    "@sap/xssec": "^4",
+    "express": "^4"
+  },
+  "devDependencies": {
+    "@cap-js/cds-test": "^1",
+    "@cap-js/sqlite": "^3",
+    "@sap/cds-dk": "^10"
+  },
+  "scripts": {
+    "start": "cds-serve",
+    "watch": "cds watch",
+    "build": "cds build --production",
+    "test": "node scripts/run-all-tests.js",
+    "lint:docs": "node scripts/lint-doc-links.js && node scripts/gen-index.js --check",
+    "gen:index": "node scripts/gen-index.js",
+    "init": "node scripts/init-project.js"
+  },
+  "cds": {
+    "requires": {
+      "[production]": {
+        "db": {
+          "kind": "hana",
+          "impl": "@cap-js/hana"
+        },
+        "auth": {
+          "kind": "xsuaa"
+        }
+      },
+      "[development]": {
+        "db": {
+          "kind": "sqlite",
+          "impl": "@cap-js/sqlite",
+          "credentials": {
+            "url": ":memory:"
+          }
+        }
+      },
+      "[test]": {
+        "db": {
+          "kind": "sqlite",
+          "impl": "@cap-js/sqlite",
+          "credentials": {
+            "url": ":memory:"
+          }
+        },
+        "auth": {
+          "kind": "mocked"
+        }
+      }
+    }
+  }
+}

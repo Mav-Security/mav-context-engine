@@ -1,0 +1,97 @@
+# ══════════════════════════════════════════════════════════════════
+# mta.yaml — descriptor de deploy multi-target (Cloud Foundry / BTP)
+#
+# MAV Context Engine (F0): módulo srv (backend CAP) + deployer HDI +
+# resource HANA Cloud (hdi-shared). Banco do template substituído por
+# HANA/mtxs conforme ADR-0014 (ADR-0003 → Substituído; PLAN §4.4).
+#
+# FRONTEIRA F0×F1 (PLAN P2): este descriptor aponta o alvo HANA sem
+# ligar multitenancy. Na F1 entram: sidecar cds-mtxs (provisionamento
+# de HDI container POR TENANT via Service Manager), saas-registry e
+# XSUAA — o container abaixo é a persistência do PROVIDER.
+#
+# Build: `npm run build` (= `cds build --production`) gera gen/srv
+# (backend) e gen/db (deployer HDI). O deploy roda a partir de
+# gen/ — editar srv/ sem rebuildar NÃO tem efeito no ambiente.
+# ══════════════════════════════════════════════════════════════════
+_schema-version: 3.3.0
+ID: mav-context-engine
+version: 1.0.0
+description: "MAV Context Engine — contextualização, classificação e análise de dados SAP"
+parameters:
+  enable-parallel-deployments: true # Evita operações paralelas de bind/unbind, reduzindo falhas intermitentes durante o deploy.
+
+build-parameters:
+  before-all:
+    - builder: custom
+      commands:
+        - npm ci
+        - npm run build   # cds build --production → gen/srv + gen/db
+
+modules:
+  # ═══════════════════════════════════════════════════════════
+  # Backend CAP (serviços OData/REST)
+  # ═══════════════════════════════════════════════════════════
+  - name: mav-context-engine-srv
+    type: nodejs
+    path: gen/srv
+    parameters:
+      instances: 1
+      buildpack: nodejs_buildpack
+      disk-quota: 1GB
+      memory: 512MB          # AJUSTE: dimensione conforme a carga do projeto
+    build-parameters:
+      builder: npm-ci
+    provides:
+      - name: srv-api
+        properties:
+          srv-url: ${default-url}
+    requires:
+      - name: mav-context-engine-hdi
+      # F1: descomentar ao ativar XSUAA + saas-registry + sidecar mtxs
+      # - name: mav-context-engine-xsuaa
+      # - name: mav-context-engine-destination
+
+  # ═══════════════════════════════════════════════════════════
+  # Database Deployer (aplica o modelo CDS no HDI container)
+  # Roda como task CF one-off — não fica no ar após o deploy.
+  # ═══════════════════════════════════════════════════════════
+  - name: mav-context-engine-db-deployer
+    type: hdb
+    path: gen/db
+    parameters:
+      buildpack: nodejs_buildpack
+    requires:
+      - name: mav-context-engine-hdi
+
+resources:
+  # ═══════════════════════════════════════════════════════════
+  # SAP HANA Cloud — HDI container do PROVIDER (ADR-0014)
+  # AJUSTE: exige instância de HANA Cloud ativa na subaccount
+  # (entitlement — ver ROTEIRO §3). Containers POR TENANT são
+  # criados pelo sidecar cds-mtxs na F1, não por este descriptor.
+  # ═══════════════════════════════════════════════════════════
+  - name: mav-context-engine-hdi
+    type: com.sap.xs.hdi-container
+    parameters:
+      service: hana
+      service-plan: hdi-shared
+
+  # ═══════════════════════════════════════════════════════════
+  # XSUAA (autenticação) — F1
+  # ═══════════════════════════════════════════════════════════
+  # - name: mav-context-engine-xsuaa
+  #   type: org.cloudfoundry.managed-service
+  #   parameters:
+  #     service: xsuaa
+  #     service-plan: application
+  #     path: ./xs-security.json
+
+  # ═══════════════════════════════════════════════════════════
+  # Destination Service — F4/F5 (fontes e canal de e-mail)
+  # ═══════════════════════════════════════════════════════════
+  # - name: mav-context-engine-destination
+  #   type: org.cloudfoundry.managed-service
+  #   parameters:
+  #     service: destination
+  #     service-plan: lite
