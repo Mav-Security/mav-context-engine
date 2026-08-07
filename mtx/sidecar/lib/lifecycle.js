@@ -1,0 +1,175 @@
+'use strict';
+
+// ══════════════════════════════════════════════════════════════════
+// mtx/sidecar/lib/lifecycle.js — hooks de ciclo de vida SaaS + purge-sweep.
+//
+// Vive no SIDECAR (finding F1 do PROMPT): SaasProvisioningService e
+// DeploymentService são in-process AQUI, não no srv. Separado de
+// server.js para ser testável com stubs (mutações M1/M2).
+//
+// Contrato mtxs conferido no source instalado (ETAPA 0 + abstract-
+// provisioning-service.js): o DELETE default deleta o container via
+// DeploymentService e envia o callback assíncrono ao saas-registry
+// por `_sendCallback` — ao suprimir o default, ESTE módulo passa a
+// dever o callback (senão o unsubscribe pende no cockpit até o
+// timeout de 300 s do registry).
+// ══════════════════════════════════════════════════════════════════
+
+const platform = require('./platform');
+
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+
+/** Grace efetiva: override por tenant (settings) > env do sidecar > default do registry. */
+function graceDaysFor(override, env = process.env) {
+  for (const candidate of [override, env.PURGE_GRACE_DAYS_DEFAULT]) {
+    if (candidate == null || candidate === '') continue;
+    const n = Number(candidate);
+    if (Number.isInteger(n) && n >= 0 && n <= 365) return n;
+  }
+  return platform.DEFAULT_PURGE_GRACE_DAYS;
+}
+
+function isPurgeDue(unsubscribedAt, graceDays, nowMs) {
+  if (!unsubscribedAt) return false;
+  const t = typeof unsubscribedAt === 'number' ? unsubscribedAt : Date.parse(unsubscribedAt);
+  if (Number.isNaN(t)) return false;
+  return nowMs - t >= graceDays * MS_PER_DAY;
+}
+
+/** zid nos payloads do saas-registry (subscribedTenantId) ou na rota /tenant/{id}. */
+function tenantOf(req) {
+  return req?.data?.subscribedTenantId
+    ?? (Array.isArray(req?.params) ? (req.params[0]?.subscribedTenantId ?? req.params[0]) : null)
+    ?? req?.data?.tenant ?? null;
+}
+
+function registerHooks({ provisioning, deployment, db, cds, logger = console, callbackDelayMs = 5000 }) {
+  // Falha de anotação NUNCA derruba a assinatura (a plataforma ANOTA o ciclo
+  // de vida, não o controla — PLAN §2). Exceção: o override do DELETE, onde
+  // perder o registro significaria vazar o container para sempre.
+  const annotate = async (fn, label) => {
+    try { await fn(); }
+    catch (e) { logger.warn(`[lifecycle] anotação '${label}' falhou:`, e.message); }
+  };
+
+  // Subscribe (UPDATE tenant): anota ONBOARDING no ato do pedido.
+  provisioning.after('UPDATE', 'tenant', async (_, req) => {
+    const tenant = tenantOf(req);
+    if (!tenant || tenant === 't0') return;
+    const subdomain = req.data?.subscribedSubdomain ?? '';
+    const now = new Date().toISOString();
+    await annotate(async () => {
+      await platform.upsertOnSubscribe(db, { tenantId: tenant, subdomain, now });
+      await platform.log(db, tenant, 'subscription-received', 'OK',
+        JSON.stringify({ subdomain, eventType: req.data?.eventType ?? null }), now);
+      // Fluxo SÍNCRONO (e re-subscribe na grace): o deploy do container roda
+      // DENTRO do on-handler, antes deste after — o markActive do deployment
+      // achou a tabela vazia. A verdade é o DeploymentService: container já
+      // presente ⇒ ACTIVE agora; ausente (assíncrono) ⇒ o after('subscribe')
+      // promove quando o job deployar.
+      const user = cds ? new cds.User.Privileged() : undefined;
+      const tenants = await deployment.tx({ user }, (tx) => tx.getTenants());
+      if (Array.isArray(tenants) && tenants.includes(tenant)) {
+        await platform.markActive(db, tenant, now);
+        await platform.log(db, tenant, 'container-deployed', 'OK',
+          'container já presente no ato do subscribe (fluxo síncrono ou grace)', now);
+      }
+    }, 'subscription-received');
+  });
+
+  // Container do tenant efetivamente deployado → ACTIVE.
+  deployment.after('subscribe', async (_, req) => {
+    const tenant = req.data?.tenant;
+    if (!tenant || tenant === 't0') return;
+    const now = new Date().toISOString();
+    await annotate(async () => {
+      await platform.markActive(db, tenant, now);
+      await platform.log(db, tenant, 'container-deployed', 'OK', null, now);
+    }, 'container-deployed');
+  });
+
+  // ── GUARDA CRÍTICA (mutação M1) ───────────────────────────────────
+  // Override do unsubscribe: prepend coloca este handler ANTES do
+  // default do mtxs e, como on-handler que NÃO chama next(), o default
+  // (deleção imediata do container) nunca roda. O container só morre
+  // no purge-sweep, após a grace (ADR-0016).
+  const graceHold = async (req) => {
+    const tenant = tenantOf(req);
+    if (!tenant) return void logger.warn('[lifecycle] DELETE tenant sem zid — ignorado');
+    if (tenant === 't0') return; // t0 é infra do mtxs, sem grace de produto
+    const now = new Date().toISOString();
+    // Sem o registro, o container vazaria para sempre: qualquer falha aqui
+    // PROPAGA — a resposta não-2xx do DELETE já sinaliza a falha ao registry,
+    // que re-tenta o unsubscribe (não enviar callback FAILED: mesma corrida do F17).
+    await platform.markUnsubscribed(db, tenant, now);
+    const pkg = await platform.closurePackage(db, tenant);
+    await platform.log(db, tenant, 'unsubscribe-grace-hold', 'OK', JSON.stringify(pkg), now);
+    logger.info(`[lifecycle] tenant ${tenant} INACTIVE — container retido pela grace`);
+    // Callback ao registry SÓ DEPOIS da resposta do DELETE (finding F17): o
+    // saas-manager registra a operação assíncrona ao receber o 2xx — callback
+    // inline chega cedo demais e é rejeitado com 500. O timer herda o
+    // AsyncLocalStorage, então _sendCallback ainda enxerga cds.context.http.
+    const t = setTimeout(async () => {
+      try { await provisioning._sendCallback('SUCCEEDED', 'Tenant deletion accepted (grace hold)'); }
+      catch (e) { logger.warn('[lifecycle] callback do unsubscribe falhou (registry pode re-tentar):', e.message); }
+    }, callbackDelayMs);
+    t.unref?.();
+  };
+  graceHold.__mavGraceHold = true; // marcador para o teste de ordem na cadeia real
+  provisioning.prepend((srv) => srv.on('DELETE', 'tenant', graceHold));
+}
+
+/** Uma varredura: INACTIVE com grace vencida → deleção via mtxs → PURGED. */
+async function purgeSweep({ deployment, db, cds, nowMs = Date.now(), logger = console }) {
+  const inactive = await platform.listInactive(db);
+  const due = inactive.filter((r) => isPurgeDue(r.unsubscribedAt, graceDaysFor(r.graceOverride), nowMs));
+  let purged = 0;
+  for (const r of due) {
+    const now = new Date(nowMs).toISOString();
+    try {
+      // ── CALL SITE DA DELEÇÃO (mutação M2) ─────────────────────────
+      // Direto no DeploymentService — caminho que NÃO passa pelo nosso
+      // override (que está no SaasProvisioningService).
+      const user = cds ? new cds.User.Privileged() : undefined;
+      await deployment.tx({ user }, (tx) => tx.unsubscribe(r.tenantId));
+      await platform.markPurged(db, r.tenantId, now);
+      await platform.log(db, r.tenantId, 'container-purged', 'OK', null, now);
+      purged++;
+    } catch (e) {
+      if (e?.statusCode === 404 || e?.status === 404) {
+        // Container já não existe: só falta a plataforma reconhecer.
+        await platform.markPurged(db, r.tenantId, now);
+        await platform.log(db, r.tenantId, 'container-purged', 'OK', 'container já ausente (404)', now);
+        purged++;
+      } else {
+        logger.warn(`[lifecycle] purge de ${r.tenantId} falhou (retry na próxima varredura):`, e.message);
+        try { await platform.log(db, r.tenantId, 'container-purged', 'FAILED', e.message, now); }
+        catch { /* log é anotação — nunca derruba a varredura */ }
+      }
+    }
+  }
+  if (inactive.length) logger.info(`[lifecycle] purge-sweep: ${inactive.length} INACTIVE, ${due.length} vencidas, ${purged} purgadas`);
+  return { inactive: inactive.length, due: due.length, purged };
+}
+
+/** Boot + a cada PURGE_SWEEP_INTERVAL_MS (migração para fila única de jobs = DT registrada). */
+function startSweepTimer({ deployment, db, cds, logger = console, env = process.env }) {
+  if ((env.PURGE_SWEEP_ENABLED ?? 'true') === 'false') {
+    logger.info('[lifecycle] purge-sweep desligado por PURGE_SWEEP_ENABLED=false');
+    return null;
+  }
+  const intervalMs = Number(env.PURGE_SWEEP_INTERVAL_MS) > 0
+    ? Number(env.PURGE_SWEEP_INTERVAL_MS) : 6 * 60 * 60 * 1000;
+  const initialDelayMs = Number(env.PURGE_SWEEP_INITIAL_DELAY_MS) >= 0
+    ? Number(env.PURGE_SWEEP_INITIAL_DELAY_MS) : 90 * 1000;
+  const run = () => purgeSweep({ deployment, db, cds, logger })
+    .catch((e) => logger.warn('[lifecycle] purge-sweep abortou:', e.message));
+  const timer = setInterval(run, intervalMs);
+  timer.unref?.();
+  const kickoff = setTimeout(run, initialDelayMs);
+  kickoff.unref?.();
+  logger.info(`[lifecycle] purge-sweep agendado: boot+${initialDelayMs}ms, depois a cada ${intervalMs}ms`);
+  return timer;
+}
+
+module.exports = { registerHooks, purgeSweep, startSweepTimer, graceDaysFor, isPurgeDue, tenantOf };

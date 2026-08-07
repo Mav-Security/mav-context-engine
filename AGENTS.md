@@ -4,7 +4,7 @@ Instruções obrigatórias para qualquer agente de IA que edite este repositóri
 
 ## Propósito
 
-**MAV Context Engine** — *AI-powered contextualization, classification and analysis for SAP data.* SaaS multi-tenant no BTP (HANA + `cds-mtxs`) que lê fontes SAP, normaliza, classifica por regras versionadas e notifica — com camada de IA governada. Posicionamento: [docs/POSICIONAMENTO.md](docs/POSICIONAMENTO.md) · arquitetura: [docs/architecture/OVERVIEW.md](docs/architecture/OVERVIEW.md) · decisão de engenharia: [docs/work/PLAN_CTX_MASTER.md](docs/work/PLAN_CTX_MASTER.md) · sequência de execução: [docs/ROTEIRO_IMPLEMENTACAO.md](docs/ROTEIRO_IMPLEMENTACAO.md). O repositório nasceu do `mav-cap-template` (metodologia PLAN/PROMPT/DT, standards, testes e CI).
+**MAV Context Engine** — *AI-powered contextualization, classification and analysis for SAP data.* SaaS multi-tenant no BTP (HANA + `cds-mtxs`) que lê fontes SAP, normaliza, classifica por regras versionadas e notifica — com camada de IA governada. Posicionamento: [docs/POSICIONAMENTO_MERCADO.md](docs/POSICIONAMENTO_MERCADO.md) · arquitetura: [docs/architecture/OVERVIEW.md](docs/architecture/OVERVIEW.md) · decisão de engenharia: [docs/work/PLAN_CTX_MASTER.md](docs/work/PLAN_CTX_MASTER.md) · sequência de execução: [docs/ROTEIRO_IMPLEMENTACAO.md](docs/ROTEIRO_IMPLEMENTACAO.md). O repositório nasceu do `mav-cap-template` (metodologia PLAN/PROMPT/DT, standards, testes e CI).
 
 ## Invariantes (nunca viole)
 

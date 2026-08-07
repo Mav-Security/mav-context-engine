@@ -1,18 +1,20 @@
 # ══════════════════════════════════════════════════════════════════
 # mta.yaml — descriptor de deploy multi-target (Cloud Foundry / BTP)
 #
-# MAV Context Engine (F0): módulo srv (backend CAP) + deployer HDI +
-# resource HANA Cloud (hdi-shared). Banco do template substituído por
-# HANA/mtxs conforme ADR-0014 (ADR-0003 → Substituído; PLAN §4.4).
+# MAV Context Engine (F1): SaaS multitenant via cds-mtxs (ADR-0014).
+# Módulos: srv (backend CAP) + mtx (sidecar de provisionamento, com
+# hook upgrade-all no deploy) + db-platform-deployer (plataforma →
+# container do PROVIDER). Containers POR TENANT são criados pelo
+# sidecar via service-manager no subscribe — nunca por este descriptor.
+# Resources managed: xsuaa (-auth), service-manager (-db),
+# saas-registry (-registry, callbacks versionados), hdi (-hdi).
 #
-# FRONTEIRA F0×F1 (PLAN P2): este descriptor aponta o alvo HANA sem
-# ligar multitenancy. Na F1 entram: sidecar cds-mtxs (provisionamento
-# de HDI container POR TENANT via Service Manager), saas-registry e
-# XSUAA — o container abaixo é a persistência do PROVIDER.
-#
-# Build: `npm run build` (= `cds build --production`) gera gen/srv
-# (backend) e gen/db (deployer HDI). O deploy roda a partir de
-# gen/ — editar srv/ sem rebuildar NÃO tem efeito no ambiente.
+# Build: `npm run build` (= `cds build --production`) gera gen/srv,
+# gen/mtx/sidecar, gen/db-platform e gen/db. ATENÇÃO (finding F16 da F1):
+# gen/db (modelo de TENANT) NÃO tem módulo aqui de propósito — ele é a
+# FONTE dos artefatos que o sidecar deploya por assinatura (resources.tgz
+# vem da task hana `db`); o deployer estático abaixo usa SÓ gen/db-platform.
+# O deploy roda a partir de gen/ — editar srv/ sem rebuildar NÃO tem efeito.
 # ══════════════════════════════════════════════════════════════════
 _schema-version: 3.3.0
 ID: mav-context-engine
@@ -26,7 +28,7 @@ build-parameters:
     - builder: custom
       commands:
         - npm ci
-        - npm run build   # cds build --production → gen/srv + gen/db
+        - npm run build # cds build --production → gen/srv + gen/db
 
 modules:
   # ═══════════════════════════════════════════════════════════
@@ -39,7 +41,7 @@ modules:
       instances: 1
       buildpack: nodejs_buildpack
       disk-quota: 1GB
-      memory: 512MB          # AJUSTE: dimensione conforme a carga do projeto
+      memory: 512MB # AJUSTE: dimensione conforme a carga do projeto
     build-parameters:
       builder: npm-ci
     provides:
@@ -47,29 +49,59 @@ modules:
         properties:
           srv-url: ${default-url}
     requires:
-      - name: mav-context-engine-hdi
-      # F1: descomentar ao ativar XSUAA + saas-registry + sidecar mtxs
-      # - name: mav-context-engine-xsuaa
-      # - name: mav-context-engine-destination
+      - name: mav-context-engine-db      # service-manager: acesso runtime aos containers de tenant
+      - name: mav-context-engine-auth    # XSUAA (o gerador não ligou ao srv — finding F1)
+      - name: mav-context-engine-hdi     # container do PROVIDER (plataforma — PLAN P7)
+      # F4/F5: - name: mav-context-engine-destination
 
   # ═══════════════════════════════════════════════════════════
-  # Database Deployer (aplica o modelo CDS no HDI container)
-  # Roda como task CF one-off — não fica no ar após o deploy.
+  # Deployer do modelo de PLATAFORMA (db-platform → container do
+  # provider). Task CF one-off. O modelo de TENANT não tem deployer
+  # estático: quem o deploya por tenant é o sidecar mtxs no subscribe.
   # ═══════════════════════════════════════════════════════════
-  - name: mav-context-engine-db-deployer
+  - name: mav-context-engine-db-platform-deployer
     type: hdb
-    path: gen/db
+    path: gen/db-platform
     parameters:
       buildpack: nodejs_buildpack
     requires:
       - name: mav-context-engine-hdi
 
+  - name: mav-context-engine-mtx
+    type: nodejs
+    path: gen/mtx/sidecar
+    requires:
+      - name: mav-context-engine-auth
+      - name: mav-context-engine-db
+      - name: mav-context-engine-registry
+      - name: mav-context-engine-hdi     # hooks do produto escrevem a plataforma (Tenants/Log)
+    build-parameters:
+      builder: npm-ci
+    parameters:
+      instances: 1
+      memory: 256M
+      disk-quota: 512M
+    hooks:
+      - name: upgrade-all
+        type: task
+        phases:
+          - blue-green.application.before-start.idle
+          - deploy.application.before-start
+        parameters:
+          name: upgrade
+          memory: 512M # increase as required
+          disk-quota: 768M # increase as required
+          command: cds-mtx upgrade '*'
+    provides:
+      - name: mtx-api
+        properties:
+          mtx-url: ${default-url}
+
 resources:
   # ═══════════════════════════════════════════════════════════
-  # SAP HANA Cloud — HDI container do PROVIDER (ADR-0014)
-  # AJUSTE: exige instância de HANA Cloud ativa na subaccount
-  # (entitlement — ver ROTEIRO §3). Containers POR TENANT são
-  # criados pelo sidecar cds-mtxs na F1, não por este descriptor.
+  # HDI container do PROVIDER (plataforma — Tenants/Settings/Log).
+  # Containers POR TENANT são do sidecar via service-manager.
+  # Exige a instância HANA ativa no space (mav-context-engine-hana-free).
   # ═══════════════════════════════════════════════════════════
   - name: mav-context-engine-hdi
     type: com.sap.xs.hdi-container
@@ -77,6 +109,47 @@ resources:
       service: hana
       service-plan: hdi-shared
 
+  - name: mav-context-engine-auth
+    type: org.cloudfoundry.managed-service
+    parameters:
+      service: xsuaa
+      service-plan: application
+      path: ./xs-security.json
+      config:
+        # Fixo (decisão do operador, 2026-08-07): o default ${org}-${space} gera nome
+        # técnico gigante na subscription. DEVE ser idêntico ao appName/xsappname do
+        # saas-registry (autorização do callback mtcallback). PRD: sobrescrever via mtaext.
+        xsappname: mav-context-engine-dev
+        tenant-mode: shared
+        oauth2-configuration:
+          credential-types:
+            - "binding-secret"
+            - "x509"
+  - name: mav-context-engine-db
+    type: org.cloudfoundry.managed-service
+    parameters:
+      service: service-manager
+      service-plan: container
+  - name: mav-context-engine-registry
+    type: org.cloudfoundry.managed-service
+    requires:
+      - name: mtx-api
+    parameters:
+      service: saas-registry
+      service-plan: application
+      config:
+        xsappname: mav-context-engine-dev   # = xsappname do XSUAA (obrigatório)
+        appName: mav-context-engine-dev     # nome técnico exibido na subscription
+        displayName: MAV Context Engine
+        description: AI-powered contextualization, classification and analysis for SAP data.
+        category: 'MAV'
+        appUrls:
+          getDependencies: ~{mtx-api/mtx-url}/-/cds/saas-provisioning/dependencies
+          onSubscription: ~{mtx-api/mtx-url}/-/cds/saas-provisioning/tenant/{tenantId}
+          onSubscriptionAsync: true
+          onUnSubscriptionAsync: true
+          onUpdateDependenciesAsync: true
+          callbackTimeoutMillis: 300000 # Increase if your deployments are taking longer than that
   # ═══════════════════════════════════════════════════════════
   # XSUAA (autenticação) — F1
   # ═══════════════════════════════════════════════════════════

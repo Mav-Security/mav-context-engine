@@ -1,0 +1,41 @@
+{
+  "scopes": [
+    {
+      "name": "$XSAPPNAME.mtcallback",
+      "description": "Subscription via SaaS Registry",
+      "grant-as-authority-to-apps": [
+        "$XSAPPNAME(application,sap-provisioning,tenant-onboarding)"
+      ]
+    },
+    {
+      "name": "$XSAPPNAME.Viewer",
+      "description": "Leitura: fontes, contextos, classificações e análises"
+    },
+    {
+      "name": "$XSAPPNAME.Admin",
+      "description": "Administração do produto: fontes, regras e agendamentos"
+    },
+    {
+      "name": "$XSAPPNAME.TenantAdmin",
+      "description": "Administração da assinatura: settings do tenant e usuários"
+    }
+  ],
+  "attributes": [],
+  "role-templates": [
+    {
+      "name": "Viewer",
+      "description": "MAV Context Engine — leitura",
+      "scope-references": ["$XSAPPNAME.Viewer"]
+    },
+    {
+      "name": "Admin",
+      "description": "MAV Context Engine — administração do produto",
+      "scope-references": ["$XSAPPNAME.Viewer", "$XSAPPNAME.Admin"]
+    },
+    {
+      "name": "TenantAdmin",
+      "description": "MAV Context Engine — administração da assinatura",
+      "scope-references": ["$XSAPPNAME.Viewer", "$XSAPPNAME.Admin", "$XSAPPNAME.TenantAdmin"]
+    }
+  ]
+}

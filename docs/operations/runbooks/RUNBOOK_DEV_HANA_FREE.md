@@ -1,0 +1,98 @@
+# RUNBOOK — ambiente DEV em HANA Cloud free tier (us10-001)
+
+> Operação do ambiente de DEV do MAV Context Engine: religamento diário do HANA,
+> deploy, diagnóstico no container do provider, ciclo de assinatura SaaS e medições
+> reais da F1. Origem: execução do [PROMPT_CTX_SAAS_MTXS](../../work/done/PROMPT_CTX_SAAS_MTXS.md) (2026-08-07).
+
+## 1. Ambiente
+
+| Item | Valor |
+|---|---|
+| CF API | `https://api.cf.us10-001.hana.ondemand.com` |
+| Org / Space | `MAV-context-engine-cf-dev` / `mav-context-engine-dev` |
+| HANA | `mav-context-engine-hana-free` (hana-cloud/**hana-free**, criada NO space ⇒ sem Instance Mapping) |
+| Apps | `mav-context-engine-srv` (backend), `mav-context-engine-mtx` (sidecar mtxs), `mav-context-engine-db-platform-deployer` (task, fica `stopped`) |
+| Serviços managed | `-auth` (xsuaa/application, xsappname **`mav-context-engine-dev`**), `-db` (service-manager/container), `-hdi` (hana/hdi-shared — container do PROVIDER), `-registry` (saas-registry/application, appName **`mav-context-engine-dev`**) |
+| Consumer de teste | subaccount `customer-consumer-subaccount`, tenant `90ea880a-45db-4c36-a2c9-59634e2e9715` |
+
+O provider-como-consumer (tenant `bb8e6a70-14b6-41ce-acb9-e3808073b6a0`) foi usado no
+teste de grace da F1 e terminou `PURGED` — assinável de novo quando precisar de 2º tenant.
+
+## 2. HANA free tier — limites e religamento
+
+- **Para toda noite.** Religar de manhã: cockpit do subaccount → SAP HANA Cloud →
+  HANA Cloud Central → instância → **Start**. Apps CAP se recuperam sozinhos (pool
+  reconecta); se o sidecar logar erro persistente, `cf restart mav-context-engine-mtx`.
+- **30 dias sem restart = instância deletada** pela SAP. Qualquer deploy/restart zera o relógio.
+- **16 GB de memória**, sem SLA — DEV only; a virada a PRD usa `hana-td` (ROTEIRO §3).
+- **Allowlist de IP: só IPs do BTP.** Cliente SQL de fora do CF cai com
+  `socket disconnected before secure TLS connection` — não é defeito, é a allowlist.
+  Todo diagnóstico SQL roda de DENTRO do CF (§4).
+
+## 3. Deploy
+
+```bash
+npm test                                    # 6 suítes — 0 FAIL antes de buildar
+mbt build                                   # exige mtx/sidecar/package-lock.json (F10)
+cf deploy mta_archives/mav-context-engine_1.0.0.mtar
+```
+
+- O hook `upgrade-all` do módulo mtx roda `cds-mtx upgrade '*'` em TODO deploy —
+  os containers de tenant são atualizados sem ação extra.
+- `cf undeploy mav-context-engine --delete-services --delete-service-keys -f` só em
+  reset total do DEV (a instância HANA não faz parte do MTA e sobrevive).
+- Pós-`undeploy`+`deploy`, o SSH do srv volta desabilitado: `cf enable-ssh
+  mav-context-engine-srv && cf restart mav-context-engine-srv` antes de diagnosticar.
+
+## 4. Diagnóstico no container do PROVIDER (plataforma)
+
+Sem hdbsql local (allowlist, §2). Caminho canônico — script `hdb` via stdin do `cf ssh`,
+usando o binding do VCAP e o driver do próprio droplet:
+
+```bash
+cf ssh mav-context-engine-srv -c "cat > /tmp/diag.js; /home/vcap/deps/0/bin/node /tmp/diag.js" < diag.js
+```
+
+O script conecta com `VCAP_SERVICES.hana[name=mav-context-engine-hdi].credentials`
+(`useTLS: true`) e **qualifica as tabelas com `credentials.schema`** — o schema default
+do usuário RT não é o do container. Tabelas: `MAV_CONTEXT_PLATFORM_TENANTS`,
+`…_TENANTSETTINGS`, `…_PROVISIONINGLOG` (SELECT com alias quotado fixa a caixa).
+Credenciais de containers de TENANT: API do Service Manager com o binding `-db`
+(`GET /v1/service_instances` — label `tenant_id` — e `/v1/service_bindings`).
+
+## 5. Ciclo de assinatura (comportamento verificado)
+
+| Evento | O que acontece | Medição real (2026-08-07) |
+|---|---|---|
+| Subscribe (cockpit consumer) | sidecar cria container HDI via service-manager, deploya o modelo de TENANT, hook anota `ONBOARDING→ACTIVE` + trilha | clique→`ACTIVE` ≈ **16 s** (`subscription-received` 18:28:26 → `container-deployed` 18:28:42) |
+| Callback repetido | trilha idempotente — 1 linha por passo (3 repetições testadas) | TC-CTX-2 |
+| Unsubscribe | override segura a deleção: `INACTIVE` + `unsubscribedAt` + pacote de encerramento; **container sobrevive** (grace); callback ao registry sai ~5 s após a resposta (F17) | resposta do DELETE < 1 s pós-fix |
+| Purge | sweep (boot+90 s, depois 6/6 h) deleta via DeploymentService quando a grace vence → `PURGED` + trilha | grace 0 → purgado no 1º sweep |
+| Upgrade da frota | `cds-mtx upgrade '*'` (hook de deploy) | ≈ **2,8 s/tenant** (campo novo, `skipResources: true`; frota de 1) |
+
+- **Forçar o sweep agora:** `cf restart mav-context-engine-mtx` (dispara em boot+90 s).
+- **Grace por tenant:** override `PURGE_GRACE_DAYS` em `TenantSettings` (INSERT via §4
+  até a F6 expor API). Precedência: override > `PURGE_GRACE_DAYS_DEFAULT` > 30 dias.
+- Knobs do sweep: [docs/runtime/lifecycle.md §2](../../runtime/lifecycle.md).
+- Unsubscribe "Couldn't unsubscribe" no cockpit com `INACTIVE` já gravado: reexecutar o
+  unsubscribe — o handler é idempotente (visto no F17; a repetição confirma limpo).
+
+## 6. Verificação R6 — serviços críticos na região us10 (2026-08-07)
+
+- **Audit Log premium**: plano premium disponível em CF-EU10, CF-EU11 e **CF-US10**
+  ([SAP Community/roadmap](https://community.sap.com/t5/technology-q-a/sap-audit-log-service-premium-plan-what-is-the-roadmap-for-dcs/qaq-p/12798748),
+  [KBA 3756716](https://userapps.support.sap.com/sap/support/knowledge/en/3756716)).
+- **AI Core `extended`** (plano com foundation models — obrigatório para a IA-F*): US East
+  entre as regiões de maior disponibilidade de modelos
+  ([setup extended plan — SAP-samples](https://github.com/SAP-samples/btp-gen-ai-hub-sdk-samples/blob/main/docs/setup-ai-core-genaihub/1-setup-aicore-extended-service-plan.md),
+  [SAP AI Core help](https://help.sap.com/doc/c31b38b32a5d4e07a4488cb0f8bb55d9/CLOUD/en-US/f17fa8568d0448c685f2a0301061a6ee.pdf)).
+- **Conferência definitiva (ato do operador, 1 min):** cockpit → Entitlements → procurar
+  "Audit Log" (plano `premium`) e "SAP AI Core" (plano `extended`) na lista de planos
+  atribuíveis ao subaccount us10-001; registrar o print na virada da IA-F0.
+
+## 7. Segurança operacional
+
+- Service keys de diagnóstico (`ck-*`): apagar após o uso (`cf delete-service-key`); os
+  arquivos locais de credencial vivem só no scratchpad da sessão e morrem com ela.
+- A systempassword do HANA nunca vai para arquivo/repo; rotação recomendada registrada.
+- `cf enable-ssh` fica ligado em DEV por conveniência de diagnóstico; desligar na virada a PRD.

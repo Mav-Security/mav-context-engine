@@ -4,7 +4,7 @@ Roteiro mínimo para humanos e agentes antes da primeira edição: ordem de leit
 
 ## 1. Ordem de leitura (nesta sequência)
 
-0. Os 4 documentos fundadores do produto, se ainda não os leu: [POSICIONAMENTO.md](POSICIONAMENTO.md) → [architecture/OVERVIEW.md](architecture/OVERVIEW.md) → [work/PLAN_CTX_MASTER.md](work/PLAN_CTX_MASTER.md) → [ROTEIRO_IMPLEMENTACAO.md](ROTEIRO_IMPLEMENTACAO.md) (o roteiro diz em que frente estamos e o que vem a seguir).
+0. Os 4 documentos fundadores do produto, se ainda não os leu: [POSICIONAMENTO_MERCADO.md](POSICIONAMENTO_MERCADO.md) → [architecture/OVERVIEW.md](architecture/OVERVIEW.md) → [work/PLAN_CTX_MASTER.md](work/PLAN_CTX_MASTER.md) → [ROTEIRO_IMPLEMENTACAO.md](ROTEIRO_IMPLEMENTACAO.md) (o roteiro diz em que frente estamos e o que vem a seguir).
 1. [../AGENTS.md](../AGENTS.md) — invariantes do repositório (incl. as 4 do produto: fronteira de IA, modelo limpo, fila única, Orchestration) e a tabela de frentes de mudança (2 min).
 2. Na tabela de frentes de mudança, ache a linha da camada que você vai tocar e abra o **doc principal** correspondente (ex.: backend → [standards/cap-backend.md](standards/cap-backend.md); testes → [standards/testing.md](standards/testing.md)).
 3. [standards/pitfalls.md](standards/pitfalls.md) — varra os títulos dos itens; se algum sintoma parecer com o terreno que você vai pisar, leia o item inteiro antes de codar.

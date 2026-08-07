@@ -15,12 +15,13 @@ Recorte das DTs cuja execução hoje seria prematura ou impossível, cada uma co
 
 ---
 
-## Registro — 0 DTs
+## Registro — 1 DT
 
 | DT | Sev | Área | § origem | Condição de disparo |
 |---|---|---|---|---|
+| DT-CTX-PURGE-QUEUE-01 | Média | Sidecar/jobs | [CONSOLIDADA §2](DIVIDA_TECNICA_CONSOLIDADA.md#2--f1--saas-multitenant-prompt_ctx_saas_mtxs) | **VERIFICÁVEL** — F3 entregue: `ls docs/work/done/PROMPT_CTX_FILA*.md` existe (lib única de claim/lease/fencing); ao disparar, migrar o purge-sweep do `setInterval` para job `kind: PURGE` na fila única |
 
-*Registro vazio — nenhuma DT registrada até 2026-08-04.*
+> DT-CTX-OPS-CI-01 saiu daqui em 2026-08-07 (gatilho da entrega da F1 **disparado**) → [`DIVIDAS_PENDENTES.md`](./DIVIDAS_PENDENTES.md) §2 (ato do operador: ativar o CI antes da F2).
 
 ---
 

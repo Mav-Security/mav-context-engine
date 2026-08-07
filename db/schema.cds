@@ -35,4 +35,5 @@ entity Items : cuid, managed {
   name        : String(200) not null;
   description : String(2000);
   status      : ItemStatus default 'ACTIVE';
+  note        : String(255); // TC-CTX-9 (F1 ETAPA 7.4): campo trivial p/ medir `cds upgrade` da frota
 }

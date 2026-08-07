@@ -76,6 +76,30 @@ Entitlements na **subaccount provider** (extraídos do PLAN — P2, P8, P14, P15
 | SAP Build Work Zone **numa subaccount de teste** (valida o content provider) | F7 (fallback standalone não depende) |
 | SAP AI Core plano **Extended** (conta MAV) | IA-F0 em diante |
 
+**Planos de serviço — nomes técnicos exatos (subaccount PROVIDER):** o cockpit lista muitos planos por serviço; para este produto, ativam-se **estes e somente estes** (verificado em 2026-08-06):
+
+| Serviço (nome técnico do entitlement) | Plano | Tipo | Para quê | Frente |
+|---|---|---|---|---|
+| SAP HANA Cloud — `hana-cloud` | **`hana-free`** (DEV) → **`hana-td`** (só na virada a PRD) | instância | O banco em si. **DEV começa no free tier** (`hana-free`): custo zero, com dois cuidados de runbook — a instância **para toda noite** (religar na manhã de trabalho) e **é deletada se ficar 30 dias sem restart**. `hana-td` (in-memory, pago) só quando houver ambiente produtivo/SLA. Criada pela HANA Cloud Central e **mapeada ao org/space do Cloud Foundry** (sem o mapeamento, os containers HDI não são criáveis a partir do CF) | F1 |
+| SAP HANA Cloud — `hana-cloud`, plano de aplicação **`tools`** | **`tools`** (Application) | assinatura (app) | A HANA Cloud Central — UI para criar/gerir/religar a instância. **Sem custo** (declarado na própria descrição do plano) | F1 |
+| SAP HANA Schemas & HDI Containers — `hana` (tile separado do `hana-cloud`) | **`hdi-shared`** | instância | O container HDI do **provider** (o `mta.yaml` da F0 já o declara: `service: hana, service-plan: hdi-shared`). Sem custo próprio — o custo é da instância HANA | F1 |
+| SAP Service Manager — `service-manager` (tile separado) | **`container`** | instância | É por ele que o **`cds-mtxs` cria os containers HDI por tenant** no subscribe — sem este plano, o sidecar não provisiona tenants (costuma vir habilitado por padrão; conferir). Sem custo próprio | F1 |
+| SAP Event Mesh — `enterprise-messaging` | **`default`** | instância | A **infraestrutura** de mensageria: a instância/message client que o produto usa na porta push (tópicos, credenciais que a fonte usa para publicar) | F4 |
+| SAP Event Mesh — `enterprise-messaging-hub` | **`standard`** | assinatura (app) | A **UI de gestão** do mesh (filas, tópicos, monitor). `default` × `standard` **não são alternativas**: `default` é a infra, `standard` é o cockpit — a F4 precisa dos **dois** | F4 |
+
+**Planos do tile `hana-cloud` que NÃO devem ser ativados** (custo/escopo fora do produto): `relational-data-lake-td`/`relational-data-lake-free` (data lake — não usamos), `hana-cloud-connection-td`/`-free` (conexão entre serviços HANA — não usamos), `hana-data-access-agent`, `admin-api-access`, **`hana-multitenancy`/`hana-multitenancy-admin`** (atenção ao nome: é a multitenancy de *tenant databases do próprio HANA Cloud* — a nossa tenancy é por **HDI container via Service Manager**, ADR-0014; ativar isso não ajuda em nada), `hana-cloud-option` (governança de conta consumption-based; só ative se o cockpit **exigir** ao criar a instância — não tem custo próprio). *(O plano `dev` do `enterprise-messaging`, quando ofertado, é limitado e sem UI — não serve nem para o DEV, porque a F4 valida credenciais e tópicos reais.)*
+
+**Quem cria o quê — MTA (managed) × operador (manual):** o `cf deploy` cria e atualiza sozinho tudo que for `managed-service`/`com.sap.xs.hdi-container` no `mta.yaml`; o que vive **fora** do MTA é ato manual do operador, uma única vez:
+
+| Criado AUTOMATICAMENTE pelo deploy (managed no mta.yaml) | Criado MANUALMENTE pelo operador (fora do MTA) |
+|---|---|
+| `mav-context-engine-hdi` — container HDI do provider (`hana`/`hdi-shared`); **pré-condição: instância HANA mapeada ao org/space** | **Instância SAP HANA Cloud** (`hana-free` em DEV) — via HANA Cloud Central (app `tools`) + **mapeamento ao org/space CF** (Instance Mapping) |
+| XSUAA (`xsuaa`/`application`, `xs-security.json` versionado) — F1 descomenta | **Trust IAS** na subaccount (OIDC, Establish Trust) — já feito; atribuição de role collections a usuários/grupos IAS pós-primeiro-deploy |
+| SaaS Registry (`saas-registry`/`application`, callbacks versionados no mta) — F1 | **Subaccount consumer de teste** (mesmo global account) — para o teste real de subscribe |
+| Service Manager (`service-manager`/`container`) para o sidecar mtxs — F1 | **Assinaturas de aplicação** no cockpit: `tools` (HANA Central, já feita); `enterprise-messaging-hub`/`standard` (F4); Work Zone de teste (F7) |
+| Destination service (`destination`/`lite`) — F4/F5 | **Conteúdo de destinations** (Mail Destination central, destinations de fonte) — entradas criadas na UI do serviço (F4/F5); **Cloud Connector** (F4, lado da fonte S4) |
+| Event Mesh (`enterprise-messaging`/`default`, config de namespace no mta) — F4 | **Instância AI Core Extended** (IA-F0) e **Object Store** (F6) — decisão managed×manual registrada no PLAN de cada frente |
+
 Toolchain local: Node.js 20+, `@sap/cds-dk` com suporte a `hana`/`mtxs`, `mbt`, `cf` CLI. A F0 **verifica e documenta** cada item acima (linha do checklist da própria F0); item ausente vira bloqueio declarado da frente correspondente, não da F0 inteira.
 
 ## 4. Passo a passo por frente (F0–F8)
@@ -86,7 +110,7 @@ Cada subseção é fiel à tabela do PLAN §8. Os passos abaixo são o esqueleto
 
 **Objetivo:** repositório instanciado do template, adaptado a HANA/mtxs, com ADRs, pitfalls e CI operantes. **Pré-condições:** nenhuma (primeira frente); entitlements do §3 verificáveis.
 
-1. Instanciar o `mav-cap-template` no repo `mav-context-engine` em **dois atos** — o `scripts/init-project.js` **não copia entre repos** (só renomeia placeholders in place na raiz onde roda): primeiro **copiar a árvore do template com lista de exclusão dos 4 docs que já existem** — [POSICIONAMENTO.md](POSICIONAMENTO.md), [architecture/OVERVIEW.md](architecture/OVERVIEW.md) (colide no mesmo caminho relativo com o do template; o do produto prevalece), [work/PLAN_CTX_MASTER.md](work/PLAN_CTX_MASTER.md) e este roteiro —, depois rodar `init-project.js` **já dentro do repo do produto**. O mecanismo exato (exclusão na cópia × backup/restauração) é fixado no PLAN da F0.
+1. Instanciar o `mav-cap-template` no repo `mav-context-engine` em **dois atos** — o `scripts/init-project.js` **não copia entre repos** (só renomeia placeholders in place na raiz onde roda): primeiro **copiar a árvore do template com lista de exclusão dos 4 docs que já existem** — [POSICIONAMENTO_MERCADO.md](POSICIONAMENTO_MERCADO.md), [architecture/OVERVIEW.md](architecture/OVERVIEW.md) (colide no mesmo caminho relativo com o do template; o do produto prevalece), [work/PLAN_CTX_MASTER.md](work/PLAN_CTX_MASTER.md) e este roteiro —, depois rodar `init-project.js` **já dentro do repo do produto**. O mecanismo exato (exclusão na cópia × backup/restauração) é fixado no PLAN da F0.
 2. Adaptar o template (que nasce PostgreSQL — ADR-0003) a **HANA + mtxs**: `package.json` (adicionar `@sap/cds-mtxs`, remover driver PostgreSQL), `cds requires` com perfil `hana`, `mta.yaml`, remoção dos scripts/artefatos PG.
 3. Registrar os **ADRs 0006–0018** (via `/new-adr`): 0014 (HANA+mtxs) **marca como Substituído o ADR-0003** — único dos três que existe como arquivo no template; 0004/0005 pertencem ao baseline antigo, não existem no repo instanciado, e o supersede deles é registrado apenas no texto do 0014; 0013 reescrito (UI híbrida/Work Zone); 0015 (modelo limpo), 0016 (fila única), 0017 (porta push), 0018 (auditoria via plugin); 0006–0012 conforme OVERVIEW §7. Todos **Aceitos antes de F2**. *Nota:* a linha F0 do PLAN §8 ("ADRs 0013–0018") e a P4 ("numeram a partir de 0014") registram só o recorte novo e estão aquém do checklist §7 do PLAN e do OVERVIEW §7 — o intervalo completo 0006–0018 é a leitura que prevalece.
 4. Registrar as **lições L1–L10** (PLAN §1.4) em `docs/standards/pitfalls.md` — a herança paga do Sentinel entra como conhecimento versionado.

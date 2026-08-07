@@ -52,6 +52,12 @@ Para acrescentar um item novo, siga a §8. Os itens estão agrupados por tema: C
 - **Causa:** o CAP normaliza chaves compostas de env vars para minúsculas ao materializá-las (`REJECTUNAUTHORIZED` → `rejectunauthorized`), e o driver espera a chave em camelCase — a opção nunca chega a quem a consome.
 - **Regra prática:** opções sensíveis a caixa entram por perfil no `package.json` ou por configuração programática (preload), não por env var composta. Sempre valide a configuração **efetiva** com `cds.env` em runtime.
 
+### 2.7 No sidecar mtxs, `@cap-js/hana` é multitenant — binding estático não conecta
+
+- **Sintoma:** `Pool failed connecting to 'sap-provisioning'` (ou `'undefined'`) ao usar uma conexão `kind: hana` com credenciais estáticas de binding dentro do sidecar; a mesma conexão funciona no perfil normal.
+- **Causa:** no perfil `mtx-sidecar` o driver resolve o pool pelo **tenant do contexto da requisição** (callbacks do saas-registry chegam como `sap-provisioning`; timers rodam sem tenant) e busca credenciais via service-manager — as credenciais estáticas declaradas no `cds.requires` nunca são usadas.
+- **Regra prática:** acesso a um banco fixo (por exemplo o container do provider) a partir do sidecar usa driver dedicado (`hdb` puro) com as credenciais do binding lidas de `cds.env.requires.<svc>.credentials`, `SET SCHEMA` explícito e prepared statements — nunca `cds.connect.to` com `kind: hana` nesse perfil. Caso real: F14 do PROMPT_CTX_SAAS_MTXS; implementação de referência em `mtx/sidecar/lib/platform-conn.js`.
+
 ## 3. Banco de dados e SQL
 
 ### 3.1 SQL cru devolve colunas em minúsculas
@@ -120,7 +126,19 @@ Para acrescentar um item novo, siga a §8. Os itens estão agrupados por tema: C
 
 - **Sintoma:** o entitlement existe, mas o binding é rejeitado pelo broker; ou, com o plano alternativo, os endpoints que a biblioteca usa retornam 404.
 - **Causa:** alguns planos de serviço BTP só estão habilitados em regiões centrais (por exemplo EU10/US10); o plano alternativo bindable pode expor uma **API diferente** da que o plugin/biblioteca espera.
-- **Regra prática:** valide a disponibilidade do plano **na região alvo** antes de arquitetar em cima dele. Se adotar plano alternativo, confira se o contrato de API é o mesmo que a biblioteca consome — pode exigir implementação custom ou pedido de enablement à SAP (canal comercial).
+- **Regra prática:** valide a disponibilidade do plano **na região alvo** antes de arquitetar em cima dele. Se adotar plano alternativo, confira se o contrato de API é o mesmo que a biblioteca consome — pode exigir implementação custom ou pedido de enablement à SAP (canal comercial). Variante do sintoma: `Service plan X not found` no `cf deploy` com a região certa = **entitlement não atribuído ao subaccount** (cockpit → Entitlements → Add Service Plans) — `cf marketplace` mostra o que o subaccount realmente enxerga (caso real: F11 — `hana`/hdi-shared e `saas-registry`/application são tiles separados que não vêm com o `hana-cloud`).
+
+### 4.7 A task hana do `cds build` alimenta DOIS destinos — deployer estático e resources do sidecar
+
+- **Sintoma:** com multitenancy mtxs, o container do TENANT nasce com o modelo errado (tabelas de outro modelo, views de serviço ausentes → 500 `invalid table name` no OData), embora `gen/<pasta>` do deployer esteja correto.
+- **Causa:** o build `mtx-sidecar` empacota como `resources.tgz` (o modelo que o sidecar deploya POR TENANT) a saída da task `hana` do projeto. Trocar a task `db→hana` por outro `src` (por exemplo um modelo de plataforma) troca também, silenciosamente, o que os tenants recebem.
+- **Regra prática:** com dois modelos (tenant × plataforma), declare DUAS tasks hana — a do modelo de **tenant primeiro** (`src: db`, sem `dest`) e a da plataforma com `dest` próprio — e valide o pacote do sidecar por **NOMES de arquivo**: `tar -tzf gen/mtx/sidecar/_main/resources.tgz` deve listar o modelo de tenant e zero artefatos de plataforma (grep por conteúdo é inerte: os DDLs usam nomes underscored). Caso real: F16 do PROMPT_CTX_SAAS_MTXS.
+
+### 4.8 Callback ao SaaS registry antes da resposta do próprio callback HTTP = 500
+
+- **Sintoma:** unsubscribe (ou subscribe) assíncrono falha no cockpit ("Couldn't unsubscribe… open a support case"), com o saas-manager devolvendo 500 ao callback de resultado, apesar de toda a lógica local ter executado.
+- **Causa:** o saas-manager só registra a operação assíncrona ao receber o 2xx do callback HTTP original; um handler custom que executa o trabalho inline e envia `_sendCallback` **antes de responder** entrega o resultado de uma operação que ainda não existe. O fluxo default do mtxs não sofre disso porque enfileira job e o callback sai muito depois da resposta.
+- **Regra prática:** em override de handler do `SaasProvisioningService`, o callback de resultado sai **depois** da resposta (`setTimeout` de alguns segundos — o timer herda o AsyncLocalStorage, então `cds.context.http` continua visível). Falha local: **propague sem callback** — o não-2xx da resposta já sinaliza ao registry, que re-tenta. Caso real: F17 do PROMPT_CTX_SAAS_MTXS.
 
 ### 4.5 Diga o ambiente pelo `cf target`, não pelo título do documento
 

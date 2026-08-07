@@ -22,7 +22,7 @@ O MAV Context Engine lê dados de diversas fontes SAP, converte as informações
 
 ## 1. Contexto de negócio
 
-Clientes SAP produzem, em várias plataformas, um volume grande de registros de atividade — trilhas de auditoria, mudanças de identidade, eventos de plataforma, falhas de integração, alterações críticas de configuração e de dados — que ficam espalhados por consoles distintos, cada um com seu formato e sua janela de consulta. Quem precisa vigiar esses dados (segurança, auditoria interna, operações de TI, administração de plataforma e áreas de negócio sobre o S/4HANA) acaba fazendo consulta manual e reativa: descobre o que interessa tarde, ou não descobre. O produto atende **qualquer parte da operação**, não um nicho — o posicionamento de mercado e a dor por área estão em `docs/POSICIONAMENTO.md`.
+Clientes SAP produzem, em várias plataformas, um volume grande de registros de atividade — trilhas de auditoria, mudanças de identidade, eventos de plataforma, falhas de integração, alterações críticas de configuração e de dados — que ficam espalhados por consoles distintos, cada um com seu formato e sua janela de consulta. Quem precisa vigiar esses dados (segurança, auditoria interna, operações de TI, administração de plataforma e áreas de negócio sobre o S/4HANA) acaba fazendo consulta manual e reativa: descobre o que interessa tarde, ou não descobre. O produto atende **qualquer parte da operação**, não um nicho — o posicionamento de mercado e a dor por área estão em `docs/POSICIONAMENTO_MERCADO.md`.
 
 O MAV Context Engine é um SaaS multi-tenant na SAP BTP que fecha esse laço. O cliente assina no cockpit da própria subaccount e o produto se provisiona sozinho; num assistente de quatro passos ele aponta a fonte, diz quem recebe o aviso, escolhe a cadência e adota um **pacote de regras pronto para a sua área** — e a **primeira varredura roda na hora**, com um resumo de amostra chegando em minutos. A partir daí o produto lê as fontes na cadência escolhida (ou recebe eventos por push), converte tudo para um modelo comum, classifica contra as regras versionadas do cliente e envia o resumo do que importa. Quando alguém precisa de prova, pede a extração de um período e recebe planilha pronta mais o registro bruto íntegro — com histórico de cada execução.
 
@@ -159,6 +159,6 @@ Decididos no PLAN master — cada um nasce em Proposta na F0 e passa a Aceita an
 ## Fontes normativas
 
 - [PLAN_CTX_MASTER.md](../work/PLAN_CTX_MASTER.md) — PLAN master do produto: fonte de toda afirmação técnica deste documento
-- [POSICIONAMENTO.md](../POSICIONAMENTO.md) — posicionamento de mercado e dor resolvida (visão de negócio; nomes públicos dos pilares)
+- [POSICIONAMENTO_MERCADO.md](../POSICIONAMENTO_MERCADO.md) — posicionamento de mercado e dor resolvida (visão de negócio; nomes públicos dos pilares)
 - `docs/architecture/adr/` — registro de decisões (chega com a instanciação do template, F0)
 - `docs/standards/*.md` — normas de backend, frontend, testes e pitfalls (F0; as lições L1–L10 do PLAN §1.4 entram em `pitfalls.md`)

@@ -36,7 +36,8 @@
         },
         "auth": {
           "kind": "xsuaa"
-        }
+        },
+        "multitenancy": true
       },
       "[development]": {
         "db": {
@@ -59,6 +60,16 @@
           "kind": "mocked"
         }
       }
+    },
+    "profile": "with-mtx-sidecar",
+    "build": {
+      "target": "gen",
+      "tasks": [
+        { "src": "db", "for": "hana", "options": { "model": ["db", "srv", "app", "app/*", "@sap/cds/srv/outbox"] } },
+        { "src": "db-platform", "for": "hana", "dest": "db-platform", "options": { "model": ["db-platform"] } },
+        { "src": "mtx/sidecar", "for": "mtx-sidecar", "options": { "model": ["db", "srv", "app", "app/*", "@sap/cds/srv/outbox", "mtx/sidecar"] } },
+        { "src": "srv", "for": "nodejs", "options": { "model": ["db", "srv", "app", "app/*", "@sap/cds/srv/outbox", "@sap/cds-mtxs/srv/bootstrap"] } }
+      ]
     }
   }
 }

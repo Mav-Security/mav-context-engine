@@ -52,7 +52,7 @@ Sem entrega anterior e sem git no repo — item adaptado (finding F1): a "integr
 
 ### 1.1 Hashes de proteção
 
-`Get-FileHash` de `docs/POSICIONAMENTO.md`, `docs/ROTEIRO_IMPLEMENTACAO.md`, `docs/architecture/OVERVIEW.md`, `docs/work/PLAN_CTX_MASTER.md` — colar os 4 SHA256 na validação.
+`Get-FileHash` de `docs/POSICIONAMENTO_MERCADO.md`, `docs/ROTEIRO_IMPLEMENTACAO.md`, `docs/architecture/OVERVIEW.md`, `docs/work/PLAN_CTX_MASTER.md` — colar os 4 SHA256 na validação.
 
 ### 1.2 Cópia
 
