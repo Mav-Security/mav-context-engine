@@ -28,5 +28,10 @@ Formato de linha (exemplo fictício em [`DT_GUIDE.md §6.4`](../../process/DT_GU
 
 | Seção | Origem | DTs |
 |---|---|---|
+| [§1](#1--pós-f0--decisões-operacionais) | Pós-F0 / decisões operacionais | 1 |
 
-*Registro vazio — nenhuma DT resolvida até 2026-08-04. Ao registrar o primeiro fechamento, crie a seção `## §1 — <Origem>` abaixo e adicione-a a este índice.*
+## §1 — Pós-F0 / decisões operacionais
+
+| # | DT | Status | Resolução |
+|---|---|---|---|
+| 1 | DT-CTX-OPS-CI-01 — CI não ativado no repositório remoto (DEV-only por decisão) | ✅ Resolvida em **2026-08-07** | **Contexto (basta sozinho):** na F0 o operador decidiu (2026-08-06) seguir DEV-only com portões locais; o workflow de CI ficou autorado mas inativo, com gatilho conferível: entrega da F1 com o primeiro teste proibitivo. **Gatilho disparou** na entrega da F1 (par `PROMPT_CTX_SAAS_MTXS` arquivado em 2026-08-07). **O que mudou:** operador fez `push` do repositório (com o workflow) para `github.com/Mav-Security/mav-context-engine` com GitHub Actions habilitado — a ativação era exatamente isso; nenhum código mudou. **Guarda:** `.github/workflows/ci.yml:17-19` (`on: push / pull_request`) com os 4 portões em sequência (`npm ci` → `npm run lint:docs` → `npm test` → `npx cds compile srv`; `ci.yml:36-46`). **Call site:** o repositório remoto com Actions ativo — provado por execução real: run "CI" no commit `b4f1a8b` (que contém `ci.yml`, `package-lock.json` e a suíte — conferido por `git ls-tree`). **Teste discriminador:** a suíte que o CI roda inclui `test/lib/test-sidecar-lifecycle.js`, cujos casos M1/M2 foram **provados discriminadores por mutação** na ETAPA 3 do PROMPT_CTX_SAAS_MTXS (mutação aplicada → caso FALHA → revertida → verde). **Prova em runtime:** run do workflow "CI" no commit `b4f1a8b` concluído **verde** — observado pelo operador na aba Actions em 2026-08-07 (repo privado; atestado do operador). Re-medição local no fechamento: `npm test` → `6 suíte(s): 6 pass, 0 fail, 0 skip`. |

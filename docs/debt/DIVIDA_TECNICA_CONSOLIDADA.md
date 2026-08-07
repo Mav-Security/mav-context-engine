@@ -39,20 +39,7 @@ Quando uma DT é **resolvida**:
 
 | Seção | Origem | Status | DTs ativas |
 |---|---|---|---|
-| [§1](#1--pós-f0--decisões-operacionais) | Pós-F0 / decisões operacionais | ativa | 1 (aguardando ato do operador) |
 | [§2](#2--f1--saas-multitenant-prompt_ctx_saas_mtxs) | F1 / SaaS multitenant (PROMPT_CTX_SAAS_MTXS) | ativa | 1 (represada) |
-
-## §1 — Pós-F0 / decisões operacionais
-
-### [Pós-F0] DT-CTX-OPS-CI-01 — CI não ativado no repositório remoto (DEV-only por decisão)
-
-- **Tipo:** Decisão operacional com gatilho
-- **Arquivo afetado:** `.github/workflows/ci.yml` (autoriado e versionado na F0; **não ativo** — sem execução em push/PR)
-- **Decisão tomada:** operador (2026-08-06) optou por seguir somente com ambiente DEV e portões locais (`npm test`, `npm run lint:docs`, `npx cds compile srv` — executados a cada etapa pelo agente; baseline na nota de fecho da F0). Ativação do CI adiada.
-- **Impacto / Risco:** aceitável enquanto os portões forem apenas de regressão local; **deixa de ser aceitável quando o primeiro teste proibitivo existir** — TC-CTX-4 (isolamento por container, F1) é desenhado para "quebrar o build", e teste proibitivo que só roda quando alguém lembra é fronteira disciplinar, não estrutural (crítica do próprio PLAN master §1.2).
-- **Gatilho (conferível):** entrega da F1 — `ls docs/work/done/PROMPT_CTX_SAAS_MTXS.md` existe **E** a suíte contém o caso TC-CTX-4. Nesse ato, o operador ativa o CI (push/PR) antes de a F2 iniciar.
-- **⚡ GATILHO DISPARADO em 2026-08-07** (entrega da F1): par arquivado em `done/`; TC-CTX-4 provado em runtime real (par sucesso/recusa por credencial colado no PROMPT §ETAPA 6) e o proibitivo local da grace vive na suíte (`test-sidecar-lifecycle` M1/M2 + `test-provisioning-hooks`). Saiu de REPRESADAS → PENDENTES §2: **ativar o CI é ato do operador antes de a F2 iniciar**.
-- **Data:** 2026-08-06 (registro) · 2026-08-07 (gatilho)
 
 ## §2 — F1 / SaaS multitenant (PROMPT_CTX_SAAS_MTXS)
 

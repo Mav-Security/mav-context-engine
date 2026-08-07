@@ -27,13 +27,14 @@ Severidades: `🔴 Alta` · `🟠 Média` · `🟢 Baixa` · `⚪ n/d`. Áreas e
 
 ---
 
-## 2. ⛔ Aguardando decisão — 1 DT
+## 2. ⛔ Aguardando decisão — 0 DTs
 
 > **Não comece nenhuma destas sem a decisão.** O fix é conhecido; falta alguém **escolher** (produto, arquitetura, custo) ou **autorizar** (acesso a ambiente). Trabalhar antes = risco de jogar fora.
 
 | DT | Sev | § | Área | O que precisa ser decidido — e por quem |
 |---|---|---|---|---|
-| DT-CTX-OPS-CI-01 | 🟠 Média | [§1](DIVIDA_TECNICA_CONSOLIDADA.md#1--pós-f0--decisões-operacionais) | Operação/CI | Gatilho **disparou em 2026-08-07** (F1 entregue com o primeiro teste proibitivo): **ativar o CI no repositório remoto é ato do OPERADOR, antes de a F2 iniciar** |
+
+*Registro vazio — nenhuma DT aguardando decisão em 2026-08-07.*
 
 ---
 
