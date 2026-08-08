@@ -10,13 +10,22 @@
  * (executor no registry, política se houver), nunca lógica inline no worker.
  */
 
+const cds = require('@sap/cds');
 const executors = require('../worker/executors');
 const policies = require('../worker/policies');
 const scan = require('./scan');
+const packSync = require('../lib/pack-sync');
+const digest = require('../lib/notify/digest');
 
 function registerAll() {
   executors.register('SCAN', (job, ctx) => scan.executor(job, ctx));
+  executors.register('DIGEST', (job, ctx) => digest.executor(job, ctx));
   policies.register('scan-recovery', (db, ctx) => scan.recovery(db, ctx));
+  // F5 — ciclo de vida do conteúdo managed (ADR-0022): traz o tenant para a
+  // versão do catálogo built-in a cada tick, preservando o que é do cliente.
+  policies.register('pack-sync', (db, ctx) => packSync.syncInstalledPacks(db, { ...ctx, cds }));
+  // F5 — decide QUANDO há resumo a enviar (kill-switch do cliente é a 1ª condição).
+  policies.register('digest-schedule', (db, ctx) => digest.schedule(db, ctx));
 }
 
 module.exports = { registerAll };

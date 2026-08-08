@@ -70,7 +70,7 @@ Entitlements na **subaccount provider** (extraídos do PLAN — P2, P8, P14, P15
 | SAP Audit Log Service **plano premium** | F2 (plugin `@cap-js/audit-logging`) |
 | SAP Event Mesh | **F4b** (porta push; o pull funciona sem ela — R5; é parte do gatilho da F4b — §4.5b) |
 | Instância `auditlog-management` (plano `default`) + Destination `MAV.connectorType=AUDITLOG` | F4 (runtime do conector `AUDITLOG`) |
-| Mail Destination central do provider (canal de e-mail default) | F5 (a cadeia de observação A exige entrega real de e-mail) |
+| Mail Destination central do provider — **`SMTP_MAIL`** (criada 2026-08-08; SMTP Mailtrap, remetente `no-reply@mavhub.com`) | F5 (a cadeia de observação A exige entrega real de e-mail) |
 | Cloud Connector acessível para `S4_PRIVATE` (fase de teste) | **F4b** (parte do gatilho — §4.5b) |
 | Object Store | F6 |
 | HTML5 Application Repository | F7 |
@@ -196,10 +196,22 @@ Cada subseção é fiel à tabela do PLAN §8. Os passos abaixo são o esqueleto
 2. Classificação contra `RuleVersions` publicadas → `Findings`; cooldown **na origem** (`CooldownStates`).
 3. Fila de `Notifications` sobre a lib única; digest por lote na cadência do tenant.
 4. Contrato **anti-falso-SENT** (L1): `SENT` só com identificador real de entrega; aceito-sem-id vira estado próprio tipado.
-5. Canais: Mail Destination central do provider (default), ANS e destination própria do tenant (avançados), sem vazamento entre tenants; destinos **tipados** (L9); digest leva link, nunca anexo.
+5. Canal: Mail Destination **central do provider** (default — `SMTP_MAIL`), sem vazamento entre tenants; destinos **tipados** (L9); digest leva link, nunca anexo; **o cliente pode desligar o envio** (`NotificationSettings.digestEnabled` — requisito do operador, 2026-08-08: sem isso um tenant com baseline instalada não teria como parar os e-mails). ANS e destination própria do tenant → **§4.6b**.
 6. Executar a **cadeia de observação A em DEV** (subscribe → SCAN → `Findings`/`Notifications` via SQL → e-mail com id real — PLAN §5). *Corte declarado:* na F5 a cadeia é observada até o elo de e-mail (elos de backend); o elo final da definição do PLAN — "app de runs no Work Zone" — só existe a partir de F7 e é fechado no gate final (§7.3, que cobre o launchpad).
 
-**Critério de saída:** TC-CTX-5, 6, 7, 22; cadeia A observada. **Referência no sentinel:** o caso real do falso `SENT` do publisher SMTP (origem da L1). **Base de harvest: pacote §1.5-②** (event-builder, renderers HTML, bundles i18n, sanitize, publishers SMTP/ANS com anti-falso-SENT já implementado, stream-enqueue com cooldown/rate-cap) — o PLAN da F5 parte desse catálogo, adaptando pela regra da §1.5.
+**Critério de saída:** TC-CTX-5, 6, 7, **22a** (fallback default; o TC-CTX-22 integral fecha na §4.6b) + TC-F5-8 (kill-switch do cliente); cadeia A observada até o elo de e-mail. **Referência no sentinel:** o caso real do falso `SENT` do publisher SMTP (origem da L1). **Base de harvest: pacote §1.5-②** (event-builder, renderers HTML, bundles i18n, sanitize, publishers SMTP/ANS com anti-falso-SENT já implementado, stream-enqueue com cooldown/rate-cap) — o PLAN da F5 parte desse catálogo, adaptando pela regra da §1.5.
+
+> **✅ EXECUTADA em 2026-08-08** — par arquivado em [`work/done/PLAN_CTX_CLASSIFY_NOTIFY.md`](work/done/PLAN_CTX_CLASSIFY_NOTIFY.md) / [`PROMPT_CTX_CLASSIFY_NOTIFY.md`](work/done/PROMPT_CTX_CLASSIFY_NOTIFY.md). Cadeia A em us10-001: pack-sync → 530 eventos classificados (30 suprimidos por cooldown) → digest entregue pelo worker com **messageId real** do SMTP. Fechou a DT do ciclo de vida de packs (ADR-0022) e abriu `DT-CTX-PACK-RULEKEY-01`; **pitfall §3.0b** novo (`req.subject` não carrega o `where`) — que também corrigiu guards da F2.
+
+### 4.6b F5b — `PLAN_CTX_NOTIFY_CANAIS_AVANCADOS` (ANS + destination própria do tenant)
+
+**Objetivo:** os modos avançados do [ADR-0006](architecture/adr/ADR-0006-canal-de-notificacao.md) §2 sobre o registry de canal tipado que a F5 deixa pronto — o cliente maduro passa a receber pelo próprio domínio ou pelo ANS que já opera. **Gatilho (conferível):** primeiro tenant com exigência contratual de canal próprio **ou** instância ANS disponível para teste na subaccount. **Pré-condições:** F5 executada.
+
+1. Ativar `ChannelType.ANS` e `TENANT_SMTP` (blocos `PENDENTE-CONSUMIDOR(F5b)` do schema) + resolução por configuração do tenant.
+2. Publisher ANS (harvest §1.5-②: `ans-client.js`) e Mail Destination **do tenant** (resolução tenant-aware — `iss`/JWT do subscriber, padrão do conector do Sentinel).
+3. **TC-CTX-22 integral**: sem config → central do provider; com própria/ANS → a do tenant; zero vazamento entre tenants.
+
+**Critério de saída:** TC-CTX-22 integral verde com canal real do tenant. **Nota:** o contrato anti-falso-SENT (L1) é o mesmo — cada canal novo declara como devolve (ou não) o identificador de entrega.
 
 ### 4.7 F6 — `PLAN_CTX_EVIDENCIA` (extração dual + Object Store)
 
@@ -285,6 +297,7 @@ flowchart LR
     F3 --> F6
     F5 --> F6
     F5 --> F7
+    F5 --> F5b["F5b (canais avançados)"]
     F6 --> F6b["F6b (arquivo/retenção)"]
     F6 --> F7 --> F8
     F1 -.-> IAF0["IA-F0"] & IAF1b["IA-F1b"]

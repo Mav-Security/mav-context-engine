@@ -26,6 +26,7 @@ const { affectedRows } = require('../lib/job-queue');
 const destinations = require('../lib/destinations');
 const auditlogClient = require('./auditlog');
 const { normalize } = require('./normalize');
+const classifier = require('../lib/classifier');
 const { isUniqueViolation, sourceBudgetExhausted, asError, entityNotFoundById } = require('../lib/errors');
 
 const { SELECT, UPDATE, INSERT } = cds.ql;
@@ -47,6 +48,7 @@ const defaultDeps = {
   readWindow: (opts) => auditlogClient.readWindow(opts),
   normalize,
   enqueue: (db, job) => queue.enqueue(db, job),
+  classify: (db, opts) => classifier.classifyPending(db, opts),
 };
 
 /**
@@ -127,7 +129,11 @@ function computeWindow(source, nowMs) {
  * Executor do kind SCAN — contrato do registry (`srv/worker/executors.js`):
  * `async (job, ctx)`; lançar sinaliza falha (a fila decide retry/terminal).
  */
-async function executor(job, ctx, deps = defaultDeps) {
+async function executor(job, ctx, overrides) {
+  // Merge com os defaults: chamador (teste) que substitui só o leitor não fica
+  // sem `classify`/`enqueue`. Substituição parcial é o uso normal — exigir o
+  // objeto inteiro transformaria cada dependência nova numa quebra de contrato.
+  const deps = overrides ? { ...defaultDeps, ...overrides } : defaultDeps;
   const { db, logger = console } = ctx;
   const nowMs = Date.now();
 
@@ -187,6 +193,12 @@ async function executor(job, ctx, deps = defaultDeps) {
     logger,
   });
 
+  // CLASSIFICAÇÃO (F5) — estágio idempotente sobre `classifiedAt IS NULL`,
+  // ANTES do watermark: a janela só "fecha" com a classificação em dia. Falha
+  // aqui derruba o job (retry da fila) sem avançar o watermark, e os eventos
+  // já inseridos são reclassificados sem duplicar (UNIQUE de Findings).
+  const classified = await deps.classify(db, { cds, sourceId: source.ID, now: nowMs, logger });
+
   // Fecho: watermark avança, NUNCA retrocede (guard — mutação M1). Escrito
   // ANTES do scheduleNext: cadeia quebrada aqui é exatamente o que o recovery
   // repara em <= 10 min.
@@ -199,7 +211,8 @@ async function executor(job, ctx, deps = defaultDeps) {
 
   logger.info?.(
     `[scan] source=${source.ID} window=[${windowFrom} → ${windowTo}] pages=${pages} ` +
-    `records=${total} inserted=${inserted} deduped=${deduped} budget=${budget.remaining}`
+    `records=${total} inserted=${inserted} deduped=${deduped} budget=${budget.remaining} ` +
+    `classified=${classified.scanned} matched=${classified.matched} suppressed=${classified.suppressed}`
   );
 }
 
@@ -220,7 +233,8 @@ async function hasLiveScanJob(db, sourceId, excludeJobId) {
  * POLÍTICA — fecho agenda o próximo SCAN da fonte em `now + scanEveryMinutes`.
  * Linha NOVA, nunca regrava terminal; não insere se já há OUTRO job vivo.
  */
-async function scheduleNext(db, source, nowMs, deps = defaultDeps, logger = console, currentJobId = undefined) {
+async function scheduleNext(db, source, nowMs, overrides, logger = console, currentJobId = undefined) {
+  const deps = overrides ? { ...defaultDeps, ...overrides } : defaultDeps;
   if (await hasLiveScanJob(db, source.ID, currentJobId)) return { scheduled: 0 };
   const scheduledAt = nowMs + Number(source.scanEveryMinutes ?? 60) * 60_000;
   await deps.enqueue(db, { kind: 'SCAN', source: source.ID, scheduledAt });
@@ -234,7 +248,8 @@ async function scheduleNext(db, source, nowMs, deps = defaultDeps, logger = cons
  * quebrada (crash entre watermark e INSERT, FAILED terminal, fonte recém-
  * habilitada) — o caminho comum é o scheduleNext (~0 s após o fecho).
  */
-async function recovery(db, { logger = console, now = Date.now() } = {}, deps = defaultDeps) {
+async function recovery(db, { logger = console, now = Date.now() } = {}, overrides) {
+  const deps = overrides ? { ...defaultDeps, ...overrides } : defaultDeps;
   const sources = (await db.run(
     SELECT.from(SOURCES).columns('ID', 'destinationName').where({ enabled: true })
   )) || [];

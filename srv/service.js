@@ -21,9 +21,11 @@ const {
   ruleDefinitionInvalid, ruleVersionConflict, ruleVersionNotFound,
   ruleNotPublished, ruleBaselineProtected,
   contentPackNotFound, contentPackInvalid, isUniqueViolation,
+  rulePackContentImmutable, notificationTargetInvalid,
 } = require('./lib/errors');
 const { compile, evaluate, OPERATOR_NAMES } = require('./lib/rule-evaluator');
 const packs = require('./lib/content-packs');
+const { CONTENT_FIELDS } = packs;
 
 const LOG = cds.log('main-service');
 
@@ -50,6 +52,29 @@ function enumValues(typeFqn) {
   );
 }
 
+/**
+ * Linhas que ESTA requisição de escrita realmente atinge.
+ *
+ * CONTRATO MEDIDO (2026-08-08, CAP 10 + sqlite/HANA — F5): `req.subject`
+ * sozinho NÃO carrega o `.where()` de um UPDATE/DELETE programático — quando o
+ * alvo é endereçado por where-clause, `SELECT.from(req.subject)` devolve a
+ * ENTIDADE INTEIRA. Só quando o alvo vem por chave (o caminho do OData, e o
+ * que os testes da F2 exercitavam) o subject já resolve a linha certa.
+ *
+ * O efeito é traiçoeiro nas duas direções: um guard que rejeita ao encontrar
+ * linha protegida passa a recusar escrita legítima em OUTRA linha (falso
+ * positivo), e um guard que valida estado lê o estado de linhas erradas.
+ *
+ * A cláusula fica em `req.query.UPDATE.where` / `req.query.DELETE.where` —
+ * aplicá-la por cima do subject cobre as duas formas de endereçamento.
+ */
+function targetsOf(req, columns) {
+  const where = req.query?.UPDATE?.where || req.query?.DELETE?.where;
+  const q = SELECT.from(req.subject).columns(...columns);
+  if (where) q.where(where);
+  return q;
+}
+
 /** Snapshot autossuficiente que o avaliador consome (ADR-0015). */
 function buildDefinition(rule, sourceIds) {
   return {
@@ -64,7 +89,10 @@ function buildDefinition(rule, sourceIds) {
 }
 
 module.exports = cds.service.impl(function () {
-  const { Sources, Rules, RuleSources, RuleVersions, Events, ContentPacks } = this.entities;
+  const {
+    Sources, Rules, RuleSources, RuleVersions, Events, ContentPacks,
+    NotificationTargets, NotificationSettings,
+  } = this.entities;
 
   // Resolvidos UMA vez no boot, direto do modelo compilado.
   const OPERATOR_VALUES = enumValues('mav.context.RuleOperator');
@@ -99,7 +127,7 @@ module.exports = cds.service.impl(function () {
     let interval = scanEveryMinutes;
     let overlap = scanOverlapMinutes;
     if (req.event === 'UPDATE' && (interval === undefined || overlap === undefined)) {
-      const current = await SELECT.one.from(req.subject).columns('scanEveryMinutes', 'scanOverlapMinutes');
+      const [current] = await targetsOf(req, ['scanEveryMinutes', 'scanOverlapMinutes']);
       if (current) {
         if (interval === undefined) interval = current.scanEveryMinutes;
         if (overlap === undefined) overlap = current.scanOverlapMinutes;
@@ -158,7 +186,21 @@ module.exports = cds.service.impl(function () {
     // chave OU por where-clause OU em lote. Extrair o ID de req.data/req.params
     // cobriria só a forma com chave na URL: um `DELETE ... where(...)` passaria
     // direto pela guarda (defeito real, pego pelo TC-F2-4).
-    const targets = await SELECT.from(req.subject).columns('ID', 'name', 'baselineProtected');
+    const targets = await targetsOf(req, ['ID', 'name', 'baselineProtected', 'origin']);
+
+    // GUARDA POR DIMENSÃO (ADR-0022): em regra `origin: PACK`, o CONTEÚDO é da
+    // MAV e é imutável no tenant; o ESTADO operacional continua sendo do
+    // cliente. Sem essa separação, "imutável" obrigaria o cliente a copiar o
+    // pack inteiro só para silenciar uma regra barulhenta — pior UX, e ele
+    // perderia os updates. Customização de conteúdo = cópia (copyContentPack).
+    if (req.event === 'UPDATE') {
+      const touched = CONTENT_FIELDS.filter((f) => req.data[f] !== undefined);
+      if (touched.length) {
+        const managed = targets.find((r) => r.origin === 'PACK');
+        if (managed) return req.reject(rulePackContentImmutable(managed.name, touched));
+      }
+    }
+
     const protectedRule = targets.find((r) => r.baselineProtected);
     if (!protectedRule) return;
 
@@ -427,6 +469,128 @@ module.exports = cds.service.impl(function () {
 
     LOG.info('content pack instalado', packId, `(${rulesCreated} regras)`);
     return { packId, rulesCreated, skipped: false };
+  });
+
+  /**
+   * Copia as regras de um pack instalado como regras do CLIENTE (ADR-0022).
+   *
+   * A cópia é a via de customização: `origin: USER`, sem proteção de baseline,
+   * livre para editar — e, por consequência, **fora do alcance do `pack-sync`**
+   * (não recebe updates). A proveniência (pack + versão de origem) fica na nota
+   * da primeira versão publicada, sem custar coluna nova.
+   */
+  this.on('copyContentPack', async (req) => {
+    const { packId } = req.data;
+    if (!packId) return req.reject(fieldRequired('packId'));
+
+    const installed = await SELECT.one.from(ContentPacks).where({ packId });
+    if (!installed) return req.reject(contentPackNotFound(packId));
+
+    const managed = await SELECT.from(Rules).where({ pack_packId: packId, origin: 'PACK' });
+    const now = new Date().toISOString();
+    const by = req.user?.id || 'anonymous';
+    let rulesCopied = 0;
+
+    for (const rule of managed) {
+      const copyId = await copyOneRule(rule, { packId, version: installed.version, now, by });
+      if (copyId) rulesCopied++;
+    }
+
+    LOG.info('content pack copiado', packId, `(${rulesCopied} regras como USER)`);
+    return { packId, rulesCopied };
+  });
+
+  /** Copia UMA regra como regra do cliente (mesma semântica do copyContentPack). */
+  this.on('copyRule', async (req) => {
+    const { rule: ruleId } = req.data;
+    if (!ruleId) return req.reject(fieldRequired('rule'));
+
+    const rule = await SELECT.one.from(Rules).where({ ID: ruleId });
+    if (!rule) return req.reject(entityNotFoundById('Rule', ruleId));
+
+    const pack = rule.pack_packId ? await SELECT.one.from(ContentPacks).where({ packId: rule.pack_packId }) : null;
+    const copyId = await copyOneRule(rule, {
+      packId: rule.pack_packId, version: pack?.version,
+      now: new Date().toISOString(), by: req.user?.id || 'anonymous',
+    });
+    return await SELECT.one.from(Rules).where({ ID: copyId });
+  });
+
+  /**
+   * Duplica uma regra como `origin: USER` e publica a v1 da cópia com a
+   * proveniência na nota. Compartilhado pelas duas actions de cópia.
+   */
+  async function copyOneRule(rule, { packId, version, now, by }) {
+    // ID gerado AQUI, nunca inferido do retorno do INSERT: o shape desse
+    // retorno varia por adaptador, e um `undefined` faria o UPDATE de
+    // `currentVersionNo` cair sem WHERE efetivo — atingindo todas as regras.
+    const copyId = cds.utils.uuid();
+    await INSERT.into(Rules).entries({
+      ID: copyId,
+      name: `Cópia — ${rule.name}`.slice(0, 100),
+      description: rule.description,
+      field: rule.field,
+      operator: rule.operator,
+      value: rule.value,
+      criticality: rule.criticality,
+      cooldownMinutes: rule.cooldownMinutes,
+      notify: rule.notify,
+      enabled: rule.enabled,
+      origin: 'USER',
+      baselineProtected: false,   // cópia nunca herda a proteção
+      pack_packId: null,          // desvinculada: o sync não a alcança
+    });
+
+    const links = await SELECT.from(RuleSources).columns('source_ID').where({ rule_ID: rule.ID });
+    if (links.length) {
+      await INSERT.into(RuleSources).entries(links.map((l) => ({ rule_ID: copyId, source_ID: l.source_ID })));
+    }
+
+    const origin = packId ? `pack ${packId} v${version ?? '?'}` : `regra ${rule.ID}`;
+    await INSERT.into(RuleVersions).entries({
+      rule_ID: copyId,
+      versionNo: 1,
+      definition: JSON.stringify(buildDefinition(rule, links.map((l) => l.source_ID))),
+      publishedAt: now,
+      publishedBy: by,
+      origin: 'USER',
+      note: `cópia de ${origin} — customização do cliente (ADR-0022)`,
+    });
+    await UPDATE(Rules).set({ currentVersionNo: 1 }).where({ ID: copyId });
+    return copyId;
+  }
+
+  // ══ Notificação — destinatários e kill-switch (F5) ════════════════════════
+
+  /** Destinatário tipado (L9): formato validado no SERVICE, nunca só na UI (L10). */
+  this.before(['CREATE', 'UPDATE'], NotificationTargets, (req) => {
+    const { address } = req.data;
+    if (address === undefined) return;
+    if (typeof address !== 'string' || !address.trim()) {
+      return req.reject(notificationTargetInvalid(String(address), 'endereço vazio'));
+    }
+    // Validação deliberadamente simples e local: o que prova o endereço é a
+    // entrega (o contrato anti-falso-SENT), não um regex elaborado.
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address.trim())) {
+      return req.reject(notificationTargetInvalid(address, 'formato de e-mail inesperado'));
+    }
+    req.data.address = address.trim();
+  });
+
+  /** Singleton: uma linha só, key fixa `DEFAULT` (P11). */
+  this.before('CREATE', NotificationSettings, (req) => {
+    req.data.id = 'DEFAULT';
+  });
+
+  /** Trilha de quem desligou o envio — auditoria da decisão do cliente. */
+  this.before('UPDATE', NotificationSettings, (req) => {
+    if (req.data.digestEnabled === false) {
+      req.data.disabledBy = req.user?.id || 'anonymous';
+      req.data.disabledAt = new Date().toISOString();
+    } else if (req.data.digestEnabled === true) {
+      req.data.disabledBy = null;
+      req.data.disabledAt = null;
+    }
   });
 
   /** Catálogo + estado de instalação neste tenant. */

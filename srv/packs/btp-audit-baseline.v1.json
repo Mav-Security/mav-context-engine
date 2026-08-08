@@ -2,7 +2,7 @@
   "packId": "btp-audit-baseline",
   "name": "BTP Audit — baseline de segurança",
   "area": "SECURITY",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "baselineProtected": true,
   "description": "Regras mínimas de vigilância sobre o Audit Log do SAP BTP: autenticação, confiança, autorização e credenciais. Instalada como baseline protegida — não removível nem desativável.",
   "rules": [

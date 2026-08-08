@@ -146,6 +146,36 @@ SELECT DESTINATIONNAME, ENABLED, SCANWATERMARKTO, APIBUDGETTOKENS, APIBUDGETREFI
 Log do worker por scan: `scan source=<id> window=[…] pages=N records=M inserted=I deduped=K budget=B`.
 Erros tipados e causas: [02_Ingestao_e_Fontes.md](../../api/02_Ingestao_e_Fontes.md) §7.
 
+## 5.3 Notificação (F5) — canal, ativos e diagnóstico
+
+**Ativos (ato do operador, uma vez por subaccount):**
+
+1. **Mail Destination `SMTP_MAIL`** no cockpit do provider — **criada em 2026-08-08**: Type `MAIL`, `mail.smtp.host=live.smtp.mailtrap.io`, `mail.smtp.port=587`, `mail.user=api`, `mail.smtp.auth=true`, `mail.smtp.starttls.required=true`, `BasicAuthentication`.
+2. **Remetente**: a destination NÃO carrega `mail.smtp.from` — quem define é o env `NOTIFY_MAIL_FROM`, default **`no-reply@mavhub.com`** (único domínio verificado no servidor; medido).
+3. **Destinatário** no tenant: `POST /main/NotificationTargets {"address": "..."}` — sem target habilitado, o digest não envia (e devolve os achados a `NEW`).
+
+> **Pegadinha medida (2026-08-08):** o `sendMail` **resolve normalmente quando o SMTP recusa a mensagem**. Remetente de domínio não verificado → `550 5.7.1 Sending from domain … is not allowed`; domínio demo → `554 … Demo domains can only be used to send emails to account owner` — nos dois casos **sem exceção** e sem `messageId`. Por isso o produto exige três sinais para gravar `SENT` (id real + nada rejeitado + resposta 2xx). Diagnóstico rápido: `Notifications.status`/`reason` contam o que o servidor respondeu.
+
+**Diagnóstico (SQL no container do TENANT — túnel da §4):**
+
+```sql
+-- pipeline de detecção
+SELECT STATUS, COUNT(*) FROM <schema>.MAV_CONTEXT_FINDINGS GROUP BY STATUS;
+SELECT COUNT(*) FROM <schema>.MAV_CONTEXT_EVENTS WHERE CLASSIFIEDAT IS NULL;   -- backlog de classificação
+-- entregas (a prova do anti-falso-SENT)
+SELECT STATUS, DELIVERYID, FINDINGCOUNT, RECIPIENTS, REASON, SENTAT
+  FROM <schema>.MAV_CONTEXT_NOTIFICATIONS ORDER BY SENTAT DESC LIMIT 5;
+-- kill-switch e destinatários
+SELECT * FROM <schema>.MAV_CONTEXT_NOTIFICATIONSETTINGS;
+SELECT ADDRESS, ENABLED FROM <schema>.MAV_CONTEXT_NOTIFICATIONTARGETS;
+-- ciclo de vida do pack (ADR-0022)
+SELECT PACKID, VERSION, LASTSYNCAT, LASTSYNCOUTCOME FROM <schema>.MAV_CONTEXT_CONTENTPACKS;
+SELECT VERSIONNO, PUBLISHEDBY, NOTE FROM <schema>.MAV_CONTEXT_RULEVERSIONS ORDER BY PUBLISHEDAT DESC LIMIT 5;
+```
+
+Logs do worker: `[classifier] … classified=N matched=M suppressed=K`, `[pack-sync] …`, `[digest] notification=… outcome=…`, `[mail-channel] destino=N veredito=…`.
+Erros tipados e causas: [03_Classificacao_e_Notificacao.md](../../api/03_Classificacao_e_Notificacao.md) §8.
+
 ## 6. Verificação R6 — serviços críticos na região us10 (2026-08-07)
 
 - **Audit Log premium**: plano premium disponível em CF-EU10, CF-EU11 e **CF-US10**

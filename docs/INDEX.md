@@ -14,6 +14,7 @@ Mapa de toda a pasta `docs/`, agrupado por subpasta, com título e resumo extra�
 - [Contrato de Erro](api/00_Contrato_de_Erro.md) — Envelope de erro padronizado e transversal a todos os serviços do backend: estrutura do payload, códigos estáveis, resolução de idioma e exemplos.
 - [Motor de Regras (MainService)](api/01_Motor_de_Regras.md) — Contrato do serviço que cadastra fontes, escreve regras, publica versões imutáveis, simula e instala content packs — a superfície OData V4 do produto na F2.
 - [Ingestão e Fontes (F4)](api/02_Ingestao_e_Fontes.md) — Contrato da ingestão pull: como uma fonte vira eventos consultáveis — destination BTP com `MAV.*` (ADR-0019), janela por watermark, orçamento por página e o **vocabulário canônico de `eventType`** que os content packs casam.
+- [Classificação e Notificação (F5)](api/03_Classificacao_e_Notificacao.md) — Contrato do que acontece **depois** do evento ingerido: classificação contra regras publicadas, cooldown, digest por e-mail com prova real de entrega — e o ciclo de vida do conteúdo gerenciado pela MAV (ADR-0022).
 - [Guia editorial — docs/api](api/guide.md) — Contrato editorial para criar, revisar e manter a documentação dos serviços expostos pelo backend CAP do projeto.
 
 ## docs/architecture/
@@ -42,6 +43,7 @@ Mapa de toda a pasta `docs/`, agrupado por subpasta, com título e resumo extra�
 - [ADR-0020 — Validação em duas camadas: suíte sqlite local + DEV com HANA como gate definitivo (sem QAS)](architecture/adr/ADR-0020-validacao-em-duas-camadas-sem-qas.md) — Suíte local/CI roda em sqlite; 100% da validação de motor e arquitetura acontece no DEV (HANA real) pós-deploy, por frente; não há ambiente QAS — decisão do operador.
 - [ADR-0021 — Unidade comercial: crédito único, pacotes pré-pagos e o que cada modo de IA cobra](architecture/adr/ADR-0021-unidade-comercial-credito-unico.md) — O cliente vê uma moeda só (crédito), comprável em pacotes pelo self-checkout da SAP Store; internamente os contadores seguem separados e cada modo de IA define o que o crédito cobre.
 - [ADR-0022 — Content packs built-in permanentes: imutáveis no tenant, sync automático e customização por cópia](architecture/adr/ADR-0022-content-packs-built-in-sync-e-copia.md) — Conteúdo managed vive no repo do produto (built-in, permanente); tenant recebe updates por política `pack-sync`, customiza só por cópia, e todo update vira RuleVersion local.
+- [ADR-0023 — Destinations de sistema-fonte vivem na subaccount do TENANT (substitui ADR-0019)](architecture/adr/ADR-0023-destinations-de-fonte-na-subaccount-do-tenant.md) — Cada assinante cadastra as destinations das próprias fontes na própria subaccount; o produto as resolve tenant-aware (`iss`/JWT), com fallback ao provider PROIBIDO para fontes.
 - [ADRs — Registro de Decisões de Arquitetura](architecture/adr/README.md) — Regras do registro de decisões: numeração sequencial, formato fixo, imutabilidade após aceite e substituição por ADR novo.
 - [TEMPLATE_ADR — Esqueleto copiável de ADR](architecture/adr/TEMPLATE_ADR.md) — Esqueleto copiável de ADR: copie tudo abaixo da linha horizontal para `ADR-NNNN-<slug>.md` neste diretório e preencha os marcadores.
 
@@ -91,11 +93,13 @@ Mapa de toda a pasta `docs/`, agrupado por subpasta, com título e resumo extra�
 
 ## docs/work/
 
+- [PLAN — Onda de correção de arquitetura: destinations tenant-aware (ADR-0023), ciclo de ativação de packs (herança Sentinel) e limpeza de documentos vivos](work/PLAN_CTX_CORRECAO_ARQUITETURA.md) — **TL;DR:** Corrigir em uma onda os três defeitos estruturais identificados pelo operador após F4/F5: (A) a resolução de destinations de FONTE passa a ser **tenant-aware** (ADR-0023 — o cliente cadastra as fontes na própria subaccount; fallback ao provider proibido; cache por tenant), com migração do DEV para ler o audit log **do consumer**; (B) o ciclo **ativar/desativar matriz** herdado do Sentinel entra no modelo (`ContentPacks.enabled`, cópia de pack nasce **inativa** — "publicar em draft deixa inativo", invariante de auditoria do operador) junto com a chave estável `ruleKey` ≠ `name` (fecha a DT-CTX-PACK-RULEKEY-01); (C) a política de **limpeza de documentos vivos** vira norma (documentos descrevem O QUE É; ADR substituída sai do diretório ativo para `adr/archived/` — histórico preservado e navegável, fora da rotina) e é aplicada: ADR-0019 e ADR-0003 movem para `archived/`, com todos os links ajustados.
 - [PLAN — MAV Context Engine: produto greenfield SAP-first (master do portfólio)](work/PLAN_CTX_MASTER.md) — **Produto:** **MAV Context Engine** — *AI-powered contextualization, classification and analysis for SAP data.* Os cinco pilares (Connect · **Normalize** · Classify · Analyze · **Copilot**) e a arquitetura estão em `docs/architecture/OVERVIEW.md`; o posicionamento de mercado e a dor resolvida, em `docs/business/POSICIONAMENTO_MERCADO.md`; este PLAN é a decisão de engenharia que os realiza.
+- [PROMPT — Onda de correção: destinations tenant-aware, ciclo de ativação de packs e limpeza de documentos vivos](work/PROMPT_CTX_CORRECAO_ARQUITETURA.md) — **Ref:** PLAN_CTX_CORRECAO_ARQUITETURA.md (fonte da verdade das decisões — este PROMPT executa, não re-decide); ADR-0023 (lei da Frente A); ADR-0022 (packs); referência de herança: `sentinel/db/schema.cds:51-77` (`RuleMatrices.active` SEPARADO de `status`) e `sentinel/srv/lib/connectors/auditlog-connector.js` (padrão `iss`/`requireSubscriberContext` — harvest §1.5-①, leitura obrigatória na ETAPA 1).
 - [Trabalho em execução — pares PLAN/PROMPT](work/README.md) — Onde vivem os pares PLAN/PROMPT em andamento, como nomeá-los e quando (e como) eles são arquivados em `done/`.
 
 ## docs/work/done/
 
-- [work/done/](work/done/) — 11 arquivo(s) concluído(s): pares PLAN/PROMPT arquivados e DTs resolvidas (histórico, não indexado individualmente).
+- [work/done/](work/done/) — 13 arquivo(s) concluído(s): pares PLAN/PROMPT arquivados e DTs resolvidas (histórico, não indexado individualmente).
 
-_54 documento(s) indexado(s) + 11 arquivado(s) em docs/work/done/._
+_58 documento(s) indexado(s) + 13 arquivado(s) em docs/work/done/._

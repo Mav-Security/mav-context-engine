@@ -44,6 +44,8 @@ boot ─ platform-reader → Tenants ACTIVE (container do PROVIDER, binding -hdi
 
 Envs do **conector** (F4; detalhe em [02_Ingestao_e_Fontes.md](../api/02_Ingestao_e_Fontes.md) §6): `CONNECTOR_HTTP_TIMEOUT_MS` (120000), `CONNECTOR_DESTINATION_TIMEOUT_MS` (`min(30000, HTTP)`), `SOURCE_BUDGET_PAGES_PER_HOUR` (120).
 
+Envs da **notificação** (F5; detalhe em [03_Classificacao_e_Notificacao.md](../api/03_Classificacao_e_Notificacao.md) §7): `DIGEST_EVERY_MINUTES` (60, piso 15), `DIGEST_MAX_FINDINGS` (50), `NOTIFY_MAIL_DESTINATION` (`SMTP_MAIL`), `NOTIFY_MAIL_FROM` (`no-reply@mavhub.com` — obrigatório), `NOTIFY_MAIL_TIMEOUT_MS` (30000). O kill-switch do cliente **não** é env: é dado do tenant (`NotificationSettings`).
+
 Parâmetros **por job**, lidos da linha (nunca de env): `maxAttempts` (default 3) e `runtimeCapSeconds` (default 300) — quem enfileira decide. Desde a F4 a linha também carrega `windowFrom/windowTo` — a janela de trabalho gravada pelo executor SCAN (telemetria/reprocesso por período).
 
 A configuração efetiva é logada no boot (`[worker] configuração efetiva: {...}`) junto do `owner`, do estado do binding da plataforma e dos executores registrados.
@@ -89,6 +91,8 @@ Trabalho recorrente por tenant que **não é job** (não passa pela fila): regis
 | Política | Dona | O que faz |
 |---|---|---|
 | `scan-recovery` | F4 (`srv/connectors/scan.js`) | Fonte `enabled` sem job SCAN vivo (`QUEUED`/`RUNNING`) → insere SCAN com `scheduledAt = now` — repara cadeia quebrada em ≤ 10 min (TC-CTX-10). O caminho comum continua sendo o `scheduleNext` do fecho (~0 s) |
+| `pack-sync` | F5 (`srv/lib/pack-sync.js`) | Pack instalado com versão < catálogo built-in → sobrescreve o **conteúdo** das regras `origin: PACK` publicando `RuleVersion` (`publishedBy='pack-sync'`), cria as novas, desativa (nunca apaga) as que saíram, e grava a trilha em `ContentPacks` (ADR-0022) |
+| `digest-schedule` | F5 (`srv/lib/notify/digest.js`) | Decide QUANDO há resumo a enviar. 1ª condição: `NotificationSettings.digestEnabled` (kill-switch do cliente — desligado, nada é enfileirado). Depois: sem `DIGEST` vivo, regra com `notify=true`, achados `NEW` e cadência (`DIGEST_EVERY_MINUTES`) vencida |
 
 A separação é a mesma do ADR-0016 §4: o worker tem a MECÂNICA (timer/tenants/registry); o CONTEÚDO da política vive no módulo do kind.
 

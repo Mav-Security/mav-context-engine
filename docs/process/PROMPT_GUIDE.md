@@ -151,7 +151,7 @@ O detalhe do PROMPT é proporcional à complexidade e ao risco de erro:
 
 ## 5. Formato B — Etapas estruturadas
 
-Esqueleto completo e copiável em [templates/TEMPLATE_PROMPT.md](templates/TEMPLATE_PROMPT.md). Estrutura: cabeçalho → **Diretivas de Implementação** → **Contexto** → **ETAPA 0 bloqueadora** → ETAPAs 1..N (cada uma com Validação Estática + Runtime) → **Resumo de Etapas** → **FINDINGS E DÍVIDA TÉCNICA** → última etapa de sincronização de registries + arquivamento (§7) → seção opcional **ATALHO DE VALIDAÇÃO PROFUNDA**, mantida só em entrega crítica (§5.5).
+Esqueleto completo e copiável em [templates/TEMPLATE_PROMPT.md](templates/TEMPLATE_PROMPT.md). Estrutura: cabeçalho → **Diretivas de Implementação** → **Protocolo de execução** (§10) → **Contexto** → **ETAPA 0 bloqueadora** → ETAPAs 1..N (cada uma com Validação Estática + Runtime) → **Resumo de Etapas** → **FINDINGS E DÍVIDA TÉCNICA** → última etapa de sincronização de registries + arquivamento (§7) → seção opcional **ATALHO DE VALIDAÇÃO PROFUNDA**, mantida só em entrega crítica (§5.5).
 
 ### 5.1 As 7 Diretivas fixas
 
@@ -416,7 +416,7 @@ Todo PROMPT que resolve, descarta ou cria dívidas inclui como **última etapa**
 | Paridade "X = Y" usada como premissa sem diff dos dois lados | Colar os 2 trechos com `arquivo:linha`; cláusulas, não prosa (§6.6) |
 | Guarda nova sem teste que falha quando removida | Teste discriminador / prova por mutação (§6.7) |
 | PROMPT que termina só com `node --check` + grep | Pelo menos 1 ETAPA runtime; sem ambiente → `DT-VALIDATION-RUNTIME-PENDING` bloqueia arquivamento (§5.4) |
-| "Smoke pendente (operador)" sem comando+output concreto | Cada check exige comando exato + valor esperado específico (§5.4) |
+| "Smoke pendente (operador)" sem comando+output concreto | Cada check exige comando exato + valor esperado específico; pendência real vira `DT-VALIDATION-RUNTIME-PENDING-<NN>` completa (§5.4, §10.4) |
 | `and`/`or`/`not` em expression binding UI5 | `&&`/`||`/`!` (§6.8) |
 | Campo OData ambíguo ou não validado contra o schema | Nome exato, validado antes do bind (§6.8) |
 | Chaves i18n omitidas ("o modelo inventa") | Listar TODAS as chaves, todos os idiomas (§6.8) |
@@ -427,6 +427,7 @@ Todo PROMPT que resolve, descarta ou cria dívidas inclui como **última etapa**
 | PROMPT-filho criado com pai parcial em `docs/work/` | Anexar nova ETAPA ao pai (§2.3) |
 | Duplicar lógica entre serviços "por simplicidade" | 2+ consumidores → módulo compartilhado desde o início |
 | Etapa de commit/push/PR dentro do PROMPT | Git é do operador — remover a etapa (§7.2) |
+| Parar entre ETAPAs para pedir confirmação com validação verde | Sequência é a regra-mestra — validação verde autoriza a próxima etapa (§10) |
 
 ---
 
@@ -447,10 +448,57 @@ Todo PROMPT que resolve, descarta ou cria dívidas inclui como **última etapa**
 - [ ] Sem redundância com o PLAN — instruções, não justificativas.
 - [ ] Ordem de execução respeita dependências.
 - [ ] O documento pode ser lido isoladamente por uma IA.
+- [ ] Bloco `## Protocolo de execução` presente, herdado intacto do template — a execução segue o §10, não improvisação.
 
 ---
 
-## 10. Fontes normativas
+## 10. Protocolo de execução (para o agente executor)
+
+Os §1–§9 disciplinam a **redação**; este § disciplina a **execução**. Ele consolida em UMA lista fechada as regras de parada até então espalhadas pelos guias — fora dessa lista, a execução não para. Todo PROMPT gerado pelo template carrega este contrato em bloco próprio ([templates/TEMPLATE_PROMPT.md](templates/TEMPLATE_PROMPT.md)); a skill `/run-prompt` o aplica.
+
+**Regra-mestra: EXECUTE AS ETAPAS EM SEQUÊNCIA.** A validação verde da ETAPA N é a autorização automática para a ETAPA N+1 — pedir permissão para continuar é desvio de protocolo, não prudência.
+
+### 10.1 Três regras de qualidade
+
+1. **Read antes de Edit, no MESMO turno.** Toda edição é precedida pela leitura do trecho alvo no turno em que a edição acontece — leitura de turnos anteriores envelhece (a própria execução muda o arquivo). Sem grounding do turno, não editar. (Diretiva 3 aplicada ao ato de editar.)
+2. **Validação imediata + linha de progresso.** Ao fechar as edições da ETAPA N, rodar o bloco `Validação da ETAPA N` inteiro e reportar em **1-2 linhas** com o resultado-chave verbatim (contagem do grep, exit code, `N passed, 0 failed`) — não parágrafos, não interpretação ("parece ok"). Falha trivial (typo, import, caminho) dentro do escopo da etapa: corrigir e re-rodar sem consultar.
+3. **TodoWrite de todas as ETAPAs, antes da primeira edição.** Uma entrada por ETAPA (0 → N+1), na ordem do `Resumo de Etapas`; `in_progress` ao iniciar, `completed` somente quando a validação da etapa passou. (Agente sem ferramenta de todos: manter lista equivalente visível nas linhas de progresso.)
+
+### 10.2 PARE E PERGUNTE — lista fechada
+
+Interromper e devolver ao operador **somente** nestes casos:
+
+1. **Premissa caiu** — grep/comando da ETAPA 0 diverge do esperado (§5.3; ETAPA 0 do template: ABORTAR): premissa caída devolve ao PLAN ([ONBOARDING §3](../ONBOARDING.md)).
+2. **Âncora morta** — linha/função/entidade citada pelo PROMPT (`arquivo:linha`) não existe no arquivo real. Variante de premissa caída (§5.3) — não "procurar algo parecido" e seguir.
+3. **Contrato divergente** — shape/tipo/retorno real difere do que o PROMPT assume (Diretiva 7, §6.5).
+4. **Falha não trivial de validação** — comando do bloco de Validação da etapa (`cds compile`, `node --check`, `npx tsc --noEmit`, `npm test`, grep) falha por causa fora do escopo da etapa ou cuja correção re-decidiria o PLAN.
+5. **Ambiguidade real** — decisão não coberta pelo PROMPT, com 2+ caminhos razoáveis e **nenhum claramente mais conservador**. Existindo caminho conservador claro: tomá-lo e registrar como finding/DT ([DT_GUIDE §1](DT_GUIDE.md)) — sem parar.
+6. **Invenção** — prosseguir exigiria inventar nome, caminho, shape, valor ou endpoint não derivável do PROMPT/PLAN/repo (Diretiva 4).
+7. **Finding crítico** — risco de regressão ou dado incorreto: interromper a etapa e informar antes de continuar ([DT_GUIDE §1](DT_GUIDE.md)).
+8. **Dúvida de fronteira** — shell/tenancy/exposição de serviço ([PLAN_GUIDE §4.1](PLAN_GUIDE.md)) ou categoria MEIO-TERMO do atalho de validação (§5.5): parar e alinhar.
+
+### 10.3 NÃO PARE PARA
+
+- **Confirmar etapa verde** — reportar a linha de progresso e seguir; "concluí a ETAPA 2, posso ir para a 3?" é proibido.
+- **Anunciar plano de ação entre etapas** — o plano é o próprio PROMPT.
+- **Re-perguntar o que o PLAN/PROMPT já decidem** — executar, não re-decidir (§1).
+- **Registrar finding não-crítico** — linha na tabela `FINDINGS E DÍVIDA TÉCNICA` + caminho conservador + seguir (Diretiva 5).
+- **Preencher o RELATÓRIO FINAL ou executar a última etapa (§7.2)** — fazem parte da execução, não são um novo pedido ao operador.
+
+### 10.4 RELATÓRIO FINAL — contrato de saída
+
+Uma única mensagem, após a última ETAPA:
+
+1. **Linha-resumo:** `ETAPAs 0–N+1 concluídas · F findings · D DTs novas · R DTs resolvidas` (+ etapas DEFERIDAS, se houver).
+2. **Arquivos tocados** — caminho + linhas relevantes.
+3. **Tabela `FINDINGS E DÍVIDA TÉCNICA` preenchida NO PROMPT** — o chat não é registro (§5.2).
+4. **As 3 portas do §7, com evidência real:** Porta 1 — greps/compilações verdes; Porta 2 — comando da suíte + exit code + contagens (`N passed, 0 failed`); Porta 3 — comando + output runtime observado, **ou** `DT-VALIDATION-RUNTIME-PENDING-<NN>` com os 3 campos obrigatórios (comando exato, output esperado concreto, bloqueador — §5.4; [DT_GUIDE §6.5](DT_GUIDE.md)). A fórmula vaga "smoke runtime pendente (operador) — checks listados" é rejeitada (§5.4); o par **não** é arquivado com a DT aberta.
+5. **Estado do par:** movido para `docs/work/done/` (3 portas + registries sincronizados, §7.2) ou nota `**Status (AAAA-MM-DD):** parcial — <o que falta>` com gatilho.
+6. **Git: nada executado, nada sugerido como próximo passo do agente** — commit/branch/PR são do operador (§5.2, §7.2).
+
+---
+
+## 11. Fontes normativas
 
 - [PLAN_GUIDE.md](PLAN_GUIDE.md) — o registro de decisão do qual todo PROMPT deriva.
 - [DT_GUIDE.md](DT_GUIDE.md) — ciclo de vida da dívida técnica que a última etapa sincroniza; DoD de três portas (§4.2).

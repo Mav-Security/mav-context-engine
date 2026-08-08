@@ -38,6 +38,20 @@ service MainService {
   @readonly
   entity ContentPacks as projection on db.ContentPacks;
 
+  /** Achados — escrita é do pipeline de classificação (F5). */
+  @readonly
+  entity Findings as projection on db.Findings;
+
+  /** Registro de entregas do digest — escrita é do executor DIGEST. */
+  @readonly
+  entity Notifications as projection on db.Notifications;
+
+  /** Destinatários tipados do digest (L9). Validação no service (L10). */
+  entity NotificationTargets as projection on db.NotificationTargets;
+
+  /** Kill-switch de notificação do cliente (singleton `DEFAULT`). */
+  entity NotificationSettings as projection on db.NotificationSettings;
+
   /** Cria ou atualiza uma regra simples. NÃO publica — ver publishRule. */
   action UpsertSimpleRule(
     ID              : UUID,
@@ -74,6 +88,16 @@ service MainService {
   /** Instala um content pack do catálogo. Idempotente por `packId`. */
   action installContentPack(packId : String(60)) returns InstallResult;
 
+  /**
+   * Copia as regras de um pack instalado como regras do CLIENTE
+   * (`origin: USER`, editáveis, sem proteção) — a via de customização do
+   * ADR-0022. As cópias não recebem updates do pack.
+   */
+  action copyContentPack(packId : String(60)) returns CopyResult;
+
+  /** Copia UMA regra (de pack ou não) como regra do cliente. */
+  action copyRule(rule : UUID) returns Rules;
+
   /** Catálogo de packs disponíveis + estado de instalação neste tenant. */
   function listContentPacks() returns many PackCatalogEntry;
 
@@ -100,6 +124,11 @@ service MainService {
     packId       : String(60);
     rulesCreated : Integer;
     skipped      : Boolean;
+  }
+
+  type CopyResult {
+    packId       : String(60);
+    rulesCopied  : Integer;
   }
 
   type PackCatalogEntry {

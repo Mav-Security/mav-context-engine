@@ -6,6 +6,16 @@ Registro versionado da evolução da metodologia PLAN/PROMPT/DT deste template; 
 
 Mudança de metodologia (regra nova, formato alterado, correção de processo) entra aqui como nova entrada **no topo**, no formato `## X.Y.Z (AAAA-MM-DD)`, dizendo o que mudou e por quê. Na mesma mudança: o arquivo [`TEMPLATE_VERSION`](../../TEMPLATE_VERSION) é atualizado para o mesmo valor e os guias/templates afetados são atualizados junto — o CHANGELOG registra a evolução, não substitui os guias. Projetos instanciados absorvem mudanças comparando o seu `TEMPLATE_VERSION` com o do template.
 
+## 1.1.0 (2026-08-08)
+
+**Protocolo de execução para PROMPTs** — a metodologia passa a disciplinar também o comportamento do agente EXECUTOR, não só a redação:
+
+1. [PROMPT_GUIDE.md](PROMPT_GUIDE.md) ganhou o **§10 — Protocolo de execução** (Fontes normativas renumeradas para §11): execução em sequência como regra-mestra; 3 regras de qualidade (Read-antes-de-Edit no mesmo turno, validação por etapa com linha de progresso verbatim, TodoWrite de todas as ETAPAs); lista FECHADA de "PARE E PERGUNTE" consolidando as paradas antes espalhadas (ETAPA 0 divergente §5.3, finding crítico DT_GUIDE §1, MEIO-TERMO §5.5, fronteira PLAN_GUIDE §4.1, premissa caída ONBOARDING §3) mais os gatilhos de âncora morta, contrato divergente, ambiguidade sem caminho conservador e invenção; lista "NÃO PARE PARA" (etapa verde não pede confirmação); contrato do RELATÓRIO FINAL alinhado ao DoD de 3 portas — pendência de runtime só como `DT-VALIDATION-RUNTIME-PENDING-<NN>` completa, nunca "smoke pendente — checks listados" (§5.4).
+2. [templates/TEMPLATE_PROMPT.md](templates/TEMPLATE_PROMPT.md) carrega o bloco `## Protocolo de execução` — todo PROMPT novo nasce com o contrato inline; checklist do §9 e anti-padrões do §8 amarrados ao §10.
+3. Skill nova `/run-prompt` (`.claude/skills/run-prompt/`) executa PROMPTs sob o protocolo (com handoff para `/close-dt`); `/new-prompt` valida a presença do bloco; `AGENTS.md` aponta o §10.
+
+Motivação: execuções paravam entre etapas verdes para pedir confirmação (fricção sem ganho de segurança) e relatórios registravam pendência de runtime na fórmula vaga que o §5.4 já rejeitava.
+
 ## 1.0.0+ctx.f0 (2026-08-06) — instanciação MAV Context Engine
 
 Repositório instanciado do `mav-cap-template` v1.0.0 (frente F0, `PLAN_CTX_FUNDACAO`): nome `mav-context-engine`, namespace `mav.context`; banco adaptado de PostgreSQL para **SAP HANA Cloud + `cds-mtxs`** ([ADR-0014](../architecture/adr/ADR-0014-hana-cloud-e-cds-mtxs.md) substitui o ADR-0003; geração `@sap/cds` ^10); ADRs 0006–0018 materializados; lições L1–L10 registradas em [pitfalls.md](../standards/pitfalls.md); os 4 documentos fundadores do produto (POSICIONAMENTO, OVERVIEW, PLAN master, ROTEIRO) preexistiam à instanciação e foram preservados byte a byte.

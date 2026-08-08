@@ -126,6 +126,14 @@ Famílias de **ingestão** (F4 — destination/conector; consumidor: [02_Ingesta
 | `source_budget_exhausted` | Token bucket da fonte esgotou no meio da janela (job re-tenta pós-refill) | 429 | `{consumed}` |
 | `ingest_unknown_connector` | `connectorType` sem mapper no registry do Normalize | 422 | `{connectorType}` |
 
+Famílias de **conteúdo gerenciado e notificação** (F5 — ADR-0022/0006; consumidor: [03_Classificacao_e_Notificacao.md](03_Classificacao_e_Notificacao.md)):
+
+| Chave | Uso | Status | Placeholders |
+|---|---|---|---|
+| `rule_pack_content_immutable` | Alteração da dimensão CONTEÚDO (`field/operator/value/criticality`) de regra `origin: PACK` — customização é por cópia | 403 | `{name}`, `{fields}` |
+| `channel_destination_invalid` | Destination não serve como canal de e-mail (ausente, tipo ≠ MAIL, sem destinatário válido) | 422 | `{name}`, `{detail}` |
+| `notification_target_invalid` | Endereço de destinatário fora do formato aceito | 400 | `{address}`, `{detail}` |
+
 ### 6.1 `entity_state_changed` vs precondição de estado
 
 Dois `409` de estado com semânticas distintas — não confundir:

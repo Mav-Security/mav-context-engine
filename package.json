@@ -11,6 +11,7 @@
     "@cap-js/hana": "^3",
     "@sap-cloud-sdk/connectivity": "^4.8.0",
     "@sap-cloud-sdk/http-client": "^4.8.0",
+    "@sap-cloud-sdk/mail-client": "^3.24.0",
     "@sap/cds": "^10",
     "@sap/cds-mtxs": "^4",
     "@sap/xssec": "^4",

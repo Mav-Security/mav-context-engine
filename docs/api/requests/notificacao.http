@@ -1,0 +1,74 @@
+# Classificação e Notificação (F5) — requests de referência
+# Uso local: cds watch → http://localhost:4004 (auth mocked).
+# Contrato completo: ../03_Classificacao_e_Notificacao.md
+
+@host = http://localhost:4004
+@main = {{host}}/odata/v4/main
+
+### 1. Cadastrar destinatário do digest (tipado — validado no service)
+POST {{main}}/NotificationTargets
+Content-Type: application/json
+
+{
+  "address": "seguranca@cliente.exemplo",
+  "channel": "SMTP_CENTRAL",
+  "enabled": true
+}
+
+### 2. Listar destinatários
+GET {{main}}/NotificationTargets?$select=ID,address,channel,enabled
+
+### 3. DESLIGAR o envio de notificações (a detecção continua)
+POST {{main}}/NotificationSettings
+Content-Type: application/json
+
+{ "id": "DEFAULT", "digestEnabled": false }
+
+### 3b. Religar o envio
+PATCH {{main}}/NotificationSettings('DEFAULT')
+Content-Type: application/json
+
+{ "digestEnabled": true }
+
+### 4. Achados por status (SUPPRESSED = cooldown ativo na detecção)
+GET {{main}}/Findings?$select=ID,criticality,status,detectedAt,versionNo&$orderby=detectedAt desc&$top=20
+
+### 4b. Só os que ainda não entraram em digest
+GET {{main}}/Findings?$filter=status eq 'NEW'&$count=true&$top=5
+
+### 5. Entregas — a prova do anti-falso-SENT
+# SENT exige deliveryId REAL do canal; ACCEPTED_NO_ID e FAILED trazem `reason`.
+GET {{main}}/Notifications?$select=ID,status,deliveryId,findingCount,recipients,reason,sentAt&$orderby=sentAt desc
+
+### 6. Conteúdo gerenciado: tentar editar CONTEÚDO de regra do pack → 403
+PATCH {{main}}/Rules(<ID-de-regra-PACK>)
+Content-Type: application/json
+
+{ "value": "meu-valor" }
+
+### 6b. …mas ESTADO operacional é do cliente → 200 (exceto baseline)
+PATCH {{main}}/Rules(<ID-de-regra-PACK-nao-baseline>)
+Content-Type: application/json
+
+{ "notify": false }
+
+### 7. Customizar: copiar o pack (cópias USER, editáveis, fora do sync)
+POST {{main}}/copyContentPack
+Content-Type: application/json
+
+{ "packId": "btp-audit-baseline" }
+
+### 7b. Copiar UMA regra
+POST {{main}}/copyRule
+Content-Type: application/json
+
+{ "rule": "<ID-da-regra>" }
+
+### 8. Estado do pack instalado (trilha do pack-sync)
+GET {{main}}/ContentPacks?$select=packId,version,lastSyncAt,lastSyncOutcome
+
+### 9. Histórico de versões de uma regra (o sync publica com publishedBy=pack-sync)
+GET {{main}}/RuleVersions?$filter=rule_ID eq <ID-da-regra>&$select=versionNo,publishedBy,publishedAt,note&$orderby=versionNo desc
+
+# NOTA: a fila (`Jobs`) não tem superfície OData por desenho (ADR-0016).
+# Telemetria de jobs DIGEST: SQL no container do tenant — runbook §5.3.

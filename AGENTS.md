@@ -38,3 +38,5 @@ Instruções obrigatórias para qualquer agente de IA que edite este repositóri
 ## Antes de editar
 
 Leia [docs/ONBOARDING.md](docs/ONBOARDING.md) — os 5 minutos que evitam retrabalho: ordem de leitura, como rodar testes e lints e o ciclo PLAN→PROMPT→DT resumido.
+
+Vai **executar** um PROMPT existente? Siga o protocolo de execução — sequência, lista fechada de paradas e RELATÓRIO FINAL — do [docs/process/PROMPT_GUIDE.md](docs/process/PROMPT_GUIDE.md) §10; a skill `/run-prompt` o aplica.

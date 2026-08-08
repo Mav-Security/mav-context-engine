@@ -138,7 +138,9 @@ const silent = { info: () => {}, warn: () => {}, error: () => {} };
     executors._reset(); policies._reset();
     require('../../srv/connectors/index.js').registerAll();
     assert.strictEqual(typeof executors.get('SCAN'), 'function', 'SCAN ausente do registry');
-    assert.deepStrictEqual(policies.all().map(([n]) => n), ['scan-recovery']);
+    // A F5 acrescentou `pack-sync` no mesmo registro de boot (ADR-0022).
+    assert.deepStrictEqual(policies.all().map(([n]) => n).sort(), ['digest-schedule', 'pack-sync', 'scan-recovery']);
+    assert.strictEqual(typeof executors.get('DIGEST'), 'function', 'DIGEST ausente do registry');
   });
 
   // ── TC-CTX-5: dedupe estrutural com janelas sobrepostas ─────────────────

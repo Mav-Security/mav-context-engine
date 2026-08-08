@@ -50,6 +50,11 @@ const MESSAGES = {
   content_pack_not_found: "Content pack '{packId}' não existe no catálogo.",
   content_pack_invalid: "Content pack '{packId}' inválido: {detail}",
 
+  // ── Conteúdo managed: packs e canal (F5 / ADR-0022, ADR-0006) ────
+  rule_pack_content_immutable: "A regra '{name}' é conteúdo gerenciado pela MAV: {fields} não podem ser alterados. Faça uma cópia do pack para customizar.",
+  channel_destination_invalid: "Destination '{name}' não serve como canal de e-mail: {detail}",
+  notification_target_invalid: "Destinatário '{address}' inválido: {detail}",
+
   // ── Ingestão: destinations (ADR-0019) e conectores (F4) ──────────
   destination_not_found: "Destination '{name}' não existe na subaccount (ou o binding do Destination Service está ausente).",
   destination_missing_contract: "Destination '{name}' não tem a Additional Property 'MAV.connectorType' (contrato ADR-0019).",
@@ -207,6 +212,26 @@ function contentPackInvalid(packId, detail) {
   return buildError('content_pack_invalid', 400, { packId, detail });
 }
 
+/**
+ * 403 — tentativa de alterar a dimensão CONTEÚDO de uma regra managed
+ * (ADR-0022): field/operator/value/criticality são da MAV. O estado
+ * operacional (enabled/notify/cooldown) continua sendo do cliente.
+ */
+function rulePackContentImmutable(name, fields) {
+  const list = Array.isArray(fields) ? fields.join(', ') : String(fields);
+  return buildError('rule_pack_content_immutable', 403, { name, fields: list });
+}
+
+/** 422 — destination existe mas não serve como canal de e-mail (tipo/props). */
+function channelDestinationInvalid(name, detail) {
+  return buildError('channel_destination_invalid', 422, { name, detail });
+}
+
+/** 400 — endereço de destinatário fora do formato aceito (L9/L10). */
+function notificationTargetInvalid(address, detail) {
+  return buildError('notification_target_invalid', 400, { address, detail });
+}
+
 /** 404 — destination inexistente (getDestination devolveu null — contrato medido). */
 function destinationNotFound(name) {
   return buildError('destination_not_found', 404, { name });
@@ -265,6 +290,9 @@ module.exports = {
   ruleBaselineProtected,
   contentPackNotFound,
   contentPackInvalid,
+  rulePackContentImmutable,
+  channelDestinationInvalid,
+  notificationTargetInvalid,
   destinationNotFound,
   destinationMissingContract,
   destinationWrongConnector,

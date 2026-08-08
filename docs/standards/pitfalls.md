@@ -72,6 +72,12 @@ Para acrescentar um item novo, siga a §8. Os itens estão agrupados por tema: C
 - **Causa:** `cds.connect.to('db')` **não** carrega o CSN. Sem `cds.model`, o CAP não expande a projeção da entidade nem aliasa as colunas — sai `SELECT *` sem aspas, e aí vale a §3.0 (HANA dobra para maiúsculas). O defeito é invisível em dev porque o sqlite ecoa a caixa pedida mesmo sem modelo.
 - **Regra prática:** todo processo próprio carrega o modelo **antes** de conectar — `if (!cds.model) cds.model = await cds.load('*')` — e loga a contagem de entidades no boot (modelo vazio vira sintoma visível, não varredura inerte). Cubra com teste estrutural de **ordem** (`cds.load` antes de `cds.connect.to('db')`): o sintoma só existe no HANA, então nenhum teste local o reproduz. Caso real: F10 do PROMPT_CTX_INGESTAO — o worker da F4 marcava toda fonte como desabilitada em produção com a suíte inteira verde. *(A F3 escapou por acidente: usava só SQL cru com aliases quotados.)*
 
+### 3.0b `req.subject` NÃO carrega o `where` de UPDATE/DELETE programático
+
+- **Sintoma:** um guard de `before(['UPDATE','DELETE'])` que lê `SELECT.from(req.subject)` passa a recusar escrita **legítima** assim que a tabela ganha uma segunda linha — ou valida o estado da linha errada. Com uma linha só na entidade, tudo parece funcionar; o defeito aparece quando o cenário cresce.
+- **Causa:** quando o alvo é endereçado por **chave** (`UPDATE(entity, id)`, o caminho do OData/UI), `req.subject` resolve exatamente aquela linha. Quando é endereçado por **where-clause** (`UPDATE(entity).where(...)` — comum em código e em teste), o `where` fica em `req.query.UPDATE.where` / `req.query.DELETE.where` e **não** entra no subject: `SELECT.from(req.subject)` devolve a **entidade inteira**.
+- **Regra prática:** resolva o alvo por um helper único que combina as duas fontes — `SELECT.from(req.subject)` + `.where(req.query.UPDATE?.where ?? req.query.DELETE?.where)` quando houver — e cubra com teste que tenha **pelo menos duas linhas** na entidade (uma protegida e uma livre): com uma linha só, guard correto e guard furado passam igual. Medido em 2026-08-08 (CAP 10); caso real: F5 do PROMPT_CTX_CLASSIFY_NOTIFY — os guards de baseline e de cadência da F2 nasceram com o furo e ninguém viu, porque os testes usavam uma linha por cenário.
+
 ### 3.1 SQL cru devolve colunas em minúsculas
 
 - **Sintoma:** `r.ID` é `undefined` ao consumir linhas vindas de SQL cru; um `UPDATE ... WHERE ID = ANY(...)` afeta 0 linhas; registros ficam presos em estado intermediário aos milhares, sem nenhum erro.
