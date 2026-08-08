@@ -305,6 +305,22 @@ Toda guarda introduzida (filtro de tenant, anti-órfão, dedup, fencing) precisa
 
 Se um log de WARN/ERROR que deveria ser raro aparece em **100% das execuções**, o problema provavelmente está no **detector** (a condição que dispara o log), não na operação. Se o estado real (banco/UI/response) mostra que a operação aconteceu mas o detector diz que falhou, auditar primeiro o contrato de retorno (§6.5), antes de hipotetizar timing de deploy ou race condition.
 
+### 6.10 Sem consumidor nesta entrega? Entrega COMENTADO
+
+Invariante 11 do `AGENTS.md`. Durante a execução é comum enxergar o campo/função que a próxima frente vai precisar — **escrever é permitido, ativar não**. O item entra comentado no lugar exato onde viverá, com a frente dona e a serventia em 1 linha:
+
+```js
+// PENDENTE-CONSUMIDOR(F5): agrupa findings por chave de cooldown antes do digest.
+// function groupByCooldownKey(findings) { … }
+```
+
+Na redação do PROMPT:
+
+- Etapa que introduz item comentado declara na Validação **Estática**: `grep -n "PENDENTE-CONSUMIDOR" <arquivo>` → N hits, cada um com frente dona identificada.
+- **Nenhum teste, doc de API, coleção de requests ou item de checklist referencia código comentado** — se referenciar, ou o item tem consumidor (descomente) ou a referência é falsa (remova).
+- Etapa que **traz o call site** de um item pendente descomenta na mesma etapa e o cita na validação: guarda **e** call site com `arquivo:linha`, como qualquer gap fechado (§6.7).
+- Ao ler o repo antes de executar (Diretiva 3), tratar bloco `PENDENTE-CONSUMIDOR` como **desenho**, nunca como código existente: ele não roda, não tem coluna no banco e não está testado.
+
 ---
 
 ## 7. Definition of Done — as 3 portas, ciclo de vida e arquivamento
@@ -423,6 +439,7 @@ Todo PROMPT que resolve, descarta ou cria dívidas inclui como **última etapa**
 - [ ] Formato B: 7 Diretivas presentes; ETAPA 0 bloqueadora cobrindo toda premissa externa.
 - [ ] Cada ETAPA com Validação Estática; pelo menos 1 ETAPA com Runtime (comando + output concreto) ou justificativa `n/a`.
 - [ ] Guardas novas com teste discriminador previsto.
+- [ ] Item sem consumidor previsto entra comentado com `PENDENTE-CONSUMIDOR(<frente>)`; nada comentado é referenciado por teste/doc/checklist (§6.10).
 - [ ] Etapa de registro de parâmetros, se aplicável (§6.2).
 - [ ] Última etapa: sincronização de `docs/debt/` + arquivamento em `docs/work/done/` (§7.2).
 - [ ] Nenhuma etapa de git.

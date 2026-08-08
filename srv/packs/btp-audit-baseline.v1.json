@@ -1,0 +1,70 @@
+{
+  "packId": "btp-audit-baseline",
+  "name": "BTP Audit — baseline de segurança",
+  "area": "SECURITY",
+  "version": "1.0.0",
+  "baselineProtected": true,
+  "description": "Regras mínimas de vigilância sobre o Audit Log do SAP BTP: autenticação, confiança, autorização e credenciais. Instalada como baseline protegida — não removível nem desativável.",
+  "rules": [
+    {
+      "name": "Falha de autenticação",
+      "description": "Tentativa de login rejeitada. Isolada é ruído; em volume, indica ataque de força bruta ou credencial vazada.",
+      "field": "eventType",
+      "operator": "EQ",
+      "value": "authentication.failed",
+      "criticality": "MEDIUM",
+      "cooldownMinutes": 15,
+      "notify": true
+    },
+    {
+      "name": "Destination criada ou alterada",
+      "description": "Destination governa para onde a plataforma se conecta e com que credencial — alteração muda a superfície de integração.",
+      "field": "eventType",
+      "operator": "IN_LIST",
+      "value": ["destination.created", "destination.updated", "destination.deleted"],
+      "criticality": "HIGH",
+      "cooldownMinutes": 60,
+      "notify": true
+    },
+    {
+      "name": "Role collection atribuída ou revogada",
+      "description": "Mudança de autorização efetiva de um usuário: o caminho mais curto para escalonamento de privilégio.",
+      "field": "eventType",
+      "operator": "CONTAINS",
+      "value": "rolecollection",
+      "criticality": "HIGH",
+      "cooldownMinutes": 60,
+      "notify": true
+    },
+    {
+      "name": "Configuração de confiança (IdP) alterada",
+      "description": "Trust configuration define quem pode emitir identidade aceita pelo subaccount — alteração indevida permite personificação.",
+      "field": "eventType",
+      "operator": "CONTAINS",
+      "value": "trust",
+      "criticality": "CRITICAL",
+      "cooldownMinutes": 30,
+      "notify": true
+    },
+    {
+      "name": "Usuário criado",
+      "description": "Criação de identidade no subaccount — acompanha onboarding legítimo e também persistência de invasor.",
+      "field": "eventType",
+      "operator": "EQ",
+      "value": "user.created",
+      "criticality": "MEDIUM",
+      "cooldownMinutes": 60,
+      "notify": true
+    },
+    {
+      "name": "Service key emitida",
+      "description": "Service key é credencial de longa duração para acesso programático: emissão fora de processo é risco direto de vazamento.",
+      "field": "eventType",
+      "operator": "CONTAINS",
+      "value": "servicekey",
+      "criticality": "HIGH",
+      "cooldownMinutes": 60,
+      "notify": true
+    }
+  ]
+}

@@ -12,7 +12,7 @@
 | Org / Space | `MAV-context-engine-cf-dev` / `mav-context-engine-dev` |
 | HANA | `mav-context-engine-hana-free` (hana-cloud/**hana-free**, criada NO space ⇒ sem Instance Mapping) |
 | Apps | `mav-context-engine-srv` (backend), `mav-context-engine-mtx` (sidecar mtxs), `mav-context-engine-db-platform-deployer` (task, fica `stopped`) |
-| Serviços managed | `-auth` (xsuaa/application, xsappname **`mav-context-engine-dev`**), `-db` (service-manager/container), `-hdi` (hana/hdi-shared — container do PROVIDER), `-registry` (saas-registry/application, appName **`mav-context-engine-dev`**) |
+| Serviços managed | `-auth` (xsuaa/application, xsappname **`mav-context-engine-dev`**), `-db` (service-manager/container), `-hdi` (hana/hdi-shared — container do PROVIDER), `-registry` (saas-registry/application, appName **`mav-context-engine-dev`**), `-auditlog` (auditlog/**premium** — trilha oficial, ADR-0018; plano listado como *free* nesta subaccount) |
 | Consumer de teste | subaccount `customer-consumer-subaccount`, tenant `90ea880a-45db-4c36-a2c9-59634e2e9715` |
 
 O provider-como-consumer (tenant `bb8e6a70-14b6-41ce-acb9-e3808073b6a0`) foi usado no
@@ -59,6 +59,19 @@ do usuário RT não é o do container. Tabelas: `MAV_CONTEXT_PLATFORM_TENANTS`,
 `…_TENANTSETTINGS`, `…_PROVISIONINGLOG` (SELECT com alias quotado fixa a caixa).
 Credenciais de containers de TENANT: API do Service Manager com o binding `-db`
 (`GET /v1/service_instances` — label `tenant_id` — e `/v1/service_bindings`).
+
+**Tabelas do TENANT** (mesmo caminho, com as credenciais do container do tenant —
+modelo da F2): `MAV_CONTEXT_SOURCES`, `MAV_CONTEXT_RULES`, `MAV_CONTEXT_RULESOURCES`,
+`MAV_CONTEXT_RULEVERSIONS`, `MAV_CONTEXT_CONTENTPACKS`, `MAV_CONTEXT_EVENTS`.
+Consultas mais úteis no diagnóstico do motor:
+
+```sql
+-- histórico de uma regra (sequência densa, sem buraco)
+SELECT VERSIONNO, PUBLISHEDBY, NOTE FROM "<schema>".MAV_CONTEXT_RULEVERSIONS
+ WHERE RULE_ID = '<id>' ORDER BY VERSIONNO;
+-- baseline instalada por content pack
+SELECT NAME, CRITICALITY, BASELINEPROTECTED FROM "<schema>".MAV_CONTEXT_RULES WHERE ORIGIN = 'PACK';
+```
 
 ## 5. Ciclo de assinatura (comportamento verificado)
 

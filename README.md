@@ -8,7 +8,7 @@ O backend CAP do **MAV Context Engine** (os apps UI5 vivem em repo shell separad
 
 Os quatro documentos fundadores (leia nesta ordem):
 
-1. [docs/POSICIONAMENTO_MERCADO.md](docs/POSICIONAMENTO_MERCADO.md) — posicionamento de mercado e dor resolvida (visão de negócio).
+1. [docs/POSICIONAMENTO_MERCADO.md](docs/business/POSICIONAMENTO_MERCADO.md) — posicionamento de mercado e dor resolvida (visão de negócio).
 2. [docs/architecture/OVERVIEW.md](docs/architecture/OVERVIEW.md) — arquitetura-alvo: módulos, fluxos, tenancy, integrações.
 3. [docs/work/PLAN_CTX_MASTER.md](docs/work/PLAN_CTX_MASTER.md) — o PLAN master aprovado (decisão de engenharia; baseline greenfield).
 4. [docs/ROTEIRO_IMPLEMENTACAO.md](docs/ROTEIRO_IMPLEMENTACAO.md) — o roteiro operacional das frentes F0–F8 e do trilho de IA.

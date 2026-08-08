@@ -15,11 +15,12 @@ Recorte das DTs cuja execução hoje seria prematura ou impossível, cada uma co
 
 ---
 
-## Registro — 1 DT
+## Registro — 2 DTs
 
 | DT | Sev | Área | § origem | Condição de disparo |
 |---|---|---|---|---|
 | DT-CTX-PURGE-QUEUE-01 | Média | Sidecar/jobs | [CONSOLIDADA §2](DIVIDA_TECNICA_CONSOLIDADA.md#2--f1--saas-multitenant-prompt_ctx_saas_mtxs) | **VERIFICÁVEL** — F3 entregue: `ls docs/work/done/PROMPT_CTX_FILA*.md` existe (lib única de claim/lease/fencing); ao disparar, migrar o purge-sweep do `setInterval` para job `kind: PURGE` na fila única |
+| DT-CTX-TIER-FLOOR-01 | Média | Motor/guards | [CONSOLIDADA §3](DIVIDA_TECNICA_CONSOLIDADA.md#3--f2--modelo--motor-prompt_ctx_modelo_motor) | **VERIFICÁVEL** — existir leitor do container do provider no `srv` (`grep -rn "platform-conn\|TenantSettings" srv/` → ≥1 hit fora de comentário); ao disparar, aplicar `max(15, MIN_SCAN_MINUTES do tier)` no guard de cadência e estender TC-CTX-3 |
 ---
 
 ## O que este arquivo NÃO cobre

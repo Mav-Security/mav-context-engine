@@ -110,7 +110,7 @@ Cada subseção é fiel à tabela do PLAN §8. Os passos abaixo são o esqueleto
 
 **Objetivo:** repositório instanciado do template, adaptado a HANA/mtxs, com ADRs, pitfalls e CI operantes. **Pré-condições:** nenhuma (primeira frente); entitlements do §3 verificáveis.
 
-1. Instanciar o `mav-cap-template` no repo `mav-context-engine` em **dois atos** — o `scripts/init-project.js` **não copia entre repos** (só renomeia placeholders in place na raiz onde roda): primeiro **copiar a árvore do template com lista de exclusão dos 4 docs que já existem** — [POSICIONAMENTO_MERCADO.md](POSICIONAMENTO_MERCADO.md), [architecture/OVERVIEW.md](architecture/OVERVIEW.md) (colide no mesmo caminho relativo com o do template; o do produto prevalece), [work/PLAN_CTX_MASTER.md](work/PLAN_CTX_MASTER.md) e este roteiro —, depois rodar `init-project.js` **já dentro do repo do produto**. O mecanismo exato (exclusão na cópia × backup/restauração) é fixado no PLAN da F0.
+1. Instanciar o `mav-cap-template` no repo `mav-context-engine` em **dois atos** — o `scripts/init-project.js` **não copia entre repos** (só renomeia placeholders in place na raiz onde roda): primeiro **copiar a árvore do template com lista de exclusão dos 4 docs que já existem** — [business/POSICIONAMENTO_MERCADO.md](business/POSICIONAMENTO_MERCADO.md), [architecture/OVERVIEW.md](architecture/OVERVIEW.md) (colide no mesmo caminho relativo com o do template; o do produto prevalece), [work/PLAN_CTX_MASTER.md](work/PLAN_CTX_MASTER.md) e este roteiro —, depois rodar `init-project.js` **já dentro do repo do produto**. O mecanismo exato (exclusão na cópia × backup/restauração) é fixado no PLAN da F0.
 2. Adaptar o template (que nasce PostgreSQL — ADR-0003) a **HANA + mtxs**: `package.json` (adicionar `@sap/cds-mtxs`, remover driver PostgreSQL), `cds requires` com perfil `hana`, `mta.yaml`, remoção dos scripts/artefatos PG.
 3. Registrar os **ADRs 0006–0018** (via `/new-adr`): 0014 (HANA+mtxs) **marca como Substituído o ADR-0003** — único dos três que existe como arquivo no template; 0004/0005 pertencem ao baseline antigo, não existem no repo instanciado, e o supersede deles é registrado apenas no texto do 0014; 0013 reescrito (UI híbrida/Work Zone); 0015 (modelo limpo), 0016 (fila única), 0017 (porta push), 0018 (auditoria via plugin); 0006–0012 conforme OVERVIEW §7. Todos **Aceitos antes de F2**. *Nota:* a linha F0 do PLAN §8 ("ADRs 0013–0018") e a P4 ("numeram a partir de 0014") registram só o recorte novo e estão aquém do checklist §7 do PLAN e do OVERVIEW §7 — o intervalo completo 0006–0018 é a leitura que prevalece.
 4. Registrar as **lições L1–L10** (PLAN §1.4) em `docs/standards/pitfalls.md` — a herança paga do Sentinel entra como conhecimento versionado.
@@ -137,7 +137,7 @@ Cada subseção é fiel à tabela do PLAN §8. Os passos abaixo são o esqueleto
 
 **Objetivo:** modelo de negócio completo no container do tenant e avaliador de regras com versões nativas. **Pré-condições:** F1; ADRs 0015/0018 Aceitos; ALS premium disponível.
 
-1. Modelar o container do tenant (`db/schema.cds`): todas as entidades do PLAN §2.2 (Sources, Rules, RuleVersions, ContentPacks, Events, Findings, Notifications, CooldownStates, Jobs, Extractions, ObjectRegistry, ObjectAccessLog, ConsumptionCounters, entidades de IA) — **sem OrgUnits, sem matrizes, PKs naturais** (P9).
+1. Modelar o **núcleo do motor** no container do tenant (`db/schema.cds`): `Sources` (ponteiro para BTP Destination — ADR-0019), `Rules`, `RuleSources`, `RuleVersions`, `ContentPacks`, `Events` — **sem OrgUnits, sem matrizes, PKs naturais** (P9). *(Emenda de minimalismo, operador 2026-08-07: as demais entidades do PLAN §2.2 nascem nas frentes donas — nada de schema-only especulativo.)*
 2. Anotar `@PersonalData` e ativar `@cap-js/audit-logging` (P15). O trigger HDI append-only de `AiRuleChangeLog` **não nasce aqui**: a entidade nasce na F2 (passo 1), mas o trigger e o TC-CTX-24(c) são entrega da **IA-F4**, conforme PLAN §11.6.
 3. Implementar o avaliador de regras: compilação da regra simples, avaliação **sempre sobre `RuleVersions` publicadas**, snapshot em `Findings.evaluatedAttributes`.
 4. Implementar `UpsertSimpleRule` + dry-run/simulação contra janela histórica; reversão em 1 passo (republicar versão anterior).
@@ -149,7 +149,7 @@ Cada subseção é fiel à tabela do PLAN §8. Os passos abaixo são o esqueleto
 
 ### 4.4 F3 — `PLAN_CTX_JOB_ORCHESTRATION` (fila única)
 
-**Objetivo:** uma lib de fila e um worker, mecânica escrita uma vez para os 4 kinds. **Pré-condições:** F2 (entidade `Jobs` existe); ADR-0016 Aceito.
+**Objetivo:** uma lib de fila e um worker, mecânica escrita uma vez para os 4 kinds. **Pré-condições:** F2 executada; ADR-0016 Aceito. *(Emenda de minimalismo: a entidade `Jobs` nasce AQUI, junto com sua mecânica — colunas fechadas pelo PLAN master §2.2/§3.2.)*
 
 1. Implementar `srv/lib/job-queue`: claim atômico com lock, lease com fencing por dono, teto de runtime **na linha do job**, reaper, backoff com kill-switch, devolução no SIGTERM (L4).
 2. Restringir SQL nativo à lib de fila, com teste de contrato próprio (L5 — casing/retorno de DML).

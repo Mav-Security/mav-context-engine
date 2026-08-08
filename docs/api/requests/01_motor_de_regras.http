@@ -1,0 +1,152 @@
+### ══════════════════════════════════════════════════════════════════
+### Motor de Regras (MainService) — coleção executável
+###
+### Contrato: docs/api/01_Motor_de_Regras.md
+### Uso local:  cds watch   → @host = http://localhost:4004
+### Uso no DEV: JWT do tenant (runbook §5) → @host = URL do srv em CF
+###
+### VS Code: extensão REST Client (envia com "Send Request" acima de cada ###).
+### ══════════════════════════════════════════════════════════════════
+
+@host = http://localhost:4004
+@token = COLE_O_JWT_AQUI
+
+### ── Fontes ────────────────────────────────────────────────────────
+
+### Listar fontes
+GET {{host}}/main/Sources
+Authorization: Bearer {{token}}
+
+### Criar fonte (aponta para uma BTP Destination — ADR-0019)
+# @name criarFonte
+POST {{host}}/main/Sources
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "destinationName": "btp-audit-dev",
+  "scanEveryMinutes": 60,
+  "scanOverlapMinutes": 5
+}
+
+@sourceId = {{criarFonte.response.body.ID}}
+
+### Cadência abaixo do piso → 400 cadence_below_floor
+POST {{host}}/main/Sources
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "destinationName": "abaixo-do-piso", "scanEveryMinutes": 5 }
+
+### Sobreposição maior que o intervalo → 400 overlap_exceeds_interval
+POST {{host}}/main/Sources
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "destinationName": "overlap-invalido", "scanEveryMinutes": 30, "scanOverlapMinutes": 45 }
+
+### ── Regras ────────────────────────────────────────────────────────
+
+### Criar regra (NÃO publica — o comportamento só muda em publishRule)
+# @name upsertRegra
+POST {{host}}/main/UpsertSimpleRule
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Falha de autenticação",
+  "description": "Login rejeitado no BTP",
+  "field": "eventType",
+  "operator": "EQ",
+  "value": "authentication.failed",
+  "criticality": "MEDIUM",
+  "cooldownMinutes": 30,
+  "notify": true,
+  "sources": ["{{sourceId}}"]
+}
+
+@ruleId = {{upsertRegra.response.body.ID}}
+
+### Operador fora do registry → 400 field_invalid_value
+POST {{host}}/main/UpsertSimpleRule
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "name": "regex proibido", "field": "eventType", "operator": "REGEX", "value": ".*" }
+
+### Simular ANTES de publicar (definition inline — não precisa de regra salva)
+POST {{host}}/main/dryRunRule
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "definition": "{\"field\":\"eventType\",\"operator\":\"CONTAINS\",\"value\":\"destination\"}",
+  "maxEvents": 1000
+}
+
+### Publicar → cria RuleVersions(N+1)
+POST {{host}}/main/publishRule
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "rule": "{{ruleId}}", "note": "vigilância de login" }
+
+### Simular a versão publicada
+POST {{host}}/main/dryRunRule
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "rule": "{{ruleId}}", "maxEvents": 1000 }
+
+### Histórico de versões (navegação — dispensa key predicate composto)
+GET {{host}}/main/Rules({{ruleId}})/versions?$orderby=versionNo desc&$select=versionNo,publishedAt,publishedBy,note
+Authorization: Bearer {{token}}
+
+### Leitura direta de uma versão — key predicate COMPLETO é obrigatório
+GET {{host}}/main/RuleVersions(rule_ID={{ruleId}},versionNo=1)
+Authorization: Bearer {{token}}
+
+### Reverter para a v1 (cria versão nova; a v1 permanece intacta)
+POST {{host}}/main/revertRule
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "rule": "{{ruleId}}", "toVersionNo": 1 }
+
+### ── Content packs ─────────────────────────────────────────────────
+
+### Catálogo + estado de instalação
+GET {{host}}/main/listContentPacks()
+Authorization: Bearer {{token}}
+
+### Instalar a baseline de segurança do BTP (idempotente)
+POST {{host}}/main/installContentPack
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "packId": "btp-audit-baseline" }
+
+### Repetir a instalação → {"rulesCreated": 0, "skipped": true}
+POST {{host}}/main/installContentPack
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "packId": "btp-audit-baseline" }
+
+### Regras da baseline (protegidas)
+GET {{host}}/main/Rules?$filter=origin eq 'PACK'&$select=name,criticality,baselineProtected,currentVersionNo
+Authorization: Bearer {{token}}
+
+### Tentar desativar uma regra de baseline → 403 rule_baseline_protected
+### (substitua <ID> por um ID devolvido na consulta acima)
+PATCH {{host}}/main/Rules(<ID>)
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "enabled": false }
+
+### ── Eventos (leitura — ingestão é da F4) ──────────────────────────
+
+### Eventos recentes
+GET {{host}}/main/Events?$orderby=occurredAt desc&$top=20&$select=ID,occurredAt,actorId
+Authorization: Bearer {{token}}

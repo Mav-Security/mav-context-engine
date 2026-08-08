@@ -33,6 +33,22 @@ const MESSAGES = {
   field_required: "O campo '{field}' é obrigatório.",
   field_invalid_value: "Valor '{value}' inválido para o campo '{field}'. Valores aceitos: {accepted}.",
   entity_not_found_by_id: "{entity} '{id}' não encontrado(a).",
+
+  // ── Fontes: cadência de varredura ────────────────────────────────
+  cadence_below_floor: "Intervalo de {value} min abaixo do piso de {floor} min permitido pelo plano.",
+  cadence_above_ceiling: "Intervalo de {value} min acima do teto de {ceiling} min (1 dia).",
+  overlap_exceeds_interval: "Sobreposição de {overlap} min não pode exceder o intervalo de {interval} min.",
+
+  // ── Regras e versões ─────────────────────────────────────────────
+  rule_definition_invalid: "Definição de regra inválida: {detail}",
+  rule_version_conflict: "Outra publicação da regra '{rule}' ocorreu ao mesmo tempo. Tente novamente.",
+  rule_version_not_found: "Versão {versionNo} da regra '{rule}' não encontrada.",
+  rule_baseline_protected: "A regra '{name}' pertence a uma baseline protegida e não pode ser alterada nem removida.",
+  rule_not_published: "A regra '{rule}' ainda não tem versão publicada.",
+
+  // ── Content packs ────────────────────────────────────────────────
+  content_pack_not_found: "Content pack '{packId}' não existe no catálogo.",
+  content_pack_invalid: "Content pack '{packId}' inválido: {detail}",
 };
 
 /**
@@ -104,6 +120,82 @@ function entityNotFoundById(entity, id) {
   return buildError('entity_not_found_by_id', 404, { entity, id });
 }
 
+/**
+ * Violação de UNIQUE/PK do banco — discriminador do 409 de publicação
+ * concorrente de `RuleVersions` (PLAN §3.2).
+ *
+ * CONTRATO MEDIDO (probe da F2/ETAPA 0.4 — NÃO alterar sem re-medir):
+ *   @cap-js/sqlite → { code: 'ERR_SQLITE_ERROR', errcode: 1555|2067, errstr: 'constraint failed' }
+ *                    `code` é GENÉRICO (vale para qualquer erro sqlite): o
+ *                    discriminador é `errcode` — 1555 = CONSTRAINT_PRIMARYKEY,
+ *                    2067 = CONSTRAINT_UNIQUE.
+ *   @cap-js/hana   → { code: 301 } ("unique constraint violated").
+ *
+ * Ancorado em chave numérica, nunca no texto da mensagem (pitfalls.md §2.4):
+ * texto muda com idioma e versão do driver. Qualquer outro erro NÃO é
+ * conflito — deixar propagar como 500, jamais mascarar de 409.
+ *
+ * @param {any} err
+ * @returns {boolean}
+ */
+function isUniqueViolation(err) {
+  if (!err) return false;
+  const sqliteCodes = [1555, 2067];       // PRIMARYKEY, UNIQUE
+  if (sqliteCodes.includes(Number(err.errcode))) return true;
+  if (Number(err.code) === 301) return true;  // HANA
+  return false;
+}
+
+/** 400 — cadência abaixo do piso do plano. */
+function cadenceBelowFloor(value, floor) {
+  return buildError('cadence_below_floor', 400, { value, floor });
+}
+
+/** 400 — cadência acima do teto (1 dia). */
+function cadenceAboveCeiling(value, ceiling) {
+  return buildError('cadence_above_ceiling', 400, { value, ceiling });
+}
+
+/** 400 — sobreposição maior que o intervalo. */
+function overlapExceedsInterval(overlap, interval) {
+  return buildError('overlap_exceeds_interval', 400, { overlap, interval });
+}
+
+/** 400 — snapshot de regra inválido (erro vindo do rule-evaluator). */
+function ruleDefinitionInvalid(detail) {
+  return buildError('rule_definition_invalid', 400, { detail });
+}
+
+/** 409 — duas publicações disputaram o mesmo `versionNo`. */
+function ruleVersionConflict(rule) {
+  return buildError('rule_version_conflict', 409, { rule });
+}
+
+/** 404 — versão pedida não existe. */
+function ruleVersionNotFound(rule, versionNo) {
+  return buildError('rule_version_not_found', 404, { rule, versionNo });
+}
+
+/** 409 — regra ainda sem publicação (não há snapshot a avaliar/reverter). */
+function ruleNotPublished(rule) {
+  return buildError('rule_not_published', 409, { rule });
+}
+
+/** 403 — regra de baseline protegida por content pack. */
+function ruleBaselineProtected(name) {
+  return buildError('rule_baseline_protected', 403, { name });
+}
+
+/** 404 — pack inexistente no catálogo. */
+function contentPackNotFound(packId) {
+  return buildError('content_pack_not_found', 404, { packId });
+}
+
+/** 400 — pack presente no catálogo mas com conteúdo inválido. */
+function contentPackInvalid(packId, detail) {
+  return buildError('content_pack_invalid', 400, { packId, detail });
+}
+
 module.exports = {
   DEFAULT_STATUS,
   MESSAGES,
@@ -112,4 +204,15 @@ module.exports = {
   fieldRequired,
   fieldInvalidValue,
   entityNotFoundById,
+  isUniqueViolation,
+  cadenceBelowFloor,
+  cadenceAboveCeiling,
+  overlapExceedsInterval,
+  ruleDefinitionInvalid,
+  ruleVersionConflict,
+  ruleVersionNotFound,
+  ruleNotPublished,
+  ruleBaselineProtected,
+  contentPackNotFound,
+  contentPackInvalid,
 };

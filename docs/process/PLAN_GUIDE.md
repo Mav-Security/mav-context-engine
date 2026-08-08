@@ -90,7 +90,8 @@ Se há schema change: mostrar a entidade CDS completa com localização, tabela 
 Regras:
 
 - Quando números de linha mudam com frequência, referencie pela **função**, não pela linha.
-- Cada entidade/tabela citada é marcada **EXISTENTE** (com localização) ou **NOVA (criada neste PLAN)**. Referência especulativa sem marca é bug do PLAN — o PROMPT derivado pode implementar contra recurso inexistente.
+- Cada entidade/tabela citada é marcada **EXISTENTE** (com localização), **NOVA (criada neste PLAN)** ou **PROJETADA (comentada — consumidor em `<frente>`)**. Referência especulativa sem marca é bug do PLAN — o PROMPT derivado pode implementar contra recurso inexistente.
+- **Terceira marca — PROJETADA** (invariante 11 do `AGENTS.md`): campo/função que o PLAN prevê mas cujo consumidor pertence a outra frente entra **comentado** no código, com `PENDENTE-CONSUMIDOR(<frente>)` ([cap-backend.md §4](../standards/cap-backend.md), regra 6). No PLAN, item PROJETADO **não** aparece em §5 (Testes) nem em §7 (Checklist) como entregue — ele é desenho, não entrega. Regra-mãe: adicionar campo é barato, remover é destrutivo; nada entra ativo sem quem o use.
 - **Regra do `grep` validador:** antes de finalizar o PLAN, rode para cada entidade citada `grep -n "entity <Nome>" db/schema.cds`. Zero matches sem a marca NOVA = corrigir o PLAN.
 
 ### 3.5 Decisões de arquitetura — documentar opções

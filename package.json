@@ -7,6 +7,7 @@
     "node": ">=20"
   },
   "dependencies": {
+    "@cap-js/audit-logging": "^1.2.2",
     "@cap-js/hana": "^3",
     "@sap/cds": "^10",
     "@sap/cds-mtxs": "^4",
@@ -65,10 +66,57 @@
     "build": {
       "target": "gen",
       "tasks": [
-        { "src": "db", "for": "hana", "options": { "model": ["db", "srv", "app", "app/*", "@sap/cds/srv/outbox"] } },
-        { "src": "db-platform", "for": "hana", "dest": "db-platform", "options": { "model": ["db-platform"] } },
-        { "src": "mtx/sidecar", "for": "mtx-sidecar", "options": { "model": ["db", "srv", "app", "app/*", "@sap/cds/srv/outbox", "mtx/sidecar"] } },
-        { "src": "srv", "for": "nodejs", "options": { "model": ["db", "srv", "app", "app/*", "@sap/cds/srv/outbox", "@sap/cds-mtxs/srv/bootstrap"] } }
+        {
+          "src": "db",
+          "for": "hana",
+          "options": {
+            "model": [
+              "db",
+              "srv",
+              "app",
+              "app/*",
+              "@sap/cds/srv/outbox"
+            ]
+          }
+        },
+        {
+          "src": "db-platform",
+          "for": "hana",
+          "dest": "db-platform",
+          "options": {
+            "model": [
+              "db-platform"
+            ]
+          }
+        },
+        {
+          "src": "mtx/sidecar",
+          "for": "mtx-sidecar",
+          "options": {
+            "model": [
+              "db",
+              "srv",
+              "app",
+              "app/*",
+              "@sap/cds/srv/outbox",
+              "mtx/sidecar"
+            ]
+          }
+        },
+        {
+          "src": "srv",
+          "for": "nodejs",
+          "options": {
+            "model": [
+              "db",
+              "srv",
+              "app",
+              "app/*",
+              "@sap/cds/srv/outbox",
+              "@sap/cds-mtxs/srv/bootstrap"
+            ]
+          }
+        }
       ]
     }
   }

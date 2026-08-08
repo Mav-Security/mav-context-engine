@@ -102,6 +102,22 @@ Regras:
 3. Os serviços expõem **projeções** sobre as entidades do schema (`as projection on db.X`) — nunca redeclaram entidades.
 4. Mudança destrutiva (drop de coluna, troca de chave) exige migração documentada e planejada — nunca "ajuste direto" no banco de um ambiente.
 5. O modelo precisa compilar sempre: `npx cds compile srv` roda no CI e deve passar em qualquer commit.
+6. **Campo sem consumidor nasce COMENTADO** (invariante 11 do `AGENTS.md`). Modelar à frente é permitido e desejável — materializar coluna à frente, não: a coluna criada para uma funcionalidade que nunca chegou vira órfã que ninguém ousa dropar (drop é mudança destrutiva, regra 4). O campo projetado fica **no lugar exato onde viverá**, comentado, com a frente dona e a serventia em 1 linha:
+
+```cds
+entity Rules : cuid, managed {
+  name : String(100) @mandatory;
+  // PENDENTE-CONSUMIDOR(F5): chave de agrupamento do cooldown, lida pelo supressor de notificações.
+  // cooldownKey : String(200);
+}
+```
+
+   Regras do mecanismo:
+   - **Descomentar é ato da entrega que traz o call site** — nunca "já deixa ativo que depois usa". Guarda e consumidor entram juntos (mesma disciplina do §7.1 de [pitfalls.md](pitfalls.md)).
+   - O bloco comentado **não conta como entregue**: nenhum checklist, teste, doc de API ou coleção de requests pode referenciá-lo.
+   - Vale igualmente para função, action, parâmetro e env var (`srv/`, libs, `mta.yaml`).
+   - Inventário a qualquer momento: `grep -rn "PENDENTE-CONSUMIDOR" db/ srv/ mta.yaml`.
+   - Item que atravessa **duas frentes** sem ganhar consumidor vira decisão explícita na frente seguinte: apagar ou registrar dívida com gatilho — comentário eterno também é lixo, só que mais barato.
 
 ## 5. Garantias obrigatórias do handler (validação de runtime)
 
@@ -232,6 +248,7 @@ Se o projeto é multi-cliente com isolamento lógico (banco compartilhado + colu
 - Mensagem de erro genérica, sem nomear campo/referência e sem status HTTP correto.
 - Texto de erro hardcoded no handler em vez de chave i18n + builder.
 - DDL manual no banco ou coluna criada fora de `db/schema.cds`.
+- Campo, função ou action **ativos sem consumidor** na mesma entrega ("já deixa pronto para a próxima frente") — o lugar deles é comentado com `PENDENTE-CONSUMIDOR(<frente>)` (§4, regra 6).
 - Default silencioso quando configuração obrigatória está ausente.
 
 ## 12. Checklist de conformidade (PR de backend)

@@ -52,6 +52,7 @@ modules:
       - name: mav-context-engine-db      # service-manager: acesso runtime aos containers de tenant
       - name: mav-context-engine-auth    # XSUAA (o gerador não ligou ao srv — finding F1)
       - name: mav-context-engine-hdi     # container do PROVIDER (plataforma — PLAN P7)
+      - name: mav-context-engine-auditlog # trilha oficial via @cap-js/audit-logging (ADR-0018)
       # F4/F5: - name: mav-context-engine-destination
 
   # ═══════════════════════════════════════════════════════════
@@ -130,6 +131,18 @@ resources:
     parameters:
       service: service-manager
       service-plan: container
+
+  # ═══════════════════════════════════════════════════════════
+  # SAP Audit Log Service — trilha oficial de dados pessoais e
+  # modificações (ADR-0018). Plano premium é o único que aceita log
+  # escrito pela aplicação; a integração é 100% do plugin
+  # @cap-js/audit-logging (nenhuma chamada manual à API do ALS).
+  # ═══════════════════════════════════════════════════════════
+  - name: mav-context-engine-auditlog
+    type: org.cloudfoundry.managed-service
+    parameters:
+      service: auditlog
+      service-plan: premium
   - name: mav-context-engine-registry
     type: org.cloudfoundry.managed-service
     requires:

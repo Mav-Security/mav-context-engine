@@ -4,7 +4,7 @@ Instruções obrigatórias para qualquer agente de IA que edite este repositóri
 
 ## Propósito
 
-**MAV Context Engine** — *AI-powered contextualization, classification and analysis for SAP data.* SaaS multi-tenant no BTP (HANA + `cds-mtxs`) que lê fontes SAP, normaliza, classifica por regras versionadas e notifica — com camada de IA governada. Posicionamento: [docs/POSICIONAMENTO_MERCADO.md](docs/POSICIONAMENTO_MERCADO.md) · arquitetura: [docs/architecture/OVERVIEW.md](docs/architecture/OVERVIEW.md) · decisão de engenharia: [docs/work/PLAN_CTX_MASTER.md](docs/work/PLAN_CTX_MASTER.md) · sequência de execução: [docs/ROTEIRO_IMPLEMENTACAO.md](docs/ROTEIRO_IMPLEMENTACAO.md). O repositório nasceu do `mav-cap-template` (metodologia PLAN/PROMPT/DT, standards, testes e CI).
+**MAV Context Engine** — *AI-powered contextualization, classification and analysis for SAP data.* SaaS multi-tenant no BTP (HANA + `cds-mtxs`) que lê fontes SAP, normaliza, classifica por regras versionadas e notifica — com camada de IA governada. Posicionamento: [docs/business/POSICIONAMENTO_MERCADO.md](docs/business/POSICIONAMENTO_MERCADO.md) · arquitetura: [docs/architecture/OVERVIEW.md](docs/architecture/OVERVIEW.md) · decisão de engenharia: [docs/work/PLAN_CTX_MASTER.md](docs/work/PLAN_CTX_MASTER.md) · sequência de execução: [docs/ROTEIRO_IMPLEMENTACAO.md](docs/ROTEIRO_IMPLEMENTACAO.md). O repositório nasceu do `mav-cap-template` (metodologia PLAN/PROMPT/DT, standards, testes e CI).
 
 ## Invariantes (nunca viole)
 
@@ -18,6 +18,7 @@ Instruções obrigatórias para qualquer agente de IA que edite este repositóri
 8. **Modelo limpo ([ADR-0015](docs/architecture/adr/ADR-0015-modelo-de-dados-limpo.md))**: sem OrgUnits, sem matrizes, sem discriminador de tenant — `grep -rniE "orgunit|matrix|RuleMatrices" db/ srv/` deve permanecer em **0**; o container HDI é a fronteira ([ADR-0014](docs/architecture/adr/ADR-0014-hana-cloud-e-cds-mtxs.md)).
 9. **Fila única ([ADR-0016](docs/architecture/adr/ADR-0016-job-orchestration-unica.md))**: mecânica de job (claim/lease/fencing/reaper) existe em UMA lib; política de negócio vive nos services — nunca criar fila paralela nem soldar regra à mecânica.
 10. **IA só via Orchestration ([ADR-0011](docs/architecture/adr/ADR-0011-consumo-de-ia-via-orchestration.md))**: nenhuma chamada direta a endpoint de modelo; nenhuma chamada LLM no caminho crítico de detecção.
+11. **Nada sem consumidor entra ATIVO no artefato — entra COMENTADO.** Projetar à frente é bem-vindo (o desenho não se perde); materializar à frente não é. Campo, coluna, função, action ou parâmetro **sem consumidor nesta entrega** nasce comentado, no lugar exato onde viverá, marcado `PENDENTE-CONSUMIDOR(<frente>)` + 1 linha dizendo a que serve. **Descomentar é ato da entrega que traz o call site** — nunca antes. Detalhe operacional: [docs/standards/cap-backend.md §4](docs/standards/cap-backend.md) (regra 6); marcação em PLAN/PROMPT: [PLAN_GUIDE §3.4](docs/process/PLAN_GUIDE.md) (marca **PROJETADA**) e [PROMPT_GUIDE §6.10](docs/process/PROMPT_GUIDE.md). Motivo: adicionar campo é barato, remover é destrutivo — coluna órfã de funcionalidade que nunca chegou é dívida que ninguém ousa apagar.
 
 ## Frentes de mudança
 

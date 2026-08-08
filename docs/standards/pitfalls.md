@@ -234,6 +234,18 @@ Para acrescentar um item novo, siga a §8. Os itens estão agrupados por tema: C
 - **Causa:** stubs são tautológicos para contratos do driver (itens 3.1–3.3). E o CLI `cds deploy --to postgres` pode ignorar credenciais injetadas por env e cair silenciosamente em SQLite.
 - **Regra prática:** suba um Postgres efêmero local e faça o deploy do schema **programaticamente**: configure `cds.env.requires.db` em processo, antes do load, e use `await cds.deploy(await cds.load('*')).to(db)`. No preload local, **sem** a chave `ssl` (o PG local não tem TLS). Desabilite side-effects de boot (flags de worker) e injete o db de teste pelo ponto de injeção da suíte.
 
+### 6.9 `cds.tx()` no teste passa por cima dos handlers do serviço
+
+- **Sintoma:** suíte de integração verde com **todos** os casos de rejeição "passando" — o `INSERT`/`UPDATE` que deveria ser recusado por um guard é aceito, e o teste que esperava a rejeição é o único a falhar (ou nem isso, se ele só verificasse o estado final).
+- **Causa:** `cds.tx({...}, tx => tx.run(query))` cria uma transação **do banco**: a query vai direto ao `cds.db`, sem passar pela cadeia de handlers do serviço. Guards `before`, validações de enum e actions vivem no **serviço** — nada disso roda por esse caminho.
+- **Regra prática:** teste de comportamento de serviço usa **`srv.tx(...)`** (ou `srv.send`/HTTP); `cds.tx`/`db.run` só para montar fixture do que a API expõe como `@readonly` (ex.: ingestão que pertence a outra frente). Ao escrever o teste de um guard novo, confirme que ele **falha** com o guard removido — guard inerte + teste pelo caminho errado é suíte verde sobre produção quebrada (§6.3).
+
+### 6.10 Anotação de dado pessoal aceita pelo compilador ≠ trilha de auditoria completa
+
+- **Sintoma:** modelo compila, plugin de auditoria carrega, requisição responde 200 — e o log traz `"No DataSubject entity reachable … Skipping data-subject enrichment"`. A trilha registra o acesso, mas **sem identificar o titular**.
+- **Causa:** `@PersonalData.EntitySemantics: 'Other'` pressupõe uma **associação navegável** até uma entidade anotada como `'DataSubject'`. Quando o titular chega como identificador solto no próprio registro (id de usuário vindo de sistema externo, sem cadastro de pessoas no modelo), não há caminho a navegar e o plugin descarta a informação — em silêncio, do ponto de vista de quem só olha o HTTP.
+- **Regra prática:** anotação de dado pessoal se valida **em runtime**, lendo o log do plugin durante um READ real — nunca por compilação. Sem entidade de identidade no modelo, o portador do identificador é declarado `EntitySemantics: 'DataSubject'` + `DataSubjectRole` + campo `FieldSemantics: 'DataSubjectID'`. Caso real: F8 do PROMPT_CTX_MODELO_MOTOR; regressão barrada por teste discriminador que falha se a semântica voltar a `'Other'`.
+
 ## 7. Processo e disciplina de engenharia
 
 ### 7.1 Gap fechado exige guarda E call site — `arquivo:linha` dos dois lados
