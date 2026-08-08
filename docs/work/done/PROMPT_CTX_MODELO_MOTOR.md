@@ -25,7 +25,8 @@
    // status/statusCode: ausentes.
    ```
 
-   Classificar por **chave numérica**, nunca por texto (pitfall §2.4): `errcode ∈ {1555, 2067}` (sqlite) ou `code === 301` (HANA — **confirmar na ETAPA 8.2 e colar aqui**). Qualquer outro erro → 500. Um classificador único (`isUniqueViolation`) em `srv/lib/errors.js`, com unit próprio.
+   Classificar por **chave numérica**, nunca por texto (pitfall §2.4): `errcode ∈ {1555, 2067}` (sqlite) ou `code === 301` (HANA). Qualquer outro erro → 500. Um classificador único (`isUniqueViolation`) em `srv/lib/errors.js`, com unit próprio.
+   **[Adendo 2026-08-07 — finding F10]** O shape HANA acima ficou **presumido** na entrega: a probe da ETAPA 8.2 não foi executada e ninguém notou — gap descoberto pela revisão adversarial do ADR-0020, no mesmo dia. Medido a posteriori contra o HANA real do DEV, nas duas camadas (`hdb` cru **e** `@cap-js/hana`), shape idêntico: `{ code: 301, sqlState: '23000', message: 'unique constraint violated: …' }`. A mesma probe mediu o retorno de DML do `@cap-js/hana` no HANA: `{ changes: 1 }`.
 8. **(Específica — minimalismo P1 / invariante 11)** Nenhuma entidade ou campo **ativo** além dos listados no PLAN §2. Item que a implementação enxergar para frente futura entra **comentado** no lugar exato, com `PENDENTE-CONSUMIDOR(<frente>)` + 1 linha de serventia ([PROMPT_GUIDE §6.10](../../process/PROMPT_GUIDE.md)); código comentado **não** aparece em teste, doc de API, coleção ou checklist. Campo ativo que a implementação "pedir" sem consumidor → **parar e registrar finding**, nunca adicionar em silêncio.
 9. **(Específica — fronteiras da F1)** Após QUALQUER mudança de schema, re-validar as 3 fronteiras: modelo de plataforma fora do tenant (`cds compile db --to json | grep -c '"Tenants"'` → 0), tenant fora do provider (`gen/db-platform` só com `mav.context.platform.*`) e pacote do sidecar por NOMES (`tar -tzf … resources.tgz`: novas tabelas do tenant presentes, `platform` → 0).
 
@@ -222,7 +223,7 @@ Boot do SRV via `cds.test` (perfil test sqlite/mocked da raiz; log via `fs.write
 **Arquivos:** somente execução (build/deploy/probes via runbook §3-§4).
 
 8.1 `npm test` verde → `mbt build` → `cf deploy` (background); **medir upgrade-all** pelos timestamps dos logs do mtx (padrão F1 7.4) e preencher o runbook (7.3).
-8.2 Probe HANA da Diretiva 7 (0.4) via `cf ssh` → colar `err.code` real.
+8.2 Probe HANA da Diretiva 7 (0.4) via `cf ssh` → colar `err.code` real. **[Não executada na entrega — gap F10; medida a posteriori em 2026-08-07: `code=301`, `sqlState='23000'` nas duas camadas — ver Adendo da Diretiva 7]**
 8.3 Smoke com JWT do tenant consumer (client_credentials na zona `customer-consumer-subaccount` — padrão F1):
   - `POST /main/Sources` `{scanEveryMinutes: 5…}` → **400** `CADENCE_FLOOR`; payload válido → **201**;
   - `UpsertSimpleRule` → `publishRule` → **SQL bruto** no container do TENANT (creds via SM API, padrão da F1/ETAPA 6): `SELECT VERSIONNO, PUBLISHEDBY FROM MAV_CONTEXT_RULEVERSIONS …` → `1`;
@@ -294,6 +295,7 @@ Conforme o padrão do repo: DTs novas (se restarem) nascem em CONSOLIDADA **e** 
 | F7 | 6 | Média | Teste de integração dava **falso verde** ao usar `cds.tx().run(...)`: essa transação executa direto no banco e **passa por cima dos handlers** do serviço — todos os casos de rejeição "passavam" sem exercitar guarda alguma | Suíte verde com guardas inertes (o pior modo de falha de um teste) | Passou a usar `srv.tx(...)`; comentário no arquivo explicando a armadilha. Registrado em `pitfalls.md` §6.9 |
 | F8 | 8 | **Alta** | Auditoria com `EntitySemantics: 'Other'` **descartava o titular** em runtime: `"Skipping data-subject enrichment"` — `Other` pressupõe associação navegável a uma entidade `DataSubject`, que o produto não tem (não há cadastro de pessoas) | Trilha registrando o acesso mas sem dizer de quem era o dado — ADR-0018 é load-bearing; trilha fraca é pior que ausente porque parece cumprida | `Events` anotada como portadora do titular (`DataSubjectRole: 'Actor'`, `actorId` = `DataSubjectID`); aviso eliminado (medido local e em CF). **TC-F2-10** + mutação **M4** impedem regressão silenciosa |
 | F9 | 8 | Info | Upgrade de frota com o modelo de 6 tabelas: **3,69 s/tenant** (18:46:50.86 → 18:46:54.55), contra 2,8 s com 1 tabela na F1 | — | Registrado no runbook §5 |
+| F10 | pós-fecho | **Alta** | **A ETAPA 8.2 (probe HANA do shape de UNIQUE) não foi executada na entrega** — o par foi arquivado com o ramo HANA de `isUniqueViolation` presumido e placeholders "colar aqui" intactos; nenhum finding nem `DT-VALIDATION-RUNTIME-PENDING` registrou o pulo. Descoberto pela revisão adversarial do ADR-0020 (2026-08-07, mesmo dia) | O 409 de publicação concorrente rodava em produção sobre contrato não-medido; pior: o registro dizia "MEDIDO" | Probe executada a posteriori contra o HANA real (duas camadas, shape idêntico `{code:301, sqlState:'23000'}`); `errors.js`, Diretiva 7 e ATALHO corrigidos com o valor medido; a lição virou reforço do checklist do ADR-0020 (probe é item grepável, não prosa) |
 
 ### Dívida Técnica
 
@@ -327,7 +329,7 @@ Conforme o padrão do repo: DTs novas (se restarem) nascem em CONSOLIDADA **e** 
 
 | Lib | Chamada usada | Shape verificado | Source de verdade |
 |---|---|---|---|
-| driver DB (`@cap-js/sqlite`/`hana`) | INSERT com UNIQUE violado | **colar da probe 0.4/8.2** | probe + `node_modules/@cap-js/*` |
+| driver DB (`@cap-js/sqlite`/`hana`) | INSERT com UNIQUE violado | sqlite `{code:'ERR_SQLITE_ERROR', errcode:1555\|2067}` (probe 0.4) · HANA `{code:301, sqlState:'23000'}` (probe 2026-08-07, duas camadas — Adendo F10) | probe + `node_modules/@cap-js/*` |
 | `@cap-js/audit-logging` | escrita automática via `@PersonalData` | log de envio sem erro | README do plugin instalado |
 
 ### Sintomas esperados se quebrar

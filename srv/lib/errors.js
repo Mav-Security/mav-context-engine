@@ -124,12 +124,16 @@ function entityNotFoundById(entity, id) {
  * Violação de UNIQUE/PK do banco — discriminador do 409 de publicação
  * concorrente de `RuleVersions` (PLAN §3.2).
  *
- * CONTRATO MEDIDO (probe da F2/ETAPA 0.4 — NÃO alterar sem re-medir):
+ * CONTRATO MEDIDO (NÃO alterar sem re-medir; ADR-0020 norma 3):
  *   @cap-js/sqlite → { code: 'ERR_SQLITE_ERROR', errcode: 1555|2067, errstr: 'constraint failed' }
  *                    `code` é GENÉRICO (vale para qualquer erro sqlite): o
  *                    discriminador é `errcode` — 1555 = CONSTRAINT_PRIMARYKEY,
- *                    2067 = CONSTRAINT_UNIQUE.
- *   @cap-js/hana   → { code: 301 } ("unique constraint violated").
+ *                    2067 = CONSTRAINT_UNIQUE. (probe F2/ETAPA 0.4, 2026-08-07)
+ *   @cap-js/hana   → { code: 301, sqlState: '23000', message: 'unique constraint violated: …' }
+ *                    Medido contra o HANA real em 2026-08-07 (revisão do ADR-0020),
+ *                    nas DUAS camadas — driver `hdb` cru e `@cap-js/hana` — com
+ *                    shape idêntico. Bônus da mesma probe: DML via @cap-js/hana
+ *                    devolve `{ changes: N }` também no HANA.
  *
  * Ancorado em chave numérica, nunca no texto da mensagem (pitfalls.md §2.4):
  * texto muda com idioma e versão do driver. Qualquer outro erro NÃO é

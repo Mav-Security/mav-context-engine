@@ -49,7 +49,8 @@ Regra-mãe da metodologia: **PLAN referencia ADR, nunca contém a decisão estru
 | [0016](ADR-0016-job-orchestration-unica.md) | Job Orchestration única (política fora da fila) | Aceita |
 | [0017](ADR-0017-porta-de-eventos-event-mesh.md) | Porta de eventos push via SAP Event Mesh | Aceita |
 | [0018](ADR-0018-auditoria-via-cap-audit-logging.md) | Auditoria e dados pessoais via @cap-js/audit-logging | Aceita |
-| [0019](ADR-0019-fontes-via-btp-destinations.md) | Cadastro de sistema-fonte exclusivamente via BTP Destinations (`MAV.*`) | Proposta |
+| [0019](ADR-0019-fontes-via-btp-destinations.md) | Cadastro de sistema-fonte exclusivamente via BTP Destinations (`MAV.*`) | Aceita |
+| [0020](ADR-0020-validacao-em-duas-camadas-sem-qas.md) | Validação em duas camadas: sqlite local + DEV com HANA como gate definitivo (sem QAS) | Aceita |
 
 > **Numeração 0004/0005:** reservada ao baseline de porte abandonado (Revisões 0–4 do PLAN master); as decisões nunca viraram arquivo neste repositório e estão registradas como histórico no texto do [ADR-0014](ADR-0014-hana-cloud-e-cds-mtxs.md). Números não são reutilizados (regra da §3).
 

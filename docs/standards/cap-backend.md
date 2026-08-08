@@ -114,10 +114,11 @@ entity Rules : cuid, managed {
 
    Regras do mecanismo:
    - **Descomentar é ato da entrega que traz o call site** — nunca "já deixa ativo que depois usa". Guarda e consumidor entram juntos (mesma disciplina do §7.1 de [pitfalls.md](pitfalls.md)).
-   - O bloco comentado **não conta como entregue**: nenhum checklist, teste, doc de API ou coleção de requests pode referenciá-lo.
+   - O bloco comentado **não conta como entregue**: nenhum teste, doc de API ou coleção de requests o exercita, e nenhum checklist o cita **como funcionalidade**. Distinção deliberada: o checklist **pode (e deve) verificar a própria marcação** — contar `PENDENTE-CONSUMIDOR` num arquivo confere que o mecanismo foi aplicado, não que o código funciona.
    - Vale igualmente para função, action, parâmetro e env var (`srv/`, libs, `mta.yaml`).
    - Inventário a qualquer momento: `grep -rn "PENDENTE-CONSUMIDOR" db/ srv/ mta.yaml`.
    - Item que atravessa **duas frentes** sem ganhar consumidor vira decisão explícita na frente seguinte: apagar ou registrar dívida com gatilho — comentário eterno também é lixo, só que mais barato.
+   - **A regra é FECHADA (decisão do operador, 2026-08-07): não gera deliberação em PLAN/PROMPT.** O agente escreve o código completo **no momento em que o desenho aparece** (com o contexto quente) e o ato de entrega é comentá-lo; nunca descartar o código escrito nem abrir discussão de "entra ou não entra" — a resposta é sempre: entra, comentado, até o call site chegar.
 
 ## 5. Garantias obrigatórias do handler (validação de runtime)
 
@@ -225,6 +226,7 @@ Se o projeto é multi-cliente com isolamento lógico (banco compartilhado + colu
 1. **Prefira CQN/CDS QL** (`SELECT.from`, `UPDATE.entity`, `INSERT.into`) — respeita o modelo, o pool e os tipos.
 2. SQL cru (`db.run("...")`) é exceção justificada (agregação complexa, hint de performance) e tem contratos finos **não óbvios** — nomes de coluna em minúsculas no resultado, contrato de retorno diferente para DML, `RETURNING` descartado, corte automático de `$top` com `@odata.nextLink`. Antes de escrever ou revisar SQL cru, leia a seção correspondente de [../standards/pitfalls.md](../standards/pitfalls.md).
 3. Regra mínima inegociável: **valide o shape do retorno de todo `db.run` no primeiro uso real** (não confie na intuição do driver) e cubra o call site com teste.
+4. **Paridade de motor (ADR-0020):** a suíte local roda em sqlite — ela prova a lógica; o contrato do driver só se prova no motor de produção. Frente que toque SQL cru/DML cola no PROMPT o **shape observado contra HANA real** na porta de runtime, tratando divergência sqlite×HANA como contrato de lib externa (Diretiva 7). Discriminar erro por **chave numérica** (`errcode` 1555/2067 no sqlite; `code` 301 no HANA), nunca por texto.
 
 ## 10. Build, execução e deploy
 

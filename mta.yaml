@@ -56,6 +56,37 @@ modules:
       # F4/F5: - name: mav-context-engine-destination
 
   # ═══════════════════════════════════════════════════════════
+  # Worker da FILA ÚNICA (ADR-0016) — percorre os tenants ACTIVE e
+  # executa jobs. Roda do MESMO droplet do srv (path gen/srv) com
+  # comando próprio: zero duplicação de lib e um único cds build.
+  # Trocar o `path` quebra o reuso — é desenho, não conveniência.
+  # Sem rota HTTP; saúde pelo processo. Desligar sem undeploy:
+  # `cf set-env … WORKER_ENABLED false && cf restart …`.
+  # ═══════════════════════════════════════════════════════════
+  - name: mav-context-engine-worker
+    type: nodejs
+    path: gen/srv
+    # Sobe DEPOIS do sidecar: é o hook `upgrade-all` do mtx que aplica o modelo
+    # novo nos containers de tenant. Sem isto, todo deploy com schema change
+    # gera segundos de "Could not find table" no log do worker — ruído que o
+    # loop absorve (erro é por tenant), mas que mascara problema real (F1).
+    deployed-after:
+      - mav-context-engine-mtx
+    parameters:
+      instances: 1               # claim é seguro para N, mas o reaper/escala só na frente que precisar
+      memory: 512MB
+      disk-quota: 1GB
+      no-route: true
+      health-check-type: process
+      command: node srv/worker/index.js
+    build-parameters:
+      builder: npm-ci
+    requires:
+      - name: mav-context-engine-db      # service-manager: containers de tenant
+      - name: mav-context-engine-hdi     # container do PROVIDER: lista de tenants ACTIVE
+      - name: mav-context-engine-auth    # XSUAA (contexto de usuário privilegiado)
+
+  # ═══════════════════════════════════════════════════════════
   # Deployer do modelo de PLATAFORMA (db-platform → container do
   # provider). Task CF one-off. O modelo de TENANT não tem deployer
   # estático: quem o deploya por tenant é o sidecar mtxs no subscribe.

@@ -38,7 +38,11 @@
         "auth": {
           "kind": "xsuaa"
         },
-        "multitenancy": true
+        "multitenancy": true,
+        "platform-db": {
+          "kind": "hana",
+          "vcap": { "name": "mav-context-engine-hdi" }
+        }
       },
       "[development]": {
         "db": {

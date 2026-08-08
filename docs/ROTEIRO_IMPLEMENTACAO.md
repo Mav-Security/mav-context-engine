@@ -152,13 +152,13 @@ Cada subseção é fiel à tabela do PLAN §8. Os passos abaixo são o esqueleto
 **Objetivo:** uma lib de fila e um worker, mecânica escrita uma vez para os 4 kinds. **Pré-condições:** F2 executada; ADR-0016 Aceito. *(Emenda de minimalismo: a entidade `Jobs` nasce AQUI, junto com sua mecânica — colunas fechadas pelo PLAN master §2.2/§3.2.)*
 
 1. Implementar `srv/lib/job-queue`: claim atômico com lock, lease com fencing por dono, teto de runtime **na linha do job**, reaper, backoff com kill-switch, devolução no SIGTERM (L4).
-2. Restringir SQL nativo à lib de fila, com teste de contrato próprio (L5 — casing/retorno de DML).
-3. Implementar o módulo worker único consumindo a lib para `SCAN|DIGEST|EXPORT|INGEST`; **política por kind nos services** (P10).
-4. Implementar `scheduleNext` (fecho de SCAN) e `recovery` (10 min) conforme a tabela de corrida do PLAN §3.2.
+2. Restringir SQL nativo a **pontos únicos documentados**, cada um com teste de contrato (L5 — casing/retorno de DML). *(Emenda, operador 2026-08-07: são **dois** — a lib de fila e o leitor da plataforma; o modelo do provider não está no CSN do `srv`, então CQL é impossível ali. Ver [PLAN_CTX_JOB_ORCHESTRATION §P3](work/done/PLAN_CTX_JOB_ORCHESTRATION.md).)*
+3. Implementar o módulo worker único consumindo a lib — a **mecânica serve aos 4 kinds**; **política por kind nos services** (P10). *(Emenda, operador 2026-08-07: o **registry de executores nasce vazio**; cada executor chega com a frente dona — SCAN/INGEST na F4, DIGEST na F5, EXPORT na F6. Job de kind sem executor falha limpo com `no_executor_for_kind`, o que também é o que prova a mecânica em runtime real antes do primeiro executor.)*
+4. ~~Implementar `scheduleNext` (fecho de SCAN) e `recovery` (10 min)~~ → **movido para a F4** *(emenda aprovada pelo operador em 2026-08-07)*: ambos são **política do kind SCAN**, não mecânica de fila (o próprio ADR-0016 §4 fixa que política vive no service que enfileira), e `scheduleNext` depende de `Sources.scanWatermarkTo`, que só existe comentado como `PENDENTE-CONSUMIDOR(F4)`. Implementá-los na F3 exigiria materializar campo de outra frente e escrever política dentro da fila. Justificativa completa em [PLAN_CTX_JOB_ORCHESTRATION §0.1](work/done/PLAN_CTX_JOB_ORCHESTRATION.md).
 5. **Validar a tabela de corrida em runtime** (números observados, não prosa — `PLAN_GUIDE.md §3.9`).
 6. Testes de fencing/reaper com prova por mutação (guarda E call site).
 
-**Critério de saída:** TC-CTX-10, 13; checklist "lib de fila com guarda E call site, consumida pelos 4 kinds". **Referência no sentinel:** as filas irmãs (notifier/stream/extração) como **catálogo dos defeitos de L4** — lease sem fencing, teto fora da linha do job; ler para não repetir, nunca portar.
+**Critério de saída:** **TC-CTX-13** (claim exclusivo, fencing, reaper); checklist "lib de fila com guarda E call site". *(Emenda, operador 2026-08-07: **TC-CTX-10** — recovery de cadeia em ≤ 10 min — sai daqui e passa à F4 junto com `recovery`; a F3 não tem cadeia de SCAN para recuperar.)* **Referência no sentinel:** as filas irmãs (notifier/stream/extração) como **catálogo dos defeitos de L4** — lease sem fencing, teto fora da linha do job; ler para não repetir, nunca portar.
 
 ### 4.5 F4 — `PLAN_CTX_INGESTAO` (pull + push + Normalize)
 
@@ -171,8 +171,9 @@ Cada subseção é fiel à tabela do PLAN §8. Os passos abaixo são o esqueleto
 5. Implementar Normalize: modelo comum + enriquecimento (quem/o quê/onde/quando), idempotência pela UNIQUE de `Events` (dedupe pull×push).
 6. Impor **somente leitura no nível da conexão** (P12): recusa de credencial com escopo de escrita no onboarding de fonte.
 7. Doc de API/conectores + coleção de requests — mesma janela.
+8. **Recebido da F3** *(emenda aprovada pelo operador em 2026-08-07)*: **registrar o executor `SCAN`** (e `INGEST`) no registry do worker — que a F3 deixou vazio por desenho; **descomentar `Sources.scanWatermarkTo`/`scanLookbackMinutes`/`apiBudget*` e `Jobs.windowFrom/To`** (blocos `PENDENTE-CONSUMIDOR(F4)`), pois esta frente traz o call site; implementar **`scheduleNext`** (fecho de SCAN agenda o próximo em `max(now, watermark)+intervalo`) e **`recovery`** (10 min: fonte `enabled` sem job `QUEUED/RUNNING` do kind → insere), ambos **no service que enfileira**, nunca dentro da lib de fila (ADR-0016 §4), conforme a tabela de corrida do [PLAN master §3.2](work/PLAN_CTX_MASTER.md) e da [F3 §3.2](work/done/PLAN_CTX_JOB_ORCHESTRATION.md).
 
-**Critério de saída:** TC-CTX-17, 18, 23 (proibitivo). **Referência no sentinel:** o leitor do Audit Log do BTP como referência funcional de paginação/janela e origem da lição L7.
+**Critério de saída:** TC-CTX-17, 18, 23 (proibitivo) **+ TC-CTX-10** (recovery insere job faltante em ≤ 10 min — recebido da F3 na mesma emenda). **Referência no sentinel:** o leitor do Audit Log do BTP como referência funcional de paginação/janela e origem da lição L7.
 
 ### 4.6 F5 — `PLAN_CTX_CLASSIFY_NOTIFY` (varredura → notificação)
 

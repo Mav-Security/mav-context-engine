@@ -49,6 +49,29 @@ type RuleOrigin : String(10) enum {
   AI   = 'AI';
 }
 
+/**
+ * Tipo de trabalho na fila única (ADR-0016). A **mecânica** é a mesma para
+ * todos; o **executor** de cada kind chega com a frente dona:
+ * SCAN/INGEST → F4, DIGEST → F5, EXPORT → F6.
+ */
+type JobKind : String(10) enum {
+  SCAN   = 'SCAN';
+  DIGEST = 'DIGEST';
+  EXPORT = 'EXPORT';
+  INGEST = 'INGEST';
+}
+
+/** Estados da máquina de execução de um job. */
+type JobStatus : String(10) enum {
+  QUEUED    = 'QUEUED';
+  RUNNING   = 'RUNNING';
+  COMPLETED = 'COMPLETED';
+  FAILED    = 'FAILED';
+  // PENDENTE-CONSUMIDOR(F6): cancelamento de exportação em curso — nenhum
+  // caminho da fila escreve este estado hoje.
+  // CANCELLED = 'CANCELLED';
+}
+
 /** Área funcional de um content pack. */
 type PackArea : String(10) enum {
   SECURITY = 'SECURITY';
@@ -165,3 +188,33 @@ entity Events : cuid {
 // Idempotência da ingestão (lição L3/TC-CTX-5): o mesmo evento da mesma
 // fonte nunca entra duas vezes, independentemente de overlap de janela.
 annotate Events with @assert.unique.idempotency: [ source, nativeEventId, payloadHash ];
+
+/**
+ * FILA ÚNICA de orquestração (ADR-0016) — uma tabela e uma mecânica para
+ * todos os kinds. A mecânica (claim atômico, lease com fencing, teto na
+ * linha, reaper, backoff, devolução no SIGTERM) vive só em
+ * `srv/lib/job-queue.js`; a POLÍTICA de cada kind vive no service que
+ * enfileira, nunca aqui e nunca na lib.
+ *
+ * Contrato de `attempts`: conta **execuções iniciadas** — incrementa só no
+ * claim; o reaper não toca; a devolução no shutdown decrementa (devolver
+ * não é consumir tentativa).
+ */
+entity Jobs : cuid, managed {
+  kind              : JobKind not null;
+  status            : JobStatus not null default 'QUEUED';
+  source            : Association to Sources;        // opcional: nem todo kind tem fonte
+  payload           : LargeString;                   // parâmetros do executor (JSON) — opaco para a fila
+  scheduledAt       : Timestamp not null;            // não roda antes disso (o backoff escreve aqui)
+  leaseUntil        : Timestamp;                     // posse expira aqui; o reaper age depois disso
+  lockedBy          : String(64);                    // dono atual — token de fencing
+  attempts          : Integer not null default 0;
+  maxAttempts       : Integer not null default 3;
+  runtimeCapSeconds : Integer not null default 300;  // teto NA LINHA do job (lição L4)
+  lastError         : String(1000);
+
+  // PENDENTE-CONSUMIDOR(F4): janela de trabalho do job — o SCAN filtra e
+  // telemetra por período no fecho; até lá a janela viaja opaca em `payload`.
+  // windowFrom        : Timestamp;
+  // windowTo          : Timestamp;
+}

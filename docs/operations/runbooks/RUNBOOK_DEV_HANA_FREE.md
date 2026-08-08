@@ -11,7 +11,7 @@
 | CF API | `https://api.cf.us10-001.hana.ondemand.com` |
 | Org / Space | `MAV-context-engine-cf-dev` / `mav-context-engine-dev` |
 | HANA | `mav-context-engine-hana-free` (hana-cloud/**hana-free**, criada NO space ⇒ sem Instance Mapping) |
-| Apps | `mav-context-engine-srv` (backend), `mav-context-engine-mtx` (sidecar mtxs), `mav-context-engine-db-platform-deployer` (task, fica `stopped`) |
+| Apps | `mav-context-engine-srv` (backend), `mav-context-engine-mtx` (sidecar mtxs), `mav-context-engine-worker` (fila única — sem rota, health por processo), `mav-context-engine-db-platform-deployer` (task, fica `stopped`) |
 | Serviços managed | `-auth` (xsuaa/application, xsappname **`mav-context-engine-dev`**), `-db` (service-manager/container), `-hdi` (hana/hdi-shared — container do PROVIDER), `-registry` (saas-registry/application, appName **`mav-context-engine-dev`**), `-auditlog` (auditlog/**premium** — trilha oficial, ADR-0018; plano listado como *free* nesta subaccount) |
 | Consumer de teste | subaccount `customer-consumer-subaccount`, tenant `90ea880a-45db-4c36-a2c9-59634e2e9715` |
 
@@ -61,8 +61,9 @@ Credenciais de containers de TENANT: API do Service Manager com o binding `-db`
 (`GET /v1/service_instances` — label `tenant_id` — e `/v1/service_bindings`).
 
 **Tabelas do TENANT** (mesmo caminho, com as credenciais do container do tenant —
-modelo da F2): `MAV_CONTEXT_SOURCES`, `MAV_CONTEXT_RULES`, `MAV_CONTEXT_RULESOURCES`,
-`MAV_CONTEXT_RULEVERSIONS`, `MAV_CONTEXT_CONTENTPACKS`, `MAV_CONTEXT_EVENTS`.
+modelo da F2/F3): `MAV_CONTEXT_SOURCES`, `MAV_CONTEXT_RULES`, `MAV_CONTEXT_RULESOURCES`,
+`MAV_CONTEXT_RULEVERSIONS`, `MAV_CONTEXT_CONTENTPACKS`, `MAV_CONTEXT_EVENTS`,
+`MAV_CONTEXT_JOBS`.
 Consultas mais úteis no diagnóstico do motor:
 
 ```sql
@@ -71,6 +72,13 @@ SELECT VERSIONNO, PUBLISHEDBY, NOTE FROM "<schema>".MAV_CONTEXT_RULEVERSIONS
  WHERE RULE_ID = '<id>' ORDER BY VERSIONNO;
 -- baseline instalada por content pack
 SELECT NAME, CRITICALITY, BASELINEPROTECTED FROM "<schema>".MAV_CONTEXT_RULES WHERE ORIGIN = 'PACK';
+-- estado da fila (F3): quem está executando o quê, e o que ficou para trás
+SELECT ID, KIND, STATUS, LOCKEDBY, ATTEMPTS, MAXATTEMPTS, LEASEUNTIL, SCHEDULEDAT, LASTERROR
+  FROM "<schema>".MAV_CONTEXT_JOBS ORDER BY MODIFIEDAT DESC;
+-- enfileirar um job de teste (a fila é por tenant)
+INSERT INTO "<schema>".MAV_CONTEXT_JOBS
+  (ID, CREATEDAT, MODIFIEDAT, KIND, STATUS, SCHEDULEDAT, ATTEMPTS, MAXATTEMPTS, RUNTIMECAPSECONDS)
+VALUES (SYSUUID, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 'SCAN', 'QUEUED', CURRENT_TIMESTAMP, 0, 2, 300);
 ```
 
 ## 5. Ciclo de assinatura (comportamento verificado)
@@ -89,6 +97,21 @@ SELECT NAME, CRITICALITY, BASELINEPROTECTED FROM "<schema>".MAV_CONTEXT_RULES WH
 - Knobs do sweep: [docs/runtime/lifecycle.md §2](../../runtime/lifecycle.md).
 - Unsubscribe "Couldn't unsubscribe" no cockpit com `INACTIVE` já gravado: reexecutar o
   unsubscribe — o handler é idempotente (visto no F17; a repetição confirma limpo).
+
+## 5.1 Worker da fila (F3)
+
+| O quê | Como |
+|---|---|
+| Ver o worker trabalhando | `cf logs mav-context-engine-worker --recent \| grep -iE "ciclo\|claim\|reaper\|configuração"` |
+| Configuração efetiva | primeira linha do boot: `[worker] configuração efetiva: {...}` (env + owner + binding + executores) |
+| Desligar sem undeploy | `cf set-env mav-context-engine-worker WORKER_ENABLED false && cf restart mav-context-engine-worker` |
+| Forçar um ciclo agora | `cf restart mav-context-engine-worker` (primeiro ciclo em ~1 s após o boot) |
+| Enfileirar job de teste | INSERT da §4 no container do tenant; observar `STATUS`/`LOCKEDBY`/`ATTEMPTS` mudarem |
+
+**Esperado enquanto não houver executor (até a F4):** todo job termina `FAILED` com
+`LASTERROR = 'no_executor_for_kind'` após esgotar `MAXATTEMPTS`, com backoff entre as
+tentativas. Isso é o desenho, não defeito ([runtime/job-queue.md](../../runtime/job-queue.md) §1).
+Knobs do worker: mesma página, §2.
 
 ## 6. Verificação R6 — serviços críticos na região us10 (2026-08-07)
 

@@ -53,4 +53,6 @@ Adotamos a **BTP Destination como registro único e exclusivo de sistema-fonte**
 
 ## Status
 
-Proposta — 2026-08-07.
+Aceita — 2026-08-07.
+
+A partir desta data o conteúdo é imutável (regras no [README.md](README.md) deste diretório): mudança de rumo exige ADR novo que substitua este.

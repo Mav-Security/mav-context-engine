@@ -1,0 +1,166 @@
+# Runtime — fila única de orquestração (`srv/lib/job-queue.js` + `srv/worker/`)
+
+> Categoria **A — worker standalone** ([guide.md §6.2](guide.md)): app CF próprio
+> (`mav-context-engine-worker`), sem rota, que percorre os tenants ativos e executa
+> jobs da tabela `Jobs` de cada container.
+
+## 1. Visão geral
+
+Uma tabela (`Jobs`) e uma mecânica (`job-queue.js`) para todos os tipos de trabalho assíncrono do produto (ADR-0016). A **mecânica** é escrita uma vez — claim atômico, lease com fencing, teto de runtime na linha do job, reaper, backoff, devolução no shutdown; a **política** de cada `kind` (quando enfileirar, com que janela, unicidade) vive no service que enfileira, nunca aqui.
+
+O worker roda do **mesmo droplet do `srv`** (`path: gen/srv`, comando `node srv/worker/index.js`): importa `srv/lib/*` direto, sem duplicação e com um único `cds build`.
+
+```
+boot ─ platform-reader → Tenants ACTIVE (container do PROVIDER, binding -hdi)
+   │
+   ├── poll a cada 5s ─ para cada tenant ─ cds.tx({tenant}) ────────────┐
+   │      claim: UPDATE … WHERE status='QUEUED' AND scheduledAt<=now    │
+   │        └ 1 linha afetada = venci · 0 = outro levou (segue adiante) │
+   │      executors[kind]?                                              │
+   │        ├ não → fail('no_executor_for_kind', retry)                 │
+   │        └ sim → executor(job, ctx)                                  │
+   │                 ⟲ renewLease a cada lease/3                        │
+   │                 ⏱ runtimeCapSeconds aborta ESTE job                │
+   │      complete/fail ─ SEMPRE com predicado de posse                 │
+   │        └ 0 linhas = POSSE PERDIDA → não reporta sucesso            │
+   │                                                                    │
+   ├── reaper a cada 60s ─ RUNNING com leaseUntil<now                   │
+   │      └ QUEUED (backoff, sem tocar attempts) ou FAILED              │
+   └── SIGTERM/SIGINT ─ devolve jobs em execução (attempts −1)
+```
+
+**Estado atual (F3):** o registry de executores nasce **vazio** — SCAN/INGEST chegam na F4, DIGEST na F5, EXPORT na F6. Até lá, todo job cai em `no_executor_for_kind`, sofre backoff e termina `FAILED`; é o comportamento correto e é o que prova a mecânica em runtime real.
+
+## 2. Configuração
+
+| Variável | Default | Descrição |
+|---|---|---|
+| `WORKER_ENABLED` | `true` | Kill-switch. `false` mantém o processo vivo (health-check) mas **nenhum job é reivindicado** |
+| `WORKER_POLL_INTERVAL_MS` | `5000` (5 s) | Intervalo entre ciclos de claim |
+| `WORKER_REAPER_INTERVAL_MS` | `60000` (60 s) | Intervalo do reaper |
+| `WORKER_LEASE_SECONDS` | `60` (s) | Duração da posse; renovada a cada 1/3 desse valor durante a execução |
+| `WORKER_BACKOFF_BASE_SECONDS` | `30` (s) | Base do backoff exponencial `min(base × 2^attempts, 3600)` |
+
+Parâmetros **por job**, lidos da linha (nunca de env): `maxAttempts` (default 3) e `runtimeCapSeconds` (default 300) — quem enfileira decide.
+
+A configuração efetiva é logada no boot (`[worker] configuração efetiva: {...}`) junto do `owner`, do estado do binding da plataforma e dos executores registrados.
+
+## 3. Ciclo de vida do processo
+
+1. `cds.connect.to('db')` — carrega o modelo (necessário para `cds.tx({tenant})` resolver o container via service-manager).
+2. `platform-reader` lê os tenants `ACTIVE`; sem binding, devolve `[]` **com WARN** (nunca silêncio).
+3. Timers de poll e reaper; primeiro ciclo em ~1 s.
+4. `SIGTERM`/`SIGINT`: para os timers, devolve os jobs em execução (`attempts −1`) e sai com 0.
+5. `uncaughtException`/`unhandledRejection`: logados, **sem derrubar** o loop — o reaper recupera o que ficar pendurado.
+
+Log de ciclo: sempre que houver claim, e a cada 60 ciclos como heartbeat — silêncio absoluto não distingue "ocioso" de "travado".
+
+## 4. Aquisição de trabalho (claim)
+
+Claim **otimista por UPDATE condicional** — não usa `FOR UPDATE SKIP LOCKED` (inexistente em sqlite e dependente de versão no HANA; a paridade dev/prod é requisito do ADR-0020):
+
+```sql
+UPDATE mav_context_Jobs
+   SET status = 'RUNNING', lockedBy = ?, leaseUntil = ?, attempts = attempts + 1, modifiedAt = ?
+ WHERE ID = ? AND status = 'QUEUED' AND scheduledAt <= ?
+-- $1 owner (token de fencing) · $2 agora+lease · $3 agora
+-- $4 ID do candidato          · $5 agora (janela de agendamento)
+```
+
+O predicado **é** a seção crítica: quem obtiver **1 linha afetada** venceu; 0 significa que outro worker levou o job (normal sob concorrência) e o laço tenta o próximo candidato. Os candidatos vêm de um `SELECT … WHERE status='QUEUED' AND scheduledAt<=now ORDER BY scheduledAt`.
+
+**Contrato de retorno de DML** (ADR-0020 norma 3 — medido, não presumido): `@cap-js/sqlite` e `@cap-js/hana` devolvem `{ changes: N }`. `affectedRows()` normaliza isso (aceita `rowCount` e número cru por defesa) e trata **shape desconhecido como 0** — o lado seguro: melhor perder um claim do que reportar sucesso falso.
+
+## 5. Processamento
+
+O executor roda **fora de transação de banco** (as operações da fila são transações curtas). Durante a execução:
+
+- **Lease renovada** a cada `lease/3`; se `renewLease` devolver `false`, a posse foi perdida (reaper requeueou) → a execução é abortada via `AbortSignal`.
+- **Teto de runtime na linha** (`runtimeCapSeconds`) via `Promise.race`: estoura → aborta **este** job, sem bloquear o ciclo dos demais.
+- Kind sem executor → `fail('no_executor_for_kind', retry: true)`.
+
+## 6. Finalização
+
+`complete`/`fail` **sempre** com o predicado de posse (`AND lockedBy = ? AND status = 'RUNNING'`). Retorno `false` = **posse perdida**: o worker loga e **não** reporta sucesso — é a defesa contra o processo zumbi sobrescrever o trabalho do dono novo (lição L4).
+
+`fail` com `retry` e `attempts < maxAttempts` → volta a `QUEUED` com `scheduledAt = now + backoff`; caso contrário → `FAILED` com `lastError`.
+
+## 7. Recovery de trabalho órfão (reaper)
+
+A cada 60 s por tenant: `status='RUNNING' AND leaseUntil < now` → requeue com backoff, ou `FAILED` se `attempts >= maxAttempts`. O UPDATE do reaper também carrega `lockedBy` do dono vencido: se o dono renovou a lease entre o SELECT e o UPDATE, o UPDATE afeta 0 linhas e **o job vivo é poupado**.
+
+**O reaper não toca `attempts`** — o contrato é: `attempts` = execuções **iniciadas**, contadas só no claim; a devolução no shutdown decrementa.
+
+## 8. Concorrência e locking
+
+| Mecanismo | Como |
+|---|---|
+| Exclusividade do claim | predicado `status='QUEUED'` no próprio UPDATE (1 linha = vencedor) |
+| Fencing | `lockedBy` (token `origem:instância:pid:uuid`) em toda escrita de renovação/fecho |
+| Teto de execução | `runtimeCapSeconds` na linha do job, aplicado por `Promise.race` |
+| Recuperação | reaper por lease vencida, com backoff |
+| Shutdown limpo | devolução dos jobs em execução sem consumir tentativa |
+
+`instances: 1` nesta frente. A mecânica é segura para N instâncias (claim e fencing não pressupõem instância única); escalar exige revisitar apenas o ritmo de poll/reaper — decisão da frente que precisar.
+
+## 9. Dependências externas
+
+| Módulo | Caminho | Função |
+|---|---|---|
+| `job-queue.js` | `srv/lib/job-queue.js` | mecânica + **único** ponto de SQL cru da fila |
+| `platform-reader.js` | `srv/lib/platform-reader.js` | tenants `ACTIVE` do container do provider (segundo e último ponto de SQL cru do produto) |
+| `executors.js` | `srv/worker/executors.js` | registry `kind → executor` (vazio na F3) |
+| `@sap/cds` | — | `cds.tx({tenant})` resolve o container do tenant via service-manager |
+
+## 10. Tratamento de erros
+
+| Cenário | Comportamento |
+|---|---|
+| Binding da plataforma ausente | `listActiveTenants()` → `[]` **com WARN** por ciclo; nenhum claim |
+| Erro no ciclo de um tenant | logado; os demais tenants seguem |
+| Executor lança | `fail` com retry/backoff; terminal ao esgotar tentativas |
+| Teto de runtime estourado | job abortado, `lastError: runtime_cap_exceeded (Ns)` |
+| Lease perdida durante a execução | `AbortSignal` disparado; fecho retorna `false`; nada é reportado como sucesso |
+| Shape de DML desconhecido | tratado como 0 linhas + WARN (nunca `NaN`) |
+| Exceção não tratada no processo | logada; loop continua; reaper recupera o pendurado |
+
+## 11. Deploy
+
+```yaml
+- name: mav-context-engine-worker
+  type: nodejs
+  path: gen/srv                 # MESMO droplet do srv — não trocar
+  parameters:
+    instances: 1
+    memory: 512MB
+    no-route: true
+    health-check-type: process
+    command: node srv/worker/index.js
+  requires: [ -db, -hdi, -auth ]
+```
+
+Editar `srv/` sem rebuildar não tem efeito: o deploy roda de `gen/`. Diagnóstico: `cf logs mav-context-engine-worker --recent`; SQL da fila pelo caminho do [runbook §4](../operations/runbooks/RUNBOOK_DEV_HANA_FREE.md).
+
+## 12. Dívida técnica e planos
+
+### Dívida técnica atual
+
+_Sem itens registrados._
+
+### Limitações conhecidas
+
+- Registry de executores **vazio** na F3 (por desenho): todo job termina `FAILED` com `no_executor_for_kind` até a F4 registrar o primeiro executor.
+- `instances: 1` — a mecânica suporta N, mas a escala não foi exercitada.
+- `scheduleNext` (encadeamento pós-fecho) e `recovery` (cadeia quebrada) **não** existem aqui: são política do kind SCAN e chegam na F4 (emenda do ROTEIRO §4.4).
+- SIGTERM sob execução longa é provado na suíte (TC-F3-4); em produção só será exercitado de verdade quando houver executor real.
+
+### Planos futuros
+
+- F4 registra `SCAN`/`INGEST`, descomenta `Jobs.windowFrom/To` e implementa `scheduleNext`/`recovery`.
+- F5 (`DIGEST`) e F6 (`EXPORT`) registram seus executores na mesma mecânica.
+- Migração do `purge-sweep` do sidecar para a fila **não** se aplica: a fila é por tenant; o purge é operação de provider (DT-CTX-PURGE-QUEUE-01 segue represada).
+
+### Fora do escopo deste documento
+
+- Operação do ambiente e diagnóstico SQL: [runbook DEV](../operations/runbooks/RUNBOOK_DEV_HANA_FREE.md).
+- Ciclo de vida de tenant: [lifecycle.md](lifecycle.md).

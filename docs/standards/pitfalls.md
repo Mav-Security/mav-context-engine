@@ -60,6 +60,12 @@ Para acrescentar um item novo, siga a §8. Os itens estão agrupados por tema: C
 
 ## 3. Banco de dados e SQL
 
+### 3.0 A caixa das colunas do SQL cru muda com o motor — sempre use alias quotado
+
+- **Sintoma:** o mesmo `SELECT` funciona na suíte (sqlite) e devolve `undefined` em todos os campos no HANA — sem erro de SQL. O código segue adiante com valores fantasma (`kind: undefined`, `attempts: undefined`) e falha por um motivo falso.
+- **Causa:** identificador **não quotado** é dobrado para MAIÚSCULAS pelo HANA no resultado (`kind` → `KIND`), enquanto o sqlite ecoa a caixa que você escreveu. A leitura `row.kind` acerta em dev e erra em produção; nenhum dos dois lança exceção. Ver também §3.1 (variante minúsculas do adaptador PG).
+- **Regra prática:** em SQL cru, **toda coluna projetada leva alias quotado** — `SELECT kind AS "kind", attempts AS "attempts" …`. Cubra com teste estrutural que percorre os SELECTs da lib e falha se algum alias sumir (roda em sqlite e protege o HANA), e ponha uma **guarda de leitura** no consumidor: linha sem os campos esperados quebra alto, em vez de seguir com `undefined`. Caso real: F1 do PROMPT_CTX_JOB_ORCHESTRATION — o worker ficaria com job eterno na fila, invisível para a suíte local.
+
 ### 3.1 SQL cru devolve colunas em minúsculas
 
 - **Sintoma:** `r.ID` é `undefined` ao consumir linhas vindas de SQL cru; um `UPDATE ... WHERE ID = ANY(...)` afeta 0 linhas; registros ficam presos em estado intermediário aos milhares, sem nenhum erro.

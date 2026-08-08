@@ -19,8 +19,8 @@ Recorte das DTs cuja execução hoje seria prematura ou impossível, cada uma co
 
 | DT | Sev | Área | § origem | Condição de disparo |
 |---|---|---|---|---|
-| DT-CTX-PURGE-QUEUE-01 | Média | Sidecar/jobs | [CONSOLIDADA §2](DIVIDA_TECNICA_CONSOLIDADA.md#2--f1--saas-multitenant-prompt_ctx_saas_mtxs) | **VERIFICÁVEL** — F3 entregue: `ls docs/work/done/PROMPT_CTX_FILA*.md` existe (lib única de claim/lease/fencing); ao disparar, migrar o purge-sweep do `setInterval` para job `kind: PURGE` na fila única |
-| DT-CTX-TIER-FLOOR-01 | Média | Motor/guards | [CONSOLIDADA §3](DIVIDA_TECNICA_CONSOLIDADA.md#3--f2--modelo--motor-prompt_ctx_modelo_motor) | **VERIFICÁVEL** — existir leitor do container do provider no `srv` (`grep -rn "platform-conn\|TenantSettings" srv/` → ≥1 hit fora de comentário); ao disparar, aplicar `max(15, MIN_SCAN_MINUTES do tier)` no guard de cadência e estender TC-CTX-3 |
+| DT-CTX-PURGE-QUEUE-01 | Média | Sidecar/jobs | [CONSOLIDADA §2](DIVIDA_TECNICA_CONSOLIDADA.md#2--f1--saas-multitenant-prompt_ctx_saas_mtxs) | **VERIFICÁVEL** *(reescrito 2026-08-08 — o glob antigo `PROMPT_CTX_FILA*` nunca casaria)*: existir mecânica de fila aplicável a operação de **provider** — `grep -rn "job-queue" mtx/sidecar/` → ≥1 hit, ou decisão registrada de criar fila de provider. **Conferido na F3: não dispara** — a fila entregue é por tenant; o purge é do provider |
+| DT-CTX-TIER-FLOOR-01 | Média | Motor/guards | [CONSOLIDADA §3](DIVIDA_TECNICA_CONSOLIDADA.md#3--f2--modelo--motor-prompt_ctx_modelo_motor) | **VERIFICÁVEL** *(reescrito 2026-08-08 — o grep antigo casava com um arquivo da F1, "disparando" desde sempre)*: `grep -n "listTenantSettings\|MIN_SCAN_MINUTES" srv/lib/platform-reader.js` → ≥1 hit. **Conferido na F3: dispara parcialmente** (o leitor existe e já traz `plan`); resíduo reduzido ao par settings-por-tenant + decisão fail-open×fail-closed no caminho de request |
 ---
 
 ## O que este arquivo NÃO cobre
