@@ -9,6 +9,8 @@
   "dependencies": {
     "@cap-js/audit-logging": "^1.2.2",
     "@cap-js/hana": "^3",
+    "@sap-cloud-sdk/connectivity": "^4.8.0",
+    "@sap-cloud-sdk/http-client": "^4.8.0",
     "@sap/cds": "^10",
     "@sap/cds-mtxs": "^4",
     "@sap/xssec": "^4",
@@ -41,7 +43,9 @@
         "multitenancy": true,
         "platform-db": {
           "kind": "hana",
-          "vcap": { "name": "mav-context-engine-hdi" }
+          "vcap": {
+            "name": "mav-context-engine-hdi"
+          }
         }
       },
       "[development]": {

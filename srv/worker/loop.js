@@ -16,6 +16,7 @@
 
 const queue = require('../lib/job-queue');
 const executors = require('./executors');
+const policies = require('./policies');
 
 /** Token de posse: identifica ESTE processo/instância nas escritas com fencing. */
 function makeOwner() {
@@ -169,6 +170,31 @@ function createLoop({ listTenants, withTenant, logger = console, owner = makeOwn
   }
 
   /**
+   * Um ciclo de POLÍTICAS periódicas por tenant ativo (registry
+   * `./policies.js`; hoje: `scan-recovery` da F4). Mesma mecânica do reaper:
+   * falha de uma política/tenant é logada e não derruba as demais.
+   */
+  async function policyTick() {
+    const registered = policies.all();
+    const summary = { tenants: 0, policies: registered.length, failures: 0 };
+    if (!registered.length) return summary;
+    const tenants = await listTenants();
+    summary.tenants = tenants.length;
+    for (const t of tenants) {
+      const tenantId = t.tenantId ?? t;
+      for (const [name, fn] of registered) {
+        try {
+          await withTenant(tenantId, (db) => fn(db, { tenant: tenantId, logger, now: Date.now() }));
+        } catch (e) {
+          summary.failures++;
+          logger.warn(`[worker] política '${name}' falhou no tenant ${tenantId}:`, e.message);
+        }
+      }
+    }
+    return summary;
+  }
+
+  /**
    * Devolve à fila todos os jobs em execução — chamado no SIGTERM/SIGINT.
    * **Não consome tentativa** (a lib decrementa `attempts`): o job volta como
    * se nunca tivesse sido reivindicado.
@@ -191,7 +217,7 @@ function createLoop({ listTenants, withTenant, logger = console, owner = makeOwn
     return { released };
   }
 
-  return { owner, config: cfg, tick, reapTick, releaseInFlight, inFlight, runJob };
+  return { owner, config: cfg, tick, reapTick, policyTick, releaseInFlight, inFlight, runJob };
 }
 
 module.exports = { createLoop, makeOwner };

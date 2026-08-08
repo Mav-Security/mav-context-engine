@@ -1,0 +1,327 @@
+#!/usr/bin/env node
+'use strict';
+
+// TC-CTX-5/10/17 + TC-F4-3/4/5 + TC-CTX-23a — integração do pipeline de SCAN
+// contra o banco REAL da suíte (sqlite via cds.test): janela por watermark,
+// dedupe ESTRUTURAL pela UNIQUE, orçamento por fonte, scheduleNext/recovery.
+//
+// O leitor é STUB injetado (deps do executor) — a API real é exercitada na
+// ETAPA 10 do PROMPT (cadeia 1.3 em us10-001); o que se prova aqui é a
+// MECÂNICA: quem paga página antes de ler, quem grava watermark, quem agenda.
+//
+// Discriminadores das mutações (ETAPA 6 do PROMPT):
+//   M1 (remover guard anti-retrocesso do watermark) → 'TC-F4-5 …'   FALHA
+//   M2 (não consumir orçamento por página)          → 'TC-CTX-17 …' FALHA
+//   M3 (remover predicado anti-duplicação)          → 'TC-CTX-10 …' FALHA
+//
+// cds.test captura console.* (pitfall §6.5) → saída direta no fd 2.
+
+process.env.NODE_ENV = 'test';
+
+const fs = require('node:fs');
+const path = require('node:path');
+const assert = require('node:assert');
+const say = (s) => fs.writeSync(2, s + '\n');
+const ROOT = path.resolve(__dirname, '../..');
+
+const queue = require('../../srv/lib/job-queue.js');
+const scan = require('../../srv/connectors/scan.js');
+const { normalize } = require('../../srv/connectors/normalize.js');
+const executors = require('../../srv/worker/executors.js');
+const policies = require('../../srv/worker/policies.js');
+const { createLoop } = require('../../srv/worker/loop.js');
+
+let failures = 0;
+async function check(name, fn) {
+  try { await fn(); say(`  ok  ${name}`); }
+  catch (e) { failures++; say(`FAIL  ${name}: ${e.message}`); }
+}
+const silent = { info: () => {}, warn: () => {}, error: () => {} };
+
+(async () => {
+  const cds = require('@sap/cds');
+  try {
+    await Promise.race([
+      cds.test(ROOT),
+      new Promise((_, rej) => setTimeout(() => rej(new Error('timeout de boot (90s)')), 90000).unref()),
+    ]);
+  } catch (e) {
+    say(`SKIP: modelo não bootável localmente via cds.test — ${e.message}`);
+    process.exit(42);
+  }
+
+  const db = await cds.connect.to('db');
+  const { SELECT, INSERT, UPDATE, DELETE } = cds.ql;
+  const SOURCES = 'mav.context.Sources';
+  const EVENTS = 'mav.context.Events';
+  const JOBS = 'mav.context.Jobs';
+
+  async function clear() {
+    await db.run(DELETE.from(EVENTS));
+    await db.run(`DELETE FROM ${queue.TABLE}`);
+    await db.run(DELETE.from(SOURCES));
+  }
+
+  async function seedSource(fields = {}) {
+    const ID = cds.utils.uuid();
+    await db.run(INSERT.into(SOURCES).entries({
+      ID,
+      destinationName: `dest-${ID.slice(0, 8)}`,
+      scanEveryMinutes: 60,
+      scanOverlapMinutes: 5,
+      scanLookbackMinutes: 1440,
+      apiBudgetTokens: 120,
+      apiBudgetRefillAt: new Date(Date.now() + 3600_000).toISOString(),   // não vence durante o teste
+      enabled: true,
+      ...fields,
+    }));
+    return ID;
+  }
+
+  /** Job SCAN reivindicado de verdade (claim da lib — job com owner/fencing). */
+  async function claimedScanJob(sourceId) {
+    await queue.enqueue(db, { kind: 'SCAN', source: sourceId, scheduledAt: Date.now() - 1000 });
+    const job = await queue.claim(db, { owner: 'w-test', leaseSeconds: 60, logger: silent });
+    assert.ok(job, 'claim não devolveu o job semeado');
+    return job;
+  }
+
+  /** Registro cru no shape MEDIDO da probe (audit.configuration/users). */
+  function rawRecord(i, crud = 'CREATE') {
+    return {
+      message_uuid: `uuid-${String(i).padStart(4, '0')}`,
+      time: new Date(Date.UTC(2026, 7, 7, 12, 0, i)).toISOString(),
+      tenant: 't', org_id: 'o', space_id: 's',
+      app_or_service_id: 'xsuaa', als_service_id: 'auditlog', format_version: '2.2',
+      user: `user-${i}`, category: 'audit.configuration',
+      message: JSON.stringify({
+        uuid: `uuid-${i}`, user: `user-${i}`, success: true,
+        object: { type: 'users', id: { tableName: 'users', crudType: crud } },
+        attributes: [{ name: 'operation', old: '', new: crud }],
+        status: 'END', category: 'audit.configuration', tenant: 't', customDetails: {},
+      }),
+    };
+  }
+
+  /** Leitor stub: mesmo contrato do cliente real — página paga ANTES da leitura;
+   *  com onPage (streaming) nada é acumulado e `total` conta os registros. */
+  function stubReader(pages) {
+    return async ({ budget, onPage }) => {
+      const records = [];
+      let total = 0;
+      let pageIndex = 0;
+      for (const items of pages) {
+        pageIndex++;
+        budget.consume(1);
+        total += items.length;
+        if (onPage) await onPage({ items, pageIndex, nextHandle: pageIndex < pages.length ? 'h' : null });
+        else records.push(...items);
+      }
+      return { records, pages: pageIndex, total, truncated: false };
+    };
+  }
+
+  function deps(pages) {
+    return {
+      resolve: async () => ({ connectorType: 'AUDITLOG', destination: { url: 'stub://' }, properties: {} }),
+      readWindow: stubReader(pages),
+      normalize,
+      enqueue: (d, j) => queue.enqueue(d, j),
+    };
+  }
+
+  const eventCount = async () => (await db.run(SELECT.from(EVENTS).columns('ID'))).length;
+  const readSource = (ID) => db.run(SELECT.one.from(SOURCES).where({ ID }));
+
+  // ── Registro real do boot (call site da F4 sobre o registry da F3) ───────
+  await check('registerAll: executor SCAN e política scan-recovery registrados', async () => {
+    executors._reset(); policies._reset();
+    require('../../srv/connectors/index.js').registerAll();
+    assert.strictEqual(typeof executors.get('SCAN'), 'function', 'SCAN ausente do registry');
+    assert.deepStrictEqual(policies.all().map(([n]) => n), ['scan-recovery']);
+  });
+
+  // ── TC-CTX-5: dedupe estrutural com janelas sobrepostas ─────────────────
+  await check('TC-CTX-5: 2 execuções com overlap → zero duplicata (UNIQUE do banco decide)', async () => {
+    await clear();
+    const sourceId = await seedSource();
+    const thirty = [...Array(30)].map((_, i) => rawRecord(i));
+
+    const job1 = await claimedScanJob(sourceId);
+    await scan.executor(job1, { db, logger: silent }, deps([thirty.slice(0, 10), thirty.slice(10, 20), thirty.slice(20)]));
+    assert.strictEqual(await eventCount(), 30, '1ª execução deveria inserir 30');
+    const wm1 = (await readSource(sourceId)).scanWatermarkTo;
+    assert.ok(wm1, 'watermark não gravado no fecho');
+
+    // 2ª execução relê TUDO (janela sobreposta) + 5 registros novos.
+    await db.run(`DELETE FROM ${queue.TABLE}`);   // limpa o scheduleNext da 1ª p/ semear a 2ª
+    const extra = [...Array(5)].map((_, i) => rawRecord(100 + i));
+    const job2 = await claimedScanJob(sourceId);
+    await scan.executor(job2, { db, logger: silent }, deps([[...thirty, ...extra]]));
+
+    assert.strictEqual(await eventCount(), 35, 'duplicatas entraram (ou novos ficaram de fora)');
+    const wm2 = (await readSource(sourceId)).scanWatermarkTo;
+    assert.ok(new Date(wm2) >= new Date(wm1), 'watermark da 2ª execução não avançou');
+  });
+
+  // ── TC-F4-3: janela por watermark ───────────────────────────────────────
+  await check('TC-F4-3: 1ª janela = lookback; seguintes = watermark − overlap; nunca futuro', async () => {
+    const now = Date.UTC(2026, 7, 8, 12, 0, 0);
+    const noWm = scan.computeWindow({ scanOverlapMinutes: 5, scanLookbackMinutes: 1440 }, now);
+    assert.strictEqual(noWm.windowFrom, new Date(now - 1440 * 60_000).toISOString());
+    assert.strictEqual(noWm.windowTo, new Date(now).toISOString());
+
+    const wm = new Date(now - 30 * 60_000).toISOString();
+    const withWm = scan.computeWindow({ scanWatermarkTo: wm, scanOverlapMinutes: 5 }, now);
+    assert.strictEqual(withWm.windowFrom, new Date(now - 35 * 60_000).toISOString(), 'watermark − overlap');
+
+    const futureWm = new Date(now + 3600_000).toISOString();
+    const clamped = scan.computeWindow({ scanWatermarkTo: futureWm, scanOverlapMinutes: 5 }, now);
+    assert.ok(new Date(clamped.windowFrom).getTime() <= now, 'janela começou no futuro');
+  });
+
+  // ── TC-CTX-17: orçamento esgota → sem watermark; refill → completa ──────
+  await check('TC-CTX-17: budget esgota no meio → falha tipada SEM watermark; pós-refill completa', async () => {
+    await clear();
+    const sourceId = await seedSource({ apiBudgetTokens: 2 });
+    const five = [...Array(5)].map((_, i) => [rawRecord(i)]);   // 5 páginas de 1
+
+    const job1 = await claimedScanJob(sourceId);
+    await assert.rejects(
+      scan.executor(job1, { db, logger: silent }, deps(five)),
+      (e) => e.code === 'source_budget_exhausted'
+    );
+    const s1 = await readSource(sourceId);
+    assert.strictEqual(s1.scanWatermarkTo, null, 'watermark gravado com janela INCOMPLETA (P4 violada)');
+    assert.strictEqual(await eventCount(), 2, 'páginas pagas antes do estouro deveriam ter entrado (UNIQUE absorve depois)');
+
+    // Refill vence: o executor repõe a capacidade e completa a janela.
+    await db.run(UPDATE(SOURCES).set({ apiBudgetRefillAt: new Date(Date.now() - 1000).toISOString() }).where({ ID: sourceId }));
+    await db.run(`DELETE FROM ${queue.TABLE}`);
+    const job2 = await claimedScanJob(sourceId);
+    await scan.executor(job2, { db, logger: silent }, deps(five));
+    const s2 = await readSource(sourceId);
+    assert.ok(s2.scanWatermarkTo, 'watermark deveria avançar após completar');
+    assert.strictEqual(await eventCount(), 5);
+    assert.ok(Number(s2.apiBudgetTokens) <= 115, `refill não repôs/consumiu direito (tokens=${s2.apiBudgetTokens})`);
+  });
+
+  // ── TC-F4-4: scheduleNext agenda e não duplica ──────────────────────────
+  await check('TC-F4-4: fecho agenda próximo SCAN ≈ now+cadência; repetição não insere 2º', async () => {
+    await clear();
+    const sourceId = await seedSource({ scanEveryMinutes: 60 });
+    const job = await claimedScanJob(sourceId);
+    const before = Date.now();
+    await scan.executor(job, { db, logger: silent }, deps([[rawRecord(1)]]));
+
+    const rows = await db.run(SELECT.from(JOBS).where({ kind: 'SCAN', source_ID: sourceId, status: 'QUEUED' }));
+    assert.strictEqual(rows.length, 1, `esperava 1 job agendado, há ${rows.length}`);
+    const delta = new Date(rows[0].scheduledAt).getTime() - before;
+    assert.ok(delta > 55 * 60_000 && delta < 65 * 60_000, `scheduledAt fora de now+60min (delta=${Math.round(delta / 1000)}s)`);
+
+    // Fecho repetido (retry idempotente do caller) não duplica.
+    const source = await readSource(sourceId);
+    const r = await scan.scheduleNext(db, source, Date.now(), undefined, silent);
+    assert.strictEqual(r.scheduled, 0, 'scheduleNext inseriu com job vivo presente');
+    const again = await db.run(SELECT.from(JOBS).where({ kind: 'SCAN', source_ID: sourceId, status: 'QUEUED' }));
+    assert.strictEqual(again.length, 1);
+  });
+
+  // ── TC-CTX-10: recovery insere cadeia quebrada e não duplica (M3) ───────
+  await check('TC-CTX-10: fonte enabled sem job vivo → recovery insere; com QUEUED → não duplica', async () => {
+    await clear();
+    const sourceId = await seedSource();
+    const disabledId = await seedSource({ enabled: false });
+
+    const r1 = await scan.recovery(db, { logger: silent });
+    assert.strictEqual(r1.recovered, 1, 'recovery deveria inserir exatamente 1 (fonte desabilitada fora)');
+    const rows = await db.run(SELECT.from(JOBS).where({ kind: 'SCAN', status: 'QUEUED' }));
+    assert.strictEqual(rows.length, 1);
+    assert.strictEqual(rows[0].source_ID, sourceId);
+    assert.ok(new Date(rows[0].scheduledAt).getTime() <= Date.now() + 1000, 'recovery agenda para AGORA');
+
+    const r2 = await scan.recovery(db, { logger: silent });
+    assert.strictEqual(r2.recovered, 0, 'recovery duplicou job vivo (mutação M3 viva?)');
+    void disabledId;
+  });
+
+  await check('TC-CTX-10b: policyTick do worker executa a política registrada por tenant', async () => {
+    await clear();
+    const sourceId = await seedSource();
+    policies._reset();
+    policies.register('scan-recovery', (d, ctx) => scan.recovery(d, ctx));
+    const loop = createLoop({
+      logger: silent, config: {},
+      listTenants: async () => [{ tenantId: 't0' }],
+      withTenant: async (_t, fn) => fn(db),
+    });
+    const s = await loop.policyTick();
+    assert.deepStrictEqual({ t: s.tenants, p: s.policies, f: s.failures }, { t: 1, p: 1, f: 0 });
+    const rows = await db.run(SELECT.from(JOBS).where({ kind: 'SCAN', source_ID: sourceId, status: 'QUEUED' }));
+    assert.strictEqual(rows.length, 1, 'policyTick não inseriu via recovery');
+    policies._reset();
+  });
+
+  // ── TC-F4-5: watermark nunca retrocede (M1) ─────────────────────────────
+  await check('TC-F4-5: executor com janela antiga NÃO retrocede o watermark', async () => {
+    await clear();
+    const future = new Date(Date.now() + 2 * 3600_000).toISOString();
+    const sourceId = await seedSource({ scanWatermarkTo: future });
+    const job = await claimedScanJob(sourceId);
+    await scan.executor(job, { db, logger: silent }, deps([[rawRecord(1)]]));
+    const s = await readSource(sourceId);
+    assert.strictEqual(new Date(s.scanWatermarkTo).toISOString(), new Date(future).toISOString(),
+      `watermark retrocedeu para ${s.scanWatermarkTo} (guard M1 ausente?)`);
+  });
+
+  // ── TC-F4-6: fonte desabilitada é no-op ─────────────────────────────────
+  await check('TC-F4-6: fonte desabilitada → executor completa sem ler nem agendar', async () => {
+    await clear();
+    const sourceId = await seedSource({ enabled: false });
+    const job = await claimedScanJob(sourceId);
+    let read = false;
+    await scan.executor(job, { db, logger: silent }, {
+      ...deps([]), readWindow: async () => { read = true; return { records: [], pages: 0 }; },
+    });
+    assert.strictEqual(read, false, 'executor leu fonte desabilitada');
+    assert.strictEqual(await eventCount(), 0);
+  });
+
+  // ── TC-F4-7: modelo carregado no boot do worker (defeito F10) ───────────
+  await check('TC-F4-7: worker carrega o CSN ANTES de conectar — sem isso o CQN degrada no HANA', async () => {
+    // Comentários fora: o próprio bloco que EXPLICA o defeito cita
+    // `cds.connect.to('db')` antes do fix e envenenaria a comparação de ordem.
+    const src = fs.readFileSync(path.join(ROOT, 'srv/worker/index.js'), 'utf8')
+      .split('\n')
+      .filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l))
+      .join('\n');
+    const load = src.search(/cds\.model\s*=\s*await\s+cds\.load\(/);
+    const connect = src.search(/await\s+cds\.connect\.to\('db'\)/);
+    assert.ok(load !== -1, 'worker não carrega o modelo (cds.model = await cds.load(...)) — CQN vira SQL genérico');
+    assert.ok(connect !== -1, 'referência de cds.connect.to(db) sumiu — teste desatualizado');
+    assert.ok(load < connect,
+      'cds.load precisa vir ANTES de cds.connect.to(db): conectar primeiro deixa cds.model vazio e o CQN degrada');
+    // Este caso é ESTRUTURAL por necessidade: o sintoma (colunas MAIÚSCULAS,
+    // Boolean 1/0) só existe no HANA — em sqlite a leitura sem modelo continua
+    // devolvendo a caixa pedida, então nenhum teste local o reproduz.
+  });
+
+  // ── TC-CTX-23a: GET-only estrutural (P6/P12) ────────────────────────────
+  await check('TC-CTX-23a: nenhum método de escrita HTTP em srv/connectors/ + destinations.js', async () => {
+    const targets = [
+      ...fs.readdirSync(path.join(ROOT, 'srv/connectors')).map((f) => path.join(ROOT, 'srv/connectors', f)),
+      path.join(ROOT, 'srv/lib/destinations.js'),
+    ];
+    const offender = /method:\s*['"](POST|PUT|PATCH|DELETE)/i;
+    for (const file of targets) {
+      const src = fs.readFileSync(file, 'utf8');
+      assert.ok(!offender.test(src), `método de escrita HTTP em ${path.basename(file)}`);
+    }
+    // E o caminho positivo existe: o cliente declara GET literal.
+    const client = fs.readFileSync(path.join(ROOT, 'srv/connectors/auditlog.js'), 'utf8');
+    assert.match(client, /method:\s*'GET'/, 'cliente sem método GET literal');
+  });
+
+  await clear();
+  process.exit(failures === 0 ? 0 : 1);
+})().catch((e) => { say(`FAIL  erro não tratado: ${e.stack}`); process.exit(1); });

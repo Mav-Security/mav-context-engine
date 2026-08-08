@@ -1,0 +1,44 @@
+# Ingestão e Fontes (F4) — requests de referência
+# Uso local: cds watch → http://localhost:4004 (auth mocked).
+# Em DEV (us10-001): trocar @host e obter bearer via XSUAA (ver 01_motor_de_regras.http).
+#
+# Pré-requisito de plataforma (runbook §5.2): destination com
+# MAV.connectorType=AUDITLOG criada no cockpit do provider.
+
+@host = http://localhost:4004
+@main = {{host}}/odata/v4/main
+
+### 1. Criar a fonte apontando para a destination (ADR-0019: só o ponteiro)
+POST {{main}}/Sources
+Content-Type: application/json
+
+{
+  "destinationName": "btp-audit-mav-context-engine-dev",
+  "scanEveryMinutes": 60,
+  "scanOverlapMinutes": 5,
+  "enabled": true
+}
+
+### 2. Consultar fontes (watermark/orçamento aparecem após o 1º scan)
+GET {{main}}/Sources?$select=ID,destinationName,enabled,scanEveryMinutes,scanWatermarkTo,apiBudgetTokens,apiBudgetRefillAt
+
+### 3. Eventos ingeridos (mais recentes primeiro)
+GET {{main}}/Events?$orderby=occurredAt desc&$top=10&$select=ID,nativeEventId,occurredAt,actorId,normalized
+
+### 4. Eventos de um ator específico
+GET {{main}}/Events?$filter=actorId eq 'client/hcp_onboarding'&$top=5
+
+### 5. Fechar o ciclo: dry-run de regra do pack sobre os eventos REAIS ingeridos
+# (rule = ID de uma regra publicada; ver 01_motor_de_regras.http para publicar)
+POST {{main}}/dryRunRule
+Content-Type: application/json
+
+{
+  "rule": "<ID-da-regra>",
+  "windowFrom": "2026-08-07T00:00:00Z",
+  "windowTo": "2026-08-09T00:00:00Z"
+}
+
+# NOTA: a fila (`Jobs`) NÃO tem superfície OData por desenho (ADR-0016 — a
+# mecânica não é API de produto). Telemetria de jobs/janelas: SQL bruto no
+# container do tenant — runbook §5.1/§5.2 (SELECT ... FROM MAV_CONTEXT_JOBS).

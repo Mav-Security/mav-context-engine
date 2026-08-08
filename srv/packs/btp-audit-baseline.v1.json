@@ -57,11 +57,11 @@
       "notify": true
     },
     {
-      "name": "Service key emitida",
-      "description": "Service key é credencial de longa duração para acesso programático: emissão fora de processo é risco direto de vazamento.",
+      "name": "Service key / binding emitido",
+      "description": "Service keys e bindings são credenciais de longa duração para acesso programático: emissão fora de processo é risco direto de vazamento. O Audit Log do BTP registra ambos como service_bindings (vocabulário canônico 'service-binding.*' — medido na F4).",
       "field": "eventType",
       "operator": "CONTAINS",
-      "value": "servicekey",
+      "value": "service-binding",
       "criticality": "HIGH",
       "cooldownMinutes": 60,
       "notify": true

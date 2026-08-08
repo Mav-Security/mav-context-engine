@@ -40,8 +40,11 @@ boot ─ platform-reader → Tenants ACTIVE (container do PROVIDER, binding -hdi
 | `WORKER_REAPER_INTERVAL_MS` | `60000` (60 s) | Intervalo do reaper |
 | `WORKER_LEASE_SECONDS` | `60` (s) | Duração da posse; renovada a cada 1/3 desse valor durante a execução |
 | `WORKER_BACKOFF_BASE_SECONDS` | `30` (s) | Base do backoff exponencial `min(base × 2^attempts, 3600)` |
+| `WORKER_POLICY_INTERVAL_MS` | `600000` (10 min) | Tick das **políticas periódicas** por tenant (§5.1) — F4 registra `scan-recovery`; primeiro tick ~5 s após o boot |
 
-Parâmetros **por job**, lidos da linha (nunca de env): `maxAttempts` (default 3) e `runtimeCapSeconds` (default 300) — quem enfileira decide.
+Envs do **conector** (F4; detalhe em [02_Ingestao_e_Fontes.md](../api/02_Ingestao_e_Fontes.md) §6): `CONNECTOR_HTTP_TIMEOUT_MS` (120000), `CONNECTOR_DESTINATION_TIMEOUT_MS` (`min(30000, HTTP)`), `SOURCE_BUDGET_PAGES_PER_HOUR` (120).
+
+Parâmetros **por job**, lidos da linha (nunca de env): `maxAttempts` (default 3) e `runtimeCapSeconds` (default 300) — quem enfileira decide. Desde a F4 a linha também carrega `windowFrom/windowTo` — a janela de trabalho gravada pelo executor SCAN (telemetria/reprocesso por período).
 
 A configuração efetiva é logada no boot (`[worker] configuração efetiva: {...}`) junto do `owner`, do estado do binding da plataforma e dos executores registrados.
 
@@ -78,6 +81,16 @@ O executor roda **fora de transação de banco** (as operações da fila são tr
 - **Lease renovada** a cada `lease/3`; se `renewLease` devolver `false`, a posse foi perdida (reaper requeueou) → a execução é abortada via `AbortSignal`.
 - **Teto de runtime na linha** (`runtimeCapSeconds`) via `Promise.race`: estoura → aborta **este** job, sem bloquear o ciclo dos demais.
 - Kind sem executor → `fail('no_executor_for_kind', retry: true)`.
+
+### 5.1 Políticas periódicas (registry `srv/worker/policies.js` — F4)
+
+Trabalho recorrente por tenant que **não é job** (não passa pela fila): registrado no boot pelo módulo dono (`srv/connectors/index.js`), executado por `loop.policyTick()` a cada `WORKER_POLICY_INTERVAL_MS` com `cds.tx({tenant})` — mesma mecânica do reaper; falha de uma política é logada e não derruba as demais. Registradas hoje:
+
+| Política | Dona | O que faz |
+|---|---|---|
+| `scan-recovery` | F4 (`srv/connectors/scan.js`) | Fonte `enabled` sem job SCAN vivo (`QUEUED`/`RUNNING`) → insere SCAN com `scheduledAt = now` — repara cadeia quebrada em ≤ 10 min (TC-CTX-10). O caminho comum continua sendo o `scheduleNext` do fecho (~0 s) |
+
+A separação é a mesma do ADR-0016 §4: o worker tem a MECÂNICA (timer/tenants/registry); o CONTEÚDO da política vive no módulo do kind.
 
 ## 6. Finalização
 

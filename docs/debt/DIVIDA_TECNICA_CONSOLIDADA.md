@@ -41,6 +41,7 @@ Quando uma DT é **resolvida**:
 |---|---|---|---|
 | [§2](#2--f1--saas-multitenant-prompt_ctx_saas_mtxs) | F1 / SaaS multitenant (PROMPT_CTX_SAAS_MTXS) | ativa | 1 (represada) |
 | [§3](#3--f2--modelo--motor-prompt_ctx_modelo_motor) | F2 / Modelo + motor (PROMPT_CTX_MODELO_MOTOR) | ativa | 1 (represada) |
+| [§4](#4--f4--ingestão-prompt_ctx_ingestao) | F4 / Ingestão (PROMPT_CTX_INGESTAO) | ativa | 1 (acionável — decidida por ADR-0022) |
 
 ## §2 — F1 / SaaS multitenant (PROMPT_CTX_SAAS_MTXS)
 
@@ -67,3 +68,15 @@ Quando uma DT é **resolvida**:
   1. o piso do tier vem de `TenantSettings` (override por tenant), que o leitor ainda não consulta — hoje ele projeta `tenantId/subdomain/plan`;
   2. o guard vive no caminho de request (`before CREATE/UPDATE Sources`, `srv/service.js:111`), então aplicar o piso exige **leitura cross-container por requisição** — com cache e, sobretudo, uma decisão de **fail-open × fail-closed** quando a plataforma estiver indisponível (recusar a criação de fonte porque o provider oscilou é pior que aplicar só o piso absoluto). Essa decisão é o que a DT está segurando, e ela pertence à frente de tiers/quotas, com o resto do enforcement (nº de fontes, retenção, quotas).
 - **Origem:** [PROMPT_CTX_MODELO_MOTOR](../work/done/PROMPT_CTX_MODELO_MOTOR.md) ETAPA 3 (2026-08-07) · reavaliada em [PROMPT_CTX_JOB_ORCHESTRATION](../work/done/PROMPT_CTX_JOB_ORCHESTRATION.md) ETAPA 11 (2026-08-08)
+
+## §4 — F4 / Ingestão (PROMPT_CTX_INGESTAO)
+
+### [F4] DT-CTX-PACK-UPGRADE-01 — implementar o ciclo de vida de packs do ADR-0022 (sync + cópia + trilha)
+
+- **Tipo:** Gap funcional — **decisão tomada** ([ADR-0022](../architecture/adr/ADR-0022-content-packs-built-in-sync-e-copia.md), diretriz do operador em 2026-08-08); falta a implementação
+- **Arquivos afetados:** `srv/lib/content-packs.js` (instalação idempotente por `packId` — ganhará o diff de sync), `srv/service.js` (guards por dimensão conteúdo×estado + actions de cópia), `srv/connectors/index.js`/`srv/worker/policies.js` (registro da política `pack-sync`), `db/schema.cds` (`ContentPacks` — trilha local), `srv/packs/btp-audit-baseline.v1.json` (bump de versão para propagar a correção da F4)
+- **Contexto:** a F4 descobriu, medindo o Audit Log real, que a regra 6 do `btp-audit-baseline` casava um `eventType` que **nenhuma fonte emite** (`servicekey`; o BTP registra service keys como *service bindings*). O JSON foi corrigido, mas a instalação idempotente **não reprocessa conteúdo**: o tenant DEV segue com a regra inerte (`matched=0/456` contra **20× `service-binding.changed`** reais). As três perguntas de produto que esta DT segurava foram **respondidas pelo ADR-0022**: upgrade é automático (política `pack-sync` do worker); regra editada pelo cliente não existe (conteúdo managed é imutável na dimensão conteúdo; customização = cópia com proveniência; estado operacional é do cliente e preservado); baseline atualiza sem ação humana (salvaguardas: `RuleVersion` local por update — requisito de auditoria —, rollback em 1 passo, gate de CI `PACK×TABELA`).
+- **O que falta (implementação — acionável):** (1) guards por dimensão em `Rules` (conteúdo bloqueado para `origin: PACK`; estado liberado exceto baseline); (2) actions `copyContentPack`/`copyRule` com proveniência (pack+versão de origem); (3) política `pack-sync` no registry do worker (diff versão instalada × catálogo → sobrescreve conteúdo publicando `RuleVersion`, preserva estado, cria novas, desativa-com-nota as removidas); (4) trilha local em `ContentPacks` (última execução/resultado do sync); (5) bump do `btp-audit-baseline` para `1.0.1` — o primeiro sync real corrige o tenant DEV e É a prova de runtime da entrega.
+- **Impacto / Risco enquanto aberta:** regra de baseline **protegida e inerte** em tenant instalado — falso conforto num produto de detecção; toda correção futura de conteúdo repete o problema até a entrega.
+- **Onde entra:** **pré-etapa do PLAN da F5** *(decisão do operador em 2026-08-08 — classificar contra conteúdo desatualizado contaminaria a primeira cadeia de notificação real; o trabalho reusa o registry de políticas da F4 e o versionamento da F2)*. A DT fecha junto com a entrega dessa pré-etapa, com a prova de runtime do 1º sync corrigindo o tenant DEV.
+- **Origem:** [PROMPT_CTX_INGESTAO](../work/done/PROMPT_CTX_INGESTAO.md) ETAPA 10, findings F5/F13 (2026-08-08) · decidida por [ADR-0022](../architecture/adr/ADR-0022-content-packs-built-in-sync-e-copia.md) (2026-08-08)

@@ -53,7 +53,7 @@ modules:
       - name: mav-context-engine-auth    # XSUAA (o gerador não ligou ao srv — finding F1)
       - name: mav-context-engine-hdi     # container do PROVIDER (plataforma — PLAN P7)
       - name: mav-context-engine-auditlog # trilha oficial via @cap-js/audit-logging (ADR-0018)
-      # F4/F5: - name: mav-context-engine-destination
+      - name: mav-context-engine-destination # F4: resolução de destinations de fonte (ADR-0019)
 
   # ═══════════════════════════════════════════════════════════
   # Worker da FILA ÚNICA (ADR-0016) — percorre os tenants ACTIVE e
@@ -85,6 +85,7 @@ modules:
       - name: mav-context-engine-db      # service-manager: containers de tenant
       - name: mav-context-engine-hdi     # container do PROVIDER: lista de tenants ACTIVE
       - name: mav-context-engine-auth    # XSUAA (contexto de usuário privilegiado)
+      - name: mav-context-engine-destination # F4: o executor SCAN resolve a destination da fonte em runtime
 
   # ═══════════════════════════════════════════════════════════
   # Deployer do modelo de PLATAFORMA (db-platform → container do
@@ -205,10 +206,13 @@ resources:
   #     path: ./xs-security.json
 
   # ═══════════════════════════════════════════════════════════
-  # Destination Service — F4/F5 (fontes e canal de e-mail)
+  # Destination Service — F4 (destinations de fonte, ADR-0019);
+  # a F5 reutiliza para o canal de e-mail. As ENTRADAS (destinations
+  # em si) são criadas no cockpit pelo operador/cliente — o produto
+  # só resolve por nome em runtime (srv/lib/destinations.js).
   # ═══════════════════════════════════════════════════════════
-  # - name: mav-context-engine-destination
-  #   type: org.cloudfoundry.managed-service
-  #   parameters:
-  #     service: destination
-  #     service-plan: lite
+  - name: mav-context-engine-destination
+    type: org.cloudfoundry.managed-service
+    parameters:
+      service: destination
+      service-plan: lite

@@ -108,10 +108,43 @@ VALUES (SYSUUID, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 'SCAN', 'QUEUED', CURRENT
 | Forçar um ciclo agora | `cf restart mav-context-engine-worker` (primeiro ciclo em ~1 s após o boot) |
 | Enfileirar job de teste | INSERT da §4 no container do tenant; observar `STATUS`/`LOCKEDBY`/`ATTEMPTS` mudarem |
 
-**Esperado enquanto não houver executor (até a F4):** todo job termina `FAILED` com
-`LASTERROR = 'no_executor_for_kind'` após esgotar `MAXATTEMPTS`, com backoff entre as
-tentativas. Isso é o desenho, não defeito ([runtime/job-queue.md](../../runtime/job-queue.md) §1).
+**Desde a F4 o registry tem o executor `SCAN`** (log de boot: `executoresRegistrados: ['SCAN']`).
+Job de kind ainda sem executor (`DIGEST`/`EXPORT`/`INGEST`) segue terminando `FAILED` com
+`LASTERROR = 'no_executor_for_kind'` — desenho, não defeito ([runtime/job-queue.md](../../runtime/job-queue.md) §1).
 Knobs do worker: mesma página, §2.
+
+## 5.2 Ingestão AUDITLOG (F4) — ativos de plataforma e diagnóstico
+
+**Ativos (ato do operador, uma vez por subaccount):**
+
+1. Instância `auditlog-management` plano `default` — **já criada na F4**: `mav-ctx-auditlog-mgmt`
+   (key de leitura: `probe-key`; re-extrair com `cf service-key mav-ctx-auditlog-mgmt probe-key`).
+2. **Destination no cockpit** (Connectivity → Destinations, subaccount provider) — **criada em 2026-08-08** com estes valores:
+   - Name: **`mav-ctx-auditlog-mgmt`** (livre — o que importa é ser idêntico ao `Sources.destinationName`)
+   - Type `HTTP` · ProxyType `Internet` · URL: campo `url` da service key (`https://auditlog-management.cfapps.us10.hana.ondemand.com`)
+   - Authentication: `OAuth2ClientCredentials` — Client ID/Secret: `uaa.clientid`/`uaa.clientsecret` da key
+   - **Token Service URL: `uaa.url` + `/oauth/token`** — ex.: `https://mav-context-engine-dev.authentication.us10.hana.ondemand.com/oauth/token` (`tokenServiceURLType: Dedicated`)
+   - **Additional Property: `MAV.connectorType` = `AUDITLOG`** (sem ela o produto recusa com `destination_missing_contract`)
+
+   > **Pegadinha medida (2026-08-08):** sem o sufixo `/oauth/token` o SDK posta na RAIZ do domínio de autenticação, que responde **200 com uma página de erro de CSRF** — não um token. O sintoma no worker é `Failed to build headers` com a causa aninhada *"tried to provide authorization tokens but failed in all cases"*, e nenhum indício de qual campo está errado. Diagnóstico de 1 min: `POST <tokenServiceUrl>` e `POST <tokenServiceUrl>/oauth/token` com `grant_type=client_credentials` — só o segundo devolve `access_token`.
+3. Criar a `Source` via OData apontando para esse nome ([requests/ingestao.http](../../api/requests/ingestao.http)).
+
+**Diagnóstico do SCAN (SQL no container do TENANT — túnel da §4):**
+
+```sql
+-- fila e janelas
+SELECT KIND, STATUS, ATTEMPTS, SCHEDULEDAT, WINDOWFROM, WINDOWTO, LASTERROR
+  FROM <schema>.MAV_CONTEXT_JOBS ORDER BY MODIFIEDAT DESC LIMIT 10;
+-- eventos ingeridos (eventType vive dentro de NORMALIZED)
+SELECT ACTORID, OCCURREDAT, SUBSTRING(NORMALIZED,1,120) AS N
+  FROM <schema>.MAV_CONTEXT_EVENTS ORDER BY OCCURREDAT DESC LIMIT 10;
+-- watermark/orçamento por fonte
+SELECT DESTINATIONNAME, ENABLED, SCANWATERMARKTO, APIBUDGETTOKENS, APIBUDGETREFILLAT
+  FROM <schema>.MAV_CONTEXT_SOURCES;
+```
+
+Log do worker por scan: `scan source=<id> window=[…] pages=N records=M inserted=I deduped=K budget=B`.
+Erros tipados e causas: [02_Ingestao_e_Fontes.md](../../api/02_Ingestao_e_Fontes.md) §7.
 
 ## 6. Verificação R6 — serviços críticos na região us10 (2026-08-07)
 

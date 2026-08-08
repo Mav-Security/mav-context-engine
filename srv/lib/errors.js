@@ -49,6 +49,13 @@ const MESSAGES = {
   // ── Content packs ────────────────────────────────────────────────
   content_pack_not_found: "Content pack '{packId}' não existe no catálogo.",
   content_pack_invalid: "Content pack '{packId}' inválido: {detail}",
+
+  // ── Ingestão: destinations (ADR-0019) e conectores (F4) ──────────
+  destination_not_found: "Destination '{name}' não existe na subaccount (ou o binding do Destination Service está ausente).",
+  destination_missing_contract: "Destination '{name}' não tem a Additional Property 'MAV.connectorType' (contrato ADR-0019).",
+  destination_wrong_connector: "Destination '{name}' é do tipo '{actual}', mas a fonte exige '{expected}'.",
+  source_budget_exhausted: "Orçamento de páginas da fonte esgotado ({consumed} consumida(s)); a janela re-executa após o refill.",
+  ingest_unknown_connector: "Sem normalizador para o connectorType '{connectorType}' — ingestão recusada (nunca 'meio certa').",
 };
 
 /**
@@ -200,6 +207,45 @@ function contentPackInvalid(packId, detail) {
   return buildError('content_pack_invalid', 400, { packId, detail });
 }
 
+/** 404 — destination inexistente (getDestination devolveu null — contrato medido). */
+function destinationNotFound(name) {
+  return buildError('destination_not_found', 404, { name });
+}
+
+/** 422 — destination existe mas não cumpre o contrato MAV.* (ADR-0019). */
+function destinationMissingContract(name) {
+  return buildError('destination_missing_contract', 422, { name });
+}
+
+/** 422 — destination de outro connectorType que o exigido pela fonte. */
+function destinationWrongConnector(name, actual, expected) {
+  return buildError('destination_wrong_connector', 422, { name, actual, expected });
+}
+
+/** 429 — token bucket da fonte esgotou no meio da janela (job re-tenta pós-refill). */
+function sourceBudgetExhausted(consumed) {
+  return buildError('source_budget_exhausted', 429, { consumed });
+}
+
+/** 422 — connectorType sem mapper no registry do Normalize. */
+function ingestUnknownConnector(connectorType) {
+  return buildError('ingest_unknown_connector', 422, { connectorType });
+}
+
+/**
+ * Converte o envelope { code, status, message } num Error lançável — para os
+ * caminhos SEM `req` (worker/conectores), onde não existe `req.reject`. O
+ * `code` vai junto: quem trata (fila → `lastError`, testes) discrimina por ele.
+ * @param {{code: string, status: number, message: string}} envelope
+ * @returns {Error & {code: string, status: number}}
+ */
+function asError(envelope) {
+  const e = new Error(envelope.message);
+  e.code = envelope.code;
+  e.status = envelope.status;
+  return e;
+}
+
 module.exports = {
   DEFAULT_STATUS,
   MESSAGES,
@@ -219,4 +265,10 @@ module.exports = {
   ruleBaselineProtected,
   contentPackNotFound,
   contentPackInvalid,
+  destinationNotFound,
+  destinationMissingContract,
+  destinationWrongConnector,
+  sourceBudgetExhausted,
+  ingestUnknownConnector,
+  asError,
 };

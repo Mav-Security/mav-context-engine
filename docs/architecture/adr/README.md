@@ -51,6 +51,8 @@ Regra-mãe da metodologia: **PLAN referencia ADR, nunca contém a decisão estru
 | [0018](ADR-0018-auditoria-via-cap-audit-logging.md) | Auditoria e dados pessoais via @cap-js/audit-logging | Aceita |
 | [0019](ADR-0019-fontes-via-btp-destinations.md) | Cadastro de sistema-fonte exclusivamente via BTP Destinations (`MAV.*`) | Aceita |
 | [0020](ADR-0020-validacao-em-duas-camadas-sem-qas.md) | Validação em duas camadas: sqlite local + DEV com HANA como gate definitivo (sem QAS) | Aceita |
+| [0021](ADR-0021-unidade-comercial-credito-unico.md) | Unidade comercial: crédito único, pacotes pré-pagos e o que cada modo de IA cobra | Aceita |
+| [0022](ADR-0022-content-packs-built-in-sync-e-copia.md) | Content packs built-in permanentes: imutáveis no tenant, sync automático e customização por cópia | Aceita |
 
 > **Numeração 0004/0005:** reservada ao baseline de porte abandonado (Revisões 0–4 do PLAN master); as decisões nunca viraram arquivo neste repositório e estão registradas como histórico no texto do [ADR-0014](ADR-0014-hana-cloud-e-cds-mtxs.md). Números não são reutilizados (regra da §3).
 

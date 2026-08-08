@@ -1,0 +1,251 @@
+'use strict';
+
+/**
+ * scan.js — executor do kind `SCAN` + a POLÍTICA do kind (scheduleNext no
+ * fecho e recovery periódico). Vive AQUI — no "service" que enfileira — e
+ * nunca na lib de fila nem no worker (ADR-0016 §4): fila e worker continuam
+ * sem saber o que é SCAN.
+ *
+ * Fluxo do executor (PLAN_CTX_INGESTAO §4.4):
+ *   Source → destination (contrato MAV.*, ponto único) → janela por watermark
+ *   (P3) → leitura paginada sob orçamento (P4/L7) → normalize (vocabulário
+ *   canônico) → INSERT `Events` com dedupe ESTRUTURAL (UNIQUE do banco;
+ *   violação esperada = duplicata de overlap, conta e segue) → fecho grava
+ *   watermark (guard anti-retrocesso) e agenda o próximo job.
+ *
+ * Invariantes que os testes provam por mutação (PROMPT ETAPA 6):
+ *   M1  watermark NUNCA retrocede (guard no UPDATE);
+ *   M2  página lida = página paga (consume ANTES da requisição);
+ *   M3  scheduleNext/recovery não duplicam job vivo (predicado sem
+ *       QUEUED/RUNNING da fonte).
+ */
+
+const cds = require('@sap/cds');
+const queue = require('../lib/job-queue');
+const { affectedRows } = require('../lib/job-queue');
+const destinations = require('../lib/destinations');
+const auditlogClient = require('./auditlog');
+const { normalize } = require('./normalize');
+const { isUniqueViolation, sourceBudgetExhausted, asError, entityNotFoundById } = require('../lib/errors');
+
+const { SELECT, UPDATE, INSERT } = cds.ql;
+
+const SOURCES = 'mav.context.Sources';
+const EVENTS = 'mav.context.Events';
+const JOBS = 'mav.context.Jobs';
+
+/** Capacidade do refill (páginas/hora). A coluna `apiBudgetTokens` é o CONTADOR
+ *  vivo; a capacidade de reposição é global por env — capacidade POR FONTE só
+ *  quando houver consumidor (invariante 11; finding F4 do PROMPT). */
+const BUDGET_CAPACITY = destinations.readPositiveIntEnv('SOURCE_BUDGET_PAGES_PER_HOUR', 120);
+const REFILL_MS = 3600_000;
+
+// Dependências injetáveis: o teste de integração troca leitor/resolvedor sem
+// tocar rede (PROMPT ETAPA 6). Produção usa os defaults.
+const defaultDeps = {
+  resolve: (name, type) => destinations.resolve(name, type),
+  readWindow: (opts) => auditlogClient.readWindow(opts),
+  normalize,
+  enqueue: (db, job) => queue.enqueue(db, job),
+};
+
+/**
+ * Orçamento em memória com persistência otimista por página.
+ * `consume` lança `source_budget_exhausted` ao esgotar — o job falha com retry
+ * SEM gravar watermark (a janela inteira re-executa após o refill; P4).
+ */
+function makeBudget({ db, sourceId, tokens, logger }) {
+  let remaining = Number(tokens);
+  let consumed = 0;
+  // Último valor que ESTE processo gravou (ou leu no início) — é o que o guard
+  // otimista espera encontrar na linha. Rastreado explicitamente em vez de
+  // derivado de `remaining + 1`: derivar assumiria consumo unitário e quebraria
+  // em silêncio se algum chamador pagar mais de uma página por vez.
+  let persisted = remaining;
+  return {
+    get remaining() { return remaining; },
+    get consumed() { return consumed; },
+    consume(n = 1) {
+      if (remaining < n) throw asError(sourceBudgetExhausted(consumed));
+      remaining -= n;
+      consumed += n;
+    },
+    /** Persiste o contador com guard otimista (estilo claim da F3). 0 linhas =
+     *  corrida com outro escritor — loga e segue: o contador EM MEMÓRIA continua
+     *  impondo o teto desta execução (proteção não vira corrupção). */
+    async persist() {
+      if (remaining === persisted) return;
+      const res = await db.run(
+        UPDATE(SOURCES).set({ apiBudgetTokens: remaining })
+          .where({ ID: sourceId, apiBudgetTokens: persisted })
+      );
+      if (affectedRows(res, logger) === 1) {
+        persisted = remaining;
+      } else {
+        logger.warn?.(`[scan] guard de orçamento não casou (fonte ${sourceId}) — contador em memória segue valendo`);
+      }
+    },
+  };
+}
+
+/** Refill integral quando vencido (guard temporal idempotente). Devolve os
+ *  tokens vigentes após a operação. */
+async function refillIfDue(db, source, nowMs, logger) {
+  const due = !source.apiBudgetRefillAt || new Date(source.apiBudgetRefillAt).getTime() <= nowMs;
+  if (!due) return Number(source.apiBudgetTokens ?? 0);
+  const res = await db.run(
+    UPDATE(SOURCES).set({
+      apiBudgetTokens: BUDGET_CAPACITY,
+      apiBudgetRefillAt: new Date(nowMs + REFILL_MS).toISOString(),
+    }).where(
+      source.apiBudgetRefillAt
+        ? { ID: source.ID, apiBudgetRefillAt: source.apiBudgetRefillAt }
+        : { ID: source.ID, apiBudgetRefillAt: null }
+    )
+  );
+  if (affectedRows(res, logger) === 1) return BUDGET_CAPACITY;
+  // Outro escritor refillou entre a leitura e o UPDATE — releitura resolve.
+  const fresh = await db.run(SELECT.one.from(SOURCES).columns('apiBudgetTokens').where({ ID: source.ID }));
+  return Number(fresh?.apiBudgetTokens ?? 0);
+}
+
+/** Janela por watermark (P3): 1ª execução = lookback; seguintes = watermark −
+ *  overlap; nunca no futuro. */
+function computeWindow(source, nowMs) {
+  const overlapMs = Number(source.scanOverlapMinutes ?? 5) * 60_000;
+  const lookbackMs = Number(source.scanLookbackMinutes ?? 1440) * 60_000;
+  const fromMs = source.scanWatermarkTo
+    ? new Date(source.scanWatermarkTo).getTime() - overlapMs
+    : nowMs - lookbackMs;
+  return {
+    windowFrom: new Date(Math.min(fromMs, nowMs)).toISOString(),
+    windowTo: new Date(nowMs).toISOString(),
+  };
+}
+
+/**
+ * Executor do kind SCAN — contrato do registry (`srv/worker/executors.js`):
+ * `async (job, ctx)`; lançar sinaliza falha (a fila decide retry/terminal).
+ */
+async function executor(job, ctx, deps = defaultDeps) {
+  const { db, logger = console } = ctx;
+  const nowMs = Date.now();
+
+  const source = await db.run(SELECT.one.from(SOURCES).where({ ID: job.source }));
+  if (!source) throw asError(entityNotFoundById('Source', job.source));
+  if (!source.enabled) {
+    logger.info?.(`[scan] fonte ${source.ID} desabilitada — no-op`);
+    return;
+  }
+
+  const { connectorType, destination } = await deps.resolve(source.destinationName, 'AUDITLOG');
+
+  const { windowFrom, windowTo } = computeWindow(source, nowMs);
+  // Janela na LINHA do job (telemetria/reprocesso) — escrita com fencing: a
+  // linha é nossa só enquanto lockedBy/status disserem isso (disciplina F3).
+  await db.run(
+    UPDATE(JOBS).set({ windowFrom, windowTo })
+      .where({ ID: job.ID, lockedBy: job.owner, status: 'RUNNING' })
+  );
+
+  const tokens = await refillIfDue(db, source, nowMs, logger);
+  const budget = makeBudget({ db, sourceId: source.ID, tokens, logger });
+
+  // STREAMING por página: cada página paga é normalizada e persistida ANTES
+  // da próxima requisição — orçamento estourado no meio deixa o que já entrou
+  // (a UNIQUE absorve na re-execução — P4) e janela grande não estoura heap.
+  let inserted = 0;
+  let deduped = 0;
+  const { pages, total } = await deps.readWindow({
+    destination,
+    windowFrom,
+    windowTo,
+    budget: {
+      consume: (n) => budget.consume(n),
+    },
+    onPage: async ({ items }) => {
+      for (const raw of items) {
+        const evt = deps.normalize(connectorType, raw);
+        try {
+          await db.run(INSERT.into(EVENTS).entries({
+            ID: cds.utils.uuid(),
+            source_ID: source.ID,
+            nativeEventId: evt.nativeEventId,
+            payloadHash: evt.payloadHash,
+            occurredAt: evt.occurredAt,
+            actorId: evt.actorId,
+            normalized: evt.normalized,
+          }));
+          inserted++;
+        } catch (e) {
+          if (isUniqueViolation(e)) { deduped++; continue; }   // duplicata de overlap — esperada (L3)
+          throw e;
+        }
+      }
+      await budget.persist();
+    },
+    logger,
+  });
+
+  // Fecho: watermark avança, NUNCA retrocede (guard — mutação M1). Escrito
+  // ANTES do scheduleNext: cadeia quebrada aqui é exatamente o que o recovery
+  // repara em <= 10 min.
+  await db.run(
+    UPDATE(SOURCES).set({ scanWatermarkTo: windowTo })
+      .where`ID = ${source.ID} and ( scanWatermarkTo < ${windowTo} or scanWatermarkTo is null )`
+  );
+
+  await scheduleNext(db, source, nowMs, deps, logger, job.ID);
+
+  logger.info?.(
+    `[scan] source=${source.ID} window=[${windowFrom} → ${windowTo}] pages=${pages} ` +
+    `records=${total} inserted=${inserted} deduped=${deduped} budget=${budget.remaining}`
+  );
+}
+
+/**
+ * Job SCAN vivo (QUEUED|RUNNING) da fonte? — predicado anti-duplicação (M3).
+ * `excludeJobId` tira da conta o job EM EXECUÇÃO: o fecho roda antes do
+ * `complete()` da fila, então a própria linha ainda está RUNNING — sem a
+ * exclusão o scheduleNext NUNCA agendaria (defeito pego por TC-F4-4).
+ */
+async function hasLiveScanJob(db, sourceId, excludeJobId) {
+  const where = { kind: 'SCAN', source_ID: sourceId, status: { in: ['QUEUED', 'RUNNING'] } };
+  if (excludeJobId) where.ID = { '!=': excludeJobId };
+  const row = await db.run(SELECT.one.from(JOBS).columns('ID').where(where));
+  return Boolean(row);
+}
+
+/**
+ * POLÍTICA — fecho agenda o próximo SCAN da fonte em `now + scanEveryMinutes`.
+ * Linha NOVA, nunca regrava terminal; não insere se já há OUTRO job vivo.
+ */
+async function scheduleNext(db, source, nowMs, deps = defaultDeps, logger = console, currentJobId = undefined) {
+  if (await hasLiveScanJob(db, source.ID, currentJobId)) return { scheduled: 0 };
+  const scheduledAt = nowMs + Number(source.scanEveryMinutes ?? 60) * 60_000;
+  await deps.enqueue(db, { kind: 'SCAN', source: source.ID, scheduledAt });
+  logger.info?.(`[scan] próximo SCAN da fonte ${source.ID} agendado para ${new Date(scheduledAt).toISOString()}`);
+  return { scheduled: 1 };
+}
+
+/**
+ * POLÍTICA — recovery (registrada no worker, tick de 10 min): fonte `enabled`
+ * sem job SCAN vivo ganha job novo com `scheduledAt = now`. Alcança só cadeia
+ * quebrada (crash entre watermark e INSERT, FAILED terminal, fonte recém-
+ * habilitada) — o caminho comum é o scheduleNext (~0 s após o fecho).
+ */
+async function recovery(db, { logger = console, now = Date.now() } = {}, deps = defaultDeps) {
+  const sources = (await db.run(
+    SELECT.from(SOURCES).columns('ID', 'destinationName').where({ enabled: true })
+  )) || [];
+  let recovered = 0;
+  for (const s of sources) {
+    if (await hasLiveScanJob(db, s.ID)) continue;
+    await deps.enqueue(db, { kind: 'SCAN', source: s.ID, scheduledAt: now });
+    recovered++;
+    logger.info?.(`[scan] recovery: fonte ${s.ID} sem job vivo — SCAN inserido`);
+  }
+  return { sources: sources.length, recovered };
+}
+
+module.exports = { executor, scheduleNext, recovery, computeWindow, makeBudget, refillIfDue, BUDGET_CAPACITY, defaultDeps };

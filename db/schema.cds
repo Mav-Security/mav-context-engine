@@ -96,12 +96,14 @@ entity Sources : cuid, managed {
   scanOverlapMinutes : Integer not null default 5;   // guard: overlap <= intervalo
   enabled            : Boolean not null default true;
 
-  // PENDENTE-CONSUMIDOR(F4): estado de leitura por janela, escrito pelo conector no fecho da varredura.
-  // scanWatermarkTo    : Timestamp;
-  // scanLookbackMinutes: Integer;
-  // PENDENTE-CONSUMIDOR(F4): orçamento de páginas por fonte (lição L7 — dois leitores, um orçamento).
-  // apiBudgetTokens    : Integer;
-  // apiBudgetRefillAt  : Timestamp;
+  // Estado de leitura por janela — escrito pelo executor SCAN no fecho da
+  // varredura (srv/connectors/scan.js; guard anti-retrocesso no UPDATE).
+  scanWatermarkTo     : Timestamp;
+  scanLookbackMinutes : Integer not null default 1440;  // 1ª janela = últimas 24 h (PLAN §2)
+  // Orçamento de páginas por fonte (lição L7 — dois leitores, um orçamento).
+  // Decrementado por página lida; refill integral quando now >= apiBudgetRefillAt.
+  apiBudgetTokens     : Integer not null default 120;   // páginas/hora (ordem operada no leitor de referência)
+  apiBudgetRefillAt   : Timestamp;
 
   rules : Composition of many RuleSources on rules.source = $self;
 }
@@ -213,8 +215,8 @@ entity Jobs : cuid, managed {
   runtimeCapSeconds : Integer not null default 300;  // teto NA LINHA do job (lição L4)
   lastError         : String(1000);
 
-  // PENDENTE-CONSUMIDOR(F4): janela de trabalho do job — o SCAN filtra e
-  // telemetra por período no fecho; até lá a janela viaja opaca em `payload`.
-  // windowFrom        : Timestamp;
-  // windowTo          : Timestamp;
+  // Janela de trabalho do job — gravada pelo executor SCAN ao calcular a
+  // janela (telemetria e reprocesso por período; srv/connectors/scan.js).
+  windowFrom        : Timestamp;
+  windowTo          : Timestamp;
 }

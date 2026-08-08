@@ -18,9 +18,10 @@
 const cds = require('@sap/cds');
 const { createPlatformReader } = require('../lib/platform-reader');
 const { createLoop } = require('./loop');
-// O registry nasce vazio (executores chegam com F4/F5/F6) — importado para
-// deixar explícito no boot qual o estado dele.
 const executors = require('./executors');
+// F4: registra executor SCAN + política scan-recovery — o call site que tira
+// o registry do estado vazio da F3.
+require('../connectors').registerAll();
 
 const LOG = cds.log('worker');
 
@@ -30,13 +31,21 @@ const CONFIG = {
   enabled: (process.env.WORKER_ENABLED ?? 'true') !== 'false',
   pollIntervalMs: num(process.env.WORKER_POLL_INTERVAL_MS, 5000),
   reaperIntervalMs: num(process.env.WORKER_REAPER_INTERVAL_MS, 60000),
+  policyIntervalMs: num(process.env.WORKER_POLICY_INTERVAL_MS, 600000),  // políticas (F4: scan-recovery) — 10 min
   leaseSeconds: num(process.env.WORKER_LEASE_SECONDS, 60),
   backoffBaseSeconds: num(process.env.WORKER_BACKOFF_BASE_SECONDS, 30),
 };
 
 async function main() {
-  // O modelo precisa estar carregado para `cds.tx({ tenant })` resolver o
-  // container do tenant via service-manager (binding -db).
+  // ⚠️ CARREGAR O MODELO É OBRIGATÓRIO E VEM ANTES DO CONNECT.
+  // `cds.connect.to('db')` **não** carrega o CSN: num processo próprio (este
+  // worker não passa pelo bootstrap do `cds-serve`) `cds.model` fica vazio, e
+  // TODO CQN degrada para SQL genérico sem aspas. No HANA isso devolve as
+  // colunas em MAIÚSCULAS e Boolean como 1/0 — `source.enabled` vira
+  // `undefined` e a varredura trata toda fonte como desabilitada, fechando o
+  // job COMPLETED sem ler nada. O sqlite da suíte ecoa a caixa pedida e não
+  // mostra o defeito (pitfall §3.1; finding F10 da F4, visto em runtime real).
+  if (!cds.model) cds.model = await cds.load('*');
   await cds.connect.to('db');
 
   const reader = createPlatformReader({ logger: LOG });
@@ -53,6 +62,9 @@ async function main() {
     owner: loop.owner,
     platformBinding: reader.isAvailable() ? 'ok' : 'AUSENTE',
     executoresRegistrados: executors.registeredKinds(),
+    // Contagem no log: modelo vazio aqui é a assinatura do defeito F10 —
+    // aparece no boot em vez de virar varredura silenciosamente inerte.
+    entidadesNoModelo: cds.model ? Object.keys(cds.model.definitions).length : 0,
   }));
 
   if (!CONFIG.enabled) {
@@ -62,6 +74,7 @@ async function main() {
   let stopping = false;
   let pollTimer = null;
   let reaperTimer = null;
+  let policyTimer = null;
   let cycle = 0;
 
   const runTick = async () => {
@@ -85,9 +98,19 @@ async function main() {
     catch (e) { LOG.warn('[worker] reaper falhou:', e.message); }
   };
 
+  const runPolicies = async () => {
+    if (stopping || !CONFIG.enabled) return;
+    try {
+      const p = await loop.policyTick();
+      if (p.failures) LOG.warn(`[worker] políticas: ${p.failures} falha(s) em ${p.tenants} tenant(s)`);
+    } catch (e) { LOG.warn('[worker] tick de políticas falhou:', e.message); }
+  };
+
   pollTimer = setInterval(runTick, CONFIG.pollIntervalMs);
   reaperTimer = setInterval(runReaper, CONFIG.reaperIntervalMs);
+  policyTimer = setInterval(runPolicies, CONFIG.policyIntervalMs);
   setTimeout(runTick, 1000).unref?.();   // primeiro ciclo logo após o boot
+  setTimeout(runPolicies, 5000).unref?.();   // recovery logo após o boot (fonte órfã não espera 10 min)
 
   const shutdown = async (signal) => {
     if (stopping) return;
@@ -95,6 +118,7 @@ async function main() {
     LOG.info(`[worker] ${signal} recebido — encerrando`);
     clearInterval(pollTimer);
     clearInterval(reaperTimer);
+    clearInterval(policyTimer);
     try {
       const { released } = await loop.releaseInFlight();
       LOG.info(`[worker] ${released} job(s) devolvido(s) à fila sem consumir tentativa`);

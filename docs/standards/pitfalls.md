@@ -66,6 +66,12 @@ Para acrescentar um item novo, siga a §8. Os itens estão agrupados por tema: C
 - **Causa:** identificador **não quotado** é dobrado para MAIÚSCULAS pelo HANA no resultado (`kind` → `KIND`), enquanto o sqlite ecoa a caixa que você escreveu. A leitura `row.kind` acerta em dev e erra em produção; nenhum dos dois lança exceção. Ver também §3.1 (variante minúsculas do adaptador PG).
 - **Regra prática:** em SQL cru, **toda coluna projetada leva alias quotado** — `SELECT kind AS "kind", attempts AS "attempts" …`. Cubra com teste estrutural que percorre os SELECTs da lib e falha se algum alias sumir (roda em sqlite e protege o HANA), e ponha uma **guarda de leitura** no consumidor: linha sem os campos esperados quebra alto, em vez de seguir com `undefined`. Caso real: F1 do PROMPT_CTX_JOB_ORCHESTRATION — o worker ficaria com job eterno na fila, invisível para a suíte local.
 
+### 3.0a Processo próprio sem `cds.model` degrada TODO CQN a SQL genérico
+
+- **Sintoma:** num processo que não passa pelo bootstrap do `cds-serve` (worker, script, job one-off), o CQN "funciona" — devolve linhas, sem erro — mas com as **chaves em MAIÚSCULAS** e `Boolean` como **1/0**. Uma leitura idiomática como `source.enabled` vira `undefined`; a guarda `if (!source.enabled)` dispara e o trabalho é pulado em silêncio, com o job fechando `COMPLETED` sem ter feito nada. Em sqlite o mesmo código passa 100%.
+- **Causa:** `cds.connect.to('db')` **não** carrega o CSN. Sem `cds.model`, o CAP não expande a projeção da entidade nem aliasa as colunas — sai `SELECT *` sem aspas, e aí vale a §3.0 (HANA dobra para maiúsculas). O defeito é invisível em dev porque o sqlite ecoa a caixa pedida mesmo sem modelo.
+- **Regra prática:** todo processo próprio carrega o modelo **antes** de conectar — `if (!cds.model) cds.model = await cds.load('*')` — e loga a contagem de entidades no boot (modelo vazio vira sintoma visível, não varredura inerte). Cubra com teste estrutural de **ordem** (`cds.load` antes de `cds.connect.to('db')`): o sintoma só existe no HANA, então nenhum teste local o reproduz. Caso real: F10 do PROMPT_CTX_INGESTAO — o worker da F4 marcava toda fonte como desabilitada em produção com a suíte inteira verde. *(A F3 escapou por acidente: usava só SQL cru com aliases quotados.)*
+
 ### 3.1 SQL cru devolve colunas em minúsculas
 
 - **Sintoma:** `r.ID` é `undefined` ao consumir linhas vindas de SQL cru; um `UPDATE ... WHERE ID = ANY(...)` afeta 0 linhas; registros ficam presos em estado intermediário aos milhares, sem nenhum erro.
@@ -145,6 +151,12 @@ Para acrescentar um item novo, siga a §8. Os itens estão agrupados por tema: C
 - **Sintoma:** unsubscribe (ou subscribe) assíncrono falha no cockpit ("Couldn't unsubscribe… open a support case"), com o saas-manager devolvendo 500 ao callback de resultado, apesar de toda a lógica local ter executado.
 - **Causa:** o saas-manager só registra a operação assíncrona ao receber o 2xx do callback HTTP original; um handler custom que executa o trabalho inline e envia `_sendCallback` **antes de responder** entrega o resultado de uma operação que ainda não existe. O fluxo default do mtxs não sofre disso porque enfileira job e o callback sai muito depois da resposta.
 - **Regra prática:** em override de handler do `SaasProvisioningService`, o callback de resultado sai **depois** da resposta (`setTimeout` de alguns segundos — o timer herda o AsyncLocalStorage, então `cds.context.http` continua visível). Falha local: **propague sem callback** — o não-2xx da resposta já sinaliza ao registry, que re-tenta. Caso real: F17 do PROMPT_CTX_SAAS_MTXS.
+
+### 4.9 Additional Properties de Destination não estão onde o objeto do SDK parece dizer
+
+- **Sintoma:** a destination está correta no cockpit (a propriedade customizada aparece no export JSON), mas o código a lê como `undefined` e recusa a configuração — o erro tipado acusa o operador de um defeito que é do produto.
+- **Causa:** `getDestination` (`@sap-cloud-sdk/connectivity`) devolve um objeto com os campos **conhecidos** mapeados na raiz (`url`, `authentication`, `clientId`, `tokenServiceUrl`…). As Additional Properties ficam no payload cru, em **`originalProperties.destinationConfiguration`**, ao lado de `Name`/`Type`/`URL`/`ProxyType`. O primeiro nível de `originalProperties` tem só `owner`, `destinationConfiguration` e `authTokens` — ler dali (ou da raiz) devolve `undefined` sem erro.
+- **Regra prática:** leia as Additional Properties de `originalProperties.destinationConfiguration` (mantendo fallbacks por defesa) e **modele a fixture do teste no shape real** — fixture "plana" com a propriedade na raiz passa verde e esconde o defeito. Medido em runtime com o SDK 4.8.0 (2026-08-08); caso real: F11 do PROMPT_CTX_INGESTAO.
 
 ### 4.5 Diga o ambiente pelo `cf target`, não pelo título do documento
 

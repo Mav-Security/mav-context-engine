@@ -16,14 +16,13 @@ Severidades: `🔴 Alta` · `🟠 Média` · `🟢 Baixa` · `⚪ n/d`. Áreas e
 
 ---
 
-## 1. ✅ Acionável agora — 0 DTs
+## 1. ✅ Acionável agora — 1 DT
 
 > Estas são de quem chega: nenhuma depende de decisão de terceiro nem de evento futuro. Ordenar da mais crítica para a menos.
 
 | DT | Sev | § | Área | Descrição |
 |---|---|---|---|---|
-
-*Registro vazio — nenhuma DT registrada até 2026-08-04.*
+| DT-CTX-PACK-UPGRADE-01 | 🟠 Média | [§4](DIVIDA_TECNICA_CONSOLIDADA.md#4--f4--ingestão-prompt_ctx_ingestao) | Content packs | Implementar o ciclo de vida do [ADR-0022](../architecture/adr/ADR-0022-content-packs-built-in-sync-e-copia.md): guards conteúdo×estado, `copyContentPack`/`copyRule` com proveniência, política `pack-sync` no worker, trilha local em `ContentPacks`, bump do baseline para `1.0.1` (o 1º sync corrige o tenant DEV e é a prova de runtime). **Pré-etapa do PLAN da F5** (decisão do operador, 2026-08-08) |
 
 ---
 
@@ -34,7 +33,7 @@ Severidades: `🔴 Alta` · `🟠 Média` · `🟢 Baixa` · `⚪ n/d`. Áreas e
 | DT | Sev | § | Área | O que precisa ser decidido — e por quem |
 |---|---|---|---|---|
 
-*Registro vazio — nenhuma DT aguardando decisão em 2026-08-07.*
+*Nenhuma no momento — a DT-CTX-PACK-UPGRADE-01 foi decidida pelo [ADR-0022](../architecture/adr/ADR-0022-content-packs-built-in-sync-e-copia.md) (2026-08-08) e voltou à seção 1.*
 
 ---
 

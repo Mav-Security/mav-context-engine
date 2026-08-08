@@ -116,6 +116,16 @@ As famílias abaixo cobrem a maior parte das validações — **reutilize antes 
 | `entity_has_children` | Remoção/alteração bloqueada por registros filhos | 409 | `{entity}`, `{children}`, `{count}` |
 | `entity_state_changed` | Guard otimista de concorrência (§6.1) | 409 | `{status}` |
 
+Famílias de **ingestão** (F4 — destination/conector; consumidor: [02_Ingestao_e_Fontes.md](02_Ingestao_e_Fontes.md)):
+
+| Chave | Uso | Status | Placeholders |
+|---|---|---|---|
+| `destination_not_found` | Destination inexistente na subaccount (ou binding ausente) | 404 | `{name}` |
+| `destination_missing_contract` | Destination sem `MAV.connectorType` (ADR-0019) | 422 | `{name}` |
+| `destination_wrong_connector` | Destination de tipo ≠ do exigido pela fonte | 422 | `{name}`, `{actual}`, `{expected}` |
+| `source_budget_exhausted` | Token bucket da fonte esgotou no meio da janela (job re-tenta pós-refill) | 429 | `{consumed}` |
+| `ingest_unknown_connector` | `connectorType` sem mapper no registry do Normalize | 422 | `{connectorType}` |
+
 ### 6.1 `entity_state_changed` vs precondição de estado
 
 Dois `409` de estado com semânticas distintas — não confundir:

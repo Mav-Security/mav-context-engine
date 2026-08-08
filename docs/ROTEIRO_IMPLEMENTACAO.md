@@ -2,7 +2,7 @@
 
 Roteiro operacional do portfólio F0–F8 e do trilho IA-F\*: o ciclo por frente, papéis, pré-requisitos, passos concretos e o gate final de validação.
 
-Este documento é o **roteiro operacional** derivado do PLAN master aprovado ([work/PLAN_CTX_MASTER.md](work/PLAN_CTX_MASTER.md), Status: Planejado, 2026-08-05). Ele **sequencia** o trabalho — não é norma: a norma é o próprio PLAN e os guias de processo do `mav-cap-template` (`docs/process/PLAN_GUIDE.md`, `docs/process/PROMPT_GUIDE.md`, `docs/process/DT_GUIDE.md`), que chegam ao repo com a instanciação do template na F0. Dois repositórios de origem têm papéis distintos e fixos: o **`mav-cap-template` é a base** (estrutura, metodologia, CI, skills — o produto nasce dele); o **`sentinel` é referência de sistema construído** (somente leitura — lições L1–L10 do PLAN §1.4 viram requisitos testáveis; nenhum código é copiado, e `grep -rn "sentinel/"` → 0 é item de checklist).
+Este documento é o **roteiro operacional** derivado do PLAN master aprovado ([work/PLAN_CTX_MASTER.md](work/PLAN_CTX_MASTER.md), Status: Planejado, 2026-08-05). Ele **sequencia** o trabalho — não é norma: a norma é o próprio PLAN e os guias de processo do `mav-cap-template` (`docs/process/PLAN_GUIDE.md`, `docs/process/PROMPT_GUIDE.md`, `docs/process/DT_GUIDE.md`), que chegam ao repo com a instanciação do template na F0. Dois repositórios de origem têm papéis distintos e fixos: o **`mav-cap-template` é a base** (estrutura, metodologia, CI, skills — o produto nasce dele); o **`sentinel` é referência de sistema construído E catálogo de ativos para harvest seletivo** (somente leitura — lições L1–L10 do PLAN §1.4 viram requisitos testáveis; código testado e validado aproveitável entra **copiado e adaptado** na nossa árvore conforme o catálogo do PLAN master §1.5, nunca por import — `grep -rn "sentinel/"` → 0 segue item de checklist).
 
 ## 1. O ciclo por frente — o golden path
 
@@ -68,9 +68,10 @@ Entitlements na **subaccount provider** (extraídos do PLAN — P2, P8, P14, P15
 | SaaS Registry + XSUAA | F1 |
 | IAS + IPS com trust na subaccount (validado pelo operador — P14) | F1; formalização em IA-F1b |
 | SAP Audit Log Service **plano premium** | F2 (plugin `@cap-js/audit-logging`) |
-| SAP Event Mesh | F4 (porta push; o pull funciona sem ela — R5) |
+| SAP Event Mesh | **F4b** (porta push; o pull funciona sem ela — R5; é parte do gatilho da F4b — §4.5b) |
+| Instância `auditlog-management` (plano `default`) + Destination `MAV.connectorType=AUDITLOG` | F4 (runtime do conector `AUDITLOG`) |
 | Mail Destination central do provider (canal de e-mail default) | F5 (a cadeia de observação A exige entrega real de e-mail) |
-| Cloud Connector acessível para `S4_PRIVATE` (fase de teste) | F4 |
+| Cloud Connector acessível para `S4_PRIVATE` (fase de teste) | **F4b** (parte do gatilho — §4.5b) |
 | Object Store | F6 |
 | HTML5 Application Repository | F7 |
 | SAP Build Work Zone **numa subaccount de teste** (valida o content provider) | F7 (fallback standalone não depende) |
@@ -84,10 +85,10 @@ Entitlements na **subaccount provider** (extraídos do PLAN — P2, P8, P14, P15
 | SAP HANA Cloud — `hana-cloud`, plano de aplicação **`tools`** | **`tools`** (Application) | assinatura (app) | A HANA Cloud Central — UI para criar/gerir/religar a instância. **Sem custo** (declarado na própria descrição do plano) | F1 |
 | SAP HANA Schemas & HDI Containers — `hana` (tile separado do `hana-cloud`) | **`hdi-shared`** | instância | O container HDI do **provider** (o `mta.yaml` da F0 já o declara: `service: hana, service-plan: hdi-shared`). Sem custo próprio — o custo é da instância HANA | F1 |
 | SAP Service Manager — `service-manager` (tile separado) | **`container`** | instância | É por ele que o **`cds-mtxs` cria os containers HDI por tenant** no subscribe — sem este plano, o sidecar não provisiona tenants (costuma vir habilitado por padrão; conferir). Sem custo próprio | F1 |
-| SAP Event Mesh — `enterprise-messaging` | **`default`** | instância | A **infraestrutura** de mensageria: a instância/message client que o produto usa na porta push (tópicos, credenciais que a fonte usa para publicar) | F4 |
-| SAP Event Mesh — `enterprise-messaging-hub` | **`standard`** | assinatura (app) | A **UI de gestão** do mesh (filas, tópicos, monitor). `default` × `standard` **não são alternativas**: `default` é a infra, `standard` é o cockpit — a F4 precisa dos **dois** | F4 |
+| SAP Event Mesh — `enterprise-messaging` | **`default`** | instância | A **infraestrutura** de mensageria: a instância/message client que o produto usa na porta push (tópicos, credenciais que a fonte usa para publicar) | **F4b** |
+| SAP Event Mesh — `enterprise-messaging-hub` | **`standard`** | assinatura (app) | A **UI de gestão** do mesh (filas, tópicos, monitor). `default` × `standard` **não são alternativas**: `default` é a infra, `standard` é o cockpit — a F4b precisa dos **dois** (são o gatilho da §4.5b) | **F4b** |
 
-**Planos do tile `hana-cloud` que NÃO devem ser ativados** (custo/escopo fora do produto): `relational-data-lake-td`/`relational-data-lake-free` (data lake — não usamos), `hana-cloud-connection-td`/`-free` (conexão entre serviços HANA — não usamos), `hana-data-access-agent`, `admin-api-access`, **`hana-multitenancy`/`hana-multitenancy-admin`** (atenção ao nome: é a multitenancy de *tenant databases do próprio HANA Cloud* — a nossa tenancy é por **HDI container via Service Manager**, ADR-0014; ativar isso não ajuda em nada), `hana-cloud-option` (governança de conta consumption-based; só ative se o cockpit **exigir** ao criar a instância — não tem custo próprio). *(O plano `dev` do `enterprise-messaging`, quando ofertado, é limitado e sem UI — não serve nem para o DEV, porque a F4 valida credenciais e tópicos reais.)*
+**Planos do tile `hana-cloud` que NÃO devem ser ativados** (custo/escopo fora do produto): `relational-data-lake-td`/`relational-data-lake-free` (data lake — não usamos), `hana-cloud-connection-td`/`-free` (conexão entre serviços HANA — não usamos), `hana-data-access-agent`, `admin-api-access`, **`hana-multitenancy`/`hana-multitenancy-admin`** (atenção ao nome: é a multitenancy de *tenant databases do próprio HANA Cloud* — a nossa tenancy é por **HDI container via Service Manager**, ADR-0014; ativar isso não ajuda em nada), `hana-cloud-option` (governança de conta consumption-based; só ative se o cockpit **exigir** ao criar a instância — não tem custo próprio). *(O plano `dev` do `enterprise-messaging`, quando ofertado, é limitado e sem UI — não serve nem para o DEV, porque a F4b valida credenciais e tópicos reais.)*
 
 **Quem cria o quê — MTA (managed) × operador (manual):** o `cf deploy` cria e atualiza sozinho tudo que for `managed-service`/`com.sap.xs.hdi-container` no `mta.yaml`; o que vive **fora** do MTA é ato manual do operador, uma única vez:
 
@@ -96,9 +97,9 @@ Entitlements na **subaccount provider** (extraídos do PLAN — P2, P8, P14, P15
 | `mav-context-engine-hdi` — container HDI do provider (`hana`/`hdi-shared`); **pré-condição: instância HANA mapeada ao org/space** | **Instância SAP HANA Cloud** (`hana-free` em DEV) — via HANA Cloud Central (app `tools`) + **mapeamento ao org/space CF** (Instance Mapping) |
 | XSUAA (`xsuaa`/`application`, `xs-security.json` versionado) — F1 descomenta | **Trust IAS** na subaccount (OIDC, Establish Trust) — já feito; atribuição de role collections a usuários/grupos IAS pós-primeiro-deploy |
 | SaaS Registry (`saas-registry`/`application`, callbacks versionados no mta) — F1 | **Subaccount consumer de teste** (mesmo global account) — para o teste real de subscribe |
-| Service Manager (`service-manager`/`container`) para o sidecar mtxs — F1 | **Assinaturas de aplicação** no cockpit: `tools` (HANA Central, já feita); `enterprise-messaging-hub`/`standard` (F4); Work Zone de teste (F7) |
-| Destination service (`destination`/`lite`) — F4/F5 | **Conteúdo de destinations** (Mail Destination central, destinations de fonte) — entradas criadas na UI do serviço (F4/F5); **Cloud Connector** (F4, lado da fonte S4) |
-| Event Mesh (`enterprise-messaging`/`default`, config de namespace no mta) — F4 | **Instância AI Core Extended** (IA-F0) e **Object Store** (F6) — decisão managed×manual registrada no PLAN de cada frente |
+| Service Manager (`service-manager`/`container`) para o sidecar mtxs — F1 | **Assinaturas de aplicação** no cockpit: `tools` (HANA Central, já feita); `enterprise-messaging-hub`/`standard` (F4b); Work Zone de teste (F7) |
+| Destination service (`destination`/`lite`) — F4/F5 | **Conteúdo de destinations** (Mail Destination central, destinations de fonte com `MAV.*`) — entradas criadas na UI do serviço (F4/F5); **Cloud Connector** (F4b, lado da fonte S4) |
+| Event Mesh (`enterprise-messaging`/`default`, config de namespace no mta) — F4b | **Instância AI Core Extended** (IA-F0) e **Object Store** (F6) — decisão managed×manual registrada no PLAN de cada frente |
 
 Toolchain local: Node.js 20+, `@sap/cds-dk` com suporte a `hana`/`mtxs`, `mbt`, `cf` CLI. A F0 **verifica e documenta** cada item acima (linha do checklist da própria F0); item ausente vira bloqueio declarado da frente correspondente, não da F0 inteira.
 
@@ -160,24 +161,36 @@ Cada subseção é fiel à tabela do PLAN §8. Os passos abaixo são o esqueleto
 
 **Critério de saída:** **TC-CTX-13** (claim exclusivo, fencing, reaper); checklist "lib de fila com guarda E call site". *(Emenda, operador 2026-08-07: **TC-CTX-10** — recovery de cadeia em ≤ 10 min — sai daqui e passa à F4 junto com `recovery`; a F3 não tem cadeia de SCAN para recuperar.)* **Referência no sentinel:** as filas irmãs (notifier/stream/extração) como **catálogo dos defeitos de L4** — lease sem fencing, teto fora da linha do job; ler para não repetir, nunca portar.
 
-### 4.5 F4 — `PLAN_CTX_INGESTAO` (pull + push + Normalize)
+### 4.5 F4 — `PLAN_CTX_INGESTAO` (arquitetura de ingestão + `AUDITLOG` + Normalize)
 
-**Objetivo:** duas portas de ingestão convergindo no mesmo pipeline Normalize. **Pré-condições:** F3; ADR-0017 Aceito; Event Mesh e Cloud Connector disponíveis.
+**Objetivo:** a arquitetura de ingestão extensível (registry de conectores — PLAN master §3.3) provada fim-a-fim com o primeiro conector pull. **Pré-condições:** F3; ADR-0017 e ADR-0019 Aceitos; instância `auditlog-management` + Destination `MAV.connectorType=AUDITLOG` na subaccount. *(Split F4/F4b, operador 2026-08-08: `S4_PRIVATE` e a porta push Event Mesh saem desta frente para a **§4.5b**, com gatilho próprio — a arquitetura já nasce pronta para elas.)*
 
-1. Implementar o conector pull `AUDITLOG` (BTP) com paginação e janela por parâmetros (P3).
-2. Implementar o conector pull `S4_PRIVATE` via Connectivity/Cloud Connector.
-3. Implementar **orçamento de páginas por fonte** (token bucket compartilhado varredura×extração — L7).
-4. Implementar a porta push: handler Event Mesh, validação de origem/assinatura de CloudEvents, enfileiramento `INGEST`.
-5. Implementar Normalize: modelo comum + enriquecimento (quem/o quê/onde/quando), idempotência pela UNIQUE de `Events` (dedupe pull×push).
-6. Impor **somente leitura no nível da conexão** (P12): recusa de credencial com escopo de escrita no onboarding de fonte.
-7. Doc de API/conectores + coleção de requests — mesma janela.
-8. **Recebido da F3** *(emenda aprovada pelo operador em 2026-08-07)*: **registrar o executor `SCAN`** (e `INGEST`) no registry do worker — que a F3 deixou vazio por desenho; **descomentar `Sources.scanWatermarkTo`/`scanLookbackMinutes`/`apiBudget*` e `Jobs.windowFrom/To`** (blocos `PENDENTE-CONSUMIDOR(F4)`), pois esta frente traz o call site; implementar **`scheduleNext`** (fecho de SCAN agenda o próximo em `max(now, watermark)+intervalo`) e **`recovery`** (10 min: fonte `enabled` sem job `QUEUED/RUNNING` do kind → insere), ambos **no service que enfileira**, nunca dentro da lib de fila (ADR-0016 §4), conforme a tabela de corrida do [PLAN master §3.2](work/PLAN_CTX_MASTER.md) e da [F3 §3.2](work/done/PLAN_CTX_JOB_ORCHESTRATION.md).
+1. Implementar o registry de conectores + o conector pull `AUDITLOG` (BTP) com paginação e janela por parâmetros (P3). **Base de harvest §1.5-①:** `connector-registry.js`, `connector-http-config.js` e `auditlog-connector.js` do Sentinel entram copiados e adaptados (Destination `MAV.*`, erros tipados); a probe do contrato real da API permanece bloqueadora (regra 3 do harvest).
+2. Implementar **orçamento de páginas por fonte** (token bucket compartilhado varredura×extração — L7).
+3. Implementar Normalize: modelo comum + enriquecimento (quem/o quê/onde/quando), idempotência pela UNIQUE de `Events` — o dedupe já desenhado para acomodar a origem push da F4b. Base de harvest: contrato flat de normalização do Sentinel (§1.5-①).
+4. Impor **somente leitura no nível da conexão** (P12): recusa de credencial com escopo de escrita no onboarding de fonte.
+5. Doc de API/conectores + coleção de requests — mesma janela.
+6. **Recebido da F3** *(emenda aprovada pelo operador em 2026-08-07)*: **registrar o executor `SCAN`** no registry do worker — que a F3 deixou vazio por desenho; **descomentar `Sources.scanWatermarkTo`/`scanLookbackMinutes`/`apiBudget*` e `Jobs.windowFrom/To`** (blocos `PENDENTE-CONSUMIDOR(F4)`), pois esta frente traz o call site; implementar **`scheduleNext`** (fecho de SCAN agenda o próximo em `max(now, watermark)+intervalo`) e **`recovery`** (10 min: fonte `enabled` sem job `QUEUED/RUNNING` do kind → insere), ambos **no service que enfileira**, nunca dentro da lib de fila (ADR-0016 §4), conforme a tabela de corrida do [PLAN master §3.2](work/PLAN_CTX_MASTER.md) e da [F3 §3.2](work/done/PLAN_CTX_JOB_ORCHESTRATION.md).
 
-**Critério de saída:** TC-CTX-17, 18, 23 (proibitivo) **+ TC-CTX-10** (recovery insere job faltante em ≤ 10 min — recebido da F3 na mesma emenda). **Referência no sentinel:** o leitor do Audit Log do BTP como referência funcional de paginação/janela e origem da lição L7.
+**Critério de saída:** TC-CTX-17, 23a (recusa de credencial de escrita no onboarding — o proibitivo integral fecha na F4b) **+ TC-CTX-10** (recovery insere job faltante em ≤ 10 min — recebido da F3). **Referência no sentinel:** além do harvest §1.5-①, o leitor do Audit Log do BTP como referência funcional de paginação/janela e origem da lição L7.
+
+> **✅ EXECUTADA em 2026-08-08** — par arquivado em [`work/done/PLAN_CTX_INGESTAO.md`](work/done/PLAN_CTX_INGESTAO.md) / [`PROMPT_CTX_INGESTAO.md`](work/done/PROMPT_CTX_INGESTAO.md). Cadeia real em us10-001: 454 registros do Audit Log → 452 `Events` → watermark + próximo SCAN agendado; motor da F2 casando dado real. Três defeitos de produção só visíveis fora do sqlite (pitfalls **§3.0a** e **§4.9**) e 1 dívida aberta (`DT-CTX-PACK-UPGRADE-01`).
+
+### 4.5b F4b — `PLAN_CTX_INGESTAO_S4_PUSH` (S/4HANA privado + porta push Event Mesh)
+
+**Objetivo:** a segunda e a terceira fontes sobre a arquitetura da F4 — S/4HANA on-premise via Cloud Connector (pull) e eventos de negócio via Event Mesh (push, CloudEvents) — provando na prática que fonte nova não toca o pipeline (PLAN master §3.3). **Gatilho (conferível):** Cloud Connector conectado à subaccount + sistema S/4 acessível + entitlements `enterprise-messaging`/`enterprise-messaging-hub` atribuídos. Enquanto não disparar, a frente fica registrada aqui e no portfólio (PLAN master §8) — **Event Mesh + S/4HANA não saem do roadmap**. **Pré-condições:** F4 executada.
+
+1. Implementar o conector pull `S4_PRIVATE` via Connectivity/Cloud Connector, registrado no registry da F4. **Base de harvest §1.5-①:** o `s4-private-connector.js` do Sentinel está completo e testado — entra copiado e adaptado ao contrato da F4.
+2. Implementar a porta push: handler Event Mesh, validação de origem/assinatura de CloudEvents, enfileiramento `INGEST` (executor registrado nesta frente); dedupe pull×push pela UNIQUE de `Events` (desenhada na F4).
+3. Doc de API/tópicos + coleção de requests — mesma janela.
+
+**Critério de saída:** TC-CTX-18 (porta push) + TC-CTX-23 integral (nenhuma escrita a sistema conectado em nenhum fluxo, agora com S/4 e broker no alcance). **Referência no sentinel:** harvest §1.5-① (`S4_PRIVATE`); no push não há base — o Sentinel não tem consumo de Event Mesh.
 
 ### 4.6 F5 — `PLAN_CTX_CLASSIFY_NOTIFY` (varredura → notificação)
 
-**Objetivo:** ciclo completo varredura → classificação → resumo entregue com prova real. **Pré-condições:** F4; ADR-0006 Aceito; canal de e-mail do provider configurado.
+**Objetivo:** ciclo completo varredura → classificação → resumo entregue com prova real. **Pré-condições:** F4 (✅); ADR-0006 Aceito; canal de e-mail do provider configurado.
+
+0. **Pré-etapa — ciclo de vida de content packs ([ADR-0022](architecture/adr/ADR-0022-content-packs-built-in-sync-e-copia.md); fecha a DT-CTX-PACK-UPGRADE-01)** *(decisão do operador, 2026-08-08: classificar contra conteúdo desatualizado contaminaria a primeira cadeia real)*: guards por dimensão conteúdo×estado em `Rules`, actions `copyContentPack`/`copyRule` com proveniência, política `pack-sync` no registry do worker (todo update publica `RuleVersion` local — snapshot de auditoria por tenant), trilha local em `ContentPacks`, bump do `btp-audit-baseline` para `1.0.1` — o 1º sync corrige o tenant DEV (regra `servicekey` morta) e é a prova de runtime.
 
 1. Implementar o job `SCAN`: janela por watermark deslizante (`watermark − overlap → now`, lookback inicial, clamp por retenção — P3), leitura sob orçamento, fecho grava watermark e agenda o próximo.
 2. Classificação contra `RuleVersions` publicadas → `Findings`; cooldown **na origem** (`CooldownStates`).
@@ -186,7 +199,7 @@ Cada subseção é fiel à tabela do PLAN §8. Os passos abaixo são o esqueleto
 5. Canais: Mail Destination central do provider (default), ANS e destination própria do tenant (avançados), sem vazamento entre tenants; destinos **tipados** (L9); digest leva link, nunca anexo.
 6. Executar a **cadeia de observação A em DEV** (subscribe → SCAN → `Findings`/`Notifications` via SQL → e-mail com id real — PLAN §5). *Corte declarado:* na F5 a cadeia é observada até o elo de e-mail (elos de backend); o elo final da definição do PLAN — "app de runs no Work Zone" — só existe a partir de F7 e é fechado no gate final (§7.3, que cobre o launchpad).
 
-**Critério de saída:** TC-CTX-5, 6, 7, 22; cadeia A observada. **Referência no sentinel:** o caso real do falso `SENT` do publisher SMTP (origem da L1) — ler o sintoma e o fix conceitual, nunca o código.
+**Critério de saída:** TC-CTX-5, 6, 7, 22; cadeia A observada. **Referência no sentinel:** o caso real do falso `SENT` do publisher SMTP (origem da L1). **Base de harvest: pacote §1.5-②** (event-builder, renderers HTML, bundles i18n, sanitize, publishers SMTP/ANS com anti-falso-SENT já implementado, stream-enqueue com cooldown/rate-cap) — o PLAN da F5 parte desse catálogo, adaptando pela regra da §1.5.
 
 ### 4.7 F6 — `PLAN_CTX_EVIDENCIA` (extração dual + Object Store)
 
@@ -199,7 +212,20 @@ Cada subseção é fiel à tabela do PLAN §8. Os passos abaixo são o esqueleto
 5. URL assinada só a partir do registro, com posse verificada e trilha em `ObjectAccessLog`; retenção por tier (evidência × corpus) com `expiresAt` obrigatório; janitor + expurgo como únicos apagadores (L6, R9).
 6. Executar a **cadeia de observação B em DEV** (pedido → `Jobs EXPORT` → registry-first → `Extractions COMPLETED` → download auditado — PLAN §5).
 
-**Critério de saída:** TC-CTX-14, 15, 16 (proibitivo, no CI), 20; cadeia B observada. **Referência no sentinel:** o pipeline de extração/bucket (origem das lições L2 e L6) — o que deu errado com upload-antes-do-registro.
+**Critério de saída:** TC-CTX-14, 15, 16 (proibitivo, no CI), 20; cadeia B observada. **Referência no sentinel:** o pipeline de extração/bucket (origem das lições L2 e L6) — o que deu errado com upload-antes-do-registro. **Base de harvest: pacote §1.5-③** (`audit-excel.js` streaming, category-buckets, objectstore-client, desenho dual-artefato, markers/registry com TTL) — o registry-first já provado lá entra adaptado à nossa persistência.
+
+### 4.7b F6b — `PLAN_CTX_ARQUIVO_RETENCAO` (arquivamento contínuo + retenção longa)
+
+**Objetivo:** retenção de conformidade (365 d+) barata e replay/backfill: NDJSON RAW por janela de ingestão arquivado no Object Store **antes** de qualquer expurgo do HANA — decisões travadas no [PLAN master §4.6](work/PLAN_CTX_MASTER.md) (Revisão 8). **Pré-condições:** F6 executada (Object Store, registry-first, quotas); toca o fecho do SCAN da F4.
+
+1. Captura do RAW **na ingestão** (o `Events` não guarda payload cru): staging TTL curto × escrita inline no fecho do SCAN — decisão do PLAN da frente.
+2. Job `ARCHIVE` por janela fechada: NDJSON + manifest (janela, contagem, sha256), idempotente; registry-first.
+3. **Invariante archive-before-purge fail-closed**: janitor só deleta janela coberta por arquivo confirmado; ausente → bloqueia + alerta (TC-CTX-25, proibitivo).
+4. Replay/backfill: re-ingestão a partir do NDJSON arquivado (dedupe pela UNIQUE de `Events`).
+5. **Modo avançado**: destino = Object Store do PRÓPRIO cliente via Destination na subaccount do assinante (`MAV.connectorType=ARCHIVE`, resolução tenant-aware — ADR-0019 aplicado a canal de saída); credencial custodiada/revogável pelo cliente, uso transitório por job; passo opcional do wizard com objeto-sonda (TC-CTX-26). Ato do cliente, fora do SaaS Registry.
+6. Tier de retenção 365 d como item de pricing; metering de bytes em `ConsumptionCounters`.
+
+**Critério de saída:** TC-CTX-25 e 26; corpus de ML passa a nascer daqui (a antiga IA-0 foi absorvida — `PLAN_CTX_IA_SUGESTOES` depende desta frente). **Referência no sentinel:** o Object Store como backup de Excel+NDJSON é a origem funcional da ideia; harvest §1.5-③ cobre a mecânica de escrita.
 
 ### 4.8 F7 — `PLAN_CTX_UI_WORKZONE` (shell: FE + freestyle + Work Zone)
 
@@ -255,9 +281,11 @@ Fiel ao PLAN §11.6 (com uma aresta adicional — nota ao fim da seção) — ca
 flowchart LR
     F0 --> F1 --> F2 --> F3
     F3 --> F4 --> F5
+    F4 --> F4b["F4b (gatilho: CC + Event Mesh)"]
     F3 --> F6
     F5 --> F6
     F5 --> F7
+    F6 --> F6b["F6b (arquivo/retenção)"]
     F6 --> F7 --> F8
     F1 -.-> IAF0["IA-F0"] & IAF1b["IA-F1b"]
     F5 -.-> IAF1["IA-F1"]
@@ -276,7 +304,7 @@ flowchart LR
     IAF8 -.-> GATE
 ```
 
-Leituras práticas: **F4–F6 são regiões disjuntas sobre F3** (PLAN §8) — F4 e F6 podem correr em paralelo assim que F3 estabiliza (F6 depende de F3 pela fila; a cadeia B completa espera F5); **IA-F0 e IA-F1b podem começar logo após F1**, em paralelo a F2–F6; IA-F2/IA-F3 podem correr em paralelo entre si; o trilho agêntico (IA-F4→IA-F6) é estritamente sequencial. Frentes paralelas que tocam o mesmo repo exigem a revisão adversarial pós-onda (§1).
+Leituras práticas: **F4–F6 são regiões disjuntas sobre F3** (PLAN §8) — F4 e F6 podem correr em paralelo assim que F3 estabiliza (F6 depende de F3 pela fila; a cadeia B completa espera F5); a **F4b não bloqueia ninguém** — é aditiva sobre a F4 e dispara pelo gatilho da §4.5b (Cloud Connector + Event Mesh), podendo correr em paralelo a F5–F7; a **F6b** roda após a F6 em paralelo a F7 (não bloqueia o gate; `PLAN_CTX_IA_SUGESTOES` depende dela); **IA-F0 e IA-F1b podem começar logo após F1**, em paralelo a F2–F6; IA-F2/IA-F3 podem correr em paralelo entre si; o trilho agêntico (IA-F4→IA-F6) é estritamente sequencial. Frentes paralelas que tocam o mesmo repo exigem a revisão adversarial pós-onda (§1).
 
 ## 7. Gate final e handoff
 
