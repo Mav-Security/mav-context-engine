@@ -2,28 +2,38 @@
 
 /**
  * pack-sync.js — aplica no tenant o ciclo de vida do conteúdo managed
- * (ADR-0022 regra 4). Consumido pela política `pack-sync` do worker.
+ * (ADR-0022 regra 4) e da MATRIZ GERENCIADA que o pack instala (ADR-0024).
+ * Consumido pela política `pack-sync` do worker.
  *
  * O que ele faz e, sobretudo, o que NÃO faz:
  *   - sobrescreve a dimensão CONTEÚDO das regras `origin: PACK` e publica uma
  *     `RuleVersion` nova a cada mudança (`publishedBy = 'pack-sync'`) — o
  *     snapshot local é requisito de auditoria: a história do tenant fica
  *     inteira, e a reversão em 1 passo da F2 vale também para um upgrade ruim;
- *   - NUNCA toca `enabled/notify/cooldownMinutes` de regra existente (estado
- *     operacional é do cliente) nem regra `origin: USER` (cópias), nem o
- *     `ContentPacks.enabled` (ativação é ato do cliente — P3/P4), nem sequer
- *     entra em pack `origin: USER`;
- *   - regra que saiu do catálogo é DESATIVADA com nota, nunca deletada —
- *     apagar destruiria o histórico de achados que a referenciam.
+ *   - é dono da COMPOSIÇÃO da matriz gerenciada (quais regras ela contém) e a
+ *     REPUBLICA quando o catálogo muda — sem republicar, conteúdo novo de regra
+ *     não chega ao motor, que lê o snapshot da matriz, nunca a regra viva;
+ *   - NUNCA toca `enabled/notify/cooldownMinutes` de regra existente, nem
+ *     `RuleMatrices.active`, nem os overrides de vínculo, nem os destinatários
+ *     da matriz (estado operacional é do cliente — ADR-0024 decisão 4), nem
+ *     regra `origin: USER` (cópias);
+ *   - regra que saiu do catálogo é DESATIVADA com nota e tem o VÍNCULO removido,
+ *     nunca deletada — apagar destruiria o histórico de achados que a referenciam.
  *
  * A decisão do que muda é do `syncPlan` (função pura, em content-packs.js);
  * aqui mora só a aplicação transacional.
  */
 
+const fs = require('node:fs');
+const path = require('node:path');
+
 const packs = require('./content-packs');
+const { buildSnapshot, snapshotHash } = require('./matrices');
+const { affectedRows } = require('./job-queue');
+const { asError, isUniqueViolation, matrixVersionConflict, entityNotFoundById } = require('./errors');
 
 /** Snapshot que a `RuleVersion` congela — mesmo formato do publishRule. */
-function buildDefinition(rule, sourceIds) {
+function buildDefinition(rule, sourceIds = []) {
   return {
     field: rule.field,
     operator: rule.operator,
@@ -37,8 +47,27 @@ function buildDefinition(rule, sourceIds) {
 
 const RULES = 'mav.context.Rules';
 const RULE_VERSIONS = 'mav.context.RuleVersions';
-const RULE_SOURCES = 'mav.context.RuleSources';
 const CONTENT_PACKS = 'mav.context.ContentPacks';
+const RULE_MATRICES = 'mav.context.RuleMatrices';
+const MATRIX_RULES = 'mav.context.MatrixRules';
+const MATRIX_VERSIONS = 'mav.context.MatrixVersions';
+const NOTIFICATION_TEMPLATES = 'mav.context.NotificationTemplates';
+
+/** Template oficial versionado no produto (ADR-0025 decisão 1). */
+const TEMPLATES_DIR = path.join(__dirname, '..', 'templates');
+const TEMPLATE_FILE_RE = /^digest-email\.v(\d+(?:\.\d+)*)\.html$/;
+
+/**
+ * O ctx das políticas entrega `now` em epoch ms (`loop.js:190`, mesmo contrato
+ * de scan/digest), mas o valor é gravado DIRETO em colunas Timestamp
+ * (`lastSyncAt`, `publishedAt not null`) — sem normalizar aqui, o sqlite guarda
+ * o epoch cru e a data do último sync deixa de ser legível.
+ */
+function isoTime(value) {
+  if (typeof value === 'number') return new Date(value).toISOString();
+  if (value instanceof Date) return value.toISOString();
+  return value || new Date().toISOString();
+}
 
 /**
  * Publica versão nova da regra a partir do estado ATUAL dela no banco.
@@ -47,7 +76,6 @@ const CONTENT_PACKS = 'mav.context.ContentPacks';
 async function publish(db, cds, ruleId, { publishedBy, note, now }) {
   const { SELECT, INSERT, UPDATE } = cds.ql;
   const rule = await db.run(SELECT.one.from(RULES).where({ ID: ruleId }));
-  const links = await db.run(SELECT.from(RULE_SOURCES).columns('source_ID').where({ rule_ID: ruleId }));
   const last = await db.run(
     SELECT.one.from(RULE_VERSIONS).columns('versionNo').where({ rule_ID: ruleId }).orderBy('versionNo desc')
   );
@@ -56,7 +84,10 @@ async function publish(db, cds, ruleId, { publishedBy, note, now }) {
   await db.run(INSERT.into(RULE_VERSIONS).entries({
     rule_ID: ruleId,
     versionNo,
-    definition: JSON.stringify(buildDefinition(rule, links.map((l) => l.source_ID))),
+    // `sources` sai vazio desde o ADR-0024: o escopo por fonte é da MATRIZ
+    // (`MatrixSources`) e o vínculo regra↔fonte deixou de existir. Vazio no
+    // snapshot continua significando "todas as fontes" para o avaliador.
+    definition: JSON.stringify(buildDefinition(rule, [])),
     publishedAt: now,
     publishedBy,
     origin: rule.origin,
@@ -66,37 +97,333 @@ async function publish(db, cds, ruleId, { publishedBy, note, now }) {
   return versionNo;
 }
 
+// ══════════════════════════════════════════════════════════════════════════
+// Matriz gerenciada (ADR-0024)
+// ══════════════════════════════════════════════════════════════════════════
+
+/** `String(200)` do modelo — o nome é truncado por ele ANTES do sufixo. */
+const MATRIX_NAME_MAX = 200;
+
+/**
+ * Devolve um nome que a UNIQUE de `RuleMatrices.name` aceita.
+ *
+ * Sem isto o INSERT estoura o erro CRU do driver: no `installContentPack` o
+ * cliente receberia um 500 fora do envelope de erro do produto (invariante 4 do
+ * service) e, na MIGRAÇÃO automática, a exceção subiria pelo `syncInstalledPacks`
+ * e derrubaria a passada inteira da política — os packs seguintes nunca
+ * sincronizariam e o job re-tentaria para sempre.
+ *
+ * Ponto ÚNICO da disputa pelo nome: `copyMatrix`, o descarte de rascunho e o
+ * install/sync do pack colidem na mesma unique — duas implementações
+ * divergiriam no primeiro sufixo.
+ *
+ * @param {object} opts { exceptId } — dono legítimo do nome (a própria matriz
+ *   que o está restaurando), que não conta como colisão.
+ */
+async function freeMatrixName(db, cds, base, { exceptId = null } = {}) {
+  const { SELECT } = cds.ql;
+  const head = String(base ?? '').slice(0, MATRIX_NAME_MAX);
+  let candidate = head;
+  for (let n = 2; ; n++) {
+    const taken = await db.run(SELECT.one.from(RULE_MATRICES).columns('ID').where({ name: candidate }));
+    if (!taken || (exceptId && taken.ID === exceptId)) return candidate;
+    const suffix = ` (${n})`;
+    candidate = head.slice(0, MATRIX_NAME_MAX - suffix.length) + suffix;
+  }
+}
+
+/**
+ * Publica uma versão nova da matriz: congela o snapshot dos vínculos ATUAIS e
+ * passa a matriz para `published`.
+ *
+ * PONTO ÚNICO de publicação — o action `publishMatrix` do service importa esta
+ * mesma função. Duas implementações do congelamento divergiriam no primeiro
+ * campo novo do snapshot, e o motor lê justamente o snapshot.
+ *
+ * **Nunca toca `active`**: publicar não ativa (ADR-0024 decisão 3). Quem ativa
+ * é o cliente, por `setMatrixActive`.
+ *
+ * @param {object} db
+ * @param {object} cds
+ * @param {string} matrixId
+ * @param {object} opts { publishedBy, comment, now }
+ * @returns {Promise<{version:number, snapshotHash:string}>}
+ */
+async function publishMatrixVersion(db, cds, matrixId, { publishedBy = 'pack-sync', comment = null, now } = {}) {
+  const { SELECT, INSERT, UPDATE } = cds.ql;
+  const nowIso = isoTime(now);
+
+  const matrix = await db.run(
+    SELECT.one.from(RULE_MATRICES)
+      .columns('ID', 'name', 'description', 'firstMatchWins', 'publishedVersion')
+      .where({ ID: matrixId })
+  );
+  if (!matrix) throw asError(entityNotFoundById('Matriz', matrixId));
+
+  // `enabled` do vínculo fica FORA do SELECT de propósito: é liveness, lida ao
+  // vivo pelo motor (matrices.js). Só os overrides de CONTEÚDO viajam.
+  const bindings = await db.run(
+    SELECT.from(MATRIX_RULES)
+      .columns('rule_ID', 'sortOrder', 'criticalityOverride', 'notifyOverride', 'cooldownMinutesOverride')
+      .where({ matrix_ID: matrixId })
+  );
+
+  const rulesById = new Map();
+  const definitionByRuleId = new Map();
+  const ruleIds = bindings.map((b) => b.rule_ID).filter(Boolean);
+  if (ruleIds.length) {
+    const rules = await db.run(
+      SELECT.from(RULES)
+        .columns('ID', 'name', 'ruleKey', 'criticality', 'cooldownMinutes', 'notify', 'currentVersionNo')
+        .where({ ID: { in: ruleIds } })
+    );
+    for (const rule of rules) {
+      rulesById.set(rule.ID, rule);
+      // Sem publicação não há conteúdo a congelar — `buildSnapshot` descarta a
+      // entrada de qualquer jeito; poupar o SELECT é só consequência.
+      if (!rule.currentVersionNo) continue;
+      const version = await db.run(
+        SELECT.one.from(RULE_VERSIONS).columns('definition')
+          .where({ rule_ID: rule.ID, versionNo: rule.currentVersionNo })
+      );
+      if (version?.definition) definitionByRuleId.set(rule.ID, version.definition);
+    }
+  }
+
+  const snapshot = buildSnapshot(bindings, rulesById, definitionByRuleId);
+  const snapshotRules = JSON.stringify(snapshot);
+  const hash = snapshotHash(snapshotRules);
+  const version = Number(matrix.publishedVersion ?? 0) + 1;
+
+  try {
+    await db.run(INSERT.into(MATRIX_VERSIONS).entries({
+      matrix_ID: matrixId,
+      version,
+      name: matrix.name,
+      description: matrix.description,
+      firstMatchWins: matrix.firstMatchWins === true,
+      snapshotRules,
+      snapshotHash: hash,
+      publishedBy,
+      publishedAt: nowIso,
+      comment: comment ? String(comment).slice(0, 1000) : null,
+    }));
+  } catch (e) {
+    // PK `(matrix, version)`: duas publicações disputaram o mesmo número. É
+    // conflito de concorrência (409), nunca erro interno — mesmo discriminador
+    // do publish de regra (PLAN §3.2).
+    if (isUniqueViolation(e)) throw asError(matrixVersionConflict(matrixId));
+    throw e;
+  }
+
+  await db.run(UPDATE(RULE_MATRICES).set({
+    status: 'published',
+    publishedVersion: version,
+    draftVersion: null,
+    publishedBy,
+    publishedAt: nowIso,
+  }).where({ ID: matrixId }));
+
+  return { version, snapshotHash: hash };
+}
+
+/**
+ * Garante que o pack instalado tenha a matriz gerenciada dele (ADR-0024
+ * decisão 4). Caminho ÚNICO do install e da migração automática do pack
+ * instalado ANTES do modelo de matrizes — daí ser idempotente.
+ *
+ * A matriz nasce **INATIVA** e publicada v1: o conteúdo existe, está congelado
+ * e é deliberadamente inerte até o cliente ativar. Ativar é sempre ato dele,
+ * inclusive na baseline (não existe guarda de baseline no estado operacional).
+ *
+ * @param {object} db
+ * @param {object} cds
+ * @param {object} pack  linha de `ContentPacks` (ou o pack do catálogo, no install)
+ * @param {object} opts { now, by, logger }
+ * @returns {Promise<{matrixId:string, created:boolean}>}
+ */
+async function ensureManagedMatrix(db, cds, pack, { now, by, logger = console } = {}) {
+  const { SELECT, INSERT, UPDATE } = cds.ql;
+  if (pack?.matrix_ID) return { matrixId: pack.matrix_ID, created: false };
+
+  const packId = pack?.packId;
+  const catalogPack = packs.byId(packId);
+  const name = pack?.name || catalogPack?.name || packId;
+  const nowIso = isoTime(now);
+
+  const rules = await db.run(
+    SELECT.from(RULES).columns('ID', 'name', 'ruleKey').where({ pack_packId: packId, origin: 'PACK' })
+  );
+  // Ordem do catálogo manda no `sortOrder`; quem não estiver nele (pack fora do
+  // produto, regra renomeada antes da migração de chave) cai para o fim, em
+  // ordem alfabética — determinístico, nunca a ordem de leitura do banco.
+  const order = packs.catalogOrder(catalogPack ?? pack);
+  const ordered = [...rules].sort((a, b) => {
+    const ia = order.has(a.ruleKey) ? order.get(a.ruleKey) : Number.MAX_SAFE_INTEGER;
+    const ib = order.has(b.ruleKey) ? order.get(b.ruleKey) : Number.MAX_SAFE_INTEGER;
+    if (ia !== ib) return ia - ib;
+    return String(a.ruleKey ?? a.name ?? '').localeCompare(String(b.ruleKey ?? b.name ?? ''));
+  });
+
+  // O nome do pack pode já estar tomado por uma matriz do cliente: renomear é a
+  // única saída que mantém install e migração convergindo (recusar deixaria o
+  // pack permanentemente não instalável enquanto o nome existisse).
+  const matrixName = await freeMatrixName(db, cds, name);
+  if (matrixName !== name) {
+    logger.warn?.(`[pack-sync] nome '${name}' já pertence a outra matriz — a matriz gerenciada do pack '${packId}' nasce como '${matrixName}'`);
+  }
+
+  const matrixId = cds.utils.uuid();
+  await db.run(INSERT.into(RULE_MATRICES).entries({
+    ID: matrixId,
+    name: matrixName,
+    description: catalogPack?.description ?? null,
+    active: false,               // P3 — a ativação é do cliente, sem exceção
+    status: 'draft',             // vira 'published' no publishMatrixVersion abaixo
+    origin: 'MAV',
+    baselineProtected: pack?.baselineProtected === true,
+  }));
+
+  if (ordered.length) {
+    await db.run(INSERT.into(MATRIX_RULES).entries(
+      ordered.map((rule, i) => ({ matrix_ID: matrixId, rule_ID: rule.ID, sortOrder: i }))
+    ));
+  }
+
+  // Liga o registro de instalação à matriz ANTES de publicar: se o processo cair
+  // no meio, a passada seguinte reencontra a matriz pelo vínculo em vez de tentar
+  // criar outra com o mesmo `name` (unique) e travar o sync do pack para sempre.
+  const linked = await db.run(UPDATE(CONTENT_PACKS).set({ matrix_ID: matrixId }).where({ packId }));
+  if (!affectedRows(linked)) {
+    // Chamado antes de a linha de `ContentPacks` existir: a matriz ficaria órfã
+    // e a passada seguinte tentaria criar outra com o mesmo nome. Falha VISÍVEL
+    // em vez de um pack que nunca converge.
+    logger.warn?.(`[pack-sync] pack '${packId}' sem linha em ContentPacks — matriz ${matrixId} criada sem vínculo`);
+  }
+
+  const { version } = await publishMatrixVersion(db, cds, matrixId, {
+    publishedBy: by || 'pack-install',
+    comment: `matriz gerenciada do pack ${packId}`,
+    now: nowIso,
+  });
+
+  logger.info?.(
+    `[pack-sync] matriz gerenciada '${matrixName}' criada INATIVA `
+    + `(v${version}, ${ordered.length} regra(s)) — ativação é ato do cliente`
+  );
+  return { matrixId, created: true };
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+// Template oficial do digest (ADR-0025)
+// ══════════════════════════════════════════════════════════════════════════
+
+/** Compara versões por segmento numérico — `1.10.0` > `1.9.0` (texto não). */
+function compareVersions(a, b) {
+  const pa = String(a).split('.').map(Number);
+  const pb = String(b).split('.').map(Number);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const diff = (pa[i] || 0) - (pb[i] || 0);
+    if (diff) return diff;
+  }
+  return 0;
+}
+
+/**
+ * Template oficial de MAIOR versão em `srv/templates/`. A versão vem do NOME do
+ * arquivo (`digest-email.v1.0.0.html`) — é o que o sync compara com a coluna
+ * `version` da linha MANAGED para decidir se há novidade.
+ * @returns {{version:string, html:string}|null}
+ */
+function latestManagedTemplate() {
+  if (!fs.existsSync(TEMPLATES_DIR)) return null;
+  const candidates = fs.readdirSync(TEMPLATES_DIR)
+    .map((file) => ({ file, match: TEMPLATE_FILE_RE.exec(file) }))
+    .filter((c) => c.match)
+    .map((c) => ({ file: c.file, version: c.match[1] }))
+    .sort((a, b) => compareVersions(a.version, b.version));
+  const latest = candidates[candidates.length - 1];
+  if (!latest) return null;
+  return { version: latest.version, html: fs.readFileSync(path.join(TEMPLATES_DIR, latest.file), 'utf8') };
+}
+
+/**
+ * Alinha a linha `NotificationTemplates(MANAGED)` do tenant com o arquivo do
+ * produto (ADR-0025 decisão 3) — conteúdo gerenciado pela MAV, como as regras
+ * de pack.
+ *
+ * O `where { id: 'MANAGED' }` é o guard: a linha CUSTOM é do cliente e o sync
+ * NUNCA a alcança, nem para "consertar".
+ */
+async function syncManagedTemplate(db, cds, { now, logger = console } = {}) {
+  const { SELECT, INSERT, UPDATE } = cds.ql;
+  const file = latestManagedTemplate();
+  if (!file) {
+    logger.warn?.('[pack-sync] nenhum template oficial em srv/templates — linha MANAGED não sincronizada');
+    return { synced: false, version: null };
+  }
+  const nowIso = isoTime(now);
+
+  const row = await db.run(
+    SELECT.one.from(NOTIFICATION_TEMPLATES).columns('id', 'version').where({ id: 'MANAGED' })
+  );
+  if (!row) {
+    await db.run(INSERT.into(NOTIFICATION_TEMPLATES).entries({
+      id: 'MANAGED', html: file.html, version: file.version, lastSyncAt: nowIso,
+    }));
+    logger.info?.(`[pack-sync] template MANAGED semeado (v${file.version})`);
+    return { synced: true, version: file.version };
+  }
+  if (String(row.version ?? '') === String(file.version)) return { synced: false, version: file.version };
+
+  await db.run(UPDATE(NOTIFICATION_TEMPLATES).set({
+    html: file.html, version: file.version, lastSyncAt: nowIso,
+  }).where({ id: 'MANAGED' }));
+  logger.info?.(`[pack-sync] template MANAGED atualizado (v${row.version ?? '—'} → v${file.version})`);
+  return { synced: true, version: file.version };
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+// Passada de sincronização
+// ══════════════════════════════════════════════════════════════════════════
+
 /**
  * Sincroniza TODOS os packs instalados do tenant com o catálogo built-in.
  *
  * @param {object} db     conexão já no contexto do tenant
  * @param {object} ctx    { cds, logger, now }
- * @returns {Promise<{packs:number, updated:number, created:number, deactivated:number, skipped:number}>}
+ * @returns {Promise<{packs:number, updated:number, created:number, deactivated:number,
+ *                    skipped:number, matrices:number, republished:number, templateSynced:boolean}>}
  */
 async function syncInstalledPacks(db, { cds, logger = console, now: nowIn } = {}) {
-  const { SELECT, INSERT, UPDATE } = cds.ql;
-  // O ctx das políticas entrega `now` em epoch ms (`loop.js:190`, mesmo contrato
-  // de scan/digest), mas o valor é gravado DIRETO em colunas Timestamp
-  // (`lastSyncAt`, `publishedAt not null`) — sem normalizar aqui, o sqlite
-  // guarda o epoch cru e a data do último sync deixa de ser legível.
-  const now = typeof nowIn === 'number'
-    ? new Date(nowIn).toISOString()
-    : (nowIn || new Date().toISOString());
-  const total = { packs: 0, updated: 0, created: 0, deactivated: 0, skipped: 0 };
+  const { SELECT, INSERT, UPDATE, DELETE } = cds.ql;
+  const now = isoTime(nowIn);
+  const total = {
+    packs: 0, updated: 0, created: 0, deactivated: 0, skipped: 0,
+    matrices: 0, republished: 0, templateSynced: false,
+  };
 
-  // `origin` decide se o pack é alcançável pelo sync. `enabled` viaja junto e
-  // NÃO é usado no corpo de propósito: é a ativação do cliente — o sync a lê e
-  // nunca a reescreve (TC-B7 confere a linha depois de sincronizar).
+  // O template oficial viaja na MESMA passada (ADR-0025 decisão 3) e ANTES dos
+  // packs: ele é do tenant, não do pack — tenant sem pack instalado também
+  // precisa da linha MANAGED semeada para o digest ter moldura.
+  total.templateSynced = (await syncManagedTemplate(db, cds, { now, logger })).synced;
+
   const installed = await db.run(
-    SELECT.from(CONTENT_PACKS).columns('packId', 'version', 'origin', 'enabled')
+    SELECT.from(CONTENT_PACKS).columns('packId', 'name', 'version', 'baselineProtected', 'matrix_ID')
   );
   for (const inst of installed) {
-    // Pack do cliente (cópia, ADR-0022): conteúdo dele, não da MAV — o sync
-    // nunca o alcança, nem para atualizar, nem para desativar.
-    if (inst.origin === 'USER') { total.skipped++; continue; }
     const catalogPack = packs.byId(inst.packId);
     if (!catalogPack) { total.skipped++; continue; }              // pack saiu do produto — nada a fazer aqui
-    if (String(inst.version) === String(catalogPack.version)) { total.skipped++; continue; }
+
+    if (String(inst.version) === String(catalogPack.version)) {
+      // Conteúdo em dia — mas a MATRIZ pode faltar: pack instalado antes do
+      // ADR-0024 ganha a dele aqui, sem SQL manual (migração automática). Por
+      // isso a checagem de versão não pode mais abortar a iteração antes dela.
+      total.skipped++;
+      const ensured = await ensureManagedMatrix(db, cds, inst, { now, by: 'pack-sync-migration', logger });
+      if (ensured.created) total.matrices++;
+      continue;
+    }
 
     total.packs++;
     const rules = await db.run(
@@ -106,6 +433,7 @@ async function syncInstalledPacks(db, { cds, logger = console, now: nowIn } = {}
     );
     const plan = packs.syncPlan(catalogPack, rules, inst);
     const noteBase = `pack ${inst.packId} v${inst.version} → v${catalogPack.version}`;
+    const createdRules = [];
 
     for (const mig of plan.toKey) {
       // Migração única (P5): grava a identidade estável na regra instalada antes
@@ -141,6 +469,7 @@ async function syncInstalledPacks(db, { cds, logger = console, now: nowIn } = {}
         ?? (await db.run(SELECT.one.from(RULES).columns('ID')
           .where({ name: rule.name, pack_packId: inst.packId }).orderBy('createdAt desc')))?.ID;
       await publish(db, cds, ruleId, { publishedBy: 'pack-sync', note: `${noteBase} (regra nova)`, now });
+      createdRules.push({ ID: ruleId, ruleKey: rule.ruleKey });
       total.created++;
       logger.info?.(`[pack-sync] regra '${rule.name}' criada (${noteBase})`);
     }
@@ -154,8 +483,44 @@ async function syncInstalledPacks(db, { cds, logger = console, now: nowIn } = {}
 
     const outcome = `v${catalogPack.version}: ${plan.toUpdate.length} atualizada(s), `
       + `${plan.toCreate.length} criada(s), ${plan.toDeactivate.length} desativada(s)`;
-    // `enabled` fica FORA do set: ativação é decisão do cliente (P3/P4) e o
-    // sync é só conteúdo — um upgrade de pack nunca religa o que ele desligou.
+
+    // A matriz gerenciada acompanha o catálogo: criada agora (já nasce com as
+    // regras deste upgrade — nada a republicar) ou sincronizada na composição.
+    const ensured = await ensureManagedMatrix(db, cds, inst, { now, by: 'pack-sync-migration', logger });
+    if (ensured.created) {
+      total.matrices++;
+    } else {
+      // Conteúdo de regra republicado NÃO chega ao motor sozinho: ele lê o
+      // snapshot da matriz. Republicar é o que fecha o elo.
+      let touched = plan.toUpdate.length > 0;
+      const order = packs.catalogOrder(catalogPack);
+
+      for (const rule of createdRules) {
+        await db.run(INSERT.into(MATRIX_RULES).entries({
+          matrix_ID: ensured.matrixId,
+          rule_ID: rule.ID,
+          sortOrder: order.has(rule.ruleKey) ? order.get(rule.ruleKey) : 0,
+        }));
+        touched = true;
+      }
+      for (const gone of plan.toDeactivate) {
+        const res = await db.run(
+          DELETE.from(MATRIX_RULES).where({ matrix_ID: ensured.matrixId, rule_ID: gone.ID })
+        );
+        if (affectedRows(res)) touched = true;
+      }
+
+      if (touched) {
+        // Republicar lê os vínculos VIVOS: os overrides que o cliente ajustou e
+        // o `active` da matriz atravessam o upgrade intactos (ADR-0022).
+        const { version } = await publishMatrixVersion(db, cds, ensured.matrixId, {
+          publishedBy: 'pack-sync', comment: outcome, now,
+        });
+        total.republished++;
+        logger.info?.(`[pack-sync] matriz do pack ${inst.packId} republicada (v${version} — ${noteBase})`);
+      }
+    }
+
     await db.run(UPDATE(CONTENT_PACKS).set({
       version: catalogPack.version,
       lastSyncAt: now,
@@ -167,4 +532,8 @@ async function syncInstalledPacks(db, { cds, logger = console, now: nowIn } = {}
   return total;
 }
 
-module.exports = { syncInstalledPacks, buildDefinition, publish };
+module.exports = {
+  syncInstalledPacks, buildDefinition, publish,
+  publishMatrixVersion, ensureManagedMatrix, freeMatrixName, MATRIX_NAME_MAX,
+  syncManagedTemplate, latestManagedTemplate, compareVersions,
+};

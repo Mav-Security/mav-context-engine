@@ -132,7 +132,11 @@ Famílias de **conteúdo gerenciado e notificação** (F5 — ADR-0022/0006; con
 | Chave | Uso | Status | Placeholders |
 |---|---|---|---|
 | `rule_pack_content_immutable` | Alteração da dimensão CONTEÚDO (`field/operator/value/criticality`) de regra `origin: PACK` — customização é por cópia | 403 | `{name}`, `{fields}` |
-| `pack_baseline_protected` | `setPackEnabled(pack, false)` num pack de baseline — silenciar baseline é pelo kill-switch de notificação, não desligando a detecção | 403 | `{packId}` |
+| `matrix_managed_composition` | Mudança de COMPOSIÇÃO em matriz gerenciada pela MAV (add/remove de vínculo, DELETE). Ativação, destinatários e overrides continuam do cliente | 403 | `{name, detail}` |
+| `matrix_version_not_found` | `rollbackMatrix` para versão inexistente | 404 | `{matrix, version}` |
+| `matrix_version_conflict` | Duas publicações simultâneas da mesma matriz | 409 | `{matrix}` |
+| `template_managed_immutable` | Tentativa de editar a linha `MANAGED` do template (é conteúdo da MAV) | 403 | — |
+| `template_invalid` | Template enviado sem `{{findingsRows}}`, vazio ou acima do limite | 422 | `{detail}` |
 | `channel_destination_invalid` | Destination não serve como canal de e-mail (ausente, tipo ≠ MAIL, sem destinatário válido) | 422 | `{name}`, `{detail}` |
 | `notification_target_invalid` | Endereço de destinatário fora do formato aceito | 400 | `{address}`, `{detail}` |
 

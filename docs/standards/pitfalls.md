@@ -190,6 +190,12 @@ Para acrescentar um item novo, siga a §8. Os itens estão agrupados por tema: C
 - **Causa:** o `cf env` imprime `VCAP_SERVICES: {` sem aspas na raiz — o todo não é JSON válido.
 - **Regra prática:** extraia o bloco por casamento de chaves (brace-match) ou use `cf curl`/plugin `copyenv`; não jogue a saída inteira num `JSON.parse`.
 
+### 4.12 Coluna de CHAVE nova não entra em tabela com linhas (HDI)
+
+- **Sintoma:** o upgrade da frota falha com `com.sap.hana.di.table: "<TABELA>": could not migrate the database object` e, logo abaixo, `Database error 287: cannot insert NULL or update to NULL: <COLUNA>`. A suíte local (sqlite, banco recriado a cada execução) passa verde — o defeito só existe onde há dado.
+- **Causa:** acrescentar um campo `key` a uma entidade existente vira uma coluna `NOT NULL` sem default; o HDI tenta migrar a tabela e as linhas antigas não têm valor para ela. Não é erro de modelagem: é o custo de mudar chave primária com dado gravado.
+- **Regra prática:** decida ANTES do deploy em que categoria a tabela cai. **Estado regenerável** (janelas de cooldown, caches, marcadores que o próximo ciclo refaz): esvazie a tabela no container do tenant e repita o deploy — foi o caso de `CooldownStates` ao ganhar `matrix` na chave (2026-08-09). **Dado de negócio**: a coluna precisa nascer opcional, ser preenchida por migração de dados e só então virar chave — nunca "esvaziar e seguir". Em qualquer dos dois, o passo entra no PROMPT como etapa explícita: o `cf deploy` sozinho não avisa antes de falhar.
+
 ## 5. UI5/Fiori
 
 ### 5.1 Apps são servidos de `dist/` — editar `webapp/` exige rebuild

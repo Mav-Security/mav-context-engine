@@ -483,6 +483,7 @@ Interromper e devolver ao operador **somente** nestes casos:
 - **Anunciar plano de ação entre etapas** — o plano é o próprio PROMPT.
 - **Re-perguntar o que o PLAN/PROMPT já decidem** — executar, não re-decidir (§1).
 - **Registrar finding não-crítico** — linha na tabela `FINDINGS E DÍVIDA TÉCNICA` + caminho conservador + seguir (Diretiva 5).
+- **Pedir deploy ao operador** — validação runtime exigindo buildar/deployar (`mbt build`, `cf deploy`): o agente executa o deploy e valida; parada só se o próprio deploy falhar por bloqueio externo (login/credencial ausente) — aí vale a pendência do §10.4.
 - **Preencher o RELATÓRIO FINAL ou executar a última etapa (§7.2)** — fazem parte da execução, não são um novo pedido ao operador.
 
 ### 10.4 RELATÓRIO FINAL — contrato de saída
@@ -492,7 +493,7 @@ Uma única mensagem, após a última ETAPA:
 1. **Linha-resumo:** `ETAPAs 0–N+1 concluídas · F findings · D DTs novas · R DTs resolvidas` (+ etapas DEFERIDAS, se houver).
 2. **Arquivos tocados** — caminho + linhas relevantes.
 3. **Tabela `FINDINGS E DÍVIDA TÉCNICA` preenchida NO PROMPT** — o chat não é registro (§5.2).
-4. **As 3 portas do §7, com evidência real:** Porta 1 — greps/compilações verdes; Porta 2 — comando da suíte + exit code + contagens (`N passed, 0 failed`); Porta 3 — comando + output runtime observado, **ou** `DT-VALIDATION-RUNTIME-PENDING-<NN>` com os 3 campos obrigatórios (comando exato, output esperado concreto, bloqueador — §5.4; [DT_GUIDE §6.5](DT_GUIDE.md)). A fórmula vaga "smoke runtime pendente (operador) — checks listados" é rejeitada (§5.4); o par **não** é arquivado com a DT aberta.
+4. **As 3 portas do §7, com evidência real:** Porta 1 — greps/compilações verdes; Porta 2 — comando da suíte + exit code + contagens (`N passed, 0 failed`); Porta 3 — comando + output runtime observado; deploy necessário para observar (`mbt build`/`cf deploy`) é executado pelo agente, nunca motivo de pendência. Só com ambiente genuinamente indisponível (sem login/credencial/dados): `DT-VALIDATION-RUNTIME-PENDING-<NN>` com os 3 campos obrigatórios (comando exato, output esperado concreto, bloqueador — §5.4; [DT_GUIDE §6.5](DT_GUIDE.md)). A fórmula vaga "smoke runtime pendente (operador) — checks listados" é rejeitada (§5.4); o par **não** é arquivado com a DT aberta.
 5. **Estado do par:** movido para `docs/work/done/` (3 portas + registries sincronizados, §7.2) ou nota `**Status (AAAA-MM-DD):** parcial — <o que falta>` com gatilho.
 6. **Git: nada executado, nada sugerido como próximo passo do agente** — commit/branch/PR são do operador (§5.2, §7.2).
 

@@ -63,6 +63,8 @@ Só o que vigora. As substituídas estão logo abaixo, em **Arquivadas**.
 | [0022](ADR-0022-content-packs-built-in-sync-e-copia.md) | Content packs built-in permanentes: imutáveis no tenant, sync automático e customização por cópia | Aceita |
 | [0023](ADR-0023-destinations-de-fonte-na-subaccount-do-tenant.md) | Destinations de sistema-fonte na subaccount do TENANT, resolução tenant-aware (substitui ADR-0019) | Aceita |
 | [0024](ADR-0024-matrizes-de-regras-como-unidade-de-ativacao.md) | Matrizes de regras como unidade de ativação (modelo do Sentinel; substitui ADR-0015) | Aceita |
+| [0025](ADR-0025-template-de-notificacao-gerenciado.md) | Template de notificação gerenciado por tenant (oficial MAV atualizável + versão própria) | Aceita |
+| [0026](ADR-0026-cadencia-de-digest-por-matriz.md) | Cadência de digest por matriz (job de notificação por matriz) | Aceita |
 
 ### Arquivadas (`archived/`)
 

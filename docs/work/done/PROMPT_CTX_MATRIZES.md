@@ -1,15 +1,17 @@
 # PROMPT — Matrizes de regras como unidade de ativação (ADR-0024)
 
-**Ref:** [PLAN_CTX_MATRIZES.md](PLAN_CTX_MATRIZES.md) (fonte da verdade — este PROMPT executa, não re-decide); [ADR-0024](../architecture/adr/ADR-0024-matrizes-de-regras-como-unidade-de-ativacao.md); referência de implementação (leitura obrigatória, nunca import): `sentinel/db/schema.cds:44-160,346-385`, `sentinel/srv/lib/apply-rules-service-handlers.js:1583-1900`, `sentinel/srv/lib/matrix-resolver.js`, `sentinel/srv/lib/rule-snapshot-loader.js`.
+**Ref:** [PLAN_CTX_MATRIZES.md](PLAN_CTX_MATRIZES.md) (fonte da verdade — este PROMPT executa, não re-decide); [ADR-0024](../../architecture/adr/ADR-0024-matrizes-de-regras-como-unidade-de-ativacao.md); referência de implementação (leitura obrigatória, nunca import): `sentinel/db/schema.cds:44-160,346-385`, `sentinel/srv/lib/apply-rules-service-handlers.js:1583-1900`, `sentinel/srv/lib/matrix-resolver.js`, `sentinel/srv/lib/rule-snapshot-loader.js`.
 **Pré-requisito:** onda de correção de arquitetura integrada (par em `done/`; working tree limpo — verificar na ETAPA 0).
-**Resultado:** matriz publicada+ativa avalia pelo snapshot; dormente/inativa não avalia; publicar nunca ativa; baseline não desativa (403); pack instala como matriz MAV e o pack instalado ANTES ganha matriz automaticamente no 1º pack-sync (provado por SQL no DEV); cópias (matriz e regra) nascem inertes; `RuleSources`/`setPackEnabled`/`copyContentPack` deixam de existir; suíte completa verde com TC-M1..M17 e mutações M-M1..M-M6 discriminantes.
+**Resultado:** matriz publicada+ativa avalia pelo snapshot; dormente/inativa não avalia; publicar nunca ativa; **toda matriz nasce INATIVA — inclusive a gerenciada do pack** (ativar é sempre ato do cliente, sem guarda de baseline no estado operacional); pack instala como matriz MAV e o pack instalado ANTES ganha matriz automaticamente no 1º pack-sync (provado por SQL no DEV); cópias (matriz e regra) nascem inertes; **notificação POR MATRIZ** (um e-mail por matriz, à lista dela) com **template MANAGED/CUSTOM** (ADR-0025); `RuleSources`/`NotificationTargets`/`setPackEnabled`/`copyContentPack` deixam de existir; suíte completa verde com TC-M1..M23 e mutações M-M1..M-M8 discriminantes.
+
+**Status (2026-08-09):** **concluído** — ETAPAS 0–10 executadas; 3 portas do DoD atravessadas (checklist, `npm test` 17/17, cadeia de runtime no DEV com os 5 elos colados na RESOLVIDA §4). Par arquivado.
 
 **Criticidade:** CRÍTICA — máquina de estados (draft/publish/active) + motor de avaliação. Seção `ATALHO DE VALIDAÇÃO PROFUNDA` mantida.
 
 ## Diretivas de Implementação
 
 1. **Consistência de padrão** — referência estrutural: o próprio Sentinel (arquivos do Ref) para semântica; `srv/service.js` (guards com `targetsOf`, erros tipados) e `srv/lib/classifier.js` atuais para estilo.
-2. **Zero breaking changes** — exceto os DECIDIDOS no PLAN (§0 P4/P7): morrem `RuleSources`, `copyContentPack`, `setPackEnabled`, `ContentPacks.enabled/origin/trilha`. Todo o resto preservado (fila F3, ingestão, digest, contrato de erro, `copyRule`).
+2. **Zero breaking changes** — exceto os DECIDIDOS no PLAN (§0 P4/P7/P10): morrem `RuleSources`, `copyContentPack`, `setPackEnabled`, `ContentPacks.enabled/origin/trilha` e `NotificationTargets` (a lista vira POR matriz); o digest muda para 1 e-mail por matriz com template. Preservados: fila F3, ingestão, mecânica de claim/release do digest, contrato de erro, `copyRule`, anti-falso-SENT L1.
 3. **Leitura antes de escrita** — linhas medidas em 2026-08-08.
 4. **Validação de premissas externas** — ETAPA 0 bloqueadora.
 5. **Findings** — tabela ao final de cada etapa.
@@ -25,12 +27,12 @@
 4. **Ao fechar cada etapa** — rodar o bloco de validação e reportar 1-2 linhas verbatim.
 5. **PARE somente se** (lista fechada do PROMPT_GUIDE §10.2): grep da ETAPA 0 diverge; âncora inexistente; shape real difere; validação falha não-trivial; ambiguidade sem caminho conservador; inventar nome/shape; finding crítico.
 6. **NÃO pare para** confirmar etapa verde ou re-perguntar o que PLAN/ADR já decidem.
-7. **Sem ambiente para runtime** → `DT-VALIDATION-RUNTIME-PENDING-<NN>` (comando + output esperado + bloqueador).
+7. **Deploy não é parada** — runtime exigindo `mbt build`/`cf deploy`: o agente executa e valida. Ambiente genuinamente indisponível (sem login/credencial/dados) → `DT-VALIDATION-RUNTIME-PENDING-<NN>` (comando + output esperado + bloqueador).
 8. **RELATÓRIO FINAL** no formato §10.4; git nunca (operador) — exceto `cf deploy`, autorizado ao agente (P8).
 
 ## Contexto
 
-O ADR-0024 (Aceito 2026-08-08) reintroduz a camada de matrizes do Sentinel: matriz = unidade de ativação/publicação/relatório; regra = definição de catálogo. Decisões fechadas no PLAN §0 (P1–P9): snapshot-only para conteúdo, liveness ao vivo, publicar ≠ ativar, pack como matriz gerenciada com migração automática via pack-sync, `RuleSources` morre ("sem vínculo = todas" migra para `MatrixSources`), dedup `(event, rule, matrix)`.
+O ADR-0024 (Aceito 2026-08-08, revisado pelo operador antes da execução) reintroduz a camada de matrizes do Sentinel: matriz = unidade de ativação/publicação/relatório; regra = definição de catálogo. Decisões fechadas no PLAN §0 (P1–P11): snapshot-only para conteúdo, liveness ao vivo, publicar ≠ ativar, TODA matriz nasce inativa (inclusive a do pack), pack como matriz gerenciada com migração automática via pack-sync, `RuleSources` morre ("sem vínculo = todas" migra para `MatrixSources`), dedup `(event, rule, matrix)`, notificação POR MATRIZ (`MatrixNotificationTargets` + e-mail por matriz; `NotificationTargets` morre), template gerenciado MANAGED/CUSTOM (ADR-0025).
 
 ---
 
@@ -51,7 +53,7 @@ grep -c "resolveSourceDestination" srv/lib/destinations.js   # ≥1 (onda anteri
 - [ ] `grep -n "entity RuleMatrices\|entity MatrixRules\|entity MatrixVersions\|entity MatrixSources" db/schema.cds` → **0** (novas).
 - [ ] `grep -n "entity RuleSources" db/schema.cds` → 1 (a remover); `grep -rln "RuleSources" srv/ test/` → consumidores conhecidos (classifier, service, pack-sync?, testes) — anotar a lista real.
 - [ ] `grep -n "setPackEnabled\|copyContentPack" srv/service.cds` → linhas atuais (a remover); `grep -n "enabled\|origin" db/schema.cds | grep -A0 "20[0-9]"` → campos de ContentPacks a remover.
-- [ ] `grep -n "loadPublishedRules" srv/lib/classifier.js` → assinatura atual; `grep -n "claimFindings\|status.*NEW" srv/lib/notify/digest.js` → o digest lê Findings por status (não por matriz) — segue intocado.
+- [ ] `grep -n "loadPublishedRules" srv/lib/classifier.js` → assinatura atual; `grep -n "claimFindings\|TARGETS" srv/lib/notify/digest.js` → pontos que a P10 reescreve (claim por matriz; lista da matriz no lugar de `NotificationTargets`); `grep -n "entity NotificationTargets" db/schema.cds` → 1 (a remover).
 - [ ] `ls srv/lib/matrices.js` → **falha** (novo).
 - [ ] Sentinel (referência): `grep -n "snapshotRules" sentinel/srv/lib/apply-rules-service-handlers.js | head -3` → presente (leitura obrigatória feita).
 
@@ -71,7 +73,7 @@ Via `cf ssh mav-context-engine-srv` (receita runbook §4), no container do tenan
 
 **Arquivos:** `db/schema.cds`
 
-Conforme PLAN §2 (shapes fechados; espelho Sentinel com os nomes decididos): + `RuleMatrices` (com `@assert.unique {name}`), `MatrixRules`, `MatrixVersions` (PK `(matrix, version)`), `MatrixSources`; `Findings` + `matrix : Association to RuleMatrices` + `@assert.unique` `(event, rule, matrix)`; `ContentPacks` − `enabled/origin/enabledChangedBy/enabledChangedAt` + `matrix : Association to RuleMatrices`; − `entity RuleSources` e a composição `Rules.sources`. **Não tocar** os 3 `PENDENTE-CONSUMIDOR`. Comentários citam ADR-0024 (e trocam menções ADR-0015 nos blocos tocados).
+Conforme PLAN §2 (shapes fechados; espelho Sentinel com os nomes decididos): + `RuleMatrices` (com `@assert.unique {name}`, `notificationChannel : ChannelType default 'SMTP_CENTRAL'`), `MatrixRules`, `MatrixVersions` (PK `(matrix, version)`), `MatrixSources`, `MatrixNotificationTargets` (cuid; `matrix` not null + `address` + `enabled`; `@assert.unique (matrix, address)`), `NotificationTemplates` (key `id : String(10)` `MANAGED|CUSTOM`; `html : LargeString`; `version`; `updatedBy/At`; `lastSyncAt`); `Findings` + `matrix : Association to RuleMatrices` + `@assert.unique` `(event, rule, matrix)`; `Notifications` + `matrix` (nullable — legado); `NotificationSettings` + `templateMode : String(10) default 'MANAGED'`; `ContentPacks` − `enabled/origin/enabledChangedBy/enabledChangedAt` + `matrix : Association to RuleMatrices`; − `entity RuleSources` (e a composição `Rules.sources`) e − `entity NotificationTargets`. **Não tocar** os 3 `PENDENTE-CONSUMIDOR`. Comentários citam ADR-0024/0025 (e trocam menções ADR-0015 nos blocos tocados).
 
 ### Validação da Etapa 1
 
@@ -84,7 +86,7 @@ Conforme PLAN §2 (shapes fechados; espelho Sentinel com os nomes decididos): + 
 
 **Arquivos:** `srv/lib/matrices.js` (novo), `srv/lib/errors.js`
 
-`buildSnapshot`/`snapshotHash`/`parseSnapshot` puros (PLAN §4.1; shape do snapshot do PLAN §2). Erros novos: `matrix_baseline_protected` (403), `matrix_version_not_found` (404), `matrix_version_conflict` (409), `matrix_not_found` (404 — reusar `entityNotFoundById` se couber; decidir pelo padrão do arquivo).
+`buildSnapshot`/`snapshotHash`/`parseSnapshot` puros (PLAN §4.1; shape do snapshot do PLAN §2). Erros novos: `matrix_version_not_found` (404), `matrix_version_conflict` (409), `template_managed_immutable` (403), `template_invalid` (422 — tamanho/token obrigatório); matriz inexistente → `entityNotFoundById` existente. **NÃO existe `matrix_baseline_protected`** (P3: desativar baseline é permitido).
 
 ### Validação da Etapa 2
 
@@ -97,11 +99,11 @@ Conforme PLAN §2 (shapes fechados; espelho Sentinel com os nomes decididos): + 
 
 **Arquivos:** `srv/service.cds`, `srv/service.js`
 
-PLAN §4.2 na íntegra: exposição das 4 entidades (Versions read-only), actions `publishMatrix/discardDraft/rollbackMatrix/setMatrixActive/copyMatrix`; `before CREATE` forçando draft/inativa; draft-flip; guards MAV/baseline; remoção de `copyContentPack`/`setPackEnabled` (+ tipos órfãos); `copyRule` intocado (sem vínculos — `RuleSources` morreu). Publish concorrente → `isUniqueViolation` → 409 `matrix_version_conflict`.
+PLAN §4.2 na íntegra: exposição das entidades (Versions read-only; `MatrixNotificationTargets` CRUD com a validação L9/L10 herdada da entidade antiga; `NotificationTemplates` read-only + guard 403 `template_managed_immutable` em UPDATE/DELETE da linha MANAGED), actions `publishMatrix/discardDraft/rollbackMatrix/setMatrixActive/copyMatrix` + `uploadNotificationTemplate(html)` (valida e grava CUSTOM) + `setTemplateMode(mode)`; `before CREATE RuleMatrices` forçando draft/inativa; draft-flip; guard MAV só na COMPOSIÇÃO (P5 — **sem** guarda de baseline no `setMatrixActive`); `copyMatrix` copia vínculos + `MatrixSources` + **destinatários**; remoção de `copyContentPack`/`setPackEnabled` (+ tipos órfãos); `copyRule` intocado (sem vínculos — `RuleSources` morreu). Publish concorrente → `isUniqueViolation` → 409 `matrix_version_conflict`.
 
 ### Validação da Etapa 3
 
-**Estática:** `npx cds compile srv --to json > /dev/null`; `grep -c "publishMatrix\|setMatrixActive\|copyMatrix\|rollbackMatrix\|discardDraft" srv/service.cds` → 5; `grep -c "setPackEnabled\|copyContentPack" srv/service.cds srv/service.js` → 0.
+**Estática:** `npx cds compile srv --to json > /dev/null`; `grep -c "publishMatrix\|setMatrixActive\|copyMatrix\|rollbackMatrix\|discardDraft\|uploadNotificationTemplate\|setTemplateMode" srv/service.cds` → 7; `grep -c "setPackEnabled\|copyContentPack\|matrix_baseline_protected" srv/service.cds srv/service.js` → 0.
 **Runtime:** `node test/integration/test-rule-motor.js` (após ETAPA 6) — nesta etapa, smoke mínimo: subir `cds.serve` em memória num script descartável e exercitar create→publish→activate com outputs colados.
 
 ---
@@ -123,12 +125,18 @@ PLAN §4.3: `loadEligibleMatrices` + avaliação por snapshot com flags vivos, `
 
 **Arquivos:** `srv/lib/pack-sync.js`, `srv/lib/content-packs.js`, `srv/service.js` (installContentPack)
 
-PLAN §4.4: `ensureManagedMatrix` único (install E migração TC-M14); sync de composição + republish preservando estado do cliente; `syncPlan` de conteúdo intocado (TC-B5/B6 continuam provando ruleKey).
+PLAN §4.4 + P10/P11: `ensureManagedMatrix` único (install E migração TC-M14) — cria a matriz gerenciada **INATIVA** (P3), publica v1 e NÃO ativa; sync de composição + republish preservando estado do cliente (`active`, `enabled`/overrides de vínculo, **destinatários**); `syncPlan` de conteúdo intocado (TC-B5/B6 continuam provando ruleKey). **Template**: arquivo `srv/templates/digest-email.v1.0.0.html` (inglês, tokens do ADR-0025) + política de sync na MESMA passada do pack-sync — upsert da linha `NotificationTemplates MANAGED` por comparação de `version`; NUNCA toca a CUSTOM.
+
+### 5.b Digest por matriz + renderer com template
+
+**Arquivos:** `srv/lib/notify/digest.js`, `srv/lib/notify/renderer.js`
+
+P10: claim continua set-based com guard `status='NEW'`, agora `WHERE matrix_ID IS NOT NULL`; agrupamento POR matriz → 1 `Notification` (com `matrix`) e 1 e-mail POR matriz, à lista `MatrixNotificationTargets(enabled)` da matriz (assunto ganha o nome da matriz); matriz sem destinatário habilitado → `releaseFindings` daquele grupo + warn (achados voltam a NEW). Renderer: monta as partes dinâmicas (linhas da tabela, escapadas como hoje) e preenche o template selecionado (`templateMode`; CUSTOM ausente/inválido → MANAGED + warn).
 
 ### Validação da Etapa 5
 
-**Estática:** `grep -c "ensureManagedMatrix" srv/lib/pack-sync.js srv/service.js` → ≥2 (definição + call sites install/sync).
-**Runtime:** `node test/lib/test-pack-sync.js` (ETAPA 6).
+**Estática:** `grep -c "ensureManagedMatrix" srv/lib/pack-sync.js srv/service.js` → ≥2; `grep -n "matrix" srv/lib/notify/digest.js | head -3` → agrupamento presente; `ls srv/templates/digest-email.v1.0.0.html` → existe; `grep -c "{{findingsRows}}" srv/templates/digest-email.v1.0.0.html srv/lib/notify/renderer.js` → ≥2.
+**Runtime:** `node test/lib/test-pack-sync.js` e `node test/integration/test-notify-pipeline.js` (ETAPA 6).
 
 ---
 
@@ -136,7 +144,7 @@ PLAN §4.4: `ensureManagedMatrix` único (install E migração TC-M14); sync de 
 
 **Arquivos:** `test/lib/test-matrices.js` (novo — snapshot puro), `test/integration/test-rule-motor.js`, `test/integration/test-classifier.js`, `test/integration/test-notify-pipeline.js`, `test/lib/test-pack-sync.js`
 
-Tabela TC do PLAN §5.1 é o contrato. Reescrita dirigida: casos antigos que assumem regra-avalia-sozinha são REESCRITOS para o modelo de matrizes (não deletados às cegas — cada um vira o equivalente com matriz, ou é removido com justificativa de 1 linha em comentário no próprio arquivo de teste). Mutações M-M1..M-M6 aplicadas uma a uma, exit 1 no caso alvo, revert por hash (`sha1sum`).
+Tabela TC do PLAN §5.1 é o contrato (TC-M1..M23; atenção: TC-M11 agora prova que desativar a BASELINE é PERMITIDO, e TC-M13/M14 provam a gerenciada nascendo INATIVA). Reescrita dirigida: casos antigos que assumem regra-avalia-sozinha são REESCRITOS para o modelo de matrizes (não deletados às cegas — cada um vira o equivalente com matriz, ou é removido com justificativa de 1 linha em comentário no próprio arquivo de teste). Mutações M-M1..M-M8 aplicadas uma a uma, exit 1 no caso alvo, revert por hash (`sha1sum`).
 
 ### Validação da Etapa 6
 
@@ -168,10 +176,10 @@ Ciclo completo documentado (create→bind→publish→activate; discard/rollback
 **Arquivos:** scratchpad (scripts); `cf deploy` executado PELO AGENTE (P8).
 
 1. `cf deploy mta_archives/mav-context-engine_1.0.0.mtar -f` (retry se hana-free desligado — R5); upgrade de frota re-medido.
-2. Elo 1 — migração automática: aguardar/forçar 1 ciclo de `pack-sync` (policy do worker); SQL: `RULEMATRICES` (matriz MAV ativa v1), `MATRIXRULES` (n = regras ativas do pack), `MATRIXVERSIONS` v1.
-3. Elo 2 — SCAN+classify: Findings novos com `MATRIX_ID` (SQL com `GROUP BY MATRIX_ID`).
-4. Elo 3 — ciclo: `setMatrixActive(false)` via OData → próxima varredura sem Findings novos; `(true)` religa; trilha SQL.
-5. Elo 4 — cópias inertes: `copyMatrix` + `copyRule` → 0 avaliações (SQL).
+2. Elo 1 — migração automática: aguardar/forçar 1 ciclo de `pack-sync`; SQL: `RULEMATRICES` (matriz MAV **INATIVA** v1 — P3), `MATRIXRULES` (n = regras ativas do pack), `MATRIXVERSIONS` v1, linha `NOTIFICATIONTEMPLATES MANAGED` semeada.
+3. Elo 2 — dormência + ativação: varredura com matriz inativa → 0 Findings novos; semear destinatário capturado na ETAPA 0 (`MatrixNotificationTargets`) + `setMatrixActive(true)` → Findings novos com `MATRIX_ID` (SQL `GROUP BY`); trilha `ACTIVECHANGEDBY/AT`.
+4. Elo 3 — digest por matriz: e-mail REAL entregue à lista da matriz (deliveryId verdadeiro — anti-falso-SENT L1); `NOTIFICATIONS.MATRIX_ID` preenchida; corpo rendido do template MANAGED.
+5. Elo 4 — cópias inertes: `copyMatrix` (com destinatários copiados) + `copyRule` → 0 avaliações (SQL).
 6. Elo 5 — `SNAPSHOTHASH` confere com sha256 recalculado (script).
 7. Higiene: resíduos de teste removidos; credenciais só no scratchpad, apagadas.
 

@@ -42,6 +42,8 @@ Mapa de toda a pasta `docs/`, agrupado por subpasta, com título e resumo extra�
 - [ADR-0022 — Content packs built-in permanentes: imutáveis no tenant, sync automático e customização por cópia](architecture/adr/ADR-0022-content-packs-built-in-sync-e-copia.md) — Conteúdo managed vive no repo do produto (built-in, permanente); tenant recebe updates por política `pack-sync`, customiza só por cópia, e todo update vira RuleVersion local.
 - [ADR-0023 — Destinations de sistema-fonte vivem na subaccount do TENANT (substitui ADR-0019)](architecture/adr/ADR-0023-destinations-de-fonte-na-subaccount-do-tenant.md) — Cada assinante cadastra as destinations das próprias fontes na própria subaccount; o produto as resolve tenant-aware (`iss`/JWT), com fallback ao provider PROIBIDO para fontes.
 - [ADR-0024 — Matrizes de regras como unidade de ativação (modelo do Sentinel; substitui ADR-0015)](architecture/adr/ADR-0024-matrizes-de-regras-como-unidade-de-ativacao.md) — Reintroduz a camada de matrizes espelhando o modelo provado do Sentinel: regra é DEFINIÇÃO de catálogo; o que se ativa, versiona, publica e reporta é a MATRIZ.
+- [ADR-0025 — Template de notificação gerenciado por tenant (oficial MAV atualizável + versão própria do cliente)](architecture/adr/ADR-0025-template-de-notificacao-gerenciado.md) — O e-mail de notificação usa um template HTML oficial da MAV (inglês, sincronizado automaticamente) que o cliente pode adotar como está ou substituir por versão própria — a oficial permanece sempre disponível.
+- [ADR-0026 — Cadência de digest por matriz (job de notificação por matriz)](architecture/adr/ADR-0026-cadencia-de-digest-por-matriz.md) — Cada matriz pode ter sua própria cadência de envio de digest; a política passa a enfileirar UM job de notificação por matriz elegível, sem interferir nas demais.
 - [ADRs — Registro de Decisões de Arquitetura](architecture/adr/README.md) — Regras do registro de decisões: numeração sequencial, formato fixo, imutabilidade após aceite e substituição por ADR novo.
 - [TEMPLATE_ADR — Esqueleto copiável de ADR](architecture/adr/TEMPLATE_ADR.md) — Esqueleto copiável de ADR: copie tudo abaixo da linha horizontal para `ADR-NNNN-<slug>.md` neste diretório e preencha os marcadores.
 
@@ -98,12 +100,10 @@ Mapa de toda a pasta `docs/`, agrupado por subpasta, com título e resumo extra�
 ## docs/work/
 
 - [PLAN — MAV Context Engine: produto greenfield SAP-first (master do portfólio)](work/PLAN_CTX_MASTER.md) — **Produto:** **MAV Context Engine** — *AI-powered contextualization, classification and analysis for SAP data.* Os cinco pilares (Connect · **Normalize** · Classify · Analyze · **Copilot**) e a arquitetura estão em `docs/architecture/OVERVIEW.md`; o posicionamento de mercado e a dor resolvida, em `docs/business/POSICIONAMENTO_MERCADO.md`; este PLAN é a decisão de engenharia que os realiza.
-- [PLAN — Matrizes de regras como unidade de ativação (implementação do ADR-0024, modelo do Sentinel)](work/PLAN_CTX_MATRIZES.md) — **TL;DR:** Reintroduzir a camada de matrizes no motor — a MATRIZ (conjunto nomeado de regras) passa a ser o que se ativa, versiona, publica, vincula a fontes e aparece em relatório; a regra vira definição de catálogo, inerte fora de matriz publicada e ativa. Espelho do modelo provado do Sentinel (`RuleMatrices`/`MatrixRules`/`MatrixVersions`/`DestinationMatrices`, snapshot-only), adaptado: sem orgUnit (container = tenant), liveness lida ao vivo, "sem vínculo de fonte = todas". Packs instalam COMO matriz gerenciada; `ContentPacks.enabled`/`setPackEnabled`/`copyContentPack`/`RuleSources` morrem. Fecha a DT-CTX-ATIVACAO-UNIDADE-01 (opção A, escolhida pelo operador).
-- [PROMPT — Matrizes de regras como unidade de ativação (ADR-0024)](work/PROMPT_CTX_MATRIZES.md) — **Ref:** PLAN_CTX_MATRIZES.md (fonte da verdade — este PROMPT executa, não re-decide); ADR-0024; referência de implementação (leitura obrigatória, nunca import): `sentinel/db/schema.cds:44-160,346-385`, `sentinel/srv/lib/apply-rules-service-handlers.js:1583-1900`, `sentinel/srv/lib/matrix-resolver.js`, `sentinel/srv/lib/rule-snapshot-loader.js`.
 - [Trabalho em execução — pares PLAN/PROMPT](work/README.md) — Onde vivem os pares PLAN/PROMPT em andamento, como nomeá-los e quando (e como) eles são arquivados em `done/`.
 
 ## docs/work/done/
 
-- [work/done/](work/done/) — 15 arquivo(s) concluído(s): pares PLAN/PROMPT arquivados e DTs resolvidas (histórico, não indexado individualmente).
+- [work/done/](work/done/) — 19 arquivo(s) concluído(s): pares PLAN/PROMPT arquivados e DTs resolvidas (histórico, não indexado individualmente).
 
-_59 documento(s) indexado(s) + 15 arquivado(s) em docs/work/done/._
+_59 documento(s) indexado(s) + 19 arquivado(s) em docs/work/done/._

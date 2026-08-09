@@ -41,7 +41,6 @@ Quando uma DT é **resolvida**:
 |---|---|---|---|
 | [§2](#2--f1--saas-multitenant-prompt_ctx_saas_mtxs) | F1 / SaaS multitenant (PROMPT_CTX_SAAS_MTXS) | ativa | 1 (represada) |
 | [§3](#3--f2--modelo--motor-prompt_ctx_modelo_motor) | F2 / Modelo + motor (PROMPT_CTX_MODELO_MOTOR) | ativa | 1 (represada) |
-| [§5](#5--onda-de-correção-de-arquitetura-prompt_ctx_correcao_arquitetura) | Onda de correção de arquitetura (PROMPT_CTX_CORRECAO_ARQUITETURA) | ativa | 1 (aguardando decisão) |
 
 ## §2 — F1 / SaaS multitenant (PROMPT_CTX_SAAS_MTXS)
 
@@ -68,20 +67,3 @@ Quando uma DT é **resolvida**:
   1. o piso do tier vem de `TenantSettings` (override por tenant), que o leitor ainda não consulta — hoje ele projeta `tenantId/subdomain/plan`;
   2. o guard vive no caminho de request (`before CREATE/UPDATE Sources`, `srv/service.js:111`), então aplicar o piso exige **leitura cross-container por requisição** — com cache e, sobretudo, uma decisão de **fail-open × fail-closed** quando a plataforma estiver indisponível (recusar a criação de fonte porque o provider oscilou é pior que aplicar só o piso absoluto). Essa decisão é o que a DT está segurando, e ela pertence à frente de tiers/quotas, com o resto do enforcement (nº de fontes, retenção, quotas).
 - **Origem:** [PROMPT_CTX_MODELO_MOTOR](../work/done/PROMPT_CTX_MODELO_MOTOR.md) ETAPA 3 (2026-08-07) · reavaliada em [PROMPT_CTX_JOB_ORCHESTRATION](../work/done/PROMPT_CTX_JOB_ORCHESTRATION.md) ETAPA 11 (2026-08-08)
-
-## §5 — Onda de correção de arquitetura (PROMPT_CTX_CORRECAO_ARQUITETURA)
-
-### [F-correção] DT-CTX-ATIVACAO-UNIDADE-01 — qual é a **unidade de ativação** do produto: a regra ou o conjunto?
-
-> Reescrita em 2026-08-08 (era `DT-CTX-COPYRULE-ACTIVE-01`, que descrevia só o sintoma). O operador leu o sintoma e apontou a causa: *"as regras existem como definição de monitoramento; o que são ativas são as matrizes (que possuem conjuntos de regra, endereço de notificadores etc). Ou a DT está errada ou a arquitetura do módulo está errada."*
-
-- **Tipo:** Decisão de arquitetura pendente (o sintoma é de produto; a causa é de modelo)
-- **Arquivos que materializam o modelo atual:** `db/schema.cds` — `Rules` (`enabled`, `currentVersionNo`, `notify`, `cooldownMinutes`), `RuleSources` (N:N regra↔fonte, vazio = todas), `ContentPacks` (`enabled`/`origin`, desde esta onda), `NotificationTargets` (lista **plana por tenant**); `srv/lib/classifier.js` — `loadPublishedRules`, onde a elegibilidade é decidida
-- **Como o produto funciona HOJE (medido, não suposto):** a unidade de ativação é a **regra**. Ela é avaliada se `enabled ∧ currentVersionNo ∧ (sem pack ∨ pack.enabled)`; vale para as fontes de `RuleSources` (ou todas, se vazio); e a notificação vai para a **lista global de destinatários do tenant**, não para destinatários do conjunto. Uma regra criada ou copiada avulsa (`pack_packId` nulo) **passa a detectar sozinha**, sem pertencer a conjunto nenhum.
-- **De onde vem a divergência:** o [ADR-0015](../architecture/adr/archived/ADR-0015-modelo-de-dados-limpo.md) (vigente à época; arquivado em 2026-08-08 pelo [ADR-0024](../architecture/adr/ADR-0024-matrizes-de-regras-como-unidade-de-ativacao.md)) removeu deliberadamente a camada de matrizes do modelo da referência — decisão 3 ("a regra referencia fontes diretamente"), com invariante de checklist `grep -rniE "orgunit|matrix"` em `db/`+`srv/` → 0. E o próprio ADR previu este momento, no custo aceito: *"Sem camada de matrizes, 'conjuntos de regras' avançados (combinações nomeadas, publicação em bloco) ficam limitados ao que packs + versões oferecem — **reavaliação exigiria ADR novo**"*. Ou seja: nem a DT nem a arquitetura estão "erradas" — há uma decisão registrada, e ela chegou ao limite que ela mesma anunciou.
-- **O que esta onda mudou (e por que a inconsistência ficou visível agora):** `ContentPacks.enabled` reintroduziu **meia** camada de conjunto — o pack passou a ser um conjunto nomeado que liga/desliga em bloco, mas **só para conteúdo da MAV**. Conteúdo do cliente ou vive numa cópia de pack (que ganhou o ciclo completo) ou fica solto e sempre ativo. É essa metade que o operador percebeu.
-- **O que precisa ser decidido — e por quem (operador):**
-  1. **Conjunto como unidade de ativação (converge com a referência e com o modelo mental do operador):** toda regra pertence a um conjunto; o conjunto é o que se ativa, versiona e publica, e é ele que carrega destinatários de notificação e vínculo com fontes. Exige ADR novo (revisando as decisões 3 e 5 do ADR-0015), migração das regras existentes para um conjunto default, e muda a linguagem da UI — **decidir ANTES da F7**, porque a tela é desenhada em cima disso.
-  2. **Regra como unidade de ativação (mantém o ADR-0015):** assume-se que neste produto a regra é a unidade, e a consistência se faz do outro lado — cópia avulsa nasce inativa, e a UI nunca usa a palavra "matriz". Barato (≈1 linha + caso de teste), mas mantém "conjuntos nomeados" limitados a packs.
-- **Enquanto não se decide:** nada está quebrado nem inseguro — o comportamento é o descrito acima e está coberto por teste. O risco é de **produto** (a UI da F7 nascer com um modelo que o operador não reconhece) e de **auditoria** (dois caminhos com trilhas diferentes para o mesmo efeito).
-- **Origem:** [PROMPT_CTX_CORRECAO_ARQUITETURA](../work/done/PROMPT_CTX_CORRECAO_ARQUITETURA.md) ETAPA 6, finding F12 (2026-08-08) — a revisão adversarial da Frente B achou o sintoma com probe empírico (`copyRule → enabled=true, currentVersionNo=1, origin=USER`); o operador reformulou como questão de arquitetura na mesma data

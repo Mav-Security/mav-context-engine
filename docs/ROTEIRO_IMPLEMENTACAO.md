@@ -138,7 +138,7 @@ Cada subseção é fiel à tabela do PLAN §8. Os passos abaixo são o esqueleto
 
 **Objetivo:** modelo de negócio completo no container do tenant e avaliador de regras com versões nativas. **Pré-condições:** F1; ADRs 0015/0018 Aceitos; ALS premium disponível.
 
-1. Modelar o **núcleo do motor** no container do tenant (`db/schema.cds`): `Sources` (ponteiro para BTP Destination da subaccount do assinante — ADR-0023), `Rules`, `RuleSources`, `RuleVersions`, `ContentPacks`, `Events` — **sem OrgUnits, sem matrizes, PKs naturais** (P9). *(Emenda de minimalismo, operador 2026-08-07: as demais entidades do PLAN §2.2 nascem nas frentes donas — nada de schema-only especulativo.)*
+1. Modelar o **núcleo do motor** no container do tenant (`db/schema.cds`): `Sources` (ponteiro para BTP Destination da subaccount do assinante — ADR-0023), `Rules`, `RuleVersions`, `ContentPacks`, `Events` — **sem OrgUnits, PKs naturais** (P9). *(As matrizes — `RuleMatrices`/`MatrixRules`/`MatrixVersions`/`MatrixSources` — entraram depois, na onda do [ADR-0024](architecture/adr/ADR-0024-matrizes-de-regras-como-unidade-de-ativacao.md); `RuleSources` foi substituída por `MatrixSources`.)* *(Emenda de minimalismo, operador 2026-08-07: as demais entidades do PLAN §2.2 nascem nas frentes donas — nada de schema-only especulativo.)*
 2. Anotar `@PersonalData` e ativar `@cap-js/audit-logging` (P15). O trigger HDI append-only de `AiRuleChangeLog` **não nasce aqui**: a entidade nasce na F2 (passo 1), mas o trigger e o TC-CTX-24(c) são entrega da **IA-F4**, conforme PLAN §11.6.
 3. Implementar o avaliador de regras: compilação da regra simples, avaliação **sempre sobre `RuleVersions` publicadas**, snapshot em `Findings.evaluatedAttributes`.
 4. Implementar `UpsertSimpleRule` + dry-run/simulação contra janela histórica; reversão em 1 passo (republicar versão anterior).
@@ -146,7 +146,7 @@ Cada subseção é fiel à tabela do PLAN §8. Os passos abaixo são o esqueleto
 6. Estruturar `ContentPacks` + o 1º pack (flag de baseline protegida herdada do pack).
 7. Doc de API + coleção de requests das actions expostas — mesma janela.
 
-**Critério de saída:** TC-CTX-3, 12; checklist `grep -rniE "orgunit|matrix|RuleMatrices"` → 0; `grep "entity .*Jobs" db/schema.cds` → 1. **Referência no sentinel:** o modelo de regras/matrizes como **contraexemplo** (o que P9 elimina) e a UX de regra simples como referência funcional.
+**Critério de saída:** TC-CTX-3, 12; checklist `grep -rniE "orgunit"` → 0 (matrizes deixaram de ser proibidas — ADR-0024); `grep "entity .*Jobs" db/schema.cds` → 1. **Referência no sentinel:** o modelo de regras/matrizes como **contraexemplo** (o que P9 elimina) e a UX de regra simples como referência funcional.
 
 ### 4.4 F3 — `PLAN_CTX_JOB_ORCHESTRATION` (fila única)
 

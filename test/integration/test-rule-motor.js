@@ -1,13 +1,33 @@
 #!/usr/bin/env node
 'use strict';
 
-// TC-CTX-3/12 + TC-F2-3..7 + TC-B1/B2/B4 — integração do motor de regras contra
-// o SERVIÇO REAL (cds.test, perfil test/sqlite; contrato 0/42/FAIL).
+// TC-CTX-3/12 + TC-F2-3..10 + TC-B7 + TC-M1/M5/M6/M11/M12/M16/M17/M22 —
+// integração do motor de regras contra o SERVIÇO REAL (cds.test, perfil
+// test/sqlite; contrato 0/42/FAIL).
 //
-// Discriminadores das mutações:
-//   M2 (comentar o guard de baseline)  → 'TC-F2-4: baseline protegida…' FALHA
-//   M3 (comentar o piso de cadência)   → 'TC-CTX-3: cadência…'          FALHA
-//   M-B1 (cópia nascer enabled: true)  → 'TC-B1: …'                     FALHA
+// Desde o ADR-0024 a REGRA é catálogo (inerte por si) e a MATRIZ é a unidade de
+// ativação — os casos desta suíte que provavam "regra/pack avalia sozinho"
+// foram reescritos para o modelo de matrizes ou removidos com a justificativa
+// no lugar onde estavam.
+//
+// Discriminadores MEDIDOS (mutação aplicada no arquivo de produção, suíte
+// rodada, arquivo revertido e conferido por sha1sum — ETAPA 6, 2026-08-08):
+//   M-M1  pack-sync.js: publishMatrixVersion setando `active: true`
+//         → TC-M1 'publishMatrix ATIVOU a matriz' (+ TC-M6/M11/B7 e a fixture)
+//   M-X1  service.js: restoreBindings vira no-op
+//         → TC-M5 'discardDraft não removeu o vínculo…' e TC-M6 'a v3 não carrega…'
+//   M-X2  service.js: guard de composição MAV inerte em MatrixRules → TC-M16
+//   M-X3  service.js: guard 403 da linha MANAGED inerte            → TC-M22
+//   M-X4  pack-sync.js: unique da PK (matrix, version) sem virar 409 → TC-M17
+//   M-X5  service.js: copyMatrix sem copiar os destinatários        → TC-M12
+//   M-X6  service.js: campos de sistema (active/status/publishedVersion/trilha)
+//         graváveis por PATCH                                       → TC-M1
+//   M-X7  service.js: `origin`/`baselineProtected` fora de MATRIX_MANAGED_FIELDS
+//         (um PATCH desliga o guard de composição inteiro)          → TC-M16
+//   M-X8  service.js: restoreHeader inerte (cabeçalho não volta)    → TC-M5
+//   M-X9  service.js: restoreBindings apagando TODOS os vínculos    → TC-M5b
+//   M-X10 service.js: restoreBindings gravando `enabled: true` fixo → TC-M5 e TC-M6
+//   M2    (guard de baseline de regra) → TC-F2-4 · M3 (piso de cadência) → TC-CTX-3
 //
 // cds.test captura console.* (pitfall §6.5) → saída direta no fd 2.
 
@@ -21,8 +41,9 @@ const say = (s) => fs.writeSync(2, s + '\n');
 const ROOT = path.resolve(__dirname, '../..');
 
 let failures = 0;
+let passed = 0;
 async function check(name, fn) {
-  try { await fn(); say(`  ok  ${name}`); }
+  try { await fn(); passed++; say(`  ok  ${name}`); }
   catch (e) { failures++; say(`FAIL  ${name}: ${e.message}`); }
 }
 
@@ -53,10 +74,16 @@ async function rejects(promise, expectedCode) {
 
   const srv = await cds.connect.to('MainService');
   const db = await cds.connect.to('db');
-  const { Sources, Rules, RuleVersions, Events, ContentPacks } = srv.entities;
+  const {
+    Sources, Rules, RuleVersions, Events, ContentPacks,
+    RuleMatrices, MatrixRules, MatrixSources, MatrixVersions, MatrixNotificationTargets,
+    NotificationTemplates, NotificationSettings,
+  } = srv.entities;
   // Ingestão de eventos é da F4 (pipeline) — na API `Events` é @readonly. A
   // fixture escreve pela camada de banco, como o worker fará.
   const dbEvents = 'mav.context.Events';
+  const dbMatrixVersions = 'mav.context.MatrixVersions';
+  const FINDINGS = 'mav.context.Findings';
 
   // ATENÇÃO: transação do SERVIÇO, não `cds.tx` — `cds.tx().run(query)` executa
   // direto no banco e passaria POR CIMA dos handlers (guards e actions), dando
@@ -106,12 +133,14 @@ async function rejects(promise, expectedCode) {
     assert.strictEqual(rows.length, 0, 'regra com enum inválido foi persistida');
   });
 
-  // ── Ciclo regra → versão → avaliação → reversão ───────────────────────────
+  // ── Ciclo da REGRA: catálogo e versionamento ──────────────────────────────
+  // Publicar regra congela CONTEÚDO; não liga detecção nenhuma (isso é da
+  // matriz — TC-M1). O que estes casos provam é o versionamento imutável.
   let ruleId;
   await check('TC-CTX-12 (a): Upsert cria a regra sem publicar', async () => {
     const rule = await call('UpsertSimpleRule', {
       name: 'Falha de login', field: 'eventType', operator: 'EQ',
-      value: 'authentication.failed', criticality: 'MEDIUM', sources: [sourceId],
+      value: 'authentication.failed', criticality: 'MEDIUM',
     });
     assert.ok(rule?.ID, 'UpsertSimpleRule não devolveu a regra');
     ruleId = rule.ID;
@@ -128,7 +157,11 @@ async function rejects(promise, expectedCode) {
     const def = JSON.parse(v1.definition);
     assert.strictEqual(def.operator, 'EQ');
     assert.strictEqual(def.value, 'authentication.failed');
-    assert.deepStrictEqual(def.sources, [sourceId], 'snapshot não carregou as fontes vinculadas');
+    // `sources` sai SEMPRE vazio desde o ADR-0024: escopo por fonte deixou de
+    // ser da regra e passou a ser da matriz (`MatrixSources`). O campo continua
+    // no JSON porque `[]` já significava "todas as fontes" — mudar o shape
+    // invalidaria os snapshots publicados antes desta onda.
+    assert.deepStrictEqual(def.sources, [], 'snapshot de regra voltou a carregar fonte (RuleSources ressuscitou?)');
     const rule = await as((tx) => tx.run(SELECT.one.from(Rules).where({ ID: ruleId })));
     assert.strictEqual(rule.currentVersionNo, 1);
   });
@@ -267,6 +300,8 @@ async function rejects(promise, expectedCode) {
     const first = await call('installContentPack', { packId: 'btp-audit-baseline' });
     assert.strictEqual(first.skipped, false);
     assert.strictEqual(first.rulesCreated, 6, `esperava 6 regras, vieram ${first.rulesCreated}`);
+    // O pack VIRA matriz (ADR-0024): o chamador recebe o ponteiro do que ativar.
+    assert.ok(first.matrixId, 'installContentPack não devolveu a matriz gerenciada');
 
     const packRules = await as((tx) => tx.run(SELECT.from(Rules).where({ origin: 'PACK' })));
     assert.strictEqual(packRules.length, 6);
@@ -284,9 +319,11 @@ async function rejects(promise, expectedCode) {
       'ruleKey gravado na instalação diverge do catálogo'
     );
 
-    // Idempotência: segunda instalação não duplica nada.
+    // Idempotência: segunda instalação não duplica nada — e devolve a MESMA
+    // matriz, porque o chamador precisa do mesmo ponteiro nas duas passadas.
     const second = await call('installContentPack', { packId: 'btp-audit-baseline' });
     assert.deepStrictEqual({ created: second.rulesCreated, skipped: second.skipped }, { created: 0, skipped: true });
+    assert.strictEqual(second.matrixId, first.matrixId, 'reinstalação apontou para outra matriz');
     const afterSecond = await as((tx) => tx.run(SELECT.from(Rules).where({ origin: 'PACK' })));
     assert.strictEqual(afterSecond.length, 6, 'segunda instalação duplicou regras');
 
@@ -309,121 +346,558 @@ async function rejects(promise, expectedCode) {
     await rejects(call('installContentPack', { packId: 'não-existe' }), 'content_pack_not_found');
   });
 
-  // ── Ciclo de ativação de packs (P3/P4 — herança do Sentinel) ─────────────
+  // ── Matrizes: a unidade de ativação (ADR-0024) ────────────────────────────
+  //
+  // TC-B1/B2/B4/B4b (ativação POR PACK) foram REMOVIDOS junto com
+  // `copyContentPack`, `setPackEnabled` e `ContentPacks.enabled/origin/trilha`:
+  // o que eles provavam vive agora em TC-M1 (trilha da ativação), TC-M11
+  // (desativar a baseline é PERMITIDO — não existe mais 403 aqui) e TC-M12
+  // (cópia inerte, agora por construção do modelo e não por um flag).
+
   const classifier = require('../../srv/lib/classifier.js');
   const silent = { info: () => {}, warn: () => {}, error: () => {} };
-  const FINDINGS = 'mav.context.Findings';
 
+  let evtSeq = 0;
   /** Evento novo (sempre pendente) para exercitar o classificador. */
-  async function seedEvent(tag, eventType) {
+  async function seedEvent(eventType) {
+    const tag = `m-evt-${++evtSeq}`;
     await db.run(INSERT.into(dbEvents).entries({
       source_ID: sourceId, nativeEventId: tag, payloadHash: `h-${tag}`,
       occurredAt: new Date().toISOString(), actorId: 'ator@teste',
       normalized: JSON.stringify({ eventType, actorId: 'ator@teste' }),
     }));
+    return tag;
   }
+  const classify = () => classifier.classifyPending(db, { cds, sourceId, logger: silent });
+  /** Achados DESTA matriz — a contagem é o que prova detecção (status é do cooldown). */
+  const findingsOf = (matrixId) => db.run(
+    SELECT.from(FINDINGS).columns('ID', 'rule_ID', 'versionNo', 'criticality', 'status').where({ matrix_ID: matrixId })
+  );
 
-  let userPackId;
-  let copiaIds = new Set();
-  await check('TC-B1: copyContentPack cria pack USER INATIVO e as cópias NÃO avaliam', async () => {
-    const res = await call('copyContentPack', { packId: 'btp-audit-baseline' });
-    assert.strictEqual(res.rulesCopied, 6, `esperava 6 cópias, vieram ${res.rulesCopied}`);
-    assert.ok(res.newPackId, 'CopyResult sem newPackId — a cópia não virou pack do cliente');
-    userPackId = res.newPackId;
+  /** Cria a matriz pela API com ID conhecido — o INSERT não devolve o gerado. */
+  async function newMatrix(name, hostilePayload = {}) {
+    const ID = cds.utils.uuid();
+    await as((tx) => tx.run(INSERT.into(RuleMatrices).entries({ ID, name, ...hostilePayload })));
+    return ID;
+  }
+  const bind = (matrixId, ruleId, extra = {}) =>
+    as((tx) => tx.run(INSERT.into(MatrixRules).entries({ matrix_ID: matrixId, rule_ID: ruleId, ...extra })));
+  const matrixRow = (id) => as((tx) => tx.run(SELECT.one.from(RuleMatrices).where({ ID: id })));
+  const bindingsOf = (id) => as((tx) => tx.run(SELECT.from(MatrixRules).where({ matrix_ID: id }).orderBy('sortOrder')));
+  const versionsOf = (id) => as((tx) => tx.run(
+    SELECT.from(MatrixVersions).columns('version', 'snapshotHash', 'snapshotRules').where({ matrix_ID: id }).orderBy('version')
+  ));
 
-    const novo = await as((tx) => tx.run(SELECT.one.from(ContentPacks).where({ packId: userPackId })));
-    assert.ok(novo, 'o pack do cliente não foi criado');
-    assert.strictEqual(novo.origin, 'USER', `origin do pack copiado é '${novo.origin}'`);
-    assert.strictEqual(novo.enabled, false,
-      'a cópia nasceu ATIVA — publicar/copiar NÃO ativa (P4; mutação M-B1)');
-    assert.strictEqual(novo.baselineProtected, false, 'cópia não pode herdar a proteção');
+  let ruleAuth;
+  let ruleDest;
+  await check('fixture: regra publicada é CATÁLOGO — sem matriz, 0 avaliações (ADR-0024)', async () => {
+    // `cooldownMinutes: 0` de propósito: a supressão por (regra, fonte) é
+    // provada em TC-M8 (suíte do classifier); aqui ela só embaralharia as
+    // contagens de achado de um caso para o outro.
+    const a = await call('UpsertSimpleRule', {
+      name: 'M — falha de autenticação', field: 'eventType', operator: 'EQ',
+      value: 'authentication.failed', criticality: 'MEDIUM', cooldownMinutes: 0,
+    });
+    const b = await call('UpsertSimpleRule', {
+      name: 'M — destination alterada', field: 'eventType', operator: 'EQ',
+      value: 'destination.updated', criticality: 'HIGH', cooldownMinutes: 0,
+    });
+    ruleAuth = a.ID;
+    ruleDest = b.ID;
+    assert.strictEqual((await call('publishRule', { rule: ruleAuth, note: 'v1' })).versionNo, 1);
+    assert.strictEqual((await call('publishRule', { rule: ruleDest, note: 'v1' })).versionNo, 1);
 
-    const copias = await as((tx) => tx.run(SELECT.from(Rules).where({ pack_packId: userPackId })));
-    assert.strictEqual(copias.length, 6, 'as cópias não foram agrupadas no pack do cliente');
-    assert.ok(copias.every((r) => r.origin === 'USER' && r.baselineProtected === false));
-    assert.deepStrictEqual(
-      new Set(copias.map((r) => r.ruleKey)),
-      new Set(packsCatalog.byId('btp-audit-baseline').rules.map((r) => r.ruleKey)),
-      'a cópia não herdou as chaves do pack de origem (ou herdou chave trocada)'
-    );
-    assert.ok(copias.every((r) => r.currentVersionNo === 1), 'cópia sem versão publicada');
-    copiaIds = new Set(copias.map((r) => r.ID));
-
-    // Conteúdo publicado + inerte: o evento casa com a cópia e nada nasce dela.
-    await seedEvent('tc-b1', 'authentication.failed');
-    await classifier.classifyPending(db, { cds, sourceId, logger: silent });
-    const daCopia = (await db.run(SELECT.from(FINDINGS).columns('rule_ID')))
-      .filter((f) => copiaIds.has(f.rule_ID));
-    assert.strictEqual(daCopia.length, 0,
-      `pack inativo gerou ${daCopia.length} achado(s) — o gate do classifier não vale para a cópia`);
+    // Duas regras publicadas + a baseline inteira instalada e NENHUMA matriz
+    // ativa: a varredura tem de sair vazia. É a dormência por construção.
+    await seedEvent('authentication.failed');
+    await seedEvent('destination.updated');
+    const stats = await classify();
+    const all = await db.run(SELECT.from(FINDINGS).columns('ID'));
+    assert.strictEqual(all.length, 0,
+      `regra publicada avaliou sem matriz ativa — ${all.length} achado(s), stats=${JSON.stringify(stats)}`);
+    assert.strictEqual(stats.matrices, 0, `${stats.matrices} matriz(es) elegível(is) sem ninguém ter ativado nada`);
   });
 
-  await check('TC-B2: setPackEnabled(true) grava a trilha e as cópias passam a avaliar', async () => {
-    const antes = await as((tx) => tx.run(SELECT.one.from(ContentPacks).where({ packId: userPackId })));
-    assert.ok(!antes.enabledChangedBy, 'trilha preenchida antes de qualquer ato de ativação');
+  let m1;
+  await check('TC-M1: matriz nasce draft/inativa/sem versão; publishMatrix NÃO ativa; setMatrixActive grava a trilha', async () => {
+    // Payload HOSTIL: o cliente tentando nascer ativo, publicado e gerenciado.
+    m1 = await newMatrix('M1 — ciclo de vida', {
+      active: true, status: 'published', publishedVersion: 7, draftVersion: 7,
+      origin: 'MAV', baselineProtected: true, publishedBy: 'forjado', activeChangedBy: 'forjado',
+    });
+    const born = await matrixRow(m1);
+    assert.deepStrictEqual({
+      status: born.status, active: born.active,
+      publishedVersion: born.publishedVersion ?? null, draftVersion: born.draftVersion ?? null,
+      origin: born.origin, baselineProtected: born.baselineProtected,
+      publishedBy: born.publishedBy ?? null, activeChangedBy: born.activeChangedBy ?? null,
+    }, {
+      status: 'draft', active: false, publishedVersion: null, draftVersion: null,
+      origin: 'USER', baselineProtected: false, publishedBy: null, activeChangedBy: null,
+    }, 'a matriz não nasceu inerte (ADR-0024 decisão 4)');
 
-    const row = await call('setPackEnabled', { packId: userPackId, enabled: true });
-    assert.strictEqual(row.enabled, true, 'setPackEnabled não ligou o pack');
-    assert.ok(row.enabledChangedBy, 'ativação sem autor na trilha — a auditoria não sabe quem ligou');
-    assert.ok(row.enabledChangedAt, 'ativação sem data na trilha');
+    await bind(m1, ruleAuth, { sortOrder: 0 });
 
-    await seedEvent('tc-b2', 'authentication.failed');
-    await classifier.classifyPending(db, { cds, sourceId, logger: silent });
-    const daCopia = (await db.run(SELECT.from(FINDINGS).columns('rule_ID')))
-      .filter((f) => copiaIds.has(f.rule_ID));
-    assert.ok(daCopia.length > 0, 'pack ativado e as cópias continuaram inertes');
+    const pub = await call('publishMatrix', { matrix: m1, comment: 'v1' });
+    assert.strictEqual(pub.version, 1);
+    assert.strictEqual(String(pub.snapshotHash).length, 64, 'snapshotHash não é sha256 hex');
+
+    const afterPublish = await matrixRow(m1);
+    // GUARDA (M-M1): publicar congela conteúdo; ligar vigilância é outro ato.
+    assert.strictEqual(afterPublish.active, false, 'publishMatrix ATIVOU a matriz (mutação M-M1)');
+    assert.strictEqual(afterPublish.activeChangedBy ?? null, null, 'publish escreveu trilha de ATIVAÇÃO');
+    assert.strictEqual(afterPublish.status, 'published');
+    assert.strictEqual(afterPublish.publishedVersion, 1);
+    assert.strictEqual(afterPublish.draftVersion ?? null, null);
+    assert.ok(afterPublish.publishedBy, 'publicação sem autor na trilha');
+    assert.ok(Number.isFinite(Date.parse(afterPublish.publishedAt)), `publishedAt ilegível: ${afterPublish.publishedAt}`);
+
+    const [v1] = await versionsOf(m1);
+    assert.strictEqual(v1.snapshotHash, pub.snapshotHash, 'o hash devolvido não é o da versão gravada');
+    assert.deepStrictEqual(JSON.parse(v1.snapshotRules).map((e) => e.rule_ID), [ruleAuth], 'snapshot da v1 com conteúdo errado');
+
+    // Publicada e INATIVA = dormente: o conteúdo existe e não vigia.
+    await seedEvent('authentication.failed');
+    await classify();
+    assert.strictEqual((await findingsOf(m1)).length, 0, 'matriz publicada porém INATIVA detectou');
+
+    // A máquina de estados e a trilha NÃO são graváveis por PATCH: aceitá-las
+    // ligaria vigilância sem dizer quem ligou, deixaria o cliente assinar a
+    // publicação e apontaria `publishedVersion` para uma versão revogada sem
+    // rollback. O servidor FORÇA o valor (mesma política do CREATE acima).
+    await as((tx) => tx.run(UPDATE(RuleMatrices).set({
+      active: true, activeChangedBy: 'auditoria-forjada', activeChangedAt: '2020-01-01T00:00:00.000Z',
+      status: 'draft', publishedVersion: 99, draftVersion: 99, publishedBy: 'forjado-pelo-cliente',
+    }).where({ ID: m1 })));
+    const forjada = await matrixRow(m1);
+    assert.deepStrictEqual({
+      active: forjada.active, activeChangedBy: forjada.activeChangedBy ?? null,
+      activeChangedAt: forjada.activeChangedAt ?? null, status: forjada.status,
+      publishedVersion: forjada.publishedVersion, draftVersion: forjada.draftVersion ?? null,
+    }, {
+      active: false, activeChangedBy: null, activeChangedAt: null,
+      status: 'published', publishedVersion: 1, draftVersion: null,
+    }, 'PATCH direto moveu a máquina de estados/trilha da matriz');
+    assert.notStrictEqual(forjada.publishedBy, 'forjado-pelo-cliente',
+      'o cliente assinou a trilha de publicação pelo cabeçalho');
+    await seedEvent('authentication.failed');
+    await classify();
+    assert.strictEqual((await findingsOf(m1)).length, 0,
+      'PATCH {active:true} ligou a vigilância sem passar pela action (e sem trilha)');
+
+    const on = await call('setMatrixActive', { matrix: m1, active: true });
+    assert.strictEqual(on.active, true, 'setMatrixActive(true) não ligou a matriz');
+    assert.ok(on.activeChangedBy, 'ativação sem autor na trilha — a auditoria não sabe quem ligou');
+    assert.ok(Number.isFinite(Date.parse(on.activeChangedAt)), `activeChangedAt ilegível: ${on.activeChangedAt}`);
+
+    await seedEvent('authentication.failed');
+    const stats = await classify();
+    const found = await findingsOf(m1);
+    assert.strictEqual(found.length, 1, `esperava 1 achado da matriz ativada, vieram ${found.length}`);
+    assert.strictEqual(found[0].rule_ID, ruleAuth);
+    assert.strictEqual(found[0].versionNo, 1, 'o achado não pinou a versão de regra do snapshot');
+    assert.strictEqual(found[0].criticality, 'MEDIUM', 'criticidade do achado não veio do snapshot');
+    say(`      (M1: 0 achado(s) dormente → ${found.length} após ativar; stats=${JSON.stringify(stats)})`);
   });
 
-  await check('TC-B4: setPackEnabled(baseline, false) → 403 pack_baseline_protected, enabled intacto', async () => {
-    await rejects(call('setPackEnabled', { packId: 'btp-audit-baseline', enabled: false }), 'pack_baseline_protected');
+  await check('TC-M5: editar vínculo abre rascunho; o motor segue na vN; discardDraft RESTAURA os vínculos da vN', async () => {
+    const m5 = await newMatrix('M5 — rascunho e descarte');
+    await bind(m5, ruleAuth, { sortOrder: 0 });
+    assert.strictEqual((await call('publishMatrix', { matrix: m5, comment: 'v1 — só a regra de login' })).version, 1);
+    await call('setMatrixActive', { matrix: m5, active: true });
+
+    // Rascunho por DUAS vias: regra nova no conjunto e override mexido no
+    // vínculo que já existia.
+    await bind(m5, ruleDest, { sortOrder: 1 });
+    await as((tx) => tx.run(UPDATE(MatrixRules).set({ criticalityOverride: 'CRITICAL' })
+      .where({ matrix_ID: m5, rule_ID: ruleAuth })));
+
+    const drafted = await matrixRow(m5);
+    assert.strictEqual(drafted.status, 'draft', 'mexer na composição não abriu rascunho');
+    assert.strictEqual(drafted.draftVersion, 2, 'draftVersion não aponta a próxima publicação');
+    assert.strictEqual(drafted.publishedVersion, 1, 'o rascunho mexeu na versão publicada');
+
+    // O motor continua na v1: o evento do RASCUNHO (destination.updated) não
+    // gera nada, e o da v1 (authentication.failed) continua gerando — com a
+    // criticidade da v1, não com o override do rascunho.
+    const antes = (await findingsOf(m5)).length;
+    await seedEvent('destination.updated');
+    await seedEvent('authentication.failed');
+    await classify();
+    const depois = await findingsOf(m5);
+    assert.strictEqual(depois.filter((f) => f.rule_ID === ruleDest).length, 0, 'vínculo de RASCUNHO chegou ao motor');
+    assert.strictEqual(depois.length, antes + 1, `esperava ${antes + 1} achado(s) da v1, vieram ${depois.length}`);
+    assert.ok(depois.every((f) => f.criticality === 'MEDIUM'), 'override do RASCUNHO vazou para o achado');
+
+    // O cliente DESLIGA o vínculo que já existia na v1 e mexe no cabeçalho: são
+    // as duas dimensões que o descarte trata de forma OPOSTA — `enabled` é
+    // liveness (tem de sobreviver) e o cabeçalho é conteúdo (tem de voltar).
+    await as((tx) => tx.run(UPDATE(MatrixRules).set({ enabled: false })
+      .where({ matrix_ID: m5, rule_ID: ruleAuth })));
+    await as((tx) => tx.run(UPDATE(RuleMatrices)
+      .set({ description: 'texto que só existe no rascunho', firstMatchWins: true }).where({ ID: m5 })));
+
+    // Descarte: a matriz volta a ser exatamente a v1.
+    const back = await call('discardDraft', { matrix: m5 });
+    assert.strictEqual(back.status, 'published');
+    assert.strictEqual(back.draftVersion ?? null, null);
+    assert.strictEqual(back.publishedVersion, 1);
+    assert.strictEqual(back.active, true, 'descartar rascunho mexeu na ATIVAÇÃO (liveness não é conteúdo)');
+    // CABEÇALHO: `MatrixVersions` guarda name/description/firstMatchWins
+    // justamente para isto. Sem restaurá-los a matriz volta a 'published'
+    // declarando a v1 com o valor do rascunho — e a publicação SEGUINTE
+    // congelaria a mudança que o operador acabou de jogar fora.
+    assert.strictEqual(back.firstMatchWins, false, 'discardDraft não restaurou o firstMatchWins da v1');
+    assert.strictEqual(back.description ?? null, null, 'discardDraft não restaurou a description da v1');
+    assert.strictEqual(back.name, 'M5 — rascunho e descarte', 'discardDraft trocou o nome da matriz');
+
+    const restored = await bindingsOf(m5);
+    assert.deepStrictEqual(restored.map((b) => b.rule_ID), [ruleAuth], 'discardDraft não removeu o vínculo criado no rascunho');
+    assert.strictEqual(restored[0].criticalityOverride ?? null, null, 'discardDraft não restaurou o override da v1');
+    assert.strictEqual(restored[0].enabled, false,
+      'discardDraft RELIGOU um vínculo que o cliente havia desligado — vigilância voltando sozinha');
+    assert.strictEqual((await versionsOf(m5)).length, 1, 'descartar rascunho publicou versão');
+  });
+
+  await check('TC-M5b: discardDraft preserva o vínculo de regra SEM publicação (ele nunca esteve no snapshot)', async () => {
+    const m5b = await newMatrix('M5b — vínculo fora do snapshot');
+    const semVersao = await call('UpsertSimpleRule', {
+      name: 'M — regra ainda não publicada', field: 'eventType', operator: 'EQ', value: 'never.published',
+    });
+    await bind(m5b, ruleAuth, { sortOrder: 0 });
+    await bind(m5b, semVersao.ID, { sortOrder: 1, criticalityOverride: 'CRITICAL' });
+    assert.strictEqual((await call('publishMatrix', { matrix: m5b, comment: 'v1' })).version, 1);
+
+    const [v1] = await versionsOf(m5b);
+    assert.strictEqual(JSON.parse(v1.snapshotRules).length, 1,
+      'regra sem publicação não pode entrar no snapshot (é o que torna o vínculo dela invisível ao descarte)');
+
+    // Rascunho por outra via; o descarte não pode cobrar de quem estava fora do
+    // congelamento: apagar esse vínculo destruiria configuração (sortOrder,
+    // override) que NINGUÉM descartou, e publicar a regra depois não a traria.
+    await as((tx) => tx.run(UPDATE(MatrixRules).set({ sortOrder: 9 }).where({ matrix_ID: m5b, rule_ID: ruleAuth })));
+    await call('discardDraft', { matrix: m5b });
+
+    const restored = await bindingsOf(m5b);
+    const orfao = restored.find((b) => b.rule_ID === semVersao.ID);
+    assert.ok(orfao, 'o descarte apagou o vínculo de uma regra não publicada');
+    assert.strictEqual(orfao.criticalityOverride, 'CRITICAL', 'o vínculo preservado perdeu o override do cliente');
+    assert.strictEqual(restored.find((b) => b.rule_ID === ruleAuth).sortOrder, 0,
+      'o vínculo que ESTAVA no snapshot não voltou ao sortOrder da v1');
+  });
+
+  await check('TC-M6: rollback(v1) com a v2 vigente publica v3 com o conteúdo da v1 (histórico 1,2,3 denso)', async () => {
+    const m6 = await newMatrix('M6 — rollback');
+    await bind(m6, ruleAuth, { sortOrder: 0 });
+    const v1 = await call('publishMatrix', { matrix: m6, comment: 'v1' });
+    await bind(m6, ruleDest, { sortOrder: 1 });
+    const v2 = await call('publishMatrix', { matrix: m6, comment: 'v2 — com a segunda regra' });
+    assert.deepStrictEqual([v1.version, v2.version], [1, 2]);
+    assert.notStrictEqual(v2.snapshotHash, v1.snapshotHash, 'a v2 saiu com o mesmo snapshot da v1');
+
+    // O cliente desliga o vínculo antes de voltar: `rollbackMatrix` percorre o
+    // MESMO restoreBindings do descarte, e liveness não é conteúdo aqui também.
+    await as((tx) => tx.run(UPDATE(MatrixRules).set({ enabled: false })
+      .where({ matrix_ID: m6, rule_ID: ruleAuth })));
+
+    const v3 = await call('rollbackMatrix', { matrix: m6, toVersion: 1 });
+    assert.strictEqual(v3.version, 3, 'rollback regravou versão em vez de publicar uma nova');
+    assert.strictEqual(v3.snapshotHash, v1.snapshotHash, 'a v3 não carrega o conteúdo da v1');
+
+    const versions = await versionsOf(m6);
+    assert.deepStrictEqual(versions.map((v) => v.version), [1, 2, 3], 'histórico com buraco (ou versão sobrescrita)');
+    assert.strictEqual(versions[0].snapshotHash, v1.snapshotHash, 'a v1 foi reescrita pelo rollback');
+    assert.strictEqual(versions[1].snapshotHash, v2.snapshotHash, 'a v2 foi reescrita pelo rollback');
+
+    const after = await matrixRow(m6);
+    assert.strictEqual(after.publishedVersion, 3);
+    assert.strictEqual(after.status, 'published');
+    assert.strictEqual(after.active, false, 'rollback ATIVOU a matriz');
+    const voltaram = await bindingsOf(m6);
+    assert.deepStrictEqual(voltaram.map((b) => b.rule_ID), [ruleAuth],
+      'os vínculos não voltaram ao conteúdo da v1');
+    assert.strictEqual(voltaram[0].enabled, false,
+      'rollbackMatrix RELIGOU um vínculo que o cliente havia desligado — vigilância voltando sozinha');
+
+    await rejects(call('rollbackMatrix', { matrix: m6, toVersion: 99 }), 'matrix_version_not_found');
+  });
+
+  await check('TC-M17: publicações concorrentes da matriz — uma vence, a outra recebe 409 matrix_version_conflict', async () => {
+    const m17 = await newMatrix('M17 — corrida de publicação');
+    await bind(m17, ruleAuth, { sortOrder: 0 });
+    await call('publishMatrix', { matrix: m17, comment: 'v1' });
+
+    const results = await Promise.allSettled([
+      call('publishMatrix', { matrix: m17, comment: 'corrida-a' }),
+      call('publishMatrix', { matrix: m17, comment: 'corrida-b' }),
+    ]);
+    const err = results.filter((r) => r.status === 'rejected');
+    const nums = (await versionsOf(m17)).map((v) => v.version);
+    assert.deepStrictEqual(nums, [...new Set(nums)], 'versão de matriz duplicada gravada');
+    assert.deepStrictEqual(nums, Array.from({ length: nums.length }, (_, i) => i + 1), `sequência com buraco: ${nums}`);
+    if (err.length) {
+      const code = err[0].reason?.code ?? err[0].reason?.error?.code;
+      assert.strictEqual(String(code), 'matrix_version_conflict', `conflito reportado como '${code}'`);
+    }
+
+    // O sqlite pode serializar a corrida acima e não exercitar o 409. O elo
+    // frágil — erro REAL da PK (matrix, version) virando 409 tipado — é provado
+    // aqui contra a tabela real, com a versão seguinte já ocupada por "quem
+    // venceu": é exatamente o estado que o perdedor encontra.
+    const antes = await matrixRow(m17);
+    await db.run(INSERT.into(dbMatrixVersions).entries({
+      matrix_ID: m17, version: antes.publishedVersion + 1,
+      snapshotRules: '[]', snapshotHash: 'f'.repeat(64),
+      publishedBy: 'probe-corrida', publishedAt: new Date().toISOString(),
+    }));
+    await rejects(call('publishMatrix', { matrix: m17, comment: 'perdedor' }), 'matrix_version_conflict');
+    const depois = await matrixRow(m17);
+    assert.strictEqual(depois.publishedVersion, antes.publishedVersion,
+      'a publicação perdedora avançou o ponteiro da matriz mesmo tendo falhado');
+    say(`      (corrida: ${results.length - err.length} aceita(s), ${err.length} com 409; versões=${nums})`);
+  });
+
+  let mavMatrix;
+  await check('TC-M11: desativar a matriz MAV/baseline é PERMITIDO (200 + trilha) e a detecção dela cala', async () => {
     const pack = await as((tx) => tx.run(SELECT.one.from(ContentPacks).where({ packId: 'btp-audit-baseline' })));
-    assert.strictEqual(pack.enabled, true, 'a baseline foi desativada apesar da rejeição');
-    assert.ok(!pack.enabledChangedBy, 'rejeição gravou trilha — o UPDATE não deveria ter acontecido');
+    mavMatrix = pack.matrix_ID;
+    assert.ok(mavMatrix, 'o pack instalado não ficou ligado a matriz nenhuma');
 
-    // Desligar um pack NÃO protegido continua permitido (é o controle do cliente).
-    const off = await call('setPackEnabled', { packId: userPackId, enabled: false });
-    assert.strictEqual(off.enabled, false, 'pack do cliente não pôde ser desligado');
+    const m = await matrixRow(mavMatrix);
+    assert.deepStrictEqual({
+      origin: m.origin, baselineProtected: m.baselineProtected,
+      active: m.active, status: m.status, publishedVersion: m.publishedVersion,
+    }, { origin: 'MAV', baselineProtected: true, active: false, status: 'published', publishedVersion: 1 },
+      'a matriz gerenciada não nasceu MAV/protegida/INATIVA publicada na v1');
+    assert.strictEqual((await bindingsOf(mavMatrix)).length, 6, 'a matriz do pack não vinculou as 6 regras do catálogo');
+
+    const on = await call('setMatrixActive', { matrix: mavMatrix, active: true });
+    assert.strictEqual(on.active, true, 'a baseline não pôde ser ATIVADA');
+    await seedEvent('authentication.failed');
+    await classify();
+    const detectados = (await findingsOf(mavMatrix)).length;
+    assert.ok(detectados > 0, 'baseline ativa não detectou nada');
+
+    // NÃO existe 403 aqui (P3): o erro `matrix_baseline_protected` nem existe no
+    // contrato — o que a baseline protege é CONTEÚDO/composição (TC-M16), nunca
+    // a decisão de quem opera sobre o que vigia.
+    assert.strictEqual(require('../../srv/lib/errors.js').MESSAGES.matrix_baseline_protected, undefined,
+      'voltou a existir erro de baseline no estado operacional (P3)');
+
+    const off = await call('setMatrixActive', { matrix: mavMatrix, active: false });
+    assert.strictEqual(off.active, false, 'a baseline não pôde ser DESATIVADA — 403 indevido (P3)');
     // A trilha vale nos DOIS sentidos: quem calou a vigilância é a pergunta que
     // a auditoria faz primeiro.
-    assert.ok(off.enabledChangedBy, 'desligar sem autor na trilha');
-    assert.ok(off.enabledChangedAt, 'desligar sem data na trilha');
+    assert.ok(off.activeChangedBy, 'desligar sem autor na trilha');
+    assert.ok(Number.isFinite(Date.parse(off.activeChangedAt)), 'desligar sem data legível na trilha');
 
-    await rejects(call('setPackEnabled', { packId: 'não-existe', enabled: true }), 'content_pack_not_found');
-    await rejects(call('setPackEnabled', { packId: userPackId }), 'field_required');
+    await seedEvent('authentication.failed');
+    await classify();
+    assert.strictEqual((await findingsOf(mavMatrix)).length, detectados,
+      'a matriz desativada continuou detectando');
   });
 
-  await check('TC-B4b (proibitivo): `enabled` do pack só muda por setPackEnabled — a trilha não é burlável', async () => {
-    // Sem isto, a trilha `enabledChangedBy/At` seria decorativa: bastaria um
-    // PATCH na entidade para ligar o pack sem deixar rastro de quem ligou. A
-    // defesa é o @readonly da projeção (service.cds:39) — exercitada aqui, como
-    // TC-F2-7 faz por RuleVersions.
-    let blocked = false;
-    try {
-      await as((tx) => tx.run(UPDATE(ContentPacks).set({ enabled: true, enabledChangedBy: 'ninguém' }).where({ packId: userPackId })));
-    } catch { blocked = true; }
-    const depois = await as((tx) => tx.run(SELECT.one.from(ContentPacks).where({ packId: userPackId })));
-    assert.ok(blocked || depois.enabled === false,
-      'PATCH direto ligou o pack — ativação sem ato deliberado nem trilha (P4)');
-    assert.notStrictEqual(depois.enabledChangedBy, 'ninguém', 'a trilha foi reescrita por fora da action');
+  await check('TC-M12: copyMatrix nasce INERTE com vínculos/fontes/destinatários; copyRule nasce solta e inerte', async () => {
+    // Escopo por fonte e lista de destinatários são estado OPERACIONAL: valem
+    // na matriz gerenciada e precisam viajar na cópia.
+    await as((tx) => tx.run(INSERT.into(MatrixSources).entries({
+      matrix_ID: mavMatrix, source_ID: sourceId, processingOrder: 3,
+    })));
+    await as((tx) => tx.run(INSERT.into(MatrixNotificationTargets).entries({
+      ID: cds.utils.uuid(), matrix_ID: mavMatrix, address: 'seguranca@cliente.exemplo',
+    })));
+
+    const copia = await call('copyMatrix', { matrix: mavMatrix });
+    assert.deepStrictEqual({
+      origin: copia.origin, baselineProtected: copia.baselineProtected, status: copia.status,
+      active: copia.active, publishedVersion: copia.publishedVersion ?? null, draftVersion: copia.draftVersion ?? null,
+    }, { origin: 'USER', baselineProtected: false, status: 'draft', active: false, publishedVersion: null, draftVersion: null },
+      'a cópia não nasceu inerte (draft, inativa, sem versão) nem se soltou da gestão MAV');
+    assert.ok(String(copia.name).startsWith('Cópia — '), `nome da cópia inesperado: ${copia.name}`);
+    assert.strictEqual((await versionsOf(copia.ID)).length, 0, 'a cópia nasceu com histórico de publicação');
+
+    assert.deepStrictEqual(
+      (await bindingsOf(copia.ID)).map((b) => b.rule_ID).sort(),
+      (await bindingsOf(mavMatrix)).map((b) => b.rule_ID).sort(),
+      'os vínculos não foram copiados'
+    );
+    const copyScopes = await as((tx) => tx.run(SELECT.from(MatrixSources).where({ matrix_ID: copia.ID })));
+    assert.deepStrictEqual(copyScopes.map((s) => s.source_ID), [sourceId], 'o escopo por fonte não foi copiado');
+    assert.strictEqual(copyScopes[0].processingOrder, 3, 'o escopo copiado perdeu a ordem de processamento');
+    const copyTargets = await as((tx) => tx.run(SELECT.from(MatrixNotificationTargets).where({ matrix_ID: copia.ID })));
+    assert.deepStrictEqual(copyTargets.map((t) => t.address), ['seguranca@cliente.exemplo'],
+      'a cópia saiu sem a lista de destinatários — sairia muda no primeiro digest');
+
+    // Cópia de matriz não avalia: nunca publicou e nunca foi ativada.
+    await seedEvent('authentication.failed');
+    await classify();
+    assert.strictEqual((await findingsOf(copia.ID)).length, 0, 'a cópia da matriz detectou sem publicação nem ativação');
+
+    // copyRule: catálogo puro — sem vínculo com matriz nenhuma, sem avaliação.
+    // É o cenário exato do operador ("copiar uma regra não gera conteúdo").
+    const copiaRegra = await call('copyRule', { rule: ruleAuth });
+    assert.strictEqual(copiaRegra.origin, 'USER');
+    assert.strictEqual(copiaRegra.baselineProtected, false, 'a cópia herdou a proteção de baseline');
+    assert.strictEqual(copiaRegra.currentVersionNo, 1, 'a cópia da regra saiu sem versão publicada');
+    assert.strictEqual(
+      (await as((tx) => tx.run(SELECT.from(MatrixRules).where({ rule_ID: copiaRegra.ID })))).length, 0,
+      'copyRule vinculou a cópia a alguma matriz'
+    );
+    await seedEvent('authentication.failed');
+    await classify();
+    assert.strictEqual(
+      (await db.run(SELECT.from(FINDINGS).columns('ID').where({ rule_ID: copiaRegra.ID }))).length, 0,
+      'a regra copiada avaliou sozinha (ADR-0024)'
+    );
   });
 
-  await check('TC-B7: syncInstalledPacks (produção) migra a chave da frota, casa por ruleKey e não alcança pack USER', async () => {
+  await check('TC-M16: composição da matriz MAV é da MAV (403); o estado operacional continua do cliente (200)', async () => {
+    const antes = (await bindingsOf(mavMatrix)).map((b) => b.rule_ID).sort();
+    assert.ok(antes.length, 'sem vínculos para exercitar o guard');
+
+    // COMPOSIÇÃO: quais regras a matriz contém, e a matriz inteira.
+    await rejects(bind(mavMatrix, ruleAuth, { sortOrder: 99 }), 'matrix_managed_composition');
+    await rejects(as((tx) => tx.run(DELETE.from(MatrixRules).where({ matrix_ID: mavMatrix, rule_ID: antes[0] }))),
+      'matrix_managed_composition');
+    await rejects(as((tx) => tx.run(DELETE.from(RuleMatrices).where({ ID: mavMatrix }))), 'matrix_managed_composition');
+    await rejects(as((tx) => tx.run(UPDATE(RuleMatrices).set({ name: 'renomeada pelo cliente' }).where({ ID: mavMatrix }))),
+      'matrix_managed_composition');
+
+    // `origin` é o DISCRIMINADOR deste guard: gravável, um PATCH de um campo
+    // desligaria as quatro rejeições acima de uma vez — e o pack continuaria
+    // republicando a matriz, transformando regra do cliente em conteúdo "da MAV"
+    // na auditoria.
+    await rejects(as((tx) => tx.run(UPDATE(RuleMatrices)
+      .set({ origin: 'USER', baselineProtected: false }).where({ ID: mavMatrix }))), 'matrix_managed_composition');
+    const aindaGerenciada = await matrixRow(mavMatrix);
+    assert.deepStrictEqual(
+      { origin: aindaGerenciada.origin, baselineProtected: aindaGerenciada.baselineProtected },
+      { origin: 'MAV', baselineProtected: true },
+      'a procedência da matriz gerenciada foi reescrita pelo cabeçalho'
+    );
+    // E o guard continua de pé DEPOIS da tentativa (é o par que prova o bypass).
+    await rejects(as((tx) => tx.run(DELETE.from(RuleMatrices).where({ ID: mavMatrix }))), 'matrix_managed_composition');
+    await rejects(bind(mavMatrix, ruleDest, { sortOrder: 98 }), 'matrix_managed_composition');
+
+    assert.deepStrictEqual((await bindingsOf(mavMatrix)).map((b) => b.rule_ID).sort(), antes,
+      'a composição gerenciada mudou apesar das rejeições');
+    assert.ok(await matrixRow(mavMatrix), 'a matriz gerenciada foi removida apesar da rejeição');
+
+    // ESTADO OPERACIONAL: passa, inclusive na baseline (ADR-0024 decisão 4).
+    const alvo = antes[0];
+    await as((tx) => tx.run(UPDATE(MatrixRules)
+      .set({ enabled: false, criticalityOverride: 'CRITICAL', cooldownMinutesOverride: 5 })
+      .where({ matrix_ID: mavMatrix, rule_ID: alvo })));
+    const vinculo = await as((tx) => tx.run(SELECT.one.from(MatrixRules).where({ matrix_ID: mavMatrix, rule_ID: alvo })));
+    assert.deepStrictEqual(
+      { enabled: vinculo.enabled, crit: vinculo.criticalityOverride, cooldown: vinculo.cooldownMinutesOverride },
+      { enabled: false, crit: 'CRITICAL', cooldown: 5 },
+      'o cliente não conseguiu ajustar o próprio vínculo na matriz gerenciada'
+    );
+
+    const targetId = cds.utils.uuid();
+    await as((tx) => tx.run(INSERT.into(MatrixNotificationTargets)
+      .entries({ ID: targetId, matrix_ID: mavMatrix, address: 'basis@cliente.exemplo' })));
+    await as((tx) => tx.run(UPDATE(MatrixNotificationTargets).set({ enabled: false }).where({ ID: targetId })));
+    await as((tx) => tx.run(DELETE.from(MatrixNotificationTargets).where({ ID: targetId })));
+    assert.ok(!(await as((tx) => tx.run(SELECT.one.from(MatrixNotificationTargets).where({ ID: targetId })))),
+      'o cliente não conseguiu remover um destinatário da matriz gerenciada');
+
+    // Endereço continua validado no SERVICE (L9/L10), mesmo na baseline.
+    await rejects(as((tx) => tx.run(INSERT.into(MatrixNotificationTargets)
+      .entries({ ID: cds.utils.uuid(), matrix_ID: mavMatrix, address: 'não-é-email' }))), 'notification_target_invalid');
+
+    // Devolve o vínculo ao estado que o pack entregou — o resto da suíte conta com ele.
+    await as((tx) => tx.run(UPDATE(MatrixRules)
+      .set({ enabled: true, criticalityOverride: null, cooldownMinutesOverride: null })
+      .where({ matrix_ID: mavMatrix, rule_ID: alvo })));
+  });
+
+  await check('TC-M22: linha MANAGED é imutável (403); template sem token → 422; modo inválido → 400', async () => {
+    const packSync = require('../../srv/lib/pack-sync.js');
+    // A linha MANAGED é semeada pela MESMA passada que roda em produção
+    // (política pack-sync), nunca por INSERT de fixture.
+    await packSync.syncManagedTemplate(db, cds, { now: Date.now(), logger: silent });
+    const managed = await as((tx) => tx.run(SELECT.one.from(NotificationTemplates).where({ id: 'MANAGED' })));
+    assert.ok(managed?.html?.includes('{{findingsRows}}'), 'o template oficial não foi semeado');
+
+    await rejects(as((tx) => tx.run(UPDATE(NotificationTemplates)
+      .set({ html: '<p>{{findingsRows}}</p>' }).where({ id: 'MANAGED' }))), 'template_managed_immutable');
+    await rejects(as((tx) => tx.run(DELETE.from(NotificationTemplates).where({ id: 'MANAGED' }))),
+      'template_managed_immutable');
+    const still = await as((tx) => tx.run(SELECT.one.from(NotificationTemplates).where({ id: 'MANAGED' })));
+    assert.strictEqual(still.html, managed.html, 'o template oficial foi alterado apesar da rejeição');
+    assert.strictEqual(still.version, managed.version, 'a versão do template oficial mudou apesar da rejeição');
+
+    await rejects(call('uploadNotificationTemplate', { html: '<html><body>sem o token</body></html>' }), 'template_invalid');
+    await rejects(call('uploadNotificationTemplate', { html: '   ' }), 'template_invalid');
+    assert.ok(!(await as((tx) => tx.run(SELECT.one.from(NotificationTemplates).where({ id: 'CUSTOM' })))),
+      'template inválido foi gravado assim mesmo');
+
+    const custom = await call('uploadNotificationTemplate', { html: '<html><body>{{findingsRows}}</body></html>' });
+    assert.strictEqual(custom.id, 'CUSTOM');
+    assert.strictEqual(custom.version ?? null, null,
+      'a linha CUSTOM ganhou versão de arquivo — o sync passaria a confundi-la com a MANAGED');
+
+    // `BANANA` cabe no `String(10)` do parâmetro DE PROPÓSITO: valor mais longo
+    // é barrado antes do handler pelo ASSERT_DATA_TYPE do runtime, e o caso
+    // deixaria de provar o guard de DOMÍNIO (que é o que este TC existe para ver).
+    await rejects(call('setTemplateMode', { mode: 'BANANA' }), 'field_invalid_value');
+    await rejects(call('setTemplateMode', { mode: '' }), 'field_required');
+    // A action não é o único caminho de escrita: o PATCH direto também é recusado,
+    // senão o digest escolheria template por fallback silencioso.
+    await rejects(as((tx) => tx.run(UPDATE(NotificationSettings)
+      .set({ templateMode: 'QUALQUER' }).where({ id: 'DEFAULT' }))), 'field_invalid_value');
+
+    const settings = await call('setTemplateMode', { mode: 'CUSTOM' });
+    assert.strictEqual(settings.templateMode, 'CUSTOM', 'setTemplateMode não gravou o modo escolhido');
+  });
+
+  await check('TC-M28: digestEveryMinutes valida a faixa [15,1440]; NULL herda o default (ADR-0026)', async () => {
+    const mx = await newMatrix('M28 — cadência');
+
+    // Fora da faixa: os MESMOS erros tipados da cadência de varredura.
+    await rejects(as((tx) => tx.run(UPDATE(RuleMatrices).set({ digestEveryMinutes: 10 }).where({ ID: mx }))),
+      'cadence_below_floor');
+    await rejects(as((tx) => tx.run(UPDATE(RuleMatrices).set({ digestEveryMinutes: 2000 }).where({ ID: mx }))),
+      'cadence_above_ceiling');
+    // CREATE também é caminho de escrita — o guard não pode viver só no UPDATE.
+    await rejects(as((tx) => tx.run(INSERT.into(RuleMatrices).entries({
+      ID: cds.utils.uuid(), name: 'M28 — inválida no CREATE', digestEveryMinutes: 5,
+    }))), 'cadence_below_floor');
+
+    // Dentro da faixa e NULL (herda o default do produto) são legais.
+    await as((tx) => tx.run(UPDATE(RuleMatrices).set({ digestEveryMinutes: 60 }).where({ ID: mx })));
+    assert.strictEqual((await matrixRow(mx)).digestEveryMinutes, 60);
+    await as((tx) => tx.run(UPDATE(RuleMatrices).set({ digestEveryMinutes: null }).where({ ID: mx })));
+    assert.strictEqual((await matrixRow(mx)).digestEveryMinutes ?? null, null);
+
+    // A herança em si (campo → cadência efetiva) é função pura do digest.
+    const { effectiveEveryMinutes, everyMinutes } = require('../../srv/lib/notify/digest.js');
+    assert.strictEqual(effectiveEveryMinutes({ digestEveryMinutes: 60 }), 60);
+    assert.strictEqual(effectiveEveryMinutes({ digestEveryMinutes: null }), everyMinutes(),
+      'NULL precisa herdar o default do produto');
+    assert.strictEqual(effectiveEveryMinutes({ digestEveryMinutes: 5 }), 15,
+      'valor gravado antes do guard existir não fura o piso do produto');
+  });
+
+  await check('TC-B7: syncInstalledPacks (produção) migra a chave da frota e casa por ruleKey', async () => {
     // O único consumidor de produção do syncPlan não era executado por teste
-    // nenhum: `plan.toKey`, o `ruleKey` das regras criadas, o skip do pack USER
-    // e a preservação do `enabled` viviam sem rede. Este caso roda a função com
-    // o ctx EXATO da política (`srv/worker/loop.js:190`), a partir do estado
-    // real da frota: pack em 1.0.1 e regras sem chave.
+    // nenhum: `plan.toKey`, o `ruleKey` das regras criadas e a preservação do
+    // `enabled` viviam sem rede. Este caso roda a função com o ctx EXATO da
+    // política (`srv/worker/loop.js:190`), a partir do estado real da frota:
+    // pack em 1.0.1 e regras sem chave.
+    //
+    // Os trechos de `ContentPacks.enabled/origin` e do pack USER saíram com o
+    // ADR-0024: ativação virou da MATRIZ (TC-M11) e `copyContentPack` morreu.
     const packSync = require('../../srv/lib/pack-sync.js');
     const CP = 'mav.context.ContentPacks';
     const R = 'mav.context.Rules';
     const RV = 'mav.context.RuleVersions';
     const catalogo = packsCatalog.byId('btp-audit-baseline');
-    const snap = (rows) => rows.map((r) => ({ ID: r.ID, name: r.name, ruleKey: r.ruleKey, enabled: r.enabled }));
 
     await db.run(UPDATE(CP).set({ version: '1.0.1' }).where({ packId: 'btp-audit-baseline' }));
     await db.run(UPDATE(R).set({ ruleKey: null }).where({ pack_packId: 'btp-audit-baseline' }));
-
-    const userAntes = snap(await db.run(SELECT.from(R).where({ pack_packId: userPackId }).orderBy('ID')));
     const versoesAntes = (await db.run(SELECT.from(RV))).length;
 
     // `now` em epoch ms: é o que policyTick entrega às três políticas.
@@ -448,22 +922,11 @@ async function rejects(promise, expectedCode) {
     // `now` chega em epoch ms e vai DIRETO para colunas Timestamp: sem
     // normalização o sqlite guarda o epoch cru e a trilha vira ilegível.
     assert.ok(Number.isFinite(Date.parse(pack.lastSyncAt)), `lastSyncAt não é um Timestamp legível: ${pack.lastSyncAt}`);
-    assert.strictEqual(pack.enabled, true, 'o sync mexeu na ativação do pack — é decisão do cliente (P3/P4)');
-    assert.ok(!pack.enabledChangedBy, 'o sync forjou trilha de ativação');
-
-    // Pack do cliente intocado — comportamento, não guarda específica: medido
-    // por mutação, o `origin === 'USER'` do pack-sync é REDUNDANTE (packId
-    // `user-<uuid8>` nunca existe no catálogo, então `byId` já o descarta na
-    // linha seguinte). É o comportamento que este caso protege.
-    assert.ok(t1.skipped >= 1, 'nenhum pack foi pulado — o pack USER deveria ter sido');
-    assert.deepStrictEqual(
-      snap(await db.run(SELECT.from(R).where({ pack_packId: userPackId }).orderBy('ID'))),
-      userAntes,
-      'o sync escreveu nas regras do pack do cliente'
-    );
-    const userPack = await db.run(SELECT.one.from(CP).where({ packId: userPackId }));
-    assert.strictEqual(userPack.enabled, false, 'o sync religou o pack que o cliente desligou');
-    assert.ok(!userPack.lastSyncAt, 'o sync marcou sincronização em pack do cliente');
+    // Pack que JÁ tem matriz não ganha outra (idempotência da migração), e o
+    // sync não mexe na ativação — que é decisão do cliente (ADR-0022/0024).
+    assert.strictEqual(pack.matrix_ID, mavMatrix, 'o sync trocou a matriz gerenciada do pack');
+    assert.strictEqual(t1.matrices, 0, 'o sync criou uma segunda matriz para um pack que já tinha a dele');
+    assert.strictEqual((await matrixRow(mavMatrix)).active, false, 'o sync religou a matriz que o cliente desativou');
 
     // 2ª passada com a regra RENOMEADA e DESLIGADA no tenant — o cenário da
     // DT-CTX-PACK-RULEKEY-01 percorrido pelo caminho de produção, não pela
@@ -516,5 +979,6 @@ async function rejects(promise, expectedCode) {
       `plugin descartou o titular: ${skipped[0]?.slice(0, 160)}`);
   });
 
+  say(`\n${passed} passed, ${failures} failed`);
   process.exit(failures === 0 ? 0 : 1);
 })().catch((e) => { say(`FAIL  erro não tratado: ${e.stack}`); process.exit(1); });

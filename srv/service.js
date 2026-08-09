@@ -12,6 +12,10 @@
  *     (docs/standards/pitfalls.md); a lista vem do modelo compilado, nunca à mão.
  *  4. **Rejeição sempre pelo envelope padronizado** de srv/lib/errors.js
  *     (docs/api/00_Contrato_de_Erro.md) — nunca req.reject(500, 'texto solto').
+ *  5. **A matriz é a unidade de ativação** (ADR-0024): publicar NUNCA ativa, e a
+ *     publicação sai por um ponto único (`publishMatrixVersion`), compartilhado
+ *     com o pack-sync — dois caminhos de publicação dariam dois snapshots
+ *     possíveis para o mesmo estado.
  */
 
 const cds = require('@sap/cds');
@@ -22,11 +26,17 @@ const {
   ruleNotPublished, ruleBaselineProtected,
   contentPackNotFound, contentPackInvalid, isUniqueViolation,
   rulePackContentImmutable, notificationTargetInvalid,
-  packBaselineProtected,
+  matrixVersionNotFound, matrixManagedComposition,
+  templateManagedImmutable, templateInvalid,
 } = require('./lib/errors');
 const { compile, evaluate, OPERATOR_NAMES } = require('./lib/rule-evaluator');
 const packs = require('./lib/content-packs');
 const { CONTENT_FIELDS } = packs;
+const { parseSnapshot } = require('./lib/matrices');
+// Publicação de matriz e criação da matriz gerenciada vivem no pack-sync: são
+// as MESMAS operações que a política do worker executa sozinha, e duplicá-las
+// aqui abriria a porta para os dois caminhos divergirem em silêncio.
+const { ensureManagedMatrix, publishMatrixVersion, freeMatrixName } = require('./lib/pack-sync');
 
 const LOG = cds.log('main-service');
 
@@ -76,8 +86,15 @@ function targetsOf(req, columns) {
   return q;
 }
 
-/** Snapshot autossuficiente que o avaliador consome (ADR-0015). */
-function buildDefinition(rule, sourceIds) {
+/**
+ * Snapshot autossuficiente que o avaliador consome (ADR-0015).
+ *
+ * `sources` sai sempre vazio desde o ADR-0024: escopo por fonte deixou de ser
+ * da REGRA e passou a ser da MATRIZ (`MatrixSources`). O campo permanece no
+ * JSON porque `[]` já significava "todas as fontes" para o avaliador — mudar o
+ * shape invalidaria os snapshots publicados antes desta onda.
+ */
+function buildDefinition(rule, sourceIds = []) {
   return {
     field: rule.field,
     operator: rule.operator,
@@ -91,8 +108,9 @@ function buildDefinition(rule, sourceIds) {
 
 module.exports = cds.service.impl(function () {
   const {
-    Sources, Rules, RuleSources, RuleVersions, Events, ContentPacks,
-    NotificationTargets, NotificationSettings,
+    Sources, Rules, RuleVersions, Events, ContentPacks,
+    RuleMatrices, MatrixRules, MatrixVersions, MatrixSources, MatrixNotificationTargets,
+    NotificationTemplates, NotificationSettings,
   } = this.entities;
 
   // Resolvidos UMA vez no boot, direto do modelo compilado.
@@ -193,7 +211,7 @@ module.exports = cds.service.impl(function () {
     // MAV e é imutável no tenant; o ESTADO operacional continua sendo do
     // cliente. Sem essa separação, "imutável" obrigaria o cliente a copiar o
     // pack inteiro só para silenciar uma regra barulhenta — pior UX, e ele
-    // perderia os updates. Customização de conteúdo = cópia (copyContentPack).
+    // perderia os updates. Customização de conteúdo = cópia da regra (copyRule).
     if (req.event === 'UPDATE') {
       const touched = CONTENT_FIELDS.filter((f) => req.data[f] !== undefined);
       if (touched.length) {
@@ -215,7 +233,7 @@ module.exports = cds.service.impl(function () {
 
   /** Cria/atualiza a regra. NÃO publica — o comportamento só muda em publishRule. */
   this.on('UpsertSimpleRule', async (req) => {
-    const { ID, sources, ...fields } = req.data;
+    const { ID, ...fields } = req.data;
     const payload = Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined && v !== null));
 
     if (payload.operator && !OPERATOR_VALUES.includes(payload.operator)) {
@@ -240,14 +258,6 @@ module.exports = cds.service.impl(function () {
         ?? (await SELECT.one.from(Rules).columns('ID').where({ name: payload.name }).orderBy('createdAt desc'))?.ID;
     }
 
-    // Vínculo N:N reescrito por completo quando `sources` vem no payload.
-    if (Array.isArray(sources)) {
-      await DELETE.from(RuleSources).where({ rule_ID: ruleId });
-      if (sources.length) {
-        await INSERT.into(RuleSources).entries(sources.map((s) => ({ rule_ID: ruleId, source_ID: s })));
-      }
-    }
-
     // Falha ALTO se a regra resultante não é avaliável: melhor recusar aqui do
     // que aceitar uma regra que só quebraria no publish (ou pior, na varredura).
     const saved = await SELECT.one.from(Rules).where({ ID: ruleId });
@@ -267,8 +277,7 @@ module.exports = cds.service.impl(function () {
     const rule = await SELECT.one.from(Rules).where({ ID: ruleId });
     if (!rule) return req.reject(entityNotFoundById('Rule', ruleId));
 
-    const links = await SELECT.from(RuleSources).columns('source_ID').where({ rule_ID: ruleId });
-    const definition = buildDefinition(rule, links.map((l) => l.source_ID));
+    const definition = buildDefinition(rule);
 
     try {
       compile(definition);   // versão publicada é sempre avaliável
@@ -413,7 +422,10 @@ module.exports = cds.service.impl(function () {
     }
 
     const already = await SELECT.one.from(ContentPacks).where({ packId });
-    if (already) return { packId, rulesCreated: 0, skipped: true };
+    // Reinstalação devolve a matriz que já existe: o chamador precisa do mesmo
+    // ponteiro nas duas passadas para saber o que ativar (a instalação é
+    // idempotente, a resposta também).
+    if (already) return { packId, rulesCreated: 0, skipped: true, matrixId: already.matrix_ID ?? null };
 
     const installedAt = new Date().toISOString();
     const installedBy = req.user?.id || 'anonymous';
@@ -450,7 +462,7 @@ module.exports = cds.service.impl(function () {
           criticality: definition.criticality || 'MEDIUM',
           cooldownMinutes: definition.cooldownMinutes ?? 60,
           notify: definition.notify !== false,
-        }, [])),
+        })),
         publishedAt: installedAt,
         publishedBy: installedBy,
         origin: 'PACK',
@@ -471,63 +483,32 @@ module.exports = cds.service.impl(function () {
       rulesCreated,
     });
 
-    LOG.info('content pack instalado', packId, `(${rulesCreated} regras)`);
-    return { packId, rulesCreated, skipped: false };
+    // O pack VIRA uma matriz gerenciada (ADR-0024): é a matriz que se ativa,
+    // não o pack. Mesma função que o pack-sync usa para migrar tenant instalado
+    // antes deste modelo — caminho único, sem variante "de instalação".
+    // `by` viaja como autoria da publicação da v1: a trilha precisa dizer que
+    // quem publicou foi a instalação do pack, não o humano que apertou o botão.
+    const { matrixId } = await ensureManagedMatrix(cds.tx(req), cds, pack, {
+      now: installedAt, by: 'pack-install', logger: LOG,
+    });
+
+    LOG.info('content pack instalado', packId, `(${rulesCreated} regras; matriz ${matrixId} publicada e INATIVA)`);
+    return { packId, rulesCreated, skipped: false, matrixId };
   });
 
   /**
-   * Copia as regras de um pack instalado como regras do CLIENTE (ADR-0022).
+   * Copia UMA regra como regra do cliente (ADR-0022).
    *
    * A cópia é a via de customização: `origin: USER`, sem proteção de baseline,
    * livre para editar — e, por consequência, **fora do alcance do `pack-sync`**
    * (não recebe updates). A proveniência (pack + versão de origem) fica na nota
    * da primeira versão publicada, sem custar coluna nova.
    *
-   * As cópias nascem AGRUPADAS num pack novo `origin: USER` com
-   * `enabled: false` (P4 — herança do Sentinel): copiar/publicar não ativa. O
-   * conteúdo existe, está publicado e é deliberadamente inerte até
-   * `setPackEnabled(true)` — é essa distinção que a auditoria precisa ver.
+   * A cópia nasce INERTE por construção desde o ADR-0024: ela é catálogo, e
+   * catálogo não avalia nada — sem vínculo com uma matriz publicada e ativa,
+   * copiar uma regra não liga vigilância nenhuma. É o cenário exato que o
+   * cliente descreveu, e agora ele é consequência do modelo, não de um flag.
    */
-  this.on('copyContentPack', async (req) => {
-    const { packId } = req.data;
-    if (!packId) return req.reject(fieldRequired('packId'));
-
-    const installed = await SELECT.one.from(ContentPacks).where({ packId });
-    if (!installed) return req.reject(contentPackNotFound(packId));
-
-    const managed = await SELECT.from(Rules).where({ pack_packId: packId, origin: 'PACK' });
-    const now = new Date().toISOString();
-    const by = req.user?.id || 'anonymous';
-
-    // O pack do cliente entra ANTES das cópias: elas o referenciam por FK.
-    const newPackId = `user-${cds.utils.uuid().slice(0, 8)}`;
-    await INSERT.into(ContentPacks).entries({
-      packId: newPackId,
-      name: `Cópia — ${installed.name}`.slice(0, 100),
-      area: installed.area,
-      version: installed.version,     // registra a versão de origem da cópia
-      origin: 'USER',
-      enabled: false,                 // P4: nasce INATIVO — ativar é ato explícito
-      baselineProtected: false,
-      installedAt: now,
-      installedBy: by,
-      rulesCreated: managed.length,
-    });
-
-    let rulesCopied = 0;
-    for (const rule of managed) {
-      const copyId = await copyOneRule(rule, {
-        packId, version: installed.version, now, by,
-        targetPackId: newPackId, ruleKey: rule.ruleKey,
-      });
-      if (copyId) rulesCopied++;
-    }
-
-    LOG.info('content pack copiado', packId, `→ ${newPackId} (${rulesCopied} regras USER, pack inativo)`);
-    return { packId, rulesCopied, newPackId };
-  });
-
-  /** Copia UMA regra como regra do cliente (mesma semântica do copyContentPack). */
   this.on('copyRule', async (req) => {
     const { rule: ruleId } = req.data;
     if (!ruleId) return req.reject(fieldRequired('rule'));
@@ -536,21 +517,9 @@ module.exports = cds.service.impl(function () {
     if (!rule) return req.reject(entityNotFoundById('Rule', ruleId));
 
     const pack = rule.pack_packId ? await SELECT.one.from(ContentPacks).where({ packId: rule.pack_packId }) : null;
-    // Cópia avulsa continua SOLTA (`pack_packId: null`): é regra do cliente, não
-    // um pack. Só a chave de catálogo viaja, para rastrear a origem.
-    const copyId = await copyOneRule(rule, {
-      packId: rule.pack_packId, version: pack?.version,
-      now: new Date().toISOString(), by: req.user?.id || 'anonymous',
-      targetPackId: null, ruleKey: rule.ruleKey,
-    });
-    return await SELECT.one.from(Rules).where({ ID: copyId });
-  });
+    const now = new Date().toISOString();
+    const by = req.user?.id || 'anonymous';
 
-  /**
-   * Duplica uma regra como `origin: USER` e publica a v1 da cópia com a
-   * proveniência na nota. Compartilhado pelas duas actions de cópia.
-   */
-  async function copyOneRule(rule, { packId, version, now, by, targetPackId = null, ruleKey = null }) {
     // ID gerado AQUI, nunca inferido do retorno do INSERT: o shape desse
     // retorno varia por adaptador, e um `undefined` faria o UPDATE de
     // `currentVersionNo` cair sem WHERE efetivo — atingindo todas as regras.
@@ -568,66 +537,546 @@ module.exports = cds.service.impl(function () {
       enabled: rule.enabled,
       origin: 'USER',
       baselineProtected: false,       // cópia nunca herda a proteção
-      // Pack do CLIENTE (cópia) ou null (regra solta): em nenhum dos dois casos
-      // o pack-sync alcança a cópia — ele só entra em pack `origin: MAV`.
-      pack_packId: targetPackId,
-      ruleKey,                        // rastreia a regra de catálogo que a originou
+      // Regra SOLTA: é regra do cliente, não conteúdo de pack. O `pack_packId`
+      // nulo é o que mantém a cópia fora do alcance do pack-sync.
+      pack_packId: null,
+      ruleKey: rule.ruleKey,          // rastreia a regra de catálogo que a originou
     });
 
-    const links = await SELECT.from(RuleSources).columns('source_ID').where({ rule_ID: rule.ID });
-    if (links.length) {
-      await INSERT.into(RuleSources).entries(links.map((l) => ({ rule_ID: copyId, source_ID: l.source_ID })));
-    }
-
-    const origin = packId ? `pack ${packId} v${version ?? '?'}` : `regra ${rule.ID}`;
+    const origin = rule.pack_packId ? `pack ${rule.pack_packId} v${pack?.version ?? '?'}` : `regra ${rule.ID}`;
     await INSERT.into(RuleVersions).entries({
       rule_ID: copyId,
       versionNo: 1,
-      definition: JSON.stringify(buildDefinition(rule, links.map((l) => l.source_ID))),
+      definition: JSON.stringify(buildDefinition(rule)),
       publishedAt: now,
       publishedBy: by,
       origin: 'USER',
       note: `cópia de ${origin} — customização do cliente (ADR-0022)`,
     });
     await UPDATE(Rules).set({ currentVersionNo: 1 }).where({ ID: copyId });
-    return copyId;
+    return await SELECT.one.from(Rules).where({ ID: copyId });
+  });
+
+  // ══ Matrizes de regras — ciclo de vida e guards (ADR-0024) ════════════════
+
+  /** Campos do cabeçalho cuja edição invalida a publicação vigente. */
+  const MATRIX_DRAFT_FIELDS = ['name', 'description', 'firstMatchWins'];
+  /**
+   * Composição chegando pelo cabeçalho (deep-update das composições). Entra nas
+   * duas listas porque é a MESMA mudança que um CREATE/DELETE de vínculo — só
+   * que por outro endereço: guardar apenas a entidade filha deixaria a via
+   * aberta (a lição do `targetsOf`, agora na dimensão do payload).
+   */
+  const MATRIX_DEEP_FIELDS = ['bindings', 'scopes'];
+  /**
+   * O que a matriz gerenciada NÃO aceita reescrever pelo cabeçalho (P5).
+   *
+   * `origin` e `baselineProtected` entram porque são a PROCEDÊNCIA — e `origin`
+   * é o próprio discriminador deste guard: sem eles, um PATCH de um campo
+   * transformava a matriz do pack em matriz do cliente e liberava add/remove de
+   * vínculo e o DELETE que as linhas abaixo recusam (medido em 2026-08-08).
+   */
+  const MATRIX_MANAGED_FIELDS = ['name', 'firstMatchWins', 'bindings', 'origin', 'baselineProtected'];
+  /**
+   * Campos que são PRODUTO das actions, nunca do payload: a máquina de estados
+   * (draft → publicada → ativa), a procedência e as duas trilhas. Os valores são
+   * os que o CREATE força — a mesma lista serve às duas escritas, porque é a
+   * mesma decisão: o cliente não fabrica estado publicado nem assina a auditoria
+   * no lugar do sistema (ADR-0024 decisão 3; docs/api/01_Motor_de_Regras.md).
+   */
+  const MATRIX_SYSTEM_FIELDS = {
+    status: 'draft',
+    active: false,
+    publishedVersion: null,
+    draftVersion: null,
+    origin: 'USER',
+    baselineProtected: false,
+    publishedBy: null,
+    publishedAt: null,
+    activeChangedBy: null,
+    activeChangedAt: null,
+  };
+  /**
+   * IDs das matrizes que ESTA requisição atinge.
+   *
+   * No CREATE a matriz vem no payload; no UPDATE/DELETE ela é lida das linhas
+   * ALVO — e essa leitura tem de acontecer no `before`, porque depois do DELETE
+   * não há mais linha para dizer que matriz virou rascunho.
+   */
+  async function matricesTouchedBy(req) {
+    if (req.event === 'CREATE') {
+      const rows = Array.isArray(req.data) ? req.data : [req.data];
+      return [...new Set(rows.map((r) => r?.matrix_ID ?? r?.matrix?.ID).filter(Boolean))];
+    }
+    const rows = await targetsOf(req, ['matrix_ID']);
+    return [...new Set(rows.map((r) => r.matrix_ID).filter(Boolean))];
+  }
+
+  /** A primeira matriz gerenciada entre os IDs (ou null) — alvo do guard P5. */
+  async function managedAmong(matrixIds) {
+    if (!matrixIds || !matrixIds.length) return null;
+    return await SELECT.one.from(RuleMatrices)
+      .columns('ID', 'name').where({ ID: { in: matrixIds }, origin: 'MAV' });
   }
 
   /**
-   * Liga/desliga um pack inteiro — o ATO deliberado que separa "conteúdo
-   * existe/está publicado" de "conteúdo vale" (P3/P4, herança do
-   * `RuleMatrices.active` do Sentinel). A trilha é o produto da action: sem
-   * `enabledChangedBy/At` a auditoria não responde quem calou a vigilância.
+   * DRAFT-FLIP: mexer na composição de uma matriz PUBLICADA abre um rascunho.
+   *
+   * O motor continua avaliando a versão publicada — é isso que impede que uma
+   * edição pela metade vaze para a detecção. `draftVersion` diz qual número a
+   * publicação seguinte vai receber (a matriz nunca fica sem dizer onde está).
    */
-  this.on('setPackEnabled', async (req) => {
-    const { packId, enabled } = req.data;
-    if (!packId) return req.reject(fieldRequired('packId'));
-    if (enabled === undefined || enabled === null) return req.reject(fieldRequired('enabled'));
+  async function flipToDraft(matrixIds) {
+    for (const id of new Set(matrixIds || [])) {
+      const m = await SELECT.one.from(RuleMatrices)
+        .columns('ID', 'status', 'publishedVersion').where({ ID: id });
+      if (!m || m.status !== 'published') continue;
+      await UPDATE(RuleMatrices)
+        .set({ status: 'draft', draftVersion: (m.publishedVersion ?? 0) + 1 })
+        .where({ ID: id });
+    }
+  }
 
-    const pack = await SELECT.one.from(ContentPacks).where({ packId });
-    if (!pack) return req.reject(contentPackNotFound(packId));
+  /**
+   * Cliente não fabrica matriz gerenciada nem estado publicado: toda matriz
+   * nasce `draft`, INATIVA e sem versão (ADR-0024 decisão 4). A trilha de
+   * publicação/ativação é produto das actions — aceitar `publishedBy` do
+   * payload seria deixar o cliente assinar a auditoria no lugar do sistema.
+   */
+  this.before('CREATE', RuleMatrices, (req) => {
+    const rows = Array.isArray(req.data) ? req.data : [req.data];
+    for (const row of rows) {
+      const bad = validateDigestCadence(row);
+      if (bad) return req.reject(bad);
+      Object.assign(row, MATRIX_SYSTEM_FIELDS);
+    }
+  });
 
-    // Mesma lei da regra baseline, um nível acima: desligar o pack protegido
-    // silenciaria de uma vez a vigilância mínima do produto — e por um caminho
-    // que o guard de `Rules` não cobre.
-    if (pack.baselineProtected && enabled === false) {
-      return req.reject(packBaselineProtected(packId));
+  /**
+   * Faixa da cadência de digest da matriz (ADR-0026): [piso 15, teto 1440] —
+   * a MESMA do scan, com os MESMOS erros tipados. `null` é legal e significa
+   * "herda o default do produto"; `undefined` significa "não tocou no campo".
+   * Devolve o envelope de erro ou null.
+   */
+  function validateDigestCadence(row) {
+    const v = row?.digestEveryMinutes;
+    if (v === undefined || v === null) return null;
+    const minutes = Number(v);
+    if (!Number.isInteger(minutes) || minutes < SCAN_FLOOR_MINUTES) {
+      return cadenceBelowFloor(v, SCAN_FLOOR_MINUTES);
+    }
+    if (minutes > SCAN_CEILING_MINUTES) {
+      return cadenceAboveCeiling(v, SCAN_CEILING_MINUTES);
+    }
+    return null;
+  }
+
+  /**
+   * Guard de composição da matriz gerenciada (P5) + draft-flip do cabeçalho.
+   *
+   * A divisão é a do ADR-0024: a MAV é dona de QUAIS regras a matriz contém
+   * (composição e identidade); o cliente é dono de se ela vale e de como ela
+   * pontua — ativar, ajustar override, editar destinatários e escopo por fonte
+   * continuam permitidos, inclusive na baseline.
+   */
+  this.before('UPDATE', RuleMatrices, async (req) => {
+    const badCadence = validateDigestCadence(req.data);
+    if (badCadence) return req.reject(badCadence);
+
+    const targets = await targetsOf(req, ['ID', 'name', 'origin', 'status', 'publishedVersion']);
+
+    const blocked = MATRIX_MANAGED_FIELDS.filter((f) => req.data[f] !== undefined);
+    if (blocked.length) {
+      const managed = targets.find((m) => m.origin === 'MAV');
+      if (managed) {
+        return req.reject(matrixManagedComposition(managed.name, `${blocked.join(', ')} não são editáveis aqui`));
+      }
     }
 
-    await UPDATE(ContentPacks).set({
-      enabled,
-      enabledChangedBy: req.user?.id || 'anonymous',
-      enabledChangedAt: new Date().toISOString(),
-    }).where({ packId });
+    // O cabeçalho é CRUD do cliente, a MÁQUINA DE ESTADOS não: `active`,
+    // `status`, os ponteiros de versão e as duas trilhas saem das actions, que é
+    // onde `activeChangedBy/At` e `publishedBy/At` são escritos. Aceitá-los aqui
+    // ligaria vigilância sem trilha, deixaria o cliente assinar a auditoria e —
+    // pior — apontaria `publishedVersion` para uma versão REVOGADA sem rollback.
+    // Mesma política do CREATE: o servidor FORÇA em vez de aceitar o payload;
+    // o warn existe para o operador ver a tentativa (nunca silêncio).
+    const forged = Object.keys(MATRIX_SYSTEM_FIELDS).filter((f) => req.data[f] !== undefined);
+    if (forged.length) {
+      for (const field of forged) delete req.data[field];
+      LOG.warn('PATCH em RuleMatrices tentou escrever campo de sistema:', forged.join(', '),
+        '— ignorado (estado e trilha só se movem pelas actions)');
+    }
 
-    LOG.info('content pack', packId, enabled ? 'ATIVADO' : 'DESATIVADO', 'por', req.user?.id || 'anonymous');
-    return await SELECT.one.from(ContentPacks).where({ packId });
+    if ([...MATRIX_DRAFT_FIELDS, ...MATRIX_DEEP_FIELDS].some((f) => req.data[f] !== undefined)) {
+      req._matricesToFlip = targets.filter((m) => m.status === 'published').map((m) => m.ID);
+    }
+  });
+
+  this.after('UPDATE', RuleMatrices, async (_result, req) => {
+    await flipToDraft(req._matricesToFlip);
+  });
+
+  /** A matriz gerenciada não é removível: quem a criou (o pack) é quem a tira. */
+  this.before('DELETE', RuleMatrices, async (req) => {
+    const managed = (await targetsOf(req, ['ID', 'name', 'origin'])).find((m) => m.origin === 'MAV');
+    if (managed) {
+      return req.reject(matrixManagedComposition(managed.name, 'a matriz inteira é conteúdo do content pack'));
+    }
+  });
+
+  /**
+   * Vínculos: add/remove são COMPOSIÇÃO (proibidos na matriz gerenciada);
+   * `enabled`, `sortOrder` e overrides são estado operacional do cliente e
+   * passam mesmo na baseline.
+   */
+  this.before(['CREATE', 'UPDATE', 'DELETE'], MatrixRules, async (req) => {
+    req._matricesToFlip = await matricesTouchedBy(req);
+    if (req.event === 'UPDATE') return;
+
+    const managed = await managedAmong(req._matricesToFlip);
+    if (managed) {
+      return req.reject(matrixManagedComposition(managed.name, req.event === 'CREATE'
+        ? 'regra nova no conjunto só entra pelo content pack'
+        : 'remover regra do conjunto só acontece pelo content pack'));
+    }
+  });
+
+  this.after(['CREATE', 'UPDATE', 'DELETE'], MatrixRules, async (_result, req) => {
+    await flipToDraft(req._matricesToFlip);
+  });
+
+  /**
+   * Escopo por fonte é decisão OPERACIONAL (P5): vale também na matriz
+   * gerenciada — aqui só resolvemos o alvo do draft-flip.
+   */
+  this.before(['CREATE', 'UPDATE', 'DELETE'], MatrixSources, async (req) => {
+    req._matricesToFlip = await matricesTouchedBy(req);
+  });
+
+  this.after(['CREATE', 'UPDATE', 'DELETE'], MatrixSources, async (_result, req) => {
+    await flipToDraft(req._matricesToFlip);
+  });
+
+  /**
+   * Publicação da matriz — ponto ÚNICO, o mesmo que o pack-sync executa.
+   *
+   * NUNCA toca `active`: publicar é dizer "este conteúdo passa a ser o oficial",
+   * ativar é dizer "este conteúdo passa a vigiar". Fundir as duas ligaria
+   * vigilância sem ninguém ter pedido — é a mutação M-M1.
+   */
+  async function publishVia(req, matrixId, comment) {
+    const publishedBy = req.user?.id ?? 'anonymous';
+    const publishedAt = new Date().toISOString();
+    try {
+      const { version, snapshotHash } = await publishMatrixVersion(cds.tx(req), cds, matrixId, {
+        publishedBy, comment: comment ?? null, now: publishedAt,
+      });
+      return { matrix: matrixId, version, snapshotHash, publishedBy, publishedAt };
+    } catch (e) {
+      // A lib devolve o envelope tipado embrulhado em Error (409 de publicação
+      // concorrente). Qualquer outro erro é defeito e sobe como 500 — mascarar
+      // de 409 mandaria o cliente re-tentar para sempre.
+      if (e && e.code && e.status) return req.reject({ code: e.code, status: e.status, message: e.message });
+      throw e;
+    }
+  }
+
+  this.on('publishMatrix', async (req) => {
+    const { matrix: matrixId, comment } = req.data;
+    if (!matrixId) return req.reject(fieldRequired('matrix'));
+
+    const matrix = await SELECT.one.from(RuleMatrices).columns('ID').where({ ID: matrixId });
+    if (!matrix) return req.reject(entityNotFoundById('RuleMatrix', matrixId));
+
+    return await publishVia(req, matrixId, comment);
+  });
+
+  /**
+   * Restaura os vínculos da matriz a partir de um snapshot publicado.
+   *
+   * `enabled` NÃO vem do snapshot de propósito: é liveness, estado operacional
+   * do cliente, e o snapshot só congela CONTEÚDO. Restaurar o `enabled` gravado
+   * ressuscitaria uma regra que o cliente desligou depois da publicação —
+   * vigilância voltando sozinha. O valor atual do vínculo é preservado; vínculo
+   * que não existe mais volta habilitado.
+   */
+  async function restoreBindings(matrixId, versionRow) {
+    const entries = parseSnapshot(versionRow, LOG);
+    const current = await SELECT.from(MatrixRules).columns('rule_ID', 'enabled').where({ matrix_ID: matrixId });
+    const enabledByRule = new Map(current.map((b) => [b.rule_ID, b.enabled !== false]));
+
+    // O snapshot NÃO é a verdade total da composição: regra sem publicação nunca
+    // entra nele (srv/lib/matrices.js). Apagar tudo e recriar só o que está no
+    // JSON destruiria — em silêncio — o vínculo de uma regra ainda não publicada,
+    // com o `sortOrder` e os overrides que o cliente configurou: ele existia no
+    // instante do publish e ninguém o descartou. Some só o vínculo que o
+    // congelamento poderia ter carregado.
+    const inSnapshot = new Set(entries.map((e) => e.rule_ID));
+    const ruleIds = current.map((b) => b.rule_ID).filter(Boolean);
+    const rules = ruleIds.length
+      ? await SELECT.from(Rules).columns('ID', 'currentVersionNo').where({ ID: { in: ruleIds } })
+      : [];
+    const publishedRules = new Set(rules.filter((r) => r.currentVersionNo).map((r) => r.ID));
+    const removable = ruleIds.filter((id) => publishedRules.has(id) || inSnapshot.has(id));
+
+    if (removable.length) {
+      await DELETE.from(MatrixRules).where({ matrix_ID: matrixId, rule_ID: { in: removable } });
+    }
+    for (const e of entries) {
+      await INSERT.into(MatrixRules).entries({
+        matrix_ID: matrixId,
+        rule_ID: e.rule_ID,
+        enabled: enabledByRule.has(e.rule_ID) ? enabledByRule.get(e.rule_ID) : true,
+        sortOrder: e.sortOrder ?? 0,
+        criticalityOverride: e.criticalityOverride ?? null,
+        notifyOverride: e.notifyOverride ?? null,
+        cooldownMinutesOverride: e.cooldownMinutesOverride ?? null,
+      });
+    }
+    return entries.length;
+  }
+
+  /**
+   * Restaura o CABEÇALHO publicado (`name`, `description`, `firstMatchWins`) —
+   * é para isso que `MatrixVersions` guarda esses três campos.
+   *
+   * Sem ele o descarte não descarta: a matriz volta a `published` declarando a
+   * vN mas com o valor vivo do rascunho, e a publicação SEGUINTE congela na
+   * v(N+1) exatamente a mudança que o operador acabou de jogar fora.
+   *
+   * `name` é `@assert.unique`: se outra matriz tomou o nome enquanto o rascunho
+   * existia, o sufixo do `freeMatrixName` resolve — a action nunca estoura erro
+   * de banco por causa de um nome.
+   */
+  async function restoreHeader(req, matrixId, versionRow) {
+    if (!versionRow) return;
+    const set = {
+      description: versionRow.description ?? null,
+      firstMatchWins: versionRow.firstMatchWins === true,
+    };
+    if (versionRow.name) {
+      set.name = await freeMatrixName(cds.tx(req), cds, versionRow.name, { exceptId: matrixId });
+    }
+    await UPDATE(RuleMatrices).set(set).where({ ID: matrixId });
+  }
+
+  /**
+   * Descarta o rascunho: a matriz volta a ser exatamente a versão publicada.
+   *
+   * Matriz que nunca publicou não tem para onde voltar — o rascunho É o estado
+   * dela. Nesse caso a action é no-op TIPADO (devolve a matriz): descartar o
+   * nada não é falha do cliente.
+   */
+  this.on('discardDraft', async (req) => {
+    const { matrix: matrixId } = req.data;
+    if (!matrixId) return req.reject(fieldRequired('matrix'));
+
+    const matrix = await SELECT.one.from(RuleMatrices).where({ ID: matrixId });
+    if (!matrix) return req.reject(entityNotFoundById('RuleMatrix', matrixId));
+    if (matrix.publishedVersion === null || matrix.publishedVersion === undefined) return matrix;
+
+    const version = await SELECT.one.from(MatrixVersions)
+      .where({ matrix_ID: matrixId, version: matrix.publishedVersion });
+    if (!version) return req.reject(matrixVersionNotFound(matrixId, matrix.publishedVersion));
+
+    const restored = await restoreBindings(matrixId, version);
+    await restoreHeader(req, matrixId, version);
+    await UPDATE(RuleMatrices).set({ status: 'published', draftVersion: null }).where({ ID: matrixId });
+
+    LOG.info('rascunho descartado na matriz', matrixId, `— ${restored} vínculo(s) restaurado(s) da v${matrix.publishedVersion}`);
+    return await SELECT.one.from(RuleMatrices).where({ ID: matrixId });
+  });
+
+  /**
+   * Volta a uma versão antiga publicando-a como versão NOVA (histórico DENSO:
+   * 1, 2, 3 com o conteúdo de 1). Sobrescrever a versão vigente apagaria a
+   * prova de que houve rollback — a auditoria precisa ver o movimento.
+   */
+  this.on('rollbackMatrix', async (req) => {
+    const { matrix: matrixId, toVersion, comment } = req.data;
+    if (!matrixId) return req.reject(fieldRequired('matrix'));
+    if (toVersion === undefined || toVersion === null) return req.reject(fieldRequired('toVersion'));
+
+    const matrix = await SELECT.one.from(RuleMatrices).columns('ID').where({ ID: matrixId });
+    if (!matrix) return req.reject(entityNotFoundById('RuleMatrix', matrixId));
+
+    const version = await SELECT.one.from(MatrixVersions)
+      .where({ matrix_ID: matrixId, version: toVersion });
+    if (!version) return req.reject(matrixVersionNotFound(matrixId, toVersion));
+
+    // Cabeçalho ANTES do republish: a v(N+1) tem de congelar o cabeçalho da
+    // versão para a qual se voltou, não o do estado que estava vivo.
+    await restoreBindings(matrixId, version);
+    await restoreHeader(req, matrixId, version);
+    return await publishVia(req, matrixId, comment || `rollback para a versão ${toVersion}`);
+  });
+
+  /**
+   * Liga/desliga a matriz — o ato que separa "o conteúdo existe e está
+   * publicado" de "o conteúdo vigia".
+   *
+   * SEM guarda de baseline, deliberadamente (ADR-0024 decisão 4): quem opera
+   * decide o que vigia, inclusive desligar a matriz do pack. O que a baseline
+   * protege é CONTEÚDO e composição, nunca o estado operacional. A trilha é o
+   * produto desta action: sem `activeChangedBy/At` a auditoria não responde
+   * quem calou a vigilância.
+   */
+  this.on('setMatrixActive', async (req) => {
+    const { matrix: matrixId, active } = req.data;
+    if (!matrixId) return req.reject(fieldRequired('matrix'));
+    if (active === undefined || active === null) return req.reject(fieldRequired('active'));
+
+    const matrix = await SELECT.one.from(RuleMatrices).columns('ID', 'name').where({ ID: matrixId });
+    if (!matrix) return req.reject(entityNotFoundById('RuleMatrix', matrixId));
+
+    const by = req.user?.id ?? 'anonymous';
+    await UPDATE(RuleMatrices).set({
+      active,
+      activeChangedBy: by,
+      activeChangedAt: new Date().toISOString(),
+    }).where({ ID: matrixId });
+
+    LOG.info('matriz', matrix.name, active ? 'ATIVADA' : 'DESATIVADA', 'por', by);
+    return await SELECT.one.from(RuleMatrices).where({ ID: matrixId });
+  });
+
+  /**
+   * Duplica a matriz como matriz do CLIENTE, INERTE: draft, inativa e sem
+   * versão publicada. Copiar não pode ligar vigilância — é o mesmo princípio da
+   * cópia de regra, um nível acima.
+   *
+   * Vêm juntos os vínculos (com overrides), o escopo por fonte e os
+   * DESTINATÁRIOS: uma cópia sem a lista sairia muda no primeiro digest, e o
+   * cliente descobriria isso pelo e-mail que não chegou.
+   */
+  this.on('copyMatrix', async (req) => {
+    const { matrix: matrixId } = req.data;
+    if (!matrixId) return req.reject(fieldRequired('matrix'));
+
+    const src = await SELECT.one.from(RuleMatrices).where({ ID: matrixId });
+    if (!src) return req.reject(entityNotFoundById('RuleMatrix', matrixId));
+
+    const copyId = cds.utils.uuid();   // ID gerado aqui — ver copyRule
+    await INSERT.into(RuleMatrices).entries({
+      ID: copyId,
+      name: await freeMatrixName(cds.tx(req), cds, `Cópia — ${src.name}`),
+      description: src.description,
+      firstMatchWins: src.firstMatchWins,
+      notificationChannel: src.notificationChannel,
+      status: 'draft',
+      active: false,
+      publishedVersion: null,
+      draftVersion: null,
+      origin: 'USER',                  // cópia de matriz gerenciada NÃO é gerenciada
+      baselineProtected: false,
+    });
+
+    const bindings = await SELECT.from(MatrixRules).where({ matrix_ID: matrixId });
+    if (bindings.length) {
+      await INSERT.into(MatrixRules).entries(bindings.map((b) => ({
+        matrix_ID: copyId,
+        rule_ID: b.rule_ID,
+        enabled: b.enabled,
+        sortOrder: b.sortOrder,
+        criticalityOverride: b.criticalityOverride,
+        notifyOverride: b.notifyOverride,
+        cooldownMinutesOverride: b.cooldownMinutesOverride,
+      })));
+    }
+
+    const scopes = await SELECT.from(MatrixSources).where({ matrix_ID: matrixId });
+    if (scopes.length) {
+      await INSERT.into(MatrixSources).entries(scopes.map((s) => ({
+        matrix_ID: copyId,
+        source_ID: s.source_ID,
+        active: s.active,
+        processingOrder: s.processingOrder,
+      })));
+    }
+
+    const targets = await SELECT.from(MatrixNotificationTargets).where({ matrix_ID: matrixId });
+    if (targets.length) {
+      await INSERT.into(MatrixNotificationTargets).entries(targets.map((t) => ({
+        ID: cds.utils.uuid(),
+        matrix_ID: copyId,
+        address: t.address,
+        enabled: t.enabled,
+      })));
+    }
+
+    LOG.info('matriz copiada', src.name, '→', copyId, `(draft, inativa, ${bindings.length} vínculo(s))`);
+    return await SELECT.one.from(RuleMatrices).where({ ID: copyId });
+  });
+
+  // ══ Template do digest (ADR-0025) ═════════════════════════════════════════
+
+  /** Modos aceitos em `NotificationSettings.templateMode`. */
+  const TEMPLATE_MODES = ['MANAGED', 'CUSTOM'];
+  /** Teto de tamanho do template do cliente — protege render e corpo do e-mail. */
+  const TEMPLATE_MAX_CHARS = 200000;
+  /** Sem este token o template não tem onde colocar os achados: seria e-mail vazio. */
+  const TEMPLATE_REQUIRED_TOKEN = '{{findingsRows}}';
+
+  /**
+   * A linha MANAGED é conteúdo da MAV, sincronizado do arquivo versionado no
+   * produto: aceitar edição aqui faria o sync desfazer o trabalho do cliente no
+   * tick seguinte — pior que recusar. Personalizar é enviar a linha CUSTOM.
+   */
+  this.before(['UPDATE', 'DELETE'], NotificationTemplates, async (req) => {
+    const targets = await targetsOf(req, ['id']);
+    if (targets.some((t) => t.id === 'MANAGED')) return req.reject(templateManagedImmutable());
+  });
+
+  this.on('uploadNotificationTemplate', async (req) => {
+    const { html } = req.data;
+    if (typeof html !== 'string' || !html.trim()) {
+      return req.reject(templateInvalid('conteúdo vazio'));
+    }
+    if (html.length > TEMPLATE_MAX_CHARS) {
+      return req.reject(templateInvalid(`${html.length} caracteres — o teto é ${TEMPLATE_MAX_CHARS}`));
+    }
+    if (!html.includes(TEMPLATE_REQUIRED_TOKEN)) {
+      return req.reject(templateInvalid(`falta o token obrigatório ${TEMPLATE_REQUIRED_TOKEN}`));
+    }
+
+    // `version`/`lastSyncAt` ficam nulos: são a identidade do arquivo oficial e
+    // preenchê-los na CUSTOM faria o sync confundir as duas linhas.
+    const existing = await SELECT.one.from(NotificationTemplates).columns('id').where({ id: 'CUSTOM' });
+    if (existing) await UPDATE(NotificationTemplates).set({ html }).where({ id: 'CUSTOM' });
+    else await INSERT.into(NotificationTemplates).entries({ id: 'CUSTOM', html });
+
+    LOG.info('template CUSTOM gravado por', req.user?.id ?? 'anonymous', `(${html.length} caracteres)`);
+    return await SELECT.one.from(NotificationTemplates).where({ id: 'CUSTOM' });
+  });
+
+  this.on('setTemplateMode', async (req) => {
+    const { mode } = req.data;
+    if (mode === undefined || mode === null || String(mode).trim() === '') {
+      return req.reject(fieldRequired('mode'));
+    }
+    if (!TEMPLATE_MODES.includes(mode)) return req.reject(fieldInvalidValue('mode', mode, TEMPLATE_MODES));
+
+    const current = await SELECT.one.from(NotificationSettings).columns('id').where({ id: 'DEFAULT' });
+    if (current) await UPDATE(NotificationSettings).set({ templateMode: mode }).where({ id: 'DEFAULT' });
+    else await INSERT.into(NotificationSettings).entries({ id: 'DEFAULT', templateMode: mode });
+
+    // Escolher CUSTOM sem ter enviado uma: o renderer cai para MANAGED com warn
+    // (o e-mail nunca deixa de sair por template). O aviso sai já aqui para o
+    // cliente não descobrir isso só no primeiro digest.
+    if (mode === 'CUSTOM') {
+      const custom = await SELECT.one.from(NotificationTemplates).columns('id').where({ id: 'CUSTOM' });
+      if (!custom) LOG.warn('templateMode=CUSTOM sem template CUSTOM gravado — o digest usará o MANAGED');
+    }
+    return await SELECT.one.from(NotificationSettings).where({ id: 'DEFAULT' });
   });
 
   // ══ Notificação — destinatários e kill-switch (F5) ════════════════════════
 
-  /** Destinatário tipado (L9): formato validado no SERVICE, nunca só na UI (L10). */
-  this.before(['CREATE', 'UPDATE'], NotificationTargets, (req) => {
+  /**
+   * Destinatário tipado (L9): formato validado no SERVICE, nunca só na UI (L10).
+   * A lista é POR MATRIZ desde o ADR-0024 — cada matriz avisa quem lhe interessa.
+   */
+  this.before(['CREATE', 'UPDATE'], MatrixNotificationTargets, (req) => {
     const { address } = req.data;
     if (address === undefined) return;
     if (typeof address !== 'string' || !address.trim()) {
@@ -646,7 +1095,20 @@ module.exports = cds.service.impl(function () {
     req.data.id = 'DEFAULT';
   });
 
-  /** Trilha de quem desligou o envio — auditoria da decisão do cliente. */
+  /**
+   * Trilha de quem desligou o envio — auditoria da decisão do cliente.
+   *
+   * `templateMode` é validado TAMBÉM aqui: a action não é o único caminho de
+   * escrita, e um PATCH com valor fora do domínio deixaria o digest escolhendo
+   * template por fallback silencioso em vez de recusar o valor errado.
+   */
+  this.before(['CREATE', 'UPDATE'], NotificationSettings, (req) => {
+    const { templateMode } = req.data;
+    if (templateMode !== undefined && !TEMPLATE_MODES.includes(templateMode)) {
+      return req.reject(fieldInvalidValue('templateMode', templateMode, TEMPLATE_MODES));
+    }
+  });
+
   this.before('UPDATE', NotificationSettings, (req) => {
     if (req.data.digestEnabled === false) {
       req.data.disabledBy = req.user?.id || 'anonymous';

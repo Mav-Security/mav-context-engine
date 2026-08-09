@@ -3,7 +3,8 @@
 /**
  * sanitize.js — higiene compartilhada do canal de e-mail (harvest §1.5-② do
  * `email-sanitize.js` da referência, adaptado: sem CSV de params, destinatários
- * vêm tipados de `NotificationTargets`).
+ * vêm tipados de `MatrixNotificationTargets` — a lista é POR MATRIZ desde o
+ * ADR-0024).
  *
  * Duas defesas que parecem detalhe e não são:
  *  - **CR/LF fora dos headers**: `\r\n` em assunto/remetente permite injetar

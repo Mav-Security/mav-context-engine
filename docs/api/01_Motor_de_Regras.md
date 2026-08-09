@@ -27,7 +27,12 @@ XSUAA (F1). Roles `Viewer`/`Admin`/`TenantAdmin` existem no `xs-security.json` m
 | Entidade | Projeção de | Chave | Escrita | Regras de validação |
 |---|---|---|---|---|
 | `Sources` | `mav.context.Sources` | `ID` (UUID) | CRUD | `destinationName` obrigatório e **único**; cadência: `scanEveryMinutes` ∈ [15, 1440] e `scanOverlapMinutes` ≤ intervalo |
-| `Rules` | `mav.context.Rules` | `ID` (UUID) | CRUD | `name`/`field`/`operator` obrigatórios; enums validados server-side; regra com `baselineProtected` não é removível nem desativável |
+| `Rules` | `mav.context.Rules` | `ID` (UUID) | CRUD | `name`/`field`/`operator` obrigatórios; enums validados server-side; regra com `baselineProtected` não é removível nem desativável. **Regra é definição: sozinha, não detecta nada** (§ Matrizes) |
+| `RuleMatrices` | `mav.context.RuleMatrices` | `ID` (UUID) | CRUD | `name` único no tenant; nasce sempre `draft`/`active:false`/sem versão e **assim permanece por escrita direta**: o servidor descarta `active`, `status`, `publishedVersion/draftVersion`, `origin`, `baselineProtected` e a trilha em CREATE **e** UPDATE (com aviso no log). A máquina de estados só se move pelas actions — é lá que a trilha é escrita; matriz `origin: MAV` recusa mudança de **composição** (403 `matrix_managed_composition`), mas aceita ativação, destinatários e overrides. `digestEveryMinutes` (cadência de envio DESTA matriz — ADR-0026): `NULL` herda o default do produto; fora de [15, 1440] → 400 `cadence_below_floor`/`cadence_above_ceiling` |
+| `MatrixRules` | `mav.context.MatrixRules` | **composta** `(matrix_ID, rule_ID)` | CRUD | vínculo regra↔matriz com `enabled`, `sortOrder` e overrides (`criticalityOverride`, `notifyOverride`, `cooldownMinutesOverride`); mudar a composição de matriz publicada joga a matriz para `draft` |
+| `MatrixSources` | `mav.context.MatrixSources` | **composta** `(matrix_ID, source_ID)` | CRUD | escopo por fonte; **sem nenhuma linha = a matriz vale para todas as fontes** |
+| `MatrixNotificationTargets` | `mav.context.MatrixNotificationTargets` | `ID` (UUID) | CRUD | destinatários **desta** matriz; endereço validado no servidor (400 `notification_target_invalid`); único por `(matrix, address)` |
+| `MatrixVersions` | `mav.context.MatrixVersions` | **composta** `(matrix_ID, version)` | **@readonly** | snapshot imutável de cada publicação (`snapshotRules` + `snapshotHash`) |
 | `RuleVersions` | `mav.context.RuleVersions` | **composta** `(rule_ID, versionNo)` | **@readonly** | histórico imutável — reversão cria versão nova |
 | `Events` | `mav.context.Events` | `ID` (UUID) | **@readonly** | escrita é do pipeline de ingestão (F4); UNIQUE `(source, nativeEventId, payloadHash)` garante idempotência |
 | `ContentPacks` | `mav.context.ContentPacks` | `packId` (String 60) | **@readonly** | criada por `installContentPack` |
@@ -41,6 +46,26 @@ GET /main/Rules(1f0a…)/versions?$orderby=versionNo desc     ← preferível (n
 ```
 
 `Sources`, `Rules` e `Events` seguem o corte mínimo da F2: campos de watermark/orçamento (F4) e de classificação (F5) nascem com suas frentes — ver blocos `PENDENTE-CONSUMIDOR` em [`db/schema.cds`](../../db/schema.cds).
+
+## Matrizes: o que liga a detecção (ADR-0024)
+
+Uma **regra é uma definição de monitoramento**. Criar, editar ou copiar regra não liga detecção nenhuma. Quem detecta é a **matriz**: um conjunto nomeado de regras (ex.: *Gestão de acessos*, *Compras*, *RH*), com escopo de fontes, lista própria de destinatários e um ciclo editorial próprio.
+
+Uma matriz só é avaliada quando as **duas** condições valem — e elas são independentes de propósito:
+
+| Dimensão | Campo | Significado |
+|---|---|---|
+| Conteúdo publicado | `status` + `publishedVersion` | *o que* vale — o snapshot congelado no ato da publicação |
+| Ativação | `active` | *se* esse conteúdo é avaliado agora |
+
+Consequências que valem a pena ter em mente:
+
+- **Publicar não ativa.** `publishMatrix` cria a versão e nunca toca em `active`; ligar é ato separado (`setMatrixActive`), com quem/quando registrados. Toda matriz — inclusive a instalada por content pack — **nasce inativa**: quem opera decide o que entra em vigor.
+- **Matriz sem publicação é dormente**: não avalia nada, mesmo ativa.
+- **Rascunho não vaza para o motor**: alterar a composição de uma matriz publicada a joga para `draft`, mas ela continua avaliando a última versão publicada até você republicar (ou `discardDraft`, que restaura os vínculos daquela versão).
+- **Editar uma regra não muda a detecção** enquanto a matriz não for republicada — o motor lê o snapshot, não o conteúdo vivo. O que vale na hora são os **interruptores**: `RuleMatrices.active`, `MatrixRules.enabled`, `Rules.enabled` e `MatrixSources.active`.
+- **A mesma regra em duas matrizes gera dois achados** do mesmo evento (um por matriz), cada um com a criticidade efetiva daquela matriz — é isso que faz o relatório por matriz fechar.
+- `firstMatchWins` é **por matriz**: com ele ligado, a matriz para no primeiro vínculo (por `sortOrder`) que casar.
 
 ## Cadastro de sistema-fonte: a destination é o cadastro
 
@@ -74,12 +99,19 @@ POST /main/Sources
 
 | Nome | Parâmetros | Retorno | Efeito | Idempotência |
 |---|---|---|---|---|
-| `UpsertSimpleRule` | `ID?`, `name`, `description?`, `field`, `operator`, `value?`, `criticality?`, `cooldownMinutes?`, `notify?`, `enabled?`, `sources?: many UUID` | `Rules` | cria/atualiza a regra e reescreve o vínculo N:N com fontes. **Não publica** | sim, por `ID` |
+| `UpsertSimpleRule` | `ID?`, `name`, `description?`, `field`, `operator`, `value?`, `criticality?`, `cooldownMinutes?`, `notify?`, `enabled?` | `Rules` | cria/atualiza a regra no catálogo. **Não publica e não liga detecção** — o escopo por fonte deixou de ser da regra (é da matriz, por `MatrixSources`) | sim, por `ID` |
 | `publishRule` | `rule: UUID`, `note?` | `{rule, versionNo, publishedAt}` | congela o estado atual como `RuleVersions(N+1)` e atualiza `currentVersionNo` | não — cada chamada cria versão |
 | `revertRule` | `rule: UUID`, `toVersionNo: Integer` | `{rule, versionNo, publishedAt}` | republica o snapshot da versão alvo como versão nova (`note: revert-to-N`) e realinha a regra | não — cada chamada cria versão |
 | `dryRunRule` | `rule?`, `definition?` (JSON), `windowFrom?`, `windowTo?`, `maxEvents?` | `{evaluated, matched, sample[]}` | simula contra `Events` já ingeridos. **Não persiste nada** | sim |
-| `installContentPack` | `packId` | `{packId, rulesCreated, skipped}` | cria as regras do pack (`origin: PACK`, `baselineProtected` herdada) + versão 1 de cada | **sim** — pack já instalado devolve `{rulesCreated: 0, skipped: true}` |
+| `installContentPack` | `packId` | `{packId, rulesCreated, skipped, matrix}` | cria as regras do pack (`origin: PACK`, `baselineProtected` herdada) + versão 1 de cada **e a matriz gerenciada** (publicada na v1, **inativa**) | **sim** — pack já instalado devolve `{rulesCreated: 0, skipped: true}` |
 | `listContentPacks` *(function)* | — | `many PackCatalogEntry` | catálogo dos arquivos `srv/packs/*.json` + estado de instalação | sim |
+| `publishMatrix` | `matrix: UUID`, `comment?` | `{matrix, version, snapshotHash, publishedBy, publishedAt}` | congela a composição atual como `MatrixVersions(N+1)`. **Nunca altera `active`** | não — cada chamada cria versão |
+| `setMatrixActive` | `matrix: UUID`, `active: Boolean` | `RuleMatrices` | liga/desliga a matriz e grava a trilha (`activeChangedBy/At`). Permitido em qualquer matriz, inclusive a baseline | sim |
+| `discardDraft` | `matrix: UUID` | `RuleMatrices` | descarta o rascunho: restaura os vínculos da `publishedVersion` e volta a `published`. Sem publicação anterior, é no-op | sim |
+| `rollbackMatrix` | `matrix: UUID`, `toVersion: Integer`, `comment?` | `{matrix, version, …}` | restaura a composição da versão alvo e **publica como versão nova** (histórico denso; nunca sobrescreve) | não |
+| `copyMatrix` | `matrix: UUID` | `RuleMatrices` | copia a matriz (vínculos, escopo e destinatários) como matriz do cliente, em `draft` e **inativa** | não — cada chamada cria uma cópia |
+| `uploadNotificationTemplate` | `html: LargeString` | `NotificationTemplates` | grava a versão própria do e-mail (linha `CUSTOM`). Exige o token `{{findingsRows}}` (422 `template_invalid`) | sim |
+| `setTemplateMode` | `mode: 'MANAGED' \| 'CUSTOM'` | `NotificationSettings` | escolhe qual template o digest usa | sim |
 
 ### Forma da regra e operadores
 
@@ -93,7 +125,6 @@ POST /main/Sources
   "criticality": "MEDIUM",
   "cooldownMinutes": 60,
   "notify": true,
-  "sources": ["<uuid da Source>"]
 }
 ```
 

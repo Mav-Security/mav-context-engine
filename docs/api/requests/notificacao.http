@@ -7,19 +7,22 @@
 # devolve urlPath "main/"). Não há approuter reescrevendo rota neste repo.
 @host = http://localhost:4004
 @main = {{host}}/main
+# ID da matriz gerenciada instalada pelo content pack (GET do item 8).
+@matriz = <ID-da-matriz>
 
-### 1. Cadastrar destinatário do digest (tipado — validado no service)
-POST {{main}}/NotificationTargets
+### 1. Cadastrar destinatário DA MATRIZ (tipado — validado no service)
+# A lista é por matriz (ADR-0024): cada conjunto avisa quem lhe interessa.
+POST {{main}}/MatrixNotificationTargets
 Content-Type: application/json
 
 {
+  "matrix_ID": "{{matriz}}",
   "address": "seguranca@cliente.exemplo",
-  "channel": "SMTP_CENTRAL",
   "enabled": true
 }
 
-### 2. Listar destinatários
-GET {{main}}/NotificationTargets?$select=ID,address,channel,enabled
+### 2. Listar destinatários de uma matriz
+GET {{main}}/MatrixNotificationTargets?$filter=matrix_ID eq {{matriz}}&$select=ID,address,enabled
 
 ### 3. DESLIGAR o envio de notificações (a detecção continua)
 POST {{main}}/NotificationSettings
@@ -55,51 +58,95 @@ Content-Type: application/json
 
 { "notify": false }
 
-### 7. Customizar: copiar o pack (cópias USER, editáveis, fora do sync)
-# Devolve {packId, rulesCopied, newPackId}. O newPackId é um pack NOVO
-# `origin: USER` que nasce **enabled=false** — as cópias não detectam nada
-# até o setPackEnabled do item 10. Comportamento de desenho, não defeito.
-# @name copiarPack
-POST {{main}}/copyContentPack
+### 7. Customizar: copiar a MATRIZ (cópia USER, editável, fora do sync)
+# A cópia nasce em draft e INATIVA, com vínculos, escopo e destinatários copiados.
+# @name copiarMatriz
+POST {{main}}/copyMatrix
 Content-Type: application/json
 
-{ "packId": "btp-audit-baseline" }
+{ "matrix": "{{matriz}}" }
 
-@novoPack = {{copiarPack.response.body.newPackId}}
+@novaMatriz = {{copiarMatriz.response.body.ID}}
 
-### 7b. Copiar UMA regra (regra solta: pack_packId null, ruleKey herdado)
+### 7b. Copiar UMA regra (vai para o catálogo — inerte até ser vinculada)
 POST {{main}}/copyRule
 Content-Type: application/json
 
 { "rule": "<ID-da-regra>" }
 
-### 8. Estado dos packs — origin/enabled + trilha do pack-sync e da ativação
-GET {{main}}/ContentPacks?$select=packId,origin,enabled,version,lastSyncAt,lastSyncOutcome,enabledChangedBy,enabledChangedAt
+### 8. Estado das matrizes — o que está publicado e o que está valendo
+GET {{main}}/RuleMatrices?$select=ID,name,origin,status,active,publishedVersion,draftVersion,activeChangedBy,activeChangedAt
 
-### 8b. Regras da cópia ainda NÃO avaliam (pack desabilitado)
-GET {{main}}/Rules?$filter=pack_packId eq '{{novoPack}}'&$select=name,ruleKey,enabled,currentVersionNo
+### 8b. Composição de uma matriz (ordem e overrides)
+GET {{main}}/MatrixRules?$filter=matrix_ID eq {{novaMatriz}}&$select=rule_ID,enabled,sortOrder,criticalityOverride,cooldownMinutesOverride&$orderby=sortOrder
 
-### 9. Histórico de versões de uma regra (o sync publica com publishedBy=pack-sync)
-GET {{main}}/RuleVersions?$filter=rule_ID eq <ID-da-regra>&$select=versionNo,publishedBy,publishedAt,note&$orderby=versionNo desc
+### 8c. Histórico de publicações da matriz (snapshot + hash)
+GET {{main}}/MatrixVersions?$filter=matrix_ID eq {{novaMatriz}}&$select=version,publishedBy,publishedAt,snapshotHash,comment&$orderby=version desc
 
-### 10. Ativar a cópia depois de revisá-la → passa a detectar
-POST {{main}}/setPackEnabled
+### 9. Publicar a matriz (congela a composição; NÃO ativa)
+POST {{main}}/publishMatrix
 Content-Type: application/json
 
-{ "packId": "{{novoPack}}", "enabled": true }
+{ "matrix": "{{novaMatriz}}", "comment": "revisão inicial do time" }
 
-### 10b. Desligar um pack (a detecção dele para; achados históricos ficam)
-POST {{main}}/setPackEnabled
+### 10. Ativar a matriz → é ISTO que faz a detecção começar
+POST {{main}}/setMatrixActive
 Content-Type: application/json
 
-{ "packId": "{{novoPack}}", "enabled": false }
+{ "matrix": "{{novaMatriz}}", "active": true }
 
-### 10c. Desligar a BASELINE → 403 pack_baseline_protected
-# Para parar os e-mails sem parar a detecção, use o item 3 (digestEnabled).
-POST {{main}}/setPackEnabled
+### 10b. Desativar (a detecção dela para; achados históricos ficam)
+POST {{main}}/setMatrixActive
 Content-Type: application/json
 
-{ "packId": "btp-audit-baseline", "enabled": false }
+{ "matrix": "{{novaMatriz}}", "active": false }
+
+### 10c. Desativar a BASELINE — PERMITIDO (quem assina decide o que roda)
+# baselineProtected protege o conteúdo e a composição, não o direito de operar.
+POST {{main}}/setMatrixActive
+Content-Type: application/json
+
+{ "matrix": "{{matriz}}", "active": false }
+
+### 10d. Mudar a COMPOSIÇÃO de matriz gerenciada → 403 matrix_managed_composition
+POST {{main}}/MatrixRules
+Content-Type: application/json
+
+{ "matrix_ID": "{{matriz}}", "rule_ID": "<ID-da-regra>" }
+
+### 11. Descartar o rascunho (restaura os vínculos da versão publicada)
+POST {{main}}/discardDraft
+Content-Type: application/json
+
+{ "matrix": "{{novaMatriz}}" }
+
+### 11b. Voltar para uma versão anterior (publica como versão NOVA)
+POST {{main}}/rollbackMatrix
+Content-Type: application/json
+
+{ "matrix": "{{novaMatriz}}", "toVersion": 1, "comment": "reverter ajuste ruim" }
+
+### 11c. Cadência de envio DESTA matriz (ADR-0026) — a urgente avisa de hora em hora
+# NULL herda o default do produto; faixa [15, 1440].
+PATCH {{main}}/RuleMatrices({{novaMatriz}})
+Content-Type: application/json
+
+{ "digestEveryMinutes": 60 }
+
+### 12. Template do e-mail — ver as duas versões (ADR-0025)
+GET {{main}}/NotificationTemplates?$select=id,version,lastSyncAt,modifiedAt
+
+### 12b. Enviar template próprio (exige o token {{findingsRows}})
+POST {{main}}/uploadNotificationTemplate
+Content-Type: application/json
+
+{ "html": "<table><tr><td>{{matrixName}}</td></tr>{{findingsRows}}</table>" }
+
+### 12c. Escolher qual template vale
+POST {{main}}/setTemplateMode
+Content-Type: application/json
+
+{ "mode": "CUSTOM" }
 
 # NOTA: a fila (`Jobs`) não tem superfície OData por desenho (ADR-0016).
 # Telemetria de jobs DIGEST: SQL no container do tenant — runbook §5.3.

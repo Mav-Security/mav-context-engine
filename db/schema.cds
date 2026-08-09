@@ -137,13 +137,17 @@ entity Sources : cuid, managed {
   apiBudgetTokens     : Integer not null default 120;   // páginas/hora (ordem operada no leitor de referência)
   apiBudgetRefillAt   : Timestamp;
 
-  rules : Composition of many RuleSources on rules.source = $self;
+  // Quem aponta para esta fonte agora é a MATRIZ (ADR-0024): o escopo deixou
+  // de ser regra↔fonte e passou a ser matriz↔fonte.
+  matrices : Association to many MatrixSources on matrices.source = $self;
 }
 
 /**
- * Regra simples do cliente. Editar uma `Rule` NÃO muda o comportamento
- * do sistema: a avaliação usa SEMPRE uma `RuleVersion` publicada
- * (ADR-0015). Publicar é o ato que passa a valer.
+ * Regra — **definição de monitoramento**, não unidade de ativação (ADR-0024).
+ * Uma regra só é avaliada quando vinculada a uma **matriz publicada e ativa**:
+ * criar, editar ou copiar regra NÃO liga detecção nenhuma. Publicar a REGRA
+ * (`RuleVersions`) congela o conteúdo dela; publicar a MATRIZ é o que leva esse
+ * conteúdo para o motor.
  */
 entity Rules : cuid, managed {
   name               : String(100) not null;
@@ -164,14 +168,132 @@ entity Rules : cuid, managed {
   ruleKey            : String(60);
   currentVersionNo   : Integer;                        // aponta a última versão publicada
 
-  sources  : Composition of many RuleSources on sources.rule = $self;
   versions : Composition of many RuleVersions on versions.rule = $self;
+  matrices : Association to many MatrixRules on matrices.rule = $self;
 }
 
-/** Vínculo N:N regra↔fonte. Vazio = a regra vale para todas as fontes. */
-entity RuleSources {
-  key rule   : Association to Rules;
-  key source : Association to Sources;
+// ────────────────────── Matrizes (ADR-0024) ───────────────────────
+// Espelho do modelo provado do Sentinel (`RuleMatrices`/`MatrixRules`/
+// `MatrixVersions`/vínculo com destination), sem a hierarquia organizacional:
+// aqui o container HDI é a fronteira (ADR-0014), então não há discriminador.
+
+/**
+ * **Matriz de regras — a unidade de ativação do produto.**
+ *
+ * Duas dimensões INDEPENDENTES, e é essa separação que a auditoria exige:
+ *  - `status` draft|published + `publishedVersion` → o CONTEÚDO que vale
+ *    (snapshot congelado em `MatrixVersions`);
+ *  - `active` → se esse conteúdo é avaliado agora.
+ * Publicar NUNCA ativa. Matriz sem `publishedVersion` é **dormente**: não
+ * avalia nada, nem em draft. Matriz em draft que já teve publicação continua
+ * avaliando a última versão publicada (o rascunho não vaza para o motor).
+ */
+@assert.unique: { name: [name] }
+entity RuleMatrices : cuid, managed {
+  name              : String(200) not null;
+  description       : String(2000);
+
+  // Kill-switch operacional do cliente, com trilha própria. Nasce FALSE em
+  // TODA matriz — inclusive a gerenciada do pack: ativar é sempre ato
+  // deliberado de quem opera (ADR-0024 decisão 4).
+  active            : Boolean not null default false;
+  activeChangedBy   : String(255);
+  activeChangedAt   : Timestamp;
+
+  // true = para no primeiro vínculo (por `sortOrder`) que casar com o evento.
+  firstMatchWins    : Boolean not null default false;
+
+  // Ciclo editorial (draft → publish), igual ao da referência.
+  status            : String(20) not null default 'draft';   // 'draft' | 'published'
+  publishedVersion  : Integer;                                // null = dormente
+  draftVersion      : Integer;                                // publishedVersion + 1 enquanto há rascunho
+  publishedBy       : String(255);
+  publishedAt       : Timestamp;
+
+  // Procedência: MAV = gerenciada por content pack (composição é do sync);
+  // USER = do cliente (cópia ou criada do zero).
+  origin            : String(10) not null default 'USER';     // 'MAV' | 'USER'
+  baselineProtected : Boolean not null default false;         // protege CONTEÚDO/composição, nunca o `active`
+
+  // Canal de saída DESTA matriz (ADR-0024 decisão 7). Os modos avançados
+  // (SMTP do tenant, ANS) chegam na F5b — o enum já é o ponto único.
+  notificationChannel : ChannelType not null default 'SMTP_CENTRAL';
+
+  // Cadência de digest DESTA matriz, em minutos (ADR-0026). NULL herda o
+  // default do produto (DIGEST_EVERY_MINUTES) — a matriz urgente pode avisar
+  // de hora em hora enquanto as demais seguem no resumo diário, sem que uma
+  // interfira no relógio da outra. Faixa [15, 1440] validada no service.
+  digestEveryMinutes  : Integer;
+
+  bindings : Composition of many MatrixRules              on bindings.matrix = $self;
+  versions : Composition of many MatrixVersions           on versions.matrix = $self;
+  scopes   : Composition of many MatrixSources            on scopes.matrix   = $self;
+  targets  : Composition of many MatrixNotificationTargets on targets.matrix = $self;
+}
+
+/**
+ * Vínculo N:N matriz↔regra, com os **overrides por matriz**: a mesma regra
+ * pode valer como HIGH numa matriz e MEDIUM noutra, sem duplicar a definição.
+ *
+ * `enabled` aqui é liveness (lido AO VIVO pelo motor, sem republicar);
+ * `sortOrder` decide a ordem de avaliação e quem vence com `firstMatchWins`.
+ */
+entity MatrixRules {
+  key matrix                  : Association to RuleMatrices;
+  key rule                    : Association to Rules;
+      enabled                 : Boolean not null default true;
+      sortOrder               : Integer not null default 0;
+      criticalityOverride     : Criticality;
+      notifyOverride          : Boolean;
+      cooldownMinutesOverride : Integer;
+}
+
+/**
+ * Snapshot IMUTÁVEL de uma publicação da matriz — o que o motor lê.
+ *
+ * Guardar o conteúdo aqui (e não seguir os ponteiros vivos) é o que faz
+ * "editar uma regra" não mudar a detecção até alguém republicar a matriz.
+ * `snapshotHash` permite conferir integridade e comparar versões sem diff
+ * de texto.
+ */
+entity MatrixVersions : managed {
+  key matrix        : Association to RuleMatrices;
+  key version       : Integer;
+      name          : String(200);
+      description   : String(2000);
+      firstMatchWins : Boolean not null default false;
+      snapshotRules : LargeString not null;   // JSON: vínculos + conteúdo publicado de cada regra
+      snapshotHash  : String(64) not null;    // SHA-256 do snapshotRules
+      publishedBy   : String(255) not null;
+      publishedAt   : Timestamp not null;
+      comment       : String(1000);
+}
+
+/**
+ * Escopo da matriz por fonte. **Sem nenhuma linha = a matriz vale para TODAS
+ * as fontes** — divergência deliberada da referência (que exigia vínculo
+ * explícito), para a baseline funcionar sem configuração no onboarding.
+ */
+entity MatrixSources {
+  key matrix          : Association to RuleMatrices;
+  key source          : Association to Sources;
+      active          : Boolean not null default true;
+      processingOrder : Integer not null default 0;
+}
+
+/**
+ * Destinatários DESTA matriz (ADR-0024 decisão 7 — divergência da referência,
+ * onde a lista era por unidade organizacional). Cada matriz avisa quem lhe
+ * interessa: a matriz de acessos vai para o time de segurança, a de compras
+ * para o time de compras.
+ *
+ * Endereço é validado no service (L9/L10) — nunca confiar no cliente.
+ */
+@assert.unique: { addressInMatrix: [matrix, address] }
+entity MatrixNotificationTargets : cuid, managed {
+  matrix  : Association to RuleMatrices not null;
+  address : String(255) not null;
+  enabled : Boolean not null default true;
 }
 
 /**
@@ -208,17 +330,10 @@ entity ContentPacks {
       installedBy       : String(255);
       rulesCreated      : Integer not null default 0;
 
-      // Ativação do pack inteiro — dimensão SEPARADA da existência do conteúdo
-      // (P3/P4, herança do `RuleMatrices.active` do Sentinel): publicar/copiar
-      // NÃO ativa. Instalar do catálogo é o opt-in explícito (nasce `true`);
-      // cópia do cliente nasce `false` e só passa a valer por `setPackEnabled`,
-      // com quem/quando registrados — é isso que a auditoria precisa enxergar.
-      enabled           : Boolean not null default true;
-      enabledChangedBy  : String(255);
-      enabledChangedAt  : Timestamp;
-      // MAV = conteúdo managed do catálogo (alcançado pelo pack-sync);
-      // USER = pack do cliente criado por cópia (o sync NUNCA o toca).
-      origin            : String(10) not null default 'MAV';
+      // A ativação NÃO mora mais aqui (ADR-0024): quem liga/desliga é a
+      // `RuleMatrices.active` da matriz gerenciada que este pack instala. O
+      // pack voltou a ser só o registro de instalação/sync do CONTEÚDO.
+      matrix            : Association to RuleMatrices;
 
       // Trilha LOCAL do ciclo de vida do pack neste tenant (ADR-0022 regra 5):
       // tenants com datas de onboarding diferentes têm histórias diferentes —
@@ -266,6 +381,7 @@ entity Jobs : cuid, managed {
   kind              : JobKind not null;
   status            : JobStatus not null default 'QUEUED';
   source            : Association to Sources;        // opcional: nem todo kind tem fonte
+  matrix            : Association to RuleMatrices;   // DIGEST é por matriz (ADR-0026); NULL = job legado
   payload           : LargeString;                   // parâmetros do executor (JSON) — opaco para a fila
   scheduledAt       : Timestamp not null;            // não roda antes disso (o backoff escreve aqui)
   leaseUntil        : Timestamp;                     // posse expira aqui; o reaper age depois disso
@@ -296,6 +412,10 @@ entity Jobs : cuid, managed {
 entity Findings : cuid {
   event       : Association to Events not null;
   rule        : Association to Rules not null;
+  // Matriz que produziu o achado (ADR-0024). A MESMA regra vinculada a duas
+  // matrizes ativas gera DOIS achados do mesmo evento — é assim que o relatório
+  // por matriz fecha. Nullable só por causa do histórico anterior ao modelo.
+  matrix      : Association to RuleMatrices;
   versionNo   : Integer not null;
   criticality : Criticality not null;
   status      : FindingStatus not null default 'NEW';
@@ -310,8 +430,10 @@ entity Findings : cuid {
 }
 
 // Re-classificação é idempotente: o mesmo evento nunca gera dois achados da
-// mesma regra (o estágio pode reprocessar sem medo).
-annotate Findings with @assert.unique.eventRule: [ event, rule ];
+// mesma regra NA MESMA MATRIZ (o estágio pode reprocessar sem medo). Via duas
+// matrizes distintas são dois achados — deliberado (ADR-0024): cada matriz tem
+// seu público e seu relatório.
+annotate Findings with @assert.unique.eventRuleMatrix: [ event, rule, matrix ];
 
 /**
  * REGISTRO de entrega de um digest — não é fila (a fila é o job `DIGEST`;
@@ -323,6 +445,9 @@ annotate Findings with @assert.unique.eventRule: [ event, rule ];
 entity Notifications : cuid {
   status       : NotificationStatus not null default 'PENDING';
   channel      : ChannelType not null default 'SMTP_CENTRAL';
+  // Matriz cujos achados este digest entregou (ADR-0024): o envio é POR MATRIZ,
+  // para a lista DELA. Nullable só pelo histórico anterior ao modelo.
+  matrix       : Association to RuleMatrices;
   recipients   : String(1000) not null;   // snapshot dos destinatários no envio
   findingCount : Integer not null default 0;
   deliveryId   : String(255);             // id REAL do canal — nunca UUID interno
@@ -340,17 +465,34 @@ entity Notifications : cuid {
 entity CooldownStates {
   key rule          : Association to Rules;
   key source        : Association to Sources;
+  // A MATRIZ entra na chave (ADR-0024 / decisão do operador em 2026-08-09):
+  // cada matriz tem seu público, então a janela é de cada uma. Sem a matriz
+  // aqui, a primeira que detectasse silenciaria o achado equivalente nas
+  // outras — e o time da segunda matriz nunca seria avisado de um evento que
+  // lhe diz respeito. Repetir o aviso quando a mesma regra vive em duas
+  // matrizes é o comportamento CORRETO: são dois públicos distintos.
+  key matrix        : Association to RuleMatrices;
       suppressUntil : Timestamp not null;
 }
 
 /**
- * Destinatários TIPADOS do digest (lição L9 — nunca lista em texto solto).
- * Validação de formato vive no service (L10), não só na UI.
+ * Template do e-mail de digest (ADR-0025) — duas linhas por tenant:
+ *
+ *  - `MANAGED`: versão oficial da MAV, em inglês, **sincronizada
+ *    automaticamente** do arquivo versionado no produto (`srv/templates/`).
+ *    Imutável para o cliente (guard 403) — é conteúdo managed, como as regras
+ *    de pack. Está SEMPRE disponível: é o fallback quando o custom falta ou
+ *    quebra.
+ *  - `CUSTOM`: versão própria do cliente, enviada por action. O sync nunca a
+ *    toca.
+ *
+ * Qual das duas vale é `NotificationSettings.templateMode`.
  */
-entity NotificationTargets : cuid, managed {
-  address : String(255) not null;
-  channel : ChannelType not null default 'SMTP_CENTRAL';
-  enabled : Boolean not null default true;
+entity NotificationTemplates : managed {
+  key id         : String(10);            // 'MANAGED' | 'CUSTOM'
+      html       : LargeString not null;  // tokens do ADR-0025 §1 (3 níveis)
+      version    : String(20);            // preenchida só na MANAGED (versão do arquivo)
+      lastSyncAt : Timestamp;             // idem — quando o sync a alinhou
 }
 
 /**
@@ -368,4 +510,7 @@ entity NotificationSettings {
       digestEnabled : Boolean not null default true;
       disabledBy    : String(255);
       disabledAt    : Timestamp;
+      // Qual template o renderer usa (ADR-0025). CUSTOM ausente ou inválido
+      // cai para MANAGED com warn — o e-mail nunca deixa de sair por template.
+      templateMode  : String(10) not null default 'MANAGED';   // 'MANAGED' | 'CUSTOM'
 }

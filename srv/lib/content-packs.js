@@ -183,6 +183,29 @@ function syncPlan(catalogPack, installed = [], installedPack = null) {
   return { toUpdate, toCreate, toDeactivate, toKey };
 }
 
+/**
+ * Ordem editorial das regras no arquivo do pack, indexada por `ruleKey`.
+ *
+ * É ela que vira o `sortOrder` do vínculo na matriz gerenciada (ADR-0024): a
+ * ordem do catálogo é decisão da MAV — com `firstMatchWins`, é ela que decide
+ * QUEM vence. Casar por `ruleKey` (e não por posição do array instalado) é o
+ * mesmo motivo do `syncPlan`: a identidade estável sobrevive a rename.
+ *
+ * Pack sem `rules` (a linha de `ContentPacks`, que não carrega o catálogo)
+ * devolve mapa VAZIO — o chamador cai na ordem alfabética por `ruleKey`.
+ *
+ * @param {object} pack  pack do catálogo (ou qualquer objeto com `rules`)
+ * @returns {Map<string, number>} ruleKey → índice no catálogo
+ */
+function catalogOrder(pack) {
+  const out = new Map();
+  if (!Array.isArray(pack?.rules)) return out;
+  pack.rules.forEach((rule, i) => {
+    if (rule?.ruleKey) out.set(rule.ruleKey, i);
+  });
+  return out;
+}
+
 /** Só para teste: descarta o cache de leitura. */
 function _resetCache() {
   cache = null;
@@ -190,5 +213,5 @@ function _resetCache() {
 
 module.exports = {
   PACKS_DIR, catalog, byId, assertValid, invalidPack, _resetCache,
-  CONTENT_FIELDS, contentOf, normalizeValue, syncPlan,
+  CONTENT_FIELDS, contentOf, normalizeValue, syncPlan, catalogOrder,
 };

@@ -1,0 +1,124 @@
+'use strict';
+
+/**
+ * matrices.js — o **snapshot** de uma matriz publicada (ADR-0024).
+ *
+ * Lib PURA: sem banco, sem cds, sem rede. Recebe vínculos + regras + versões
+ * já carregados e devolve o JSON que `MatrixVersions.snapshotRules` guarda.
+ *
+ * Por que snapshot e não ponteiro vivo (semântica da referência, provada em
+ * produção): o motor precisa de conteúdo ESTÁVEL. Se ele seguisse
+ * `Rules→RuleVersions` ao vivo, editar e publicar uma regra mudaria a detecção
+ * de todas as matrizes que a usam, sem ninguém ter publicado matriz nenhuma —
+ * e a versão da matriz deixaria de significar alguma coisa na auditoria.
+ *
+ * O que NÃO entra no snapshot, de propósito: os flags de liveness
+ * (`RuleMatrices.active`, `MatrixRules.enabled`, `Rules.enabled`,
+ * `MatrixSources.active`). Eles são estado OPERACIONAL do cliente e valem na
+ * hora — desligar uma regra não pode exigir republicação da matriz (divergência
+ * deliberada da referência, registrada no ADR-0024 §3.1 do PLAN).
+ */
+
+const crypto = require('node:crypto');
+
+/** Campos do vínculo que viajam no snapshot (overrides por matriz). */
+const BINDING_FIELDS = ['sortOrder', 'criticalityOverride', 'notifyOverride', 'cooldownMinutesOverride'];
+
+/**
+ * Ordena vínculos: `sortOrder` asc; empate resolvido por chave estável
+ * (`ruleKey` ?? `name` ?? ID) para o snapshot ser DETERMINÍSTICO — dois
+ * publishes do mesmo estado precisam gerar o mesmo hash.
+ */
+function compareBindings(a, b) {
+  const so = Number(a.sortOrder ?? 0) - Number(b.sortOrder ?? 0);
+  if (so !== 0) return so;
+  const ka = String(a.ruleKey ?? a.name ?? a.rule_ID ?? '');
+  const kb = String(b.ruleKey ?? b.name ?? b.rule_ID ?? '');
+  return ka < kb ? -1 : ka > kb ? 1 : 0;
+}
+
+/**
+ * Monta o snapshot de uma matriz.
+ *
+ * @param {Array<object>} bindings  linhas de MatrixRules (com `rule_ID`)
+ * @param {Map<string,object>} rulesById       regra por ID (name/ruleKey/criticality/
+ *                                             cooldownMinutes/notify/currentVersionNo)
+ * @param {Map<string,string>} definitionByRuleId  definition da versão CORRENTE de cada regra
+ * @returns {Array<object>} entradas ordenadas, prontas para o motor
+ */
+function buildSnapshot(bindings = [], rulesById = new Map(), definitionByRuleId = new Map()) {
+  const out = [];
+  for (const b of bindings) {
+    const ruleId = b.rule_ID ?? b.rule?.ID ?? b.rule;
+    const rule = rulesById.get(ruleId);
+    // Regra sem publicação NÃO entra: "não existe detectar pelo rascunho".
+    // Sem isso, a matriz publicaria um vínculo que o motor não sabe avaliar.
+    if (!rule || !rule.currentVersionNo) continue;
+    const definition = definitionByRuleId.get(ruleId);
+    if (!definition) continue;
+
+    const entry = {
+      rule_ID: ruleId,
+      ruleKey: rule.ruleKey ?? null,
+      name: rule.name ?? null,
+      versionNo: rule.currentVersionNo,
+      definition,                                   // JSON string, como está em RuleVersions
+      criticality: rule.criticality ?? 'MEDIUM',
+      notify: rule.notify !== false,
+      cooldownMinutes: Number(rule.cooldownMinutes ?? 60),
+    };
+    for (const f of BINDING_FIELDS) entry[f] = b[f] ?? null;
+    out.push(entry);
+  }
+  return out.sort(compareBindings);
+}
+
+/** SHA-256 hex do JSON do snapshot — âncora de integridade e de comparação. */
+function snapshotHash(json) {
+  return crypto.createHash('sha256').update(String(json), 'utf8').digest('hex');
+}
+
+/**
+ * Lê `MatrixVersions.snapshotRules` com tolerância: snapshot corrompido devolve
+ * `[]` e um aviso, em vez de derrubar a varredura inteira das outras matrizes
+ * (mesma política do classifier para `definition` inválida).
+ */
+function parseSnapshot(row, logger = console) {
+  if (!row?.snapshotRules) return [];
+  try {
+    const parsed = JSON.parse(row.snapshotRules);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    logger.warn?.(`[matrices] snapshot inválido na versão ${row.version} da matriz ${row.matrix_ID ?? '?'} — 0 regras carregadas`);
+    return [];
+  }
+}
+
+/** Criticidade efetiva de uma entrada (override do vínculo vence a da regra). */
+function effectiveCriticality(entry) {
+  return entry.criticalityOverride ?? entry.criticality ?? 'MEDIUM';
+}
+
+/** `notify` efetivo (override do vínculo vence; `false` explícito conta). */
+function effectiveNotify(entry) {
+  return entry.notifyOverride === null || entry.notifyOverride === undefined
+    ? entry.notify !== false
+    : entry.notifyOverride !== false;
+}
+
+/** Minutos de cooldown efetivos (override do vínculo vence; 0 é valor válido). */
+function effectiveCooldownMinutes(entry) {
+  const o = entry.cooldownMinutesOverride;
+  return o === null || o === undefined ? Number(entry.cooldownMinutes ?? 60) : Number(o);
+}
+
+module.exports = {
+  BINDING_FIELDS,
+  buildSnapshot,
+  snapshotHash,
+  parseSnapshot,
+  compareBindings,
+  effectiveCriticality,
+  effectiveNotify,
+  effectiveCooldownMinutes,
+};

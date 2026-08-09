@@ -27,13 +27,14 @@ Severidades: `🔴 Alta` · `🟠 Média` · `🟢 Baixa` · `⚪ n/d`. Áreas e
 
 ---
 
-## 2. ⛔ Aguardando decisão — 1 DT
+## 2. ⛔ Aguardando decisão — 0 DTs
 
 > **Não comece nenhuma destas sem a decisão.** O fix é conhecido; falta alguém **escolher** (produto, arquitetura, custo) ou **autorizar** (acesso a ambiente). Trabalhar antes = risco de jogar fora.
 
 | DT | Sev | § | Área | O que precisa ser decidido — e por quem |
 |---|---|---|---|---|
-| DT-CTX-ATIVACAO-UNIDADE-01 | 🔴 Alta | [§5](DIVIDA_TECNICA_CONSOLIDADA.md#5--onda-de-correção-de-arquitetura-prompt_ctx_correcao_arquitetura) | Motor / modelo | **Qual é a unidade de ativação: a regra ou o conjunto?** Hoje é a regra (ADR-0015 removeu as matrizes de propósito e previu esta reavaliação); esta onda reintroduziu meia camada de conjunto via `ContentPacks.enabled`. Decidir **antes da F7** — a UI é desenhada em cima disso |
+
+*Registro vazio — a decisão da chave do cooldown foi tomada em 2026-08-09 e a DT vive apenas em [`DIVIDA_TECNICA_RESOLVIDA.md`](../work/done/DIVIDA_TECNICA_RESOLVIDA.md) §4.*
 
 ---
 

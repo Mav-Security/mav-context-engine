@@ -61,9 +61,12 @@ Content-Type: application/json
   "value": "authentication.failed",
   "criticality": "MEDIUM",
   "cooldownMinutes": 30,
-  "notify": true,
-  "sources": ["{{sourceId}}"]
+  "notify": true
 }
+
+# O escopo por fonte NÃO é mais da regra (ADR-0024): quem aponta fontes é a
+# MATRIZ, por MatrixSources. Regra criada aqui fica no catálogo, inerte, até
+# ser vinculada a uma matriz publicada e ativa.
 
 @ruleId = {{upsertRegra.response.body.ID}}
 

@@ -20,9 +20,20 @@ teste de grace da F1 e terminou `PURGED` — assinável de novo quando precisar 
 
 ## 2. HANA free tier — limites e religamento
 
-- **Para toda noite.** Religar de manhã: cockpit do subaccount → SAP HANA Cloud →
-  HANA Cloud Central → instância → **Start**. Apps CAP se recuperam sozinhos (pool
-  reconecta); se o sidecar logar erro persistente, `cf restart mav-context-engine-mtx`.
+- **Para toda noite** (visto às 00:05 local em 2026-08-09). Religar de manhã, por
+  qualquer um dos dois caminhos:
+  - **CF** (não precisa de cockpit, e é o que o agente usa):
+    `cf update-service mav-context-engine-hana-free -c '{"data":{"serviceStopped":false}}'`
+    — leva ~2,5 min; acompanhar com `cf service mav-context-engine-hana-free`
+    (`update in progress` → `update succeeded`; a mensagem intermediária
+    *"Not all Hana Replicas are ready"* é normal).
+  - **Cockpit:** subaccount → SAP HANA Cloud → HANA Cloud Central → instância → **Start**.
+  Apps CAP se recuperam sozinhos (pool reconecta); se o sidecar logar erro
+  persistente, `cf restart mav-context-engine-mtx`.
+- **Sintoma quando esquecido:** `cf deploy` falha nas tasks do deployer HDI e do
+  `upgrade-all` com `Detection of server version failed; root cause: HANA Database
+  instance is stopped` (visível em `cf dmol -i <operation-id>`). Não é defeito do
+  MTA — religar e repetir o deploy resolve.
 - **30 dias sem restart = instância deletada** pela SAP. Qualquer deploy/restart zera o relógio.
 - **16 GB de memória**, sem SLA — DEV only; a virada a PRD usa `hana-td` (ROTEIRO §3).
 - **Allowlist de IP: só IPs do BTP.** Cliente SQL de fora do CF cai com

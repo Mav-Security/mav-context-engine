@@ -21,14 +21,39 @@ service MainService {
   entity Sources as projection on db.Sources;
 
   /**
-   * Regra do cliente. Editar NÃO altera o comportamento do sistema —
-   * a avaliação usa sempre a `RuleVersion` publicada (ADR-0015).
+   * Regra do cliente — definição de catálogo, NÃO unidade de ativação
+   * (ADR-0024). Editar não altera o comportamento do sistema, e criar ou
+   * copiar regra não liga detecção nenhuma: só matriz publicada e ativa avalia.
    */
   entity Rules as projection on db.Rules;
 
   /** Histórico imutável de publicações — leitura apenas (nunca UPDATE/DELETE). */
   @readonly
   entity RuleVersions as projection on db.RuleVersions;
+
+  // ── Matrizes: a unidade de ativação do produto (ADR-0024) ────────
+
+  /**
+   * Matriz de regras. O cabeçalho é CRUD do cliente, mas a máquina de estados
+   * (draft → publicada → ativa) só se move pelas actions — é nelas que a
+   * trilha (`publishedBy/At`, `activeChangedBy/At`) é escrita. Escrita direta
+   * nesses campos (e em `origin`/`baselineProtected`) é DESCARTADA pelo
+   * servidor, como no CREATE: o cliente não fabrica estado nem assina auditoria.
+   */
+  entity RuleMatrices as projection on db.RuleMatrices;
+
+  /** Vínculo matriz↔regra, com os overrides desta matriz. */
+  entity MatrixRules as projection on db.MatrixRules;
+
+  /** Escopo por fonte. NENHUMA linha aqui = a matriz vale para TODAS as fontes. */
+  entity MatrixSources as projection on db.MatrixSources;
+
+  /** Destinatários do digest DESTA matriz (L9). Validação no service (L10). */
+  entity MatrixNotificationTargets as projection on db.MatrixNotificationTargets;
+
+  /** Snapshots publicados da matriz — leitura apenas (histórico imutável). */
+  @readonly
+  entity MatrixVersions as projection on db.MatrixVersions;
 
   /** Eventos normalizados. Escrita é do pipeline de ingestão (F4). */
   @readonly
@@ -46,8 +71,14 @@ service MainService {
   @readonly
   entity Notifications as projection on db.Notifications;
 
-  /** Destinatários tipados do digest (L9). Validação no service (L10). */
-  entity NotificationTargets as projection on db.NotificationTargets;
+  /**
+   * Templates do e-mail de digest (ADR-0025). Sem `@readonly` de PROPÓSITO: a
+   * checagem genérica dessa anotação roda ANTES de qualquer handler do serviço
+   * (405 seco), e engoliria o guard 403 da linha MANAGED — que é o erro tipado
+   * que explica ao cliente por que ele não edita o template oficial. A escrita
+   * legítima da linha CUSTOM é pela action de envio.
+   */
+  entity NotificationTemplates as projection on db.NotificationTemplates;
 
   /** Kill-switch de notificação do cliente (singleton `DEFAULT`). */
   entity NotificationSettings as projection on db.NotificationSettings;
@@ -63,8 +94,7 @@ service MainService {
     criticality     : String(10),
     cooldownMinutes : Integer,
     notify          : Boolean,
-    enabled         : Boolean,
-    sources         : many UUID
+    enabled         : Boolean
   ) returns Rules;
 
   /** Publica o estado atual da regra como versão nova e imutável. */
@@ -88,22 +118,31 @@ service MainService {
   /** Instala um content pack do catálogo. Idempotente por `packId`. */
   action installContentPack(packId : String(60)) returns InstallResult;
 
-  /**
-   * Copia as regras de um pack instalado como regras do CLIENTE
-   * (`origin: USER`, editáveis, sem proteção) — a via de customização do
-   * ADR-0022. As cópias não recebem updates do pack e nascem agrupadas num
-   * pack novo `origin: USER` **INATIVO** (P4): copiar não é ativar.
-   */
-  action copyContentPack(packId : String(60)) returns CopyResult;
-
-  /**
-   * Liga/desliga um pack inteiro, com trilha (`enabledChangedBy/At`) — o ato
-   * deliberado que a auditoria exige. Baseline protegida não desliga (403).
-   */
-  action setPackEnabled(packId : String(60), enabled : Boolean) returns ContentPacks;
-
   /** Copia UMA regra (de pack ou não) como regra do cliente. */
   action copyRule(rule : UUID) returns Rules;
+
+  // ── Ciclo de vida da matriz (ADR-0024) ──────────────────────────
+
+  /** Congela a composição atual como versão nova. NUNCA ativa a matriz. */
+  action publishMatrix(matrix : UUID, comment : String(1000)) returns PublishMatrixResult;
+
+  /** Joga fora o rascunho: restaura os vínculos da versão publicada vigente. */
+  action discardDraft(matrix : UUID) returns RuleMatrices;
+
+  /** Restaura os vínculos de `toVersion` e publica como versão NOVA. */
+  action rollbackMatrix(matrix : UUID, toVersion : Integer, comment : String(1000)) returns PublishMatrixResult;
+
+  /** Liga/desliga a matriz, com trilha. Vale para qualquer matriz (ADR-0024 §4). */
+  action setMatrixActive(matrix : UUID, active : Boolean) returns RuleMatrices;
+
+  /** Duplica a matriz como matriz do cliente — nasce INERTE (draft, inativa). */
+  action copyMatrix(matrix : UUID) returns RuleMatrices;
+
+  /** Grava o template próprio do cliente (linha CUSTOM), validado (ADR-0025). */
+  action uploadNotificationTemplate(html : LargeString) returns NotificationTemplates;
+
+  /** Escolhe qual template vale no digest: `MANAGED` (oficial) ou `CUSTOM`. */
+  action setTemplateMode(mode : String(10)) returns NotificationSettings;
 
   /** Catálogo de packs disponíveis + estado de instalação neste tenant. */
   function listContentPacks() returns many PackCatalogEntry;
@@ -113,6 +152,14 @@ service MainService {
     rule       : UUID;
     versionNo  : Integer;
     publishedAt: Timestamp;
+  }
+
+  type PublishMatrixResult {
+    matrix       : UUID;
+    version      : Integer;
+    snapshotHash : String(64);
+    publishedBy  : String(255);
+    publishedAt  : Timestamp;
   }
 
   type DryRunResult {
@@ -131,12 +178,7 @@ service MainService {
     packId       : String(60);
     rulesCreated : Integer;
     skipped      : Boolean;
-  }
-
-  type CopyResult {
-    packId       : String(60);   // pack de ORIGEM
-    rulesCopied  : Integer;
-    newPackId    : String(60);   // pack do cliente criado pela cópia (inativo)
+    matrixId     : UUID;         // matriz gerenciada do pack (nasce INATIVA)
   }
 
   type PackCatalogEntry {

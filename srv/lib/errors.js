@@ -59,7 +59,15 @@ const MESSAGES = {
   destination_not_found: "Destination '{name}' não existe na subaccount (ou o binding do Destination Service está ausente).",
   destination_missing_contract: "Destination '{name}' não tem a Additional Property 'MAV.connectorType' (contrato ADR-0023).",
   destination_tenant_context_required: "Destination de sistema-fonte '{name}' exige contexto do assinante (subdomínio): fontes vivem na subaccount do TENANT e nunca são resolvidas na do provider (ADR-0023).",
-  pack_baseline_protected: "O content pack '{packId}' é uma baseline protegida e não pode ser desativado.",
+
+  // ── Matrizes de regras (ADR-0024) ───────────────────────────────
+  matrix_version_not_found: "Versão {version} da matriz '{matrix}' não encontrada.",
+  matrix_version_conflict: "Outra publicação da matriz '{matrix}' ocorreu ao mesmo tempo. Tente novamente.",
+  matrix_managed_composition: "A matriz '{name}' é gerenciada pela MAV: {detail}. O estado operacional (ativação, destinatários, ajustes de vínculo) continua seu — para mudar a composição, faça uma cópia.",
+
+  // ── Template de notificação (ADR-0025) ──────────────────────────
+  template_managed_immutable: "O template oficial da MAV é atualizado automaticamente e não pode ser editado. Envie uma versão própria (CUSTOM) para personalizar.",
+  template_invalid: "Template inválido: {detail}",
   destination_wrong_connector: "Destination '{name}' é do tipo '{actual}', mas a fonte exige '{expected}'.",
   source_budget_exhausted: "Orçamento de páginas da fonte esgotado ({consumed} consumida(s)); a janela re-executa após o refill.",
   ingest_unknown_connector: "Sem normalizador para o connectorType '{connectorType}' — ingestão recusada (nunca 'meio certa').",
@@ -255,9 +263,35 @@ function destinationTenantContextRequired(name) {
   return buildError('destination_tenant_context_required', 500, { name });
 }
 
-/** 403 — pack de baseline protegida não pode ser desativado (ADR-0022). */
-function packBaselineProtected(packId) {
-  return buildError('pack_baseline_protected', 403, { packId });
+/** 404 — versão de matriz inexistente (rollback/consulta). */
+function matrixVersionNotFound(matrix, version) {
+  return buildError('matrix_version_not_found', 404, { matrix, version });
+}
+
+/** 409 — duas publicações da mesma matriz colidiram no número de versão. */
+function matrixVersionConflict(matrix) {
+  return buildError('matrix_version_conflict', 409, { matrix });
+}
+
+/**
+ * 403 — tentativa de mudar a COMPOSIÇÃO de uma matriz gerenciada pela MAV.
+ *
+ * Não confundir com ativação: ligar/desligar a matriz, editar destinatários e
+ * ajustar overrides de vínculo são do cliente, inclusive na baseline (ADR-0024
+ * decisão 4). O que é imutável aqui é quais regras a matriz contém.
+ */
+function matrixManagedComposition(name, detail) {
+  return buildError('matrix_managed_composition', 403, { name, detail });
+}
+
+/** 403 — a linha MANAGED do template é conteúdo da MAV (ADR-0025). */
+function templateManagedImmutable() {
+  return buildError('template_managed_immutable', 403, {});
+}
+
+/** 422 — template enviado pelo cliente não cumpre o contrato de tokens. */
+function templateInvalid(detail) {
+  return buildError('template_invalid', 422, { detail });
 }
 
 /** 422 — destination de outro connectorType que o exigido pela fonte. */
@@ -315,7 +349,11 @@ module.exports = {
   destinationMissingContract,
   destinationTenantContextRequired,
   destinationWrongConnector,
-  packBaselineProtected,
+  matrixVersionNotFound,
+  matrixVersionConflict,
+  matrixManagedComposition,
+  templateManagedImmutable,
+  templateInvalid,
   sourceBudgetExhausted,
   ingestUnknownConnector,
   asError,

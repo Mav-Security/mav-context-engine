@@ -97,7 +97,7 @@ const SQL = {
    */
   candidates: `SELECT ID AS "ID", kind AS "kind", attempts AS "attempts",
                       maxAttempts AS "maxAttempts", runtimeCapSeconds AS "runtimeCapSeconds",
-                      payload AS "payload", source_ID AS "source_ID"
+                      payload AS "payload", source_ID AS "source_ID", matrix_ID AS "matrix_ID"
                  FROM ${TABLE}
                 WHERE status = 'QUEUED' AND scheduledAt <= ?
                 ORDER BY scheduledAt ASC`,
@@ -168,7 +168,7 @@ const SQL = {
  */
 async function enqueue(db, job) {
   const {
-    kind, source, payload, scheduledAt,
+    kind, source, matrix, payload, scheduledAt,
     maxAttempts = 3, runtimeCapSeconds = 300,
   } = job || {};
   if (!kind) throw new Error('enqueue: `kind` é obrigatório');
@@ -177,9 +177,9 @@ async function enqueue(db, job) {
   const ID = require('node:crypto').randomUUID();
   await db.run(
     `INSERT INTO ${TABLE}
-       (ID, createdAt, modifiedAt, kind, status, source_ID, payload, scheduledAt, attempts, maxAttempts, runtimeCapSeconds)
-     VALUES (?, ?, ?, ?, 'QUEUED', ?, ?, ?, 0, ?, ?)`,
-    [ID, now, now, kind, source ?? null,
+       (ID, createdAt, modifiedAt, kind, status, source_ID, matrix_ID, payload, scheduledAt, attempts, maxAttempts, runtimeCapSeconds)
+     VALUES (?, ?, ?, ?, 'QUEUED', ?, ?, ?, ?, 0, ?, ?)`,
+    [ID, now, now, kind, source ?? null, matrix ?? null,
       payload == null ? null : (typeof payload === 'string' ? payload : JSON.stringify(payload)),
       scheduledAt ? iso(scheduledAt) : now, maxAttempts, runtimeCapSeconds]
   );
@@ -222,6 +222,7 @@ async function claim(db, opts) {
       kind: candidate.kind,
       payload: candidate.payload,
       source: candidate.source_ID ?? null,
+      matrix_ID: candidate.matrix_ID ?? null,   // DIGEST por matriz (ADR-0026)
       attempts: Number(candidate.attempts) + 1,
       maxAttempts: Number(candidate.maxAttempts),
       runtimeCapSeconds: Number(candidate.runtimeCapSeconds),
