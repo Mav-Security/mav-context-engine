@@ -17,7 +17,7 @@
 GET {{host}}/main/Sources
 Authorization: Bearer {{token}}
 
-### Criar fonte (aponta para uma BTP Destination — ADR-0019)
+### Criar fonte (aponta para uma BTP Destination na subaccount DO TENANT — ADR-0023)
 # @name criarFonte
 POST {{host}}/main/Sources
 Authorization: Bearer {{token}}

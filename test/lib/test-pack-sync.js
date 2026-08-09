@@ -1,12 +1,16 @@
 #!/usr/bin/env node
 'use strict';
 
-// TC-F5-4/5/6 — units do ciclo de vida do conteúdo managed (ADR-0022).
+// TC-F5-4/5/6 + TC-B5/TC-B6 — units do ciclo de vida do conteúdo managed
+// (ADR-0022) e do casamento por `ruleKey` (P5).
 //
 // O que se prova aqui, sem banco: a DECISÃO do sync (`syncPlan` é pura) —
 // conteúdo da MAV é sobrescrito, estado do cliente é preservado, cópia do
 // cliente é intocada, regra que saiu do catálogo é desativada (nunca apagada),
 // e sync sem mudança real não gera trabalho (não polui a trilha de auditoria).
+//
+// Discriminador da mutação (ETAPA 6 do PROMPT):
+//   M-B3 (syncPlan casar por `name` mesmo com `ruleKey`) → 'TC-B5 …' FALHA
 //
 // O guard por dimensão (403) e a cópia com proveniência são exercitados na
 // integração (test-notify-pipeline.js), onde há service e banco.
@@ -25,21 +29,21 @@ const packV2 = {
   packId: 'p1', name: 'Pack de teste', area: 'SECURITY', version: '2.0.0',
   baselineProtected: true,
   rules: [
-    { name: 'R1', field: 'eventType', operator: 'EQ', value: 'novo.valor', criticality: 'HIGH', cooldownMinutes: 30, notify: true },
-    { name: 'R2', field: 'eventType', operator: 'IN_LIST', value: ['a.b', 'c.d'], criticality: 'MEDIUM' },
-    { name: 'R3-nova', field: 'actorId', operator: 'IS_SET', criticality: 'LOW' },
+    { ruleKey: 'k1', name: 'R1', field: 'eventType', operator: 'EQ', value: 'novo.valor', criticality: 'HIGH', cooldownMinutes: 30, notify: true },
+    { ruleKey: 'k2', name: 'R2', field: 'eventType', operator: 'IN_LIST', value: ['a.b', 'c.d'], criticality: 'MEDIUM' },
+    { ruleKey: 'k3', name: 'R3-nova', field: 'actorId', operator: 'IS_SET', criticality: 'LOW' },
   ],
 };
 
 /** Estado instalado no tenant (v1): R1 com conteúdo velho e estado mexido pelo cliente. */
 const instaladas = () => ([
-  { ID: 'r1', name: 'R1', origin: 'PACK', enabled: false, notify: false, cooldownMinutes: 999,
+  { ID: 'r1', name: 'R1', ruleKey: 'k1', origin: 'PACK', enabled: false, notify: false, cooldownMinutes: 999,
     field: 'eventType', operator: 'EQ', value: 'valor.velho', criticality: 'MEDIUM' },
-  { ID: 'r2', name: 'R2', origin: 'PACK', enabled: true, notify: true, cooldownMinutes: 60,
+  { ID: 'r2', name: 'R2', ruleKey: 'k2', origin: 'PACK', enabled: true, notify: true, cooldownMinutes: 60,
     field: 'eventType', operator: 'IN_LIST', value: '["a.b","c.d"]', criticality: 'MEDIUM' },
-  { ID: 'r9', name: 'R9-removida', origin: 'PACK', enabled: true,
+  { ID: 'r9', name: 'R9-removida', ruleKey: 'k9', origin: 'PACK', enabled: true,
     field: 'eventType', operator: 'EQ', value: 'x', criticality: 'LOW' },
-  { ID: 'u1', name: 'Cópia — R1', origin: 'USER', enabled: true,
+  { ID: 'u1', name: 'Cópia — R1', ruleKey: 'k1', origin: 'USER', enabled: true,
     field: 'eventType', operator: 'EQ', value: 'meu.valor', criticality: 'CRITICAL' },
 ]);
 
@@ -98,16 +102,86 @@ check('TC-F5-6: cópia do cliente (origin USER) é INTOCADA pelo sync', () => {
 
 check('TC-F5-4: 2º sync sobre o estado já atualizado não gera trabalho (idempotente)', () => {
   const jaAtualizadas = [
-    { ID: 'r1', name: 'R1', origin: 'PACK', enabled: false, field: 'eventType', operator: 'EQ', value: 'novo.valor', criticality: 'HIGH' },
-    { ID: 'r2', name: 'R2', origin: 'PACK', enabled: true, field: 'eventType', operator: 'IN_LIST', value: '["a.b","c.d"]', criticality: 'MEDIUM' },
-    { ID: 'r3', name: 'R3-nova', origin: 'PACK', enabled: true, field: 'actorId', operator: 'IS_SET', value: null, criticality: 'LOW' },
+    { ID: 'r1', name: 'R1', ruleKey: 'k1', origin: 'PACK', enabled: false, field: 'eventType', operator: 'EQ', value: 'novo.valor', criticality: 'HIGH' },
+    { ID: 'r2', name: 'R2', ruleKey: 'k2', origin: 'PACK', enabled: true, field: 'eventType', operator: 'IN_LIST', value: '["a.b","c.d"]', criticality: 'MEDIUM' },
+    { ID: 'r3', name: 'R3-nova', ruleKey: 'k3', origin: 'PACK', enabled: true, field: 'actorId', operator: 'IS_SET', value: null, criticality: 'LOW' },
   ];
   const plan = packs.syncPlan(packV2, jaAtualizadas);
   assert.deepStrictEqual(
-    { u: plan.toUpdate.length, c: plan.toCreate.length, d: plan.toDeactivate.length },
-    { u: 0, c: 0, d: 0 },
+    { u: plan.toUpdate.length, c: plan.toCreate.length, d: plan.toDeactivate.length, k: plan.toKey.length },
+    { u: 0, c: 0, d: 0, k: 0 },
     'sync repetido gerou trabalho — poluiria a trilha com versões idênticas'
   );
+});
+
+// ── Ciclo de ativação e identidade estável (ETAPA 6 — Frente B) ─────────────
+
+check('TC-B5: rename no catálogo com ruleKey estável = UPDATE; estado do cliente preservado', () => {
+  // O CENÁRIO DA DT (DT-CTX-PACK-RULEKEY-01): a MAV renomeia a regra no
+  // catálogo e o cliente tinha DESLIGADO essa regra. Casando por nome, o sync
+  // criaria uma regra nova (ligada!) e desativaria a antiga — o cliente
+  // voltaria a receber exatamente o que mandou calar.
+  const renomeado = JSON.parse(JSON.stringify(packV2));
+  renomeado.rules[0].name = 'R1 — nome novo do catálogo';
+  const plan = packs.syncPlan(renomeado, instaladas());
+
+  assert.deepStrictEqual(plan.toCreate.map((r) => r.name), ['R3-nova'],
+    'a regra renomeada foi tratada como nova — casamento por nome regrediu (mutação M-B3)');
+  assert.deepStrictEqual(plan.toDeactivate.map((r) => r.name), ['R9-removida'],
+    'a regra renomeada foi desativada — o estado do cliente seria perdido');
+  const upd = plan.toUpdate.find((u) => u.ID === 'r1');
+  assert.ok(upd, 'a regra renomeada deveria entrar como UPDATE da instalada r1');
+  assert.strictEqual(upd.content.value, 'novo.valor');
+  assert.ok(!('enabled' in upd.content), 'o plano tocou o enabled — estado do cliente é intocável');
+  assert.strictEqual(plan.toKey.length, 0, 'instalada JÁ tem chave: não há migração a fazer');
+});
+
+check('TC-B6: instalada sem ruleKey casa por nome UMA vez e a 2ª passada casa por chave', () => {
+  const semChave = instaladas().map(({ ruleKey, ...r }) => r);   // estado pré-migração
+  const p1 = packs.syncPlan(packV2, semChave);
+  assert.deepStrictEqual(
+    p1.toKey.map((k) => `${k.ID}:${k.ruleKey}`).sort(),
+    ['r1:k1', 'r2:k2'],
+    'a 1ª passada precisa devolver a gravação da chave para as instaladas casadas por nome'
+  );
+  assert.deepStrictEqual(p1.toCreate.map((r) => r.name), ['R3-nova'], 'casamento por nome falhou na migração');
+  assert.deepStrictEqual(p1.toDeactivate.map((r) => r.name), ['R9-removida']);
+
+  // 2ª passada: o pack-sync já gravou as chaves; agora o nome pode até mudar.
+  const migradas = semChave.map((r) => ({ ...r, ruleKey: { R1: 'k1', R2: 'k2' }[r.name] }));
+  const renomeado = JSON.parse(JSON.stringify(packV2));
+  renomeado.rules[0].name = 'R1 — renomeada depois da migração';
+  const p2 = packs.syncPlan(renomeado, migradas);
+  assert.strictEqual(p2.toKey.length, 0, 'a migração deveria acontecer UMA vez só');
+  assert.deepStrictEqual(p2.toCreate.map((r) => r.name), ['R3-nova'],
+    'após migrada, a regra renomeada voltou a ser tratada como nova');
+});
+
+check('TC-B5b: guarda REDUNDANTE — syncPlan de pack origin USER devolve plano VAZIO', () => {
+  // Defesa em profundidade, não o caminho de produção: `pack-sync.js:88` já dá
+  // `continue` no pack `origin: USER` ANTES de chamar syncPlan (e a guarda de
+  // produção quem prova é TC-B7, na integração). Esta aqui cobre o dia em que
+  // alguém chamar a função pura direto.
+  const plan = packs.syncPlan(packV2, instaladas(), { packId: 'user-abc', origin: 'USER' });
+  assert.deepStrictEqual(
+    { u: plan.toUpdate.length, c: plan.toCreate.length, d: plan.toDeactivate.length, k: plan.toKey.length },
+    { u: 0, c: 0, d: 0, k: 0 },
+    'o sync entrou num pack do cliente — conteúdo dele não é managed (ADR-0022)'
+  );
+});
+
+check('TC-B5c: assertValid exige ruleKey presente e único', () => {
+  const semKey = { packId: 'x', name: 'x', area: 'SECURITY', version: '1',
+    rules: [{ name: 'A', field: 'f', operator: 'IS_SET' }] };
+  assert.throws(() => packs.assertValid(semKey), (e) => e.code === 'content_pack_invalid' && /ruleKey/.test(e.detail),
+    'pack sem ruleKey deveria ser recusado — o sync não teria identidade estável');
+
+  const duplicado = { packId: 'x', name: 'x', area: 'SECURITY', version: '1',
+    rules: [
+      { ruleKey: 'dup', name: 'A', field: 'f', operator: 'IS_SET' },
+      { ruleKey: 'dup', name: 'B', field: 'f', operator: 'IS_SET' },
+    ] };
+  assert.throws(() => packs.assertValid(duplicado), (e) => e.code === 'content_pack_invalid' && /duplicado/.test(e.detail));
 });
 
 check('TC-F5-5: CONTENT_FIELDS é a fonte única da dimensão conteúdo', () => {
@@ -133,15 +207,20 @@ check('normalizeValue: array do catálogo vira JSON string (comparável ao banco
 
 // ── Conferência do catálogo real (o bump que corrige o tenant DEV) ──────────
 
-check('baseline foi bumpado para 1.0.1 com a correção service-binding (F4/F5)', () => {
+check('baseline foi bumpado para 1.0.2 com ruleKey em todas as regras (Frente B)', () => {
   packs._resetCache();
   const pack = packs.byId('btp-audit-baseline');
   assert.ok(pack, 'pack baseline sumiu do catálogo');
-  assert.strictEqual(pack.version, '1.0.1', 'sem bump de versão o pack-sync não propaga a correção');
+  assert.strictEqual(pack.version, '1.0.2', 'sem bump de versão o pack-sync não propaga a chave aos tenants');
   const regra = pack.rules.find((r) => /service key/i.test(r.name));
   assert.ok(regra, 'regra de service key não encontrada');
   assert.strictEqual(regra.value, 'service-binding',
     'a regra continua casando um eventType que nenhuma fonte emite (defeito F5 da F4)');
+
+  const chaves = pack.rules.map((r) => r.ruleKey);
+  assert.ok(chaves.every((k) => typeof k === 'string' && k.length > 0), `regra sem ruleKey: ${chaves}`);
+  assert.strictEqual(new Set(chaves).size, pack.rules.length, 'ruleKey repetido no catálogo real');
+  assert.doesNotThrow(() => packs.assertValid(pack), 'o catálogo real precisa passar no assertValid novo');
 });
 
 process.exit(failures === 0 ? 0 : 1);

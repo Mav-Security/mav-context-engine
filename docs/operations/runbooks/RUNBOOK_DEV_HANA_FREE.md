@@ -98,6 +98,39 @@ VALUES (SYSUUID, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 'SCAN', 'QUEUED', CURRENT
 - Unsubscribe "Couldn't unsubscribe" no cockpit com `INACTIVE` já gravado: reexecutar o
   unsubscribe — o handler é idempotente (visto no F17; a repetição confirma limpo).
 
+### 5.0a Dependências da assinatura — quando (e como) atualizar
+
+O SaaS registry **congela a lista de dependências no momento da assinatura**: ele chama
+`getDependencies` uma vez e provisiona aqueles serviços na subaccount do assinante. Deploy
+**não** revisita assinatura existente — publica o app novo e pronto.
+
+**Só é preciso atualizar quando a LISTA de dependências muda** (serviço reuse novo entra ou
+sai — ex.: o Destination Service em 2026-08-08). Não é ato de rotina de deploy: código,
+schema e upgrade de modelo não mexem nessa lista. Assinante **novo** já nasce com a lista
+corrente; assinante **antigo** fica com a lista velha até ser atualizado — um por um, ou
+todos de uma vez.
+
+**Sintoma de dependência faltando** (medido em 2026-08-08): o recurso do assinante fica
+inalcançável e o log do SDK diz `Failed to fetch subscriber service token`. Teste que
+separa a causa em uma linha — `client_credentials` contra
+`https://<subdomain-do-assinante>.<uaadomain>/oauth/token`: com as credenciais do **XSUAA do
+app** dá `200` (assinatura sã) e com as do **serviço reuse** dá `401 invalid_client`
+(dependência faltando).
+
+**Caminho no cockpit** (é o do PROVIDER, e não fica na lista de assinaturas — por isso não
+se acha "no olho"): *Services* → *Instances and Subscriptions* → instância do
+`saas-registry` com plano `application` → menu da instância → **View Dashboard**. Abre o
+**Subscription Management Dashboard**, onde se veem as dependências e o estado de cada
+assinatura e existe a ação de **atualizar as dependências** — com opção de aplicar a
+assinaturas selecionadas ou a todas. Exige a role **Subscription Management Dashboard
+Administrator** atribuída ao usuário (sem ela o dashboard abre só como leitura).
+
+**Alternativa por API** (foi a usada em 2026-08-08, com a service key do `saas-registry`):
+`PATCH {saas_registry_url}/saas-manager/v1/application/tenants/{tenantId}/subscriptions`
+com Bearer de `client_credentials` → **202** e um job. Conferir depois em
+`GET /saas-manager/v1/application/subscriptions`: o campo `dependencies` sai de `[]` para a
+lista real. Não é destrutivo — nenhum dado do tenant é tocado.
+
 ## 5.1 Worker da fila (F3)
 
 | O quê | Como |
@@ -115,19 +148,27 @@ Knobs do worker: mesma página, §2.
 
 ## 5.2 Ingestão AUDITLOG (F4) — ativos de plataforma e diagnóstico
 
-**Ativos (ato do operador, uma vez por subaccount):**
+**Ativos (ato do operador, uma vez por subaccount CONSUMER):** a fonte é do cliente — instância, key e
+destination vivem na subaccount que **assina** o produto ([ADR-0023](../../architecture/adr/ADR-0023-destinations-de-fonte-na-subaccount-do-tenant.md)).
+O produto resolve com `selectionStrategy: alwaysSubscriber`: destination criada na subaccount do provider
+**não é encontrada** e o SCAN falha `destination_not_found` em retry, com o cockpit mostrando a destination.
 
-1. Instância `auditlog-management` plano `default` — **já criada na F4**: `mav-ctx-auditlog-mgmt`
+1. Instância `auditlog-management` plano `default` na subaccount **DO CONSUMER** — `mav-ctx-auditlog-mgmt`
    (key de leitura: `probe-key`; re-extrair com `cf service-key mav-ctx-auditlog-mgmt probe-key`).
-2. **Destination no cockpit** (Connectivity → Destinations, subaccount provider) — **criada em 2026-08-08** com estes valores:
+2. **Destination no cockpit da subaccount DO CONSUMER** (Connectivity → Destinations) — com estes valores:
    - Name: **`mav-ctx-auditlog-mgmt`** (livre — o que importa é ser idêntico ao `Sources.destinationName`)
    - Type `HTTP` · ProxyType `Internet` · URL: campo `url` da service key (`https://auditlog-management.cfapps.us10.hana.ondemand.com`)
    - Authentication: `OAuth2ClientCredentials` — Client ID/Secret: `uaa.clientid`/`uaa.clientsecret` da key
-   - **Token Service URL: `uaa.url` + `/oauth/token`** — ex.: `https://mav-context-engine-dev.authentication.us10.hana.ondemand.com/oauth/token` (`tokenServiceURLType: Dedicated`)
+   - **Token Service URL: `uaa.url` + `/oauth/token`** — o `uaa.url` sai da service key do CONSUMER, logo o subdomínio é o dele: `https://<subdomain-do-consumer>.authentication.us10.hana.ondemand.com/oauth/token` (`tokenServiceURLType: Dedicated`)
    - **Additional Property: `MAV.connectorType` = `AUDITLOG`** (sem ela o produto recusa com `destination_missing_contract`)
 
    > **Pegadinha medida (2026-08-08):** sem o sufixo `/oauth/token` o SDK posta na RAIZ do domínio de autenticação, que responde **200 com uma página de erro de CSRF** — não um token. O sintoma no worker é `Failed to build headers` com a causa aninhada *"tried to provide authorization tokens but failed in all cases"*, e nenhum indício de qual campo está errado. Diagnóstico de 1 min: `POST <tokenServiceUrl>` e `POST <tokenServiceUrl>/oauth/token` com `grant_type=client_credentials` — só o segundo devolve `access_token`.
 3. Criar a `Source` via OData apontando para esse nome ([requests/ingestao.http](../../api/requests/ingestao.http)).
+
+> **Nota de migração (ADR-0023):** até 2026-08-08 a destination de fonte vivia na subaccount do **provider**
+> (`mav-ctx-auditlog-mgmt`, criada na F4). É ela que **mascara** o defeito no DEV — com ela no ar, um SCAN
+> mal configurado ainda lê o audit log errado. Ao final da cadeia de observação o operador **remove** a
+> destination homônima do provider; a leitura só é confiável depois disso.
 
 **Diagnóstico do SCAN (SQL no container do TENANT — túnel da §4):**
 

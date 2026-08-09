@@ -18,7 +18,7 @@ Agentes de IA começam por [AGENTS.md](AGENTS.md); pessoas novas, por [docs/ONBO
 ## Fundações técnicas
 
 - **SAP HANA Cloud + `cds-mtxs`** — um HDI container por tenant, provisionado pelo sidecar no subscribe ([ADR-0014](docs/architecture/adr/ADR-0014-hana-cloud-e-cds-mtxs.md); geração `@sap/cds` ^10). Perfis locais em SQLite — a suíte roda sem infraestrutura.
-- **Modelo limpo** — `Rules` + `RuleVersions` (histórico, simulação e reversão nativos), sem hierarquias nem discriminadores ([ADR-0015](docs/architecture/adr/ADR-0015-modelo-de-dados-limpo.md)).
+- **Matrizes de regras** — a matriz é a unidade de ativação/publicação (regra é definição de catálogo; `Rules` + `RuleVersions` mantêm histórico, simulação e reversão de conteúdo), sem hierarquias nem discriminadores ([ADR-0024](docs/architecture/adr/ADR-0024-matrizes-de-regras-como-unidade-de-ativacao.md)).
 - **Job Orchestration única** — uma lib de fila para varredura, notificação, extração e ingestão ([ADR-0016](docs/architecture/adr/ADR-0016-job-orchestration-unica.md)).
 - **IA governada** — agência só dentro do produto, consumo só via Orchestration do AI Core ([ADR-0010](docs/architecture/adr/ADR-0010-fronteira-de-acao-da-ia.md), [ADR-0011](docs/architecture/adr/ADR-0011-consumo-de-ia-via-orchestration.md)).
 - Decisões completas no [índice de ADRs](docs/architecture/adr/README.md) (0001–0018).

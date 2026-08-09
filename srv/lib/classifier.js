@@ -30,6 +30,7 @@ const RULE_VERSIONS = 'mav.context.RuleVersions';
 const RULE_SOURCES = 'mav.context.RuleSources';
 const FINDINGS = 'mav.context.Findings';
 const COOLDOWNS = 'mav.context.CooldownStates';
+const CONTENT_PACKS = 'mav.context.ContentPacks';
 
 /** Lote por volta do laço — janela grande não vira uma query gigante. */
 const DEFAULT_BATCH = 500;
@@ -43,12 +44,20 @@ async function loadPublishedRules(db, cds, sourceId) {
   const { SELECT } = cds.ql;
   const rules = await db.run(
     SELECT.from(RULES)
-      .columns('ID', 'name', 'currentVersionNo', 'cooldownMinutes', 'criticality')
+      .columns('ID', 'name', 'currentVersionNo', 'cooldownMinutes', 'criticality', 'pack_packId')
       .where({ enabled: true })
+  );
+  // Elegibilidade = rule.enabled ∧ currentVersionNo ∧ (sem pack ∨ pack.enabled)
+  // (PLAN §3.3): desligar o pack é o controle GROSSO do cliente — 1 SELECT por
+  // execução cala todas as regras dele sem tocar regra a regra.
+  const disabledPacks = new Set(
+    (await db.run(SELECT.from(CONTENT_PACKS).columns('packId').where({ enabled: false })))
+      .map((p) => p.packId)
   );
   const out = [];
   for (const rule of rules) {
     if (!rule.currentVersionNo) continue;
+    if (rule.pack_packId && disabledPacks.has(rule.pack_packId)) continue;
     const version = await db.run(
       SELECT.one.from(RULE_VERSIONS).columns('definition')
         .where({ rule_ID: rule.ID, versionNo: rule.currentVersionNo })

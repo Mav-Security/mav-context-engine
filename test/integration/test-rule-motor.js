@@ -1,12 +1,13 @@
 #!/usr/bin/env node
 'use strict';
 
-// TC-CTX-3/12 + TC-F2-3..7 — integração do motor de regras contra o SERVIÇO REAL
-// (cds.test, perfil test/sqlite; contrato 0/42/FAIL).
+// TC-CTX-3/12 + TC-F2-3..7 + TC-B1/B2/B4 — integração do motor de regras contra
+// o SERVIÇO REAL (cds.test, perfil test/sqlite; contrato 0/42/FAIL).
 //
-// Discriminadores das mutações do PROMPT (ETAPA 6):
+// Discriminadores das mutações:
 //   M2 (comentar o guard de baseline)  → 'TC-F2-4: baseline protegida…' FALHA
 //   M3 (comentar o piso de cadência)   → 'TC-CTX-3: cadência…'          FALHA
+//   M-B1 (cópia nascer enabled: true)  → 'TC-B1: …'                     FALHA
 //
 // cds.test captura console.* (pitfall §6.5) → saída direta no fd 2.
 
@@ -15,6 +16,7 @@ process.env.NODE_ENV = 'test';
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert');
+const packsCatalog = require('../../srv/lib/content-packs.js');
 const say = (s) => fs.writeSync(2, s + '\n');
 const ROOT = path.resolve(__dirname, '../..');
 
@@ -271,6 +273,17 @@ async function rejects(promise, expectedCode) {
     assert.ok(packRules.every((r) => r.baselineProtected === true), 'baselineProtected não herdada do pack');
     assert.ok(packRules.every((r) => r.currentVersionNo === 1), 'regra de pack sem versão publicada');
 
+    // O VALOR da chave é o mecanismo inteiro da rename-safety (P5) em tenant
+    // recém-instalado: comparado contra o catálogo REAL, não só verificado como
+    // truthy. Gravar a chave errada aqui reabriria a DT-CTX-PACK-RULEKEY-01 em
+    // silêncio — o sync trataria o rename seguinte como remove+create.
+    const catalogo = packsCatalog.byId('btp-audit-baseline');
+    assert.deepStrictEqual(
+      new Map(packRules.map((r) => [r.name, r.ruleKey])),
+      new Map(catalogo.rules.map((r) => [r.name, r.ruleKey])),
+      'ruleKey gravado na instalação diverge do catálogo'
+    );
+
     // Idempotência: segunda instalação não duplica nada.
     const second = await call('installContentPack', { packId: 'btp-audit-baseline' });
     assert.deepStrictEqual({ created: second.rulesCreated, skipped: second.skipped }, { created: 0, skipped: true });
@@ -294,6 +307,179 @@ async function rejects(promise, expectedCode) {
     assert.strictEqual(list[0].installed, true);
     assert.strictEqual(list[0].ruleCount, 6);
     await rejects(call('installContentPack', { packId: 'não-existe' }), 'content_pack_not_found');
+  });
+
+  // ── Ciclo de ativação de packs (P3/P4 — herança do Sentinel) ─────────────
+  const classifier = require('../../srv/lib/classifier.js');
+  const silent = { info: () => {}, warn: () => {}, error: () => {} };
+  const FINDINGS = 'mav.context.Findings';
+
+  /** Evento novo (sempre pendente) para exercitar o classificador. */
+  async function seedEvent(tag, eventType) {
+    await db.run(INSERT.into(dbEvents).entries({
+      source_ID: sourceId, nativeEventId: tag, payloadHash: `h-${tag}`,
+      occurredAt: new Date().toISOString(), actorId: 'ator@teste',
+      normalized: JSON.stringify({ eventType, actorId: 'ator@teste' }),
+    }));
+  }
+
+  let userPackId;
+  let copiaIds = new Set();
+  await check('TC-B1: copyContentPack cria pack USER INATIVO e as cópias NÃO avaliam', async () => {
+    const res = await call('copyContentPack', { packId: 'btp-audit-baseline' });
+    assert.strictEqual(res.rulesCopied, 6, `esperava 6 cópias, vieram ${res.rulesCopied}`);
+    assert.ok(res.newPackId, 'CopyResult sem newPackId — a cópia não virou pack do cliente');
+    userPackId = res.newPackId;
+
+    const novo = await as((tx) => tx.run(SELECT.one.from(ContentPacks).where({ packId: userPackId })));
+    assert.ok(novo, 'o pack do cliente não foi criado');
+    assert.strictEqual(novo.origin, 'USER', `origin do pack copiado é '${novo.origin}'`);
+    assert.strictEqual(novo.enabled, false,
+      'a cópia nasceu ATIVA — publicar/copiar NÃO ativa (P4; mutação M-B1)');
+    assert.strictEqual(novo.baselineProtected, false, 'cópia não pode herdar a proteção');
+
+    const copias = await as((tx) => tx.run(SELECT.from(Rules).where({ pack_packId: userPackId })));
+    assert.strictEqual(copias.length, 6, 'as cópias não foram agrupadas no pack do cliente');
+    assert.ok(copias.every((r) => r.origin === 'USER' && r.baselineProtected === false));
+    assert.deepStrictEqual(
+      new Set(copias.map((r) => r.ruleKey)),
+      new Set(packsCatalog.byId('btp-audit-baseline').rules.map((r) => r.ruleKey)),
+      'a cópia não herdou as chaves do pack de origem (ou herdou chave trocada)'
+    );
+    assert.ok(copias.every((r) => r.currentVersionNo === 1), 'cópia sem versão publicada');
+    copiaIds = new Set(copias.map((r) => r.ID));
+
+    // Conteúdo publicado + inerte: o evento casa com a cópia e nada nasce dela.
+    await seedEvent('tc-b1', 'authentication.failed');
+    await classifier.classifyPending(db, { cds, sourceId, logger: silent });
+    const daCopia = (await db.run(SELECT.from(FINDINGS).columns('rule_ID')))
+      .filter((f) => copiaIds.has(f.rule_ID));
+    assert.strictEqual(daCopia.length, 0,
+      `pack inativo gerou ${daCopia.length} achado(s) — o gate do classifier não vale para a cópia`);
+  });
+
+  await check('TC-B2: setPackEnabled(true) grava a trilha e as cópias passam a avaliar', async () => {
+    const antes = await as((tx) => tx.run(SELECT.one.from(ContentPacks).where({ packId: userPackId })));
+    assert.ok(!antes.enabledChangedBy, 'trilha preenchida antes de qualquer ato de ativação');
+
+    const row = await call('setPackEnabled', { packId: userPackId, enabled: true });
+    assert.strictEqual(row.enabled, true, 'setPackEnabled não ligou o pack');
+    assert.ok(row.enabledChangedBy, 'ativação sem autor na trilha — a auditoria não sabe quem ligou');
+    assert.ok(row.enabledChangedAt, 'ativação sem data na trilha');
+
+    await seedEvent('tc-b2', 'authentication.failed');
+    await classifier.classifyPending(db, { cds, sourceId, logger: silent });
+    const daCopia = (await db.run(SELECT.from(FINDINGS).columns('rule_ID')))
+      .filter((f) => copiaIds.has(f.rule_ID));
+    assert.ok(daCopia.length > 0, 'pack ativado e as cópias continuaram inertes');
+  });
+
+  await check('TC-B4: setPackEnabled(baseline, false) → 403 pack_baseline_protected, enabled intacto', async () => {
+    await rejects(call('setPackEnabled', { packId: 'btp-audit-baseline', enabled: false }), 'pack_baseline_protected');
+    const pack = await as((tx) => tx.run(SELECT.one.from(ContentPacks).where({ packId: 'btp-audit-baseline' })));
+    assert.strictEqual(pack.enabled, true, 'a baseline foi desativada apesar da rejeição');
+    assert.ok(!pack.enabledChangedBy, 'rejeição gravou trilha — o UPDATE não deveria ter acontecido');
+
+    // Desligar um pack NÃO protegido continua permitido (é o controle do cliente).
+    const off = await call('setPackEnabled', { packId: userPackId, enabled: false });
+    assert.strictEqual(off.enabled, false, 'pack do cliente não pôde ser desligado');
+    // A trilha vale nos DOIS sentidos: quem calou a vigilância é a pergunta que
+    // a auditoria faz primeiro.
+    assert.ok(off.enabledChangedBy, 'desligar sem autor na trilha');
+    assert.ok(off.enabledChangedAt, 'desligar sem data na trilha');
+
+    await rejects(call('setPackEnabled', { packId: 'não-existe', enabled: true }), 'content_pack_not_found');
+    await rejects(call('setPackEnabled', { packId: userPackId }), 'field_required');
+  });
+
+  await check('TC-B4b (proibitivo): `enabled` do pack só muda por setPackEnabled — a trilha não é burlável', async () => {
+    // Sem isto, a trilha `enabledChangedBy/At` seria decorativa: bastaria um
+    // PATCH na entidade para ligar o pack sem deixar rastro de quem ligou. A
+    // defesa é o @readonly da projeção (service.cds:39) — exercitada aqui, como
+    // TC-F2-7 faz por RuleVersions.
+    let blocked = false;
+    try {
+      await as((tx) => tx.run(UPDATE(ContentPacks).set({ enabled: true, enabledChangedBy: 'ninguém' }).where({ packId: userPackId })));
+    } catch { blocked = true; }
+    const depois = await as((tx) => tx.run(SELECT.one.from(ContentPacks).where({ packId: userPackId })));
+    assert.ok(blocked || depois.enabled === false,
+      'PATCH direto ligou o pack — ativação sem ato deliberado nem trilha (P4)');
+    assert.notStrictEqual(depois.enabledChangedBy, 'ninguém', 'a trilha foi reescrita por fora da action');
+  });
+
+  await check('TC-B7: syncInstalledPacks (produção) migra a chave da frota, casa por ruleKey e não alcança pack USER', async () => {
+    // O único consumidor de produção do syncPlan não era executado por teste
+    // nenhum: `plan.toKey`, o `ruleKey` das regras criadas, o skip do pack USER
+    // e a preservação do `enabled` viviam sem rede. Este caso roda a função com
+    // o ctx EXATO da política (`srv/worker/loop.js:190`), a partir do estado
+    // real da frota: pack em 1.0.1 e regras sem chave.
+    const packSync = require('../../srv/lib/pack-sync.js');
+    const CP = 'mav.context.ContentPacks';
+    const R = 'mav.context.Rules';
+    const RV = 'mav.context.RuleVersions';
+    const catalogo = packsCatalog.byId('btp-audit-baseline');
+    const snap = (rows) => rows.map((r) => ({ ID: r.ID, name: r.name, ruleKey: r.ruleKey, enabled: r.enabled }));
+
+    await db.run(UPDATE(CP).set({ version: '1.0.1' }).where({ packId: 'btp-audit-baseline' }));
+    await db.run(UPDATE(R).set({ ruleKey: null }).where({ pack_packId: 'btp-audit-baseline' }));
+
+    const userAntes = snap(await db.run(SELECT.from(R).where({ pack_packId: userPackId }).orderBy('ID')));
+    const versoesAntes = (await db.run(SELECT.from(RV))).length;
+
+    // `now` em epoch ms: é o que policyTick entrega às três políticas.
+    const t1 = await packSync.syncInstalledPacks(db, { cds, logger: silent, now: Date.now() });
+
+    const migradas = await db.run(SELECT.from(R).columns('name', 'ruleKey').where({ pack_packId: 'btp-audit-baseline' }));
+    assert.deepStrictEqual(
+      new Map(migradas.map((r) => [r.name, r.ruleKey])),
+      new Map(catalogo.rules.map((r) => [r.name, r.ruleKey])),
+      'o sync não gravou o ruleKey do catálogo — a migração da frota (plan.toKey) está inerte'
+    );
+    assert.strictEqual((await db.run(SELECT.from(RV))).length, versoesAntes,
+      'gravar a chave publicou versão — chave é identidade, não conteúdo avaliável');
+    assert.deepStrictEqual(
+      { updated: t1.updated, created: t1.created, deactivated: t1.deactivated },
+      { updated: 0, created: 0, deactivated: 0 },
+      `conteúdo idêntico ao catálogo gerou trabalho: ${JSON.stringify(t1)}`
+    );
+
+    const pack = await db.run(SELECT.one.from(CP).where({ packId: 'btp-audit-baseline' }));
+    assert.strictEqual(pack.version, catalogo.version, 'o sync não avançou a versão instalada');
+    // `now` chega em epoch ms e vai DIRETO para colunas Timestamp: sem
+    // normalização o sqlite guarda o epoch cru e a trilha vira ilegível.
+    assert.ok(Number.isFinite(Date.parse(pack.lastSyncAt)), `lastSyncAt não é um Timestamp legível: ${pack.lastSyncAt}`);
+    assert.strictEqual(pack.enabled, true, 'o sync mexeu na ativação do pack — é decisão do cliente (P3/P4)');
+    assert.ok(!pack.enabledChangedBy, 'o sync forjou trilha de ativação');
+
+    // Pack do cliente intocado — comportamento, não guarda específica: medido
+    // por mutação, o `origin === 'USER'` do pack-sync é REDUNDANTE (packId
+    // `user-<uuid8>` nunca existe no catálogo, então `byId` já o descarta na
+    // linha seguinte). É o comportamento que este caso protege.
+    assert.ok(t1.skipped >= 1, 'nenhum pack foi pulado — o pack USER deveria ter sido');
+    assert.deepStrictEqual(
+      snap(await db.run(SELECT.from(R).where({ pack_packId: userPackId }).orderBy('ID'))),
+      userAntes,
+      'o sync escreveu nas regras do pack do cliente'
+    );
+    const userPack = await db.run(SELECT.one.from(CP).where({ packId: userPackId }));
+    assert.strictEqual(userPack.enabled, false, 'o sync religou o pack que o cliente desligou');
+    assert.ok(!userPack.lastSyncAt, 'o sync marcou sincronização em pack do cliente');
+
+    // 2ª passada com a regra RENOMEADA e DESLIGADA no tenant — o cenário da
+    // DT-CTX-PACK-RULEKEY-01 percorrido pelo caminho de produção, não pela
+    // função pura: casa por chave, não recria, não religa.
+    const alvo = migradas[0];
+    await db.run(UPDATE(R).set({ name: 'rótulo trocado pelo cliente', enabled: false })
+      .where({ pack_packId: 'btp-audit-baseline', ruleKey: alvo.ruleKey }));
+    await db.run(UPDATE(CP).set({ version: '1.0.1' }).where({ packId: 'btp-audit-baseline' }));
+
+    const t2 = await packSync.syncInstalledPacks(db, { cds, logger: silent, now: Date.now() });
+    const depois = await db.run(SELECT.from(R).columns('ruleKey', 'enabled').where({ pack_packId: 'btp-audit-baseline' }));
+    assert.strictEqual(depois.length, catalogo.rules.length,
+      `a regra renomeada virou regra nova (${depois.length} regras) — casamento por nome regrediu`);
+    assert.strictEqual(t2.created, 0, 'a 2ª passada criou regra — a chave não foi usada no casamento');
+    assert.strictEqual(depois.find((r) => r.ruleKey === alvo.ruleKey)?.enabled, false,
+      'o sync religou a regra que o cliente havia desligado');
   });
 
   await check('TC-F2-9: idempotência de Events é estrutural (UNIQUE composto)', async () => {

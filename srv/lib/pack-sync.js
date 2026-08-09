@@ -10,7 +10,9 @@
  *     snapshot local é requisito de auditoria: a história do tenant fica
  *     inteira, e a reversão em 1 passo da F2 vale também para um upgrade ruim;
  *   - NUNCA toca `enabled/notify/cooldownMinutes` de regra existente (estado
- *     operacional é do cliente) nem regra `origin: USER` (cópias);
+ *     operacional é do cliente) nem regra `origin: USER` (cópias), nem o
+ *     `ContentPacks.enabled` (ativação é ato do cliente — P3/P4), nem sequer
+ *     entra em pack `origin: USER`;
  *   - regra que saiu do catálogo é DESATIVADA com nota, nunca deletada —
  *     apagar destruiria o histórico de achados que a referenciam.
  *
@@ -71,12 +73,27 @@ async function publish(db, cds, ruleId, { publishedBy, note, now }) {
  * @param {object} ctx    { cds, logger, now }
  * @returns {Promise<{packs:number, updated:number, created:number, deactivated:number, skipped:number}>}
  */
-async function syncInstalledPacks(db, { cds, logger = console, now = new Date().toISOString() } = {}) {
+async function syncInstalledPacks(db, { cds, logger = console, now: nowIn } = {}) {
   const { SELECT, INSERT, UPDATE } = cds.ql;
+  // O ctx das políticas entrega `now` em epoch ms (`loop.js:190`, mesmo contrato
+  // de scan/digest), mas o valor é gravado DIRETO em colunas Timestamp
+  // (`lastSyncAt`, `publishedAt not null`) — sem normalizar aqui, o sqlite
+  // guarda o epoch cru e a data do último sync deixa de ser legível.
+  const now = typeof nowIn === 'number'
+    ? new Date(nowIn).toISOString()
+    : (nowIn || new Date().toISOString());
   const total = { packs: 0, updated: 0, created: 0, deactivated: 0, skipped: 0 };
 
-  const installed = await db.run(SELECT.from(CONTENT_PACKS));
+  // `origin` decide se o pack é alcançável pelo sync. `enabled` viaja junto e
+  // NÃO é usado no corpo de propósito: é a ativação do cliente — o sync a lê e
+  // nunca a reescreve (TC-B7 confere a linha depois de sincronizar).
+  const installed = await db.run(
+    SELECT.from(CONTENT_PACKS).columns('packId', 'version', 'origin', 'enabled')
+  );
   for (const inst of installed) {
+    // Pack do cliente (cópia, ADR-0022): conteúdo dele, não da MAV — o sync
+    // nunca o alcança, nem para atualizar, nem para desativar.
+    if (inst.origin === 'USER') { total.skipped++; continue; }
     const catalogPack = packs.byId(inst.packId);
     if (!catalogPack) { total.skipped++; continue; }              // pack saiu do produto — nada a fazer aqui
     if (String(inst.version) === String(catalogPack.version)) { total.skipped++; continue; }
@@ -84,11 +101,17 @@ async function syncInstalledPacks(db, { cds, logger = console, now = new Date().
     total.packs++;
     const rules = await db.run(
       SELECT.from(RULES)
-        .columns('ID', 'name', 'origin', 'enabled', 'field', 'operator', 'value', 'criticality')
+        .columns('ID', 'name', 'ruleKey', 'origin', 'enabled', 'field', 'operator', 'value', 'criticality')
         .where({ pack_packId: inst.packId })
     );
-    const plan = packs.syncPlan(catalogPack, rules);
+    const plan = packs.syncPlan(catalogPack, rules, inst);
     const noteBase = `pack ${inst.packId} v${inst.version} → v${catalogPack.version}`;
+
+    for (const mig of plan.toKey) {
+      // Migração única (P5): grava a identidade estável na regra instalada antes
+      // do campo existir. Sem publicar versão — chave não é conteúdo avaliável.
+      await db.run(UPDATE(RULES).set({ ruleKey: mig.ruleKey }).where({ ID: mig.ID }));
+    }
 
     for (const upd of plan.toUpdate) {
       // SÓ conteúdo: enabled/notify/cooldownMinutes ficam como o cliente deixou.
@@ -112,6 +135,7 @@ async function syncInstalledPacks(db, { cds, logger = console, now = new Date().
         origin: 'PACK',
         baselineProtected: catalogPack.baselineProtected === true,
         pack_packId: inst.packId,
+        ruleKey: rule.ruleKey,
       }));
       const ruleId = created?.results?.[0]?.values?.[0] ?? created?.ID
         ?? (await db.run(SELECT.one.from(RULES).columns('ID')
@@ -130,6 +154,8 @@ async function syncInstalledPacks(db, { cds, logger = console, now = new Date().
 
     const outcome = `v${catalogPack.version}: ${plan.toUpdate.length} atualizada(s), `
       + `${plan.toCreate.length} criada(s), ${plan.toDeactivate.length} desativada(s)`;
+    // `enabled` fica FORA do set: ativação é decisão do cliente (P3/P4) e o
+    // sync é só conteúdo — um upgrade de pack nunca religa o que ele desligou.
     await db.run(UPDATE(CONTENT_PACKS).set({
       version: catalogPack.version,
       lastSyncAt: now,

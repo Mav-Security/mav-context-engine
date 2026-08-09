@@ -2,11 +2,12 @@
   "packId": "btp-audit-baseline",
   "name": "BTP Audit — baseline de segurança",
   "area": "SECURITY",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "baselineProtected": true,
   "description": "Regras mínimas de vigilância sobre o Audit Log do SAP BTP: autenticação, confiança, autorização e credenciais. Instalada como baseline protegida — não removível nem desativável.",
   "rules": [
     {
+      "ruleKey": "auth-failed",
       "name": "Falha de autenticação",
       "description": "Tentativa de login rejeitada. Isolada é ruído; em volume, indica ataque de força bruta ou credencial vazada.",
       "field": "eventType",
@@ -17,6 +18,7 @@
       "notify": true
     },
     {
+      "ruleKey": "destination-changed",
       "name": "Destination criada ou alterada",
       "description": "Destination governa para onde a plataforma se conecta e com que credencial — alteração muda a superfície de integração.",
       "field": "eventType",
@@ -27,6 +29,7 @@
       "notify": true
     },
     {
+      "ruleKey": "role-collection-changed",
       "name": "Role collection atribuída ou revogada",
       "description": "Mudança de autorização efetiva de um usuário: o caminho mais curto para escalonamento de privilégio.",
       "field": "eventType",
@@ -37,6 +40,7 @@
       "notify": true
     },
     {
+      "ruleKey": "trust-config-changed",
       "name": "Configuração de confiança (IdP) alterada",
       "description": "Trust configuration define quem pode emitir identidade aceita pelo subaccount — alteração indevida permite personificação.",
       "field": "eventType",
@@ -47,6 +51,7 @@
       "notify": true
     },
     {
+      "ruleKey": "user-created",
       "name": "Usuário criado",
       "description": "Criação de identidade no subaccount — acompanha onboarding legítimo e também persistência de invasor.",
       "field": "eventType",
@@ -57,6 +62,7 @@
       "notify": true
     },
     {
+      "ruleKey": "service-binding-emitted",
       "name": "Service key / binding emitido",
       "description": "Service keys e bindings são credenciais de longa duração para acesso programático: emissão fora de processo é risco direto de vazamento. O Audit Log do BTP registra ambos como service_bindings (vocabulário canônico 'service-binding.*' — medido na F4).",
       "field": "eventType",

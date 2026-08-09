@@ -69,9 +69,9 @@ Entitlements na **subaccount provider** (extraídos do PLAN — P2, P8, P14, P15
 | IAS + IPS com trust na subaccount (validado pelo operador — P14) | F1; formalização em IA-F1b |
 | SAP Audit Log Service **plano premium** | F2 (plugin `@cap-js/audit-logging`) |
 | SAP Event Mesh | **F4b** (porta push; o pull funciona sem ela — R5; é parte do gatilho da F4b — §4.5b) |
-| Instância `auditlog-management` (plano `default`) + Destination `MAV.connectorType=AUDITLOG` | F4 (runtime do conector `AUDITLOG`) |
+| Instância `auditlog-management` (plano `default`) + Destination `MAV.connectorType=AUDITLOG` **na subaccount do CONSUMER** (ADR-0023 — em DEV, a subaccount de teste que assina; em produção é ato do próprio cliente) | F4 (runtime do conector `AUDITLOG`) |
 | Mail Destination central do provider — **`SMTP_MAIL`** (criada 2026-08-08; SMTP Mailtrap, remetente `no-reply@mavhub.com`) | F5 (a cadeia de observação A exige entrega real de e-mail) |
-| Cloud Connector acessível para `S4_PRIVATE` (fase de teste) | **F4b** (parte do gatilho — §4.5b) |
+| Cloud Connector acessível para `S4_PRIVATE` (fase de teste) — conectado à subaccount **do cliente/consumer**, nunca à do provider (ADR-0023) | **F4b** (parte do gatilho — §4.5b) |
 | Object Store | F6 |
 | HTML5 Application Repository | F7 |
 | SAP Build Work Zone **numa subaccount de teste** (valida o content provider) | F7 (fallback standalone não depende) |
@@ -98,7 +98,7 @@ Entitlements na **subaccount provider** (extraídos do PLAN — P2, P8, P14, P15
 | XSUAA (`xsuaa`/`application`, `xs-security.json` versionado) — F1 descomenta | **Trust IAS** na subaccount (OIDC, Establish Trust) — já feito; atribuição de role collections a usuários/grupos IAS pós-primeiro-deploy |
 | SaaS Registry (`saas-registry`/`application`, callbacks versionados no mta) — F1 | **Subaccount consumer de teste** (mesmo global account) — para o teste real de subscribe |
 | Service Manager (`service-manager`/`container`) para o sidecar mtxs — F1 | **Assinaturas de aplicação** no cockpit: `tools` (HANA Central, já feita); `enterprise-messaging-hub`/`standard` (F4b); Work Zone de teste (F7) |
-| Destination service (`destination`/`lite`) — F4/F5 | **Conteúdo de destinations** (Mail Destination central, destinations de fonte com `MAV.*`) — entradas criadas na UI do serviço (F4/F5); **Cloud Connector** (F4b, lado da fonte S4) |
+| Destination service (`destination`/`lite`) — F4/F5 | **Conteúdo de destinations** — Mail Destination central **na subaccount do provider** (ADR-0006) e destinations de fonte com `MAV.*` **na subaccount do consumer** (ADR-0023), criadas na UI do serviço (F4/F5); **Cloud Connector** na subaccount do cliente (F4b, lado da fonte S4) |
 | Event Mesh (`enterprise-messaging`/`default`, config de namespace no mta) — F4b | **Instância AI Core Extended** (IA-F0) e **Object Store** (F6) — decisão managed×manual registrada no PLAN de cada frente |
 
 Toolchain local: Node.js 20+, `@sap/cds-dk` com suporte a `hana`/`mtxs`, `mbt`, `cf` CLI. A F0 **verifica e documenta** cada item acima (linha do checklist da própria F0); item ausente vira bloqueio declarado da frente correspondente, não da F0 inteira.
@@ -112,7 +112,7 @@ Cada subseção é fiel à tabela do PLAN §8. Os passos abaixo são o esqueleto
 **Objetivo:** repositório instanciado do template, adaptado a HANA/mtxs, com ADRs, pitfalls e CI operantes. **Pré-condições:** nenhuma (primeira frente); entitlements do §3 verificáveis.
 
 1. Instanciar o `mav-cap-template` no repo `mav-context-engine` em **dois atos** — o `scripts/init-project.js` **não copia entre repos** (só renomeia placeholders in place na raiz onde roda): primeiro **copiar a árvore do template com lista de exclusão dos 4 docs que já existem** — [business/POSICIONAMENTO_MERCADO.md](business/POSICIONAMENTO_MERCADO.md), [architecture/OVERVIEW.md](architecture/OVERVIEW.md) (colide no mesmo caminho relativo com o do template; o do produto prevalece), [work/PLAN_CTX_MASTER.md](work/PLAN_CTX_MASTER.md) e este roteiro —, depois rodar `init-project.js` **já dentro do repo do produto**. O mecanismo exato (exclusão na cópia × backup/restauração) é fixado no PLAN da F0.
-2. Adaptar o template (que nasce PostgreSQL — ADR-0003) a **HANA + mtxs**: `package.json` (adicionar `@sap/cds-mtxs`, remover driver PostgreSQL), `cds requires` com perfil `hana`, `mta.yaml`, remoção dos scripts/artefatos PG.
+2. Adaptar o template (que nasce PostgreSQL) a **HANA + mtxs** ([ADR-0014](architecture/adr/ADR-0014-hana-cloud-e-cds-mtxs.md)): `package.json` (adicionar `@sap/cds-mtxs`, remover driver PostgreSQL), `cds requires` com perfil `hana`, `mta.yaml`, remoção dos scripts/artefatos PG.
 3. Registrar os **ADRs 0006–0018** (via `/new-adr`): 0014 (HANA+mtxs) **marca como Substituído o ADR-0003** — único dos três que existe como arquivo no template; 0004/0005 pertencem ao baseline antigo, não existem no repo instanciado, e o supersede deles é registrado apenas no texto do 0014; 0013 reescrito (UI híbrida/Work Zone); 0015 (modelo limpo), 0016 (fila única), 0017 (porta push), 0018 (auditoria via plugin); 0006–0012 conforme OVERVIEW §7. Todos **Aceitos antes de F2**. *Nota:* a linha F0 do PLAN §8 ("ADRs 0013–0018") e a P4 ("numeram a partir de 0014") registram só o recorte novo e estão aquém do checklist §7 do PLAN e do OVERVIEW §7 — o intervalo completo 0006–0018 é a leitura que prevalece.
 4. Registrar as **lições L1–L10** (PLAN §1.4) em `docs/standards/pitfalls.md` — a herança paga do Sentinel entra como conhecimento versionado.
 5. Verificar entitlements do §3 e documentar o resultado (o que existe, o que bloqueia qual frente).
@@ -138,7 +138,7 @@ Cada subseção é fiel à tabela do PLAN §8. Os passos abaixo são o esqueleto
 
 **Objetivo:** modelo de negócio completo no container do tenant e avaliador de regras com versões nativas. **Pré-condições:** F1; ADRs 0015/0018 Aceitos; ALS premium disponível.
 
-1. Modelar o **núcleo do motor** no container do tenant (`db/schema.cds`): `Sources` (ponteiro para BTP Destination — ADR-0019), `Rules`, `RuleSources`, `RuleVersions`, `ContentPacks`, `Events` — **sem OrgUnits, sem matrizes, PKs naturais** (P9). *(Emenda de minimalismo, operador 2026-08-07: as demais entidades do PLAN §2.2 nascem nas frentes donas — nada de schema-only especulativo.)*
+1. Modelar o **núcleo do motor** no container do tenant (`db/schema.cds`): `Sources` (ponteiro para BTP Destination da subaccount do assinante — ADR-0023), `Rules`, `RuleSources`, `RuleVersions`, `ContentPacks`, `Events` — **sem OrgUnits, sem matrizes, PKs naturais** (P9). *(Emenda de minimalismo, operador 2026-08-07: as demais entidades do PLAN §2.2 nascem nas frentes donas — nada de schema-only especulativo.)*
 2. Anotar `@PersonalData` e ativar `@cap-js/audit-logging` (P15). O trigger HDI append-only de `AiRuleChangeLog` **não nasce aqui**: a entidade nasce na F2 (passo 1), mas o trigger e o TC-CTX-24(c) são entrega da **IA-F4**, conforme PLAN §11.6.
 3. Implementar o avaliador de regras: compilação da regra simples, avaliação **sempre sobre `RuleVersions` publicadas**, snapshot em `Findings.evaluatedAttributes`.
 4. Implementar `UpsertSimpleRule` + dry-run/simulação contra janela histórica; reversão em 1 passo (republicar versão anterior).
@@ -163,7 +163,7 @@ Cada subseção é fiel à tabela do PLAN §8. Os passos abaixo são o esqueleto
 
 ### 4.5 F4 — `PLAN_CTX_INGESTAO` (arquitetura de ingestão + `AUDITLOG` + Normalize)
 
-**Objetivo:** a arquitetura de ingestão extensível (registry de conectores — PLAN master §3.3) provada fim-a-fim com o primeiro conector pull. **Pré-condições:** F3; ADR-0017 e ADR-0019 Aceitos; instância `auditlog-management` + Destination `MAV.connectorType=AUDITLOG` na subaccount. *(Split F4/F4b, operador 2026-08-08: `S4_PRIVATE` e a porta push Event Mesh saem desta frente para a **§4.5b**, com gatilho próprio — a arquitetura já nasce pronta para elas.)*
+**Objetivo:** a arquitetura de ingestão extensível (registry de conectores — PLAN master §3.3) provada fim-a-fim com o primeiro conector pull. **Pré-condições:** F3; ADR-0017 e ADR-0023 Aceitos; instância `auditlog-management` + Destination `MAV.connectorType=AUDITLOG` **na subaccount do CONSUMER** (o produto resolve tenant-aware por `iss` e nunca cai no provider — ADR-0023). *(Split F4/F4b, operador 2026-08-08: `S4_PRIVATE` e a porta push Event Mesh saem desta frente para a **§4.5b**, com gatilho próprio — a arquitetura já nasce pronta para elas.)*
 
 1. Implementar o registry de conectores + o conector pull `AUDITLOG` (BTP) com paginação e janela por parâmetros (P3). **Base de harvest §1.5-①:** `connector-registry.js`, `connector-http-config.js` e `auditlog-connector.js` do Sentinel entram copiados e adaptados (Destination `MAV.*`, erros tipados); a probe do contrato real da API permanece bloqueadora (regra 3 do harvest).
 2. Implementar **orçamento de páginas por fonte** (token bucket compartilhado varredura×extração — L7).
@@ -178,9 +178,9 @@ Cada subseção é fiel à tabela do PLAN §8. Os passos abaixo são o esqueleto
 
 ### 4.5b F4b — `PLAN_CTX_INGESTAO_S4_PUSH` (S/4HANA privado + porta push Event Mesh)
 
-**Objetivo:** a segunda e a terceira fontes sobre a arquitetura da F4 — S/4HANA on-premise via Cloud Connector (pull) e eventos de negócio via Event Mesh (push, CloudEvents) — provando na prática que fonte nova não toca o pipeline (PLAN master §3.3). **Gatilho (conferível):** Cloud Connector conectado à subaccount + sistema S/4 acessível + entitlements `enterprise-messaging`/`enterprise-messaging-hub` atribuídos. Enquanto não disparar, a frente fica registrada aqui e no portfólio (PLAN master §8) — **Event Mesh + S/4HANA não saem do roadmap**. **Pré-condições:** F4 executada.
+**Objetivo:** a segunda e a terceira fontes sobre a arquitetura da F4 — S/4HANA on-premise via Cloud Connector (pull) e eventos de negócio via Event Mesh (push, CloudEvents) — provando na prática que fonte nova não toca o pipeline (PLAN master §3.3). **Gatilho (conferível):** Cloud Connector conectado à subaccount **do cliente** (ADR-0023 — o on-premise dele nunca se conecta à subaccount da MAV) + sistema S/4 acessível + entitlements `enterprise-messaging`/`enterprise-messaging-hub` atribuídos na mesma subaccount. Enquanto não disparar, a frente fica registrada aqui e no portfólio (PLAN master §8) — **Event Mesh + S/4HANA não saem do roadmap**. **Pré-condições:** F4 executada.
 
-1. Implementar o conector pull `S4_PRIVATE` via Connectivity/Cloud Connector, registrado no registry da F4. **Base de harvest §1.5-①:** o `s4-private-connector.js` do Sentinel está completo e testado — entra copiado e adaptado ao contrato da F4.
+1. Implementar o conector pull `S4_PRIVATE` via Connectivity/Cloud Connector — destination `MAV.connectorType=S4_PRIVATE` na subaccount do cliente, resolvida pelo mesmo ponto tenant-aware da F4 (ADR-0023) —, registrado no registry da F4. **Base de harvest §1.5-①:** o `s4-private-connector.js` do Sentinel está completo e testado — entra copiado e adaptado ao contrato da F4.
 2. Implementar a porta push: handler Event Mesh, validação de origem/assinatura de CloudEvents, enfileiramento `INGEST` (executor registrado nesta frente); dedupe pull×push pela UNIQUE de `Events` (desenhada na F4).
 3. Doc de API/tópicos + coleção de requests — mesma janela.
 
@@ -234,7 +234,7 @@ Cada subseção é fiel à tabela do PLAN §8. Os passos abaixo são o esqueleto
 2. Job `ARCHIVE` por janela fechada: NDJSON + manifest (janela, contagem, sha256), idempotente; registry-first.
 3. **Invariante archive-before-purge fail-closed**: janitor só deleta janela coberta por arquivo confirmado; ausente → bloqueia + alerta (TC-CTX-25, proibitivo).
 4. Replay/backfill: re-ingestão a partir do NDJSON arquivado (dedupe pela UNIQUE de `Events`).
-5. **Modo avançado**: destino = Object Store do PRÓPRIO cliente via Destination na subaccount do assinante (`MAV.connectorType=ARCHIVE`, resolução tenant-aware — ADR-0019 aplicado a canal de saída); credencial custodiada/revogável pelo cliente, uso transitório por job; passo opcional do wizard com objeto-sonda (TC-CTX-26). Ato do cliente, fora do SaaS Registry.
+5. **Modo avançado**: destino = Object Store do PRÓPRIO cliente via Destination na subaccount do assinante (`MAV.connectorType=ARCHIVE`, resolução tenant-aware — ADR-0023 aplicado a canal de saída); credencial custodiada/revogável pelo cliente, uso transitório por job; passo opcional do wizard com objeto-sonda (TC-CTX-26). Ato do cliente, fora do SaaS Registry.
 6. Tier de retenção 365 d como item de pricing; metering de bytes em `ConsumptionCounters`.
 
 **Critério de saída:** TC-CTX-25 e 26; corpus de ML passa a nascer daqui (a antiga IA-0 foi absorvida — `PLAN_CTX_IA_SUGESTOES` depende desta frente). **Referência no sentinel:** o Object Store como backup de Excel+NDJSON é a origem funcional da ideia; harvest §1.5-③ cobre a mecânica de escrita.

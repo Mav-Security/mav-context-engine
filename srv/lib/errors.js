@@ -55,9 +55,11 @@ const MESSAGES = {
   channel_destination_invalid: "Destination '{name}' não serve como canal de e-mail: {detail}",
   notification_target_invalid: "Destinatário '{address}' inválido: {detail}",
 
-  // ── Ingestão: destinations (ADR-0019) e conectores (F4) ──────────
+  // ── Ingestão: destinations (ADR-0023) e conectores (F4) ──────────
   destination_not_found: "Destination '{name}' não existe na subaccount (ou o binding do Destination Service está ausente).",
-  destination_missing_contract: "Destination '{name}' não tem a Additional Property 'MAV.connectorType' (contrato ADR-0019).",
+  destination_missing_contract: "Destination '{name}' não tem a Additional Property 'MAV.connectorType' (contrato ADR-0023).",
+  destination_tenant_context_required: "Destination de sistema-fonte '{name}' exige contexto do assinante (subdomínio): fontes vivem na subaccount do TENANT e nunca são resolvidas na do provider (ADR-0023).",
+  pack_baseline_protected: "O content pack '{packId}' é uma baseline protegida e não pode ser desativado.",
   destination_wrong_connector: "Destination '{name}' é do tipo '{actual}', mas a fonte exige '{expected}'.",
   source_budget_exhausted: "Orçamento de páginas da fonte esgotado ({consumed} consumida(s)); a janela re-executa após o refill.",
   ingest_unknown_connector: "Sem normalizador para o connectorType '{connectorType}' — ingestão recusada (nunca 'meio certa').",
@@ -237,9 +239,25 @@ function destinationNotFound(name) {
   return buildError('destination_not_found', 404, { name });
 }
 
-/** 422 — destination existe mas não cumpre o contrato MAV.* (ADR-0019). */
+/** 422 — destination existe mas não cumpre o contrato MAV.* (ADR-0023). */
 function destinationMissingContract(name) {
   return buildError('destination_missing_contract', 422, { name });
+}
+
+/**
+ * 500 — tentativa de resolver destination de FONTE sem contexto de assinante.
+ *
+ * Não é erro do usuário: é defeito de programação/topologia (chamador que não
+ * propagou o subdomínio do tenant). Falhar TIPADO e alto é o ponto — o ADR-0023
+ * proíbe cair na subaccount do provider, que devolveria dados de outro tenant.
+ */
+function destinationTenantContextRequired(name) {
+  return buildError('destination_tenant_context_required', 500, { name });
+}
+
+/** 403 — pack de baseline protegida não pode ser desativado (ADR-0022). */
+function packBaselineProtected(packId) {
+  return buildError('pack_baseline_protected', 403, { packId });
 }
 
 /** 422 — destination de outro connectorType que o exigido pela fonte. */
@@ -295,7 +313,9 @@ module.exports = {
   notificationTargetInvalid,
   destinationNotFound,
   destinationMissingContract,
+  destinationTenantContextRequired,
   destinationWrongConnector,
+  packBaselineProtected,
   sourceBudgetExhausted,
   ingestUnknownConnector,
   asError,

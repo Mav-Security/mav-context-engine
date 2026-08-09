@@ -3,12 +3,18 @@
 # Em DEV (us10-001): trocar @host e obter bearer via XSUAA (ver 01_motor_de_regras.http).
 #
 # Pré-requisito de plataforma (runbook §5.2): destination com
-# MAV.connectorType=AUDITLOG criada no cockpit do provider.
+# MAV.connectorType=AUDITLOG criada no cockpit DO CLIENTE, na subaccount que
+# assinou o produto (ADR-0023). O produto NÃO procura a destination na
+# subaccount do provider — resolve por `iss` do assinante e falha tipado
+# (destination_tenant_context_required) se o contexto do tenant faltar.
 
+# `@path: '/main'` em srv/service.cds começa com "/" — é caminho ABSOLUTO e o
+# prefixo do protocolo (/odata/v4) NÃO é prependido (cds.compile.to.serviceinfo
+# devolve urlPath "main/"). Não há approuter reescrevendo rota neste repo.
 @host = http://localhost:4004
-@main = {{host}}/odata/v4/main
+@main = {{host}}/main
 
-### 1. Criar a fonte apontando para a destination (ADR-0019: só o ponteiro)
+### 1. Criar a fonte apontando para a destination (ADR-0023: só o ponteiro)
 POST {{main}}/Sources
 Content-Type: application/json
 

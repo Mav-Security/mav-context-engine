@@ -47,8 +47,12 @@ function createLoop({ listTenants, withTenant, logger = console, owner = makeOwn
    * Executa um job já reivindicado, com renovação de lease e teto de runtime.
    * Fecha SEMPRE com fencing; `false` no fecho = posse perdida (o reaper já
    * requeueou e outro dono assumiu) → loga e **não** reporta sucesso.
+   *
+   * `subdomain` atravessa até o ctx do executor por exigência do ADR-0023: é o
+   * que permite resolver a destination da fonte na subaccount DO ASSINANTE. O
+   * worker continua sem saber o que é SCAN — só carrega a identidade do tenant.
    */
-  async function runJob(db, tenantId, job) {
+  async function runJob(db, tenantId, job, subdomain) {
     inFlight.set(job.ID, { tenantId, owner: job.owner });
     const controller = new AbortController();
     let renewTimer = null;
@@ -96,7 +100,7 @@ function createLoop({ listTenants, withTenant, logger = console, owner = makeOwn
       });
 
       await Promise.race([
-        executor(job, { tenant: tenantId, db, logger, signal: controller.signal }),
+        executor(job, { tenant: tenantId, subdomain, db, logger, signal: controller.signal }),
         capped,
       ]);
 
@@ -133,12 +137,15 @@ function createLoop({ listTenants, withTenant, logger = console, owner = makeOwn
 
     for (const t of tenants) {
       const tenantId = t.tenantId ?? t;
+      // O `listTenants` do worker é o platform-reader, que já projeta
+      // `subdomain` — daqui ele viaja até o resolvedor de fonte (ADR-0023).
+      const subdomain = t?.subdomain;
       try {
         await withTenant(tenantId, async (db) => {
           const job = await queue.claim(db, { owner, leaseSeconds: cfg.leaseSeconds, logger });
           if (!job) return;
           summary.claimed++;
-          const { outcome } = await runJob(db, tenantId, job);
+          const { outcome } = await runJob(db, tenantId, job, subdomain);
           if (outcome === 'completed') summary.completed++;
           else if (outcome === 'lost') summary.lost++;
           else summary.failed++;
@@ -184,7 +191,9 @@ function createLoop({ listTenants, withTenant, logger = console, owner = makeOwn
       const tenantId = t.tenantId ?? t;
       for (const [name, fn] of registered) {
         try {
-          await withTenant(tenantId, (db) => fn(db, { tenant: tenantId, logger, now: Date.now() }));
+          // Mesma identidade do ctx do executor: política que enfileira/resolve
+          // fonte precisa do subdomínio do assinante (ADR-0023).
+          await withTenant(tenantId, (db) => fn(db, { tenant: tenantId, subdomain: t?.subdomain, logger, now: Date.now() }));
         } catch (e) {
           summary.failures++;
           logger.warn(`[worker] política '${name}' falhou no tenant ${tenantId}:`, e.message);

@@ -120,8 +120,9 @@ Famílias de **ingestão** (F4 — destination/conector; consumidor: [02_Ingesta
 
 | Chave | Uso | Status | Placeholders |
 |---|---|---|---|
-| `destination_not_found` | Destination inexistente na subaccount (ou binding ausente) | 404 | `{name}` |
-| `destination_missing_contract` | Destination sem `MAV.connectorType` (ADR-0019) | 422 | `{name}` |
+| `destination_not_found` | Destination inexistente na subaccount **do assinante** (ou binding ausente) | 404 | `{name}` |
+| `destination_missing_contract` | Destination sem `MAV.connectorType` (ADR-0023) | 422 | `{name}` |
+| `destination_tenant_context_required` | Resolução de destination de FONTE sem contexto do assinante (`subdomain` ausente no ctx). **Não é erro do usuário**: é defeito de topologia — o [ADR-0023](../architecture/adr/ADR-0023-destinations-de-fonte-na-subaccount-do-tenant.md) proíbe o fallback à subaccount do provider, que devolveria dado de outro tenant. Falha ANTES de qualquer lookup | 500 | `{name}` |
 | `destination_wrong_connector` | Destination de tipo ≠ do exigido pela fonte | 422 | `{name}`, `{actual}`, `{expected}` |
 | `source_budget_exhausted` | Token bucket da fonte esgotou no meio da janela (job re-tenta pós-refill) | 429 | `{consumed}` |
 | `ingest_unknown_connector` | `connectorType` sem mapper no registry do Normalize | 422 | `{connectorType}` |
@@ -131,6 +132,7 @@ Famílias de **conteúdo gerenciado e notificação** (F5 — ADR-0022/0006; con
 | Chave | Uso | Status | Placeholders |
 |---|---|---|---|
 | `rule_pack_content_immutable` | Alteração da dimensão CONTEÚDO (`field/operator/value/criticality`) de regra `origin: PACK` — customização é por cópia | 403 | `{name}`, `{fields}` |
+| `pack_baseline_protected` | `setPackEnabled(pack, false)` num pack de baseline — silenciar baseline é pelo kill-switch de notificação, não desligando a detecção | 403 | `{packId}` |
 | `channel_destination_invalid` | Destination não serve como canal de e-mail (ausente, tipo ≠ MAIL, sem destinatário válido) | 422 | `{name}`, `{detail}` |
 | `notification_target_invalid` | Endereço de destinatário fora do formato aceito | 400 | `{address}`, `{detail}` |
 

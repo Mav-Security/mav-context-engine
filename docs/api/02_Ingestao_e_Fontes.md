@@ -1,30 +1,35 @@
 # Ingestão e Fontes (F4)
 
-Contrato da ingestão pull: como uma fonte vira eventos consultáveis — destination BTP com `MAV.*` (ADR-0019), janela por watermark, orçamento por página e o **vocabulário canônico de `eventType`** que os content packs casam.
+Contrato da ingestão pull: como uma fonte vira eventos consultáveis — destination BTP com `MAV.*` na subaccount do próprio tenant (ADR-0023), janela por watermark, orçamento por página e o **vocabulário canônico de `eventType`** que os content packs casam.
 
 ## Status
 
 | Campo | Valor |
 |---|---|
 | Cadastro de fonte | Entidade `Sources` do `MainService` (`/main`) — ponteiro para a destination + cadência |
-| Conexão | **Exclusivamente** BTP Destination (ADR-0019) — o produto não tem tela/CRUD de conexão nem custodia credencial |
+| Conexão | **Exclusivamente** BTP Destination **na subaccount do assinante** ([ADR-0023](../architecture/adr/ADR-0023-destinations-de-fonte-na-subaccount-do-tenant.md)) — o produto não tem tela/CRUD de conexão nem custodia credencial |
 | Executor | `SCAN` (worker da fila única — [job-queue.md](../runtime/job-queue.md)) |
 | Fontes CDS/JS | [`db/schema.cds`](../../db/schema.cds) (`Sources`, `Events`, `Jobs.windowFrom/To`) · [`srv/lib/destinations.js`](../../srv/lib/destinations.js) · [`srv/connectors/`](../../srv/connectors/) |
 | Requests | [`requests/ingestao.http`](requests/ingestao.http) |
 
 ## 1. Contrato da destination (`MAV.*`)
 
-A conexão de uma fonte vive numa **BTP Destination na subaccount**, administrada no cockpit — nunca no produto. O produto resolve por nome em runtime (ponto único: `srv/lib/destinations.js`) e valida:
+A conexão de uma fonte vive numa **BTP Destination na subaccount DO TENANT** — a subaccount que assinou o produto, administrada pelo **cliente no cockpit dele**, nunca no produto e nunca na subaccount do provider. O produto resolve por nome em runtime (ponto único: `srv/lib/destinations.js`) e valida:
 
 | Additional Property | Obrigatória | Valores (v1) | Efeito |
 |---|---|---|---|
 | `MAV.connectorType` | **Sim** | `AUDITLOG` | Seleciona o conector/mapper; divergência com a fonte → erro tipado, nunca leitura às cegas |
 
-Destination para o Audit Log do BTP (runbook §5.2): URL do serviço `auditlog-management` + `OAuth2ClientCredentials` da service key + `MAV.connectorType=AUDITLOG`.
+Destination para o Audit Log do BTP (runbook §5.2): URL do serviço `auditlog-management` **da subaccount do cliente** + `OAuth2ClientCredentials` da service key dele + `MAV.connectorType=AUDITLOG`.
+
+**Resolução tenant-aware (ADR-0023).** O lookup carrega sempre o contexto do assinante (`iss = https://<subdomain>.<uaadomain>`) e **estratégia `alwaysSubscriber`** — a busca na subaccount do provider não existe para fontes. Duas consequências de contrato:
+
+- Sem contexto de tenant no caminho de execução, o resolvedor falha **antes** de qualquer lookup, com `destination_tenant_context_required` (500) — nunca cai no provider, que devolveria dado de outro tenant.
+- Destination homônima em dois tenants resolve para objetos distintos: o cache é chaveado por `(tenant, nome)`.
 
 *Nota de implementação (contrato medido):* o SDK entrega as Additional Properties em `originalProperties.destinationConfiguration` — não na raiz do objeto de destination (pitfall §4.9).
 
-Erros de resolução (todos no [contrato de erro](00_Contrato_de_Erro.md)): `destination_not_found` (404), `destination_missing_contract` (422), `destination_wrong_connector` (422).
+Erros de resolução (todos no [contrato de erro](00_Contrato_de_Erro.md)): `destination_not_found` (404), `destination_missing_contract` (422), `destination_wrong_connector` (422), `destination_tenant_context_required` (500).
 
 ## 2. Janela, watermark e cadência
 
@@ -81,7 +86,8 @@ Notas de medição: service keys aparecem no Audit Log como **service_bindings**
 
 | Sintoma | Causa provável | Ação |
 |---|---|---|
-| Job SCAN em retry com `destination_not_found` | Nome da destination ≠ `Sources.destinationName`, ou binding `-destination` ausente | Conferir cockpit + `cf env` |
+| Job SCAN em retry com `destination_not_found` | Nome da destination ≠ `Sources.destinationName`, ou a destination não existe **na subaccount do cliente** (ela NÃO é procurada no provider — ADR-0023) | Conferir no cockpit **DO CLIENTE** (a subaccount assinante) + `cf env` do binding `-destination` |
+| `destination_tenant_context_required` (500) | Caminho de execução sem contexto de tenant (`subdomain` não propagado até o resolvedor) — defeito de topologia, não do cliente | Abrir issue com o job/tenant do log; o resolvedor imprime o `iss` que tentaria usar |
 | `Failed to build headers` (erro do SDK, sem código nosso) | Credencial da destination não emite token — tipicamente **Token Service URL sem `/oauth/token`** | Runbook §5.2 (pegadinha medida): testar `POST <tokenServiceUrl>/oauth/token` com `grant_type=client_credentials` |
 | `destination_missing_contract` / `destination_wrong_connector` | Additional Property `MAV.connectorType` ausente/errada | Corrigir a destination |
 | `source_budget_exhausted` recorrente | Janela grande demais para a capacidade | Aguardar refill; ajustar `SOURCE_BUDGET_PAGES_PER_HOUR` ou reduzir lookback |

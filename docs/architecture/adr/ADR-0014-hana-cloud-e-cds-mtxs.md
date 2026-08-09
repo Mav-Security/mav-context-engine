@@ -50,4 +50,4 @@ O template de origem (`mav-cap-template` v1.0.0) nasce PostgreSQL por decisão p
 
 ## Status
 
-Aceita — 2026-08-06. *(Proveniência: PLAN master P2/§3.1, Revisão 5 — pivô greenfield; substitui o [ADR-0003](ADR-0003-postgresql-como-banco.md) neste produto; materializada pela frente F0.)*
+Aceita — 2026-08-06. *(Proveniência: PLAN master P2/§3.1, Revisão 5 — pivô greenfield; substitui o [ADR-0003](archived/ADR-0003-postgresql-como-banco.md) neste produto; materializada pela frente F0.)*

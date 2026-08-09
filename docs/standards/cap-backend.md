@@ -280,5 +280,5 @@ Se o projeto é multi-cliente com isolamento lógico (banco compartilhado + colu
 - [testing.md](testing.md) — pirâmide de testes e contrato de suítes (0/42/FAIL).
 - [../api/guide.md](../api/guide.md) — como documentar a API de um domínio.
 - [../architecture/adr/ADR-0002-apps-ui5-em-shell-separado.md](../architecture/adr/ADR-0002-apps-ui5-em-shell-separado.md) — apps UI5 vivem em repositório shell separado.
-- [../architecture/adr/ADR-0003-postgresql-como-banco.md](../architecture/adr/ADR-0003-postgresql-como-banco.md) — banco de dados do projeto.
+- [../architecture/adr/ADR-0014-hana-cloud-e-cds-mtxs.md](../architecture/adr/ADR-0014-hana-cloud-e-cds-mtxs.md) — banco de dados do projeto (HANA Cloud + `cds-mtxs`).
 - [../process/PLAN_GUIDE.md](../process/PLAN_GUIDE.md) e [../process/PROMPT_GUIDE.md](../process/PROMPT_GUIDE.md) — processo de mudança.

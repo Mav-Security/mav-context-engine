@@ -23,7 +23,7 @@ Severidades: `🔴 Alta` · `🟠 Média` · `🟢 Baixa` · `⚪ n/d`. Áreas e
 | DT | Sev | § | Área | Descrição |
 |---|---|---|---|---|
 
-*Registro vazio — a DT do ciclo de vida de content packs foi resolvida na F5 (2026-08-08) e vive apenas em [`DIVIDA_TECNICA_RESOLVIDA.md`](../work/done/DIVIDA_TECNICA_RESOLVIDA.md) §2.*
+*Registro vazio — a DT do `ruleKey` e a validação de runtime da onda de correção foram fechadas em 2026-08-08 e vivem apenas em [`DIVIDA_TECNICA_RESOLVIDA.md`](../work/done/DIVIDA_TECNICA_RESOLVIDA.md) §3.*
 
 ---
 
@@ -33,7 +33,7 @@ Severidades: `🔴 Alta` · `🟠 Média` · `🟢 Baixa` · `⚪ n/d`. Áreas e
 
 | DT | Sev | § | Área | O que precisa ser decidido — e por quem |
 |---|---|---|---|---|
-| DT-CTX-PACK-RULEKEY-01 | 🟠 Média | [§4](DIVIDA_TECNICA_CONSOLIDADA.md#4--f5--classificação--notificação-prompt_ctx_classify_notify) | Content packs | **Decisões tomadas em 2026-08-08** (ativação é POR PACK — herança do Sentinel `RuleMatrices.active` —, compondo com `Rules.enabled`; cópia/draft nasce INATIVA; `ruleKey` estável ≠ `name`). Implementação = Frente B do [PLAN_CTX_CORRECAO_ARQUITETURA](../work/PLAN_CTX_CORRECAO_ARQUITETURA.md) (em revisão), que fecha esta DT |
+| DT-CTX-ATIVACAO-UNIDADE-01 | 🔴 Alta | [§5](DIVIDA_TECNICA_CONSOLIDADA.md#5--onda-de-correção-de-arquitetura-prompt_ctx_correcao_arquitetura) | Motor / modelo | **Qual é a unidade de ativação: a regra ou o conjunto?** Hoje é a regra (ADR-0015 removeu as matrizes de propósito e previu esta reavaliação); esta onda reintroduziu meia camada de conjunto via `ContentPacks.enabled`. Decidir **antes da F7** — a UI é desenhada em cima disso |
 
 ---
 

@@ -1,10 +1,12 @@
 # PROMPT — Onda de correção: destinations tenant-aware, ciclo de ativação de packs e limpeza de documentos vivos
 
-**Ref:** [PLAN_CTX_CORRECAO_ARQUITETURA.md](PLAN_CTX_CORRECAO_ARQUITETURA.md) (fonte da verdade das decisões — este PROMPT executa, não re-decide); [ADR-0023](../architecture/adr/ADR-0023-destinations-de-fonte-na-subaccount-do-tenant.md) (lei da Frente A); [ADR-0022](../architecture/adr/ADR-0022-content-packs-built-in-sync-e-copia.md) (packs); referência de herança: `sentinel/db/schema.cds:51-77` (`RuleMatrices.active` SEPARADO de `status`) e `sentinel/srv/lib/connectors/auditlog-connector.js` (padrão `iss`/`requireSubscriberContext` — harvest §1.5-①, leitura obrigatória na ETAPA 1).
+**Ref:** [PLAN_CTX_CORRECAO_ARQUITETURA.md](PLAN_CTX_CORRECAO_ARQUITETURA.md) (fonte da verdade das decisões — este PROMPT executa, não re-decide); [ADR-0023](../../architecture/adr/ADR-0023-destinations-de-fonte-na-subaccount-do-tenant.md) (lei da Frente A); [ADR-0022](../../architecture/adr/ADR-0022-content-packs-built-in-sync-e-copia.md) (packs); referência de herança: `sentinel/db/schema.cds:51-77` (`RuleMatrices.active` SEPARADO de `status`) e `sentinel/srv/lib/connectors/auditlog-connector.js` (padrão `iss`/`requireSubscriberContext` — harvest §1.5-①, leitura obrigatória na ETAPA 1).
 **Pré-requisito:** F4 (`PROMPT_CTX_INGESTAO`) e F5 (`PROMPT_CTX_CLASSIFY_NOTIFY`) integrados na main (verificar na ETAPA 0).
 **Resultado:** (1) `resolveSourceDestination` sem contexto de subscriber lança `destination_tenant_context_required` ANTES de qualquer lookup, e com contexto resolve via `iss` na subaccount do assinante — o SCAN do DEV lê o audit log do **consumer** (SQL prova subaccount ID ≠ provider); (2) cache de destination com chave `(tenant, nome)` — 2 tenants homônimos recebem objetos distintos; (3) `copyContentPack` cria pack `origin USER` com `enabled=false` (draft→inativo), `setPackEnabled` liga/desliga com trilha, classifier ignora regras de pack desabilitado; (4) rename de regra no catálogo com `ruleKey` estável preserva o estado do cliente (fecha DT-CTX-PACK-RULEKEY-01); (5) ADR-0019 e ADR-0003 vivem em `docs/architecture/adr/archived/`, diretório ativo só com o vigente, lint verde.
 
 **Criticidade:** CRÍTICA — isolamento de tenant (resolução de destination) + máquina de estados (ativação de packs × classifier). A seção `ATALHO DE VALIDAÇÃO PROFUNDA` ao final é mantida.
+
+**Status (2026-08-08):** **concluído** — ETAPAS 0–11 executadas. Porta 1 (checklist), porta 2 (`npm test` 16/16) e porta 3 (cadeia §5.2 do PLAN, elos 1–5 observados no DEV) atravessadas; `DT-CTX-PACK-RULEKEY-01` e `DT-VALIDATION-RUNTIME-PENDING-01` fechadas na RESOLVIDA §3. Par arquivado.
 
 ## Diretivas de Implementação
 
@@ -116,9 +118,13 @@ function uaaDomain() {
 
 ### 1.3 Dois pontos de entrada nomeados (o `resolve()` genérico morre — P1)
 
+**CORREÇÃO DE CONTRATO (finding F1 da ETAPA 0 — medida no source do SDK, não negociável):** passar `iss` **NÃO basta**. O default de `selectionStrategy` é `subscriberFirst` (`destination-from-service.js:93`), cuja implementação é `findDestination(subscriber) || findDestination(provider) || null` (`destination-selection-strategies.js:36-40`) — se a destination não existir na subaccount do assinante, **ou** se a obtenção do token de subscriber falhar (o SDK só faz `logger.warn` e devolve `undefined` — `get-subscriber-token.js:41-45`, e então `isSubscriberNeeded()` retorna false), o SDK devolve **silenciosamente a destination homônima do PROVIDER**: exatamente o vazamento cross-tenant que o ADR-0023 proíbe. Obrigatório passar `selectionStrategy: alwaysSubscriber` (`findDestination(subscriber) || null` — `isProviderNeeded()` retorna false de saída, `destination-from-service.js:314-316`); a busca no provider deixa de existir para fontes e a ausência vira `destination_not_found` (falha ALTA e tipada). Simetricamente, o canal usa `alwaysProvider` — explícito, imune a contexto de subscriber acidental.
+
 ```js
 // ANTES (:115): async function resolve(name, expectedType) { ... cache.get(name) ... }
 // DEPOIS — FONTE (ADR-0023): subscriber OBRIGATÓRIO; throw ANTES de qualquer lookup
+const { alwaysSubscriber, alwaysProvider } = require('@sap-cloud-sdk/connectivity');
+
 async function resolveSourceDestination(name, expectedType, { subdomain } = {}) {
   if (!name) throw asError(destinationNotFound(String(name)));
   if (!subdomain) throw asError(destinationTenantContextRequired(name));
@@ -128,6 +134,7 @@ async function resolveSourceDestination(name, expectedType, { subdomain } = {}) 
   const destination = await getDestinationWithTimeout({
     destinationName: name,
     iss: `https://${subdomain}.${uaaDomain()}`,
+    selectionStrategy: alwaysSubscriber,   // F1: sem isto, subscriberFirst cai no provider
   });
   if (!destination) throw asError(destinationNotFound(name));
   cache.set(key, { at: Date.now(), value: destination });
@@ -140,7 +147,10 @@ async function resolveChannelDestination(name) {
   const key = `@provider::${name}`;
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < CACHE_TTL_MS) return hit.value;
-  const destination = await getDestinationWithTimeout({ destinationName: name });
+  const destination = await getDestinationWithTimeout({
+    destinationName: name,
+    selectionStrategy: alwaysProvider,
+  });
   if (!destination) throw asError(destinationNotFound(name));
   cache.set(key, { at: Date.now(), value: destination });
   return destination;
@@ -193,7 +203,15 @@ await deps.resolve(source.destinationName, 'AUDITLOG', ctx);
 
 (Conferir o nome real da variável de ctx no executor do scan e usar o dele.)
 
-### 2.3 `mail-channel.js` — ponto de entrada nomeado
+### 2.3 Dependência de assinatura do Destination Service (finding F2 — medido em runtime)
+
+**Sem isto, a Frente A não funciona em runtime, com qualquer código.** Medido em 2026-08-08 no DEV: `client_credentials` do XSUAA **do app** contra o subdomínio do consumer devolve **200**, mas o do **Destination Service** devolve **401 `invalid_client`** — a instância do destination (criada na subaccount do provider) não existe na do cliente, então o SDK nunca obtém o *subscriber token*, `isSubscriberNeeded()` vira false e a busca cai no provider. O elo que faltava é declarar o Destination Service como **dependência da assinatura** (callback `getDependencies` → sidecar).
+
+- `mta.yaml`: a instância `mav-context-engine-destination` passa a ser exigida também pelo módulo `mav-context-engine-mtx` — o `cds-mtxs` lê o `xsappname` de um binding **do sidecar** (`abstract-provisioning-service.js:231-249`; sem o binding, `extractDependency` lança).
+- `mtx/sidecar/package.json`: ativar o kind pronto do cds-mtxs em `cds.requires["[production]"]`: `"destinations": true` (o preset traz `vcap.label: destination` + `subscriptionDependency: "xsappname"` — `node_modules/@sap/cds-mtxs/package.json:98-102`, casando com o shape medido: `xsappname` na RAIZ do binding).
+- **Ato do operador após o deploy** (sem ele a dependência nova não vale): atualizar a assinatura do tenant para o SaaS registry reler as dependências — cockpit da subaccount do provider → aplicação multitenant → assinatura do consumer → **Update**. Evitar unsubscribe/resubscribe (destruiria o container do tenant após o grace).
+
+### 2.4 `mail-channel.js` — ponto de entrada nomeado
 
 `assertMailDestination` (`:93`): trocar `destinations.getDestinationWithTimeout({ destinationName: name })` por `destinations.resolveChannelDestination(name)` (o retorno é a destination — ajustar o uso; a checagem de Type MAIL permanece aqui).
 
@@ -205,6 +223,8 @@ await deps.resolve(source.destinationName, 'AUDITLOG', ctx);
 - [ ] `grep -c "resolveSourceDestination" srv/connectors/scan.js` → ≥1 (call site da guarda); `grep -c "resolveChannelDestination" srv/lib/notify/mail-channel.js` → 1
 - [ ] `grep -rn "destinations.resolve(" srv/` → 0 (o genérico não tem mais chamador)
 - [ ] `grep -n "subdomain" srv/worker/loop.js` → presente em tick/runJob/policyTick (3 pontos)
+- [ ] F2: `grep -n "mav-context-engine-destination" mta.yaml` → 3 hits (srv, worker, **mtx**) + `grep -n "destinations" mtx/sidecar/package.json` → `"destinations": true`
+- [ ] F2 (resolução da config, offline): `cd mtx/sidecar && VCAP_SERVICES='{"destination":[{"label":"destination","plan":"lite","name":"mav-context-engine-destination","credentials":{"xsappname":"cloneXYZ!b1|destination-xsappname!b62","uri":"https://x"}}]}' npx cds env get requires.destinations --profile production` → objeto com `subscriptionDependency: "xsappname"` **e** `credentials.xsappname` preenchido
 
 **Runtime:**
 
@@ -220,6 +240,7 @@ await deps.resolve(source.destinationName, 'AUDITLOG', ctx);
 | ID | Cenário | Esperado |
 |---|---|---|
 | TC-CTX-27 (proibitivo) | `resolveSourceDestination('X','AUDITLOG',{})` e `({subdomain:undefined})` com spy no lookup (`_setLookup`) | throw `destination_tenant_context_required`; **spy com 0 chamadas** (guarda vem ANTES do lookup); com `{subdomain:'acme'}` + `_setUaaDomain('auth.x')` → spy recebe `iss:'https://acme.auth.x'` |
+| TC-CTX-27b (proibitivo, F1) | mesma chamada com subdomain válido | o objeto de opções entregue ao SDK traz `selectionStrategy === alwaysSubscriber` (import real do pacote — comparação por identidade, não por nome); o do canal traz `alwaysProvider` |
 | TC-CTX-28 (proibitivo) | 2 tenants, destination homônima: `_setLookup` devolve objeto com marcador por `iss`; resolve p/ `acme` e depois p/ `globex` dentro do TTL | objetos DISTINTOS (cache não vazou); 2ª chamada de `acme` no TTL → mesmo objeto (cache funciona) |
 | TC-A1 | `resolveChannelDestination('SMTP_MAIL')` com spy | lookup **sem** `iss`; cache key `@provider::SMTP_MAIL`; sem exigência de `MAV.*` |
 
@@ -229,6 +250,7 @@ Mutações (reverter após cada, conferir restauração por hash `sha1sum`):
 |---|---|---|
 | M-A1 | tornar `subdomain` opcional (remover o throw da guarda) | TC-CTX-27 |
 | M-A2 | chave do cache volta a `name` puro | TC-CTX-28 |
+| M-A3 | remover `selectionStrategy: alwaysSubscriber` (volta ao default `subscriberFirst`) | TC-CTX-27b |
 
 ### Validação da Etapa 3
 
@@ -392,7 +414,8 @@ Mutações (reverter + hash após cada):
 **Estática:**
 
 - [ ] `grep -n "destination_tenant_context_required" docs/api/02_Ingestao_e_Fontes.md` → ≥1; `grep -rn "setPackEnabled" docs/api/` → doc + `.http`
-- [ ] `grep -rn "cockpit do provider\|subaccount do provider" docs/api/ docs/runtime/ | grep -v "canal\|SMTP\|binding"` → 0
+- [ ] `grep -rniE "(cockpit|subaccount) (do |da )?(provider|MAV)" docs/ --include=*.md --include=*.http | grep -v "/done/" | grep -v "/archived/" | grep -viE "nunca|não |proíbe|não existe|ADR-0006|SMTP_MAIL|canal|binding"` → só linhas legítimas, conferidas uma a uma (canal central, entitlements do provider, enunciado do próprio defeito) — **nenhuma** afirmando que a destination de FONTE vive no provider
+  *(o item anterior — `grep ... docs/api/ docs/runtime/ | grep -v "canal\|SMTP\|binding"` — era cego duas vezes: não alcançava `docs/operations/`, onde estava o defeito real do runbook §5.2, e não previa a forma negativa; medido, devolvia 5 hits antes e 5 depois da correção. Finding F5.)*
 - [ ] `npm run lint:docs` → exit 0
 
 **Runtime:** n/a (only static) — documentação.
@@ -488,13 +511,24 @@ Elos (PLAN §5.2 — colar o output real de cada um):
 
 | # | Etapa | Severidade | Descrição | Impacto | Correção |
 |---|---|---|---|---|---|
-| — | — | — | — | — | — |
+| F2 | 0/2 | **Alta** | O Destination Service não era **dependência da assinatura**: `client_credentials` do XSUAA do app no subdomínio do consumer → 200, mas o do destination → **401 `invalid_client`**. Sem o subscriber token, `isSubscriberNeeded()` é false e a busca vai direto ao provider | ADR-0023 seria inexequível em runtime: `alwaysSubscriber` devolveria `null` para TODA fonte do cliente (a probe confirmou: `Central_Audit_Log_Service` → null nas 3 estratégias) | `mta.yaml` liga a instância também ao sidecar + `"destinations": true` no `mtx/sidecar/package.json` (kind pronto do cds-mtxs); operador atualiza a assinatura pós-deploy. Config validada offline com `cds env get requires.destinations` |
+| F3 | 1 (revisão adversarial) | **Alta** | `getDestination` é **agregador**: consulta três fontes provider-scoped ANTES da tenant-aware (`destination-accessor.js:71-76`) — env `destinations`, registro de `registerDestination` e **service bindings do próprio app** —, e nenhuma delas olha `iss`/`selectionStrategy`. `alwaysSubscriber` governava só o 4º degrau | Medido sem stub: com a env `destinations` populada, `acme` e `globex` receberam a MESMA destination do provider, sem `iss` sequer ser montado. A suíte era cega porque todo caso usava `_setLookup`, que substitui o agregador inteiro | Duas portas de lookup: `lookupSource` entra DIRETO em `getDestinationFromDestinationService` (export público, mesmo contrato null) e `lookupChannel` mantém o agregador (o canal É do provider). Teste novo SEM stub, com `process.env.destinations`, exigindo que a fonte não devolva a entrada do env |
+| F4 | 3 | Média | O único ramo de `uaaDomain()` que roda em produção (ler `VCAP_SERVICES.xsuaa[0].credentials.uaadomain`) não tinha teste — o caminho feliz era sempre servido pelo hook `_setUaaDomain` | Mutação `xsuaa` → `uaa` (label errado) passava com 0 FAIL nas duas suítes; em runtime derrubaria a ingestão de TODOS os tenants com um erro que MENTE sobre a causa (`destination_tenant_context_required`) | Caso novo sem hook, com `VCAP_SERVICES` sintético, provando também a memoização |
+| F5 | 8 | **Alta** | O runbook ATIVO §5.2 (`RUNBOOK_DEV_HANA_FREE.md:118-122`) mandava criar a instância `auditlog-management` **e a destination de fonte na subaccount do provider** — o procedimento que o operador segue. A âncora da spec (`docs/runtime/guide.md §5.2`) não existe: aquele arquivo é o guia editorial da pasta, e o alvo real ficou órfão | O operador seguiria o runbook e a fonte seria irresolvível (`alwaysSubscriber` → `destination_not_found`), com o cockpit do provider mostrando a destination "certa" | Runbook reescrito para a subaccount do CONSUMER (+ nota de que a homônima do provider é removida ao final); item de validação da ETAPA 8 trocado por um grep que discrimina (o anterior devolvia 5 hits antes e 5 depois — cego por escopo e por polaridade) |
+| F6 | 6/9 | **Alta** | `TC-F5-6` (F5) assertava `copia.pack_packId === null` — o contrato que o agrupamento em pack USER mudou DE PROPÓSITO. Suíte vermelha no HEAD; o arquivo não estava na lista de nenhuma frente | Gate da ETAPA 9 falharia, e a asserção provava o mecanismo ERRADO (FK nulo em vez de `origin: USER`) | Reescrito para asserir o mecanismo novo: a cópia pertence ao `newPackId`, o pack tem `origin USER` **e** `enabled=false` (o invariante de auditoria virou asserção) |
+| F7 | 5 | Média | O ctx das políticas passa `now: Date.now()` (epoch-ms) e o `syncInstalledPacks` gravava `1786231001079.0` cru em coluna `Timestamp` | `lastSyncAt` ilegível no HANA/diagnóstico | Normalização epoch→ISO na entrada do sync |
+| F8 | 7 | **Alta** | A skill `/new-adr` calculava o próximo número com `readdirSync('docs/architecture/adr')` **não recursivo**: assim que a 0023 fosse arquivada, ela devolveria "ADR-0023" de novo — reuso de número, contra o README §3 que esta onda emendou; e o passo de substituição ainda era o contrato velho (só trocar Status) | A política nasceria inerte no mecanismo que a executa — o padrão dos fixes com guarda sem call site já registrado neste repo | Varredura passa a concatenar `adr/` + `adr/archived/` (provado: ADR-0024 nos dois cenários) e o passo virou os 4 atos do README §4 |
+| F9 | 7 | Média | O invariante 12 (documentos vivos) era o único da lista sem guarda executável — link para ADR morta no diretório ativo resolve normalmente, então o lint passava verde | Política sem mecanismo apodrece na primeira pressa | `checkArchivedAdrs()` em `scripts/lint-doc-links.js` (já dentro de `npm run lint:docs`): ADR de 1º nível com Status `Substituída por` → FAIL com arquivo:linha. Provado por mutação M-C2 |
+| F10 | 8 | Média | As coleções `.http` usavam `@main = {{host}}/odata/v4/main` — rota inexistente: `@path: '/main'` é absoluto (medido: `cds compile --to serviceinfo` → `urlPath: "main/"`), e não há approuter/`xs-app.json` no repo | Os 17 requests (inclusive os novos de `setPackEnabled`) davam 404 | `@main = {{host}}/main` nos dois arquivos, com o constrangimento comentado |
+| F11 | 7 | Média | `OVERVIEW.md` §7 listava ADR-0003 como "*será marcado Substituído na F0*" (ato concluído há semanas) e os ADRs 0006–0018 como "*(a escrever)*", todos Aceitos; 0020–0023 ausentes | Violação literal do invariante 12 que a própria onda escreveu | §7 reescrito no presente, com o README §5 declarado índice autoritativo |
+| F12 | 6 | Média | **Aberta como DT** — `copyRule` (cópia de UMA regra) nasce `enabled: true` **e publicada** (v1), logo elegível de imediato. A premissa P4 do PLAN afirmava que a regra avulsa "já respeita o espírito (rascunho sem publicação é inerte)", o que o código desmente: `copyOneRule` publica a v1 | Assimetria com o invariante de auditoria do operador: copiar um PACK gera conteúdo inativo, copiar UMA regra gera conteúdo valendo | Não corrigido — o PLAN §4.2 congelou `copyRule` e mudar é decisão de produto. Registrada como `DT-CTX-ATIVACAO-UNIDADE-01` (aguardando decisão) |
+| F1 | 0 | **Alta** | `iss` sozinho NÃO isola o tenant: o default `selectionStrategy: subscriberFirst` (`destination-from-service.js:93`) faz `findDestination(subscriber) \|\| findDestination(provider)`; e se o token de subscriber falhar o SDK só faz `logger.warn` (`get-subscriber-token.js:41-45`) e `isSubscriberNeeded()` vira false — busca só no provider | O produto leria **silenciosamente** a destination homônima do PROVIDER quando o cliente não tivesse criado a dele (ou na falha do token) — o vazamento cross-tenant que o ADR-0023 proíbe; invisível em DEV, onde a destination do provider existe | `selectionStrategy: alwaysSubscriber` no caminho de fonte e `alwaysProvider` no canal; TC-CTX-27b + mutação M-A3; spec do PROMPT (ETAPA 1.3) corrigida antes de codar |
 
 ### Dívida Técnica
 
 | # | Etapa | Descrição | Prioridade | Justificativa |
 |---|---|---|---|---|
-| — | — | — | — | — |
+| DT-CTX-ATIVACAO-UNIDADE-01 | 6 | `copyRule` avulsa nasce ativa e publicada, enquanto `copyContentPack` nasce inativa (finding F12). **Gatilho para reabrir:** decisão do operador — (a) alinhar ao invariante (`enabled: false` na cópia avulsa, 1 linha em `copyOneRule` + caso novo), ou (b) manter e registrar por que a assimetria é desejada | Média | Mudar contraria o PLAN §4.2, que congelou `copyRule` nesta onda; é decisão de produto, não de execução |
 
 ---
 

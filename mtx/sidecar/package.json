@@ -22,7 +22,8 @@
         "platform-db": {
           "kind": "hana",
           "vcap": { "name": "mav-context-engine-hdi" }
-        }
+        },
+        "destinations": true
       },
       "[test]": {
         "db": { "kind": "sqlite", "credentials": { "url": ":memory:" } },

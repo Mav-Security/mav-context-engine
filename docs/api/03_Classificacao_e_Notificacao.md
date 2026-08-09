@@ -23,6 +23,9 @@ Estágio no fecho de cada varredura, **antes** do watermark: eventos com `classi
 | Escopo | Regra com vínculo `RuleSources` só avalia as fontes vinculadas; sem vínculo, vale para todas |
 | Idempotência | UNIQUE `(event, rule)` — reprocessar é seguro; evento inserido e não classificado é pego na execução seguinte (crash-safety) |
 | Regra inválida | Rascunho (sem publicação), desabilitada ou com snapshot ilegível **não avalia** — nunca "detecta pelo rascunho" |
+| Pack desabilitado | Regra cujo pack está `enabled = false` **não avalia**, mesmo publicada e habilitada (§6.1) |
+
+Elegibilidade de uma regra, na íntegra: `rule.enabled ∧ rule.currentVersionNo ∧ (sem pack ∨ pack.enabled)`.
 
 ## 2. Cooldown (única supressão automática)
 
@@ -66,9 +69,24 @@ Desligar o envio **não** desliga a detecção: `Findings` continuam sendo grava
 |---|---|---|
 | **Conteúdo** — `field`, `operator`, `value`, `criticality` | MAV | Imutável no tenant para regras `origin: PACK` → `rule_pack_content_immutable` (403). Atualizado automaticamente pela política `pack-sync` |
 | **Estado operacional** — `enabled`, `notify`, `cooldownMinutes` | Cliente | Livre (exceto `enabled` em regra `baselineProtected`); o sync **preserva** |
-| **Customização** | Cliente | `copyContentPack(packId)` / `copyRule(rule)` → cópias `origin: USER`, sem proteção, desvinculadas do pack (não recebem updates); proveniência na nota da v1 |
+| **Customização** | Cliente | `copyContentPack(packId)` / `copyRule(rule)` → cópias `origin: USER`, sem proteção, desvinculadas do sync (não recebem updates); proveniência na nota da v1 |
+| **Ativação** — `ContentPacks.enabled` | Cliente | `setPackEnabled(packId, enabled)` liga/desliga o pack inteiro com trilha (§6.1); o sync **preserva** o valor |
 
-Cada atualização do sync **publica uma `RuleVersion` nova** (`publishedBy = 'pack-sync'`) — o histórico local do tenant é o registro de auditoria, e a reversão em 1 passo vale também para um upgrade ruim. Regra que sai do catálogo é **desativada com nota**, nunca apagada (achados históricos a referenciam). `ContentPacks` guarda a trilha: `version`, `lastSyncAt`, `lastSyncOutcome`.
+Cada atualização do sync **publica uma `RuleVersion` nova** (`publishedBy = 'pack-sync'`) — o histórico local do tenant é o registro de auditoria, e a reversão em 1 passo vale também para um upgrade ruim. Regra que sai do catálogo é **desativada com nota**, nunca apagada (achados históricos a referenciam). `ContentPacks` guarda a trilha: `version`, `lastSyncAt`, `lastSyncOutcome`, `enabledChangedBy`, `enabledChangedAt`.
+
+**Casamento por `ruleKey`, não por `name`.** Cada regra do catálogo carrega um slug estável (`ruleKey`) que o sync usa para reencontrar a instalada; o `name` é rótulo e pode ser renomeado pela MAV sem que o tenant perca o estado operacional que escolheu (`enabled`, `notify`, `cooldownMinutes`). Instalação anterior sem `ruleKey` casa por nome **uma única vez** e ganha a chave na mesma passada — a partir daí, só a chave vale. Cópias herdam o `ruleKey` da origem (proveniência), sem voltar a receber updates.
+
+### 6.1 Ciclo de ativação do pack
+
+| Ato | Efeito |
+|---|---|
+| `installContentPack(packId)` | Pack MAV instalado `origin: MAV`, `enabled = true` — detecta a partir da instalação |
+| `copyContentPack(packId)` | Cria um pack NOVO `origin: USER` com **`enabled = false`** e devolve `{packId, rulesCopied, newPackId}`; as cópias nascem dentro dele |
+| `setPackEnabled(packId, enabled)` | Liga/desliga o pack; grava `enabledChangedBy`/`enabledChangedAt`; devolve a linha de `ContentPacks` |
+
+**A cópia nasce INATIVA, por desenho.** Copiar é o começo de uma edição, não a decisão de detectar: um pack copiado que já avaliasse dobraria os achados do baseline no instante do clique, com regras que o cliente ainda não revisou. O cliente edita as cópias e só então chama `setPackEnabled(newPackId, true)` — a ativação é ato explícito e auditável, e o `enabledChangedBy` responde "quem ligou isto".
+
+`setPackEnabled(baseline, false)` é recusado com `pack_baseline_protected` (403): silenciar a baseline é ato de **notificação** (`NotificationSettings.digestEnabled`, §5), nunca de desligar a detecção — a base de achados continua completa para auditoria.
 
 > **Correção de conteúdo vale para eventos futuros.** Achados já classificados não são recalculados quando uma regra muda — reprocesso histórico é operação explícita, fora da v1.
 
@@ -88,6 +106,8 @@ Cada atualização do sync **publica uma `RuleVersion` nova** (`publishedBy = 'p
 | Sintoma | Causa provável | Ação |
 |---|---|---|
 | `rule_pack_content_immutable` (403) | Tentativa de editar conteúdo de regra gerenciada | Use `copyContentPack`/`copyRule` e edite a cópia |
+| `pack_baseline_protected` (403) | `setPackEnabled(baseline, false)` — a baseline não se desliga | Para parar os e-mails, use o kill-switch de notificação (§5); a detecção segue |
+| Cópia do pack "não detecta nada" | **Comportamento correto**: a cópia nasce `enabled = false` (§6.1) | `GET /main/ContentPacks?$select=packId,origin,enabled` → `setPackEnabled(<newPackId>, true)` |
 | `channel_destination_invalid` (422) | Destination ausente, de tipo ≠ `MAIL`, ou sem destinatário válido | Runbook §5.3 |
 | `notification_target_invalid` (400) | Endereço fora do formato | Corrigir o destinatário |
 | `Notifications` em `ACCEPTED_NO_ID` | Canal aceitou sem identificador — **não** é falha, mas não há prova de entrega | Conferir o canal; se recorrente, investigar o servidor SMTP |

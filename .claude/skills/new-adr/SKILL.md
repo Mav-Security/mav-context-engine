@@ -11,17 +11,24 @@ Copia o esqueleto de `docs/architecture/adr/TEMPLATE_ADR.md` para `ADR-NNNN-<slu
 
 Decisão **estrutural**: difícil de reverter, afeta mais de um módulo/repositório ou define contrato entre partes (banco, topologia de repositórios, framework, tenancy, contrato de API/erro) — critérios no README dos ADRs §2. Regra-mãe: **PLAN referencia ADR, nunca contém a decisão estrutural**.
 
-> **Pedido de "atualizar" um ADR aceito:** ADR aceito é **imutável** (README §4). O caminho correto é criar um ADR **novo** com esta skill e, no antigo, fazer a única alteração permitida: trocar a seção `## Status` para `Substituída por ADR-NNNN` com link para o sucessor. Nunca reutilizar número, nunca apagar ADR.
+> **Pedido de "atualizar" um ADR aceito:** ADR aceito é **imutável** (README §4). O caminho correto é criar um ADR **novo** com esta skill e **arquivar** o antigo — os quatro atos do README §4, num só passo, nunca só o primeiro:
+>
+> 1. Status do antigo → `Substituída por [ADR-NNNN](../ADR-NNNN-<slug>.md) — arquivada em AAAA-MM-DD` (o link sobe um nível: o sucessor fica em `adr/`).
+> 2. `mv docs/architecture/adr/ADR-MMMM-<slug>.md docs/architecture/adr/archived/` — conteúdo intacto; os links internos do arquivo movido ganham um nível (`../../` → `../../../`), senão `npm run lint:docs` reprova.
+> 3. Índice do README: a linha sai da tabela da §5 e entra na tabela **Arquivadas**.
+> 4. **Relink:** todo documento **ativo** que citava o número antigo passa a citar o sucessor, com a frase ajustada quando ela descrevia o modelo antigo. Continuam apontando para o arquivado apenas: o Contexto do sucessor, a tabela Arquivadas e os pares em `docs/work/done/` (nestes muda **só o caminho** do link, nunca o texto).
+>
+> Nunca reutilizar número (nem o de um ADR que foi para `archived/`), nunca apagar ADR.
 
 ## Passos
 
-1. **Calcular o próximo número livre** (NNNN, 4 dígitos — README §3):
+1. **Calcular o próximo número livre** (NNNN, 4 dígitos — README §3). A varredura inclui `archived/`: número de ADR arquivada continua ocupado para sempre, e olhar só o diretório ativo o devolveria como "livre" no dia seguinte ao arquivamento.
 
    ```bash
-   node -e "const fs=require('fs');const ns=fs.readdirSync('docs/architecture/adr').map(f=>(/^ADR-(\d{4})-/.exec(f)||[])[1]).filter(Boolean).map(Number);console.log('ADR-'+String((ns.length?Math.max(...ns):0)+1).padStart(4,'0'))"
+   node -e "const fs=require('fs');const dirs=['docs/architecture/adr','docs/architecture/adr/archived'];const ns=dirs.filter(d=>fs.existsSync(d)).flatMap(d=>fs.readdirSync(d)).map(f=>(/^ADR-(\d{4})-/.exec(f)||[])[1]).filter(Boolean).map(Number);console.log('ADR-'+String((ns.length?Math.max(...ns):0)+1).padStart(4,'0'))"
    ```
 
-   Conferir contra o índice da §5 do README — divergência entre arquivos e índice é defeito a corrigir antes de prosseguir.
+   Conferir contra o índice da §5 do README (tabela principal **e** tabela Arquivadas) — divergência entre arquivos e índice é defeito a corrigir antes de prosseguir.
 2. **Definir o slug** em kebab-case, curto e estável (ex. do template: `ADR-0004-fila-de-eventos.md`).
 3. **Copiar o esqueleto:** tudo **abaixo da linha horizontal** de `docs/architecture/adr/TEMPLATE_ADR.md` para `docs/architecture/adr/ADR-NNNN-<slug>.md`. Não copiar as "Instruções rápidas" do topo do template.
 4. **Preencher os marcadores, na ordem fixa das seções** (apagar as orientações entre parênteses):
@@ -42,5 +49,5 @@ Decisão **estrutural**: difícil de reverter, afeta mais de um módulo/reposit�
 ## O que esta skill NÃO faz
 
 - Não aceita o ADR — a promoção `Proposta → Aceita` é decisão do operador humano.
-- Não edita ADRs aceitos (imutáveis) além da troca de Status para `Substituída por ADR-NNNN`.
+- Não edita ADRs aceitos (imutáveis) além do arquivamento do README §4 — Status + `mv` para `archived/` + índice + relink dos ativos, sempre os quatro juntos.
 - Não executa operações git.

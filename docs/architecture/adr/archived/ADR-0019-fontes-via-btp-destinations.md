@@ -53,6 +53,6 @@ Adotamos a **BTP Destination como registro único e exclusivo de sistema-fonte**
 
 ## Status
 
-Aceita — 2026-08-07.
+Substituída por [ADR-0023](../ADR-0023-destinations-de-fonte-na-subaccount-do-tenant.md) — arquivada em 2026-08-08. *(Aceita originalmente em 2026-08-07. O contrato `MAV.*` e a proibição de tela/CRUD de conexão continuam vigentes no sucessor; o que muda é a LOCALIZAÇÃO da destination — subaccount do assinante, resolução tenant-aware.)*
 
-A partir desta data o conteúdo é imutável (regras no [README.md](README.md) deste diretório): mudança de rumo exige ADR novo que substitua este.
+O conteúdo acima permanece intacto como registro histórico (regras no [README.md](../README.md) do diretório ativo).

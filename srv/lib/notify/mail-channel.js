@@ -90,8 +90,24 @@ function verdictOf(raw) {
  * nível raiz de `originalProperties`, diferente das HTTP — medido na F5).
  */
 async function assertMailDestination(name) {
-  const destination = await destinations.getDestinationWithTimeout({ destinationName: name });
-  if (!destination) throw asError(channelDestinationInvalid(name, 'destination não encontrada'));
+  let destination;
+  try {
+    // Ponto de entrada NOMEADO do canal (ADR-0023): `alwaysProvider` explícito —
+    // o canal central é do provider e não pode ser desviado por contexto de
+    // subscriber acidental.
+    // ESCOPO da garantia: esta é a CHECAGEM. O envio (`sendMail({destinationName}
+    // …)`, abaixo) resolve a destination uma SEGUNDA vez, pelo connectivity do
+    // mail-client v3 — fora deste ponto e sem `alwaysProvider`. Ler o ADR-0023
+    // como garantia end-to-end do canal é erro: são dois lookups.
+    destination = await destinations.resolveChannelDestination(name);
+  } catch (e) {
+    // A ausência continua falando a língua do canal: `destination_not_found` é
+    // o vocabulário de FONTE e mudá-lo aqui quebraria o contrato de erro da F5.
+    if (e?.code === 'destination_not_found') {
+      throw asError(channelDestinationInvalid(name, 'destination não encontrada'));
+    }
+    throw e;
+  }
   const type = String(destination.type || destination.Type || '').toUpperCase();
   if (type !== 'MAIL') {
     throw asError(channelDestinationInvalid(name, `esperado Type MAIL, encontrado '${type || 'desconhecido'}'`));

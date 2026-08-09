@@ -108,6 +108,7 @@ modules:
       - name: mav-context-engine-db
       - name: mav-context-engine-registry
       - name: mav-context-engine-hdi     # hooks do produto escrevem a plataforma (Tenants/Log)
+      - name: mav-context-engine-destination # ADR-0023: origem do xsappname declarado em getDependencies
     build-parameters:
       builder: npm-ci
     parameters:
@@ -206,10 +207,17 @@ resources:
   #     path: ./xs-security.json
 
   # ═══════════════════════════════════════════════════════════
-  # Destination Service — F4 (destinations de fonte, ADR-0019);
-  # a F5 reutiliza para o canal de e-mail. As ENTRADAS (destinations
-  # em si) são criadas no cockpit pelo operador/cliente — o produto
-  # só resolve por nome em runtime (srv/lib/destinations.js).
+  # Destination Service — ADR-0023. As destinations de FONTE são
+  # criadas pelo cliente no cockpit DA SUBACCOUNT DELE; o canal
+  # central (SMTP_MAIL) vive na do provider. O produto só resolve
+  # por nome em runtime (srv/lib/destinations.js).
+  #
+  # A instância é ligada também ao SIDECAR (não só a srv/worker):
+  # o callback de dependências da assinatura (cds-mtxs, kind
+  # `destinations`) lê o `xsappname` DESTE binding para declarar o
+  # Destination Service como dependência da subscrição. Sem isso, o
+  # token de subscriber falha com 401 invalid_client e o produto não
+  # enxerga as destinations do cliente (medido em 2026-08-08).
   # ═══════════════════════════════════════════════════════════
   - name: mav-context-engine-destination
     type: org.cloudfoundry.managed-service

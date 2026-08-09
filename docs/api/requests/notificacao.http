@@ -2,8 +2,11 @@
 # Uso local: cds watch → http://localhost:4004 (auth mocked).
 # Contrato completo: ../03_Classificacao_e_Notificacao.md
 
+# `@path: '/main'` em srv/service.cds começa com "/" — é caminho ABSOLUTO e o
+# prefixo do protocolo (/odata/v4) NÃO é prependido (cds.compile.to.serviceinfo
+# devolve urlPath "main/"). Não há approuter reescrevendo rota neste repo.
 @host = http://localhost:4004
-@main = {{host}}/odata/v4/main
+@main = {{host}}/main
 
 ### 1. Cadastrar destinatário do digest (tipado — validado no service)
 POST {{main}}/NotificationTargets
@@ -53,22 +56,50 @@ Content-Type: application/json
 { "notify": false }
 
 ### 7. Customizar: copiar o pack (cópias USER, editáveis, fora do sync)
+# Devolve {packId, rulesCopied, newPackId}. O newPackId é um pack NOVO
+# `origin: USER` que nasce **enabled=false** — as cópias não detectam nada
+# até o setPackEnabled do item 10. Comportamento de desenho, não defeito.
+# @name copiarPack
 POST {{main}}/copyContentPack
 Content-Type: application/json
 
 { "packId": "btp-audit-baseline" }
 
-### 7b. Copiar UMA regra
+@novoPack = {{copiarPack.response.body.newPackId}}
+
+### 7b. Copiar UMA regra (regra solta: pack_packId null, ruleKey herdado)
 POST {{main}}/copyRule
 Content-Type: application/json
 
 { "rule": "<ID-da-regra>" }
 
-### 8. Estado do pack instalado (trilha do pack-sync)
-GET {{main}}/ContentPacks?$select=packId,version,lastSyncAt,lastSyncOutcome
+### 8. Estado dos packs — origin/enabled + trilha do pack-sync e da ativação
+GET {{main}}/ContentPacks?$select=packId,origin,enabled,version,lastSyncAt,lastSyncOutcome,enabledChangedBy,enabledChangedAt
+
+### 8b. Regras da cópia ainda NÃO avaliam (pack desabilitado)
+GET {{main}}/Rules?$filter=pack_packId eq '{{novoPack}}'&$select=name,ruleKey,enabled,currentVersionNo
 
 ### 9. Histórico de versões de uma regra (o sync publica com publishedBy=pack-sync)
 GET {{main}}/RuleVersions?$filter=rule_ID eq <ID-da-regra>&$select=versionNo,publishedBy,publishedAt,note&$orderby=versionNo desc
+
+### 10. Ativar a cópia depois de revisá-la → passa a detectar
+POST {{main}}/setPackEnabled
+Content-Type: application/json
+
+{ "packId": "{{novoPack}}", "enabled": true }
+
+### 10b. Desligar um pack (a detecção dele para; achados históricos ficam)
+POST {{main}}/setPackEnabled
+Content-Type: application/json
+
+{ "packId": "{{novoPack}}", "enabled": false }
+
+### 10c. Desligar a BASELINE → 403 pack_baseline_protected
+# Para parar os e-mails sem parar a detecção, use o item 3 (digestEnabled).
+POST {{main}}/setPackEnabled
+Content-Type: application/json
+
+{ "packId": "btp-audit-baseline", "enabled": false }
 
 # NOTA: a fila (`Jobs`) não tem superfície OData por desenho (ADR-0016).
 # Telemetria de jobs DIGEST: SQL no container do tenant — runbook §5.3.

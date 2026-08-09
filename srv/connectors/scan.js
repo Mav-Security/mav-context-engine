@@ -44,7 +44,10 @@ const REFILL_MS = 3600_000;
 // Dependências injetáveis: o teste de integração troca leitor/resolvedor sem
 // tocar rede (PROMPT ETAPA 6). Produção usa os defaults.
 const defaultDeps = {
-  resolve: (name, type) => destinations.resolve(name, type),
+  // O ctx do job entra na assinatura porque a destination de FONTE vive na
+  // subaccount do assinante (ADR-0023): sem `ctx.subdomain` a resolução falha
+  // TIPADA em vez de cair na do provider.
+  resolve: (name, type, ctx) => destinations.resolveSourceDestination(name, type, { subdomain: ctx?.subdomain }),
   readWindow: (opts) => auditlogClient.readWindow(opts),
   normalize,
   enqueue: (db, job) => queue.enqueue(db, job),
@@ -144,7 +147,7 @@ async function executor(job, ctx, overrides) {
     return;
   }
 
-  const { connectorType, destination } = await deps.resolve(source.destinationName, 'AUDITLOG');
+  const { connectorType, destination } = await deps.resolve(source.destinationName, 'AUDITLOG', ctx);
 
   const { windowFrom, windowTo } = computeWindow(source, nowMs);
   // Janela na LINHA do job (telemetria/reprocesso) — escrita com fencing: a

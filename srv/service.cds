@@ -14,9 +14,9 @@ using { mav.context as db } from '../db/schema';
 service MainService {
 
   /**
-   * Fonte conectada — ponteiro para uma BTP Destination (ADR-0019).
-   * Conexão (URL/credencial/tipo) NÃO fica aqui: vive na destination,
-   * com Additional Properties `MAV.*`.
+   * Fonte conectada — ponteiro para uma BTP Destination (ADR-0023).
+   * Conexão (URL/credencial/tipo) NÃO fica aqui: vive na destination
+   * da subaccount DO ASSINANTE, com Additional Properties `MAV.*`.
    */
   entity Sources as projection on db.Sources;
 
@@ -91,9 +91,16 @@ service MainService {
   /**
    * Copia as regras de um pack instalado como regras do CLIENTE
    * (`origin: USER`, editáveis, sem proteção) — a via de customização do
-   * ADR-0022. As cópias não recebem updates do pack.
+   * ADR-0022. As cópias não recebem updates do pack e nascem agrupadas num
+   * pack novo `origin: USER` **INATIVO** (P4): copiar não é ativar.
    */
   action copyContentPack(packId : String(60)) returns CopyResult;
+
+  /**
+   * Liga/desliga um pack inteiro, com trilha (`enabledChangedBy/At`) — o ato
+   * deliberado que a auditoria exige. Baseline protegida não desliga (403).
+   */
+  action setPackEnabled(packId : String(60), enabled : Boolean) returns ContentPacks;
 
   /** Copia UMA regra (de pack ou não) como regra do cliente. */
   action copyRule(rule : UUID) returns Rules;
@@ -127,8 +134,9 @@ service MainService {
   }
 
   type CopyResult {
-    packId       : String(60);
+    packId       : String(60);   // pack de ORIGEM
     rulesCopied  : Integer;
+    newPackId    : String(60);   // pack do cliente criado pela cópia (inativo)
   }
 
   type PackCatalogEntry {

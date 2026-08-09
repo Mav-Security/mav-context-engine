@@ -14,7 +14,7 @@ Adotamos PostgreSQL como banco de produção de todo projeto instanciado deste t
 
 1. **Produção:** `cds.requires.db` com `kind: postgres` e `impl: @cap-js/postgres`, binding à instância PostgreSQL do BTP declarada no `mta.yaml`.
 2. **Pool explícito no perfil `[production]`** — ponto de partida: `{ min: 0, max: 5, acquireTimeoutMillis: 10000 }`, ajustável por projeto conforme o plano do serviço e o número de instâncias da aplicação.
-3. **Perfil `[test]`:** `@cap-js/sqlite` com `url: ":memory:"` — a suíte de testes de integração sobe sem infraestrutura externa (ver [testing.md](../../standards/testing.md)).
+3. **Perfil `[test]`:** `@cap-js/sqlite` com `url: ":memory:"` — a suíte de testes de integração sobe sem infraestrutura externa (ver [testing.md](../../../standards/testing.md)).
 4. **Schema:** `db/schema.cds` é a fonte única do modelo; o deploy de schema usa `cds deploy --to postgres` (script `npm run deploy`), com scripts SQL de inicialização versionados quando o projeto precisar deles.
 5. **Versões de referência** (geração 1.0.0 do template): `@sap/cds` ^9, `@cap-js/postgres` ^2, `@cap-js/sqlite` ^2 em dev — fixadas no `package.json` do esqueleto.
 
@@ -47,10 +47,10 @@ Adotamos PostgreSQL como banco de produção de todo projeto instanciado deste t
 ### Negativas e custos aceitos
 
 - O dialeto de produção difere do SQLite dos testes: certos comportamentos só se reproduzem contra PostgreSQL real — a porta de runtime do DoD (ADR-0001) cobre exatamente essa lacuna.
-- SQL cru tem particularidades de adaptador (ex.: nomes de coluna retornados em minúsculas, contrato de retorno distinto para DML) — catalogadas em [pitfalls.md](../../standards/pitfalls.md) e normatizadas em [cap-backend.md](../../standards/cap-backend.md).
+- SQL cru tem particularidades de adaptador (ex.: nomes de coluna retornados em minúsculas, contrato de retorno distinto para DML) — catalogadas em [pitfalls.md](../../../standards/pitfalls.md) e normatizadas em [cap-backend.md](../../../standards/cap-backend.md).
 - Credenciais do serviço podem rotacionar em operações de plataforma (redeploy/rebind), exigindo reextração de ambiente em diagnósticos e túneis.
 - Sem HDI: artefatos nativos HANA e integrações que os exigem ficam indisponíveis por padrão.
 
 ## Status
 
-Substituída por [ADR-0014](ADR-0014-hana-cloud-e-cds-mtxs.md) — 2026-08-06. *(Neste produto, a persistência é SAP HANA Cloud com `cds-mtxs`; este ADR permanece válido no `mav-cap-template` de origem. Aceita originalmente em 2026-08-04.)*
+Substituída por [ADR-0014](../ADR-0014-hana-cloud-e-cds-mtxs.md) — arquivada em 2026-08-08 (substituição decidida em 2026-08-06). *(Neste produto, a persistência é SAP HANA Cloud com `cds-mtxs`; este ADR permanece válido no `mav-cap-template` de origem. Aceita originalmente em 2026-08-04.)*

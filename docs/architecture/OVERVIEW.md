@@ -81,7 +81,7 @@ Fora do banco há uma segunda camada, que o container não alcança: os arquivos
 
 | Serviço / integração | Para quê | Instância / binding | Observações |
 |---|---|---|---|
-| SAP HANA Cloud | Persistência: container do provider + um HDI container por tenant (ADR-0014, supersede ADR-0003) | *(a declarar em F0/F1)* | Custo por tenant entra no pricing dos tiers; upgrade de frota via `cds upgrade` |
+| SAP HANA Cloud | Persistência: container do provider + um HDI container por tenant (ADR-0014) | *(a declarar em F0/F1)* | Custo por tenant entra no pricing dos tiers; upgrade de frota via `cds upgrade` |
 | XSUAA | Autenticação, papéis e escopos de IA | *(a declarar em F0)* | Role collections mapeadas por grupos IAS |
 | SAP Cloud Identity Services (IAS + IPS) | IdP por OIDC + provisionamento de usuários/grupos | trust de subaccount | Validado pelo operador; pré-requisito da cadeia do Joule; XSUAA default como alternativa MSSP/SOC |
 | SaaS Registry + `cds-mtxs` | Ciclo de vida SaaS e container por tenant | *(a declarar em F1)* | Hooks do produto para seed/packs/encerramento/expurgo |
@@ -134,27 +134,35 @@ flowchart LR
 
 ## 7. Decisões de arquitetura (ADRs)
 
-Herdados do `mav-cap-template` (chegam ao repositório quando **F0** instanciar o template):
+O índice autoritativo — com status, títulos e as **Arquivadas** — vive em [adr/README.md §5](adr/README.md); esta seção é o mapa de leitura. Todas as decisões abaixo estão **Aceitas**. Decisão substituída sai do diretório ativo para [`adr/archived/`](adr/archived/) no mesmo ato da marcação de Status (README §4), e este documento passa a citar o sucessor.
 
-- **ADR-0001 — Metodologia PLAN/PROMPT/DT**
-- **ADR-0002 — Apps UI5 em shell separado**
-- **ADR-0003 — PostgreSQL como banco de dados** *(será marcado **Substituído pelo ADR-0014** na F0)*
+Herdados do `mav-cap-template` (chegaram com a F0):
 
-Decididos no PLAN master — cada um nasce em Proposta na F0 e passa a Aceita antes de F2:
+- [ADR-0001](adr/ADR-0001-metodologia-plan-prompt-dt.md) — Metodologia PLAN/PROMPT/DT
+- [ADR-0002](adr/ADR-0002-apps-ui5-em-shell-separado.md) — Apps UI5 em shell separado
 
-- **ADR-0006 — canal de notificação** *(a escrever)*
-- **ADR-0007 — operação do provider sem serviço interno** *(a escrever)*
-- **ADR-0008 — isolamento no Object Store (prefixo + posse verificada)** *(a escrever)*
-- **ADR-0009 — artefato dual e retenção por tier** *(a escrever)*
-- **ADR-0010 — fronteira de ação da IA (Plano A/B) e governança agêntica** *(a escrever)*
-- **ADR-0011 — consumo de IA: Orchestration, hospedagem MAV/BYO, resource group por tenant** *(a escrever)*
-- **ADR-0012 — grounding gerenciado × corpus de extração** *(a escrever)*
-- **ADR-0013 — UI híbrida: Work Zone content provider como entrada principal + fallback standalone** *(a escrever; Revisão 5 reescreveu o escopo)*
-- **ADR-0014 — SAP HANA Cloud + cds-mtxs (HDI container por tenant)** *(a escrever; supersede 0003/0004/0005 do baseline antigo)*
-- **ADR-0015 — modelo de dados limpo (Rules/RuleVersions; sem OrgUnits/matrizes)** *(a escrever)*
-- **ADR-0016 — Job Orchestration única (política fora da fila)** *(a escrever)*
-- **ADR-0017 — porta de eventos push via Event Mesh** *(a escrever)*
-- **ADR-0018 — auditoria via @cap-js/audit-logging + @PersonalData** *(a escrever)*
+Decididos no PLAN master e materializados na F0:
+
+- [ADR-0006](adr/ADR-0006-canal-de-notificacao.md) — canal de notificação: e-mail central do provider como default
+- [ADR-0007](adr/ADR-0007-operacao-provider-sem-servico-interno.md) — operação do provider sem serviço interno
+- [ADR-0008](adr/ADR-0008-isolamento-object-store-por-prefixo.md) — isolamento no Object Store por prefixo de tenant
+- [ADR-0009](adr/ADR-0009-artefato-dual-e-retencao-por-tier.md) — artefato dual e retenção por tier
+- [ADR-0010](adr/ADR-0010-fronteira-de-acao-da-ia.md) — fronteira de ação da IA (Plano A/B) e governança agêntica
+- [ADR-0011](adr/ADR-0011-consumo-de-ia-via-orchestration.md) — consumo de IA via Orchestration, hospedagem MAV/BYO, RG por tenant
+- [ADR-0012](adr/ADR-0012-grounding-gerenciado-vs-corpus.md) — grounding gerenciado × corpus de extração
+- [ADR-0013](adr/ADR-0013-ui-hibrida-work-zone.md) — UI híbrida com Work Zone como entrada principal
+- [ADR-0014](adr/ADR-0014-hana-cloud-e-cds-mtxs.md) — SAP HANA Cloud + cds-mtxs (um HDI container por tenant)
+- [ADR-0024](adr/ADR-0024-matrizes-de-regras-como-unidade-de-ativacao.md) — matrizes de regras como unidade de ativação (modelo do Sentinel; substitui o ADR-0015)
+- [ADR-0016](adr/ADR-0016-job-orchestration-unica.md) — Job Orchestration única (política fora da fila)
+- [ADR-0017](adr/ADR-0017-porta-de-eventos-event-mesh.md) — porta de eventos push via Event Mesh
+- [ADR-0018](adr/ADR-0018-auditoria-via-cap-audit-logging.md) — auditoria via @cap-js/audit-logging + @PersonalData
+
+Decididos nas frentes seguintes:
+
+- [ADR-0020](adr/ADR-0020-validacao-em-duas-camadas-sem-qas.md) — validação em duas camadas: sqlite local + DEV com HANA como gate (sem QAS)
+- [ADR-0021](adr/ADR-0021-unidade-comercial-credito-unico.md) — unidade comercial: crédito único e pacotes pré-pagos
+- [ADR-0022](adr/ADR-0022-content-packs-built-in-sync-e-copia.md) — content packs built-in: imutáveis no tenant, sync automático e customização por cópia
+- [ADR-0023](adr/ADR-0023-destinations-de-fonte-na-subaccount-do-tenant.md) — destinations de sistema-fonte na subaccount do TENANT, resolução tenant-aware
 
 ## Fontes normativas
 

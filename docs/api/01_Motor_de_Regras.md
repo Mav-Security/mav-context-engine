@@ -16,7 +16,7 @@ Contrato do serviço que cadastra fontes, escreve regras, publica versões imut�
 
 Expõe o núcleo de domínio no container do tenant: **fontes** conectadas (ponteiros para BTP Destinations), **regras** simples, **versões** publicadas (imutáveis), **eventos** normalizados (leitura) e **content packs** instalados. A avaliação de uma regra usa **sempre** a versão publicada — editar a regra não muda o que o sistema detecta enquanto não houver `publishRule`.
 
-**O que ele não faz (por frente):** não cadastra conexão (é a destination — ADR-0019), não ingere eventos (F4), não agenda nem executa varredura (F3/F4), não grava findings nem notifica (F5), não expõe UI (F7).
+**O que ele não faz (por frente):** não cadastra conexão (é a destination — ADR-0023), não ingere eventos (F4), não agenda nem executa varredura (F3/F4), não grava findings nem notifica (F5), não expõe UI (F7).
 
 ## Autenticação e autorização
 
@@ -44,7 +44,7 @@ GET /main/Rules(1f0a…)/versions?$orderby=versionNo desc     ← preferível (n
 
 ## Cadastro de sistema-fonte: a destination é o cadastro
 
-Não existe tela nem entidade de conexão no produto (**ADR-0019**). Criar uma fonte é: cadastrar a destination no subaccount do provider e apontar `Sources.destinationName` para ela.
+Não existe tela nem entidade de conexão no produto ([**ADR-0023**](../architecture/adr/ADR-0023-destinations-de-fonte-na-subaccount-do-tenant.md)). Criar uma fonte é: **o cliente** cadastra a destination na **própria subaccount** (a que assinou o produto, no cockpit dele) e aponta `Sources.destinationName` para ela. O produto resolve tenant-aware — nunca procura a destination na subaccount do provider.
 
 **Contrato `MAV.*` v1** (Additional Properties da destination):
 
@@ -52,7 +52,7 @@ Não existe tela nem entidade de conexão no produto (**ADR-0019**). Criar uma f
 |---|---|---|---|
 | `MAV.connectorType` | sim | `AUDITLOG`, `S4_PRIVATE`, `CPI`, `IAS_CHANGELOG`, `EVENT_MESH` | qual conector lê esta fonte (consumido na F4) |
 
-Exemplo de destination (cockpit → Connectivity → Destinations):
+Exemplo de destination (cockpit **do cliente** → Connectivity → Destinations):
 
 ```
 Name:                btp-audit-dev
@@ -123,7 +123,7 @@ Regras transversais do avaliador:
 
 ## Fluxos principais
 
-1. **Conectar fonte** — operador cadastra a destination com `MAV.connectorType` → cliente cria `Sources` apontando para ela → guards de cadência aprovam ou rejeitam com 400 tipado.
+1. **Conectar fonte** — o cliente cadastra a destination com `MAV.connectorType` na própria subaccount → cria `Sources` apontando para ela → guards de cadência aprovam ou rejeitam com 400 tipado.
 2. **Escrever e publicar regra** — `UpsertSimpleRule` (não muda comportamento) → `dryRunRule` com `definition` inline para conferir o alcance → `publishRule` → a versão passa a valer para tudo que vier depois.
 3. **Reverter** — `RuleVersions` mostra o histórico → `revertRule(rule, toVersionNo)` cria a versão nova com o snapshot antigo; a v1 permanece intacta.
 4. **Adotar baseline** — `listContentPacks` → `installContentPack('btp-audit-baseline')` → 6 regras protegidas, já publicadas em v1.

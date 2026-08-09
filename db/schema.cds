@@ -115,10 +115,11 @@ type PackArea : String(10) enum {
 
 /**
  * Fonte de dados conectada — **ponteiro para uma BTP Destination**
- * (ADR-0019). Endereço, credencial e tipo de conector vivem na
- * destination (Additional Properties `MAV.*`), administrada no cockpit
- * do BTP; o produto não tem tela nem CRUD de conexão e nunca custodia
- * credencial. Aqui ficam só o ponteiro e o estado de produto.
+ * (ADR-0023). Endereço, credencial e tipo de conector vivem na
+ * destination (Additional Properties `MAV.*`) da subaccount DO
+ * ASSINANTE, administrada no cockpit do cliente; o produto não tem tela
+ * nem CRUD de conexão e nunca custodia credencial. Aqui ficam só o
+ * ponteiro e o estado de produto.
  */
 entity Sources : cuid, managed {
   @assert.unique
@@ -157,6 +158,10 @@ entity Rules : cuid, managed {
   origin             : RuleOrigin not null default 'USER';
   baselineProtected  : Boolean not null default false; // herdada do pack — guard no service
   pack               : Association to ContentPacks;
+  // Identidade ESTÁVEL da regra dentro do pack (P5): `name` é rótulo livre e
+  // renomeável, e casar o sync por ele resetaria o estado do cliente a cada
+  // rename. Nullable: regra avulsa do cliente não tem chave de catálogo.
+  ruleKey            : String(60);
   currentVersionNo   : Integer;                        // aponta a última versão publicada
 
   sources  : Composition of many RuleSources on sources.rule = $self;
@@ -202,6 +207,18 @@ entity ContentPacks {
       installedAt       : Timestamp not null;
       installedBy       : String(255);
       rulesCreated      : Integer not null default 0;
+
+      // Ativação do pack inteiro — dimensão SEPARADA da existência do conteúdo
+      // (P3/P4, herança do `RuleMatrices.active` do Sentinel): publicar/copiar
+      // NÃO ativa. Instalar do catálogo é o opt-in explícito (nasce `true`);
+      // cópia do cliente nasce `false` e só passa a valer por `setPackEnabled`,
+      // com quem/quando registrados — é isso que a auditoria precisa enxergar.
+      enabled           : Boolean not null default true;
+      enabledChangedBy  : String(255);
+      enabledChangedAt  : Timestamp;
+      // MAV = conteúdo managed do catálogo (alcançado pelo pack-sync);
+      // USER = pack do cliente criado por cópia (o sync NUNCA o toca).
+      origin            : String(10) not null default 'MAV';
 
       // Trilha LOCAL do ciclo de vida do pack neste tenant (ADR-0022 regra 5):
       // tenants com datas de onboarding diferentes têm histórias diferentes —

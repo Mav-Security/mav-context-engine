@@ -22,6 +22,7 @@ const {
   ruleNotPublished, ruleBaselineProtected,
   contentPackNotFound, contentPackInvalid, isUniqueViolation,
   rulePackContentImmutable, notificationTargetInvalid,
+  packBaselineProtected,
 } = require('./lib/errors');
 const { compile, evaluate, OPERATOR_NAMES } = require('./lib/rule-evaluator');
 const packs = require('./lib/content-packs');
@@ -432,6 +433,9 @@ module.exports = cds.service.impl(function () {
         origin: 'PACK',
         baselineProtected: pack.baselineProtected === true,
         pack_packId: packId,
+        // Identidade estável do catálogo (P5): gravada na instalação, o sync
+        // reencontra a regra por ela mesmo depois de um rename.
+        ruleKey: definition.ruleKey,
       });
       const ruleId = created?.results?.[0]?.values?.[0] ?? created?.ID
         ?? (await SELECT.one.from(Rules).columns('ID').where({ name: definition.name, origin: 'PACK' }).orderBy('createdAt desc'))?.ID;
@@ -478,6 +482,11 @@ module.exports = cds.service.impl(function () {
    * livre para editar — e, por consequência, **fora do alcance do `pack-sync`**
    * (não recebe updates). A proveniência (pack + versão de origem) fica na nota
    * da primeira versão publicada, sem custar coluna nova.
+   *
+   * As cópias nascem AGRUPADAS num pack novo `origin: USER` com
+   * `enabled: false` (P4 — herança do Sentinel): copiar/publicar não ativa. O
+   * conteúdo existe, está publicado e é deliberadamente inerte até
+   * `setPackEnabled(true)` — é essa distinção que a auditoria precisa ver.
    */
   this.on('copyContentPack', async (req) => {
     const { packId } = req.data;
@@ -489,15 +498,33 @@ module.exports = cds.service.impl(function () {
     const managed = await SELECT.from(Rules).where({ pack_packId: packId, origin: 'PACK' });
     const now = new Date().toISOString();
     const by = req.user?.id || 'anonymous';
-    let rulesCopied = 0;
 
+    // O pack do cliente entra ANTES das cópias: elas o referenciam por FK.
+    const newPackId = `user-${cds.utils.uuid().slice(0, 8)}`;
+    await INSERT.into(ContentPacks).entries({
+      packId: newPackId,
+      name: `Cópia — ${installed.name}`.slice(0, 100),
+      area: installed.area,
+      version: installed.version,     // registra a versão de origem da cópia
+      origin: 'USER',
+      enabled: false,                 // P4: nasce INATIVO — ativar é ato explícito
+      baselineProtected: false,
+      installedAt: now,
+      installedBy: by,
+      rulesCreated: managed.length,
+    });
+
+    let rulesCopied = 0;
     for (const rule of managed) {
-      const copyId = await copyOneRule(rule, { packId, version: installed.version, now, by });
+      const copyId = await copyOneRule(rule, {
+        packId, version: installed.version, now, by,
+        targetPackId: newPackId, ruleKey: rule.ruleKey,
+      });
       if (copyId) rulesCopied++;
     }
 
-    LOG.info('content pack copiado', packId, `(${rulesCopied} regras como USER)`);
-    return { packId, rulesCopied };
+    LOG.info('content pack copiado', packId, `→ ${newPackId} (${rulesCopied} regras USER, pack inativo)`);
+    return { packId, rulesCopied, newPackId };
   });
 
   /** Copia UMA regra como regra do cliente (mesma semântica do copyContentPack). */
@@ -509,9 +536,12 @@ module.exports = cds.service.impl(function () {
     if (!rule) return req.reject(entityNotFoundById('Rule', ruleId));
 
     const pack = rule.pack_packId ? await SELECT.one.from(ContentPacks).where({ packId: rule.pack_packId }) : null;
+    // Cópia avulsa continua SOLTA (`pack_packId: null`): é regra do cliente, não
+    // um pack. Só a chave de catálogo viaja, para rastrear a origem.
     const copyId = await copyOneRule(rule, {
       packId: rule.pack_packId, version: pack?.version,
       now: new Date().toISOString(), by: req.user?.id || 'anonymous',
+      targetPackId: null, ruleKey: rule.ruleKey,
     });
     return await SELECT.one.from(Rules).where({ ID: copyId });
   });
@@ -520,7 +550,7 @@ module.exports = cds.service.impl(function () {
    * Duplica uma regra como `origin: USER` e publica a v1 da cópia com a
    * proveniência na nota. Compartilhado pelas duas actions de cópia.
    */
-  async function copyOneRule(rule, { packId, version, now, by }) {
+  async function copyOneRule(rule, { packId, version, now, by, targetPackId = null, ruleKey = null }) {
     // ID gerado AQUI, nunca inferido do retorno do INSERT: o shape desse
     // retorno varia por adaptador, e um `undefined` faria o UPDATE de
     // `currentVersionNo` cair sem WHERE efetivo — atingindo todas as regras.
@@ -537,8 +567,11 @@ module.exports = cds.service.impl(function () {
       notify: rule.notify,
       enabled: rule.enabled,
       origin: 'USER',
-      baselineProtected: false,   // cópia nunca herda a proteção
-      pack_packId: null,          // desvinculada: o sync não a alcança
+      baselineProtected: false,       // cópia nunca herda a proteção
+      // Pack do CLIENTE (cópia) ou null (regra solta): em nenhum dos dois casos
+      // o pack-sync alcança a cópia — ele só entra em pack `origin: MAV`.
+      pack_packId: targetPackId,
+      ruleKey,                        // rastreia a regra de catálogo que a originou
     });
 
     const links = await SELECT.from(RuleSources).columns('source_ID').where({ rule_ID: rule.ID });
@@ -559,6 +592,37 @@ module.exports = cds.service.impl(function () {
     await UPDATE(Rules).set({ currentVersionNo: 1 }).where({ ID: copyId });
     return copyId;
   }
+
+  /**
+   * Liga/desliga um pack inteiro — o ATO deliberado que separa "conteúdo
+   * existe/está publicado" de "conteúdo vale" (P3/P4, herança do
+   * `RuleMatrices.active` do Sentinel). A trilha é o produto da action: sem
+   * `enabledChangedBy/At` a auditoria não responde quem calou a vigilância.
+   */
+  this.on('setPackEnabled', async (req) => {
+    const { packId, enabled } = req.data;
+    if (!packId) return req.reject(fieldRequired('packId'));
+    if (enabled === undefined || enabled === null) return req.reject(fieldRequired('enabled'));
+
+    const pack = await SELECT.one.from(ContentPacks).where({ packId });
+    if (!pack) return req.reject(contentPackNotFound(packId));
+
+    // Mesma lei da regra baseline, um nível acima: desligar o pack protegido
+    // silenciaria de uma vez a vigilância mínima do produto — e por um caminho
+    // que o guard de `Rules` não cobre.
+    if (pack.baselineProtected && enabled === false) {
+      return req.reject(packBaselineProtected(packId));
+    }
+
+    await UPDATE(ContentPacks).set({
+      enabled,
+      enabledChangedBy: req.user?.id || 'anonymous',
+      enabledChangedAt: new Date().toISOString(),
+    }).where({ packId });
+
+    LOG.info('content pack', packId, enabled ? 'ATIVADO' : 'DESATIVADO', 'por', req.user?.id || 'anonymous');
+    return await SELECT.one.from(ContentPacks).where({ packId });
+  });
 
   // ══ Notificação — destinatários e kill-switch (F5) ════════════════════════
 

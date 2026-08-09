@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 'use strict';
 
-// TC-F5-1/2 + TC-CTX-6 — classificação contra o BANCO REAL da suíte (sqlite via
-// cds.test): snapshot publicado, idempotência, crash-safety e cooldown.
+// TC-F5-1/2 + TC-CTX-6 + TC-B3 — classificação contra o BANCO REAL da suíte
+// (sqlite via cds.test): snapshot publicado, idempotência, crash-safety,
+// cooldown e o gate de pack desabilitado.
 //
-// Discriminador da mutação (ETAPA 7 do PROMPT):
+// Discriminadores das mutações:
 //   M1 (remover a consulta de cooldown no classifier) → 'TC-CTX-6 …' FALHA
+//   M-B2 (classifier ignorar o gate de pack)          → 'TC-B3 …'    FALHA
 //
 // cds.test captura console.* (pitfall §6.5) → saída direta no fd 2.
 
@@ -42,9 +44,11 @@ const silent = { info: () => {}, warn: () => {}, error: () => {} };
   const { SELECT, INSERT, UPDATE, DELETE } = cds.ql;
   const S = 'mav.context.Sources', R = 'mav.context.Rules', RV = 'mav.context.RuleVersions';
   const E = 'mav.context.Events', F = 'mav.context.Findings', C = 'mav.context.CooldownStates';
+  const CP = 'mav.context.ContentPacks';
 
   async function clear() {
-    for (const e of [F, C, E, RV, 'mav.context.RuleSources', R, S]) await db.run(DELETE.from(e));
+    // Packs por último: as regras os referenciam (FK).
+    for (const e of [F, C, E, RV, 'mav.context.RuleSources', R, S, CP]) await db.run(DELETE.from(e));
   }
 
   async function seedSource() {
@@ -53,12 +57,23 @@ const silent = { info: () => {}, warn: () => {}, error: () => {} };
     return ID;
   }
 
+  /** Pack instalado no tenant — `enabled` é a dimensão de ativação (P3). */
+  async function seedPack({ packId, enabled = true, origin = 'MAV', baselineProtected = false } = {}) {
+    await db.run(INSERT.into(CP).entries({
+      packId, name: `Pack ${packId}`, area: 'SECURITY', version: '1.0.0',
+      baselineProtected, origin, enabled,
+      installedAt: new Date().toISOString(), installedBy: 'teste', rulesCreated: 1,
+    }));
+    return packId;
+  }
+
   /** Regra publicada (o classificador só enxerga snapshot publicado). */
-  async function seedRule({ value = 'user.created', cooldownMinutes = 60, notify = true, enabled = true, sources = [] } = {}) {
+  async function seedRule({ value = 'user.created', cooldownMinutes = 60, notify = true, enabled = true, sources = [], packId = null } = {}) {
     const ID = cds.utils.uuid();
     await db.run(INSERT.into(R).entries({
       ID, name: `regra-${ID.slice(0, 6)}`, field: 'eventType', operator: 'EQ', value,
-      criticality: 'HIGH', cooldownMinutes, notify, enabled, origin: 'USER', currentVersionNo: 1,
+      criticality: 'HIGH', cooldownMinutes, notify, enabled,
+      origin: packId ? 'PACK' : 'USER', pack_packId: packId, currentVersionNo: 1,
     }));
     await db.run(INSERT.into(RV).entries({
       rule_ID: ID, versionNo: 1,
@@ -228,6 +243,45 @@ const silent = { info: () => {}, warn: () => {}, error: () => {} };
     const r = await classifier.classifyPending(db, { cds, sourceId: src, logger: silent });
     assert.strictEqual(r.rules, 0, 'nem desabilitada nem rascunho podem entrar na avaliação');
     assert.strictEqual((await findings()).length, 0);
+  });
+
+  // ── TC-B3: gate de pack desabilitado (mutação M-B2) ─────────────────────
+  await check('TC-B3: pack enabled=false cala TODAS as suas regras; regra avulsa segue avaliando', async () => {
+    await clear();
+    const src = await seedSource();
+    const desligado = await seedPack({ packId: 'pack-off', enabled: false });
+    const ligado = await seedPack({ packId: 'pack-on', enabled: true });
+
+    const doPackOff = await seedRule({ value: 'user.created', packId: desligado });
+    await seedRule({ value: 'user.created', packId: ligado });
+    await seedRule({ value: 'user.created' });                     // avulsa do cliente (pack_packId null)
+
+    await seedEvent(src, 'user.created', 1);
+    const r = await classifier.classifyPending(db, { cds, sourceId: src, logger: silent });
+
+    assert.strictEqual(r.rules, 2,
+      `esperava 2 regras elegíveis (pack ligado + avulsa), veio ${r.rules} — gate de pack ausente? (mutação M-B2)`);
+    const f = await db.run(SELECT.from(F).columns('rule_ID'));
+    assert.strictEqual(f.length, 2, `esperava 2 achados, veio ${f.length}`);
+    assert.ok(!f.some((x) => x.rule_ID === doPackOff),
+      'regra de pack DESABILITADO gerou achado — o cliente desligou o pack e continuou sendo notificado');
+  });
+
+  await check('TC-B3b: religar o pack devolve a avaliação das MESMAS regras (nada foi destruído)', async () => {
+    await clear();
+    const src = await seedSource();
+    const pack = await seedPack({ packId: 'pack-toggle', enabled: false });
+    await seedRule({ value: 'user.created', packId: pack });
+
+    await seedEvent(src, 'user.created', 1);
+    const antes = await classifier.classifyPending(db, { cds, sourceId: src, logger: silent });
+    assert.strictEqual(antes.rules, 0, 'pack desligado não pode ter regra elegível');
+
+    await db.run(UPDATE(CP).set({ enabled: true }).where({ packId: pack }));
+    await seedEvent(src, 'user.created', 2);
+    const depois = await classifier.classifyPending(db, { cds, sourceId: src, logger: silent });
+    assert.strictEqual(depois.rules, 1, 'religar o pack deveria devolver a regra à avaliação');
+    assert.strictEqual((await db.run(SELECT.from(F))).length, 1, 'o 2º evento deveria gerar achado');
   });
 
   await check('TC-F5-1d: evento com normalized ilegível é marcado e não trava o estágio', async () => {

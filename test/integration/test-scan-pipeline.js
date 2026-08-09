@@ -264,6 +264,82 @@ const silent = { info: () => {}, warn: () => {}, error: () => {} };
     policies._reset();
   });
 
+  // ── Frente A (ADR-0023): o subdomínio do assinante atravessa até o resolve ─
+  // A guarda vive em destinations.js (test/lib/test-destinations.js, TC-CTX-27);
+  // aqui se prova o CALL SITE — guarda com fiação rompida é guarda inerte.
+  await check('TC-CTX-27 (call site): executor entrega o ctx do job a deps.resolve', async () => {
+    await clear();
+    const sourceId = await seedSource();
+    const destinationName = (await readSource(sourceId)).destinationName;
+    const job = await claimedScanJob(sourceId);
+    let recebido = null;
+    await scan.executor(job, { db, logger: silent, tenant: 't0', subdomain: 'acme' }, {
+      ...deps([[rawRecord(1)]]),
+      resolve: async (name, type, ctx) => {
+        recebido = { name, type, subdomain: ctx?.subdomain };
+        return { connectorType: 'AUDITLOG', destination: { url: 'stub://' }, properties: {} };
+      },
+    });
+    assert.deepStrictEqual(recebido, { name: destinationName, type: 'AUDITLOG', subdomain: 'acme' },
+      'o executor resolveu a fonte sem repassar o ctx do tenant');
+  });
+
+  await check('TC-CTX-27 (fiação real): defaultDeps.resolve sem subdomain falha ANTES do lookup', async () => {
+    const destinations = require('../../srv/lib/destinations.js');
+    destinations._clearCache();
+    destinations._setUaaDomain('auth.x');
+    let calls = 0;
+    destinations._setLookup(async () => { calls++; return null; });
+    try {
+      // `defaultDeps.resolve` é a fiação de PRODUÇÃO (sem overrides do teste).
+      await assert.rejects(
+        scan.defaultDeps.resolve('dest-x', 'AUDITLOG', { tenant: 't0', db }),
+        (e) => e.code === 'destination_tenant_context_required'
+      );
+      assert.strictEqual(calls, 0, 'lookup disparado sem contexto de assinante — chance de cair no provider');
+
+      let opts = null;
+      destinations._setLookup(async (o) => { opts = o; return null; });
+      await assert.rejects(
+        scan.defaultDeps.resolve('dest-x', 'AUDITLOG', { tenant: 't0', subdomain: 'acme' }),
+        (e) => e.code === 'destination_not_found'
+      );
+      assert.strictEqual(opts?.iss, 'https://acme.auth.x', 'iss do assinante não chegou ao SDK');
+    } finally {
+      destinations._setLookup(null);
+      destinations._setUaaDomain(null);
+      destinations._clearCache();
+    }
+  });
+
+  await check('TC-CTX-27 (loop): tick e policyTick levam o subdomain do listTenants ao ctx', async () => {
+    await clear();
+    const sourceId = await seedSource();
+    executors._reset(); policies._reset();
+    let ctxExecutor = null;
+    let ctxPolitica = null;
+    executors.register('SCAN', async (_job, ctx) => { ctxExecutor = ctx; });
+    policies.register('captura', async (_db, ctx) => { ctxPolitica = ctx; });
+    await queue.enqueue(db, { kind: 'SCAN', source: sourceId, scheduledAt: Date.now() - 1000 });
+
+    const loop = createLoop({
+      logger: silent, config: {},
+      listTenants: async () => [{ tenantId: 't0', subdomain: 'acme' }],
+      withTenant: async (_t, fn) => fn(db),
+    });
+    const s = await loop.tick();
+    await loop.policyTick();
+
+    assert.strictEqual(s.completed, 1, `o job não foi executado (claimed=${s.claimed})`);
+    assert.strictEqual(ctxExecutor?.tenant, 't0');
+    assert.strictEqual(ctxExecutor?.subdomain, 'acme', 'ctx do executor sem subdomain — a fonte seria irresolvível (ADR-0023)');
+    assert.strictEqual(ctxPolitica?.subdomain, 'acme', 'ctx das políticas sem subdomain');
+
+    // Registries voltam ao estado do boot para os casos seguintes.
+    executors._reset(); policies._reset();
+    require('../../srv/connectors/index.js').registerAll();
+  });
+
   // ── TC-F4-5: watermark nunca retrocede (M1) ─────────────────────────────
   await check('TC-F4-5: executor com janela antiga NÃO retrocede o watermark', async () => {
     await clear();
@@ -322,6 +398,53 @@ const silent = { info: () => {}, warn: () => {}, error: () => {} };
     // E o caminho positivo existe: o cliente declara GET literal.
     const client = fs.readFileSync(path.join(ROOT, 'srv/connectors/auditlog.js'), 'utf8');
     assert.match(client, /method:\s*'GET'/, 'cliente sem método GET literal');
+  });
+
+  // ── TC-CTX-23b: ponto ÚNICO de resolução (diretiva 8 do PROMPT) ─────────
+  await check('TC-CTX-23b: nenhum arquivo de srv/ resolve destination fora de srv/lib/destinations.js', async () => {
+    // Estrutural por necessidade: o isolamento fonte×canal é "estrutural, não
+    // convenção" (diretiva 8), mas até aqui a única barreira era um grep manual
+    // do smoke. Um call site que volte ao lookup cru devolve o canal ao default
+    // `subscriberFirst` do SDK — o vazamento do finding F1 — com a suíte verde.
+    const walk = (dir, acc = []) => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const p = path.join(dir, entry.name);
+        if (entry.isDirectory()) walk(p, acc);
+        else if (entry.name.endsWith('.js')) acc.push(p);
+      }
+      return acc;
+    };
+    const pontoUnico = path.resolve(ROOT, 'srv/lib/destinations.js');
+    const offender = /getDestination(FromDestinationService|WithTimeout)?\s*\(/;
+    for (const file of walk(path.join(ROOT, 'srv'))) {
+      if (path.resolve(file) === pontoUnico) continue;
+      // Comentários fora: prosa que CITA o resolvedor (a nota de versão do
+      // mail-channel, p.ex.) não é call site.
+      const src = fs.readFileSync(file, 'utf8')
+        .split('\n')
+        .filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l))
+        .join('\n');
+      assert.ok(!offender.test(src),
+        `${path.relative(ROOT, file)} resolve destination por fora do ponto único (diretiva 8 / ADR-0023): `
+        + 'use resolveSourceDestination (fonte) ou resolveChannelDestination (canal)');
+    }
+    // Caminho positivo: os dois pontos nomeados existem e são exportados.
+    const único = fs.readFileSync(pontoUnico, 'utf8');
+    assert.match(único, /resolveSourceDestination,/);
+    assert.match(único, /resolveChannelDestination,/);
+  });
+
+  // ── TC-CTX-23c: a ORIGEM do subdomain (elo antes do loop) ───────────────
+  await check('TC-CTX-23c: platform-reader projeta o alias "subdomain" que o ctx do ADR-0023 consome', async () => {
+    // Estrutural porque o elo não roda local (exige binding `platform-db`):
+    // perder o alias deixa `t?.subdomain` undefined em loop.js e TODO scan de
+    // TODO tenant passa a falhar com destination_tenant_context_required —
+    // falha fechada, mas nenhuma suíte a via.
+    const src = fs.readFileSync(path.join(ROOT, 'srv/lib/platform-reader.js'), 'utf8');
+    assert.match(src, /SUBDOMAIN\s+AS\s+"subdomain"/,
+      'listActiveTenants deixou de projetar o alias "subdomain" (SQL cru devolve colunas em MAIÚSCULAS)');
+    const loop = fs.readFileSync(path.join(ROOT, 'srv/worker/loop.js'), 'utf8');
+    assert.match(loop, /t\?\.subdomain/, 'o consumidor do alias sumiu de loop.js — teste desatualizado');
   });
 
   await clear();

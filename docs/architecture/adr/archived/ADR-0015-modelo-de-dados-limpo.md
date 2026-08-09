@@ -40,4 +40,4 @@ A referência (Sentinel) carrega duas camadas que o tempo provou caras: uma hier
 
 ## Status
 
-Aceita — 2026-08-06. *(Proveniência: PLAN master P9/§2.2, Revisão 5; materializada pela frente F0.)*
+Substituída por [ADR-0024](../ADR-0024-matrizes-de-regras-como-unidade-de-ativacao.md) — arquivada em 2026-08-08. *(Aceita em 2026-08-06; proveniência: PLAN master P9/§2.2, Revisão 5; materializada pela frente F0. O custo aceito desta ADR previa a reavaliação — o operador a exerceu em 2026-08-08, reintroduzindo a camada de matrizes no modelo do Sentinel; as decisões 1, 2 e 4 sobrevivem re-afirmadas no sucessor.)*

@@ -67,10 +67,17 @@ function assertValid(pack) {
     throw invalidPack('pack sem regras');
   }
   const names = new Set();
+  const keys = new Set();
   pack.rules.forEach((rule, i) => {
     if (!rule.name || typeof rule.name !== 'string') throw invalidPack(`regra #${i + 1} sem 'name'`);
     if (names.has(rule.name)) throw invalidPack(`nome de regra duplicado: '${rule.name}'`);
     names.add(rule.name);
+    // `ruleKey` é a IDENTIDADE da regra no pack (P5): é por ela que o sync
+    // reencontra a instalada. Chave ausente ou repetida faria o rename virar
+    // remove+create — o estado do cliente seria perdido em silêncio.
+    if (!rule.ruleKey || typeof rule.ruleKey !== 'string') throw invalidPack(`regra '${rule.name}' sem 'ruleKey'`);
+    if (keys.has(rule.ruleKey)) throw invalidPack(`ruleKey duplicado: '${rule.ruleKey}'`);
+    keys.add(rule.ruleKey);
     try {
       compile(rule);   // mesma compilação que a avaliação usará
     } catch (e) {
@@ -115,28 +122,52 @@ function contentOf(rule) {
  * sincronização (ADR-0022 regra 4). Função PURA — sem banco, sem cds: o teste
  * cobre a decisão inteira sem subir nada.
  *
- * Casamento por `name` (chave natural do pack; `assertValid` já garante nomes
- * únicos dentro do pack). Regras `origin: USER` (cópias do cliente) **nunca**
- * entram no plano — nem para atualizar, nem para desativar.
+ * Casamento por `ruleKey` (identidade estável — P5): `name` é rótulo livre, e
+ * casar por ele faria todo rename no catálogo virar remove+create, resetando o
+ * estado do cliente. Instalada SEM chave (anterior ao campo) casa por `name`
+ * UMA vez e o plano devolve `toKey` — a migração é gravada na primeira passada
+ * e da segunda em diante o casamento é sempre por chave.
+ *
+ * Regras `origin: USER` (cópias do cliente) **nunca** entram no plano — nem
+ * para atualizar, nem para desativar; pack inteiro `origin: USER` devolve plano
+ * vazio (o sync não alcança conteúdo do cliente, ADR-0022).
  *
  * @param {object} catalogPack        pack do catálogo (versão nova)
  * @param {Array<object>} installed   regras do tenant já vinculadas ao pack
- * @returns {{toUpdate: Array, toCreate: Array, toDeactivate: Array}}
+ * @param {object} [installedPack]    linha de `ContentPacks` do tenant (origin)
+ * @returns {{toUpdate: Array, toCreate: Array, toDeactivate: Array, toKey: Array}}
  */
-function syncPlan(catalogPack, installed = []) {
+function syncPlan(catalogPack, installed = [], installedPack = null) {
   assertValid(catalogPack);
+  if (installedPack && installedPack.origin === 'USER') {
+    return { toUpdate: [], toCreate: [], toDeactivate: [], toKey: [] };
+  }
+
   const managed = installed.filter((r) => r.origin === 'PACK');
-  const byName = new Map(managed.map((r) => [r.name, r]));
+  const byKey = new Map(managed.filter((r) => r.ruleKey).map((r) => [r.ruleKey, r]));
+  // Só as SEM chave entram no índice por nome: com chave gravada, o nome deixa
+  // de ser critério (é justamente o que permite renomear sem perder o estado).
+  const byName = new Map(managed.filter((r) => !r.ruleKey).map((r) => [r.name, r]));
 
   const toUpdate = [];
   const toCreate = [];
+  const toKey = [];
+  const matched = new Set();
 
   for (const wanted of catalogPack.rules) {
-    const current = byName.get(wanted.name);
+    let current = byKey.get(wanted.ruleKey);
+    if (!current) {
+      const legacy = byName.get(wanted.name);
+      if (legacy) {
+        current = legacy;
+        toKey.push({ ID: legacy.ID, ruleKey: wanted.ruleKey });
+      }
+    }
     if (!current) {
       toCreate.push(wanted);
       continue;
     }
+    matched.add(current.ID);
     const next = contentOf(wanted);
     // Só entra no plano o que MUDOU de fato — sync sem diff republicaria
     // versão idêntica a cada tick, poluindo a trilha de auditoria.
@@ -144,12 +175,12 @@ function syncPlan(catalogPack, installed = []) {
     if (changed) toUpdate.push({ ID: current.ID, name: current.name, content: next, before: contentOf(current) });
   }
 
-  const wantedNames = new Set(catalogPack.rules.map((r) => r.name));
+  // Saiu do catálogo = não casou nem por chave nem por nome.
   const toDeactivate = managed
-    .filter((r) => !wantedNames.has(r.name) && r.enabled !== false)
+    .filter((r) => !matched.has(r.ID) && r.enabled !== false)
     .map((r) => ({ ID: r.ID, name: r.name }));
 
-  return { toUpdate, toCreate, toDeactivate };
+  return { toUpdate, toCreate, toDeactivate, toKey };
 }
 
 /** Só para teste: descarta o cache de leitura. */

@@ -443,8 +443,16 @@ const RAW_ACEITO_SEM_ID = [{ response: '250 2.0.0 Ok', rejected: [] }];
     const copia = await db.run(SELECT.one.from(R).where({ origin: 'USER' }));
     assert.ok(copia, 'cópia não foi criada');
     assert.strictEqual(copia.baselineProtected, false, 'cópia não pode herdar a proteção');
-    assert.strictEqual(copia.pack_packId, null, 'cópia precisa ficar FORA do alcance do pack-sync');
     assert.match(copia.name, /^Cópia — /);
+
+    // O que mantém a cópia fora do alcance do pack-sync MUDOU nesta onda: era o
+    // FK nulo (regra solta), passou a ser o `origin: USER` do PACK que a agrupa
+    // — o sync devolve plano vazio para pack do cliente (content-packs.js,
+    // pack-sync.js). Asserir o FK nulo aqui provaria o mecanismo ERRADO.
+    assert.strictEqual(copia.pack_packId, res.newPackId, 'cópia deveria pertencer ao pack novo do cliente');
+    const packNovo = await db.run(SELECT.one.from('mav.context.ContentPacks').where({ packId: res.newPackId }));
+    assert.strictEqual(packNovo.origin, 'USER', 'é o origin USER que mantém a cópia fora do pack-sync');
+    assert.strictEqual(packNovo.enabled, false, 'cópia nasce INATIVA — publicar não é ativar (invariante de auditoria)');
 
     // Proveniência na v1 da cópia (sem custar coluna nova).
     const v1 = await db.run(SELECT.one.from('mav.context.RuleVersions').where({ rule_ID: copia.ID, versionNo: 1 }));
