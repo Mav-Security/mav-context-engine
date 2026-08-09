@@ -514,3 +514,107 @@ entity NotificationSettings {
       // cai para MANAGED com warn — o e-mail nunca deixa de sair por template.
       templateMode  : String(10) not null default 'MANAGED';   // 'MANAGED' | 'CUSTOM'
 }
+
+// ══════════════════════════════════════════════════════════════════
+// Evidência: extração dual + Object Store (F6 — ADR-0008/0009)
+// ══════════════════════════════════════════════════════════════════
+
+/** Tipo de artefato materializado por execução (ADR-0009 decisão 1). */
+type ArtifactType : String(20) enum {
+  EVIDENCE_XLSX  = 'EVIDENCE_XLSX';    // planilha classificada — o auditor abre
+  CORPUS_NDJSON  = 'CORPUS_NDJSON';    // bruto gzipado — insumo do pilar Analyze
+}
+
+/** Estados de uma execução de extração. */
+type ExtractionStatus : String(10) enum {
+  QUEUED    = 'QUEUED';
+  RUNNING   = 'RUNNING';
+  COMPLETED = 'COMPLETED';
+  FAILED    = 'FAILED';
+}
+
+/** Ciclo de vida do objeto no bucket (registry-first — lição L2). */
+type ObjectStatus : String(10) enum {
+  PENDING = 'PENDING';   // catalogado ANTES do primeiro byte
+  STORED  = 'STORED';    // upload confirmado (tamanho/hash gravados)
+  EXPIRED = 'EXPIRED';   // retenção vencida; o janitor já apagou os bytes
+}
+
+/**
+ * UMA execução de extração — histórico REAL (P10 do master): cada pedido é uma
+ * linha com chave própria e **nada sobrescreve nada**. A regra "uma exportação
+ * ativa por fonte" é validação de action (409), nunca constraint: política de
+ * negócio não vira chave primária.
+ */
+entity Extractions : cuid, managed {
+  // Filtros do pedido — o que define o conteúdo do artefato.
+  source      : Association to Sources;        // opcional: todas as fontes
+  matrix      : Association to RuleMatrices;   // opcional: só o que ESTA matriz detectou
+  criticality : Criticality;                   // opcional: piso de criticidade
+  windowFrom  : Timestamp not null;
+  windowTo    : Timestamp not null;
+
+  status      : ExtractionStatus not null default 'QUEUED';
+  requestedBy : String(255);
+
+  // Contagens declaradas no fecho — é o que a auditoria confere contra a planilha.
+  eventCount        : Integer not null default 0;
+  findingCount      : Integer not null default 0;
+  xlsxParts         : Integer not null default 0;
+  // Preenchido quando o dataset estoura o teto absoluto: a planilha é OMITIDA
+  // com motivo (o NDJSON bruto sempre existe — ADR-0009 decisão 5).
+  xlsxOmittedReason : String(500);
+  error             : String(1000);
+
+  objects : Composition of many ObjectRegistry on objects.extraction = $self;
+}
+
+/**
+ * Catálogo do que existe no bucket — escrito **antes** do primeiro byte.
+ *
+ * A ordem é o invariante (lição L2, paga na referência): registrar depois do
+ * upload deixa bytes órfãos que ninguém sabe apagar. Aqui, falha de registro
+ * ABORTA o job sem tocar o bucket, e registro `PENDING` de job morto é o que o
+ * sweep do janitor usa para achar o órfão.
+ *
+ * `objectKey` guarda a chave COMPLETA (já com o prefixo do tenant) — é a única
+ * fonte de verdade para assinar URL: chave vinda de input do cliente jamais é
+ * usada (ADR-0008 decisão 3).
+ */
+entity ObjectRegistry : cuid, managed {
+  extraction   : Association to Extractions not null;
+  artifactType : ArtifactType not null;
+  part         : Integer not null default 1;      // XLSX particionado > 1
+  objectKey    : String(500) not null;
+  sizeBytes    : Integer64;
+  sha256       : String(64);
+  status       : ObjectStatus not null default 'PENDING';
+  // Obrigatório em TODO objeto (ADR-0009 decisão 2): sem data de morte, o
+  // bucket cresce para sempre e o dado sensível fica exposto além do necessário.
+  expiresAt    : Timestamp not null;
+
+  accesses : Composition of many ObjectAccessLog on accesses.registry = $self;
+}
+
+/**
+ * Trilha de emissão de URL assinada — APPEND-ONLY (nenhum handler de UPDATE ou
+ * DELETE existe no serviço). Como o download não passa pelo CAP, esta é a única
+ * resposta para "quem baixou a evidência, e quando".
+ */
+entity ObjectAccessLog : cuid {
+  registry   : Association to ObjectRegistry not null;
+  emittedAt  : Timestamp not null;
+  emittedBy  : String(255);
+  ttlSeconds : Integer not null;
+}
+
+/**
+ * Consumo por período (P8): alimentado pelo executor e lido pela action que
+ * recusa acima do teto. Nasce com consumidor real — o enforcement por TIER
+ * (FREE × PAID) chega na F8, com o resto do pricing.
+ */
+entity ConsumptionCounters {
+  key period : String(7);      // 'YYYY-MM'
+  key metric : String(30);     // 'exportRuns' | 'storageBytes'
+      value  : Integer64 not null default 0;
+}

@@ -15,6 +15,7 @@ Mapa de toda a pasta `docs/`, agrupado por subpasta, com título e resumo extra�
 - [Motor de Regras (MainService)](api/01_Motor_de_Regras.md) — Contrato do serviço que cadastra fontes, escreve regras, publica versões imutáveis, simula e instala content packs — a superfície OData V4 do produto na F2.
 - [Ingestão e Fontes (F4)](api/02_Ingestao_e_Fontes.md) — Contrato da ingestão pull: como uma fonte vira eventos consultáveis — destination BTP com `MAV.*` na subaccount do próprio tenant (ADR-0023), janela por watermark, orçamento por página e o **vocabulário canônico de `eventType`** que os content packs casam.
 - [Classificação e Notificação (F5)](api/03_Classificacao_e_Notificacao.md) — Contrato do que acontece **depois** do evento ingerido: classificação contra regras publicadas, cooldown, digest por e-mail com prova real de entrega — e o ciclo de vida do conteúdo gerenciado pela MAV (ADR-0022).
+- [Extração e Evidência (F6)](api/04_Extracao_e_Evidencia.md) — Contrato do que o cliente **leva para fora** do produto: uma janela de eventos vira dois artefatos da mesma execução — planilha classificada para o auditor e NDJSON bruto para o corpus —, gravados sob prefixo obrigatório do tenant, com histórico real por pedido e download por URL assinada auditada.
 - [Guia editorial — docs/api](api/guide.md) — Contrato editorial para criar, revisar e manter a documentação dos serviços expostos pelo backend CAP do projeto.
 
 ## docs/architecture/
@@ -104,6 +105,6 @@ Mapa de toda a pasta `docs/`, agrupado por subpasta, com título e resumo extra�
 
 ## docs/work/done/
 
-- [work/done/](work/done/) — 19 arquivo(s) concluído(s): pares PLAN/PROMPT arquivados e DTs resolvidas (histórico, não indexado individualmente).
+- [work/done/](work/done/) — 21 arquivo(s) concluído(s): pares PLAN/PROMPT arquivados e DTs resolvidas (histórico, não indexado individualmente).
 
-_59 documento(s) indexado(s) + 19 arquivado(s) em docs/work/done/._
+_60 documento(s) indexado(s) + 21 arquivado(s) em docs/work/done/._

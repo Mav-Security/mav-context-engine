@@ -26,7 +26,7 @@ Toda rejeição de handler retorna o payload de erro OData padrão do CAP:
 | `error.code` | **Chave i18n** da mensagem (snake_case). Identifica a condição de erro. | **Sim** — use para lógica de cliente |
 | `error.message` | Texto para leitura humana, resolvido no idioma do request. | **Não** — muda por idioma e pode ser reescrito |
 | `error.target` | Campo/parâmetro que causou o erro (quando aplicável). | Sim, quando presente |
-| Status HTTP | `400/403/404/409/422/500` conforme a condição (§3). | Sim |
+| Status HTTP | `400/403/404/409/410/422/429/500` conforme a condição (§3). | Sim |
 
 O envelope é montado **sempre** pelo builder central [`srv/lib/errors.js`](../../srv/lib/errors.js), que produz `{ code, status, message }` — handlers nunca montam o payload à mão. `error.target` é acréscimo opcional do call site (o `req.error`/`req.reject` do CAP o aceita) quando a condição aponta um campo específico. O builder não tem dependências externas e é coberto pela suíte unit (ver [../standards/testing.md](../standards/testing.md)).
 
@@ -49,7 +49,9 @@ Clientes que precisam distinguir condições **casam `error.code`** (e/ou o stat
 | `403` | Autorização/escopo: papel insuficiente ou recurso fora do escopo do contexto (geralmente emitido pelo próprio CAP ou pelo guard de tenant) | `entity_not_owned_by_tenant` |
 | `404` | Recurso não encontrado | `entity_not_found`, `entity_not_found_by_id` |
 | `409` | Conflito de estado: duplicidade, filhos bloqueando remoção, concorrência otimista | `entity_duplicate_key`, `entity_has_children`, `entity_state_changed` |
+| `410` | Recurso **existiu e não existe mais** por decisão de retenção — distinto de `404` (nunca existiu ou não é seu): a resposta afirma que o pedido estava certo e chegou tarde | `artifact_expired` |
 | `422` | Regra de negócio violada com payload sintaticamente válido (usar com parcimônia; na dúvida, `400`) | — |
+| `429` | Teto de consumo atingido (quota do tenant ou orçamento de fonte) — o pedido é válido e pode ser repetido depois | `quota_exceeded`, `source_budget_exhausted` |
 | `500` | Falha interna não mapeada — nunca usada para erro de validação | — |
 
 ## 4. Resolução de idioma
@@ -139,6 +141,16 @@ Famílias de **conteúdo gerenciado e notificação** (F5 — ADR-0022/0006; con
 | `template_invalid` | Template enviado sem `{{findingsRows}}`, vazio ou acima do limite | 422 | `{detail}` |
 | `channel_destination_invalid` | Destination não serve como canal de e-mail (ausente, tipo ≠ MAIL, sem destinatário válido) | 422 | `{name}`, `{detail}` |
 | `notification_target_invalid` | Endereço de destinatário fora do formato aceito | 400 | `{address}`, `{detail}` |
+
+Famílias de **extração e evidência** (F6 — ADR-0008/0009; consumidor: [04_Extracao_e_Evidencia.md](04_Extracao_e_Evidencia.md)):
+
+| Chave | Uso | Status | Placeholders |
+|---|---|---|---|
+| `extraction_active_conflict` | Já existe extração `QUEUED`/`RUNNING` da mesma fonte (pedido sem fonte ocupa o bucket "todas as fontes"). É política de service — nunca chave primária: o histórico continua sendo uma linha por execução | 409 | — |
+| `extraction_window_invalid` | Janela ausente, ilegível, invertida (`from >= to`) ou acima do teto de dias. O `{detail}` diz **qual** das quatro | 400 | `{detail}` |
+| `quota_exceeded` | Teto de consumo do período atingido (hoje: execuções de extração por dia) | 429 | `{metric}`, `{limit}` |
+| `artifact_not_available` | O artefato pedido ainda não existe: sem registro no `ObjectRegistry`, registro `PENDING`, ou parte inexistente. O `{status}` reportado é o da **extração** quando não há registro — é ele que explica se o artefato ainda vai nascer | 404 | `{extraction}`, `{artifactType}`, `{status}` |
+| `artifact_expired` | Retenção do tier vencida: os bytes foram (ou serão) apagados pelo janitor, e o registro é marcado `EXPIRED` na própria emissão negada | 410 | `{extraction}`, `{artifactType}`, `{expiresAt}` |
 
 ### 6.1 `entity_state_changed` vs precondição de estado
 

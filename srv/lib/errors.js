@@ -65,6 +65,13 @@ const MESSAGES = {
   matrix_version_conflict: "Outra publicação da matriz '{matrix}' ocorreu ao mesmo tempo. Tente novamente.",
   matrix_managed_composition: "A matriz '{name}' é gerenciada pela MAV: {detail}. O estado operacional (ativação, destinatários, ajustes de vínculo) continua seu — para mudar a composição, faça uma cópia.",
 
+  // ── Extração de evidência (F6 / ADR-0008, ADR-0009) ─────────────
+  extraction_active_conflict: "Já existe uma extração em andamento para esta fonte. Aguarde a conclusão ou consulte o histórico.",
+  extraction_window_invalid: "Janela de extração inválida: {detail}",
+  quota_exceeded: "Limite de {metric} atingido para o período ({limit}). Tente novamente no próximo ciclo.",
+  artifact_not_available: "Artefato {artifactType} da extração {extraction} não está disponível ({status}).",
+  artifact_expired: "Artefato {artifactType} da extração {extraction} expirou em {expiresAt} e foi removido conforme a retenção.",
+
   // ── Template de notificação (ADR-0025) ──────────────────────────
   template_managed_immutable: "O template oficial da MAV é atualizado automaticamente e não pode ser editado. Envie uma versão própria (CUSTOM) para personalizar.",
   template_invalid: "Template inválido: {detail}",
@@ -294,6 +301,43 @@ function templateInvalid(detail) {
   return buildError('template_invalid', 422, { detail });
 }
 
+/**
+ * 409 — já existe extração em andamento para a fonte.
+ *
+ * É POLÍTICA de negócio, não integridade: por isso vive no service e não vira
+ * constraint (P10 do master — regra de negócio na chave primária foi o
+ * acoplamento que a arquitetura de origem pagou caro).
+ */
+function extractionActiveConflict() {
+  return buildError('extraction_active_conflict', 409, {});
+}
+
+/** 400 — janela do pedido inválida (ausente, invertida ou larga demais). */
+function extractionWindowInvalid(detail) {
+  return buildError('extraction_window_invalid', 400, { detail });
+}
+
+/** 429 — teto de consumo do período atingido (P8). */
+function quotaExceeded(metric, limit) {
+  return buildError('quota_exceeded', 429, { metric, limit });
+}
+
+/** 404 — artefato pedido não está disponível (ainda PENDING, ou job falhou). */
+function artifactNotAvailable(extraction, artifactType, status) {
+  return buildError('artifact_not_available', 404, { extraction, artifactType, status });
+}
+
+/**
+ * 410 — artefato existiu e expirou pela retenção (ADR-0009).
+ *
+ * 410 e não 404 de propósito: "existiu e morreu" é informação diferente de
+ * "nunca existiu", e é a que explica ao auditor por que o link de ontem não
+ * abre hoje.
+ */
+function artifactExpired(extraction, artifactType, expiresAt) {
+  return buildError('artifact_expired', 410, { extraction, artifactType, expiresAt });
+}
+
 /** 422 — destination de outro connectorType que o exigido pela fonte. */
 function destinationWrongConnector(name, actual, expected) {
   return buildError('destination_wrong_connector', 422, { name, actual, expected });
@@ -354,6 +398,11 @@ module.exports = {
   matrixManagedComposition,
   templateManagedImmutable,
   templateInvalid,
+  extractionActiveConflict,
+  extractionWindowInvalid,
+  quotaExceeded,
+  artifactNotAvailable,
+  artifactExpired,
   sourceBudgetExhausted,
   ingestUnknownConnector,
   asError,

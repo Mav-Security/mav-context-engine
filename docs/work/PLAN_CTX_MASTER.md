@@ -339,6 +339,8 @@ Cliente (subaccount)                          Provider (MAV)
 | — | **Trilho de IA** | Fases IA-F0..IA-F8 (§11.6) em paralelo, com dependências remapeadas para F2/F5/F6/F7 | — | — |
 | Final | — | Rodada de validação completa vs baseline de F0 (suítes + lints nos 2 repos) | F8 | — |
 
+**Estado de execução (2026-08-09):** a **F6 (`PLAN_CTX_EVIDENCIA`) está EXECUTADA E VALIDADA EM RUNTIME** — par arquivado em [`done/PLAN_CTX_EVIDENCIA.md`](done/PLAN_CTX_EVIDENCIA.md) / [`done/PROMPT_CTX_EVIDENCIA.md`](done/PROMPT_CTX_EVIDENCIA.md). A **cadeia B** foi observada ponta a ponta no DEV (porta 3 do DoD): extração `COMPLETED` → 2 objetos sob o prefixo do tenant → download real com bytes conferindo e trilha em `ObjectAccessLog` → segunda execução sem sobrescrever → janitor expirando e `getDownloadUrl` em `410`. Próxima frente do trilho principal: **F7** (`PLAN_CTX_UI_WORKZONE`). O detalhe por frente vive no [ROTEIRO](../ROTEIRO_IMPLEMENTACAO.md) §4.
+
 **Por que esta decomposição** (§6.1 do guia): F1 é o foundation (SaaS/mtxs — risco R2/R11 concentrado); F2 é o coração de domínio (modelo+motor) que todas consomem; F3 isola a mecânica de fila (P10) antes de qualquer consumidor; F4–F6 são regiões disjuntas sobre F3; F7 consome os contratos estáveis; F8 é gate externo. **Decomposição rejeitada — retomar o baseline de porte:** registrada e abandonada na Revisão 5 (histórico no rodapé); **rejeitado também** 1 PLAN gigante (>4.000 linhas, sem paralelismo e sem revisão humana viável).
 
 ---

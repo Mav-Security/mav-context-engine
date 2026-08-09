@@ -1,0 +1,139 @@
+# Extração e Evidência (F6) — requests de referência
+# Uso local: cds watch → http://localhost:4004 (auth mocked).
+# Contrato completo: ../04_Extracao_e_Evidencia.md
+#
+# Pré-requisito de plataforma (runbook §5.4): instância de Object Store
+# `mav-ctx-object-store` bindada ao `srv` e ao `worker`. Sem o binding, a
+# extração ainda é aceita e enfileirada, mas o job EXPORT falha e
+# `getDownloadUrl` responde 500 `objectstore_binding_missing` — o produto
+# nunca "meio funciona" com o bucket ausente (ADR-0008).
+
+# `@path: '/main'` em srv/service.cds começa com "/" — é caminho ABSOLUTO e o
+# prefixo do protocolo (/odata/v4) NÃO é prependido (cds.compile.to.serviceinfo
+# devolve urlPath "main/"). Não há approuter reescrevendo rota neste repo.
+@host = http://localhost:4004
+@main = {{host}}/main
+# ID de uma matriz publicada e ativa (GET do item 8 de notificacao.http).
+@matriz = <ID-da-matriz>
+
+### 1. Pedir a extração de uma janela — o que ESTA matriz detectou em março
+# Devolve a linha QUEUED: o artefato só existe quando o executor termina.
+# A janela é semiaberta [from, to) — duas extrações encostadas não contam o
+# mesmo evento duas vezes.
+# @name pedirExtracao
+POST {{main}}/requestExtraction
+Content-Type: application/json
+
+{
+  "matrix": "{{matriz}}",
+  "windowFrom": "2026-03-01T00:00:00Z",
+  "windowTo": "2026-04-01T00:00:00Z"
+}
+
+@extracao = {{pedirExtracao.response.body.ID}}
+
+### 1b. Extração de UMA fonte, com piso de criticidade
+# `criticality` é PISO, não igualdade: HIGH traz HIGH e CRITICAL.
+POST {{main}}/requestExtraction
+Content-Type: application/json
+
+{
+  "source": "<ID-da-fonte>",
+  "criticality": "HIGH",
+  "windowFrom": "2026-08-01T00:00:00Z",
+  "windowTo": "2026-08-09T00:00:00Z"
+}
+
+### 2. Janela invertida → 400 extraction_window_invalid
+POST {{main}}/requestExtraction
+Content-Type: application/json
+
+{ "windowFrom": "2026-04-01T00:00:00Z", "windowTo": "2026-03-01T00:00:00Z" }
+
+### 2b. Janela acima do teto (EXPORT_MAX_WINDOW_DAYS, default 90 d) → 400
+POST {{main}}/requestExtraction
+Content-Type: application/json
+
+{ "windowFrom": "2025-01-01T00:00:00Z", "windowTo": "2026-01-01T00:00:00Z" }
+
+### 2c. Filtro apontando para fonte inexistente → 404 entity_not_found_by_id
+# Recusar é a resposta honesta: planilha vazia pareceria prova de que nada houve.
+POST {{main}}/requestExtraction
+Content-Type: application/json
+
+{
+  "source": "00000000-0000-0000-0000-000000000000",
+  "windowFrom": "2026-08-01T00:00:00Z",
+  "windowTo": "2026-08-02T00:00:00Z"
+}
+
+### 3. Repetir o pedido da MESMA fonte com a 1ª ainda ativa → 409
+# extraction_active_conflict. É política de service (UX), nunca constraint: o
+# histórico continua sendo uma linha por execução (P10).
+POST {{main}}/requestExtraction
+Content-Type: application/json
+
+{
+  "matrix": "{{matriz}}",
+  "windowFrom": "2026-03-01T00:00:00Z",
+  "windowTo": "2026-04-01T00:00:00Z"
+}
+
+### 4. Acompanhar a execução (QUEUED → RUNNING → COMPLETED)
+# `error` preenchido com status RUNNING = tentativa falhada com retry restante,
+# não falha definitiva.
+GET {{main}}/Extractions({{extracao}})?$select=status,eventCount,findingCount,xlsxParts,xlsxOmittedReason,error
+
+### 4b. Histórico completo — nada sobrescreve nada
+GET {{main}}/Extractions?$select=ID,status,windowFrom,windowTo,requestedBy,createdAt&$orderby=createdAt desc&$top=20
+
+### 5. Os objetos DESTA execução (registry-first: PENDING antes do 1º byte)
+# Toda chave começa por t_<hash>/ — é a fronteira de isolamento (ADR-0008).
+GET {{main}}/ObjectRegistry?$filter=extraction_ID eq {{extracao}}&$select=artifactType,part,status,sizeBytes,sha256,expiresAt,objectKey&$orderby=artifactType,part
+
+### 6. URL assinada da planilha (parte 1 é o default)
+# O download NÃO passa pelo CAP: a URL vale PRESIGNED_TTL_SECONDS (300 s) e
+# cada emissão vira uma linha em ObjectAccessLog.
+POST {{main}}/getDownloadUrl
+Content-Type: application/json
+
+{ "extraction": "{{extracao}}", "artifactType": "EVIDENCE_XLSX" }
+
+### 6b. Parte N de uma planilha particionada (XLSX_MAX_ROWS_PER_FILE)
+POST {{main}}/getDownloadUrl
+Content-Type: application/json
+
+{ "extraction": "{{extracao}}", "artifactType": "EVIDENCE_XLSX", "part": 2 }
+
+### 6c. URL do corpus bruto (.ndjson.gz) — o par de máquina da mesma execução
+POST {{main}}/getDownloadUrl
+Content-Type: application/json
+
+{ "extraction": "{{extracao}}", "artifactType": "CORPUS_NDJSON" }
+
+### 6d. Artefato ainda não materializado → 404 artifact_not_available
+# A mensagem traz o status da EXTRAÇÃO: é ele que explica se o artefato ainda
+# vai nascer ou se o job morreu.
+POST {{main}}/getDownloadUrl
+Content-Type: application/json
+
+{ "extraction": "<ID-de-extração-QUEUED>", "artifactType": "EVIDENCE_XLSX" }
+
+### 6e. Artefato vencido → 410 artifact_expired (e o registro é marcado EXPIRED)
+# Quem apaga os bytes continua sendo o janitor (P7) — a emissão negada só marca.
+POST {{main}}/getDownloadUrl
+Content-Type: application/json
+
+{ "extraction": "<ID-de-extração-antiga>", "artifactType": "EVIDENCE_XLSX" }
+
+### 7. A trilha — a única resposta para "quem baixou a evidência"
+# APPEND-ONLY: não existe handler de UPDATE/DELETE para esta entidade.
+GET {{main}}/ObjectAccessLog?$select=registry_ID,emittedAt,emittedBy,ttlSeconds&$orderby=emittedAt desc&$top=20
+
+### 8. Consumo do período (alimentado pelo executor no fecho — P8)
+# Eixo MENSAL: o teto diário do 409/429 é contado nas próprias Extractions.
+GET {{main}}/ConsumptionCounters?$filter=period eq '2026-08'&$select=period,metric,value
+
+# NOTA: a fila (`Jobs`) não tem superfície OData por desenho (ADR-0016).
+# Telemetria do job EXPORT, do janitor e conferência de objeto no bucket:
+# SQL no container do tenant — runbook §5.4.

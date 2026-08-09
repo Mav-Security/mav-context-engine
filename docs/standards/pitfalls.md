@@ -84,6 +84,12 @@ Para acrescentar um item novo, siga a §8. Os itens estão agrupados por tema: C
 - **Causa:** o PostgreSQL dobra identificadores não-quotados para **minúsculas** — `SELECT *` e `RETURNING *` devolvem a coluna como `id`, nunca `ID`. O mapeamento camelCase do CDS vale **somente** para CDS QL, não para o que passa por `db.run` cru.
 - **Regra prática:** consuma linhas de SQL cru pela chave minúscula, ou normalize na fronteira (padrão defensivo `row.id ?? row.ID` de forma aditiva). Stubs de teste devem **emular o lowercasing** do driver — senão o teste passa e a produção quebra (item 6.3).
 
+### 3.1a `LargeString` volta como **Buffer** no HANA (e como string no sqlite)
+
+- **Sintoma:** todo job de um kind falha em produção com "campo do payload ausente", enquanto a suíte inteira passa verde. Vale para qualquer coluna `LargeString`/NCLOB — `Jobs.payload`, `MatrixVersions.snapshotRules`, `NotificationTemplates.html`, `Events.normalized`.
+- **Causa:** o driver do HANA entrega LOB como `Buffer`; o sqlite da suíte entrega `string`. `JSON.parse(buffer)` até funciona (o `ToString` implícito resolve), mas qualquer atalho do tipo `if (typeof x === 'object') return x;` **devolve o Buffer cru** — `Buffer` é `typeof 'object'`. Medido em runtime (us10-001, 2026-08-09): o executor `EXPORT` morria com `payload sem 'extraction'` no primeiro job real, sem um único teste local acusar.
+- **Regra prática:** trate `Buffer.isBuffer(x)` **antes** de qualquer checagem de `typeof === 'object'`, convertendo com `x.toString('utf8')`. E quando um caso de teste depende do TIPO que o banco devolve, injete o tipo do HANA à mão (`Buffer.from(String(valor), 'utf8')`) — é a única forma de o sqlite provar o caminho de produção (mesma lição do item 3.1 com o lowercasing).
+
 ### 3.2 Contrato de retorno de `db.run` para DML: `{changes}`, e as rows são descartadas
 
 - **Sintoma:** `INSERT ... RETURNING id` via `db.run` nunca devolve o id; `r.rowCount` de UPDATE/DELETE cru é sempre `undefined`; guardas baseadas em "linhas afetadas" nunca disparam.

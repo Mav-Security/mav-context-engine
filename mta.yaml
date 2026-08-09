@@ -54,6 +54,7 @@ modules:
       - name: mav-context-engine-hdi     # container do PROVIDER (plataforma — PLAN P7)
       - name: mav-context-engine-auditlog # trilha oficial via @cap-js/audit-logging (ADR-0018)
       - name: mav-context-engine-destination # F4: resolução de destinations de fonte (ADR-0019)
+      - name: mav-ctx-object-store       # F6: artefatos de evidência/corpus (ADR-0008)
 
   # ═══════════════════════════════════════════════════════════
   # Worker da FILA ÚNICA (ADR-0016) — percorre os tenants ACTIVE e
@@ -86,6 +87,7 @@ modules:
       - name: mav-context-engine-hdi     # container do PROVIDER: lista de tenants ACTIVE
       - name: mav-context-engine-auth    # XSUAA (contexto de usuário privilegiado)
       - name: mav-context-engine-destination # F4: o executor SCAN resolve a destination da fonte em runtime
+      - name: mav-ctx-object-store       # F6: executor EXPORT + política storage-janitor
 
   # ═══════════════════════════════════════════════════════════
   # Deployer do modelo de PLATAFORMA (db-platform → container do
@@ -224,3 +226,26 @@ resources:
     parameters:
       service: destination
       service-plan: lite
+
+  # ═══════════════════════════════════════════════════════════
+  # Object Store (F6 — ADR-0008/0009): bucket ÚNICO do provider com
+  # prefixo obrigatório por tenant. Fica FORA do alcance do container
+  # HDI, então o isolamento aqui é código com prova — ponto único de
+  # montagem de chave (srv/lib/tenant-storage.js), posse verificada
+  # antes de assinar e TC-CTX-16 proibitivo no CI.
+  #
+  # `existing-service` (e não managed) porque a instância é criada e
+  # parametrizada pelo operador no cockpit (retenção de backup, SAL):
+  # deixar o MTA gerenciá-la faria um `--delete-services` futuro levar
+  # junto a evidência de todos os tenants.
+  #
+  # Convenção de nome `mav-ctx-*` (decisão do operador, 2026-08-09):
+  # vale para todo recurso NOVO. Os demais recursos deste arquivo ainda
+  # usam `mav-context-engine-*` — renomeá-los recria as instâncias e
+  # orfana os containers de tenant (ver docs/operations/runbooks/
+  # RUNBOOK_DEV_HANA_FREE.md §7.1).
+  # ═══════════════════════════════════════════════════════════
+  - name: mav-ctx-object-store
+    type: org.cloudfoundry.existing-service
+    parameters:
+      service-name: mav-ctx-object-store

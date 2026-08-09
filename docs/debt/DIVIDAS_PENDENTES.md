@@ -16,14 +16,13 @@ Severidades: `🔴 Alta` · `🟠 Média` · `🟢 Baixa` · `⚪ n/d`. Áreas e
 
 ---
 
-## 1. ✅ Acionável agora — 0 DTs
+## 1. ✅ Acionável agora — 1 DT
 
 > Estas são de quem chega: nenhuma depende de decisão de terceiro nem de evento futuro. Ordenar da mais crítica para a menos.
 
 | DT | Sev | § | Área | Descrição |
 |---|---|---|---|---|
-
-*Registro vazio — a DT do `ruleKey` e a validação de runtime da onda de correção foram fechadas em 2026-08-08 e vivem apenas em [`DIVIDA_TECNICA_RESOLVIDA.md`](../work/done/DIVIDA_TECNICA_RESOLVIDA.md) §3.*
+| DT-CTX-TRILHA-COMPOSITION-01 | 🟠 Média | [§6](DIVIDA_TECNICA_CONSOLIDADA.md#6--f6--evidência-prompt_ctx_evidencia) | Evidência | **Trilha de download apagável em cascata:** `ObjectRegistry.accesses` é `Composition`, então qualquer `DELETE` futuro em `ObjectRegistry`/`Extractions` leva o `ObjectAccessLog` junto (deep delete). Hoje nenhum caminho de produção deleta — o furo está fechado por ausência de chamador. Trocar por `Association` + caso que prove a preservação (mudança de schema) |
 
 ---
 

@@ -228,6 +228,109 @@ SELECT VERSIONNO, PUBLISHEDBY, NOTE FROM <schema>.MAV_CONTEXT_RULEVERSIONS ORDER
 Logs do worker: `[classifier] … classified=N matched=M suppressed=K`, `[pack-sync] …`, `[digest] notification=… outcome=…`, `[mail-channel] destino=N veredito=…`.
 Erros tipados e causas: [03_Classificacao_e_Notificacao.md](../../api/03_Classificacao_e_Notificacao.md) §8.
 
+## 5.4 Extração de evidência (F6) — Object Store, janitor e diagnóstico
+
+**Ativos (ato do operador, uma vez por subaccount do PROVIDER — o bucket é único e
+fica FORA dos containers de tenant, [ADR-0008](../../architecture/adr/ADR-0008-isolamento-object-store-por-prefixo.md)):**
+
+1. Entitlement `objectstore` na subaccount; plano disponível: `cf marketplace | grep -i objectstore`.
+2. Instância **`mav-ctx-object-store`**: `cf create-service objectstore <plano> mav-ctx-object-store`.
+   O nome é o que o `mta.yaml` referencia — o recurso é `existing-service`, então o **MTA
+   não cria nem apaga a instância**: um `--delete-services` futuro levaria junto a evidência
+   de todos os tenants (§7.1).
+3. Deploy: o binding chega ao `srv` **e** ao `worker` (o executor `EXPORT` e o janitor rodam lá).
+   Conferir sem abrir o cockpit:
+   `cf env mav-context-engine-worker | grep -A6 '"objectstore"'` → `credentials` com
+   `bucket`, `host`, `access_key_id`, `secret_access_key`.
+
+> **Sem binding o produto falha ALTO, não pela metade:** `getDownloadUrl` responde
+> `objectstore_binding_missing` (500) e o job `EXPORT` termina `FAILED`. É desenho — evidência
+> gravada "em lugar nenhum" (ou no bucket errado) é pior que erro visível.
+
+**Chave e prefixo.** Toda chave é `t_<16 hex>/extractions/<extração>/…` (`evidence-part-<n>.xlsx`
+ou `corpus.ndjson.gz`). O prefixo é determinístico e não depende de banco:
+
+```bash
+node -e "console.log('t_'+require('crypto').createHash('sha256').update('90ea880a-45db-4c36-a2c9-59634e2e9715').digest('hex').slice(0,16))"
+```
+
+**Diagnóstico (SQL no container do TENANT — túnel da §4):**
+
+```sql
+-- execuções: histórico real, uma linha por pedido (nada sobrescreve nada)
+SELECT ID, STATUS, WINDOWFROM, WINDOWTO, EVENTCOUNT, FINDINGCOUNT, XLSXPARTS, XLSXOMITTEDREASON, ERROR
+  FROM <schema>.MAV_CONTEXT_EXTRACTIONS ORDER BY CREATEDAT DESC LIMIT 10;
+-- objetos da execução (registry-first: PENDING existe ANTES do primeiro byte)
+SELECT ARTIFACTTYPE, PART, STATUS, SIZEBYTES, SHA256, EXPIRESAT, OBJECTKEY
+  FROM <schema>.MAV_CONTEXT_OBJECTREGISTRY WHERE EXTRACTION_ID = '<id>' ORDER BY ARTIFACTTYPE, PART;
+-- prova de isolamento: nenhuma chave sem o prefixo do tenant
+SELECT COUNT(*) FROM <schema>.MAV_CONTEXT_OBJECTREGISTRY WHERE OBJECTKEY NOT LIKE 't\_%' ESCAPE '\';
+-- trilha de download (append-only) — quem baixou a evidência, e quando
+SELECT REGISTRY_ID, EMITTEDAT, EMITTEDBY, TTLSECONDS
+  FROM <schema>.MAV_CONTEXT_OBJECTACCESSLOG ORDER BY EMITTEDAT DESC LIMIT 10;
+-- consumo do mês (alimentado pelo executor no fecho)
+SELECT PERIOD, METRIC, VALUE FROM <schema>.MAV_CONTEXT_CONSUMPTIONCOUNTERS ORDER BY PERIOD DESC;
+-- o job por trás da execução (o ID da extração viaja no PAYLOAD)
+SELECT ID, STATUS, ATTEMPTS, MAXATTEMPTS, LEASEUNTIL, LASTERROR, PAYLOAD
+  FROM <schema>.MAV_CONTEXT_JOBS WHERE KIND = 'EXPORT' ORDER BY MODIFIEDAT DESC LIMIT 5;
+```
+
+**Forçar o janitor agora:** `cf restart mav-context-engine-worker` — a política `storage-janitor`
+roda no primeiro `policyTick` (~5 s após o boot) e depois a cada `WORKER_POLICY_INTERVAL_MS`.
+Log: `[janitor] retenção: N/M objeto(s) vencido(s) removido(s)`, `[janitor] reconciliação: …`,
+`[janitor] órfão sem registro removido: …`, `[janitor] N extração(ões) sem job vivo marcada(s) FAILED`.
+
+**Extração parada em `RUNNING` bloqueando a fonte** (409 em todo pedido novo daquela fonte):
+é job `EXPORT` que morreu por fora do executor — reaper por lease vencida, crash, recycle da
+instância. Nada de `UPDATE` à mão: a varredura (d) do janitor marca `FAILED` no primeiro tick
+depois de `JANITOR_GRACE_MINUTES` e libera a fonte. Conferir com o SQL de `EXTRACTIONS` acima
+(o `ERROR` da linha diz que veio da reconciliação) e com o de `JOBS` (nenhum `EXPORT` vivo).
+
+**Ensaiar a expiração** (é assim que a cadeia B fecha o elo de retenção): encurtar o
+`EXPIRESAT` de UM objeto de teste no container do tenant e reiniciar o worker.
+
+```sql
+UPDATE <schema>.MAV_CONTEXT_OBJECTREGISTRY
+   SET EXPIRESAT = ADD_SECONDS(CURRENT_TIMESTAMP, -60)
+ WHERE ID = '<id-do-objeto>';
+```
+
+Esperado: `STATUS` = `EXPIRED`, objeto fora do bucket e `getDownloadUrl` respondendo
+`410 artifact_expired`. **Nunca apague objeto à mão** — o janitor é o único apagador (L6);
+delete manual cria justamente o descompasso registro×bucket que ele existe para não deixar.
+
+**Conferir um objeto no bucket** (não há CLI de S3 no droplet; o SDK já está no `gen/srv`).
+Mesmo caminho da §4 — script por stdin do `cf ssh`, rodando no app que tem o binding:
+
+```js
+// bucket.js — lista o que existe sob o prefixo de UM tenant e confere um objeto
+const { S3Client, ListObjectsV2Command, HeadObjectCommand } = require('@aws-sdk/client-s3');
+const c = JSON.parse(process.env.VCAP_SERVICES).objectstore[0].credentials;
+const s3 = new S3Client({ region: c.region || 'us-east-1', endpoint: 'https://' + c.host,
+  credentials: { accessKeyId: c.access_key_id, secretAccessKey: c.secret_access_key } });
+const prefix = process.argv[2];                       // 't_<16 hex>/' — do comando acima
+(async () => {
+  const out = await s3.send(new ListObjectsV2Command({ Bucket: c.bucket, Prefix: prefix }));
+  console.log('KeyCount', out.KeyCount);
+  for (const o of out.Contents || []) console.log(o.Size, o.Key);
+  if (process.argv[3]) console.log(await s3.send(new HeadObjectCommand({ Bucket: c.bucket, Key: process.argv[3] })));
+})().catch((e) => { console.error(e.name, e.$metadata?.httpStatusCode, e.message); process.exit(1); });
+```
+
+```bash
+cf ssh mav-context-engine-worker -c "cat > /home/vcap/app/bucket.js; /home/vcap/deps/0/bin/node /home/vcap/app/bucket.js t_<hash>/" < bucket.js
+```
+
+O script vai para `/home/vcap/app/` (e não para `/tmp`, como o `diag.js` da §4) porque o
+`require` resolve `node_modules` a partir do diretório do **script**: um `/tmp/bucket.js` não
+acharia o `@aws-sdk`. O arquivo morre no próximo restart — o droplet é efêmero.
+
+Leituras: `KeyCount 0` para o prefixo de OUTRO tenant é o comportamento correto (isolamento);
+objeto ausente responde `NotFound` / `404`; chave sob o prefixo **sem** linha `PENDING`/`STORED`
+no `ObjectRegistry` é órfã e some no sweep seguinte. Contrato completo, erros tipados e knobs
+(`EVIDENCE_RETENTION_DAYS`, `XLSX_MAX_ROWS_*`, `EXPORT_*`, `PRESIGNED_TTL_SECONDS`,
+`JANITOR_GRACE_MINUTES`): [04_Extracao_e_Evidencia.md](../../api/04_Extracao_e_Evidencia.md) §10/§11.
+
 ## 6. Verificação R6 — serviços críticos na região us10 (2026-08-07)
 
 - **Audit Log premium**: plano premium disponível em CF-EU10, CF-EU11 e **CF-US10**
@@ -247,3 +350,20 @@ Erros tipados e causas: [03_Classificacao_e_Notificacao.md](../../api/03_Classif
   arquivos locais de credencial vivem só no scratchpad da sessão e morrem com ela.
 - A systempassword do HANA nunca vai para arquivo/repo; rotação recomendada registrada.
 - `cf enable-ssh` fica ligado em DEV por conveniência de diagnóstico; desligar na virada a PRD.
+
+### 7.1 Nomes de recurso do MTA — por que os antigos não são renomeados
+
+**Convenção (decisão do operador, 2026-08-09):** todo recurso **novo** do `mta.yaml` nasce
+com o prefixo `mav-ctx-*` (o primeiro é `mav-ctx-object-store`). Os recursos anteriores
+seguem como `mav-context-engine-*` e **não são renomeados**: para o MTA, nome de recurso é
+identidade — renomear não é rótulo, é `delete` + `create`. As consequências, por recurso:
+
+| Recurso | O que a recriação custa |
+|---|---|
+| `-db` (service-manager) / `-hdi` | Os **containers HDI dos tenants** ficam órfãos: a instância nova não conhece nenhum deles, e os dados de cada assinante ficam inalcançáveis pelo app |
+| `-auth` (XSUAA) | `clientid`/`secret` novos — as role collections atribuídas e o trust configurado no cockpit continuam apontando para a instância morta |
+| `-registry` (saas-registry) | As assinaturas vivas pertencem à instância antiga: o consumer segue ligado a ela e o app novo não recebe os callbacks |
+| `mav-ctx-object-store` | É `existing-service` **por causa disso**: o MTA não o cria nem o apaga, e um `cf undeploy --delete-services` não leva junto a evidência de todos os tenants |
+
+Renomear, quando inevitável, é migração planejada (par PLAN/PROMPT com passo de
+re-provisionamento e re-assinatura) — nunca ajuste de nomenclatura em deploy de rotina.

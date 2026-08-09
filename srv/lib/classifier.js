@@ -76,7 +76,7 @@ function compilePinned(cache, definition, logger, label) {
  * Carrega, UMA vez por execução, as matrizes que avaliam esta fonte — já com o
  * conteúdo publicado e os flags vivos aplicados.
  *
- * Elegibilidade (semântica da referência, `sentinel/srv/lib/matrix-resolver.js`):
+ * Elegibilidade (semântica herdada do resolvedor de matrizes do Sentinel):
  * `active = true` ∧ `publishedVersion IS NOT NULL`. Matriz nunca publicada é
  * **dormente** — não avalia nem em draft; matriz em draft que já publicou
  * continua avaliando a `publishedVersion` (o rascunho não vaza para o motor).

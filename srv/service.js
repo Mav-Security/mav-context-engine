@@ -28,8 +28,14 @@ const {
   rulePackContentImmutable, notificationTargetInvalid,
   matrixVersionNotFound, matrixManagedComposition,
   templateManagedImmutable, templateInvalid,
+  extractionActiveConflict, extractionWindowInvalid, quotaExceeded,
+  artifactNotAvailable, artifactExpired,
 } = require('./lib/errors');
 const { compile, evaluate, OPERATOR_NAMES } = require('./lib/rule-evaluator');
+// Ponto ÚNICO do bucket (ADR-0008 decisão 2): o service só consome `presignGet`
+// — nunca monta chave, nunca fala com o SDK do Object Store.
+const storage = require('./lib/tenant-storage');
+const queue = require('./lib/job-queue');
 const packs = require('./lib/content-packs');
 const { CONTENT_FIELDS } = packs;
 const { parseSnapshot } = require('./lib/matrices');
@@ -47,6 +53,40 @@ const SCAN_FLOOR_MINUTES = 15;
 const SCAN_CEILING_MINUTES = 1440;
 /** Teto duro de eventos por simulação (PLAN R7 — protege memória/tempo do srv). */
 const DRY_RUN_MAX_EVENTS = 5000;
+
+// ── Knobs da extração de evidência (F6 — registrados em docs) ───────────────
+/**
+ * Leitura ESTRITA de env numérica: `parseInt('90abc')` daria 90 e um typo no
+ * manifest viraria teto silenciosamente errado. Cópia local do leitor de
+ * `destinations.js` de propósito — importá-lo arrastaria o SDK de conectividade
+ * para o boot do srv, que não resolve destination nenhuma.
+ */
+function positiveIntEnv(name, defaultValue) {
+  const raw = process.env[name];
+  if (typeof raw !== 'string' || !/^\d+$/.test(raw.trim())) return defaultValue;
+  const v = Number(raw.trim());
+  return Number.isInteger(v) && v > 0 ? v : defaultValue;
+}
+
+// Lidas POR CHAMADA, não no boot: os knobs são de operação (e o teste os move
+// entre casos sem reinstanciar o serviço).
+/** Teto da janela pedida, em dias. */
+const maxWindowDays = () => positiveIntEnv('EXPORT_MAX_WINDOW_DAYS', 90);
+/** Execuções por dia a partir das quais a action recusa com 429 (P8). */
+const maxRunsPerDay = () => positiveIntEnv('EXPORT_MAX_RUNS_PER_DAY', 20);
+/** Validade da URL assinada, em segundos — curta por decisão (ADR-0008). */
+const presignedTtlSeconds = () => positiveIntEnv('PRESIGNED_TTL_SECONDS', 300);
+
+/**
+ * Instante legível a partir do que chegou na action, ou `null`.
+ * Timestamp inválido vira `null` (nunca `Invalid Date` seguindo adiante): a
+ * validação da janela precisa distinguir "ausente/ilegível" de "fora da faixa".
+ */
+function toInstant(value) {
+  if (value === undefined || value === null || value === '') return null;
+  const t = new Date(value);
+  return Number.isNaN(t.getTime()) ? null : t;
+}
 
 /**
  * Extrai os valores válidos de um `type ... enum` do modelo compilado.
@@ -111,12 +151,14 @@ module.exports = cds.service.impl(function () {
     Sources, Rules, RuleVersions, Events, ContentPacks,
     RuleMatrices, MatrixRules, MatrixVersions, MatrixSources, MatrixNotificationTargets,
     NotificationTemplates, NotificationSettings,
+    Extractions, ObjectRegistry, ObjectAccessLog,
   } = this.entities;
 
   // Resolvidos UMA vez no boot, direto do modelo compilado.
   const OPERATOR_VALUES = enumValues('mav.context.RuleOperator');
   const CRITICALITY_VALUES = enumValues('mav.context.Criticality');
   const ORIGIN_VALUES = enumValues('mav.context.RuleOrigin');
+  const ARTIFACT_TYPES = enumValues('mav.context.ArtifactType');
 
   // O modelo e o registry do avaliador precisam concordar: divergência aqui
   // significaria regra publicável que o avaliador não sabe executar.
@@ -381,8 +423,12 @@ module.exports = cds.service.impl(function () {
 
     const limit = Math.min(Number(maxEvents) > 0 ? Number(maxEvents) : DRY_RUN_MAX_EVENTS, DRY_RUN_MAX_EVENTS);
     let query = SELECT.from(Events).columns('ID', 'occurredAt', 'actorId', 'normalized').limit(limit);
+    // `.where()` encadeado JÁ emite o `and` que junta as condições: o wrapper
+    // `{ and: … }` por cima produzia `WHERE … and and …` e derrubava a action
+    // com erro de sintaxe do banco sempre que as DUAS pontas da janela vinham
+    // juntas (medido em 2026-08-09 — nenhum caso cobria a combinação).
     if (windowFrom) query = query.where({ occurredAt: { '>=': windowFrom } });
-    if (windowTo) query = query.where(windowFrom ? { and: { occurredAt: { '<=': windowTo } } } : { occurredAt: { '<=': windowTo } });
+    if (windowTo) query = query.where({ occurredAt: { '<=': windowTo } });
 
     const rows = await query;
     const parsed = [];
@@ -1117,6 +1163,231 @@ module.exports = cds.service.impl(function () {
       req.data.disabledBy = null;
       req.data.disabledAt = null;
     }
+  });
+
+  // ══ Extração de evidência — Object Store (F6 / ADR-0008, ADR-0009) ════════
+
+  /**
+   * Estados em que a extração ainda OCUPA a fonte. Lista curta e literal de
+   * propósito: é a definição de "ativa" da política 409 (P3), não o enum
+   * inteiro — `COMPLETED`/`FAILED` liberam a fonte no mesmo instante.
+   */
+  const EXTRACTION_ACTIVE = ['QUEUED', 'RUNNING'];
+
+  /**
+   * Pede uma execução: valida, historia e enfileira. NÃO produz artefato — quem
+   * materializa é o executor `EXPORT`; a action devolve a linha `QUEUED`.
+   *
+   * A extração é `@readonly` na superfície justamente para que este seja o
+   * único nascedouro: um CREATE direto entraria na fila sem janela validada,
+   * sem o 409 de fonte ocupada e sem quota.
+   */
+  this.on('requestExtraction', async (req) => {
+    const { source, matrix, criticality, windowFrom, windowTo } = req.data;
+
+    // ── Janela: obrigatória, ordenada e limitada ──────────────────────────
+    const from = toInstant(windowFrom);
+    const to = toInstant(windowTo);
+    if (!from) return req.reject(extractionWindowInvalid('windowFrom ausente ou não é um instante válido'));
+    if (!to) return req.reject(extractionWindowInvalid('windowTo ausente ou não é um instante válido'));
+    if (from.getTime() >= to.getTime()) {
+      return req.reject(extractionWindowInvalid('windowFrom precisa ser anterior a windowTo'));
+    }
+    const ceilingDays = maxWindowDays();
+    const days = (to.getTime() - from.getTime()) / 86400000;
+    if (days > ceilingDays) {
+      return req.reject(extractionWindowInvalid(
+        `janela de ${Math.ceil(days)} dia(s) acima do teto de ${ceilingDays} dia(s)`
+      ));
+    }
+
+    // O CAP não valida enum em runtime (L10) — e um filtro com valor fora do
+    // domínio devolveria planilha vazia em vez de erro.
+    if (criticality !== undefined && criticality !== null && !CRITICALITY_VALUES.includes(criticality)) {
+      return req.reject(fieldInvalidValue('criticality', criticality, CRITICALITY_VALUES));
+    }
+
+    // Filtro apontando para linha inexistente produziria evidência vazia que
+    // parece prova de que "não houve nada" — recusar é a resposta honesta.
+    if (source) {
+      const row = await SELECT.one.from(Sources).columns('ID').where({ ID: source });
+      if (!row) return req.reject(entityNotFoundById('Source', source));
+    }
+    if (matrix) {
+      const row = await SELECT.one.from(RuleMatrices).columns('ID').where({ ID: matrix });
+      if (!row) return req.reject(entityNotFoundById('RuleMatrix', matrix));
+    }
+
+    // 409 (GUARDA — mutação M-E4): SELECT + reject, NUNCA constraint (P3/P10 do
+    // master). Dois pedidos simultâneos escapam pela janela entre SELECT e
+    // INSERT: é benigno e documentado (PLAN §3.3) — viram dois históricos, não
+    // corrupção. Pedido SEM fonte tem bucket próprio (`null`): é a extração mais
+    // cara do produto, e deixá-la fora da regra permitiria N varreduras do
+    // tenant inteiro em paralelo.
+    const active = await SELECT.one.from(Extractions).columns('ID')
+      .where({ source_ID: source ?? null, status: { in: EXTRACTION_ACTIVE } });
+    if (active) return req.reject(extractionActiveConflict());
+
+    // 429: teto DIÁRIO, contado nas execuções do dia (UTC). Eixo diferente do
+    // `ConsumptionCounters` mensal, que é do executor (P8) — por isso a contagem
+    // sai daqui e não do contador. `.limit(cap)` lê só o que decide a resposta.
+    const cap = maxRunsPerDay();
+    const startOfDay = new Date();
+    startOfDay.setUTCHours(0, 0, 0, 0);
+    const runsToday = await SELECT.from(Extractions).columns('ID')
+      .where({ createdAt: { '>=': startOfDay.toISOString() } }).limit(cap);
+    if (runsToday.length >= cap) return req.reject(quotaExceeded('exportRuns', cap));
+
+    // ID gerado AQUI, nunca inferido do retorno do INSERT (ver copyRule): o
+    // payload do job precisa dele, e o shape desse retorno varia por adaptador.
+    const ID = cds.utils.uuid();
+    await INSERT.into(Extractions).entries({
+      ID,
+      source_ID: source ?? null,
+      matrix_ID: matrix ?? null,
+      criticality: criticality ?? null,
+      windowFrom: from.toISOString(),
+      windowTo: to.toISOString(),
+      status: 'QUEUED',
+      requestedBy: req.user?.id ?? 'anonymous',
+    });
+
+    // Enfileirado na MESMA transação do histórico: job sem extração seria
+    // trabalho que ninguém sabe explicar, e extração sem job ficaria QUEUED
+    // para sempre. `source` viaja na coluna do job (P3) e o ID da extração no
+    // payload — é por ele que o executor retoma (padrão do digest).
+    await queue.enqueue(cds.tx(req), {
+      kind: 'EXPORT',
+      source: source ?? null,
+      payload: JSON.stringify({ extraction: ID }),
+    });
+
+    LOG.info('extração', ID, 'enfileirada por', req.user?.id ?? 'anonymous',
+      source ? `(fonte ${source})` : '(todas as fontes)');
+    return await SELECT.one.from(Extractions).where({ ID });
+  });
+
+  /**
+   * Emite a URL assinada de UM artefato — o download nunca passa pelo CAP (P6).
+   *
+   * GUARDA (ADR-0008 decisão 3): o cliente endereça a EXTRAÇÃO, jamais a chave.
+   * O objeto sai do `ObjectRegistry`, que é onde vive a chave montada pelo ponto
+   * único com o prefixo do tenant — aceitar `objectKey` do payload devolveria a
+   * fronteira de isolamento ao chamador.
+   */
+  this.on('getDownloadUrl', async (req) => {
+    const { extraction, artifactType, part } = req.data;
+    if (!extraction) return req.reject(fieldRequired('extraction'));
+    if (!artifactType) return req.reject(fieldRequired('artifactType'));
+    if (!ARTIFACT_TYPES.includes(artifactType)) {
+      return req.reject(fieldInvalidValue('artifactType', artifactType, ARTIFACT_TYPES));
+    }
+    // Parte 1 é o default do modelo: artefato não particionado tem uma só.
+    const wantedPart = part === undefined || part === null ? 1 : Number(part);
+    if (!Number.isInteger(wantedPart) || wantedPart < 1) {
+      return req.reject(fieldInvalidValue('part', part, 'inteiro >= 1'));
+    }
+
+    const head = await SELECT.one.from(Extractions).columns('ID', 'status').where({ ID: extraction });
+    if (!head) return req.reject(entityNotFoundById('Extraction', extraction));
+
+    // Só extração FECHADA entrega artefato. A rotação marca cada parte `STORED`
+    // assim que ela fecha, então uma execução que morreu NO MEIO deixa partes
+    // completas e assináveis de uma planilha TRUNCADA — o `catch` do executor só
+    // aborta o que está em voo. Sem esta guarda o auditor baixaria 1/3 da
+    // evidência de uma extração FAILED sem nenhum sinal disso.
+    if (head.status !== 'COMPLETED') {
+      return req.reject(artifactNotAvailable(extraction, artifactType, head.status));
+    }
+
+    const object = await SELECT.one.from(ObjectRegistry)
+      .where({ extraction_ID: extraction, artifactType, part: wantedPart });
+
+    // Sem registro o artefato ainda não nasceu (ou o job morreu antes): quem
+    // explica qual dos dois é o status da EXTRAÇÃO, não o do objeto ausente.
+    if (!object) return req.reject(artifactNotAvailable(extraction, artifactType, head.status));
+    if (object.status === 'PENDING') {
+      return req.reject(artifactNotAvailable(extraction, artifactType, object.status));
+    }
+
+    // `EXPIRED` com vencimento no FUTURO não é retenção vencida: é a
+    // reconciliação (b) do janitor, que usa o mesmo estado para o `PENDING` de
+    // job morto. Responder 410 ali afirmaria "existiu e morreu pela retenção" —
+    // exatamente a distinção que justifica o 410 existir (errors.js) — sobre um
+    // artefato que NUNCA existiu. A resposta honesta é 404.
+    if (object.status === 'EXPIRED' && new Date(object.expiresAt).getTime() > Date.now()) {
+      return req.reject(artifactNotAvailable(extraction, artifactType, object.status));
+    }
+
+    // AUTO-EXPIRED (harvest ③): vencido é vencido mesmo que o janitor ainda não
+    // tenha passado. Sem esta marcação o registro seguiria anunciando bytes que
+    // a retenção já condenou, e a URL assinada bateria num 404 do bucket.
+    const expired = object.status === 'EXPIRED'
+      || new Date(object.expiresAt).getTime() <= Date.now();
+    if (expired) {
+      if (object.status !== 'EXPIRED') {
+        // A marcação só pode acontecer DEPOIS que a transação da requisição
+        // terminar, e em transação própria — as duas coisas medidas em
+        // 2026-08-09 (CAP 10 + sqlite):
+        //   · na transação da requisição ela some, porque o `reject` abaixo faz
+        //     rollback e o registro voltaria a anunciar STORED para sempre;
+        //   · em transação paralela ABERTA AQUI, o sqlite `:memory:` entrega
+        //     uma conexão nova — que é outra base, VAZIA — e ainda devolve essa
+        //     conexão ao pool, quebrando as leituras seguintes do processo.
+        // `done` é emitido após o fecho da transação, quando a conexão já foi
+        // liberada. Falha aqui é WARN e não muda a resposta: o janitor continua
+        // sendo o dono da expiração (P7).
+        req.on('done', () => {
+          cds.tx({ tenant: req.tenant, user: req.user }, (tx) =>
+            tx.run(UPDATE(ObjectRegistry).set({ status: 'EXPIRED' }).where({ ID: object.ID })))
+            .then(() => LOG.info('artefato', object.ID, 'marcado EXPIRED na emissão — vencido em', object.expiresAt))
+            .catch((e) => LOG.warn('falha ao marcar EXPIRED o artefato', object.ID, '—', e.message));
+        });
+      }
+      return req.reject(artifactExpired(extraction, artifactType, object.expiresAt));
+    }
+
+    // POSSE antes de assinar (ADR-0008 decisão 3). A guarda do ponto único
+    // valida FORMATO — `t_<16 hex>/…` de QUALQUER tenant passa nela —, e este é
+    // o único lugar do caminho de emissão que conhece o tenant do contexto.
+    // Linha do `ObjectRegistry` com prefixo alheio só é alcançável por
+    // corrupção/restore de container, e é exatamente aí que a recusa importa.
+    // Sem tenant no ctx (execução single-tenant local) não há posse a conferir.
+    if (req.tenant && !String(object.objectKey).startsWith(`${storage.tenantPrefix(req.tenant)}/`)) {
+      LOG.warn('artefato', object.ID, 'com chave fora do prefixo do tenant', req.tenant, '— emissão recusada');
+      return req.reject(artifactNotAvailable(extraction, artifactType, object.status));
+    }
+
+    const ttlSeconds = presignedTtlSeconds();
+    let url;
+    try {
+      url = await storage.presignGet(object.objectKey, ttlSeconds);
+    } catch (e) {
+      // Falha tipada do ponto único (binding ausente) vira a rejeição dela
+      // mesma; o resto é defeito e sobe como 500 — mascarar de "indisponível"
+      // mandaria o cliente esperar por um artefato que já existe.
+      if (e && e.code && e.status) return req.reject({ code: e.code, status: e.status, message: e.message });
+      throw e;
+    }
+
+    // A trilha é a contrapartida de o download não passar pelo CAP: sem esta
+    // linha ninguém responde quem baixou a evidência. APPEND-ONLY — não existe
+    // handler de UPDATE/DELETE para `ObjectAccessLog` neste serviço.
+    await INSERT.into(ObjectAccessLog).entries({
+      ID: cds.utils.uuid(),
+      registry_ID: object.ID,
+      emittedAt: new Date().toISOString(),
+      emittedBy: req.user?.id ?? 'anonymous',
+      ttlSeconds,
+    });
+
+    return {
+      url,
+      expiresIn: ttlSeconds,
+      artifactType: object.artifactType,
+      part: object.part,
+      sizeBytes: object.sizeBytes ?? null,
+    };
   });
 
   /** Catálogo + estado de instalação neste tenant. */

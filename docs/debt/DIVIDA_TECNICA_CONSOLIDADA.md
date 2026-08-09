@@ -41,6 +41,7 @@ Quando uma DT é **resolvida**:
 |---|---|---|---|
 | [§2](#2--f1--saas-multitenant-prompt_ctx_saas_mtxs) | F1 / SaaS multitenant (PROMPT_CTX_SAAS_MTXS) | ativa | 1 (represada) |
 | [§3](#3--f2--modelo--motor-prompt_ctx_modelo_motor) | F2 / Modelo + motor (PROMPT_CTX_MODELO_MOTOR) | ativa | 1 (represada) |
+| [§6](#6--f6--evidência-prompt_ctx_evidencia) | F6 / Evidência (PROMPT_CTX_EVIDENCIA) | ativa | 1 |
 
 ## §2 — F1 / SaaS multitenant (PROMPT_CTX_SAAS_MTXS)
 
@@ -67,3 +68,14 @@ Quando uma DT é **resolvida**:
   1. o piso do tier vem de `TenantSettings` (override por tenant), que o leitor ainda não consulta — hoje ele projeta `tenantId/subdomain/plan`;
   2. o guard vive no caminho de request (`before CREATE/UPDATE Sources`, `srv/service.js:111`), então aplicar o piso exige **leitura cross-container por requisição** — com cache e, sobretudo, uma decisão de **fail-open × fail-closed** quando a plataforma estiver indisponível (recusar a criação de fonte porque o provider oscilou é pior que aplicar só o piso absoluto). Essa decisão é o que a DT está segurando, e ela pertence à frente de tiers/quotas, com o resto do enforcement (nº de fontes, retenção, quotas).
 - **Origem:** [PROMPT_CTX_MODELO_MOTOR](../work/done/PROMPT_CTX_MODELO_MOTOR.md) ETAPA 3 (2026-08-07) · reavaliada em [PROMPT_CTX_JOB_ORCHESTRATION](../work/done/PROMPT_CTX_JOB_ORCHESTRATION.md) ETAPA 11 (2026-08-08)
+
+## §6 — F6 / Evidência (PROMPT_CTX_EVIDENCIA)
+
+### [F6] DT-CTX-TRILHA-COMPOSITION-01 — a trilha de download é apagável em cascata
+
+- **Tipo:** Endurecimento estrutural (o furo do caminho existente já está fechado; falta a defesa que sobrevive ao próximo autor)
+- **Arquivo afetado:** `db/schema.cds` — `ObjectRegistry.accesses : Composition of many ObjectAccessLog`
+- **Contexto:** `ObjectAccessLog` é a **única** resposta para "quem baixou a evidência" — o download não passa pelo CAP (URL assinada), então sem essa linha não há auditoria de acesso. Como `accesses` é **Composition**, o `@cap-js/db-service` faz *deep delete*: qualquer `DELETE` em `ObjectRegistry` (ou em `Extractions`, dois níveis acima) leva a trilha junto. Medido por probe no sqlite real da suíte durante a revisão adversarial (2026-08-09): `{reg:1, acc:1}` → `{reg:0, acc:0}`.
+- **Impacto / Risco:** hoje **nenhum caminho de produção deleta** essas entidades (o `DELETE` de retomada do exporter foi removido no reparo, e o janitor só faz `UPDATE` de status) — o furo está fechado *por ausência de chamador*, não por estrutura. O próximo `DELETE` legítimo (expurgo de tenant, limpeza de histórico, F6b) reabre silenciosamente.
+- **O que precisa ser feito:** trocar por `Association to many ObjectAccessLog on accesses.registry = $self` (a navegação continua idêntica; some o deep delete) e acrescentar um caso que prove que `DELETE` em `ObjectRegistry` **preserva** a trilha. É mudança de schema — exige onda que possa tocar `db/schema.cds` e um upgrade de frota (aditivo/compatível: só muda a semântica de cascata, não a tabela).
+- **Origem:** [PROMPT_CTX_EVIDENCIA](../work/done/PROMPT_CTX_EVIDENCIA.md) — revisão adversarial (lente de isolamento), 2026-08-09

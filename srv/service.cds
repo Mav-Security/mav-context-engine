@@ -83,6 +83,33 @@ service MainService {
   /** Kill-switch de notificação do cliente (singleton `DEFAULT`). */
   entity NotificationSettings as projection on db.NotificationSettings;
 
+  // ── Evidência: extração dual + Object Store (F6 — ADR-0008/0009) ──
+
+  /**
+   * Histórico de execuções de extração — uma linha por pedido, nada sobrescreve
+   * nada (P10 do master). `@readonly` porque a extração NASCE pela action
+   * `requestExtraction`: é lá que moram janela, quota e o 409 de fonte ocupada,
+   * e um CREATE direto entraria na fila sem passar por nenhum deles.
+   */
+  @readonly
+  entity Extractions as projection on db.Extractions;
+
+  /**
+   * Catálogo dos objetos no bucket. `@readonly` de propósito: `status` e
+   * `expiresAt` são a máquina de estados do registry-first (ADR-0008/0009) —
+   * quem os move é o executor, o janitor e o auto-`EXPIRED` do download.
+   */
+  @readonly
+  entity ObjectRegistry as projection on db.ObjectRegistry;
+
+  /** Trilha de emissão de URL assinada — APPEND-ONLY (só a action escreve). */
+  @readonly
+  entity ObjectAccessLog as projection on db.ObjectAccessLog;
+
+  /** Consumo por período — escrita é do executor (P8). */
+  @readonly
+  entity ConsumptionCounters as projection on db.ConsumptionCounters;
+
   /** Cria ou atualiza uma regra simples. NÃO publica — ver publishRule. */
   action UpsertSimpleRule(
     ID              : UUID,
@@ -144,6 +171,35 @@ service MainService {
   /** Escolhe qual template vale no digest: `MANAGED` (oficial) ou `CUSTOM`. */
   action setTemplateMode(mode : String(10)) returns NotificationSettings;
 
+  // ── Extração de evidência (ADR-0008/0009) ───────────────────────
+
+  /**
+   * Pede UMA execução de extração: valida, historia e enfileira o job `EXPORT`.
+   * Janela `[windowFrom, windowTo)` é obrigatória; `source`, `matrix` e
+   * `criticality` são filtros opcionais. Devolve a linha `QUEUED` — o artefato
+   * só existe quando o executor termina (acompanhar por `Extractions.status`).
+   */
+  action requestExtraction(
+    source      : UUID,
+    matrix      : UUID,
+    criticality : String(10),
+    windowFrom  : Timestamp,
+    windowTo    : Timestamp
+  ) returns Extractions;
+
+  /**
+   * URL assinada de curta duração para baixar UM artefato desta extração.
+   *
+   * O download NUNCA passa pelo CAP e a chave NUNCA vem do cliente: o objeto é
+   * resolvido no `ObjectRegistry` por (extração, tipo, parte) e cada emissão
+   * vira linha em `ObjectAccessLog` (ADR-0008 decisão 3).
+   */
+  action getDownloadUrl(
+    extraction   : UUID,
+    artifactType : String(20),
+    part         : Integer
+  ) returns DownloadUrl;
+
   /** Catálogo de packs disponíveis + estado de instalação neste tenant. */
   function listContentPacks() returns many PackCatalogEntry;
 
@@ -179,6 +235,19 @@ service MainService {
     rulesCreated : Integer;
     skipped      : Boolean;
     matrixId     : UUID;         // matriz gerenciada do pack (nasce INATIVA)
+  }
+
+  /**
+   * O que `getDownloadUrl` devolve. `url` é assinada e expira em `expiresIn`
+   * segundos — não é endereço estável: guardar o link não substitui pedir outro
+   * (e cada pedido novo é uma linha a mais na trilha, que é o ponto).
+   */
+  type DownloadUrl {
+    url          : String(2000);
+    expiresIn    : Integer;
+    artifactType : String(20);
+    part         : Integer;
+    sizeBytes    : Integer64;
   }
 
   type PackCatalogEntry {
