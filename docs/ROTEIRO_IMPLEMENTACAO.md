@@ -94,8 +94,8 @@ Entitlements na **subaccount provider** (extraídos do PLAN — P2, P8, P14, P15
 
 | Criado AUTOMATICAMENTE pelo deploy (managed no mta.yaml) | Criado MANUALMENTE pelo operador (fora do MTA) |
 |---|---|
-| `mav-context-engine-hdi` — container HDI do provider (`hana`/`hdi-shared`); **pré-condição: instância HANA mapeada ao org/space** | **Instância SAP HANA Cloud** (`hana-free` em DEV) — via HANA Cloud Central (app `tools`) + **mapeamento ao org/space CF** (Instance Mapping) |
-| XSUAA (`xsuaa`/`application`, `xs-security.json` versionado) — F1 descomenta | **Trust IAS** na subaccount (OIDC, Establish Trust) — já feito; atribuição de role collections a usuários/grupos IAS pós-primeiro-deploy |
+| `mav-ctx-hdi` — container HDI do provider (`hana`/`hdi-shared`); **pré-condição: instância HANA mapeada ao org/space** | **Instância SAP HANA Cloud** (`hana-free` em DEV) — via HANA Cloud Central (app `tools`) + **mapeamento ao org/space CF** (Instance Mapping) |
+| XSUAA (`xsuaa`/`application`, `xs-security.json` versionado) — entregue na F1 como `mav-ctx-auth` | **Trust IAS** na subaccount (OIDC, Establish Trust) — já feito; atribuição de role collections a usuários/grupos IAS pós-primeiro-deploy |
 | SaaS Registry (`saas-registry`/`application`, callbacks versionados no mta) — F1 | **Subaccount consumer de teste** (mesmo global account) — para o teste real de subscribe |
 | Service Manager (`service-manager`/`container`) para o sidecar mtxs — F1 | **Assinaturas de aplicação** no cockpit: `tools` (HANA Central, já feita); `enterprise-messaging-hub`/`standard` (F4b); Work Zone de teste (F7) |
 | Destination service (`destination`/`lite`) — F4/F5 | **Conteúdo de destinations** — Mail Destination central **na subaccount do provider** (ADR-0006) e destinations de fonte com `MAV.*` **na subaccount do consumer** (ADR-0023), criadas na UI do serviço (F4/F5); **Cloud Connector** na subaccount do cliente (F4b, lado da fonte S4) |
@@ -185,6 +185,38 @@ Cada subseção é fiel à tabela do PLAN §8. Os passos abaixo são o esqueleto
 3. Doc de API/tópicos + coleção de requests — mesma janela.
 
 **Critério de saída:** TC-CTX-18 (porta push) + TC-CTX-23 integral (nenhuma escrita a sistema conectado em nenhum fluxo, agora com S/4 e broker no alcance). **Referência no sentinel:** harvest §1.5-① (`S4_PRIVATE`); no push não há base — o Sentinel não tem consumo de Event Mesh.
+
+### 4.5c F4c — `PLAN_CTX_CONECTIVIDADE_SCC` (Cloud Connector como fonte de estado)
+
+**Objetivo:** o produto passa a observar a **própria conectividade** do cliente — o Cloud Connector como sistema observado, e não apenas como caminho até o S/4 — provando na prática a primeira fonte de **estado** (e não de log) do produto, pelo modelo do [ADR-0028](architecture/adr/ADR-0028-conectores-de-estado-transicao-e-heartbeat.md). Fecha, no mesmo ato, a metade que falta da extensibilidade prometida na F4: o registry de **leitores** (o de normalizadores já existe; o executor `SCAN` ainda tem `'AUDITLOG'` escrito no código — `srv/connectors/scan.js:150`). **Gatilho (conferível):** Cloud Connector conectado à subaccount **do cliente** com as rotas `/api/monitoring/*` expostas como recurso do túnel — **ato do cliente, oferecido como opção pelo produto, nunca exigido**. **Pré-condições:** F4 e F5 executadas; ADR-0028 Aceito. **Independente da F4b** — lê o *próprio* Cloud Connector, não o S/4 através dele; nenhuma das duas bloqueia a outra.
+
+1. Registry de leitores (`srv/connectors/readers.js`) + despacho por tipo no executor, com guarda de troca de tipo sob fonte em uso.
+2. Conector `SCC_MONITOR`: `GET /api/monitoring/subaccounts` e `/api/monitoring/connections/backends`, síntese transição + heartbeat quantizado, estado anterior em `Sources.connectorState`.
+3. Content pack `scc-connectivity-baseline` (área `BASIS`, 4 regras) e vocabulário canônico de conectividade em `normalize.js`.
+4. Doc de API do conector + receita de destination (`ProxyType=OnPremise`, Basic com usuário de role somente-leitura do SCC) — mesma janela.
+
+**Critério de saída:** TC-SCC-1..12 do PLAN, com destaque para o proibitivo **TC-SCC-3** (registries de leitor e mapper em paridade estrutural) e para a cadeia de observação até o e-mail: derrubar o túnel → 1 `tunnel.disconnected` → achado `CRITICAL` → digest com identificador real de entrega. **Fora do MVP, com o porquê no PLAN §3.4:** a Configuration REST API do SCC (certificados, patch level, HA) e qualquer leitura de arquivo do host (`ljs_trace.log`, audit CSV) — esta última descartada por decisão do operador, porque exigiria agente instalado no cliente. **Referência no sentinel:** nenhuma — não há conector de estado lá.
+
+### 4.5d Roadmap — agregadores de nuvem (sem gatilho de execução)
+
+Registrado como roadmap por **decisão do operador (2026-08-10)**: são as fontes de maior valor para "erro de integração", mas **o DEV não consegue simular nenhuma das duas** hoje — a integração com `MessageProcessingLogs` do CPI existe e já foi operada, porém a licença do produto expirou. Sem cenário reproduzível não há porta 3 do DoD, e frente que nasce sabendo que não fecha runtime não entra no portfólio.
+
+| Fonte candidata | `connectorType` previsto | O que traz | Por que ainda não |
+|---|---|---|---|
+| SAP Cloud ALM — Integration & Exception Monitoring | `CALM` | Erros de interface e exceções **correlacionados entre sistemas**, já normalizados, por API REST/OData com OAuth2 — sem túnel e sem ABAP no cliente | Sem tenant Cloud ALM disponível para o DEV |
+| SAP Integration Suite (Cloud Integration) | `CPI_MPL` | `MessageProcessingLogs` por OData: falha de iFlow, retry, payload de erro | Licença do produto expirada no ambiente de teste |
+
+**Onde essas fontes se encaixam no modelo — e por que o CPI não é apêndice do S/4HANA.** A unidade de agrupamento do produto é o **tipo de sistema** ([ADR-0027](architecture/adr/ADR-0027-sistemas-como-ancora-de-fontes.md)), não a área funcional: o cliente pensa "meu Integration Suite", não "minha fonte de log de mensagem". O Cloud Integration integra dezenas de sistemas além do S/4 — pendurá-lo no S/4HANA seria descrever a topologia errada. Ele é, portanto, **caixa própria** no catálogo de tipos de sistema, com as suas fontes listadas juntas e marcadas `planned` até o conector existir:
+
+```
+BTP_SUBACCOUNT ──▶ AUDITLOG (available) │ CF_EVENTS (planned)
+INTEGRATION_SUITE ▶ CPI_MPL (planned)   │ AUDITLOG da própria subaccount (available)
+CLOUD_CONNECTOR ──▶ SCC_MONITOR (F4c)   │ SCC_CONFIG (planned — certificados/patch)
+S4HANA ───────────▶ S4_PRIVATE (F4b)    │ S4_EVENTS via Event Mesh (F4b)
+CLOUD_ALM ────────▶ CALM (planned)
+```
+
+Materialização: entradas no `srv/catalog/system-types.v1.json` do ADR-0027 (que nasce como pré-etapa da F7), com `availability: "planned"` — o wizard as mostra como roadmap informativo e **nunca** cria `Sources` a partir delas (regra 2.1 do ADR-0027).
 
 ### 4.6 F5 — `PLAN_CTX_CLASSIFY_NOTIFY` (varredura → notificação)
 
@@ -296,6 +328,7 @@ flowchart LR
     F0 --> F1 --> F2 --> F3
     F3 --> F4 --> F5
     F4 --> F4b["F4b (gatilho: CC + Event Mesh)"]
+    F5 --> F4c["F4c (gatilho: /api/monitoring exposto)"]
     F3 --> F6
     F5 --> F6
     F5 --> F7
@@ -319,7 +352,7 @@ flowchart LR
     IAF8 -.-> GATE
 ```
 
-Leituras práticas: **F4–F6 são regiões disjuntas sobre F3** (PLAN §8) — F4 e F6 podem correr em paralelo assim que F3 estabiliza (F6 depende de F3 pela fila; a cadeia B completa espera F5); a **F4b não bloqueia ninguém** — é aditiva sobre a F4 e dispara pelo gatilho da §4.5b (Cloud Connector + Event Mesh), podendo correr em paralelo a F5–F7; a **F6b** roda após a F6 em paralelo a F7 (não bloqueia o gate; `PLAN_CTX_IA_SUGESTOES` depende dela); **IA-F0 e IA-F1b podem começar logo após F1**, em paralelo a F2–F6; IA-F2/IA-F3 podem correr em paralelo entre si; o trilho agêntico (IA-F4→IA-F6) é estritamente sequencial. Frentes paralelas que tocam o mesmo repo exigem a revisão adversarial pós-onda (§1).
+Leituras práticas: **F4–F6 são regiões disjuntas sobre F3** (PLAN §8) — F4 e F6 podem correr em paralelo assim que F3 estabiliza (F6 depende de F3 pela fila; a cadeia B completa espera F5); a **F4b não bloqueia ninguém** — é aditiva sobre a F4 e dispara pelo gatilho da §4.5b (Cloud Connector + Event Mesh), podendo correr em paralelo a F5–F7; a **F4c** (§4.5c) é aditiva sobre F4+F5, independente da F4b (uma lê o S/4 *através* do túnel, a outra lê o *próprio* Cloud Connector) e igualmente fora do caminho crítico; a **F6b** roda após a F6 em paralelo a F7 (não bloqueia o gate; `PLAN_CTX_IA_SUGESTOES` depende dela); **IA-F0 e IA-F1b podem começar logo após F1**, em paralelo a F2–F6; IA-F2/IA-F3 podem correr em paralelo entre si; o trilho agêntico (IA-F4→IA-F6) é estritamente sequencial. Frentes paralelas que tocam o mesmo repo exigem a revisão adversarial pós-onda (§1).
 
 ## 7. Gate final e handoff
 

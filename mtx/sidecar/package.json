@@ -1,5 +1,5 @@
 {
-  "name": "mav-context-engine-mtx",
+  "name": "mav-ctx-mtx",
   "dependencies": {
     "@cap-js/hana": "^3",
     "@sap/cds": "^10",
@@ -21,7 +21,7 @@
       "[production]": {
         "platform-db": {
           "kind": "hana",
-          "vcap": { "name": "mav-context-engine-hdi" }
+          "vcap": { "name": "mav-ctx-hdi" }
         },
         "destinations": true
       },

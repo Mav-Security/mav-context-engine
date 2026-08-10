@@ -17,6 +17,11 @@
 # O deploy roda a partir de gen/ — editar srv/ sem rebuildar NÃO tem efeito.
 # ══════════════════════════════════════════════════════════════════
 _schema-version: 3.3.0
+# NÃO renomear este ID para `mav-ctx` (2026-08-09). Ele não é recurso CF:
+# é a identidade do deployment. Mantê-lo é o que fez o rename da frota ser
+# um UPDATE do MTA existente em vez de um deployment novo (que deixaria os
+# 4 apps e as 6 instâncias atuais órfãos). Também governa o nome do .mtar
+# e o argumento de `cf undeploy`. Ver runbook §7.1.
 ID: mav-context-engine
 version: 1.0.0
 description: "MAV Context Engine — contextualização, classificação e análise de dados SAP"
@@ -34,7 +39,7 @@ modules:
   # ═══════════════════════════════════════════════════════════
   # Backend CAP (serviços OData/REST)
   # ═══════════════════════════════════════════════════════════
-  - name: mav-context-engine-srv
+  - name: mav-ctx-srv
     type: nodejs
     path: gen/srv
     parameters:
@@ -49,11 +54,11 @@ modules:
         properties:
           srv-url: ${default-url}
     requires:
-      - name: mav-context-engine-db      # service-manager: acesso runtime aos containers de tenant
-      - name: mav-context-engine-auth    # XSUAA (o gerador não ligou ao srv — finding F1)
-      - name: mav-context-engine-hdi     # container do PROVIDER (plataforma — PLAN P7)
-      - name: mav-context-engine-auditlog # trilha oficial via @cap-js/audit-logging (ADR-0018)
-      - name: mav-context-engine-destination # F4: resolução de destinations de fonte (ADR-0019)
+      - name: mav-ctx-db      # service-manager: acesso runtime aos containers de tenant
+      - name: mav-ctx-auth    # XSUAA (o gerador não ligou ao srv — finding F1)
+      - name: mav-ctx-hdi     # container do PROVIDER (plataforma — PLAN P7)
+      - name: mav-ctx-auditlog # trilha oficial via @cap-js/audit-logging (ADR-0018)
+      - name: mav-ctx-destination # F4: resolução de destinations de fonte (ADR-0019)
       - name: mav-ctx-object-store       # F6: artefatos de evidência/corpus (ADR-0008)
 
   # ═══════════════════════════════════════════════════════════
@@ -64,7 +69,7 @@ modules:
   # Sem rota HTTP; saúde pelo processo. Desligar sem undeploy:
   # `cf set-env … WORKER_ENABLED false && cf restart …`.
   # ═══════════════════════════════════════════════════════════
-  - name: mav-context-engine-worker
+  - name: mav-ctx-worker
     type: nodejs
     path: gen/srv
     # Sobe DEPOIS do sidecar: é o hook `upgrade-all` do mtx que aplica o modelo
@@ -72,7 +77,7 @@ modules:
     # gera segundos de "Could not find table" no log do worker — ruído que o
     # loop absorve (erro é por tenant), mas que mascara problema real (F1).
     deployed-after:
-      - mav-context-engine-mtx
+      - mav-ctx-mtx
     parameters:
       instances: 1               # claim é seguro para N, mas o reaper/escala só na frente que precisar
       memory: 512MB
@@ -83,10 +88,10 @@ modules:
     build-parameters:
       builder: npm-ci
     requires:
-      - name: mav-context-engine-db      # service-manager: containers de tenant
-      - name: mav-context-engine-hdi     # container do PROVIDER: lista de tenants ACTIVE
-      - name: mav-context-engine-auth    # XSUAA (contexto de usuário privilegiado)
-      - name: mav-context-engine-destination # F4: o executor SCAN resolve a destination da fonte em runtime
+      - name: mav-ctx-db      # service-manager: containers de tenant
+      - name: mav-ctx-hdi     # container do PROVIDER: lista de tenants ACTIVE
+      - name: mav-ctx-auth    # XSUAA (contexto de usuário privilegiado)
+      - name: mav-ctx-destination # F4: o executor SCAN resolve a destination da fonte em runtime
       - name: mav-ctx-object-store       # F6: executor EXPORT + política storage-janitor
 
   # ═══════════════════════════════════════════════════════════
@@ -94,23 +99,23 @@ modules:
   # provider). Task CF one-off. O modelo de TENANT não tem deployer
   # estático: quem o deploya por tenant é o sidecar mtxs no subscribe.
   # ═══════════════════════════════════════════════════════════
-  - name: mav-context-engine-db-platform-deployer
+  - name: mav-ctx-db-platform-deployer
     type: hdb
     path: gen/db-platform
     parameters:
       buildpack: nodejs_buildpack
     requires:
-      - name: mav-context-engine-hdi
+      - name: mav-ctx-hdi
 
-  - name: mav-context-engine-mtx
+  - name: mav-ctx-mtx
     type: nodejs
     path: gen/mtx/sidecar
     requires:
-      - name: mav-context-engine-auth
-      - name: mav-context-engine-db
-      - name: mav-context-engine-registry
-      - name: mav-context-engine-hdi     # hooks do produto escrevem a plataforma (Tenants/Log)
-      - name: mav-context-engine-destination # ADR-0023: origem do xsappname declarado em getDependencies
+      - name: mav-ctx-auth
+      - name: mav-ctx-db
+      - name: mav-ctx-registry
+      - name: mav-ctx-hdi     # hooks do produto escrevem a plataforma (Tenants/Log)
+      - name: mav-ctx-destination # ADR-0023: origem do xsappname declarado em getDependencies
     build-parameters:
       builder: npm-ci
     parameters:
@@ -139,13 +144,13 @@ resources:
   # Containers POR TENANT são do sidecar via service-manager.
   # Exige a instância HANA ativa no space (mav-context-engine-hana-free).
   # ═══════════════════════════════════════════════════════════
-  - name: mav-context-engine-hdi
+  - name: mav-ctx-hdi
     type: com.sap.xs.hdi-container
     parameters:
       service: hana
       service-plan: hdi-shared
 
-  - name: mav-context-engine-auth
+  - name: mav-ctx-auth
     type: org.cloudfoundry.managed-service
     parameters:
       service: xsuaa
@@ -161,7 +166,7 @@ resources:
           credential-types:
             - "binding-secret"
             - "x509"
-  - name: mav-context-engine-db
+  - name: mav-ctx-db
     type: org.cloudfoundry.managed-service
     parameters:
       service: service-manager
@@ -173,12 +178,12 @@ resources:
   # escrito pela aplicação; a integração é 100% do plugin
   # @cap-js/audit-logging (nenhuma chamada manual à API do ALS).
   # ═══════════════════════════════════════════════════════════
-  - name: mav-context-engine-auditlog
+  - name: mav-ctx-auditlog
     type: org.cloudfoundry.managed-service
     parameters:
       service: auditlog
       service-plan: premium
-  - name: mav-context-engine-registry
+  - name: mav-ctx-registry
     type: org.cloudfoundry.managed-service
     requires:
       - name: mtx-api
@@ -199,16 +204,6 @@ resources:
           onUpdateDependenciesAsync: true
           callbackTimeoutMillis: 300000 # Increase if your deployments are taking longer than that
   # ═══════════════════════════════════════════════════════════
-  # XSUAA (autenticação) — F1
-  # ═══════════════════════════════════════════════════════════
-  # - name: mav-context-engine-xsuaa
-  #   type: org.cloudfoundry.managed-service
-  #   parameters:
-  #     service: xsuaa
-  #     service-plan: application
-  #     path: ./xs-security.json
-
-  # ═══════════════════════════════════════════════════════════
   # Destination Service — ADR-0023. As destinations de FONTE são
   # criadas pelo cliente no cockpit DA SUBACCOUNT DELE; o canal
   # central (SMTP_MAIL) vive na do provider. O produto só resolve
@@ -221,7 +216,7 @@ resources:
   # token de subscriber falha com 401 invalid_client e o produto não
   # enxerga as destinations do cliente (medido em 2026-08-08).
   # ═══════════════════════════════════════════════════════════
-  - name: mav-context-engine-destination
+  - name: mav-ctx-destination
     type: org.cloudfoundry.managed-service
     parameters:
       service: destination
@@ -240,10 +235,11 @@ resources:
   # junto a evidência de todos os tenants.
   #
   # Convenção de nome `mav-ctx-*` (decisão do operador, 2026-08-09):
-  # vale para todo recurso NOVO. Os demais recursos deste arquivo ainda
-  # usam `mav-context-engine-*` — renomeá-los recria as instâncias e
-  # orfana os containers de tenant (ver docs/operations/runbooks/
-  # RUNBOOK_DEV_HANA_FREE.md §7.1).
+  # vale para TODO recurso deste arquivo — a frota foi renomeada in place
+  # em 2026-08-09 com `cf rename-service`/`cf rename`, sem recriar nada
+  # (o deploy service rastreia por GUID e adota o nome novo). Exceção
+  # medida: a instância HANA continua `mav-context-engine-hana-free`
+  # porque o broker recusa rename (ver runbook §7.1).
   # ═══════════════════════════════════════════════════════════
   - name: mav-ctx-object-store
     type: org.cloudfoundry.existing-service

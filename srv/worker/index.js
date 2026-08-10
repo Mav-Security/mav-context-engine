@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * index.js — processo do worker da fila única (app CF `mav-context-engine-worker`).
+ * index.js — processo do worker da fila única (app CF `mav-ctx-worker`).
  *
  * Roda do MESMO droplet do `srv` (`path: gen/srv` no mta, comando próprio):
  * importa `srv/lib/*` direto, sem duplicar lib nem exigir segundo build.

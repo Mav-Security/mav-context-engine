@@ -49,7 +49,7 @@
         "platform-db": {
           "kind": "hana",
           "vcap": {
-            "name": "mav-context-engine-hdi"
+            "name": "mav-ctx-hdi"
           }
         }
       },

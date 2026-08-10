@@ -42,6 +42,7 @@ Quando uma DT é **resolvida**:
 | [§2](#2--f1--saas-multitenant-prompt_ctx_saas_mtxs) | F1 / SaaS multitenant (PROMPT_CTX_SAAS_MTXS) | ativa | 1 (represada) |
 | [§3](#3--f2--modelo--motor-prompt_ctx_modelo_motor) | F2 / Modelo + motor (PROMPT_CTX_MODELO_MOTOR) | ativa | 1 (represada) |
 | [§6](#6--f6--evidência-prompt_ctx_evidencia) | F6 / Evidência (PROMPT_CTX_EVIDENCIA) | ativa | 1 |
+| [§7](#7--ciclo-de-vida-de-tenant-achado-em-operação) | Ciclo de vida de tenant (achado em operação) | ativa | 1 |
 
 ## §2 — F1 / SaaS multitenant (PROMPT_CTX_SAAS_MTXS)
 
@@ -79,3 +80,15 @@ Quando uma DT é **resolvida**:
 - **Impacto / Risco:** hoje **nenhum caminho de produção deleta** essas entidades (o `DELETE` de retomada do exporter foi removido no reparo, e o janitor só faz `UPDATE` de status) — o furo está fechado *por ausência de chamador*, não por estrutura. O próximo `DELETE` legítimo (expurgo de tenant, limpeza de histórico, F6b) reabre silenciosamente.
 - **O que precisa ser feito:** trocar por `Association to many ObjectAccessLog on accesses.registry = $self` (a navegação continua idêntica; some o deep delete) e acrescentar um caso que prove que `DELETE` em `ObjectRegistry` **preserva** a trilha. É mudança de schema — exige onda que possa tocar `db/schema.cds` e um upgrade de frota (aditivo/compatível: só muda a semântica de cascata, não a tabela).
 - **Origem:** [PROMPT_CTX_EVIDENCIA](../work/done/PROMPT_CTX_EVIDENCIA.md) — revisão adversarial (lente de isolamento), 2026-08-09
+
+## §7 — Ciclo de vida de tenant (achado em operação)
+
+### [OPS] DT-CTX-PURGE-SETTINGS-01 — o expurgo não limpa os `TenantSettings` do tenant
+
+- **Tipo:** Defeito de produto (dado residual atravessa o ciclo de vida)
+- **Arquivos afetados:** `mtx/sidecar/lib/platform.js` — `markPurged` (só faz `UPDATE ... status='PURGED'`); nenhum `DELETE` de settings existe em `platform.js` nem em `lifecycle.js`
+- **Contexto:** o expurgo pós-grace apaga o container HDI do assinante e marca a linha de `Tenants` como `PURGED`, mas as linhas de `TenantSettings` daquele tenant **permanecem**. Como `upsertOnSubscribe` reusa a linha do tenant em vez de criar outra, uma reassinatura do mesmo `tenantId` **herda em silêncio** os overrides antigos.
+- **Evidência medida (2026-08-09, container do provider):** `MAV_CONTEXT_PLATFORM_TENANTSETTINGS` tem uma linha viva para o tenant `bb8e6a70-…` (`STATUS=PURGED`) com `PARAMNAME=PURGE_GRACE_DAYS`, `PARAMVALUE=0`, `CREATEDBY=tc-ctx-8p` — resíduo de um caso de teste da F1. Se esse tenant for reassinado, ele nasce com **graça zero**: o próximo unsubscribe apaga o container na hora, sem carência.
+- **Impacto / Risco:** perda de dado do assinante sem janela de recuperação, a partir de uma configuração que ninguém pediu e que não aparece em nenhuma tela. O raio cresce com o tempo: qualquer override de teste vira armadilha permanente para aquele `tenantId`.
+- **O que precisa ser feito:** decidir a semântica — (a) `markPurged` apaga os settings do tenant (o expurgo devolve o tenant ao estado de fábrica), ou (b) `upsertOnSubscribe` ignora settings de um tenant que estava `PURGED`. Preferência: (a), porque mantém a limpeza no ato que já é destrutivo por natureza. Em qualquer caso, teste discriminador com o ciclo completo: subscribe → override → unsubscribe → purge → **re-subscribe** → o override não pode reaparecer.
+- **Origem:** verificação adversarial do rename `mav-ctx-*` (2026-08-09) — achado fora do escopo do rename, em `TenantSettings` do container do provider

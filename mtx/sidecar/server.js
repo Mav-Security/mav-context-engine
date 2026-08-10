@@ -6,7 +6,7 @@
 // Os serviços do cds-mtxs (SaasProvisioningService, DeploymentService)
 // vivem in-process AQUI — por isso os hooks de ciclo de vida e o
 // purge-sweep moram no sidecar, não no srv (finding F1 do PROMPT).
-// A conexão 'platform-db' (binding mav-context-engine-hdi) aponta o
+// A conexão 'platform-db' (binding mav-ctx-hdi) aponta o
 // container do PROVIDER; todo SQL passa por lib/platform.js.
 // ══════════════════════════════════════════════════════════════════
 

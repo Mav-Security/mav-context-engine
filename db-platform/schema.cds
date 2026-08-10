@@ -5,7 +5,7 @@
 // deploya o modelo de db/ em CADA container de tenant — nenhuma entidade
 // daqui pode vazar para lá (ADR-0015: zero dado de plataforma no tenant).
 // Deploy deste modelo: build task própria → container do provider
-// (resource mav-context-engine-hdi).
+// (resource mav-ctx-hdi).
 // ══════════════════════════════════════════════════════════════════
 namespace mav.context.platform;
 

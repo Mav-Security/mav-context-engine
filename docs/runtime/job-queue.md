@@ -1,7 +1,7 @@
 # Runtime — fila única de orquestração (`srv/lib/job-queue.js` + `srv/worker/`)
 
 > Categoria **A — worker standalone** ([guide.md §6.2](guide.md)): app CF próprio
-> (`mav-context-engine-worker`), sem rota, que percorre os tenants ativos e executa
+> (`mav-ctx-worker`), sem rota, que percorre os tenants ativos e executa
 > jobs da tabela `Jobs` de cada container.
 
 ## 1. Visão geral
@@ -144,7 +144,7 @@ A cada 60 s por tenant: `status='RUNNING' AND leaseUntil < now` → requeue com 
 ## 11. Deploy
 
 ```yaml
-- name: mav-context-engine-worker
+- name: mav-ctx-worker
   type: nodejs
   path: gen/srv                 # MESMO droplet do srv — não trocar
   parameters:
@@ -156,7 +156,7 @@ A cada 60 s por tenant: `status='RUNNING' AND leaseUntil < now` → requeue com 
   requires: [ -db, -hdi, -auth ]
 ```
 
-Editar `srv/` sem rebuildar não tem efeito: o deploy roda de `gen/`. Diagnóstico: `cf logs mav-context-engine-worker --recent`; SQL da fila pelo caminho do [runbook §4](../operations/runbooks/RUNBOOK_DEV_HANA_FREE.md).
+Editar `srv/` sem rebuildar não tem efeito: o deploy roda de `gen/`. Diagnóstico: `cf logs mav-ctx-worker --recent`; SQL da fila pelo caminho do [runbook §4](../operations/runbooks/RUNBOOK_DEV_HANA_FREE.md).
 
 ## 12. Dívida técnica e planos
 

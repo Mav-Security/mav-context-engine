@@ -1,13 +1,13 @@
 # Runtime — ciclo de vida SaaS e purge-sweep (`mtx/sidecar/lib/lifecycle.js`)
 
 > Categoria **B — scheduler in-process** ([guide.md §6.3](guide.md)) rodando no **sidecar mtxs**
-> (`mav-context-engine-mtx`), não no `srv`. Cobre também os hooks event-driven de
+> (`mav-ctx-mtx`), não no `srv`. Cobre também os hooks event-driven de
 > subscribe/unsubscribe que moram no mesmo módulo.
 
 ## 1. Visão geral
 
 Anota o ciclo de vida das assinaturas SaaS nas tabelas da **plataforma** (container do
-provider, binding `mav-context-engine-hdi`) e executa o expurgo pós-grace dos containers
+provider, binding `mav-ctx-hdi`) e executa o expurgo pós-grace dos containers
 de tenant. É in-process no sidecar porque os serviços do cds-mtxs
 (`cds.xt.SaasProvisioningService`, `cds.xt.DeploymentService`) só existem lá — um worker
 dedicado exigiria chamada HTTP autenticada de volta ao sidecar para cada operação, com

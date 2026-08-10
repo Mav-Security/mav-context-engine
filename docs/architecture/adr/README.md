@@ -65,6 +65,8 @@ Só o que vigora. As substituídas estão logo abaixo, em **Arquivadas**.
 | [0024](ADR-0024-matrizes-de-regras-como-unidade-de-ativacao.md) | Matrizes de regras como unidade de ativação (modelo do Sentinel; substitui ADR-0015) | Aceita |
 | [0025](ADR-0025-template-de-notificacao-gerenciado.md) | Template de notificação gerenciado por tenant (oficial MAV atualizável + versão própria) | Aceita |
 | [0026](ADR-0026-cadencia-de-digest-por-matriz.md) | Cadência de digest por matriz (job de notificação por matriz) | Aceita |
+| [0027](ADR-0027-sistemas-como-ancora-de-fontes.md) | Sistemas como âncora lógica de fontes + catálogo de tipos de sistema | Aceita |
+| [0028](ADR-0028-conectores-de-estado-transicao-e-heartbeat.md) | Conectores de estado: evento sintético por transição + heartbeat quantizado | Proposta |
 
 ### Arquivadas (`archived/`)
 

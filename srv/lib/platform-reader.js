@@ -66,7 +66,7 @@ function createPlatformDb(credentials, logger = console) {
  *
  * @param {{credentials?: object, logger?: object}} [opts]
  *   `credentials` default: `cds.env.requires['platform-db'].credentials`
- *   (binding `mav-context-engine-hdi`).
+ *   (binding `mav-ctx-hdi`).
  */
 function createPlatformReader(opts = {}) {
   const logger = opts.logger || console;

@@ -11,7 +11,7 @@
 | CF API | `https://api.cf.us10-001.hana.ondemand.com` |
 | Org / Space | `MAV-context-engine-cf-dev` / `mav-context-engine-dev` |
 | HANA | `mav-context-engine-hana-free` (hana-cloud/**hana-free**, criada NO space ⇒ sem Instance Mapping) |
-| Apps | `mav-context-engine-srv` (backend), `mav-context-engine-mtx` (sidecar mtxs), `mav-context-engine-worker` (fila única — sem rota, health por processo), `mav-context-engine-db-platform-deployer` (task, fica `stopped`) |
+| Apps | `mav-ctx-srv` (backend), `mav-ctx-mtx` (sidecar mtxs), `mav-ctx-worker` (fila única — sem rota, health por processo), `mav-ctx-db-platform-deployer` (task, fica `stopped`) |
 | Serviços managed | `-auth` (xsuaa/application, xsappname **`mav-context-engine-dev`**), `-db` (service-manager/container), `-hdi` (hana/hdi-shared — container do PROVIDER), `-registry` (saas-registry/application, appName **`mav-context-engine-dev`**), `-auditlog` (auditlog/**premium** — trilha oficial, ADR-0018; plano listado como *free* nesta subaccount) |
 | Consumer de teste | subaccount `customer-consumer-subaccount`, tenant `90ea880a-45db-4c36-a2c9-59634e2e9715` |
 
@@ -29,7 +29,7 @@ teste de grace da F1 e terminou `PURGED` — assinável de novo quando precisar 
     *"Not all Hana Replicas are ready"* é normal).
   - **Cockpit:** subaccount → SAP HANA Cloud → HANA Cloud Central → instância → **Start**.
   Apps CAP se recuperam sozinhos (pool reconecta); se o sidecar logar erro
-  persistente, `cf restart mav-context-engine-mtx`.
+  persistente, `cf restart mav-ctx-mtx`.
 - **Sintoma quando esquecido:** `cf deploy` falha nas tasks do deployer HDI e do
   `upgrade-all` com `Detection of server version failed; root cause: HANA Database
   instance is stopped` (visível em `cf dmol -i <operation-id>`). Não é defeito do
@@ -53,7 +53,7 @@ cf deploy mta_archives/mav-context-engine_1.0.0.mtar
 - `cf undeploy mav-context-engine --delete-services --delete-service-keys -f` só em
   reset total do DEV (a instância HANA não faz parte do MTA e sobrevive).
 - Pós-`undeploy`+`deploy`, o SSH do srv volta desabilitado: `cf enable-ssh
-  mav-context-engine-srv && cf restart mav-context-engine-srv` antes de diagnosticar.
+  mav-ctx-srv && cf restart mav-ctx-srv` antes de diagnosticar.
 
 ## 4. Diagnóstico no container do PROVIDER (plataforma)
 
@@ -61,10 +61,10 @@ Sem hdbsql local (allowlist, §2). Caminho canônico — script `hdb` via stdin 
 usando o binding do VCAP e o driver do próprio droplet:
 
 ```bash
-cf ssh mav-context-engine-srv -c "cat > /tmp/diag.js; /home/vcap/deps/0/bin/node /tmp/diag.js" < diag.js
+cf ssh mav-ctx-srv -c "cat > /tmp/diag.js; /home/vcap/deps/0/bin/node /tmp/diag.js" < diag.js
 ```
 
-O script conecta com `VCAP_SERVICES.hana[name=mav-context-engine-hdi].credentials`
+O script conecta com `VCAP_SERVICES.hana[name=mav-ctx-hdi].credentials`
 (`useTLS: true`) e **qualifica as tabelas com `credentials.schema`** — o schema default
 do usuário RT não é o do container. Tabelas: `MAV_CONTEXT_PLATFORM_TENANTS`,
 `…_TENANTSETTINGS`, `…_PROVISIONINGLOG` (SELECT com alias quotado fixa a caixa).
@@ -102,7 +102,7 @@ VALUES (SYSUUID, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 'SCAN', 'QUEUED', CURRENT
 | Purge | sweep (boot+90 s, depois 6/6 h) deleta via DeploymentService quando a grace vence → `PURGED` + trilha | grace 0 → purgado no 1º sweep |
 | Upgrade da frota | `cds-mtx upgrade '*'` (hook de deploy) | ≈ **2,8 s/tenant** (campo novo, `skipResources: true`; frota de 1) |
 
-- **Forçar o sweep agora:** `cf restart mav-context-engine-mtx` (dispara em boot+90 s).
+- **Forçar o sweep agora:** `cf restart mav-ctx-mtx` (dispara em boot+90 s).
 - **Grace por tenant:** override `PURGE_GRACE_DAYS` em `TenantSettings` (INSERT via §4
   até a F6 expor API). Precedência: override > `PURGE_GRACE_DAYS_DEFAULT` > 30 dias.
 - Knobs do sweep: [docs/runtime/lifecycle.md §2](../../runtime/lifecycle.md).
@@ -146,10 +146,10 @@ lista real. Não é destrutivo — nenhum dado do tenant é tocado.
 
 | O quê | Como |
 |---|---|
-| Ver o worker trabalhando | `cf logs mav-context-engine-worker --recent \| grep -iE "ciclo\|claim\|reaper\|configuração"` |
+| Ver o worker trabalhando | `cf logs mav-ctx-worker --recent \| grep -iE "ciclo\|claim\|reaper\|configuração"` |
 | Configuração efetiva | primeira linha do boot: `[worker] configuração efetiva: {...}` (env + owner + binding + executores) |
-| Desligar sem undeploy | `cf set-env mav-context-engine-worker WORKER_ENABLED false && cf restart mav-context-engine-worker` |
-| Forçar um ciclo agora | `cf restart mav-context-engine-worker` (primeiro ciclo em ~1 s após o boot) |
+| Desligar sem undeploy | `cf set-env mav-ctx-worker WORKER_ENABLED false && cf restart mav-ctx-worker` |
+| Forçar um ciclo agora | `cf restart mav-ctx-worker` (primeiro ciclo em ~1 s após o boot) |
 | Enfileirar job de teste | INSERT da §4 no container do tenant; observar `STATUS`/`LOCKEDBY`/`ATTEMPTS` mudarem |
 
 **Desde a F4 o registry tem o executor `SCAN`** (log de boot: `executoresRegistrados: ['SCAN']`).
@@ -240,7 +240,7 @@ fica FORA dos containers de tenant, [ADR-0008](../../architecture/adr/ADR-0008-i
    de todos os tenants (§7.1).
 3. Deploy: o binding chega ao `srv` **e** ao `worker` (o executor `EXPORT` e o janitor rodam lá).
    Conferir sem abrir o cockpit:
-   `cf env mav-context-engine-worker | grep -A6 '"objectstore"'` → `credentials` com
+   `cf env mav-ctx-worker | grep -A6 '"objectstore"'` → `credentials` com
    `bucket`, `host`, `access_key_id`, `secret_access_key`.
 
 > **Sem binding o produto falha ALTO, não pela metade:** `getDownloadUrl` responde
@@ -275,7 +275,7 @@ SELECT ID, STATUS, ATTEMPTS, MAXATTEMPTS, LEASEUNTIL, LASTERROR, PAYLOAD
   FROM <schema>.MAV_CONTEXT_JOBS WHERE KIND = 'EXPORT' ORDER BY MODIFIEDAT DESC LIMIT 5;
 ```
 
-**Forçar o janitor agora:** `cf restart mav-context-engine-worker` — a política `storage-janitor`
+**Forçar o janitor agora:** `cf restart mav-ctx-worker` — a política `storage-janitor`
 roda no primeiro `policyTick` (~5 s após o boot) e depois a cada `WORKER_POLICY_INTERVAL_MS`.
 Log: `[janitor] retenção: N/M objeto(s) vencido(s) removido(s)`, `[janitor] reconciliação: …`,
 `[janitor] órfão sem registro removido: …`, `[janitor] N extração(ões) sem job vivo marcada(s) FAILED`.
@@ -318,7 +318,7 @@ const prefix = process.argv[2];                       // 't_<16 hex>/' — do co
 ```
 
 ```bash
-cf ssh mav-context-engine-worker -c "cat > /home/vcap/app/bucket.js; /home/vcap/deps/0/bin/node /home/vcap/app/bucket.js t_<hash>/" < bucket.js
+cf ssh mav-ctx-worker -c "cat > /home/vcap/app/bucket.js; /home/vcap/deps/0/bin/node /home/vcap/app/bucket.js t_<hash>/" < bucket.js
 ```
 
 O script vai para `/home/vcap/app/` (e não para `/tmp`, como o `diag.js` da §4) porque o
@@ -351,19 +351,39 @@ no `ObjectRegistry` é órfã e some no sweep seguinte. Contrato completo, erros
 - A systempassword do HANA nunca vai para arquivo/repo; rotação recomendada registrada.
 - `cf enable-ssh` fica ligado em DEV por conveniência de diagnóstico; desligar na virada a PRD.
 
-### 7.1 Nomes de recurso do MTA — por que os antigos não são renomeados
+### 7.1 Nomes de recurso do MTA — como a frota foi renomeada (2026-08-09)
 
-**Convenção (decisão do operador, 2026-08-09):** todo recurso **novo** do `mta.yaml` nasce
-com o prefixo `mav-ctx-*` (o primeiro é `mav-ctx-object-store`). Os recursos anteriores
-seguem como `mav-context-engine-*` e **não são renomeados**: para o MTA, nome de recurso é
-identidade — renomear não é rótulo, é `delete` + `create`. As consequências, por recurso:
+**Convenção (decisão do operador):** todo recurso usa o prefixo `mav-ctx-*`. A frota inteira
+foi renomeada em 2026-08-09, **in place**, sem recriar nem reprovisionar nada.
 
-| Recurso | O que a recriação custa |
+**A alavanca:** `cf rename-service` e `cf rename` trocam o nome preservando o GUID. O
+deploy service do MTA rastreia por GUID/label, não por nome — **medido**: renomeada a
+instância `-auditlog`, o `cf mta mav-context-engine` seguiu listando-a (sob o nome novo,
+ainda bindada ao `srv`). Renomear **não** é `delete` + `create`; a premissa contrária custou
+uma análise inteira antes de ser derrubada.
+
+Sequência executada (9 objetos, todos com `OK` e reversíveis pelo comando inverso):
+
+```bash
+for p in auth db hdi registry destination auditlog; do
+  cf rename-service "mav-context-engine-$p" "mav-ctx-$p"; done
+for a in srv mtx worker db-platform-deployer; do
+  cf rename "mav-context-engine-$a" "mav-ctx-$a"; done
+```
+
+Depois: sincronizar o `mta.yaml` (nomes de módulo, `resources` e **todas** as referências em
+`requires`, incluindo o `deployed-after`), os dois bindings por nome (`package.json` e
+`mtx/sidecar/package.json` → `vcap.name: mav-ctx-hdi`) e só então `mbt build` + `cf deploy`.
+
+**Quatro nomes NÃO seguem a convenção — por impedimento medido, não por esquecimento:**
+
+| Nome | Por que fica |
 |---|---|
-| `-db` (service-manager) / `-hdi` | Os **containers HDI dos tenants** ficam órfãos: a instância nova não conhece nenhum deles, e os dados de cada assinante ficam inalcançáveis pelo app |
-| `-auth` (XSUAA) | `clientid`/`secret` novos — as role collections atribuídas e o trust configurado no cockpit continuam apontando para a instância morta |
-| `-registry` (saas-registry) | As assinaturas vivas pertencem à instância antiga: o consumer segue ligado a ela e o app novo não recebe os callbacks |
-| `mav-ctx-object-store` | É `existing-service` **por causa disso**: o MTA não o cria nem o apaga, e um `cf undeploy --delete-services` não leva junto a evidência de todos os tenants |
+| `mav-context-engine-hana-free` | O broker `hana-cloud` **recusa** o rename: `Renaming or Updating instance name is not allowed`. Só mudaria por recriação, que destrói todos os containers HDI (provider e tenants). **Efeito colateral da tentativa recusada:** a instância ficou com `last operation = update failed` carregando essa mensagem. Não é falha de start e não tranca nada — o próximo `cf update-service` de religamento (§2) a sobrescreve. Ao ler o semáforo do §2, é `message`/`status` **da operação corrente** que valem, não este resíduo |
+| `ID: mav-context-engine` no `mta.yaml` | Não é recurso CF — é a identidade do deployment. Mantê-lo foi o que transformou o rename num **update** do MTA existente; alterá-lo faz o próximo `cf deploy` criar um deployment novo e deixar os 4 apps e as 6 instâncias atuais órfãos. Também governa o nome do `.mtar` e o argumento de `cf undeploy` |
+| `MAV-context-engine-cf-dev` / `mav-context-engine-dev` (org / space) | Fora do escopo do produto; o nome do space é o 2º segmento do host das rotas, então mexer nele muda todas as URLs |
+| `mav-context-engine-dev` (`xsappname` / `appName`) | O `xsappname` é **imutável** no XSUAA: trocá-lo exige recriar a instância, o que invalida as role collections atribuídas e a identidade da assinatura. É eixo próprio, decidido à parte |
 
-Renomear, quando inevitável, é migração planejada (par PLAN/PROMPT com passo de
-re-provisionamento e re-assinatura) — nunca ajuste de nomenclatura em deploy de rotina.
+**Cuidado que sobrevive a esta operação:** `mav-ctx-object-store` é `existing-service` de
+propósito — o MTA não o cria nem o apaga, e um `cf undeploy --delete-services` não leva
+junto a evidência de todos os tenants.

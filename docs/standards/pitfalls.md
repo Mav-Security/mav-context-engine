@@ -202,6 +202,17 @@ Para acrescentar um item novo, siga a §8. Os itens estão agrupados por tema: C
 - **Causa:** acrescentar um campo `key` a uma entidade existente vira uma coluna `NOT NULL` sem default; o HDI tenta migrar a tabela e as linhas antigas não têm valor para ela. Não é erro de modelagem: é o custo de mudar chave primária com dado gravado.
 - **Regra prática:** decida ANTES do deploy em que categoria a tabela cai. **Estado regenerável** (janelas de cooldown, caches, marcadores que o próximo ciclo refaz): esvazie a tabela no container do tenant e repita o deploy — foi o caso de `CooldownStates` ao ganhar `matrix` na chave (2026-08-09). **Dado de negócio**: a coluna precisa nascer opcional, ser preenchida por migração de dados e só então virar chave — nunca "esvaziar e seguir". Em qualquer dos dois, o passo entra no PROMPT como etapa explícita: o `cf deploy` sozinho não avisa antes de falhar.
 
+### 4.13 Renomear recurso de plataforma é **in place**, não `delete` + `create`
+
+- **Sintoma:** a equipe conclui que trocar o nome de uma instância/app exige recriar tudo — e o plano vira `undeploy --delete-services` + re-provisionamento + re-assinatura, com perda de role collections, containers de tenant órfãos e risco de quota. O custo imaginado congela a nomenclatura por meses.
+- **Causa:** a premissa de que "para o MTA, nome de recurso é identidade". Falso: `cf rename-service` e `cf rename` trocam o nome preservando o GUID, e o **deploy service rastreia por GUID/label** — medido em 2026-08-09 renomeando uma instância e conferindo que `cf mta <id>` seguiu listando-a sob o nome novo, ainda bindada. A frota inteira (6 instâncias + 4 apps) foi renomeada assim, com `cf deploy` normal em seguida, sem recriar nada.
+- **Regra prática:** renomeie in place, depois sincronize o descriptor e faça um `cf deploy` comum. A ordem importa — e quatro coisas precisam de atenção:
+  1. **Bindings resolvidos por NOME quebram em silêncio.** Aqui são `package.json` e `mtx/sidecar/package.json` (`cds.requires.platform-db.vcap.name`). Sem atualizá-los no mesmo deploy, o sidecar sobe, loga um `warn` e **desliga grace, hooks e purge-sweep** sem falhar. O sinal de que deu certo é a linha `hooks de ciclo de vida registrados` no log — procure-a sempre.
+  2. **O `ID:` do `mta.yaml` NÃO se renomeia.** Não é recurso CF: é a identidade do deployment. Mantê-lo é o que faz o deploy seguinte ser um *update*; alterá-lo cria um deployment novo e deixa a frota atual órfã.
+  3. **Nem todo broker aceita.** O `hana-cloud` recusa: `Renaming or Updating instance name is not allowed` — e a tentativa deixa a instância com `last operation = update failed`, o que confunde quem usa esse campo como semáforo de outra operação.
+  4. **`xsappname` é imutável no XSUAA.** Trocá-lo é a única parte que realmente exige recriar a instância, com reconstrução das role collections — decida esse eixo à parte do rename.
+- **Referências cruzadas:** o inverso também vale — recursos `org.cloudfoundry.existing-service` não são tocados por `--delete-services` nem aparecem em `cf mta` (por desenho, [ADR-0008](../architecture/adr/ADR-0008-isolamento-object-store-por-prefixo.md)).
+
 ## 5. UI5/Fiori
 
 ### 5.1 Apps são servidos de `dist/` — editar `webapp/` exige rebuild

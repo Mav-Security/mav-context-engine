@@ -16,12 +16,13 @@ Severidades: `🔴 Alta` · `🟠 Média` · `🟢 Baixa` · `⚪ n/d`. Áreas e
 
 ---
 
-## 1. ✅ Acionável agora — 1 DT
+## 1. ✅ Acionável agora — 2 DTs
 
 > Estas são de quem chega: nenhuma depende de decisão de terceiro nem de evento futuro. Ordenar da mais crítica para a menos.
 
 | DT | Sev | § | Área | Descrição |
 |---|---|---|---|---|
+| DT-CTX-PURGE-SETTINGS-01 | 🔴 Alta | [§7](DIVIDA_TECNICA_CONSOLIDADA.md#7--ciclo-de-vida-de-tenant-achado-em-operação) | Ciclo de vida | **Expurgo não limpa `TenantSettings`:** reassinar um `tenantId` já purgado faz herdar overrides antigos em silêncio. Medido no DEV: `PURGE_GRACE_DAYS=0` sobrevivendo para um tenant `PURGED` — reassinatura nasceria sem carência de unsubscribe |
 | DT-CTX-TRILHA-COMPOSITION-01 | 🟠 Média | [§6](DIVIDA_TECNICA_CONSOLIDADA.md#6--f6--evidência-prompt_ctx_evidencia) | Evidência | **Trilha de download apagável em cascata:** `ObjectRegistry.accesses` é `Composition`, então qualquer `DELETE` futuro em `ObjectRegistry`/`Extractions` leva o `ObjectAccessLog` junto (deep delete). Hoje nenhum caminho de produção deleta — o furo está fechado por ausência de chamador. Trocar por `Association` + caso que prove a preservação (mudança de schema) |
 
 ---
