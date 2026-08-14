@@ -94,6 +94,19 @@ const MESSAGES = {
   // não nasce solto no módulo que o emite.
   source_check_read_failed: "A destination '{name}' foi encontrada, mas a leitura de teste no sistema de origem falhou ({detail}). Confira no cockpit da sua subaccount a URL, a credencial e a permissão do cliente OAuth — o produto lê o sistema de origem, nunca o altera.",
   source_check_timeout: "A destination '{name}' foi encontrada, mas o sistema de origem não respondeu à leitura de teste em {timeoutMs} ms. Pode ser indisponibilidade momentânea: verifique novamente antes de concluir que o cadastro está errado.",
+
+  // ── Guard-rails transversais de escrita (PLAN_CTX_GUARDRAILS_CUD) ──
+  // As três chaves abaixo JÁ eram reservadas em docs/api/00_Contrato_de_Erro.md
+  // §6 com estes nomes e estes placeholders — aqui elas passam de reservadas a
+  // implementadas. Sem ICU: `interpolate` só casa /\{(\w+)\}/, então nada de
+  // `{x, select, …}` (sairia literal para o cliente) e os builders SEMPRE
+  // preenchem todos os placeholders.
+  entity_duplicate_key: "Já existe {entity} com {key}. Recarregue a lista — outro usuário pode ter criado o registro há instantes.",
+  entity_has_children: "Não é possível excluir {entity}: {children} ({count} registro(s) no total). Exclua ou desvincule os dependentes primeiro — ou desative em vez de excluir.",
+  // A frase NÃO diz "o servidor descartaria em silêncio" (redação original do
+  // PLAN): a probe da ETAPA 5 mediu que o CAP recusa a operação inteira — dizer
+  // o contrário mandaria o usuário procurar dado meio-gravado que não existe.
+  payload_property_unknown: "Propriedade(s) inexistente(s) no modelo de {entity}: {property}. Verifique a grafia — a operação foi recusada por inteiro e nada foi gravado.",
 };
 
 /**
@@ -193,6 +206,48 @@ function isUniqueViolation(err) {
   if (sqliteCodes.includes(Number(err.errcode))) return true;
   if (Number(err.code) === 301) return true;  // HANA
   return false;
+}
+
+/**
+ * Rótulo LÓGICO da entidade a partir do erro do driver — best-effort.
+ *
+ * SHAPE MEDIDO (probe da ETAPA 1 do PROMPT_CTX_GUARDRAILS_CUD, cds 10.0.5,
+ * 2026-08-14; mesma disciplina do contrato acima — não alterar sem re-medir):
+ *   @cap-js/sqlite → message: "UNIQUE constraint failed: mav_context_RuleMatrices.name"
+ *                    (nome físico = namespace com "_" + Entidade preservando a caixa)
+ *   @cap-js/hana   → message: "unique constraint violated: ..." (code 301; o texto
+ *                    do HANA NÃO foi re-medido nesta execução — token do CF
+ *                    expirado, DT-VALIDATION-RUNTIME-PENDING-03). Por isso o
+ *                    parse é defensivo: não casou, devolve null.
+ *
+ * Devolver `null` é o caminho seguro e frequente — o builder cai no texto
+ * neutro. O nome FÍSICO da tabela nunca vai ao cliente: ou se resolve o rótulo
+ * lógico pelo modelo, ou não se diz nada (regra de segurança do PLAN §3.1).
+ *
+ * @param {any} err
+ * @returns {{label: string, key: string}|null}
+ */
+let _physicalToLogical = null;   // mapa lazy nome_físico → nome lógico da entidade
+function entityLabelFromDbError(err) {
+  const message = String(err?.message ?? '');
+  const m = /UNIQUE constraint failed:\s*([^.\s]+)\.(\w+)/i.exec(message);
+  if (!m) return null;
+  const [, physical, column] = m;
+
+  if (!_physicalToLogical) {
+    _physicalToLogical = new Map();
+    try {
+      // Só entidades com tabela própria: view/projection não gera constraint.
+      const defs = require('@sap/cds').model?.definitions ?? {};
+      for (const [fqn, def] of Object.entries(defs)) {
+        if (def.kind !== 'entity' || def.query || def.projection) continue;
+        _physicalToLogical.set(fqn.replace(/\./g, '_').toLowerCase(), fqn.split('.').pop());
+      }
+    } catch { /* sem modelo carregado: mapa vazio, cai no fallback neutro */ }
+  }
+
+  const label = _physicalToLogical.get(physical.toLowerCase());
+  return label ? { label, key: column } : null;
 }
 
 /** 400 — cadência abaixo do piso do plano. */
@@ -401,6 +456,54 @@ function sourceDestinationTaken(destinationName) {
 }
 
 /**
+ * 409 — violação de UNIQUE/PK do banco, convertida pelo hook global (G1).
+ *
+ * Genérica de propósito: o hook cobre TODA constraint do modelo, inclusive as
+ * que ainda não existem. Onde há remediação específica (publicação concorrente,
+ * destination repetida), o erro tipado do próprio caminho continua vindo antes
+ * — este é o piso, não o teto.
+ *
+ * `label`/`key` são best-effort (`entityLabelFromDbError`): sem eles a frase
+ * ainda faz sentido. NUNCA receber nome físico de tabela aqui.
+ */
+function entityDuplicateKey(label, key) {
+  return buildError('entity_duplicate_key', 409, {
+    entity: label ? `um registro em '${label}'` : 'um registro',
+    key: key ? `'${key}' repetido` : 'esses valores únicos',
+  });
+}
+
+/**
+ * 409 — DELETE recusado porque existem dependentes que o produto preserva (G4).
+ *
+ * A contagem vai na mensagem porque "não dá para excluir" sem dizer o quê nem
+ * quanto obriga o usuário a descobrir por tentativa. A remediação embutida
+ * ("desative em vez de excluir") é o invariante do ADR-0024 para matrizes com
+ * histórico, e vale igual para fontes com eventos.
+ *
+ * @param {string} entity    rótulo lógico do PAI ("Sources")
+ * @param {string} children  "2 Sources, 12 Events" (formatBlockers)
+ * @param {number} count     soma dos dependentes
+ */
+function entityHasChildren(entity, children, count) {
+  return buildError('entity_has_children', 409, { entity, children, count });
+}
+
+/**
+ * 400 — propriedade inexistente no modelo da entidade (G3).
+ *
+ * O CAP descarta campo desconhecido em SILÊNCIO no CRUD de entidade (o
+ * contrário de actions, onde ele mesmo recusa — pitfalls §6.12): sem este erro,
+ * um typo da UI vira dado não gravado sem ninguém saber.
+ *
+ * @param {string} entity    nome curto da entidade
+ * @param {string} property  "descrption" ou "a, b"
+ */
+function payloadPropertyUnknown(entity, property) {
+  return buildError('payload_property_unknown', 400, { entity, property });
+}
+
+/**
  * 403 — não deu para provar o contexto do assinante antes de listar destinations.
  *
  * Existe porque `getAllDestinationsFromDestinationService` faz FALLBACK
@@ -501,5 +604,10 @@ module.exports = {
   destinationListingTenantUnresolved,
   sourceCheckReadFailed,
   sourceCheckTimeout,
+  // Guard-rails transversais de escrita (PLAN_CTX_GUARDRAILS_CUD)
+  entityDuplicateKey,
+  entityHasChildren,
+  payloadPropertyUnknown,
+  entityLabelFromDbError,
   asError,
 };

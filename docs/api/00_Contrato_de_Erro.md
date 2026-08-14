@@ -118,6 +118,14 @@ As famílias abaixo cobrem a maior parte das validações — **reutilize antes 
 | `entity_has_children` | Remoção/alteração bloqueada por registros filhos | 409 | `{entity}`, `{children}`, `{count}` |
 | `entity_state_changed` | Guard otimista de concorrência (§6.1) | 409 | `{status}` |
 
+**Emissores dos guard-rails transversais de escrita** (implementados em 2026-08-14 — antes eram chaves reservadas sem emissor):
+
+| Chave | Quem emite | Quando |
+|---|---|---|
+| `entity_duplicate_key` | hook `this.on('error')` de `srv/service.js`, via `entityDuplicateKey` | violação de UNIQUE/PK reconhecida por `isUniqueViolation` (discriminador **numérico** do driver). Cobre toda constraint do modelo, inclusive as futuras. Onde existe erro mais específico (`rule_version_conflict`, `source_destination_taken`), ele vem antes e permanece intacto |
+| `entity_has_children` | `srv/lib/referential-integrity.js`, chamado nos `before DELETE` de `Systems`/`Sources`/`Rules`/`RuleMatrices` | o pai tem dependentes históricos. A mensagem traz a contagem por filha e a remediação ("desative em vez de excluir") |
+| `payload_property_unknown` | `srv/lib/strict-payload.js` + o mesmo hook de erro | o **CAP** recusa a propriedade fora do modelo (400 sem `code`) e o hook re-envelopa com a chave do produto. A detecção é do framework — ver [cap-backend.md §5.1](../standards/cap-backend.md) |
+
 Famílias de **ingestão** (F4 — destination/conector; consumidor: [02_Ingestao_e_Fontes.md](02_Ingestao_e_Fontes.md)):
 
 | Chave | Uso | Status | Placeholders |
@@ -178,7 +186,7 @@ Dois `409` de estado com semânticas distintas — não confundir:
 
 ### 6.2 `payload_property_unknown` vs `payload_invalid_fields`
 
-- `payload_property_unknown`: a propriedade **não existe** no modelo (typo, campo aninhado indevido). Emitida pelo guard transversal de payload.
+- `payload_property_unknown`: a propriedade **não existe** no modelo (typo, campo aninhado indevido). A **detecção é do próprio CAP** (400 nativo, sem `code`); `srv/lib/strict-payload.js` a reconhece e o hook de erro do serviço a re-envelopa com esta chave, para o cliente poder rotear por `code` (§1.1). Vale para a raiz e para o interior de Compositions.
 - `payload_invalid_fields`: a propriedade **existe** no modelo, mas não é gravável naquela operação (campo de sistema, projeção read-only). Emitida pelo guard do handler.
 
 ## 7. Exemplos de payload

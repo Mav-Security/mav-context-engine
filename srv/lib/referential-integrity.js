@@ -1,0 +1,189 @@
+'use strict';
+
+/**
+ * referential-integrity.js — G4 do PLAN_CTX_GUARDRAILS_CUD.
+ *
+ * O que este módulo impede: `DELETE` de um pai gravável (`Systems`, `Sources`,
+ * `Rules`, `RuleMatrices`) apagar o pai e deixar as filhas apontando para o
+ * nada — hoje, sem ele, o CAP executa o DELETE e o órfão só aparece quando
+ * alguém tenta ler o histórico.
+ *
+ * ══ O PRINCÍPIO (a decisão é por CLASSE, não caso a caso — PLAN §3.3) ══
+ *   histórico/auditável  → BLOQUEIA  (409 com contagem; "desative, não exclua")
+ *   estado operacional   → LIMPA     (apaga junto; não há trilha a preservar)
+ *   linha terminal de fila → ANULA   (fk := NULL; "NULL = legado" já é a
+ *                                     semântica documentada de Jobs)
+ *   Composition existente → mantida  (deep-delete deliberado do ADR-0024)
+ * Fila ATIVA (QUEUED/RUNNING) sempre BLOQUEIA: job em voo não perde o alvo.
+ *
+ * `CHILD_EDGES` é FONTE ÚNICA — consumida pelos handlers de DELETE **e** pelo
+ * teste dirigido pelo CSN (`test/lib/test-referential-map.js`), que enumera as
+ * arestas do modelo e falha se alguma não estiver classificada aqui. É essa
+ * dupla leitura que impede o mapa de defasar quando o schema crescer.
+ *
+ * Isolamento (P2 / invariante 8): um container HDI por assinante é a fronteira,
+ * então nenhum SELECT daqui acrescenta filtro de tenant — não há discriminador
+ * a acrescentar, e inventar um seria falso isolamento.
+ */
+
+const cds = require('@sap/cds');
+
+/** Modos de aresta. */
+const BLOQUEIA = 'BLOQUEIA';
+const LIMPA = 'LIMPA';
+const BLOQUEIA_ATIVOS_ANULA_TERMINAIS = 'BLOQUEIA_ATIVOS_ANULA_TERMINAIS';
+
+/** Fila em voo: enquanto o job não é terminal, o alvo dele não pode sumir. */
+const JOB_ATIVO = { status: { in: ['QUEUED', 'RUNNING'] } };
+
+/**
+ * As 15 arestas dos 4 pais graváveis, na ordem em que aparecem na mensagem.
+ * A justificativa curta de cada BLOQUEIA é o que impede a próxima pessoa de
+ * "simplificar" o mapa sem saber o que está desligando.
+ */
+const CHILD_EDGES = [
+  {
+    parent: 'mav.context.Systems',
+    edges: [
+      // Âncora do wizard: desanexar é ato explícito do admin (PATCH system=null).
+      { entity: 'mav.context.Sources', fk: 'system_ID', mode: BLOQUEIA, label: 'Sources' },
+    ],
+  },
+  {
+    parent: 'mav.context.Sources',
+    edges: [
+      // Histórico imutável de ingestão; remediação é `enabled=false`, não excluir.
+      { entity: 'mav.context.Events', fk: 'source_ID', mode: BLOQUEIA, label: 'Events' },
+      // Registro de auditoria de evidência (quem extraiu o quê, quando).
+      { entity: 'mav.context.Extractions', fk: 'source_ID', mode: BLOQUEIA, label: 'Extractions' },
+      // Escopo de matriz passa pelo ciclo editorial (draft-flip); limpar por
+      // baixo burlaria a publicação.
+      { entity: 'mav.context.MatrixSources', fk: 'source_ID', mode: BLOQUEIA, label: 'MatrixSources' },
+      { entity: 'mav.context.Jobs', fk: 'source_ID', mode: BLOQUEIA_ATIVOS_ANULA_TERMINAIS, label: 'Jobs', activeWhere: JOB_ATIVO },
+      // Estado operacional puro: a janela se refaz sozinha na próxima varredura.
+      { entity: 'mav.context.CooldownStates', fk: 'source_ID', mode: LIMPA, label: 'CooldownStates' },
+    ],
+  },
+  {
+    parent: 'mav.context.Rules',
+    edges: [
+      // Desvincular primeiro (o guard de conteúdo managed continua na frente).
+      { entity: 'mav.context.MatrixRules', fk: 'rule_ID', mode: BLOQUEIA, label: 'MatrixRules' },
+      // Achado explicável exige a regra viva: sem ela, o "porquê" morre.
+      { entity: 'mav.context.Findings', fk: 'rule_ID', mode: BLOQUEIA, label: 'Findings' },
+      { entity: 'mav.context.CooldownStates', fk: 'rule_ID', mode: LIMPA, label: 'CooldownStates' },
+    ],
+  },
+  {
+    parent: 'mav.context.RuleMatrices',
+    edges: [
+      // Invariante de produto que este módulo instala: matriz com histórico
+      // não se exclui — desativa-se (setMatrixActive(false)).
+      { entity: 'mav.context.Findings', fk: 'matrix_ID', mode: BLOQUEIA, label: 'Findings' },
+      { entity: 'mav.context.Notifications', fk: 'matrix_ID', mode: BLOQUEIA, label: 'Notifications' },
+      { entity: 'mav.context.Extractions', fk: 'matrix_ID', mode: BLOQUEIA, label: 'Extractions' },
+      // Reforço: o guard de composição managed já barra antes, mas um pack
+      // apontando para matriz inexistente quebraria o sync seguinte.
+      { entity: 'mav.context.ContentPacks', fk: 'matrix_ID', mode: BLOQUEIA, label: 'ContentPacks' },
+      { entity: 'mav.context.Jobs', fk: 'matrix_ID', mode: BLOQUEIA_ATIVOS_ANULA_TERMINAIS, label: 'Jobs', activeWhere: JOB_ATIVO },
+      { entity: 'mav.context.CooldownStates', fk: 'matrix_ID', mode: LIMPA, label: 'CooldownStates' },
+    ],
+  },
+];
+
+/**
+ * Compositions cujo deep-delete é DELIBERADO (ADR-0024: rascunho, vínculos,
+ * versões e destinatários morrem com a matriz; versões morrem com a regra).
+ * Indexadas pelo lado FILHO — que é como `findBlockers` e o teste CSN enxergam
+ * a aresta. Sem estas 5 entradas, o teste do mapa acusa aresta não classificada.
+ */
+const COMPOSITION_KEPT = [
+  { entity: 'mav.context.MatrixRules', fk: 'matrix_ID' },
+  { entity: 'mav.context.MatrixVersions', fk: 'matrix_ID' },
+  { entity: 'mav.context.MatrixSources', fk: 'matrix_ID' },
+  { entity: 'mav.context.MatrixNotificationTargets', fk: 'matrix_ID' },
+  { entity: 'mav.context.RuleVersions', fk: 'rule_ID' },
+];
+
+/** Arestas de um pai, ou [] se ele não é gravável/não tem filhas mapeadas. */
+function edgesOf(parent) {
+  return CHILD_EDGES.find((e) => e.parent === parent)?.edges ?? [];
+}
+
+/**
+ * Filhas que IMPEDEM o DELETE — só as com contagem > 0.
+ *
+ * `Number(row?.c ?? 0)`: driver pode devolver count como string (contrato
+ * medido na referência de harvest); comparar string com 0 daria sempre falso e
+ * o guard viraria decorativo.
+ *
+ * @returns {Promise<Array<{label: string, count: number}>>}
+ */
+async function findBlockers(tx, parent, ids) {
+  const alvo = Array.isArray(ids) ? ids : [ids];
+  if (!alvo.length) return [];
+
+  const bloqueadores = [];
+  for (const edge of edgesOf(parent)) {
+    if (edge.mode === LIMPA) continue;                 // some junto; não bloqueia
+    const where = { [edge.fk]: { in: alvo } };
+    if (edge.mode === BLOQUEIA_ATIVOS_ANULA_TERMINAIS) Object.assign(where, edge.activeWhere);
+
+    const row = await tx.run(
+      cds.ql.SELECT.one.from(edge.entity).columns('count(*) as c').where(where)
+    );
+    const count = Number(row?.c ?? 0);
+    if (count > 0) bloqueadores.push({ label: edge.label, count });
+  }
+  return bloqueadores;
+}
+
+/** "2 Sources, 12 Events" — o texto que entra no placeholder {children}. */
+function formatBlockers(list) {
+  return list.map((b) => `${b.count} ${b.label}`).join(', ');
+}
+
+/** Soma dos dependentes — placeholder {count}. */
+function totalBlockers(list) {
+  return list.reduce((soma, b) => soma + b.count, 0);
+}
+
+/**
+ * Executa LIMPA (delete) e ANULA (fk := NULL) das arestas operacionais.
+ *
+ * Só é chamado DEPOIS de `findBlockers` devolver vazio, e na MESMA transação do
+ * request (`cds.tx(req)` do handler): se o DELETE do pai falhar depois, o
+ * rollback leva a limpeza junto. Limpar fora da tx deixaria estado destruído
+ * para uma operação que não aconteceu — é o que o TC-GRD-8b prova.
+ */
+async function cleanupOperationalRows(tx, parent, ids) {
+  const alvo = Array.isArray(ids) ? ids : [ids];
+  if (!alvo.length) return;
+
+  for (const edge of edgesOf(parent)) {
+    if (edge.mode === LIMPA) {
+      await tx.run(cds.ql.DELETE.from(edge.entity).where({ [edge.fk]: { in: alvo } }));
+      continue;
+    }
+    if (edge.mode === BLOQUEIA_ATIVOS_ANULA_TERMINAIS) {
+      // Chega aqui só se não há job ATIVO (findBlockers já barrou) — logo todo
+      // job restante é terminal e vira "legado" com a fk nula.
+      await tx.run(
+        cds.ql.UPDATE(edge.entity).set({ [edge.fk]: null }).where({ [edge.fk]: { in: alvo } })
+      );
+    }
+  }
+}
+
+module.exports = {
+  CHILD_EDGES,
+  COMPOSITION_KEPT,
+  BLOQUEIA,
+  LIMPA,
+  BLOQUEIA_ATIVOS_ANULA_TERMINAIS,
+  edgesOf,
+  findBlockers,
+  formatBlockers,
+  totalBlockers,
+  cleanupOperationalRows,
+};

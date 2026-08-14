@@ -153,3 +153,39 @@ Content-Type: application/json
 ### Eventos recentes
 GET {{host}}/main/Events?$orderby=occurredAt desc&$top=20&$select=ID,occurredAt,actorId
 Authorization: Bearer {{token}}
+
+### ══════════════════════════════════════════════════════════════════
+### Guard-rails de escrita (PLAN_CTX_GUARDRAILS_CUD) — casos de RECUSA
+### ══════════════════════════════════════════════════════════════════
+
+### Matriz com nome repetido → 409 entity_duplicate_key
+# (rode duas vezes; a 2ª colide com a constraint @assert.unique de RuleMatrices.name)
+POST {{host}}/main/RuleMatrices
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "name": "Matriz duplicada (teste)" }
+
+### Campo fora do modelo, DENTRO da Composition → 400 payload_property_unknown
+POST {{host}}/main/RuleMatrices
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "name": "Matriz com binding inválido", "bindings": [ { "campoQueNaoExiste": 1 } ] }
+
+### Canal de notificação fora do enum → 400 field_invalid_value
+POST {{host}}/main/RuleMatrices
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "name": "Matriz com canal inválido", "notificationChannel": "PIGEON" }
+
+### DELETE de matriz COM histórico → 409 entity_has_children
+# Invariante do ADR-0024: matriz com achados/notificações não se exclui —
+# desativa-se com setMatrixActive(false).
+DELETE {{host}}/main/RuleMatrices(<ID-de-matriz-com-achados>)
+Authorization: Bearer {{token}}
+
+### DELETE de regra vinculada a matriz → 409 entity_has_children
+DELETE {{host}}/main/Rules(<ID-de-regra-vinculada>)
+Authorization: Bearer {{token}}

@@ -313,6 +313,18 @@ Para acrescentar um item novo, siga a §8. Os itens estão agrupados por tema: C
 - **Causa:** `@PersonalData.EntitySemantics: 'Other'` pressupõe uma **associação navegável** até uma entidade anotada como `'DataSubject'`. Quando o titular chega como identificador solto no próprio registro (id de usuário vindo de sistema externo, sem cadastro de pessoas no modelo), não há caminho a navegar e o plugin descarta a informação — em silêncio, do ponto de vista de quem só olha o HTTP.
 - **Regra prática:** anotação de dado pessoal se valida **em runtime**, lendo o log do plugin durante um READ real — nunca por compilação. Sem entidade de identidade no modelo, o portador do identificador é declarado `EntitySemantics: 'DataSubject'` + `DataSubjectRole` + campo `FieldSemantics: 'DataSubjectID'`. Caso real: F8 do PROMPT_CTX_MODELO_MOTOR; regressão barrada por teste discriminador que falha se a semântica voltar a `'Other'`.
 
+### 6.11 `this.on('error')` alcança TAMBÉM os erros tipados de `req.reject` — o discriminador é a única proteção
+
+- **Sintoma potencial (não observado em produção; medido em probe):** um hook global de erro escrito para converter uma classe específica (ex.: violação de UNIQUE → 409) reescreve **todos** os erros de negócio do serviço, e o cliente passa a receber o mesmo `code` para causas distintas.
+- **Causa (medido no cds 10.0.5, 2026-08-14):** o `this.on('error')` do CAP é invocado para **qualquer** erro que chegue ao fim do dispatch — inclusive os que o handler produziu com `req.reject(<erro tipado>)`, não só exceções não capturadas. Na probe, um `cadence_below_floor` legítimo entrou no hook e um hook de teste que mutava incondicionalmente o devolveu como outro `code`. Ou seja: **"o erro tipado não se propaga até o hook" é falso**.
+- **Regra prática:** hook global de erro começa **sempre** por um discriminador estreito e de preferência **não-textual**, com `return` imediato quando não casa — no MCE, `if (!isUniqueViolation(err)) return;`, e `isUniqueViolation` casa por código **numérico** do driver (`errcode` 1555/2067 no sqlite, `code` 301 no HANA — `srv/lib/errors.js`), nunca por texto de mensagem. E o par de testes que guarda a fronteira é obrigatório: um caso provando que a conversão acontece na classe alvo, outro **proibitivo** provando que um erro tipado vizinho atravessa intacto.
+
+### 6.12 Parâmetro desconhecido de action: o CAP recusa sozinho — mas sem `code` no envelope
+
+- **Sintoma:** ao planejar um guard de payload estrito, presume-se que actions precisem da mesma proteção que entidades.
+- **Causa (medido no cds 10.0.5, 2026-08-14, com controle e experimento em duas actions):** para **actions** o CAP já valida a assinatura e recusa parâmetro fora dela com **400** e `Property "<x>" does not exist in MainService.<action>`; sem o parâmetro extra, a mesma chamada chega ao handler. Diferente do CRUD de **entidade**, onde campo desconhecido é descartado em silêncio (§5.1 de [cap-backend.md](cap-backend.md)) — a assimetria é a pegadinha.
+- **Regra prática:** guard de payload estrito escopa **entidades graváveis**, não actions. Ressalva ao escrever contrato de erro: a recusa nativa de action vem **sem `code`** (só `message`), então clientes que roteiam por `code` (§1.1 do contrato de erro) veem um erro sem chave — se isso importar, é caso de tratar, não de duplicar o guard.
+
 ## 7. Processo e disciplina de engenharia
 
 ### 7.1 Gap fechado exige guarda E call site — `arquivo:linha` dos dois lados

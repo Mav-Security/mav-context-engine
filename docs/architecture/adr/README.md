@@ -74,6 +74,7 @@ Só o que vigora. As substituídas estão logo abaixo, em **Arquivadas**.
 | [0027](ADR-0027-sistemas-como-ancora-de-fontes.md) | Sistemas como âncora lógica de fontes + catálogo de tipos de sistema | Aceita |
 | [0028](ADR-0028-conectores-de-estado-transicao-e-heartbeat.md) | Conectores de estado: evento sintético por transição + heartbeat quantizado | Proposta |
 | [0029](ADR-0029-escopo-multitenant-only-sem-cloud-connector.md) | Escopo multitenant-only: Cloud Connector proibido, S/4HANA somente via Event Mesh | Aceita |
+| [0030](ADR-0030-unicidade-de-identificadores-naturais-constraint-x-politica.md) | Unicidade de identificadores naturais: constraint em `Sources.destinationName`, política em `Systems.name` | Aceita |
 
 ### Arquivadas (`archived/`)
 

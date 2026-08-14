@@ -132,18 +132,22 @@ entity Rules : cuid, managed {
 
 As anotações CDS (§7) protegem apenas o contrato **declarativo** (quem pode chamar, qual verbo). Tudo abaixo é responsabilidade do handler em `srv/lib/apply-*-handlers.js` e **não pode ser omitido**, mesmo quando parece óbvio — por default o CAP aceita payloads permissivos e não valida integridade entre entidades.
 
-### 5.1 Rejeitar campos desconhecidos no payload
+### 5.1 Campos desconhecidos no payload — o CAP recusa; o handler dá o `code`
 
-O CAP **descarta silenciosamente** propriedades que não estão no modelo — o cliente acha que enviou, o servidor ignora, e o bug de UI fica invisível. Todo handler de CREATE/UPDATE (e toda action com payload) rejeita com `400` payloads com campos não declarados, **listando os campos inválidos** na mensagem:
+> **Corrigido em 2026-08-14 por medição.** Esta seção afirmava que o CAP *descarta silenciosamente* propriedades fora do modelo e prescrevia um guard para detectá-las. **É falso no cds 10**: o validador nativo (`node_modules/@sap/cds/lib/req/validate.js:71-75`) recusa com `400 Property "<x>" does not exist in <Serviço>.<Entidade>`. Medido com controle na execução do `PROMPT_CTX_GUARDRAILS_CUD`: raiz de CREATE, raiz de UPDATE, **dentro de Composition** e chave com forma de anotação — todos recusados; payload válido passa. Escrever o guard "detector" prescrito aqui produziria código inerte, que nunca dispara e cujos testes passam por causa do framework.
+
+O que **de fato** falta, e é o que o handler acrescenta: a recusa nativa chega **sem `code`** (só `message`, `target` e `status`), e o contrato de erro manda o cliente rotear por `code` ([00_Contrato_de_Erro.md](../api/00_Contrato_de_Erro.md) §1.1). O padrão é **converter, não reimplementar** — reconhecer a recusa nativa e re-envelopá-la com a chave reservada `payload_property_unknown`, no hook de erro do serviço:
 
 ```js
-// Exemplo de guard
-const allowed = new Set(Object.keys(cds.model.definitions['<EntityFQN>'].elements));
-const extraneous = Object.keys(req.data).filter((k) => !allowed.has(k));
-if (extraneous.length) {
-  return req.reject(400, msg('payload_invalid_fields', { entity: 'Pedidos', fields: extraneous.join(', ') }));
+// srv/lib/strict-payload.js reconhece; o hook de erro re-envelopa.
+const desconhecida = strictPayload.parseUnknownProperty(err);
+if (desconhecida) {
+  const tipado = payloadPropertyUnknown(desconhecida.entity, desconhecida.property);
+  err.code = tipado.code; err.message = tipado.message; err.status = 400;
 }
 ```
+
+**Actions** ficam fora: o CAP também as valida contra a assinatura e recusa parâmetro desconhecido com 400 ([pitfalls.md §6.12](pitfalls.md) — a assimetria com entidades era a pegadinha). O que continua valendo desta seção é o **resultado observável**: campo fora do modelo ⇒ 400 nomeando entidade e propriedade, nunca gravação parcial silenciosa.
 
 ### 5.2 Validar enums e valores de domínio no servidor
 

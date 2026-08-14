@@ -93,3 +93,9 @@ Notas de medição: service keys aparecem no Audit Log como **service_bindings**
 | `source_budget_exhausted` recorrente | Janela grande demais para a capacidade | Aguardar refill; ajustar `SOURCE_BUDGET_PAGES_PER_HOUR` ou reduzir lookback |
 | Scan `COMPLETED` com `records=0` | Janela sem eventos (ou formato de tempo com ms/Z na requisição — defeito) | Conferir log `scan source=… window=…` |
 | `deduped` = total em toda execução | Overlap ≥ intervalo ou payloadHash instável (defeito) | Conferir cadência; abrir issue |
+| `entity_has_children` (409) no `DELETE` de uma **fonte** | A fonte tem histórico: eventos ingeridos, extrações de evidência ou escopo de matriz. O produto preserva isso — a mensagem diz o quê e quanto | Parar de coletar é `enabled=false`, não excluir. Para excluir de fato: remover o escopo nas matrizes e aguardar a retenção limpar eventos/extrações |
+| `entity_has_children` (409) no `DELETE` de um **sistema** | O sistema ainda tem fontes anexadas | Desanexar (`PATCH` da fonte com `system` nulo) ou excluir as fontes primeiro |
+| `entity_duplicate_key` (409) ao criar fonte | Corrida: duas criações simultâneas para a **mesma destination**. A constraint do banco ([ADR-0030](../architecture/adr/ADR-0030-unicidade-de-identificadores-naturais-constraint-x-politica.md)) arbitra e a segunda perde | Recarregar a lista de fontes — a outra criação venceu. No caminho não-concorrente o erro é `source_destination_taken`, com mensagem específica |
+| `payload_property_unknown` (400) ao criar/editar fonte | Campo fora do modelo no payload (typo da UI ou do script) | Conferir a grafia; nada foi gravado |
+
+**`destinationName` é normalizado na gravação:** espaços nas pontas são removidos **antes** de persistir (` minha-dest ` vira `minha-dest`). Duas fontes só diferem se as destinations diferem de fato — a comparação é exata, sem normalizar caixa (ver o comentário in-loco em `srv/lib/errors.js`, `sourceDestinationTaken`).

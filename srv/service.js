@@ -31,7 +31,13 @@ const {
   extractionActiveConflict, extractionWindowInvalid, quotaExceeded,
   artifactNotAvailable, artifactExpired,
   connectorNotAvailable, systemNameTaken, sourceDestinationTaken,
+  entityDuplicateKey, entityLabelFromDbError, entityHasChildren,
+  payloadPropertyUnknown,
 } = require('./lib/errors');
+// G4 — mapa canônico de arestas pai→filha + helpers de bloqueio/limpeza.
+const refIntegrity = require('./lib/referential-integrity');
+// G3 — reconhecedor da recusa nativa de propriedade desconhecida.
+const strictPayload = require('./lib/strict-payload');
 // Catálogo built-in de tipos de sistema (ADR-0027) — conteúdo do produto.
 const systemTypes = require('./lib/system-types');
 const { compile, evaluate, OPERATOR_NAMES } = require('./lib/rule-evaluator');
@@ -250,6 +256,46 @@ module.exports = cds.service.impl(function () {
   const CRITICALITY_VALUES = enumValues('mav.context.Criticality');
   const ORIGIN_VALUES = enumValues('mav.context.RuleOrigin');
   const ARTIFACT_TYPES = enumValues('mav.context.ArtifactType');
+  const CHANNEL_VALUES = enumValues('mav.context.ChannelType');
+
+  // ── G1: violação de UNIQUE/PK do banco vira 409 tipado ───────────────
+  // Sem este hook, TODA constraint do modelo devolve o erro cru do driver
+  // (medido: `ERR_SQLITE_ERROR`, sem status → 500) em qualquer caminho que
+  // não seja um dos dois try/catch específicos do repo.
+  //
+  // O `return` da primeira linha é a fronteira INTEIRA desta conversão, e ele
+  // é mais importante do que parece: o `on('error')` do CAP é invocado também
+  // para os `req.reject` TIPADOS dos handlers — medido na probe da ETAPA 1
+  // (pitfalls §6.11), não só para exceções não capturadas. Quem protege
+  // `cadence_below_floor`, `rule_version_conflict` e todos os outros é o
+  // discriminador NUMÉRICO de `isUniqueViolation` (errors.js), que devolve
+  // false para code textual — nunca a suposição de que erro tipado não chega
+  // até aqui. TC-GRD-2/TC-GRD-3 guardam essa fronteira.
+  this.on('error', (err) => {
+    if (isUniqueViolation(err)) {
+      const { label, key } = entityLabelFromDbError(err) ?? {};
+      const conflict = entityDuplicateKey(label, key);
+      err.sqlCode = err.code;           // preserva o código do driver p/ diagnóstico
+      err.code = conflict.code;
+      err.message = conflict.message;
+      err.status = err.statusCode = 409;
+      return;
+    }
+
+    // ── G3: a recusa NATIVA de propriedade desconhecida ganha o envelope
+    // do produto. O CAP já detecta o campo extra (medido — ver o cabeçalho de
+    // lib/strict-payload.js), mas devolve 400 SEM `code`, e o contrato manda o
+    // cliente rotear por `code`. Aqui só se acrescenta a chave reservada e a
+    // mensagem rica; a detecção continua sendo do framework.
+    const desconhecida = strictPayload.parseUnknownProperty(err);
+    if (desconhecida) {
+      const tipado = payloadPropertyUnknown(desconhecida.entity, desconhecida.property);
+      err.nativeMessage = err.message;  // o texto do CAP fica para diagnóstico
+      err.code = tipado.code;
+      err.message = tipado.message;
+      err.status = err.statusCode = 400;
+    }
+  });
 
   // O modelo e o registry do avaliador precisam concordar: divergência aqui
   // significaria regra publicável que o avaliador não sabe executar.
@@ -331,6 +377,43 @@ module.exports = cds.service.impl(function () {
   });
 
   /**
+   * G4 — GUARDA de integridade referencial no DELETE de pai gravável.
+   *
+   * Esta função é a guarda; os quatro `this.before('DELETE', …)` que a chamam
+   * são os call sites (`Systems` e `Sources` logo abaixo; `Rules` e
+   * `RuleMatrices` dentro dos guards de conteúdo que já existiam, DEPOIS deles
+   * — a mensagem de baseline/managed é mais específica e deve vir primeiro).
+   *
+   * Ordem interna, que é o invariante: conta bloqueadores → se houver, recusa
+   * com 409 SEM tocar em nada → só então limpa o operacional. Limpar antes de
+   * saber se o DELETE vai passar destruiria estado de uma operação recusada.
+   *
+   * Tudo em `cds.tx(req)`: a limpeza vive na transação do request, então um
+   * DELETE que falhe depois leva a limpeza junto no rollback (TC-GRD-8b).
+   */
+  async function protegeDelete(req, parentFqn, label) {
+    const ids = (await targetsOf(req, ['ID'])).map((r) => r.ID).filter(Boolean);
+    if (!ids.length) return;
+
+    const tx = cds.tx(req);
+    const bloqueadores = await refIntegrity.findBlockers(tx, parentFqn, ids);
+    if (bloqueadores.length) {
+      return req.reject(entityHasChildren(
+        label,
+        refIntegrity.formatBlockers(bloqueadores),
+        refIntegrity.totalBlockers(bloqueadores),
+      ));
+    }
+    await refIntegrity.cleanupOperationalRows(tx, parentFqn, ids);
+  }
+
+  /** G4 call site — `Systems` não tinha handler de DELETE nenhum. */
+  this.before('DELETE', Systems, (req) => protegeDelete(req, 'mav.context.Systems', 'Systems'));
+
+  /** G4 call site — `Sources` também não tinha. */
+  this.before('DELETE', Sources, (req) => protegeDelete(req, 'mav.context.Sources', 'Sources'));
+
+  /**
    * Uma destination, uma fonte (DT-CTX-SOURCE-UNIQUE-INERTE-01).
    *
    * O `db/schema.cds` anunciava isto com um `@assert.unique` sobre o elemento —
@@ -393,6 +476,18 @@ module.exports = cds.service.impl(function () {
     //   distintas continua esbarrando nela, por outro motivo).
     const recusa = await recusaDestinationRepetida(req);
     if (recusa !== undefined) return recusa;
+
+    // G2 (ADR-0030) — o valor GRAVADO passa a ser o normalizado. Até aqui o
+    // `trim` vivia só na COMPARAÇÃO de unicidade: ' d1 ' era recusado como
+    // repetido de 'd1' (certo) mas, quando entrava, entrava com os espaços —
+    // duas linhas distintas para a constraint e a mesma destination para o
+    // produto. Roda antes da desestruturação abaixo, para o resto do handler
+    // enxergar o valor final.
+    for (const entry of Array.isArray(req.data) ? req.data : [req.data]) {
+      if (entry?.destinationName !== undefined && entry.destinationName !== null) {
+        entry.destinationName = String(entry.destinationName).trim();
+      }
+    }
 
     const { destinationName, scanEveryMinutes, scanOverlapMinutes } = req.data;
 
@@ -525,11 +620,17 @@ module.exports = cds.service.impl(function () {
     }
 
     const protectedRule = targets.find((r) => r.baselineProtected);
-    if (!protectedRule) return;
+    if (protectedRule) {
+      if (req.event === 'DELETE') return req.reject(ruleBaselineProtected(protectedRule.name));
+      if (req.event === 'UPDATE' && req.data.enabled === false) {
+        return req.reject(ruleBaselineProtected(protectedRule.name));
+      }
+    }
 
-    if (req.event === 'DELETE') return req.reject(ruleBaselineProtected(protectedRule.name));
-    if (req.event === 'UPDATE' && req.data.enabled === false) {
-      return req.reject(ruleBaselineProtected(protectedRule.name));
+    // G4 call site — só depois do guard de baseline: uma regra protegida deve
+    // ouvir "é baseline", não "tem 3 vínculos". Ordem provada por TC-GRD-9.
+    if (req.event === 'DELETE') {
+      return protegeDelete(req, 'mav.context.Rules', 'Rules');
     }
   });
 
@@ -956,6 +1057,8 @@ module.exports = cds.service.impl(function () {
     for (const row of rows) {
       const bad = validateDigestCadence(row);
       if (bad) return req.reject(bad);
+      const badChannel = validateNotificationChannel(row);
+      if (badChannel) return req.reject(badChannel);
       Object.assign(row, MATRIX_SYSTEM_FIELDS);
     }
   });
@@ -980,6 +1083,22 @@ module.exports = cds.service.impl(function () {
   }
 
   /**
+   * G6 — `notificationChannel` dentro do enum `ChannelType`.
+   *
+   * O enum do CDS não valida em runtime (L10): sem esta guarda, um canal
+   * inexistente é GRAVADO e só falha lá na frente, na hora de notificar — longe
+   * de quem digitou e sem ninguém para culpar. `null`/`undefined` passam: o
+   * campo tem default no schema e UPDATE que não o toca não deve ser recusado.
+   * Devolve o envelope de erro ou null (mesmo contrato de validateDigestCadence).
+   */
+  function validateNotificationChannel(row) {
+    const v = row?.notificationChannel;
+    if (v === undefined || v === null) return null;
+    if (CHANNEL_VALUES.includes(v)) return null;
+    return fieldInvalidValue('notificationChannel', v, CHANNEL_VALUES);
+  }
+
+  /**
    * Guard de composição da matriz gerenciada (P5) + draft-flip do cabeçalho.
    *
    * A divisão é a do ADR-0024: a MAV é dona de QUAIS regras a matriz contém
@@ -990,6 +1109,11 @@ module.exports = cds.service.impl(function () {
   this.before('UPDATE', RuleMatrices, async (req) => {
     const badCadence = validateDigestCadence(req.data);
     if (badCadence) return req.reject(badCadence);
+
+    for (const row of Array.isArray(req.data) ? req.data : [req.data]) {
+      const badChannel = validateNotificationChannel(row);
+      if (badChannel) return req.reject(badChannel);
+    }
 
     const targets = await targetsOf(req, ['ID', 'name', 'origin', 'status', 'publishedVersion']);
 
@@ -1030,6 +1154,11 @@ module.exports = cds.service.impl(function () {
     if (managed) {
       return req.reject(matrixManagedComposition(managed.name, 'a matriz inteira é conteúdo do content pack'));
     }
+
+    // G4 call site — depois do guard managed (mensagem mais específica) e
+    // instalando o invariante do ADR-0024: matriz com histórico não se exclui,
+    // desativa-se (`setMatrixActive(false)`), e a remediação vai na mensagem.
+    return protegeDelete(req, 'mav.context.RuleMatrices', 'RuleMatrices');
   });
 
   /**

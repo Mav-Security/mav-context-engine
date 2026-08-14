@@ -194,6 +194,11 @@ Formato do payload: [`00_Contrato_de_Erro.md`](00_Contrato_de_Erro.md). Códigos
 | `rule_version_not_found` | 404 | `revertRule` para versão inexistente | listar versões via navegação `Rules(<id>)/versions` |
 | `rule_baseline_protected` | 403 | tentativa de remover/desativar/editar regra de baseline | baseline sai com o pack (desinstalação — futura) |
 | `content_pack_not_found` / `content_pack_invalid` | 404 / 400 | `packId` fora do catálogo, ou arquivo do pack quebrado | `listContentPacks`; pack inválido não instala nada (tudo-ou-nada) |
+| `entity_has_children` | 409 | `DELETE` de regra com vínculos/achados, ou de **matriz com histórico** (achados, notificações, extrações, pack) | **matriz com histórico não se exclui — desativa-se** (`setMatrixActive(false)`); regra: desvincular das matrizes antes. A mensagem traz a contagem por dependente |
+| `entity_duplicate_key` | 409 | CREATE que colide com uma constraint do modelo (ex.: `RuleMatrices.name` repetido) | recarregar a lista antes de repetir — outro usuário pode ter criado o registro |
+| `payload_property_unknown` | 400 | campo fora do modelo no payload (typo), na raiz **ou** dentro de uma Composition | conferir a grafia; a operação é recusada por inteiro, nada é gravado |
+
+**Nota sobre `DELETE` de matriz e regra:** a recusa por dependentes é deliberada — o produto preserva o histórico que explica um achado. Enquanto não houver retenção por prazo, um tenant não "limpa" matriz antiga por exclusão; ele a desativa. O guard de conteúdo gerenciado continua vindo **antes**: matriz `origin=MAV` responde `matrix_managed_composition`, não `entity_has_children`.
 
 ## Dívida técnica e planos
 

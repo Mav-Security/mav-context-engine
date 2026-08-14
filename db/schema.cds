@@ -148,9 +148,19 @@ entity Systems : cuid, managed {
  * nem CRUD de conexão e nunca custodia credencial. Aqui ficam só o
  * ponteiro e o estado de produto.
  */
+@assert.unique: { destination: [destinationName] }
 entity Sources : cuid, managed {
-  // Unicidade é GUARDA DE SERVICE (srv/service.js), não anotação: a forma de
-  // ELEMENTO do @assert.unique não gera constraint no DDL — medido.
+  // Unicidade em DUAS camadas, por decisão do ADR-0030:
+  //   1. guarda de service (`recusaDestinationRepetida`, srv/service.js) — dona
+  //      do caminho comum, dá a mensagem específica `source_destination_taken`;
+  //   2. a constraint ACIMA — árbitro do caso concorrente que a guarda não
+  //      alcança (dois CREATEs simultâneos passavam os dois pré-checks e
+  //      gravavam duplicata em silêncio). O perdedor recebe 409
+  //      `entity_duplicate_key` pelo hook global de erro.
+  // A anotação é a forma de ENTIDADE de propósito: a forma de ELEMENTO não gera
+  // constraint no DDL — medido. Pré-requisito de dado: o service PERSISTE o
+  // valor com trim (sem isso ' d1 ' e 'd1' seriam linhas distintas aqui e a
+  // mesma destination para o produto).
   destinationName    : String(200) not null;
   scanEveryMinutes   : Integer not null default 60;  // guards: srv/service.js (piso 15 / teto 1440)
   scanOverlapMinutes : Integer not null default 5;   // guard: overlap <= intervalo
@@ -599,7 +609,13 @@ entity Extractions : cuid, managed {
   xlsxOmittedReason : String(500);
   error             : String(1000);
 
-  objects : Composition of many ObjectRegistry on objects.extraction = $self;
+  // ASSOCIATION, não Composition (DT-CTX-TRILHA-COMPOSITION-01): a navegação é
+  // idêntica, mas o deep-delete do CAP morre. Como Composition, qualquer DELETE
+  // futuro nesta extração levaria junto o catálogo de objetos — e, dois níveis
+  // abaixo, a trilha de download, que é a ÚNICA resposta para "quem baixou a
+  // evidência" (o download não passa pelo CAP: é URL assinada). Preservação
+  // provada por TC-GRD-10.
+  objects : Association to many ObjectRegistry on objects.extraction = $self;
 }
 
 /**
@@ -626,7 +642,11 @@ entity ObjectRegistry : cuid, managed {
   // bucket cresce para sempre e o dado sensível fica exposto além do necessário.
   expiresAt    : Timestamp not null;
 
-  accesses : Composition of many ObjectAccessLog on accesses.registry = $self;
+  // ASSOCIATION, não Composition — mesmo motivo do `objects` acima
+  // (DT-CTX-TRILHA-COMPOSITION-01). Era aqui que o deep-delete apagava a trilha
+  // append-only junto com o registro do objeto, medido por probe no sqlite real
+  // em 2026-08-09: {reg:1, acc:1} → {reg:0, acc:0}. TC-GRD-10 prova o contrário.
+  accesses : Association to many ObjectAccessLog on accesses.registry = $self;
 }
 
 /**

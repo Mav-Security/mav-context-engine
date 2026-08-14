@@ -16,7 +16,7 @@ Severidades: `🔴 Alta` · `🟠 Média` · `🟢 Baixa` · `⚪ n/d`. Áreas e
 
 ---
 
-## 1. ✅ Acionável agora — 8 DTs
+## 1. ✅ Acionável agora — 7 DTs
 
 > Estas são de quem chega: nenhuma depende de decisão de terceiro nem de evento futuro. Ordenar da mais crítica para a menos.
 
@@ -29,7 +29,6 @@ Severidades: `🔴 Alta` · `🟠 Média` · `🟢 Baixa` · `⚪ n/d`. Áreas e
 | DT-CTX-I18N-BACKEND-01 | 🟠 Média | [§8](DIVIDA_TECNICA_CONSOLIDADA.md#8--f7--ui-e-work-zone-prompt_ctx_ui_workzone) | Transversal / API | **Texto do backend continua monolíngue:** 36 mensagens de `errors.js` + 16 `{detail}` de call site + 14 campos do content pack + notas do `pack-sync` chegam em português na tela de quem escolheu inglês. Os `_i18n/messages*.properties` que o contrato de erro §5 descreve **não existem**. Catálogo de tipos já resolvido; o helper (`srv/lib/i18n-content.js`) está pronto. Frente dos packs exige decisão de produto (o texto é **gravado** no tenant, não servido) |
 | DT-CTX-SETTINGS-CREATE-TRAIL-01 | 🟢 Baixa | [§8](DIVIDA_TECNICA_CONSOLIDADA.md#8--f7--ui-e-work-zone-prompt_ctx_ui_workzone) | Notificação | **CREATE de `NotificationSettings` sem trilha:** desligar a notificação do tenant na primeira vez fica sem autor nem data. Aplicar ao CREATE o mesmo handler do UPDATE |
 | DT-CTX-PURGE-SETTINGS-01 | 🔴 Alta | [§7](DIVIDA_TECNICA_CONSOLIDADA.md#7--ciclo-de-vida-de-tenant-achado-em-operação) | Ciclo de vida | **Expurgo não limpa `TenantSettings`:** reassinar um `tenantId` já purgado faz herdar overrides antigos em silêncio. Medido no DEV: `PURGE_GRACE_DAYS=0` sobrevivendo para um tenant `PURGED` — reassinatura nasceria sem carência de unsubscribe |
-| DT-CTX-TRILHA-COMPOSITION-01 | 🟠 Média | [§6](DIVIDA_TECNICA_CONSOLIDADA.md#6--f6--evidência-prompt_ctx_evidencia) | Evidência | **Trilha de download apagável em cascata:** `ObjectRegistry.accesses` é `Composition`, então qualquer `DELETE` futuro em `ObjectRegistry`/`Extractions` leva o `ObjectAccessLog` junto (deep delete). Hoje nenhum caminho de produção deleta — o furo está fechado por ausência de chamador. Trocar por `Association` + caso que prove a preservação (mudança de schema) |
 
 ---
 

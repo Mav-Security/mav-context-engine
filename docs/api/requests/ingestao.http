@@ -48,3 +48,35 @@ Content-Type: application/json
 # NOTA: a fila (`Jobs`) NÃO tem superfície OData por desenho (ADR-0016 — a
 # mecânica não é API de produto). Telemetria de jobs/janelas: SQL bruto no
 # container do tenant — runbook §5.1/§5.2 (SELECT ... FROM MAV_CONTEXT_JOBS).
+
+### ══════════════════════════════════════════════════════════════════
+### Guard-rails de escrita (PLAN_CTX_GUARDRAILS_CUD) — casos de RECUSA
+### Cada bloco abaixo DEVE falhar; o valor está no `code` da resposta.
+### ══════════════════════════════════════════════════════════════════
+
+### 6. Campo fora do modelo → 400 payload_property_unknown
+# O CAP detecta e o produto acrescenta o `code` (cap-backend.md §5.1).
+POST {{main}}/Sources
+Content-Type: application/json
+
+{
+  "destinationName": "Central_Audit_Log_Service",
+  "scanEveryMinutas": 60
+}
+
+### 7. Segunda fonte para a MESMA destination → 409 source_destination_taken
+# (rode duas vezes: a 1ª cria, a 2ª é recusada pelo pré-check de service.
+#  Sob CONCORRÊNCIA real, quem perde recebe 409 entity_duplicate_key — a
+#  constraint do ADR-0030 é o árbitro nesse caso.)
+POST {{main}}/Sources
+Content-Type: application/json
+
+{ "destinationName": "Central_Audit_Log_Service" }
+
+### 8. DELETE de fonte COM histórico → 409 entity_has_children
+# A mensagem traz a contagem por dependente (Events, Extractions, MatrixSources).
+# Remediação: `enabled=false` em vez de excluir.
+DELETE {{main}}/Sources(<ID-de-fonte-com-eventos>)
+
+### 9. DELETE de sistema com fontes anexadas → 409 entity_has_children
+DELETE {{main}}/Systems(<ID-de-sistema-com-fontes>)
