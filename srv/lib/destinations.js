@@ -52,7 +52,7 @@ const { alwaysSubscriber, alwaysProvider } = require('@sap-cloud-sdk/connectivit
 
 const {
   destinationNotFound, destinationMissingContract, destinationWrongConnector,
-  destinationTenantContextRequired, asError,
+  destinationTenantContextRequired, destinationListingTenantUnresolved, asError,
 } = require('./errors');
 
 // ── Leitura ESTRITA de env numérica ─────────────────────────────────
@@ -100,6 +100,30 @@ function lookupChannel(opts) {
 }
 function lookupSource(opts) {
   return lookupOverride ? lookupOverride(opts) : connectivity.getDestinationFromDestinationService(opts);
+}
+
+// ── Terceira porta: LISTAGEM (F7 — picker do wizard) ────────────────
+// `getAllDestinationsFromDestinationService` NÃO aceita `selectionStrategy`
+// (`AllDestinationOptions = Omit<…,'selectionStrategy'|'isolationStrategy'>`),
+// então o `alwaysSubscriber` que protege o lookup unitário não existe aqui.
+// Pior: o SDK escolhe o token com `subscriberToken || providerToken`
+// (destination-accessor.js:105-106) e a falha do primeiro vira só um `warn`
+// (get-subscriber-token.js:42-45). MEDIDO no DEV: `iss` de subdomain
+// inexistente e JWT forjado NÃO lançam — devolvem as destinations do PROVIDER.
+// Por isso a listagem só é chamada depois de o token do tenant ser PROVADO
+// (ver `assertTenantToken`), e nunca em cima do resultado bruto.
+let listOverride = null;
+/** Hook de teste da listagem. null = volta ao SDK. */
+function _setListLookup(fn) { listOverride = typeof fn === 'function' ? fn : null; }
+function lookupAll(opts) {
+  return listOverride ? listOverride(opts) : connectivity.getAllDestinationsFromDestinationService(opts);
+}
+
+let tokenOverride = null;
+/** Hook de teste do token de serviço. null = volta ao SDK. */
+function _setServiceToken(fn) { tokenOverride = typeof fn === 'function' ? fn : null; }
+function serviceTokenFor(opts) {
+  return tokenOverride ? tokenOverride(opts) : connectivity.serviceToken('destination', opts);
 }
 
 /**
@@ -273,6 +297,119 @@ function additionalProperties(destination) {
     || {};
 }
 
+/**
+ * Prova que o contexto do assinante resolve ANTES de listar (F7).
+ *
+ * O `serviceToken` LANÇA quando o tenant não resolve (medido: JWT forjado →
+ * "Could not fetch client credentials token for service of type destination"),
+ * enquanto a listagem, no mesmo caso, devolve silenciosamente as destinations
+ * do provider. Esta função é o que transforma um vazamento silencioso numa
+ * recusa tipada — é a razão de ela existir, e por isso é chamada SEMPRE antes
+ * de `lookupAll`, nunca depois.
+ *
+ * @throws {Error} `destination_listing_tenant_unresolved` (403)
+ */
+/** Claims de um JWT, sem verificar assinatura (só para LER o tenant do token). */
+function claimsOf(jwt) {
+  const parts = String(jwt || '').split('.');
+  if (parts.length < 2) return null;
+  try {
+    return JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+  } catch { return null; }
+}
+
+async function assertTenantToken(opts, subdomain) {
+  let token;
+  try {
+    token = await serviceTokenFor(opts);
+  } catch (e) {
+    console.warn(`[destinations] token do assinante falhou (${subdomain}): ${e.message} — listagem RECUSADA`);
+    throw asError(destinationListingTenantUnresolved());
+  }
+  if (!token) {
+    console.warn(`[destinations] token do assinante vazio (iss=${iss}) — listagem RECUSADA`);
+    throw asError(destinationListingTenantUnresolved());
+  }
+
+  // ── O CHECK QUE DE FATO SEGURA (medido em runtime, 2026-08-10) ──────
+  // Não basta "o token veio": para um subdomínio INEXISTENTE o serviço
+  // devolve, sem erro nenhum, um token do PROVIDER — e a listagem feita
+  // com ele traz as destinations da MAV. Medido no DEV: `iss` de
+  // 'subdomain-que-nao-existe-zzz9' devolveu `mav-ctx-auditlog-mgmt`.
+  // A prova real é comparar o tenant DENTRO do token com o que se pediu.
+  const claims = claimsOf(token);
+  const zdn = claims?.ext_attr?.zdn;
+  if (!zdn || String(zdn).toLowerCase() !== String(subdomain).toLowerCase()) {
+    console.warn(
+      `[destinations] token emitido para outro tenant (pedido='${subdomain}', token='${zdn ?? 'sem zdn'}') — listagem RECUSADA`
+    );
+    throw asError(destinationListingTenantUnresolved());
+  }
+}
+
+/**
+ * Candidatas a fonte na subaccount DO ASSINANTE (ADR-0023 + ADR-0027).
+ *
+ * Devolve APENAS `{name, connectorType, available}` — projeção explícita, nunca
+ * spread do objeto do SDK: a listagem traz `clientSecret` e `tokenServiceUrl`
+ * em claro (12 chaves de topo, medido), e repassá-los seria vazar credencial do
+ * cliente pela API do produto.
+ *
+ * `available` diz se o produto JÁ tem conector para aquele tipo (catálogo do
+ * ADR-0027): o wizard mostra as indisponíveis como roadmap, sem deixar criar —
+ * é informação útil ("seu S/4 emite isso") sem virar promessa falsa.
+ *
+ * Onde as Additional Properties ficam: na LISTAGEM elas vêm em
+ * `originalProperties` na RAIZ (item cru sem wrapper `destinationConfiguration`
+ * — medido), diferente do `getDestination`. `additionalProperties` já cobre os
+ * dois shapes, mas a diferença é a razão de este comentário existir.
+ *
+ * @param {{subdomain: string, isAvailable?: (t: string) => boolean}} ctx
+ * @returns {Promise<Array<{name: string, connectorType: string, available: boolean}>>}
+ */
+async function listSourceCandidates({ subdomain, jwt, isAvailable } = {}) {
+  if (!subdomain) throw asError(destinationTenantContextRequired('(listagem)'));
+
+  // ── `jwt` é OBRIGATÓRIO, e o motivo é medido (DEV, 2026-08-10) ──────
+  // `serviceToken('destination', { iss })` IGNORA o `iss` e devolve token do
+  // PROVIDER mesmo para um subdomínio legítimo — logo o caminho por `iss` não
+  // consegue nem listar nem provar tenant, e aceitá-lo seria manter uma porta
+  // que só falha (ou, pior, vaza). Com `jwt`, o token volta no `zid`/`zdn` do
+  // assinante. O token da requisição é a única credencial que (a) o Destination
+  // Service honra e (b) é inforjável aqui, porque a autenticação do CAP já o
+  // validou antes de o handler existir.
+  //
+  // Consequência de desenho: esta função só serve ao CAMINHO DE REQUEST (o
+  // picker do wizard). Não há listagem de destinations em job de background —
+  // e não deveria haver: lá o produto resolve destination POR NOME, que é o
+  // caminho unitário e já protegido (`resolveSourceDestination`).
+  if (!jwt) throw asError(destinationTenantContextRequired('(listagem sem token de requisição)'));
+  const opts = { jwt };
+
+  // A guarda compara o tenant DENTRO do token emitido com o pedido: se o
+  // serviço cair no provider (o fallback silencioso do finding F1), o `zdn`
+  // diverge e a listagem é recusada em vez de mostrar conexões da MAV.
+  await assertTenantToken(opts, subdomain);
+
+  const all = (await lookupAll({ ...opts, useCache: false })) || [];
+  const out = [];
+  const vistos = new Set();
+  for (const d of all) {
+    const props = additionalProperties(d);
+    const connectorType = props['MAV.connectorType'];
+    if (!connectorType) continue;                 // sem contrato MAV.* não é fonte
+    const name = d?.name || props.Name;
+    if (!name || vistos.has(name)) continue;      // o SDK concatena instance+subaccount sem dedupe
+    vistos.add(name);
+    out.push({
+      name,
+      connectorType,
+      available: typeof isAvailable === 'function' ? Boolean(isAvailable(connectorType)) : true,
+    });
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name));
+}
+
 function validate(destination, name, expectedType) {
   const props = additionalProperties(destination);
   const connectorType = props['MAV.connectorType'];
@@ -286,6 +423,7 @@ function validate(destination, name, expectedType) {
 module.exports = {
   resolveSourceDestination,
   resolveChannelDestination,
+  listSourceCandidates,
   additionalProperties,
   getDestinationWithTimeout,
   readPositiveIntEnv,
@@ -293,6 +431,8 @@ module.exports = {
   CONNECTOR_HTTP_TIMEOUT_MS,
   CONNECTOR_DESTINATION_TIMEOUT_MS,
   _setLookup,
+  _setListLookup,
+  _setServiceToken,
   _clearCache,
   _setUaaDomain,
 };

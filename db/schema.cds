@@ -114,6 +114,33 @@ type PackArea : String(10) enum {
 // ────────────────────────── Entidades ─────────────────────────────
 
 /**
+ * Sistema — **âncora lógica** de fontes (ADR-0027).
+ *
+ * Um sistema real do cliente costuma emitir VÁRIAS fontes (um IAS dá Audit
+ * Log, Change Logs e eventos de plataforma; uma subaccount BTP dá Audit Log
+ * e CF Events). Esta entidade existe para agrupá-las, filtrar por elas e dar
+ * à camada de IA um identificador estável — nada além disso:
+ *
+ *   • NÃO guarda credencial nem endereço (conexão é a destination do
+ *     assinante — ADR-0023);
+ *   • NÃO é unidade de ativação (essa é a matriz — ADR-0024);
+ *   • é OPCIONAL e permanece opcional: fonte sem sistema é válida para
+ *     sempre, e todo filtro por sistema simplesmente não a inclui.
+ *
+ * `type` referencia o catálogo built-in (`srv/catalog/system-types.v1.json`)
+ * — que SUGERE, não limita: tipo fora do catálogo é aceito como `OTHER`.
+ */
+entity Systems : cuid, managed {
+  type        : String(30) not null;   // BTP_SUBACCOUNT | BTP_GLOBAL_ACCOUNT | IAS | CPI | OTHER…
+  // Rótulo do cliente ("IAS Produção"). Único no tenant, comparado sem caixa
+  // nem espaços de borda — guard `system_name_taken` em srv/service.js (a
+  // unicidade é POLÍTICA de service, não constraint; ver o comentário lá).
+  name        : String(120) not null;
+  description : String(500);
+  sources     : Association to many Sources on sources.system = $self;
+}
+
+/**
  * Fonte de dados conectada — **ponteiro para uma BTP Destination**
  * (ADR-0023). Endereço, credencial e tipo de conector vivem na
  * destination (Additional Properties `MAV.*`) da subaccount DO
@@ -122,7 +149,8 @@ type PackArea : String(10) enum {
  * ponteiro e o estado de produto.
  */
 entity Sources : cuid, managed {
-  @assert.unique
+  // Unicidade é GUARDA DE SERVICE (srv/service.js), não anotação: a forma de
+  // ELEMENTO do @assert.unique não gera constraint no DDL — medido.
   destinationName    : String(200) not null;
   scanEveryMinutes   : Integer not null default 60;  // guards: srv/service.js (piso 15 / teto 1440)
   scanOverlapMinutes : Integer not null default 5;   // guard: overlap <= intervalo
@@ -140,6 +168,11 @@ entity Sources : cuid, managed {
   // Quem aponta para esta fonte agora é a MATRIZ (ADR-0024): o escopo deixou
   // de ser regra↔fonte e passou a ser matriz↔fonte.
   matrices : Association to many MatrixSources on matrices.source = $self;
+
+  // Âncora lógica OPCIONAL (ADR-0027). NULL é estado legítimo e permanente:
+  // toda fonte anterior ao ADR nasceu sem sistema e continua funcionando.
+  // Filtro por sistema é join daqui — nada é desnormalizado em Events/Findings.
+  system   : Association to Systems;
 }
 
 /**

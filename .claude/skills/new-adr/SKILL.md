@@ -11,10 +11,13 @@ Copia o esqueleto de `docs/architecture/adr/TEMPLATE_ADR.md` para `ADR-NNNN-<slu
 
 Decisão **estrutural**: difícil de reverter, afeta mais de um módulo/repositório ou define contrato entre partes (banco, topologia de repositórios, framework, tenancy, contrato de API/erro) — critérios no README dos ADRs §2. Regra-mãe: **PLAN referencia ADR, nunca contém a decisão estrutural**.
 
-> **Pedido de "atualizar" um ADR aceito:** ADR aceito é **imutável** (README §4). O caminho correto é criar um ADR **novo** com esta skill e **arquivar** o antigo — os quatro atos do README §4, num só passo, nunca só o primeiro:
+> **Pedido de "atualizar" um ADR aceito:** o **corpo** de ADR aceito é inalterável (README §4, regra revisada em 2026-08-10). Antes de criar ADR novo, distinga o pedido:
+>
+> - **Adendo/esclarecimento/correção factual** (a decisão continua a mesma): NÃO cria ADR — apenda entrada datada na seção **`## Observações`** ao final do ADR aceito (criada no primeiro adendo), formato `- **AAAA-MM-DD** — texto`, com link para o ADR que motivou quando for adendo de regra. Regras na §4 do README.
+> - **Mudança de decisão**: aí sim, criar um ADR **novo** com esta skill e **arquivar** o antigo — os quatro atos do README §4, num só passo, nunca só o primeiro:
 >
 > 1. Status do antigo → `Substituída por [ADR-NNNN](../ADR-NNNN-<slug>.md) — arquivada em AAAA-MM-DD` (o link sobe um nível: o sucessor fica em `adr/`).
-> 2. `mv docs/architecture/adr/ADR-MMMM-<slug>.md docs/architecture/adr/archived/` — conteúdo intacto; os links internos do arquivo movido ganham um nível (`../../` → `../../../`), senão `npm run lint:docs` reprova.
+> 2. `mkdir -p docs/architecture/adr/archived && mv docs/architecture/adr/ADR-MMMM-<slug>.md docs/architecture/adr/archived/` — conteúdo intacto; os links internos do arquivo movido ganham um nível (`../../` → `../../../`), senão `npm run lint:docs` reprova.
 > 3. Índice do README: a linha sai da tabela da §5 e entra na tabela **Arquivadas**.
 > 4. **Relink:** todo documento **ativo** que citava o número antigo passa a citar o sucessor, com a frase ajustada quando ela descrevia o modelo antigo. Continuam apontando para o arquivado apenas: o Contexto do sucessor, a tabela Arquivadas e os pares em `docs/work/done/` (nestes muda **só o caminho** do link, nunca o texto).
 >
@@ -37,7 +40,7 @@ Decisão **estrutural**: difícil de reverter, afeta mais de um módulo/reposit�
    - `## Decisão` — voz ativa ("Adotamos X para Y"), escopo (onde vale e onde NÃO vale), parâmetros concretos.
    - `## Alternativas rejeitadas` — **mínimo 2**, cada uma com motivo objetivo; "não havia alternativa" = provavelmente não precisa de ADR.
    - `## Consequências` — Positivas + **Negativas e custos aceitos (obrigatório ao menos 1)**.
-   - `## Status` — nasce `Proposta — AAAA-MM-DD`; só o operador humano promove a `Aceita` (e a partir daí o conteúdo é imutável).
+   - `## Status` — nasce `Proposta — AAAA-MM-DD`; só o operador humano promove a `Aceita` (e a partir daí o corpo é inalterável — adendos só na seção `## Observações`, README §4).
 5. **Adicionar a linha ao índice:** tabela da seção "## 5. Índice dos ADRs deste repositório" do README dos ADRs — mesma forma das linhas existentes: número NNNN como link markdown para o arquivo novo, título e status `Proposta`.
 6. **Validações finais (todas devem passar):**
    - Autorrevisão pelo "## 6. Checklist de qualidade de um ADR" do README dos ADRs.
@@ -49,5 +52,5 @@ Decisão **estrutural**: difícil de reverter, afeta mais de um módulo/reposit�
 ## O que esta skill NÃO faz
 
 - Não aceita o ADR — a promoção `Proposta → Aceita` é decisão do operador humano.
-- Não edita ADRs aceitos (imutáveis) além do arquivamento do README §4 — Status + `mv` para `archived/` + índice + relink dos ativos, sempre os quatro juntos.
+- Não edita o **corpo** de ADRs aceitos — as exceções são a seção `## Observações` apendada (adendos datados, README §4), a linha de Status e o arquivamento completo (Status + `mv` para `archived/` + índice + relink dos ativos, sempre os quatro juntos).
 - Não executa operações git.

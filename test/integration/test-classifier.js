@@ -311,8 +311,52 @@ const silent = { info: () => {}, warn: () => {}, error: () => {} };
     const r2 = await classify(src);
     assert.strictEqual(r2.matrices, 2, 'as duas matrizes deveriam estar elegíveis agora');
     const f = await findings();
-    assert.strictEqual(f.length, 2, `publicar+ativar deveria gerar 1 achado por matriz, veio ${f.length}`);
-    assert.strictEqual(new Set(f.map((x) => x.matrix_ID)).size, 2, 'os 2 achados deveriam ser de matrizes distintas');
+    // 2 eventos × 2 matrizes. O evento 1 entra na conta porque a passagem sem
+    // matriz elegível NÃO o consumiu — ele ficou pendente esperando avaliador
+    // (DT-CTX-ATIVACAO-CLASSIFICACAO-01, caminho "b"). Antes dessa decisão eram
+    // 2 achados, e o evento 1 estava perdido para sempre.
+    assert.strictEqual(f.length, 4, `esperava 2 eventos × 2 matrizes = 4 achados, veio ${f.length}`);
+    assert.strictEqual(new Set(f.map((x) => x.matrix_ID)).size, 2, 'os achados deveriam ser de matrizes distintas');
+    assert.strictEqual(new Set(f.map((x) => x.event_ID)).size, 2, 'os DOIS eventos deveriam ter sido avaliados');
+  });
+
+  // ══════════════════════════════════════════════════════════════════════
+  // TC-M11 — sem avaliador, não se classifica (DT-CTX-ATIVACAO-CLASSIFICACAO-01)
+  //
+  // É o intervalo do assistente: a fonte nasce no passo 1 e dispara a varredura
+  // NA HORA; a matriz só é ativada no passo 5. Se a varredura fechar no meio,
+  // o classificador roda sem ninguém para avaliar.
+  // ══════════════════════════════════════════════════════════════════════
+
+  await check('TC-M11: sem matriz elegível o evento fica PENDENTE e é avaliado ao ativar', async () => {
+    await clear();
+    const src = await seedSource();
+    const rule = await seedRule({ value: 'user.created', cooldownMinutes: 0 });
+    const matrix = await seedMatrix({ name: 'ativada depois do primeiro SCAN' });
+    await bind(matrix, rule);
+
+    // Nada publicado nem ativo ainda — exatamente o estado do passo 1.
+    await seedEvent(src, 'user.created', 1);
+    await seedEvent(src, 'user.created', 2);
+
+    const r1 = await classify(src);
+    assert.strictEqual(r1.matrices, 0, 'nenhuma matriz pode ser elegível neste ponto');
+    assert.strictEqual(r1.deferred, true, 'a classificação deveria ter sido ADIADA');
+    assert.strictEqual(r1.scanned, 0, 'sem avaliador, nada pode ser varrido');
+    assert.strictEqual(await pending(), 2,
+      'os eventos precisam continuar PENDENTES (mutação: remover o return antecipado do classifier)');
+    assert.strictEqual((await findings()).length, 0, 'não pode haver achado sem matriz');
+
+    // Passo 5 do assistente: publicar e ativar.
+    await publish(matrix);
+    await setActive(matrix, true);
+
+    const r2 = await classify(src);
+    assert.strictEqual(r2.scanned, 2, 'os dois eventos represados deveriam ser avaliados agora');
+    assert.strictEqual(r2.deferred, undefined, 'com matriz elegível não há adiamento');
+    assert.strictEqual(await pending(), 0, 'depois da avaliação nada fica pendente');
+    assert.strictEqual((await findings()).length, 2,
+      'o que estava represado tinha de virar achado — é o ponto inteiro da DT');
   });
 
   // ══════════════════════════════════════════════════════════════════════
@@ -383,8 +427,19 @@ const silent = { info: () => {}, warn: () => {}, error: () => {} };
 
     await setActive(matrix, false);
     assert.strictEqual(await passada(), 3, 'RuleMatrices.active=false deveria calar a detecção na hora');
+    // Reativar rende DOIS achados, não um: o evento semeado com a matriz
+    // desligada NÃO foi consumido — ficou pendente, porque sem matriz ativa não
+    // se classifica (DT-CTX-ATIVACAO-CLASSIFICACAO-01, caminho "b").
+    //
+    // Consequência semântica, e ela é deliberada: desligar a matriz passou a
+    // significar PAUSAR a avaliação, não PULAR os eventos do período. Nada se
+    // perde; o volume de notificação continua contido pelo cooldown por
+    // (regra, matriz, fonte) — aqui ele é 0 justamente para o caso poder contar.
+    //
+    // As duas linhas acima seguem valendo: com a matriz desligada, a detecção
+    // não acontece NA HORA. É o que `active=false` promete ao cliente.
     await setActive(matrix, true);
-    assert.strictEqual(await passada(), 4, 'reativar a matriz deveria devolver a detecção');
+    assert.strictEqual(await passada(), 5, 'reativar deveria avaliar o represado E o novo');
 
     // O ponto do caso: nada disso exigiu publicação nova.
     const row = await db.run(SELECT.one.from(RM).columns('publishedVersion', 'status').where({ ID: matrix }));

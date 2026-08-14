@@ -491,9 +491,29 @@ async function rejects(promise, expectedCode) {
     assert.ok(Number.isFinite(Date.parse(on.activeChangedAt)), `activeChangedAt ilegível: ${on.activeChangedAt}`);
 
     await seedEvent('authentication.failed');
+
+    // Quantos eventos estão REPRESADOS neste ponto? Enquanto nenhuma matriz
+    // esteve ativa, o classificador não consumiu nada — os eventos ficaram
+    // pendentes esperando avaliador (DT-CTX-ATIVACAO-CLASSIFICACAO-01,
+    // caminho "b"). Ativar avalia o acumulado inteiro, e é esse o número.
+    //
+    // Medido em vez de cravado: o acumulado depende de quantos eventos os casos
+    // anteriores deste arquivo semearam, e um literal aqui quebraria a cada caso
+    // novo — dando a impressão de regressão onde só houve fixture a mais.
+    // Só os que a regra desta matriz casa: o acumulado tem eventos de outros
+    // tipos, semeados por casos vizinhos, e eles não viram achado.
+    const represados = (await db.run(
+      SELECT.from(dbEvents).columns('normalized').where({ source_ID: sourceId, classifiedAt: null })
+    )).filter((e) => {
+      try { return JSON.parse(e.normalized)?.eventType === 'authentication.failed'; }
+      catch { return false; }
+    }).length;
+    assert.ok(represados > 0, 'pré-condição: sem matriz ativa, os eventos tinham de estar pendentes');
+
     const stats = await classify();
     const found = await findingsOf(m1);
-    assert.strictEqual(found.length, 1, `esperava 1 achado da matriz ativada, vieram ${found.length}`);
+    assert.strictEqual(found.length, represados,
+      `ativar deveria avaliar os ${represados} eventos represados, vieram ${found.length} achados`);
     assert.strictEqual(found[0].rule_ID, ruleAuth);
     assert.strictEqual(found[0].versionNo, 1, 'o achado não pinou a versão de regra do snapshot');
     assert.strictEqual(found[0].criticality, 'MEDIUM', 'criticidade do achado não veio do snapshot');

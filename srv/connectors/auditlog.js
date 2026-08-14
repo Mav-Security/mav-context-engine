@@ -71,6 +71,12 @@ function normalizeItems(resp) {
  *                  quando presente, os registros NÃO são acumulados em memória
  *                  (`records` volta vazio; janela grande não estoura heap) — o
  *                  consumidor processa página a página
+ *   - timeoutMs    teto POR REQUISIÇÃO de página; default `CONNECTOR_HTTP_TIMEOUT_MS`
+ *                  (o orçamento do worker, generoso de propósito). Existe
+ *                  parametrizado porque a verificação de destination do
+ *                  onboarding (`srv/connectors/check.js`) roda no caminho de
+ *                  REQUEST, com um humano olhando a tela: lá o teto do worker
+ *                  seria o usuário esperando dois minutos por um diagnóstico
  *   - logger
  * @returns {Promise<{records: object[], pages: number, total: number, truncated: false}>}
  * @throws `CONNECTOR_MAX_PAGES` (err.truncated=true) SÓ quando o teto é atingido
@@ -78,7 +84,10 @@ function normalizeItems(resp) {
  *         (post-mortem DET-3/F-5 do leitor de referência: os dois casos eram
  *         indistinguíveis e o cursor não avançava nunca).
  */
-async function readWindow({ destination, windowFrom, windowTo, budget, maxPages = 500, onPage, logger = console }) {
+async function readWindow({
+  destination, windowFrom, windowTo, budget, maxPages = 500, onPage,
+  timeoutMs = CONNECTOR_HTTP_TIMEOUT_MS, logger = console,
+}) {
   if (!destination) throw new Error('readWindow: destination resolvida é obrigatória');
   if (!budget || typeof budget.consume !== 'function') {
     throw new Error('readWindow: budget com consume() é obrigatório (lição L7 — nunca leitura sem orçamento)');
@@ -87,6 +96,12 @@ async function readWindow({ destination, windowFrom, windowTo, budget, maxPages 
     // Post-mortem DET-3: maxPages<=0 devolveria {pages:0} como janela vazia e a
     // fonte pararia de ingerir PARA SEMPRE, sem erro. Falha alta, sempre.
     throw new Error(`readWindow: maxPages inválido (${maxPages}) — esperado inteiro >= 1`);
+  }
+  if (!Number.isInteger(timeoutMs) || timeoutMs <= 0) {
+    // `timeout: 0` em axios significa SEM TIMEOUT — exatamente o socket
+    // pendurado que o cabeçalho deste módulo existe para evitar. Um teto
+    // inválido nunca vira "sem teto" em silêncio.
+    throw new Error(`readWindow: timeoutMs inválido (${timeoutMs}) — em axios 0 significa SEM timeout`);
   }
 
   const timeFrom = toAuditLogTime(windowFrom);
@@ -109,7 +124,7 @@ async function readWindow({ destination, windowFrom, windowTo, budget, maxPages 
         method: 'GET',
         url: RETRIEVAL_PATH,
         params,
-        timeout: CONNECTOR_HTTP_TIMEOUT_MS,
+        timeout: timeoutMs,
       }
     );
 

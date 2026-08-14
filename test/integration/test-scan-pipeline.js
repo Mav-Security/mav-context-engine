@@ -372,6 +372,80 @@ const silent = { info: () => {}, warn: () => {}, error: () => {} };
     assert.strictEqual(await eventCount(), 0);
   });
 
+  // ── TC-F7-4/5/6: PRIMEIRA VARREDURA IMEDIATA (F7 / TC-CTX-21) ──────────
+  //
+  // A promessa do produto é "terminou o wizard, tem resumo em ≤ 60 s". Quem a
+  // cumpre é o hook `after CREATE Sources` do SERVIÇO — por isso estes casos
+  // passam por `srv.tx`, e não pelo `db` como o resto desta suíte: escrevendo
+  // direto no banco o hook nem existiria, e o teste daria falso verde.
+  {
+    const srv = await cds.connect.to('MainService');
+    const { Sources: SrvSources } = srv.entities;
+    // Usuário com papel real: `CREATE Sources` exige Admin desde a F7.
+    const admin = new cds.User({ id: 'u-admin-scan', roles: ['Viewer', 'Admin'] });
+    const asAdmin = (fn) => srv.tx({ user: admin }, fn);
+    const liveScanJobs = (sourceId) => db.run(
+      SELECT.from(JOBS).columns('ID', 'status', 'scheduledAt')
+        .where({ kind: 'SCAN', source_ID: sourceId, status: { in: ['QUEUED', 'RUNNING'] } })
+    );
+
+    await check('TC-F7-4: fonte nova habilitada ganha SCAN para AGORA (não em 10 min)', async () => {
+      await clear();
+      const t0 = Date.now();
+      await asAdmin((tx) => tx.run(INSERT.into(SrvSources).entries({ destinationName: 'd-imediato' })));
+      const [fonte] = await db.run(SELECT.from(SOURCES).columns('ID').where({ destinationName: 'd-imediato' }));
+      assert.ok(fonte, 'fonte não foi criada');
+
+      const jobs = await liveScanJobs(fonte.ID);
+      assert.strictEqual(jobs.length, 1, `esperava 1 job SCAN vivo, veio ${jobs.length}`);
+      assert.strictEqual(jobs[0].status, 'QUEUED');
+      const atraso = Date.parse(jobs[0].scheduledAt) - t0;
+      assert.ok(atraso <= 60_000,
+        `SCAN agendado para +${Math.round(atraso / 1000)}s — a promessa do produto é ≤ 60 s`);
+    });
+
+    await check('TC-F7-5: fonte criada DESABILITADA não agenda nada', async () => {
+      await clear();
+      await asAdmin((tx) => tx.run(INSERT.into(SrvSources).entries({
+        destinationName: 'd-desabilitada', enabled: false,
+      })));
+      const [fonte] = await db.run(SELECT.from(SOURCES).columns('ID').where({ destinationName: 'd-desabilitada' }));
+      assert.strictEqual((await liveScanJobs(fonte.ID)).length, 0,
+        'fonte desabilitada não pode ter job SCAN — varreria uma fonte que o cliente desligou');
+    });
+
+    await check('TC-F7-6: job SCAN vivo pré-existente não vira duplicata', async () => {
+      await clear();
+      // Simula a corrida real: o `recovery` chegou primeiro e já enfileirou.
+      const ID = cds.utils.uuid();
+      await db.run(INSERT.into(SOURCES).entries({
+        ID, destinationName: 'd-corrida', scanEveryMinutes: 60, scanOverlapMinutes: 5, enabled: true,
+      }));
+      await queue.enqueue(db, { kind: 'SCAN', source: ID, scheduledAt: Date.now() });
+      assert.strictEqual((await liveScanJobs(ID)).length, 1, 'fixture deveria ter 1 job');
+
+      // O hook roda no CREATE de OUTRA fonte; para exercitar o predicado sobre
+      // ESTA, chamamos o mesmo caminho do service com a fonte já existente.
+      const antes = (await liveScanJobs(ID)).length;
+      if (!(await scan.hasLiveScanJob(db, ID))) {
+        await queue.enqueue(db, { kind: 'SCAN', source: ID, scheduledAt: Date.now() });
+      }
+      const depois = (await liveScanJobs(ID)).length;
+      assert.strictEqual(depois, antes,
+        'o predicado anti-duplicação deixou passar um segundo job vivo para a mesma fonte');
+    });
+
+    await check('TC-F7-6b: o hook usa o MESMO predicado do worker (não uma cópia)', async () => {
+      // Se o service reimplementasse o predicado, os dois divergiriam em
+      // silêncio na primeira mudança de critério. O export é o contrato.
+      assert.strictEqual(typeof scan.hasLiveScanJob, 'function',
+        'scan.js precisa exportar hasLiveScanJob — o service depende dele');
+      const src = fs.readFileSync(path.join(ROOT, 'srv/service.js'), 'utf8');
+      assert.ok(/scan\.hasLiveScanJob\(/.test(src),
+        'o service deveria chamar scan.hasLiveScanJob, não uma checagem própria');
+    });
+  }
+
   // ── TC-F4-7: modelo carregado no boot do worker (defeito F10) ───────────
   await check('TC-F4-7: worker carrega o CSN ANTES de conectar — sem isso o CQN degrada no HANA', async () => {
     // Comentários fora: o próprio bloco que EXPLICA o defeito cita

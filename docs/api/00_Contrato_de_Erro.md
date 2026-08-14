@@ -152,6 +152,23 @@ Famílias de **extração e evidência** (F6 — ADR-0008/0009; consumidor: [04_
 | `artifact_not_available` | O artefato pedido ainda não existe: sem registro no `ObjectRegistry`, registro `PENDING`, ou parte inexistente. O `{status}` reportado é o da **extração** quando não há registro — é ele que explica se o artefato ainda vai nascer | 404 | `{extraction}`, `{artifactType}`, `{status}` |
 | `artifact_expired` | Retenção do tier vencida: os bytes foram (ou serão) apagados pelo janitor, e o registro é marcado `EXPIRED` na própria emissão negada | 410 | `{extraction}`, `{artifactType}`, `{expiresAt}` |
 
+Famílias de **sistemas, catálogo de tipos e onboarding** (F7 — ADR-0027/0023; consumidor: [05_Autorizacao_e_Onboarding.md](05_Autorizacao_e_Onboarding.md)):
+
+| Chave | Uso | Status | Placeholders |
+|---|---|---|---|
+| `system_name_taken` | Outro `Systems` do tenant já usa o nome (comparação **sem caixa e sem espaços de borda**). Vale em CREATE e em UPDATE que renomeia. É política de service — o nome é rótulo do cliente, a chave continua sendo o `ID` | 409 | `{name}` |
+| `connector_not_available` | O catálogo marca o `connectorType` como `planned`: o conector ainda não existe no produto e a fonte **não** pode ser criada | 422 | `{connectorType}` |
+| `destination_listing_tenant_unresolved` | Não se provou o contexto do assinante antes de listar destinations — recusar em vez de devolver as do provedor (ADR-0023) | 403 | — |
+
+Duas chaves de **diagnóstico**, não de rejeição (F7 — `checkSourceDestination`; consumidor: [05_Autorizacao_e_Onboarding.md §4](05_Autorizacao_e_Onboarding.md)):
+
+| Chave | Quando | Status | Params |
+|---|---|---|---|
+| `source_check_read_failed` | A destination resolve e o produto tem conector, mas a leitura mínima contra o sistema de origem falhou (credencial recusada, URL sem a API, cliente OAuth sem permissão). O `{detail}` sai só de status HTTP e código de rede — **nunca** do corpo da resposta, que pode ecoar token do cliente | 422 | `{name}`, `{detail}` |
+| `source_check_timeout` | A leitura mínima não respondeu dentro do teto (`SOURCE_CHECK_TIMEOUT_MS`). Chave própria porque a reação é outra: timeout costuma ser indisponibilidade momentânea, e a tela oferece "testar de novo" em vez de mandar mexer no cadastro | 422 | `{name}`, `{timeoutMs}` |
+
+**Estas duas nunca aparecem em `error.code`.** Reprovar na verificação é desfecho normal do assistente e responde `200`: as chaves viajam em `SourceCheckResult.code`, e o status da tabela é o que valeria se algum caminho futuro precisasse lançá-las. Cliente que roteia por `code` procura no resultado, não no envelope de erro.
+
 ### 6.1 `entity_state_changed` vs precondição de estado
 
 Dois `409` de estado com semânticas distintas — não confundir:

@@ -14,7 +14,7 @@ O MAV Context Engine lê dados de diversas fontes SAP, converte as informações
 
 | Pilar | O que é | Como se realiza nesta arquitetura (1 frase) | Onde está no roadmap |
 |---|---|---|---|
-| **Connect** | Leitura de diversas fontes SAP (BTP e S/4HANA) | Conectores pull (`AUDITLOG`, `S4_PRIVATE` no MVP) **e** porta push via SAP Event Mesh, sob orçamento de leitura compartilhado por fonte. | MVP: F4 |
+| **Connect** | Leitura de diversas fontes SAP (BTP e S/4HANA) | Conectores pull por API outbound (`AUDITLOG` no MVP) **e** porta push via SAP Event Mesh — **a única porta S/4** ([ADR-0029](adr/ADR-0029-escopo-multitenant-only-sem-cloud-connector.md): sem Cloud Connector/túnel) —, sob orçamento de leitura compartilhado por fonte. | MVP: F4; push: F4b |
 | **Normalize** | Conversão para o modelo comum, com enriquecimento de contexto | Normalização por conector/tópico persistida em `Events` no container do tenant; o NDJSON bruto da extração preserva o evento íntegro. | MVP: F4; artefato bruto em F6 |
 | **Classify** | Categorização por regras e IA | Regras simples com **versões nativas** (`RuleVersions` — histórico, simulação e reversão expostos); o agente cria, edita e opera regras **dentro do próprio produto** sob Change Gate (PLAN §11). | MVP: F2 e F5 (caminho humano); agência governada: IA-F4..IA-F6; classificação em runtime segue determinística |
 | **Analyze** | Machine learning e análises | Resumo periódico por e-mail/ANS e planilha classificada; explicação, sumarização e narrativa via AI Core/Orchestration; o corpus NDJSON ancora o aprendizado de máquina. | MVP: F5 e F6; IA: explicação/narrativa em IA-F1/IA-F2; ML sobre corpus como eixo próprio (PLAN §10) |
@@ -85,8 +85,8 @@ Fora do banco há uma segunda camada, que o container não alcança: os arquivos
 | XSUAA | Autenticação, papéis e escopos de IA | *(a declarar em F0)* | Role collections mapeadas por grupos IAS |
 | SAP Cloud Identity Services (IAS + IPS) | IdP por OIDC + provisionamento de usuários/grupos | trust de subaccount | Validado pelo operador; pré-requisito da cadeia do Joule; XSUAA default como alternativa MSSP/SOC |
 | SaaS Registry + `cds-mtxs` | Ciclo de vida SaaS e container por tenant | *(a declarar em F1)* | Hooks do produto para seed/packs/encerramento/expurgo |
-| SAP Event Mesh | **Porta push** de eventos (S/4 business events, CloudEvents) | *(a declarar em F4)* | Aditiva — o pull funciona sem ela; estilo *clean core* |
-| Fontes de leitura (conectores) | `AUDITLOG` (BTP) e `S4_PRIVATE` (Connectivity/Cloud Connector) no MVP | destinations por tenant | **Somente leitura no nível da conexão para toda a aplicação** (P12); orçamento de páginas compartilhado por fonte |
+| SAP Event Mesh | **Porta push** de eventos (S/4 business events, CloudEvents) — **a única porta S/4** (ADR-0029) | *(a declarar em F4b)* | Aditiva para o pull BTP/APIs; publicação é conexão outbound do sistema do cliente, sem Cloud Connector; estilo *clean core* |
+| Fontes de leitura (conectores) | `AUDITLOG` (BTP) no MVP; demais fontes pull sempre por API outbound com OAuth — **Cloud Connector/túnel proibido** ([ADR-0029](adr/ADR-0029-escopo-multitenant-only-sem-cloud-connector.md)) | destinations por tenant | **Somente leitura no nível da conexão para toda a aplicação** (P12); orçamento de páginas compartilhado por fonte |
 | Object Store | Planilha + NDJSON da extração, sob prefixo por tenant | *(a declarar em F6)* | Registry-first; retenção por tier; expurgo antes do descarte do container |
 | SAP Audit Log Service | Trilha oficial via **`@cap-js/audit-logging`** + `@PersonalData` (P15) | plano premium, região compatível | **Load-bearing**: cópia que o admin do tenant não alcança; volume medido (`AUDIT_TRAIL`) e repassado no metering |
 | Destination / canal de e-mail | Resumo periódico | *(a declarar em F5)* | Mail Destination central do provider por default; ANS e destination própria como modos avançados; prova real de entrega (L1) |
@@ -101,7 +101,7 @@ Fora do banco há uma segunda camada, que o container não alcança: os arquivos
 flowchart LR
     subgraph CLIENTE["Subaccount do cliente"]
         WZ["SAP Build Work Zone (content provider — entrada principal)"]
-        SRC["Fontes SAP: BTP + S/4HANA (somente leitura)"]
+        SRC["Fontes SAP: BTP por API (pull) + S/4 por eventos — somente leitura, sem túnel (ADR-0029)"]
         EM["SAP Event Mesh (push)"]
     end
     subgraph SHELL["Repo shell — mav-context-engine-shell"]

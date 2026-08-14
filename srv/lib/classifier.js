@@ -83,6 +83,29 @@ function compilePinned(cache, definition, logger, label) {
  *
  * @returns {Promise<Array<{matrixId:string, name:string, firstMatchWins:boolean, entries:Array<object>}>>}
  */
+/**
+ * Existe ALGUMA matriz ativa e publicada no tenant?
+ *
+ * Pergunta diferente da que `loadEligibleMatrices` responde: aquela é "quem
+ * avalia ESTA fonte", esta é "existe avaliação neste tenant". A distinção é o
+ * que separa o estado transitório do onboarding (nada ativado ainda) de uma
+ * configuração deliberada (fonte fora do escopo das matrizes que existem) —
+ * ver o bloco em `classifyPending`.
+ *
+ * Dormência filtrada em JS pelo mesmo motivo de `loadEligibleMatrices`: a
+ * semântica de `!=` com NULL varia por dialeto, e a tabela tem unidades de
+ * linhas.
+ *
+ * @returns {Promise<boolean>}
+ */
+async function hasAnyActiveMatrix(db, cds) {
+  const { SELECT } = cds.ql;
+  const ativas = await db.run(
+    SELECT.from(RULE_MATRICES).columns('ID', 'publishedVersion').where({ active: true })
+  );
+  return ativas.some((m) => m.publishedVersion !== null && m.publishedVersion !== undefined);
+}
+
 async function loadEligibleMatrices(db, cds, sourceId, logger = console) {
   const { SELECT } = cds.ql;
 
@@ -230,6 +253,42 @@ async function classifyPending(db, { cds, sourceId, batch = DEFAULT_BATCH, now =
   stats.matrices = matrices.length;
   for (const m of matrices) stats.rules += m.entries.length;
 
+  // SEM MATRIZ ELEGÍVEL, NÃO SE CLASSIFICA — o evento espera quem o avalie.
+  //
+  // Decisão do operador em 2026-08-11 (DT-CTX-ATIVACAO-CLASSIFICACAO-01,
+  // caminho "b" dos três oferecidos). O que acontecia antes: o assistente cria
+  // a fonte no passo 1 e isso dispara a varredura NA HORA; a matriz só é
+  // ativada no passo 5. Fechando a varredura nesse intervalo, o classificador
+  // rodava sem ninguém para avaliar, marcava `classifiedAt` em todos os eventos
+  // e eles saíam PARA SEMPRE do predicado de pendentes — o resumo do wizard
+  // dizia "N eventos analisados, 0 achados" com tudo certo, e a primeira
+  // impressão do produto era "não detecta nada".
+  //
+  // O adiamento vale SÓ para "não existe matriz ativa e publicada no tenant" —
+  // não para "existem, mas nenhuma cobre esta fonte". A diferença decide se o
+  // evento tem prospecto de avaliador:
+  //
+  //   • nenhuma matriz ativa  → estado TRANSITÓRIO do onboarding. Ativar é o
+  //     passo seguinte do assistente, e adiar preserva os eventos para ele.
+  //   • fora de escopo / snapshot sem regra aplicável → CONFIGURAÇÃO deliberada.
+  //     Existe ecossistema de avaliação e esta fonte foi excluída dele; adiar
+  //     acumularia pendentes para sempre, sem nada que os viesse resolver. Aqui
+  //     marcar continua certo, e é o que TC-M10b e TC-F5-1c guardam.
+  //
+  // O custo aceito do adiamento: eventos acumulam enquanto o cliente não ativa
+  // nada, e a primeira ativação avalia o acumulado inteiro — que é o desejado
+  // (nada se perde). O volume de NOTIFICAÇÃO não acompanha o de achados: o
+  // cooldown por (regra, matriz, fonte) transforma a repetição em `SUPPRESSED`
+  // e a entrega é por digest. O que a retenção apagar antes da ativação, apagou.
+  if (!matrices.length && !(await hasAnyActiveMatrix(db, cds))) {
+    stats.deferred = true;
+    logger.info?.(
+      `[classifier] source=${sourceId} nenhuma matriz ativa no tenant — classificação ADIADA `
+      + `(eventos seguem pendentes até a primeira ativação)`
+    );
+    return stats;
+  }
+
   // Cooldown vivo em memória durante a execução: dois eventos da mesma regra no
   // MESMO lote precisam respeitar a janela que o primeiro acabou de armar. Uma
   // leitura só, da fonte inteira — a fonte é fixa nesta execução.
@@ -341,4 +400,4 @@ async function classifyPending(db, { cds, sourceId, batch = DEFAULT_BATCH, now =
   return stats;
 }
 
-module.exports = { classifyPending, loadEligibleMatrices, DEFAULT_BATCH };
+module.exports = { classifyPending, loadEligibleMatrices, hasAnyActiveMatrix, DEFAULT_BATCH };

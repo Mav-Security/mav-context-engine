@@ -58,6 +58,12 @@ Para acrescentar um item novo, siga a §8. Os itens estão agrupados por tema: C
 - **Causa:** no perfil `mtx-sidecar` o driver resolve o pool pelo **tenant do contexto da requisição** (callbacks do saas-registry chegam como `sap-provisioning`; timers rodam sem tenant) e busca credenciais via service-manager — as credenciais estáticas declaradas no `cds.requires` nunca são usadas.
 - **Regra prática:** acesso a um banco fixo (por exemplo o container do provider) a partir do sidecar usa driver dedicado (`hdb` puro) com as credenciais do binding lidas de `cds.env.requires.<svc>.credentials`, `SET SCHEMA` explícito e prepared statements — nunca `cds.connect.to` com `kind: hana` nesse perfil. Caso real: F14 do PROMPT_CTX_SAAS_MTXS; implementação de referência em `mtx/sidecar/lib/platform-conn.js`.
 
+### 2.8 `@assert.unique` em ELEMENTO é inerte — só a forma de entidade vale
+
+- **Sintoma:** um elemento anotado `@assert.unique` aceita valores repetidos sem erro nenhum; o código (e os comentários ao redor) tratam o campo como chave natural que o banco protege.
+- **Causa:** a anotação só é interpretada na forma **de entidade** — `@assert.unique: { <nome>: [<elem>, …] }` acima do `entity`, que vira `CONSTRAINT … UNIQUE (…)` no DDL. Escrita como `@assert.unique` solta na frente de um elemento, ela não gera constraint **nem** validação de runtime. Medido em 2026-08-10 neste repositório (CAP 10): `Sources.destinationName` tem a anotação de elemento, o `cds compile db/schema.cds --to sql` **não** emite constraint para a tabela, e dois INSERTs com o mesmo `destinationName` pelo serviço são ambos aceitos.
+- **Regra prática:** confira a anotação no DDL gerado (`npx cds compile db/schema.cds --to sql`) antes de confiar nela — a ausência da linha `CONSTRAINT` é a prova. Unicidade **insensível a caixa/espaço** não é expressável por essa anotação em nenhuma das formas: exige coluna normalizada persistida ou guard de service (é o caso de `Systems.name`, guardado em `srv/service.js` com `system_name_taken`, com a janela TOCTOU documentada no próprio comentário).
+
 ## 3. Banco de dados e SQL
 
 ### 3.0 A caixa das colunas do SQL cru muda com o motor — sempre use alias quotado

@@ -23,7 +23,9 @@
           "kind": "hana",
           "vcap": { "name": "mav-ctx-hdi" }
         },
-        "destinations": true
+        "destinations": true,
+        "html5-host": true,
+        "html5-runtime": true
       },
       "[test]": {
         "db": { "kind": "sqlite", "credentials": { "url": ":memory:" } },

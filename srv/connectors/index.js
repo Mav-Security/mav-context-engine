@@ -19,6 +19,19 @@ const digest = require('../lib/notify/digest');
 const exporter = require('../lib/extract/exporter');
 const janitor = require('../lib/extract/janitor');
 
+/**
+ * Tipos de conector REALMENTE implementados hoje — registry mínimo (ADR-0027).
+ *
+ * Existe porque o catálogo de tipos de sistema promete fontes ao cliente e
+ * precisa de uma fonte de verdade conferível: entrada marcada `available` sem
+ * conector aqui quebra a suíte (TC-F7-12), em vez de virar promessa falsa no
+ * wizard. Hoje o despacho por tipo ainda é literal em `scan.js:150`
+ * (`'AUDITLOG'`); a frente do conector `SCC_MONITOR` (ADR-0028) troca isso por
+ * um registry `connectorType → leitor` em `readers.js` — quando o fizer, ESTA
+ * lista passa a derivar de lá, e não a conviver com ela.
+ */
+const IMPLEMENTED_CONNECTOR_TYPES = Object.freeze(['AUDITLOG']);
+
 function registerAll() {
   executors.register('SCAN', (job, ctx) => scan.executor(job, ctx));
   executors.register('DIGEST', (job, ctx) => digest.executor(job, ctx));
@@ -36,4 +49,4 @@ function registerAll() {
   policies.register('storage-janitor', (db, ctx) => janitor.sweep(db, ctx));
 }
 
-module.exports = { registerAll };
+module.exports = { registerAll, IMPLEMENTED_CONNECTOR_TYPES };

@@ -116,12 +116,26 @@ modules:
       - name: mav-ctx-registry
       - name: mav-ctx-hdi     # hooks do produto escrevem a plataforma (Tenants/Log)
       - name: mav-ctx-destination # ADR-0023: origem do xsappname declarado em getDependencies
+      - name: mav-ctx-html5-host  # idem, para o html5-apps-repo (ver o resource)
+      - name: mav-ctx-html5-runtime # idem — o app-runtime serve os ARQUIVOS aos assinantes (ver o resource)
     build-parameters:
       builder: npm-ci
     parameters:
       instances: 1
       memory: 256M
       disk-quota: 512M
+    properties:
+      # URL que a assinatura grava e que o botão "Application" do cockpit do
+      # assinante abre. MEDIDO em 2026-08-12: sem esta variável o cds-mtxs
+      # devolve a string de fallback "Tenant successfully subscribed - no
+      # application URL provided" (`abstract-provisioning-service.js:_getAppUrl`)
+      # e o cockpit cai na própria home — foi o que o operador viu.
+      #
+      # Aponta para a superfície STANDALONE (ADR-0013): é a entrada que existe
+      # para todo assinante, com ou sem Work Zone. O `\$` escapa o placeholder
+      # para o MTA não tentar resolvê-lo no deploy — quem substitui
+      # `${tenant_subdomain}` é o cds-mtxs, por assinatura.
+      SUBSCRIPTION_URL: https://\${tenant_subdomain}-mav-ctx-shell.${default-domain}
     hooks:
       - name: upgrade-all
         type: task
@@ -166,6 +180,19 @@ resources:
           credential-types:
             - "binding-secret"
             - "x509"
+          # Destinos de retorno do login (F7). Até a F7 não havia UI, então
+          # nenhum fluxo interativo exercitava isso — e sem a lista o XSUAA
+          # recusa o callback DEPOIS do login, com erro que aponta para o IdP
+          # e não para a causa.
+          #
+          # O padrão cobre a rota multitenant do shell: cada assinante entra
+          # por `<subdomínio>-mav-ctx-shell.<domínio>`. Deliberadamente NÃO se
+          # usa `https://*.cfapps.<região>...`: aquele domínio é COMPARTILHADO
+          # por toda a landscape, e liberá-lo daria a qualquer app de terceiro
+          # ali hospedado um endereço válido para receber o código de
+          # autorização dos nossos usuários.
+          redirect-uris:
+            - "https://*-mav-ctx-shell.${default-domain}/**"
   - name: mav-ctx-db
     type: org.cloudfoundry.managed-service
     parameters:
@@ -183,6 +210,41 @@ resources:
     parameters:
       service: auditlog
       service-plan: premium
+  # ═══════════════════════════════════════════════════════════
+  # HTML5 Application Repository (app-host) — a instância é CRIADA pelo
+  # `mav-context-engine-shell`; aqui ela é só referenciada, e ligada ao
+  # SIDECAR pelo mesmo motivo do Destination Service: o callback
+  # `getDependencies` do cds-mtxs monta a lista a partir dos serviços
+  # LIGADOS ao sidecar, e o preset `html5-host` (ativado no
+  # `mtx/sidecar/package.json`) extrai daqui o `uaa.xsappname`.
+  #
+  # MEDIDO em 2026-08-12: sem isto o callback devolvia UMA dependência só
+  # (a do Destination). O assinante ficava sem autorização para ler o
+  # conteúdo do app-host, e o sintoma enganava — no Work Zone do cliente
+  # o CDM era lido, os tiles apareciam, o intent resolvia, e só o
+  # `manifest.json`/`Component.js` dava 404, com o GUID certo do app-host
+  # na URL. Ver runbook §8.3.
+  #
+  # ORDEM DE DEPLOY: como a instância nasce no repo do shell, um bootstrap
+  # em subaccount limpa precisa de backend (sem esta linha) → shell →
+  # backend de novo. Em ambiente já montado, não há ordem a respeitar.
+  # ═══════════════════════════════════════════════════════════
+  - name: mav-ctx-html5-host
+    type: org.cloudfoundry.existing-service
+    parameters:
+      service-name: mav-ctx-html5-host
+
+  # app-runtime — mesma lógica do app-host acima, e é a dependência que o
+  # Work Zone do assinante usa para SERVIR os arquivos dos apps (o managed
+  # approuter obtém credencial do html5-apps-repo no tenant do assinante;
+  # sem o clone, o serving falha com "Invalid VCAP credentials for business
+  # service: html5-apps-repo" no Error Log do Site Manager). Preset
+  # `html5-runtime` ativado no mtx/sidecar/package.json.
+  - name: mav-ctx-html5-runtime
+    type: org.cloudfoundry.existing-service
+    parameters:
+      service-name: mav-ctx-html5-runtime
+
   - name: mav-ctx-registry
     type: org.cloudfoundry.managed-service
     requires:

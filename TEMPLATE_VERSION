@@ -1,1 +1,1 @@
-﻿1.1.0 (2026-08-08) — instanciado em mav-context-engine em 2026-08-06 (HANA/mtxs, ADR-0014; frente F0); metodologia 1.1.0 (protocolo de execução) absorvida em 2026-08-08
+1.3.0 (2026-08-10) — instanciado em mav-context-engine em 2026-08-06 (HANA/mtxs, ADR-0014; frente F0); metodologia 1.1.0 (protocolo de execucao) absorvida em 2026-08-08; metodologias 1.2.0 (Observacoes em ADR aceito) e 1.3.0 (ADR substituida em archived/ + lint) ORIGINADAS neste produto e retropropagadas ao template em 2026-08-10

@@ -8,16 +8,40 @@
 // ══════════════════════════════════════════════════════════════════
 using { mav.context as db } from '../db/schema';
 
-// AJUSTE (F7/IA-F4): ao expor a UI, restringir com @requires/@restrict por
-// role (Viewer/Admin/TenantAdmin já existem no xs-security.json da F1).
+// ══ Autorização (F7) ═══════════════════════════════════════════════
+// Papel→operação é CONTRATO, não conveniência de UI: quem barra é o
+// backend (lição L10). Três decisões medidas na ETAPA 0 governam a
+// forma abaixo — e cada uma existe porque a alternativa falha calada:
+//
+//   1. `requires` em ARRAY, sempre. Com string, o runtime faz
+//      `roles.includes('any')` por SUBSTRING (auth/service.js:4-8) —
+//      um papel futuro chamado "Company" desligaria o check inteiro.
+//   2. Nas actions/functions, `@requires` — nunca `@restrict`: em action
+//      unbound o `grant` é descartado e reescrito para o nome da action
+//      (auth/restrictions.js:80-88), e `to` omitido vira `any` (= livre).
+//   3. Em entidade `@readonly`, só faz sentido `grant: 'READ'`: o 405 do
+//      readonly dispara ANTES do 403 do restrict (auth/index.js:73 vs :79).
+//
+// `@requires` e `@restrict` NÃO aparecem no $metadata (medido): a UI não
+// consegue derivá-los para esconder botão — ela lê os escopos do usuário
+// pelo approuter. A autorização real vive só aqui.
 @path: '/main'
+@requires: ['Viewer']
 service MainService {
+
+  /**
+   * Sistema — âncora lógica OPCIONAL de fontes (ADR-0027). Agrupa as várias
+   * fontes que um mesmo sistema real emite. Não guarda conexão nem credencial.
+   */
+  @(restrict: [{ grant: 'READ', to: 'Viewer' }, { grant: '*', to: 'Admin' }])
+  entity Systems as projection on db.Systems;
 
   /**
    * Fonte conectada — ponteiro para uma BTP Destination (ADR-0023).
    * Conexão (URL/credencial/tipo) NÃO fica aqui: vive na destination
    * da subaccount DO ASSINANTE, com Additional Properties `MAV.*`.
    */
+  @(restrict: [{ grant: 'READ', to: 'Viewer' }, { grant: '*', to: 'Admin' }])
   entity Sources as projection on db.Sources;
 
   /**
@@ -25,10 +49,12 @@ service MainService {
    * (ADR-0024). Editar não altera o comportamento do sistema, e criar ou
    * copiar regra não liga detecção nenhuma: só matriz publicada e ativa avalia.
    */
+  @(restrict: [{ grant: 'READ', to: 'Viewer' }, { grant: '*', to: 'Admin' }])
   entity Rules as projection on db.Rules;
 
   /** Histórico imutável de publicações — leitura apenas (nunca UPDATE/DELETE). */
   @readonly
+  @(restrict: [{ grant: 'READ', to: 'Viewer' }])
   entity RuleVersions as projection on db.RuleVersions;
 
   // ── Matrizes: a unidade de ativação do produto (ADR-0024) ────────
@@ -40,35 +66,44 @@ service MainService {
    * nesses campos (e em `origin`/`baselineProtected`) é DESCARTADA pelo
    * servidor, como no CREATE: o cliente não fabrica estado nem assina auditoria.
    */
+  @(restrict: [{ grant: 'READ', to: 'Viewer' }, { grant: '*', to: 'Admin' }])
   entity RuleMatrices as projection on db.RuleMatrices;
 
   /** Vínculo matriz↔regra, com os overrides desta matriz. */
+  @(restrict: [{ grant: 'READ', to: 'Viewer' }, { grant: '*', to: 'Admin' }])
   entity MatrixRules as projection on db.MatrixRules;
 
   /** Escopo por fonte. NENHUMA linha aqui = a matriz vale para TODAS as fontes. */
+  @(restrict: [{ grant: 'READ', to: 'Viewer' }, { grant: '*', to: 'Admin' }])
   entity MatrixSources as projection on db.MatrixSources;
 
   /** Destinatários do digest DESTA matriz (L9). Validação no service (L10). */
+  @(restrict: [{ grant: 'READ', to: 'Viewer' }, { grant: '*', to: 'Admin' }])
   entity MatrixNotificationTargets as projection on db.MatrixNotificationTargets;
 
   /** Snapshots publicados da matriz — leitura apenas (histórico imutável). */
   @readonly
+  @(restrict: [{ grant: 'READ', to: 'Viewer' }])
   entity MatrixVersions as projection on db.MatrixVersions;
 
   /** Eventos normalizados. Escrita é do pipeline de ingestão (F4). */
   @readonly
+  @(restrict: [{ grant: 'READ', to: 'Viewer' }])
   entity Events as projection on db.Events;
 
   /** Content packs instalados neste tenant. Instalação é por action. */
   @readonly
+  @(restrict: [{ grant: 'READ', to: 'Viewer' }])
   entity ContentPacks as projection on db.ContentPacks;
 
   /** Achados — escrita é do pipeline de classificação (F5). */
   @readonly
+  @(restrict: [{ grant: 'READ', to: 'Viewer' }])
   entity Findings as projection on db.Findings;
 
   /** Registro de entregas do digest — escrita é do executor DIGEST. */
   @readonly
+  @(restrict: [{ grant: 'READ', to: 'Viewer' }])
   entity Notifications as projection on db.Notifications;
 
   /**
@@ -78,9 +113,11 @@ service MainService {
    * que explica ao cliente por que ele não edita o template oficial. A escrita
    * legítima da linha CUSTOM é pela action de envio.
    */
+  @(restrict: [{ grant: 'READ', to: 'Viewer' }, { grant: '*', to: 'TenantAdmin' }])
   entity NotificationTemplates as projection on db.NotificationTemplates;
 
   /** Kill-switch de notificação do cliente (singleton `DEFAULT`). */
+  @(restrict: [{ grant: 'READ', to: 'Viewer' }, { grant: '*', to: 'TenantAdmin' }])
   entity NotificationSettings as projection on db.NotificationSettings;
 
   // ── Evidência: extração dual + Object Store (F6 — ADR-0008/0009) ──
@@ -92,6 +129,7 @@ service MainService {
    * e um CREATE direto entraria na fila sem passar por nenhum deles.
    */
   @readonly
+  @(restrict: [{ grant: 'READ', to: 'Viewer' }])
   entity Extractions as projection on db.Extractions;
 
   /**
@@ -100,17 +138,39 @@ service MainService {
    * quem os move é o executor, o janitor e o auto-`EXPIRED` do download.
    */
   @readonly
+  @(restrict: [{ grant: 'READ', to: 'Viewer' }])
   entity ObjectRegistry as projection on db.ObjectRegistry;
 
   /** Trilha de emissão de URL assinada — APPEND-ONLY (só a action escreve). */
   @readonly
+  @(restrict: [{ grant: 'READ', to: 'Viewer' }])
   entity ObjectAccessLog as projection on db.ObjectAccessLog;
 
   /** Consumo por período — escrita é do executor (P8). */
   @readonly
+  @(restrict: [{ grant: 'READ', to: 'Viewer' }])
   entity ConsumptionCounters as projection on db.ConsumptionCounters;
 
+  /**
+   * Execuções da fila, para o cliente ver o que rodou (ADR-0027 §P9b da F7).
+   *
+   * Sem isto, uma credencial de destination expirada vira "zero achados" sem
+   * pista nenhuma: o SCAN falha, o `lastError` fica só no banco e o usuário
+   * conclui que o produto não detecta nada. `lastError` e a janela são o que
+   * transforma silêncio em diagnóstico.
+   *
+   * `excluding` tira os INTERNOS DA FILA — `payload` (parâmetros opacos do
+   * executor), `leaseUntil`/`lockedBy` (posse e fencing) e `runtimeCapSeconds`:
+   * são a mecânica do claim (ADR-0016), não informação de produto, e expô-los
+   * convidaria a UI a interpretá-los. `@readonly` porque retry é do
+   * recovery/backoff — job não se muta pela API.
+   */
+  @readonly
+  @(restrict: [{ grant: 'READ', to: 'Viewer' }])
+  entity JobRuns as projection on db.Jobs excluding { payload, leaseUntil, lockedBy, runtimeCapSeconds };
+
   /** Cria ou atualiza uma regra simples. NÃO publica — ver publishRule. */
+  @(requires: ['Admin'])
   action UpsertSimpleRule(
     ID              : UUID,
     name            : String(100),
@@ -125,15 +185,18 @@ service MainService {
   ) returns Rules;
 
   /** Publica o estado atual da regra como versão nova e imutável. */
+  @(requires: ['Admin'])
   action publishRule(rule : UUID, note : String(500)) returns PublishResult;
 
   /** Reverte republicando o snapshot de `toVersionNo` como versão nova. */
+  @(requires: ['Admin'])
   action revertRule(rule : UUID, toVersionNo : Integer) returns PublishResult;
 
   /**
    * Simula uma definição contra eventos já ingeridos. NÃO persiste nada.
    * `rule` usa a última versão publicada; `definition` (JSON) tem precedência.
    */
+  @(requires: ['Admin'])
   action dryRunRule(
     rule       : UUID,
     definition : String(4000),
@@ -143,32 +206,41 @@ service MainService {
   ) returns DryRunResult;
 
   /** Instala um content pack do catálogo. Idempotente por `packId`. */
+  @(requires: ['Admin'])
   action installContentPack(packId : String(60)) returns InstallResult;
 
   /** Copia UMA regra (de pack ou não) como regra do cliente. */
+  @(requires: ['Admin'])
   action copyRule(rule : UUID) returns Rules;
 
   // ── Ciclo de vida da matriz (ADR-0024) ──────────────────────────
 
   /** Congela a composição atual como versão nova. NUNCA ativa a matriz. */
+  @(requires: ['Admin'])
   action publishMatrix(matrix : UUID, comment : String(1000)) returns PublishMatrixResult;
 
   /** Joga fora o rascunho: restaura os vínculos da versão publicada vigente. */
+  @(requires: ['Admin'])
   action discardDraft(matrix : UUID) returns RuleMatrices;
 
   /** Restaura os vínculos de `toVersion` e publica como versão NOVA. */
+  @(requires: ['Admin'])
   action rollbackMatrix(matrix : UUID, toVersion : Integer, comment : String(1000)) returns PublishMatrixResult;
 
   /** Liga/desliga a matriz, com trilha. Vale para qualquer matriz (ADR-0024 §4). */
+  @(requires: ['Admin'])
   action setMatrixActive(matrix : UUID, active : Boolean) returns RuleMatrices;
 
   /** Duplica a matriz como matriz do cliente — nasce INERTE (draft, inativa). */
+  @(requires: ['Admin'])
   action copyMatrix(matrix : UUID) returns RuleMatrices;
 
   /** Grava o template próprio do cliente (linha CUSTOM), validado (ADR-0025). */
+  @(requires: ['TenantAdmin'])
   action uploadNotificationTemplate(html : LargeString) returns NotificationTemplates;
 
   /** Escolhe qual template vale no digest: `MANAGED` (oficial) ou `CUSTOM`. */
+  @(requires: ['TenantAdmin'])
   action setTemplateMode(mode : String(10)) returns NotificationSettings;
 
   // ── Extração de evidência (ADR-0008/0009) ───────────────────────
@@ -179,6 +251,7 @@ service MainService {
    * `criticality` são filtros opcionais. Devolve a linha `QUEUED` — o artefato
    * só existe quando o executor termina (acompanhar por `Extractions.status`).
    */
+  @(requires: ['Admin'])
   action requestExtraction(
     source      : UUID,
     matrix      : UUID,
@@ -194,6 +267,7 @@ service MainService {
    * resolvido no `ObjectRegistry` por (extração, tipo, parte) e cada emissão
    * vira linha em `ObjectAccessLog` (ADR-0008 decisão 3).
    */
+  @(requires: ['Admin'])
   action getDownloadUrl(
     extraction   : UUID,
     artifactType : String(20),
@@ -201,7 +275,48 @@ service MainService {
   ) returns DownloadUrl;
 
   /** Catálogo de packs disponíveis + estado de instalação neste tenant. */
+  @(requires: ['Viewer'])
   function listContentPacks() returns many PackCatalogEntry;
+
+  /**
+   * Catálogo built-in de TIPOS DE SISTEMA (ADR-0027): o que cada tipo emite,
+   * como cadastrar a destination e o que já está disponível. Conteúdo do
+   * produto — não depende de dado do tenant e não expõe nada do cliente.
+   *
+   * O texto humano sai no idioma do request (`Accept-Language` → `req.locale`,
+   * allowlist `{pt, en}` com fallback explícito para pt). É conteúdo do
+   * servidor: a UI não o traduz pelos bundles dela.
+   */
+  @(requires: ['Viewer'])
+  function listSystemTypes() returns many SystemTypeEntry;
+
+  /**
+   * Destinations da subaccount DO ASSINANTE que servem como fonte (ADR-0023):
+   * as que têm `MAV.connectorType`. Alimenta o picker do wizard.
+   *
+   * Devolve só nome, tipo e disponibilidade — **nunca** credencial. `available`
+   * diz se o produto já tem conector para o tipo (ADR-0027): o wizard mostra o
+   * indisponível como roadmap, sem deixar criar.
+   */
+  @(requires: ['Admin'])
+  function listSourceCandidates() returns many SourceCandidate;
+
+  /**
+   * Verifica UMA destination de fonte antes de a fonte existir (passo Fonte do
+   * assistente). Três camadas, e o resultado diz em qual delas parou:
+   * contrato `MAV.*` na subaccount do assinante → conector implementado →
+   * **leitura mínima e real contra o sistema de origem**. É a terceira que dá
+   * valor à ação: sem ela, a verificação só repetiria o que a listagem sabia.
+   *
+   * **Falha de verificação NÃO é erro HTTP**: devolve `ok: false` + `stage` +
+   * diagnóstico, porque no assistente isso é estado de tela e lançar erro
+   * abriria caixa de erro para um desfecho normal do fluxo. Continuam erro (e
+   * seguem o [contrato](../docs/api/00_Contrato_de_Erro.md)) as condições que
+   * não são desfecho da verificação: sem contexto de assinante, papel
+   * insuficiente e destination inexistente.
+   */
+  @(requires: ['Admin'])
+  action checkSourceDestination(destinationName : String(200)) returns SourceCheckResult;
 
   // ── Tipos de retorno (nomeados — nunca anônimos) ─────────────────
   type PublishResult {
@@ -258,5 +373,64 @@ service MainService {
     baselineProtected : Boolean;
     ruleCount         : Integer;
     installed         : Boolean;
+  }
+
+  /**
+   * Destination do assinante que serve como fonte. **Sem credencial**: a
+   * listagem do SDK devolve `clientSecret` em claro, e este tipo é a projeção
+   * explícita que impede isso de sair pela API do produto.
+   */
+  type SourceCandidate {
+    name          : String(200);
+    connectorType : String(30);
+    available     : Boolean;   // false = conector ainda não existe (ADR-0027)
+  }
+
+  /**
+   * Resultado da verificação de uma destination de fonte (`checkSourceDestination`).
+   *
+   * `stage` é o que transforma "não funcionou" em "o QUE exatamente não
+   * funcionou" — vocabulário fechado, na ordem em que as camadas rodam:
+   *   `DESTINATION` — a destination não cumpre o contrato `MAV.*`;
+   *   `CONNECTOR`   — o produto ainda não lê aquele `connectorType`;
+   *   `CREDENTIAL`  — a leitura real contra o sistema de origem falhou.
+   * Quando `ok` é true, `stage` é `CREDENTIAL`: é a camada que a verificação
+   * alcançou, e passar por ela é passar pelas três.
+   *
+   * `message` vem preenchida nos DOIS desfechos (a tela mostra a de falha como
+   * veio — norma de UI, item 7 — e diz o sucesso com o texto do bundle dela,
+   * no idioma do usuário). `code` é a chave estável para roteamento; vazio no
+   * sucesso.
+   */
+  type SourceCheckResult {
+    destinationName : String(200);   // eco do pedido: a tela descarta resposta de destination já trocada
+    ok              : Boolean;
+    stage           : String(20);
+    connectorType   : String(30);    // null quando a camada DESTINATION falhou
+    code            : String(60);
+    message         : String(1000);
+    checkedAt       : Timestamp;
+  }
+
+  /** Um tipo de sistema do catálogo built-in (ADR-0027). */
+  type SystemTypeEntry {
+    type        : String(30);
+    name        : String(100);
+    description : String(500);
+    sources     : many SystemTypeSource;
+  }
+
+  /**
+   * Fonte que um tipo de sistema oferece. `availability`:
+   * `available` = conector implementado, o wizard deixa criar a fonte;
+   * `planned`   = roadmap informativo, NUNCA cria fonte.
+   */
+  type SystemTypeSource {
+    connectorType     : String(30);
+    availability      : String(10);
+    name              : String(100);
+    captures          : String(500);
+    guide             : String(500);
+    destinationRecipe : String(2000);   // JSON serializado — receita `MAV.*`
   }
 }

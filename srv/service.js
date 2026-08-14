@@ -30,12 +30,18 @@ const {
   templateManagedImmutable, templateInvalid,
   extractionActiveConflict, extractionWindowInvalid, quotaExceeded,
   artifactNotAvailable, artifactExpired,
+  connectorNotAvailable, systemNameTaken, sourceDestinationTaken,
 } = require('./lib/errors');
+// Catálogo built-in de tipos de sistema (ADR-0027) — conteúdo do produto.
+const systemTypes = require('./lib/system-types');
 const { compile, evaluate, OPERATOR_NAMES } = require('./lib/rule-evaluator');
 // Ponto ÚNICO do bucket (ADR-0008 decisão 2): o service só consome `presignGet`
 // — nunca monta chave, nunca fala com o SDK do Object Store.
 const storage = require('./lib/tenant-storage');
 const queue = require('./lib/job-queue');
+// Só o PREDICADO anti-duplicação (`hasLiveScanJob`) — o service não executa
+// varredura; ele apenas agenda a primeira, com o mesmo critério do worker.
+const scan = require('./connectors/scan');
 const packs = require('./lib/content-packs');
 const { CONTENT_FIELDS } = packs;
 const { parseSnapshot } = require('./lib/matrices');
@@ -54,12 +60,96 @@ const SCAN_CEILING_MINUTES = 1440;
 /** Teto duro de eventos por simulação (PLAN R7 — protege memória/tempo do srv). */
 const DRY_RUN_MAX_EVENTS = 5000;
 
+/**
+ * Subdomínio do ASSINANTE a partir do TOKEN da requisição (ADR-0023).
+ *
+ * Nunca de `req.data` nem de query param, e isso não é preciosismo: o
+ * subdomínio vira o `iss` que decide de QUAL subaccount as destinations — e as
+ * credenciais dentro delas — são lidas. O próprio SDK adverte que um `iss`
+ * influenciável pelo cliente é acesso cross-tenant. Só o token serve.
+ *
+ * Três fontes, todas derivadas do token, na ordem em que são confiáveis:
+ * o `authInfo` do XSSEC, o claim `ext_attr.zdn` e o subdomain do tokenInfo.
+ * Sem nenhuma delas, devolve null — e o chamador RECUSA (não adivinha).
+ */
+/**
+ * Token BRUTO da requisição — a credencial que o Destination Service honra.
+ *
+ * MEDIDO: `serviceToken('destination', { iss })` ignora o `iss` e devolve
+ * token do provider; só com `jwt` o token sai no tenant do assinante. E o
+ * token da requisição é inforjável aqui: a camada de autenticação do CAP já
+ * o validou antes de qualquer handler rodar.
+ */
+/**
+ * Bearer BRUTO do cabeçalho `Authorization`.
+ *
+ * É o ÚLTIMO recurso das duas leituras abaixo, e existe porque as anteriores
+ * dependem da forma de `authInfo`/`tokenInfo`, que muda entre versões de
+ * `@sap/xssec` — e, medido em runtime no DEV (2026-08-10), no par que está
+ * deployado NENHUMA delas responde: `listSourceCandidates` recusava com
+ * `destination_tenant_context_required` para um usuário legítimo, num tenant
+ * cujo subdomínio o próprio log do CAP imprimia (`tenant_subdomain`).
+ *
+ * Ler o header aqui é seguro: quando um handler roda, a camada de autenticação
+ * do CAP já validou a assinatura do token (e a action ainda exige `Admin`).
+ * O que continua PROIBIDO é aceitar subdomínio de `req.data` ou de query param
+ * — aí sim seria escolha do cliente sobre qual subaccount ler (ADR-0023).
+ */
+function bearerOf(req) {
+  const auth = req?.http?.req?.headers?.authorization;
+  if (typeof auth !== 'string') return null;
+  const m = /^Bearer\s+(.+)$/i.exec(auth.trim());
+  return m ? m[1] : null;
+}
+
+/** Payload decodificado do bearer — leitura, não validação (já validado). */
+function bearerPayload(req) {
+  const jwt = bearerOf(req);
+  const parte = jwt && jwt.split('.')[1];
+  if (!parte) return null;
+  try {
+    return JSON.parse(Buffer.from(parte, 'base64url').toString('utf8'));
+  } catch (e) {
+    return null;   // token opaco ou malformado: quem chama trata como ausência
+  }
+}
+
+function tokenOf(req) {
+  const authInfo = req?.http?.req?.authInfo;
+  const viaAuthInfo = typeof authInfo?.getAppToken === 'function' ? authInfo.getAppToken() : null;
+  if (viaAuthInfo) return viaAuthInfo;
+  const tokenInfo = req?.user?.tokenInfo;
+  const viaTokenInfo = typeof tokenInfo?.getTokenValue === 'function' ? tokenInfo.getTokenValue() : null;
+  return viaTokenInfo || bearerOf(req);
+}
+
+function subdomainOf(req) {
+  const authInfo = req?.http?.req?.authInfo;
+  const viaAuthInfo = typeof authInfo?.getSubdomain === 'function' ? authInfo.getSubdomain() : null;
+  if (viaAuthInfo) return viaAuthInfo;
+
+  const tokenInfo = req?.user?.tokenInfo;
+  const payload = typeof tokenInfo?.getPayload === 'function' ? tokenInfo.getPayload() : null;
+  const viaClaim = payload?.ext_attr?.zdn;
+  if (viaClaim) return viaClaim;
+
+  const viaTokenInfo = typeof tokenInfo?.getSubdomain === 'function' ? tokenInfo.getSubdomain() : null;
+  if (viaTokenInfo) return viaTokenInfo;
+
+  // Último recurso: o MESMO claim, lido do bearer validado. Ver `bearerOf`.
+  return bearerPayload(req)?.ext_attr?.zdn || null;
+}
+
 // ── Knobs da extração de evidência (F6 — registrados em docs) ───────────────
 /**
  * Leitura ESTRITA de env numérica: `parseInt('90abc')` daria 90 e um typo no
  * manifest viraria teto silenciosamente errado. Cópia local do leitor de
- * `destinations.js` de propósito — importá-lo arrastaria o SDK de conectividade
- * para o boot do srv, que não resolve destination nenhuma.
+ * `destinations.js` de propósito — importá-lo no topo arrastaria o SDK de
+ * conectividade para o BOOT do srv.
+ *
+ * Desde a F7 o srv resolve destination num único caminho (`listSourceCandidates`,
+ * o picker do wizard), e mesmo assim por `require` TARDIO dentro do handler: o
+ * SDK entra na memória de quem abre o wizard, não de todo boot do serviço.
  */
 function positiveIntEnv(name, defaultValue) {
   const raw = process.env[name];
@@ -148,6 +238,7 @@ function buildDefinition(rule, sourceIds = []) {
 
 module.exports = cds.service.impl(function () {
   const {
+    Systems,
     Sources, Rules, RuleVersions, Events, ContentPacks,
     RuleMatrices, MatrixRules, MatrixVersions, MatrixSources, MatrixNotificationTargets,
     NotificationTemplates, NotificationSettings,
@@ -173,8 +264,136 @@ module.exports = cds.service.impl(function () {
 
   // ══ Guards de escrita ════════════════════════════════════════════════════
 
+  /** Identidade do sistema como o USUÁRIO a enxerga: sem caixa, sem borda. */
+  const normalizedSystemName = (v) => String(v ?? '').trim().toLowerCase();
+
+  /**
+   * Nome de sistema não se repete no tenant (TC-F7-13).
+   *
+   * O seletor do assistente identifica o sistema pelo NOME — dois "BTP do
+   * cliente (prova F7)" na mesma lista são indistinguíveis para quem escolhe
+   * (aconteceu na validação de runtime da F7). A escrita é o único lugar onde
+   * isso se resolve: na leitura já não há como desempatar.
+   *
+   * A comparação é por nome NORMALIZADO (trim + minúsculas) e roda em JS, não
+   * em SQL, de propósito: `LOWER()` do SQLite é ASCII-only e deixaria passar
+   * "PRODUÇÃO" vs "produção"; `toLowerCase()` do JS é Unicode. O preço é ler a
+   * tabela de sistemas do tenant — dezenas de linhas, não milhões.
+   *
+   * Escopo: o tenant JÁ é a fronteira (um container HDI por assinante —
+   * ADR-0014), então o SELECT enxerga só os sistemas dele. Nenhum filtro de
+   * tenant é acrescentado aqui, e não existe discriminador a acrescentar
+   * (AGENTS.md invariante 8).
+   *
+   * O que esta guarda NÃO fecha: a janela TOCTOU entre o SELECT e o INSERT —
+   * dois POSTs simultâneos com o mesmo nome passam os dois. Fechar de verdade
+   * exige constraint no banco, e uma UNIQUE em `name` não cobriria a variação
+   * de caixa/espaço que é justamente o caso do usuário: precisaria de coluna
+   * normalizada persistida (mudança de modelo + `cds upgrade` de frota, com
+   * limpeza prévia dos duplicados que já existem no DEV). Fica registrado como
+   * limite conhecido, não como esquecimento.
+   */
+  this.before(['CREATE', 'UPDATE'], Systems, async (req) => {
+    // INSERT em lote entrega `req.data` como ARRAY (DT-CTX-GUARD-BATCH-01, que
+    // nasceu de um guard vizinho lendo `req.data.<campo>` direto).
+    const entries = Array.isArray(req.data) ? req.data : [req.data];
+    const pedidos = entries
+      .map((e) => e && e.name)
+      .filter((n) => n !== undefined && n !== null)
+      .map((n) => ({ raw: String(n), norm: normalizedSystemName(n) }));
+    if (!pedidos.length) return;   // UPDATE que não mexe no nome
+
+    // Colisão DENTRO do próprio pedido — nenhum SELECT a pegaria.
+    const porNome = new Map();
+    for (const p of pedidos) {
+      if (porNome.has(p.norm)) return req.reject(systemNameTaken(p.raw));
+      porNome.set(p.norm, p.raw);
+    }
+
+    // No UPDATE as linhas-alvo não colidem consigo mesmas. `req.subject`
+    // resolve o alvo em qualquer forma de endereçamento (chave na URL,
+    // where-clause, lote) — a lição do `targetsOf`.
+    let alvos = [];
+    if (req.event === 'UPDATE') {
+      alvos = (await targetsOf(req, ['ID'])).map((r) => r.ID);
+      // Renomear 2+ sistemas para o MESMO nome é criar a duplicata por
+      // construção: o SELECT abaixo não veria nada, porque o conflito ainda
+      // não existe no banco.
+      if (alvos.length > 1) return req.reject(systemNameTaken(pedidos[0].raw));
+    }
+    const proprios = new Set(alvos);
+
+    for (const row of await SELECT.from(Systems).columns('ID', 'name')) {
+      if (proprios.has(row.ID)) continue;
+      const conflito = porNome.get(normalizedSystemName(row.name));
+      if (conflito !== undefined) return req.reject(systemNameTaken(conflito));
+    }
+  });
+
+  /**
+   * Uma destination, uma fonte (DT-CTX-SOURCE-UNIQUE-INERTE-01).
+   *
+   * O `db/schema.cds` anunciava isto com um `@assert.unique` sobre o elemento —
+   * e essa forma é INERTE no CAP: só a forma de ENTIDADE
+   * (`@assert.unique: { nome: [campos] }`) chega ao DDL. Medido em 2026-08-10:
+   * `cds compile --to sql` emite quatro constraints, nenhuma em `Sources`. A
+   * anotação foi removida junto com este handler — guarda que não guarda é pior
+   * que guarda ausente, porque quem lê o modelo confia nela.
+   *
+   * O que estava aberto: duas fontes para a mesma destination fazem o produto
+   * ler o mesmo sistema duas vezes. A unicidade de `Events` é
+   * `(source, nativeEventId, payloadHash)`, e como o `source` difere o mesmo
+   * registro entra duas vezes, vira dois `Findings` (a unicidade lá é
+   * `(event, rule, matrix)`) e o cliente recebe o alerta em duplicidade.
+   *
+   * Comparação EXATA (só `trim`), ao contrário da de `Systems`: ver o porquê em
+   * `sourceDestinationTaken` (errors.js). Mesmo limite TOCTOU da guarda de
+   * `Systems`, e pelas mesmas razões registradas lá.
+   */
+  async function recusaDestinationRepetida(req) {
+    const entries = Array.isArray(req.data) ? req.data : [req.data];
+    const pedidos = entries
+      .map((e) => e && e.destinationName)
+      .filter((n) => n !== undefined && n !== null)
+      .map((n) => String(n).trim())
+      .filter((n) => n !== '');
+    if (!pedidos.length) return;   // UPDATE que não mexe na destination
+
+    const pedidosSet = new Set();
+    for (const nome of pedidos) {
+      if (pedidosSet.has(nome)) return req.reject(sourceDestinationTaken(nome));
+      pedidosSet.add(nome);
+    }
+
+    let alvos = [];
+    if (req.event === 'UPDATE') {
+      alvos = (await targetsOf(req, ['ID'])).map((r) => r.ID);
+      if (alvos.length > 1) return req.reject(sourceDestinationTaken(pedidos[0]));
+    }
+    const proprios = new Set(alvos);
+
+    for (const row of await SELECT.from(Sources).columns('ID', 'destinationName')) {
+      if (proprios.has(row.ID)) continue;
+      const nome = String(row.destinationName ?? '').trim();
+      if (pedidosSet.has(nome)) return req.reject(sourceDestinationTaken(nome));
+    }
+  }
+
   /** Cadência das fontes (TC-CTX-3). */
   this.before(['CREATE', 'UPDATE'], Sources, async (req) => {
+    // Unicidade PRIMEIRO e no MESMO handler, as duas coisas por medição:
+    //
+    // • no mesmo handler porque, num `before` vizinho, a sequência "handler A
+    //   lê a tabela → handler B recusa" trava o SQLite de teste sem devolver
+    //   erro (test-rule-motor.js parava no primeiro caso, 3/3 execuções);
+    // • primeiro porque a checagem de cadência abaixo ainda lê `req.data.<campo>`
+    //   direto e, num INSERT em lote, o CAP entrega `req.data` como ARRAY — ela
+    //   recusaria com `field_required` antes de qualquer coisa
+    //   (DT-CTX-GUARD-BATCH-01, ainda aberta: um lote de fontes VÁLIDAS e
+    //   distintas continua esbarrando nela, por outro motivo).
+    const recusa = await recusaDestinationRepetida(req);
+    if (recusa !== undefined) return recusa;
+
     const { destinationName, scanEveryMinutes, scanOverlapMinutes } = req.data;
 
     if (req.event === 'CREATE' && (destinationName === undefined || String(destinationName).trim() === '')) {
@@ -212,6 +431,49 @@ module.exports = cds.service.impl(function () {
     }
     if (!Number.isInteger(overlap) || overlap < 0 || overlap > interval) {
       return req.reject(overlapExceedsInterval(overlap, interval));
+    }
+  });
+
+  /**
+   * PRIMEIRA VARREDURA IMEDIATA (F7 / TC-CTX-21) — fonte nova e habilitada
+   * ganha job `SCAN` para AGORA, no fecho da própria criação.
+   *
+   * Sem isto, a primeira varredura só nascia pela política `recovery`, cujo
+   * tick é de ~10 min (`srv/connectors/scan.js`): o cliente terminaria o
+   * wizard e ficaria olhando uma tela vazia sem saber se configurou errado ou
+   * se é só espera. A promessa do produto é resumo em ≤ 60 s.
+   *
+   * O predicado anti-duplicação é o MESMO de `scheduleNext`/`recovery`
+   * (`hasLiveScanJob`, importado — não reimplementado): os três caminhos
+   * podem chegar em qualquer ordem e o resultado tem de ser um único job vivo.
+   *
+   * `after` e não `before`: só se agenda o que de fato foi criado. Falha aqui
+   * NÃO derruba a criação da fonte — a fonte existe, e o `recovery` alcança a
+   * varredura em até um tick; derrubar o CREATE seria trocar um atraso de 10
+   * min por um erro na cara do cliente no primeiro minuto de uso.
+   */
+  this.after('CREATE', Sources, async (row, req) => {
+    // Lote entrega array (o guard de cadência já recusa esse caminho hoje —
+    // finding F12); tratar ambos evita que o hook seja o próximo a quebrar.
+    const criadas = Array.isArray(row) ? row : [row];
+    const db = cds.tx(req);
+    for (const fonte of criadas) {
+      if (!fonte?.ID) continue;
+      try {
+        // `enabled` NÃO vem garantido no row devolvido pelo CREATE (medido: vem
+        // `undefined`, não `false`) — ler o estado gravado é a única leitura
+        // honesta. Confiar no row agendaria varredura para fonte que o cliente
+        // criou desligada.
+        const persistida = await db.run(
+          SELECT.one.from(Sources).columns('enabled').where({ ID: fonte.ID })
+        );
+        if (!persistida || persistida.enabled === false) continue;
+        if (await scan.hasLiveScanJob(db, fonte.ID)) continue;
+        await queue.enqueue(db, { kind: 'SCAN', source: fonte.ID, scheduledAt: Date.now() });
+        console.log(`[sources] fonte ${fonte.ID} criada habilitada — SCAN imediato enfileirado`);
+      } catch (e) {
+        console.warn(`[sources] não deu para agendar o SCAN imediato da fonte ${fonte.ID}: ${e.message} — o recovery alcança em até um tick`);
+      }
     }
   });
 
@@ -1391,6 +1653,108 @@ module.exports = cds.service.impl(function () {
   });
 
   /** Catálogo + estado de instalação neste tenant. */
+  /**
+   * Catálogo built-in de tipos de sistema (ADR-0027) — conteúdo do PRODUTO.
+   * Não lê nada do tenant, então não há o que isolar aqui; o que ele carrega
+   * de sensível é a promessa de disponibilidade, protegida pelo invariante
+   * estrutural de `system-types.js` (TC-F7-12).
+   *
+   * O `req.locale` é o que faz o catálogo sair no idioma da TELA: este texto é
+   * conteúdo do produto, a UI não tem como traduzi-lo pelos bundles dela, e
+   * sem isto o assistente de onboarding em inglês exibia frases em português
+   * (medido em 2026-08-10). Locale não suportado cai no padrão do projeto —
+   * allowlist explícita em `srv/lib/i18n-content.js`, como manda o §4 do
+   * contrato de erro.
+   */
+  this.on('listSystemTypes', (req) => systemTypes.listTypes(req.locale));
+
+  /**
+   * Picker do wizard: as destinations do ASSINANTE que servem como fonte.
+   *
+   * O subdomínio vem do token da requisição (`req.user.tokenInfo`) ou do
+   * contexto do tenant — NUNCA de parâmetro do cliente: o `iss` decide de qual
+   * subaccount as destinations (e as credenciais dentro delas) são lidas, e o
+   * próprio SDK adverte que um `iss` influenciável é acesso cross-tenant.
+   */
+  this.on('listSourceCandidates', async (req) => {
+    const subdomain = subdomainOf(req);
+    if (!subdomain) {
+      // Mesma guarda do caminho unitário (ADR-0023): sem contexto do assinante
+      // NÃO se tenta resolver — tentar já seria a chance de cair no provider.
+      //
+      // O diagnóstico abaixo existe porque esta recusa JÁ aconteceu em runtime
+      // para um usuário legítimo (DEV, 2026-08-10) e a mensagem sozinha não
+      // dizia QUAL das fontes falhou — sem isso, cada rodada de investigação
+      // custava um deploy. Só nomes de fontes; nenhum valor de token.
+      const authInfo = req?.http?.req?.authInfo;
+      const tokenInfo = req?.user?.tokenInfo;
+      LOG.error('listSourceCandidates sem subdomínio — fontes disponíveis:', {
+        temAuthInfo: !!authInfo,
+        authInfoTemGetSubdomain: typeof authInfo?.getSubdomain === 'function',
+        temTokenInfo: !!tokenInfo,
+        tokenInfoTemGetPayload: typeof tokenInfo?.getPayload === 'function',
+        temBearer: !!bearerOf(req),
+        bearerTemZdn: !!bearerPayload(req)?.ext_attr?.zdn,
+        claimsDoBearer: Object.keys(bearerPayload(req) || {}),
+      });
+      const { destinationTenantContextRequired } = require('./lib/errors');
+      return req.reject(destinationTenantContextRequired('(listagem)'));
+    }
+    // `require` tardio: o SDK de conectividade entra na memória de quem abre o
+    // wizard, não no boot de todo o serviço (ver nota em positiveIntEnv).
+    const destinations = require('./lib/destinations');
+    try {
+      return await destinations.listSourceCandidates({
+        subdomain,
+        jwt: tokenOf(req),
+        isAvailable: (t) => systemTypes.isAvailable(t),
+      });
+    } catch (e) {
+      return req.reject(e);
+    }
+  });
+
+  /**
+   * Verificação da destination escolhida no wizard, ANTES de criar a fonte.
+   *
+   * Escopo de tenant pelo MESMO caminho do picker: `subdomainOf(req)`, que
+   * deriva do TOKEN — nunca de `req.data` (ADR-0023: o subdomínio vira o `iss`
+   * que decide de qual subaccount a credencial é lida). O `tokenOf(req)` não
+   * entra aqui, e a diferença é de mecanismo, não de rigor: a listagem precisa
+   * dele porque o método de LISTAR do SDK não aceita `selectionStrategy` e cai
+   * no provider em silêncio; o caminho UNITÁRIO usado por esta verificação é o
+   * `resolveSourceDestination`, que já entra no acessor tenant-aware com
+   * `alwaysSubscriber` e não tem por onde alcançar o provider. Passar um jwt
+   * que ninguém consome seria parâmetro sem consumidor.
+   *
+   * O que sobe como ERRO (e só isto): campo ausente, contexto de assinante
+   * ausente, destination inexistente. Falha de verificação vem como resultado
+   * `ok: false` — ver o cabeçalho de `srv/connectors/check.js`.
+   */
+  this.on('checkSourceDestination', async (req) => {
+    const destinationName = String(req.data?.destinationName ?? '').trim();
+    if (!destinationName) return req.reject(fieldRequired('destinationName'));
+
+    const subdomain = subdomainOf(req);
+    if (!subdomain) {
+      // Mesma guarda do picker e do caminho unitário: sem contexto do
+      // assinante NÃO se tenta resolver — tentar já seria a chance de cair no
+      // provider e verificar a conexão de outro tenant.
+      const { destinationTenantContextRequired } = require('./lib/errors');
+      return req.reject(destinationTenantContextRequired(destinationName));
+    }
+
+    // `require` tardio, pelo mesmo motivo do picker: o SDK de conectividade e
+    // o cliente HTTP entram na memória de quem abre o wizard, não no boot de
+    // todo o serviço.
+    const check = require('./connectors/check');
+    try {
+      return await check.checkSourceDestination(destinationName, { subdomain, logger: LOG });
+    } catch (e) {
+      return req.reject(e);
+    }
+  });
+
   this.on('listContentPacks', async () => {
     const installed = await SELECT.from(ContentPacks).columns('packId');
     const installedIds = new Set(installed.map((p) => p.packId));

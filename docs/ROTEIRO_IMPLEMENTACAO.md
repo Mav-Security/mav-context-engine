@@ -55,7 +55,7 @@ Passos do loop, para **cada** frente/fase:
 
 | | Operador humano | Agente de IA |
 |---|---|---|
-| **Faz** | Aprova PLANs (Status → Planejado); todas as operações git/PR; entitlements e configuração BTP (subaccounts, trust IAS, Cloud Connector); decisões comerciais (tiers, PartnerEdge, região); validação de runtime final quando o ambiente exige credencial/deploy | Autoria de PLAN/PROMPT (via skills); execução das etapas; testes e suítes; documentação (ADRs, API, pitfalls, runbooks); sincronização de DTs e arquivamento |
+| **Faz** | Aprova PLANs (Status → Planejado); todas as operações git/PR; entitlements e configuração BTP (subaccounts, trust IAS); decisões comerciais (tiers, PartnerEdge, região); validação de runtime final quando o ambiente exige credencial/deploy | Autoria de PLAN/PROMPT (via skills); execução das etapas; testes e suítes; documentação (ADRs, API, pitfalls, runbooks); sincronização de DTs e arquivamento |
 | **Nunca faz** | Executar etapas no lugar do ciclo (toda mudança não-trivial passa por PLAN/PROMPT) | Operações git; aprovar o próprio PLAN; reabrir premissas P1–P16 do master; declarar fechado sem as 3 portas |
 
 ## 3. Pré-requisitos de ambiente (antes da F0 — responsabilidade do operador)
@@ -68,10 +68,9 @@ Entitlements na **subaccount provider** (extraídos do PLAN — P2, P8, P14, P15
 | SaaS Registry + XSUAA | F1 |
 | IAS + IPS com trust na subaccount (validado pelo operador — P14) | F1; formalização em IA-F1b |
 | SAP Audit Log Service **plano premium** | F2 (plugin `@cap-js/audit-logging`) |
-| SAP Event Mesh | **F4b** (porta push; o pull funciona sem ela — R5; é parte do gatilho da F4b — §4.5b) |
+| SAP Event Mesh | **F4b** (porta push — **a única porta S/4 do produto**, ADR-0029; o pull BTP/APIs funciona sem ela — R5; é parte do gatilho da F4b — §4.5b) |
 | Instância `auditlog-management` (plano `default`) + Destination `MAV.connectorType=AUDITLOG` **na subaccount do CONSUMER** (ADR-0023 — em DEV, a subaccount de teste que assina; em produção é ato do próprio cliente) | F4 (runtime do conector `AUDITLOG`) |
 | Mail Destination central do provider — **`SMTP_MAIL`** (criada 2026-08-08; SMTP Mailtrap, remetente `no-reply@mavhub.com`) | F5 (a cadeia de observação A exige entrega real de e-mail) |
-| Cloud Connector acessível para `S4_PRIVATE` (fase de teste) — conectado à subaccount **do cliente/consumer**, nunca à do provider (ADR-0023) | **F4b** (parte do gatilho — §4.5b) |
 | Object Store | F6 |
 | HTML5 Application Repository | F7 |
 | SAP Build Work Zone **numa subaccount de teste** (valida o content provider) | F7 (fallback standalone não depende) |
@@ -98,7 +97,7 @@ Entitlements na **subaccount provider** (extraídos do PLAN — P2, P8, P14, P15
 | XSUAA (`xsuaa`/`application`, `xs-security.json` versionado) — entregue na F1 como `mav-ctx-auth` | **Trust IAS** na subaccount (OIDC, Establish Trust) — já feito; atribuição de role collections a usuários/grupos IAS pós-primeiro-deploy |
 | SaaS Registry (`saas-registry`/`application`, callbacks versionados no mta) — F1 | **Subaccount consumer de teste** (mesmo global account) — para o teste real de subscribe |
 | Service Manager (`service-manager`/`container`) para o sidecar mtxs — F1 | **Assinaturas de aplicação** no cockpit: `tools` (HANA Central, já feita); `enterprise-messaging-hub`/`standard` (F4b); Work Zone de teste (F7) |
-| Destination service (`destination`/`lite`) — F4/F5 | **Conteúdo de destinations** — Mail Destination central **na subaccount do provider** (ADR-0006) e destinations de fonte com `MAV.*` **na subaccount do consumer** (ADR-0023), criadas na UI do serviço (F4/F5); **Cloud Connector** na subaccount do cliente (F4b, lado da fonte S4) |
+| Destination service (`destination`/`lite`) — F4/F5 | **Conteúdo de destinations** — Mail Destination central **na subaccount do provider** (ADR-0006) e destinations de fonte com `MAV.*` **na subaccount do consumer** (ADR-0023), criadas na UI do serviço (F4/F5). *Cloud Connector não participa de nenhuma frente — proibido pelo ADR-0029* |
 | Event Mesh (`enterprise-messaging`/`default`, config de namespace no mta) — F4b | **Instância AI Core Extended** (IA-F0) e **Object Store** (F6) — decisão managed×manual registrada no PLAN de cada frente |
 
 Toolchain local: Node.js 20+, `@sap/cds-dk` com suporte a `hana`/`mtxs`, `mbt`, `cf` CLI. A F0 **verifica e documenta** cada item acima (linha do checklist da própria F0); item ausente vira bloqueio declarado da frente correspondente, não da F0 inteira.
@@ -176,45 +175,51 @@ Cada subseção é fiel à tabela do PLAN §8. Os passos abaixo são o esqueleto
 
 > **✅ EXECUTADA em 2026-08-08** — par arquivado em [`work/done/PLAN_CTX_INGESTAO.md`](work/done/PLAN_CTX_INGESTAO.md) / [`PROMPT_CTX_INGESTAO.md`](work/done/PROMPT_CTX_INGESTAO.md). Cadeia real em us10-001: 454 registros do Audit Log → 452 `Events` → watermark + próximo SCAN agendado; motor da F2 casando dado real. Três defeitos de produção só visíveis fora do sqlite (pitfalls **§3.0a** e **§4.9**) e 1 dívida aberta (`DT-CTX-PACK-UPGRADE-01`).
 
-### 4.5b F4b — `PLAN_CTX_INGESTAO_S4_PUSH` (S/4HANA privado + porta push Event Mesh)
+### 4.5b F4b — `PLAN_CTX_INGESTAO_S4_PUSH` (porta push Event Mesh — a única porta S/4)
 
-**Objetivo:** a segunda e a terceira fontes sobre a arquitetura da F4 — S/4HANA on-premise via Cloud Connector (pull) e eventos de negócio via Event Mesh (push, CloudEvents) — provando na prática que fonte nova não toca o pipeline (PLAN master §3.3). **Gatilho (conferível):** Cloud Connector conectado à subaccount **do cliente** (ADR-0023 — o on-premise dele nunca se conecta à subaccount da MAV) + sistema S/4 acessível + entitlements `enterprise-messaging`/`enterprise-messaging-hub` atribuídos na mesma subaccount. Enquanto não disparar, a frente fica registrada aqui e no portfólio (PLAN master §8) — **Event Mesh + S/4HANA não saem do roadmap**. **Pré-condições:** F4 executada.
+**Objetivo:** a porta push sobre a arquitetura da F4 — eventos de negócio via Event Mesh (CloudEvents) — provando na prática que fonte nova não toca o pipeline (PLAN master §3.3). **Desde a Revisão 9 ([ADR-0029](architecture/adr/ADR-0029-escopo-multitenant-only-sem-cloud-connector.md)) esta é a ÚNICA integração S/4 do produto**: o conector pull `S4_PRIVATE` foi removido do portfólio (túnel de Cloud Connector terminaria na GA do provider — proibido por compliance; o conector permanece no Sentinel, oferta dedicada). A publicação de eventos é conexão **outbound** do sistema do cliente — vale para S/4 privado e cloud, sem Cloud Connector, sem credencial do ERP custodiada pelo provider, e com o cliente escolhendo o que emite. **Gatilho (conferível):** S/4 do cliente com event enablement (capacidade de emissão outbound) + entitlements `enterprise-messaging`/`enterprise-messaging-hub` atribuídos na subaccount do assinante. Enquanto não disparar, a frente fica registrada aqui e no portfólio (PLAN master §8) — **Event Mesh + S/4HANA não saem do roadmap**. **Pré-condições:** F4 executada.
 
-1. Implementar o conector pull `S4_PRIVATE` via Connectivity/Cloud Connector — destination `MAV.connectorType=S4_PRIVATE` na subaccount do cliente, resolvida pelo mesmo ponto tenant-aware da F4 (ADR-0023) —, registrado no registry da F4. **Base de harvest §1.5-①:** o `s4-private-connector.js` do Sentinel está completo e testado — entra copiado e adaptado ao contrato da F4.
-2. Implementar a porta push: handler Event Mesh, validação de origem/assinatura de CloudEvents, enfileiramento `INGEST` (executor registrado nesta frente); dedupe pull×push pela UNIQUE de `Events` (desenhada na F4).
+1. Implementar a porta push: handler Event Mesh, validação de origem/assinatura de CloudEvents, enfileiramento `INGEST` (executor registrado nesta frente); dedupe pull×push pela UNIQUE de `Events` (desenhada na F4).
+2. Documentar o pré-requisito de event enablement por tipo de sistema (S/4 privado × cloud) no catálogo do ADR-0027 — é o custo aceito do ADR-0029.
 3. Doc de API/tópicos + coleção de requests — mesma janela.
 
-**Critério de saída:** TC-CTX-18 (porta push) + TC-CTX-23 integral (nenhuma escrita a sistema conectado em nenhum fluxo, agora com S/4 e broker no alcance). **Referência no sentinel:** harvest §1.5-① (`S4_PRIVATE`); no push não há base — o Sentinel não tem consumo de Event Mesh.
+**Critério de saída:** TC-CTX-18 (porta push) + TC-CTX-23 integral (nenhuma escrita a sistema conectado em nenhum fluxo, agora com broker no alcance). **Referência no sentinel:** nenhuma — o Sentinel não tem consumo de Event Mesh (o `S4_PRIVATE` dele está no anti-catálogo §1.5 para este produto).
 
-### 4.5c F4c — `PLAN_CTX_CONECTIVIDADE_SCC` (Cloud Connector como fonte de estado)
+### 4.5c F4c — observabilidade de ingestão: registry de leitores + watchdog de silêncio de fonte
 
-**Objetivo:** o produto passa a observar a **própria conectividade** do cliente — o Cloud Connector como sistema observado, e não apenas como caminho até o S/4 — provando na prática a primeira fonte de **estado** (e não de log) do produto, pelo modelo do [ADR-0028](architecture/adr/ADR-0028-conectores-de-estado-transicao-e-heartbeat.md). Fecha, no mesmo ato, a metade que falta da extensibilidade prometida na F4: o registry de **leitores** (o de normalizadores já existe; o executor `SCAN` ainda tem `'AUDITLOG'` escrito no código — `srv/connectors/scan.js:150`). **Gatilho (conferível):** Cloud Connector conectado à subaccount **do cliente** com as rotas `/api/monitoring/*` expostas como recurso do túnel — **ato do cliente, oferecido como opção pelo produto, nunca exigido**. **Pré-condições:** F4 e F5 executadas; ADR-0028 Aceito. **Independente da F4b** — lê o *próprio* Cloud Connector, não o S/4 através dele; nenhuma das duas bloqueia a outra.
+*(Frente **reescopada pela Revisão 9/[ADR-0029](architecture/adr/ADR-0029-escopo-multitenant-only-sem-cloud-connector.md)** — decisão do operador, 2026-08-10. A redação original desta frente era o conector `SCC_MONITOR`, que lia a Monitoring API do Cloud Connector pelo próprio túnel: o túnel é proibido pelo ADR-0029, e sem `S4_PRIVATE` o conector perdeu o objeto que vigiava. O arquivo `PLAN_CTX_CONECTIVIDADE_SCC.md` mantém o nome histórico até a re-derivação do PLAN.)*
 
-1. Registry de leitores (`srv/connectors/readers.js`) + despacho por tipo no executor, com guarda de troca de tipo sob fonte em uso.
-2. Conector `SCC_MONITOR`: `GET /api/monitoring/subaccounts` e `/api/monitoring/connections/backends`, síntese transição + heartbeat quantizado, estado anterior em `Sources.connectorState`.
-3. Content pack `scc-connectivity-baseline` (área `BASIS`, 4 regras) e vocabulário canônico de conectividade em `normalize.js`.
-4. Doc de API do conector + receita de destination (`ProxyType=OnPremise`, Basic com usuário de role somente-leitura do SCC) — mesma janela.
+**Objetivo:** fechar as duas entregas da frente original que continuam necessárias e não dependem de conexão nova: **(a) o registry de leitores** — a metade que falta da extensibilidade prometida na F4 (o de normalizadores existe; o executor `SCAN` ainda tem `'AUDITLOG'` escrito no código — `srv/connectors/scan.js:150`; qualquer segundo conector esbarra nisso, inclusive a F4b) — e **(b) o watchdog de silêncio de fonte**: "`Findings` vazio é indistinguível de 'nada aconteceu'" continua verdadeiro para toda fonte; a ausência de eventos esperados vira **finding sintético** (harvest §1.5-⑥, `audit-gap-watchdog` do Sentinel como referência), sem tocar nenhum sistema do cliente. **Gatilho:** nenhum externo — só código e fontes já existentes. **Pré-condições:** F4 e F5 executadas. O [ADR-0028](architecture/adr/ADR-0028-conectores-de-estado-transicao-e-heartbeat.md) permanece **Proposta** — o modelo de estado volta a ser necessário quando existir fonte de estado sem túnel (candidata: `CALM`).
 
-**Critério de saída:** TC-SCC-1..12 do PLAN, com destaque para o proibitivo **TC-SCC-3** (registries de leitor e mapper em paridade estrutural) e para a cadeia de observação até o e-mail: derrubar o túnel → 1 `tunnel.disconnected` → achado `CRITICAL` → digest com identificador real de entrega. **Fora do MVP, com o porquê no PLAN §3.4:** a Configuration REST API do SCC (certificados, patch level, HA) e qualquer leitura de arquivo do host (`ljs_trace.log`, audit CSV) — esta última descartada por decisão do operador, porque exigiria agente instalado no cliente. **Referência no sentinel:** nenhuma — não há conector de estado lá.
+1. Registry de leitores (`srv/connectors/readers.js`) + despacho por tipo no executor, com guarda de troca de tipo sob fonte em uso — `grep -n "'AUDITLOG'" srv/connectors/scan.js` → 0.
+2. Watchdog de silêncio: política do worker que compara a última ingestão efetiva de cada fonte `enabled` com a cadência esperada e sintetiza evento canônico de silêncio (idempotente por janela; parâmetros e vocabulário na re-derivação do PLAN).
+3. **Piso de cadência de fonte 15 → 10 min** (emenda à P3 do master) com **desacoplamento** do piso de digest, que fica em 15 — hoje os dois são a mesma constante em `srv/service.js:57`.
+4. Content pack da **área própria `CONNECTIVITY`** (regras de silêncio/atraso de ingestão) — a área nasce com consumidor (invariante 11) e recebe depois as fontes `CALM`/`CPI_MPL` (§4.5d); `PackArea` alargado para `String(20)`.
+5. Doc de API + atualização da doc de ingestão — mesma janela.
 
-### 4.5d Roadmap — agregadores de nuvem (sem gatilho de execução)
+**Critério de saída:** registry provado com 2 fontes ativas no mesmo ciclo; fonte silenciada (desabilitar a origem no DEV) produz exatamente 1 finding sintético por janela e o digest o entrega com identificador real (L1); baixar o piso da fonte **não** baixou o do digest. **Referência no sentinel:** harvest §1.5-⑥ (`audit-gap-watchdog`).
 
-Registrado como roadmap por **decisão do operador (2026-08-10)**: são as fontes de maior valor para "erro de integração", mas **o DEV não consegue simular nenhuma das duas** hoje — a integração com `MessageProcessingLogs` do CPI existe e já foi operada, porém a licença do produto expirou. Sem cenário reproduzível não há porta 3 do DoD, e frente que nasce sabendo que não fecha runtime não entra no portfólio.
+### 4.5d Roadmap — agregadores de nuvem (com gatilho, sem data)
 
-| Fonte candidata | `connectorType` previsto | O que traz | Por que ainda não |
+Registrado como roadmap por **decisão do operador (2026-08-10)**: são as fontes de maior valor para "erro de integração", mas **o DEV não consegue simular nenhuma das duas** hoje — a integração com `MessageProcessingLogs` do CPI existe e já foi operada, porém a licença do produto expirou. Sem cenário reproduzível não há porta 3 do DoD, e frente que nasce sabendo que não fecha runtime não entra no portfólio. **Emenda da Revisão 9 (ADR-0029): o `CALM` é promovido a primeiro da fila** — com o `S4_PRIVATE` fora do portfólio, ele é o substituto parcial da visão operacional do S/4 **sem tocar o S/4** (OAuth2, sem túnel — exatamente a postura de conexão que o ADR-0029 exige); o gatilho dele passa a ser conferível: tenant Cloud ALM disponível para o DEV.
+
+| Fonte candidata | `connectorType` previsto | O que traz | Gatilho |
 |---|---|---|---|
-| SAP Cloud ALM — Integration & Exception Monitoring | `CALM` | Erros de interface e exceções **correlacionados entre sistemas**, já normalizados, por API REST/OData com OAuth2 — sem túnel e sem ABAP no cliente | Sem tenant Cloud ALM disponível para o DEV |
-| SAP Integration Suite (Cloud Integration) | `CPI_MPL` | `MessageProcessingLogs` por OData: falha de iFlow, retry, payload de erro | Licença do produto expirada no ambiente de teste |
+| SAP Cloud ALM — Integration & Exception Monitoring | `CALM` | Erros de interface e exceções **correlacionados entre sistemas**, já normalizados, por API REST/OData com OAuth2 — sem túnel e sem ABAP no cliente. **Primeiro da fila (ADR-0029)** | Tenant Cloud ALM disponível para o DEV |
+| SAP Integration Suite (Cloud Integration) | `CPI_MPL` | `MessageProcessingLogs` por OData: falha de iFlow, retry, payload de erro | Licença do produto reativada no ambiente de teste |
 
 **Onde essas fontes se encaixam no modelo — e por que o CPI não é apêndice do S/4HANA.** A unidade de agrupamento do produto é o **tipo de sistema** ([ADR-0027](architecture/adr/ADR-0027-sistemas-como-ancora-de-fontes.md)), não a área funcional: o cliente pensa "meu Integration Suite", não "minha fonte de log de mensagem". O Cloud Integration integra dezenas de sistemas além do S/4 — pendurá-lo no S/4HANA seria descrever a topologia errada. Ele é, portanto, **caixa própria** no catálogo de tipos de sistema, com as suas fontes listadas juntas e marcadas `planned` até o conector existir:
 
 ```
 BTP_SUBACCOUNT ──▶ AUDITLOG (available) │ CF_EVENTS (planned)
 INTEGRATION_SUITE ▶ CPI_MPL (planned)   │ AUDITLOG da própria subaccount (available)
-CLOUD_CONNECTOR ──▶ SCC_MONITOR (F4c)   │ SCC_CONFIG (planned — certificados/patch)
-S4HANA ───────────▶ S4_PRIVATE (F4b)    │ S4_EVENTS via Event Mesh (F4b)
-CLOUD_ALM ────────▶ CALM (planned)
+S4HANA ───────────▶ S4_EVENTS via Event Mesh (F4b) — ÚNICA porta S/4 (ADR-0029)
+CLOUD_ALM ────────▶ CALM (planned — primeiro da fila; gatilho: tenant p/ DEV)
 ```
+
+*(O tipo `CLOUD_CONNECTOR` saiu do catálogo na Revisão 9 — o conector `SCC_MONITOR` morreu com a proibição do túnel (ADR-0029) e a F4c foi reescopada para registry de leitores + watchdog de silêncio, §4.5c.)*
+
+Os dois eixos não se confundem e ambos são necessários: **tipo de sistema** é de onde o dado vem (a caixa acima, ADR-0027); **`PackArea`** é a família funcional a que as regras pertencem — e, pelo princípio fixado pelo operador em 2026-08-10, cada família aponta para uma área, nunca para um tipo de evento. `CALM` e `CPI_MPL` são, os dois, área **`CONNECTIVITY`** (criada na F4c), mesmo vindo de caixas diferentes: erro de integração é erro de integração, venha do Cloud ALM ou do Cloud Integration.
 
 Materialização: entradas no `srv/catalog/system-types.v1.json` do ADR-0027 (que nasce como pré-etapa da F7), com `availability: "planned"` — o wizard as mostra como roadmap informativo e **nunca** cria `Sources` a partir delas (regra 2.1 do ADR-0027).
 
@@ -352,7 +357,7 @@ flowchart LR
     IAF8 -.-> GATE
 ```
 
-Leituras práticas: **F4–F6 são regiões disjuntas sobre F3** (PLAN §8) — F4 e F6 podem correr em paralelo assim que F3 estabiliza (F6 depende de F3 pela fila; a cadeia B completa espera F5); a **F4b não bloqueia ninguém** — é aditiva sobre a F4 e dispara pelo gatilho da §4.5b (Cloud Connector + Event Mesh), podendo correr em paralelo a F5–F7; a **F4c** (§4.5c) é aditiva sobre F4+F5, independente da F4b (uma lê o S/4 *através* do túnel, a outra lê o *próprio* Cloud Connector) e igualmente fora do caminho crítico; a **F6b** roda após a F6 em paralelo a F7 (não bloqueia o gate; `PLAN_CTX_IA_SUGESTOES` depende dela); **IA-F0 e IA-F1b podem começar logo após F1**, em paralelo a F2–F6; IA-F2/IA-F3 podem correr em paralelo entre si; o trilho agêntico (IA-F4→IA-F6) é estritamente sequencial. Frentes paralelas que tocam o mesmo repo exigem a revisão adversarial pós-onda (§1).
+Leituras práticas: **F4–F6 são regiões disjuntas sobre F3** (PLAN §8) — F4 e F6 podem correr em paralelo assim que F3 estabiliza (F6 depende de F3 pela fila; a cadeia B completa espera F5); a **F4b não bloqueia ninguém** — é aditiva sobre a F4 e dispara pelo gatilho da §4.5b (event enablement no S/4 + Event Mesh; sem Cloud Connector — ADR-0029), podendo correr em paralelo a F5–F7; a **F4c** (§4.5c, reescopada: registry de leitores + watchdog de silêncio) é aditiva sobre F4+F5, sem gatilho externo, e fora do caminho crítico — o registry de leitores dela **beneficia** a F4b, mas nenhuma bloqueia a outra; a **F6b** roda após a F6 em paralelo a F7 (não bloqueia o gate; `PLAN_CTX_IA_SUGESTOES` depende dela); **IA-F0 e IA-F1b podem começar logo após F1**, em paralelo a F2–F6; IA-F2/IA-F3 podem correr em paralelo entre si; o trilho agêntico (IA-F4→IA-F6) é estritamente sequencial. Frentes paralelas que tocam o mesmo repo exigem a revisão adversarial pós-onda (§1).
 
 ## 7. Gate final e handoff
 

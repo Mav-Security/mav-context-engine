@@ -1,6 +1,6 @@
 # ADRs — Registro de Decisões de Arquitetura
 
-Regras do registro de decisões: numeração sequencial, formato fixo, imutabilidade após aceite e substituição por ADR novo.
+Regras do registro de decisões: numeração sequencial, formato fixo, corpo inalterável após aceite (adendos só na seção Observações) e substituição por ADR novo.
 
 ## 1. O que é um ADR
 
@@ -16,7 +16,7 @@ Regra-mãe da metodologia: **PLAN referencia ADR, nunca contém a decisão estru
 
 1. Copie o esqueleto de [TEMPLATE_ADR.md](TEMPLATE_ADR.md) — ou use a skill `/new-adr`, que copia e numera por você.
 2. Nome do arquivo: `ADR-NNNN-<slug-em-kebab-case>.md`, neste diretório.
-3. `NNNN` tem 4 dígitos, começa em `0001` e é sempre **o próximo número livre** da sequência. Um número nunca é reutilizado — nem mesmo o de um ADR substituído. O número identifica a decisão para sempre: PLANs, código e docs referenciam "ADR-NNNN" e essa referência não pode mudar de significado — nem quando o arquivo vai para `archived/` (§4).
+3. `NNNN` tem 4 dígitos, começa em `0001` e é sempre **o próximo número livre** da sequência — a varredura inclui `archived/`, porque número de ADR arquivada continua ocupado para sempre (a skill `/new-adr` já varre os dois diretórios). Um número nunca é reutilizado — nem mesmo o de um ADR substituído. O número identifica a decisão para sempre: PLANs, código e docs referenciam "ADR-NNNN" e essa referência não pode mudar de significado — nem quando o arquivo vai para `archived/` (§4).
 4. Adicione a linha correspondente no índice da §5 abaixo.
 
 ## 4. Estados, imutabilidade e arquivamento
@@ -24,19 +24,25 @@ Regra-mãe da metodologia: **PLAN referencia ADR, nunca contém a decisão estru
 | Estado | Significado | Onde vive o arquivo | Pode editar? |
 |---|---|---|---|
 | `Proposta` | Em discussão; ainda não vigora. | `adr/` | Sim, livremente. |
-| `Aceita` | Decisão vigente no projeto. | `adr/` | **Não** — conteúdo imutável (tolera-se correção de typo que não altera sentido). |
+| `Aceita` | Decisão vigente no projeto. | `adr/` | **Corpo, não** — inalterável, exceto: apendar entradas na seção **Observações** ao final (regras abaixo), trocar a linha de Status e corrigir typo que não altera sentido. |
 | `Substituída por ADR-NNNN` | Deixou de vigorar; um ADR mais novo a substitui. | **`adr/archived/`** | Só a atualização de Status descrita abaixo. |
 
-**Imutabilidade:** ADR aceito não se edita. Mudou de ideia? Escreva um ADR **novo** com a decisão nova e, no ADR antigo, faça a ÚNICA alteração de conteúdo permitida: trocar a seção Status para `Substituída por ADR-NNNN` com link para o sucessor. O conteúdo antigo permanece intacto como registro histórico. **ADR nunca é apagado.**
+**Inalterabilidade do corpo + Observações** *(regra revisada pelo operador em 2026-08-10 — a versão anterior, "imutável sem exceção", obrigava a espalhar por outros documentos o efeito de decisões posteriores sobre ADRs aceitos)*: o **corpo** de um ADR aceito (Contexto, Decisão, Alternativas, Consequências) não se edita. O que PODE ser feito é apendar uma seção final **`## Observações`** (criada no primeiro adendo; o TEMPLATE não a traz), com entradas **aditivas e datadas**, no formato `- **AAAA-MM-DD** — texto`, para:
+
+1. **Adendo de regra** — registrar que um ADR posterior restringe/afeta a leitura deste (ex.: menção a fonte que o [ADR-0029](ADR-0029-escopo-multitenant-only-sem-cloud-connector.md) removeu do portfólio), com link para o ADR que manda.
+2. **Correção factual descoberta depois** — premissa do Contexto que se provou incorreta, sem reescrever o texto original.
+3. **Esclarecimento de leitura** — ambiguidade que causou interpretação errada em execução.
+
+Limite: observação **nunca muda a decisão**. Se o adendo que você quer escrever inverte ou substitui a Decisão, o caminho continua sendo ADR **novo** + arquivamento do antigo (abaixo). Mudou de ideia? Escreva um ADR **novo** com a decisão nova e, no ADR antigo, troque a seção Status para `Substituída por ADR-NNNN` com link para o sucessor. O corpo antigo permanece intacto como registro histórico. **ADR nunca é apagado.**
 
 **Arquivamento — no MESMO ato da substituição:** marcar o Status e **mover o arquivo para `archived/`** são um passo só. O diretório ativo `adr/` contém **apenas o que vigora**; misturar decisão viva e decisão morta no mesmo lugar obriga cada leitor (humano ou IA) a conferir o Status de todo arquivo antes de confiar nele. Os quatro atos do arquivamento:
 
 1. Status do ADR antigo → `Substituída por [ADR-NNNN](../ADR-NNNN-<slug>.md)` + data do arquivamento (o link sobe um nível: o sucessor fica em `adr/`).
-2. `mv docs/architecture/adr/ADR-MMMM-<slug>.md docs/architecture/adr/archived/` — conteúdo intacto; só os caminhos dos links internos ganham o nível a mais (`../../` → `../../../`), senão o `npm run lint:docs` reprova.
+2. `mkdir -p docs/architecture/adr/archived && mv docs/architecture/adr/ADR-MMMM-<slug>.md docs/architecture/adr/archived/` — conteúdo intacto; só os caminhos dos links internos ganham o nível a mais (`../../` → `../../../`), senão o `npm run lint:docs` reprova.
 3. Índice da §5: a linha sai da tabela principal e entra na tabela **Arquivadas**.
 4. **Relink:** documento **ativo** que citava o ADR antigo passa a citar o **sucessor**, com a frase ajustada quando ela descrevia o modelo antigo — citar o número velho num doc vivo é catalogar o que deixou de ser. Só três lugares continuam apontando para o arquivado: o **Contexto do sucessor** (que explica o que mudou e por quê), a tabela **Arquivadas** da §5 e os pares PLAN/PROMPT já em `docs/work/done/` (histórico congelado — neles muda **só o caminho** do link, nunca o texto).
 
-O sucessor resume no Contexto o que a decisão antiga dizia e o que exatamente mudou — quem lê só o vigente não precisa abrir o arquivado para entender o presente.
+O sucessor resume no Contexto o que a decisão antiga dizia e o que exatamente mudou — quem lê só o vigente não precisa abrir o arquivado para entender o presente. O passo 2 é verificado por lint: `npm run lint:docs` **quebra o build** se um ADR com Status "Substituída por" continuar no diretório ativo (`checkArchivedAdrs()` em `scripts/lint-doc-links.js`, tag `[lint:adr-archived]`).
 
 ## 5. Índice dos ADRs deste repositório
 
@@ -67,6 +73,7 @@ Só o que vigora. As substituídas estão logo abaixo, em **Arquivadas**.
 | [0026](ADR-0026-cadencia-de-digest-por-matriz.md) | Cadência de digest por matriz (job de notificação por matriz) | Aceita |
 | [0027](ADR-0027-sistemas-como-ancora-de-fontes.md) | Sistemas como âncora lógica de fontes + catálogo de tipos de sistema | Aceita |
 | [0028](ADR-0028-conectores-de-estado-transicao-e-heartbeat.md) | Conectores de estado: evento sintético por transição + heartbeat quantizado | Proposta |
+| [0029](ADR-0029-escopo-multitenant-only-sem-cloud-connector.md) | Escopo multitenant-only: Cloud Connector proibido, S/4HANA somente via Event Mesh | Aceita |
 
 ### Arquivadas (`archived/`)
 
@@ -95,7 +102,8 @@ Decisões que deixaram de vigorar. Ficam fora do índice principal e fora do dir
 
 ## Anti-padrões (não faça)
 
-- Editar ADR aceito para "mantê-lo atualizado" — crie um ADR novo e marque o antigo como substituído.
+- Editar o **corpo** de ADR aceito para "mantê-lo atualizado" — adendo vai na seção **Observações** (§4); mudança de decisão exige ADR novo com o antigo marcado como substituído.
+- Usar uma Observação para **reverter ou reescrever** a Decisão — observação registra efeito de decisão posterior, correção factual ou esclarecimento; nunca decide.
 - Decisão estrutural enterrada dentro de um PLAN, sem ADR.
 - ADR sem alternativas rejeitadas — vira descrição, não decisão.
 - ADR guarda-chuva com várias decisões independentes — um ADR por decisão.

@@ -60,3 +60,7 @@ Adotamos **destinations de sistema-fonte na subaccount do ASSINANTE**, resolvida
 ## Status
 
 Aceita — 2026-08-08 *(aprovada pelo operador: "aprovo a 23"; a remoção física do ADR-0019 segue a política de limpeza de documentos vivos, executada pelo PLAN de correção de arquitetura)*.
+
+## Observações
+
+- **2026-08-10** — Esclarecimento de leitura + adendo de regra ([ADR-0029](ADR-0029-escopo-multitenant-only-sem-cloud-connector.md)): a frase "credencial nasce, roda e morre na conta do cliente" vale no plano **administrativo** (a subaccount que o assinante governa no cockpit), mas no modelo partner-managed essa subaccount vive **dentro da global account da MAV** — a posse última é do provider, e um GA Admin pode se re-conceder acesso. A promessa de custódia é integral apenas quando a subaccount está em GA do próprio cliente — cenário fora deste produto (a oferta dedicada é o Sentinel/projeto apartado). Consequências práticas: material de assessment **não deve sobre-prometer** custódia; e o fato 4 do Contexto (Cloud Connector conectando "à subaccount do próprio cliente") ficou sem efeito — o ADR-0029 proibiu qualquer conexão por túnel, porque mesmo "a subaccount dele" está em GA do provider.

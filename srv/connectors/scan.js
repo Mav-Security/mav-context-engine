@@ -266,4 +266,9 @@ async function recovery(db, { logger = console, now = Date.now() } = {}, overrid
   return { sources: sources.length, recovered };
 }
 
-module.exports = { executor, scheduleNext, recovery, computeWindow, makeBudget, refillIfDue, BUDGET_CAPACITY, defaultDeps };
+// `hasLiveScanJob` é exportado para o hook de PRIMEIRO SCAN do service (F7):
+// os três caminhos que criam job SCAN — scheduleNext (fecho), recovery (tick de
+// 10 min) e o hook de criação de fonte — precisam compartilhar EXATAMENTE o
+// mesmo predicado anti-duplicação. Reimplementá-lo no service faria os dois
+// divergirem em silêncio, que é o defeito que este export existe para evitar.
+module.exports = { executor, scheduleNext, recovery, hasLiveScanJob, computeWindow, makeBudget, refillIfDue, BUDGET_CAPACITY, defaultDeps };

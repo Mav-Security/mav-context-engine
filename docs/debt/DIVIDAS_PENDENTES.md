@@ -16,25 +16,30 @@ Severidades: `🔴 Alta` · `🟠 Média` · `🟢 Baixa` · `⚪ n/d`. Áreas e
 
 ---
 
-## 1. ✅ Acionável agora — 2 DTs
+## 1. ✅ Acionável agora — 7 DTs
 
 > Estas são de quem chega: nenhuma depende de decisão de terceiro nem de evento futuro. Ordenar da mais crítica para a menos.
 
 | DT | Sev | § | Área | Descrição |
 |---|---|---|---|---|
+| DT-CTX-SOURCE-UNIQUE-INERTE-01 ⚠️ PARCIAL | 🟠 Média | [§8](DIVIDA_TECNICA_CONSOLIDADA.md#8--f7--ui-e-work-zone-prompt_ctx_ui_workzone) | Modelo / Ingestão | **Guarda de unicidade de `Sources.destinationName` implementada (anotação inerte removida; `srv/service.js:353-380` + call site `:394`) mas NÃO provada:** faltam teste discriminador, trava anti-`@assert.unique`-de-elemento e o fecho pelo rito (item C4 de [PLAN_CTX_GUARDS_COBERTURA](../work/PLAN_CTX_GUARDS_COBERTURA.md)) |
+| DT-CTX-UPSERT-PACK-GUARD-01 | 🟠 Média | [§8](DIVIDA_TECNICA_CONSOLIDADA.md#8--f7--ui-e-work-zone-prompt_ctx_ui_workzone) | Motor / Packs | **Imutabilidade do conteúdo gerenciado vale só no PATCH:** `UpsertSimpleRule` reescreve `CONTENT_FIELDS` de regra `origin=PACK` sem passar pelo guard. Extrair a checagem para função única chamada pelos dois caminhos |
+| DT-CTX-GUARD-BATCH-01 | 🟠 Média | [§8](DIVIDA_TECNICA_CONSOLIDADA.md#8--f7--ui-e-work-zone-prompt_ctx_ui_workzone) | Service | **Guard de `Sources` recusa INSERT em lote:** lê `req.data.destinationName` quando o CAP entrega array. Fechado hoje por ausência de chamador; varrer os demais guards atrás do mesmo padrão |
+| DT-CTX-I18N-BACKEND-01 | 🟠 Média | [§8](DIVIDA_TECNICA_CONSOLIDADA.md#8--f7--ui-e-work-zone-prompt_ctx_ui_workzone) | Transversal / API | **Texto do backend continua monolíngue:** 36 mensagens de `errors.js` + 16 `{detail}` de call site + 14 campos do content pack + notas do `pack-sync` chegam em português na tela de quem escolheu inglês. Os `_i18n/messages*.properties` que o contrato de erro §5 descreve **não existem**. Catálogo de tipos já resolvido; o helper (`srv/lib/i18n-content.js`) está pronto. Frente dos packs exige decisão de produto (o texto é **gravado** no tenant, não servido) |
+| DT-CTX-SETTINGS-CREATE-TRAIL-01 | 🟢 Baixa | [§8](DIVIDA_TECNICA_CONSOLIDADA.md#8--f7--ui-e-work-zone-prompt_ctx_ui_workzone) | Notificação | **CREATE de `NotificationSettings` sem trilha:** desligar a notificação do tenant na primeira vez fica sem autor nem data. Aplicar ao CREATE o mesmo handler do UPDATE |
 | DT-CTX-PURGE-SETTINGS-01 | 🔴 Alta | [§7](DIVIDA_TECNICA_CONSOLIDADA.md#7--ciclo-de-vida-de-tenant-achado-em-operação) | Ciclo de vida | **Expurgo não limpa `TenantSettings`:** reassinar um `tenantId` já purgado faz herdar overrides antigos em silêncio. Medido no DEV: `PURGE_GRACE_DAYS=0` sobrevivendo para um tenant `PURGED` — reassinatura nasceria sem carência de unsubscribe |
 | DT-CTX-TRILHA-COMPOSITION-01 | 🟠 Média | [§6](DIVIDA_TECNICA_CONSOLIDADA.md#6--f6--evidência-prompt_ctx_evidencia) | Evidência | **Trilha de download apagável em cascata:** `ObjectRegistry.accesses` é `Composition`, então qualquer `DELETE` futuro em `ObjectRegistry`/`Extractions` leva o `ObjectAccessLog` junto (deep delete). Hoje nenhum caminho de produção deleta — o furo está fechado por ausência de chamador. Trocar por `Association` + caso que prove a preservação (mudança de schema) |
 
 ---
 
-## 2. ⛔ Aguardando decisão — 0 DTs
+## 2. ⛔ Aguardando decisão — 1 DT
 
 > **Não comece nenhuma destas sem a decisão.** O fix é conhecido; falta alguém **escolher** (produto, arquitetura, custo) ou **autorizar** (acesso a ambiente). Trabalhar antes = risco de jogar fora.
 
 | DT | Sev | § | Área | O que precisa ser decidido — e por quem |
 |---|---|---|---|---|
+| DT-CTX-CHECKDEST-RUNTIME-01 | 🟠 Média | [§8](DIVIDA_TECNICA_CONSOLIDADA.md#8--f7--ui-e-work-zone-prompt_ctx_ui_workzone) | UI / Wizard | **Três camadas de `checkSourceDestination` sem observação em runtime** (herdada da DT-VALIDATION-RUNTIME-PENDING-02, fechada em 2026-08-14). **Ato do operador:** sessão de usuário no navegador + destination de teste que possa ser adulterada e restaurada de propósito — a camada 3 (chamada de rede real) é a que dá valor à ação e nenhuma suíte a executa |
 
-*Registro vazio — a decisão da chave do cooldown foi tomada em 2026-08-09 e a DT vive apenas em [`DIVIDA_TECNICA_RESOLVIDA.md`](../work/done/DIVIDA_TECNICA_RESOLVIDA.md) §4.*
 
 ---
 

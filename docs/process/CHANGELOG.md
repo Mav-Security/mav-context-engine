@@ -6,6 +6,34 @@ Registro versionado da evolução da metodologia PLAN/PROMPT/DT deste template; 
 
 Mudança de metodologia (regra nova, formato alterado, correção de processo) entra aqui como nova entrada **no topo**, no formato `## X.Y.Z (AAAA-MM-DD)`, dizendo o que mudou e por quê. Na mesma mudança: o arquivo [`TEMPLATE_VERSION`](../../TEMPLATE_VERSION) é atualizado para o mesmo valor e os guias/templates afetados são atualizados junto — o CHANGELOG registra a evolução, não substitui os guias. Projetos instanciados absorvem mudanças comparando o seu `TEMPLATE_VERSION` com o do template.
 
+## 1.3.0 (2026-08-10)
+
+**ADR substituída sai do diretório ativo (`archived/`), com lint como call site** — mecanismo ORIGINADO
+neste repositório e retropropagado ao `mav-cap-template` na mesma data. O que passou a valer aqui:
+
+1. `checkArchivedAdrs()` em [scripts/lint-doc-links.js](../../scripts/lint-doc-links.js) (tag
+   `[lint:adr-archived]`): ADR no diretório ativo cuja seção Status diga `Substituída por` derruba
+   `npm run lint:docs`, com arquivo:linha e o ponteiro para os 4 atos do
+   [README de ADRs §4](../architecture/adr/README.md).
+2. [AGENTS.md](../../AGENTS.md) — invariante 12: marcar Status e mover para `archived/` são o MESMO ato;
+   relink dos documentos ativos para o sucessor.
+3. Praticado nos 3 arquivamentos reais deste repo: ADR-0003→0014, ADR-0015→0024, ADR-0019→0023
+   (tabela Arquivadas do índice §5).
+
+Motivação: sem lint, o passo do `mv` dependia de disciplina — decisão morta convivendo com decisão viva
+obriga cada leitor a conferir Status arquivo por arquivo.
+
+## 1.2.0 (2026-08-10)
+
+**ADR aceito: corpo inalterável + seção `## Observações` apendável** — regra revisada pelo operador em
+2026-08-10 ("essa regra de nunca modificar ADR está prejudicando o projeto"), na revisão de escopo em que o
+[ADR-0029](../architecture/adr/ADR-0029-escopo-multitenant-only-sem-cloud-connector.md) restringiu a leitura
+de ADRs aceitos. O corpo (Contexto, Decisão, Alternativas, Consequências) segue inalterável; adendos entram
+como entradas **aditivas e datadas** (`- **AAAA-MM-DD** — texto`) na seção final `## Observações`, para três
+usos: adendo de regra, correção factual descoberta depois, esclarecimento de leitura — observação **nunca**
+muda a Decisão. Codificada no [README de ADRs §4](../architecture/adr/README.md); praticada em
+ADR-0017, ADR-0023 e ADR-0027. Originada neste repositório e retropropagada ao `mav-cap-template`.
+
 ## 1.1.0 (2026-08-08)
 
 **Protocolo de execução para PROMPTs** — a metodologia passa a disciplinar também o comportamento do agente EXECUTOR, não só a redação:

@@ -176,10 +176,9 @@ O produto resolve com `selectionStrategy: alwaysSubscriber`: destination criada 
    > **Pegadinha medida (2026-08-08):** sem o sufixo `/oauth/token` o SDK posta na RAIZ do domínio de autenticação, que responde **200 com uma página de erro de CSRF** — não um token. O sintoma no worker é `Failed to build headers` com a causa aninhada *"tried to provide authorization tokens but failed in all cases"*, e nenhum indício de qual campo está errado. Diagnóstico de 1 min: `POST <tokenServiceUrl>` e `POST <tokenServiceUrl>/oauth/token` com `grant_type=client_credentials` — só o segundo devolve `access_token`.
 3. Criar a `Source` via OData apontando para esse nome ([requests/ingestao.http](../../api/requests/ingestao.http)).
 
-> **Nota de migração (ADR-0023):** até 2026-08-08 a destination de fonte vivia na subaccount do **provider**
-> (`mav-ctx-auditlog-mgmt`, criada na F4). É ela que **mascara** o defeito no DEV — com ela no ar, um SCAN
-> mal configurado ainda lê o audit log errado. Ao final da cadeia de observação o operador **remove** a
-> destination homônima do provider; a leitura só é confiável depois disso.
+> **Não pode existir destination homônima na subaccount do provider.** Uma `mav-ctx-auditlog-mgmt` no provider
+> mascara erro de configuração no DEV: com ela no ar, um SCAN mal configurado ainda lê um audit log — o errado.
+> Remova-a ao final da cadeia de observação; a leitura só é confiável depois disso ([ADR-0023](../../architecture/adr/ADR-0023-destinations-de-fonte-na-subaccount-do-tenant.md)).
 
 **Diagnóstico do SCAN (SQL no container do TENANT — túnel da §4):**
 
@@ -359,8 +358,7 @@ foi renomeada em 2026-08-09, **in place**, sem recriar nem reprovisionar nada.
 **A alavanca:** `cf rename-service` e `cf rename` trocam o nome preservando o GUID. O
 deploy service do MTA rastreia por GUID/label, não por nome — **medido**: renomeada a
 instância `-auditlog`, o `cf mta mav-context-engine` seguiu listando-a (sob o nome novo,
-ainda bindada ao `srv`). Renomear **não** é `delete` + `create`; a premissa contrária custou
-uma análise inteira antes de ser derrubada.
+ainda bindada ao `srv`). Renomear **não** é `delete` + `create`.
 
 Sequência executada (9 objetos, todos com `OK` e reversíveis pelo comando inverso):
 
@@ -387,3 +385,136 @@ Depois: sincronizar o `mta.yaml` (nomes de módulo, `resources` e **todas** as r
 **Cuidado que sobrevive a esta operação:** `mav-ctx-object-store` é `existing-service` de
 propósito — o MTA não o cria nem o apaga, e um `cf undeploy --delete-services` não leva
 junto a evidência de todos os tenants.
+
+---
+
+## 8. Shell de UI — deploy e federação no Work Zone (F7)
+
+O shell vive em repositório próprio (`mav-context-engine-shell`, [ADR-0002](../../architecture/adr/ADR-0002-apps-ui5-em-shell-separado.md)) e tem ciclo de deploy independente do backend.
+
+### 8.1 Deploy do shell
+
+```bash
+cd ../mav-context-engine-shell
+npm install            # só na primeira vez (mbt + ui5-cli)
+mbt build              # gera mta_archives/mav-ctx-shell_1.0.0.mtar
+cf deploy mta_archives/mav-ctx-shell_1.0.0.mtar
+```
+
+O build roda `tools/sync-shared.js` antes de tudo: `apps/shared/` é a fonte única dos módulos compartilhados e é copiada para dentro de cada app, porque o `ui5 build` só empacota `webapp/` e os apps ficam isolados no HTML5 Application Repository. As cópias em `apps/*/webapp/shared/` são artefato — não se editam.
+
+**Se o `mbt build` falhar com `artifact not found`:** o `archiveName` do `ui5-deploy.yaml` de algum app não bate com o nome declarado em `build-parameters.requires` do `mta.yaml`. Os dois têm de ser idênticos ao nome do módulo.
+
+### 8.2 Rota por assinante (standalone)
+
+O approuter é multitenant por `TENANT_HOST_PATTERN`, mas a **rota de cada assinante é mapeada à mão em DEV** — não há automação (é decisão registrada: automatizar só com volume que justifique).
+
+```bash
+cf map-route mav-ctx-shell cfapps.us10-001.hana.ondemand.com \
+  --hostname customer-consumer-subaccount-mav-ctx-shell
+```
+
+**A URL SEMPRE carrega o subdomínio do assinante.** Não existe entrada de UI "do provider": o `TENANT_HOST_PATTERN` extrai o subdomínio do host, e sem ele o approuter monta o authorize contra um endereço de XSUAA sem subaccount — o IdP responde *"OpenID provider cannot process the request due to configuration issues"*, que não aponta para a causa. Por isso a rota sem prefixo foi removida do `mta.yaml`: hoje o engano dá 404, que é legível.
+
+Confira com um `curl`: a URL do assinante deve responder **302/303** (redirect de login), nunca 404.
+
+```bash
+curl -s -o /dev/null -w '%{http_code}\n' \
+  https://customer-consumer-subaccount-mav-ctx-shell.cfapps.us10-001.hana.ondemand.com/
+```
+
+### 8.3 Federação no Work Zone do assinante
+
+> **Estado (2026-08-14):** a federação está **configurada e validada até o serving** — canal 7/7, tiles no launchpad do assinante, iframe autenticando — mas o carregamento dos arquivos do app pelo managed approuter está bloqueado do lado SAP (`DT-CTX-WZ-SERVING-01`, ⏸️ represada; dossiê completo em [incidents/2026-08-14-workzone-federation.md](../incidents/2026-08-14-workzone-federation.md)). **A entrada oficial do produto é o approuter customizado (§8.2)** até a SAP responder. O ambiente de federação (canais, destinations, sites) fica montado para o reteste do gatilho registrado em [DIVIDAS_REPRESADAS](../../debt/DIVIDAS_REPRESADAS.md).
+
+O produto chega ao Work Zone do assinante como **business solution assinada**: o Channel Manager cria um content provider **Local** com *Fetching Type* **Subscribed**, auto-detecta a assinatura e resolve conteúdo e runtime por ela — sem destination, sem export/import e sem Work Zone no provider. Fonte: [HTML5 Business Solutions as Content Providers](https://help.sap.com/docs/cloud-portal-service/sap-cloud-portal-service-on-cloud-foundry/developing-html5-apps-for-cross-subaccount-consumption). O fluxo *Remote* (destinations DT/RT importadas do provider) é o desenho para consumo **sem** assinatura e não se aplica a este produto.
+
+#### Pré-requisitos
+
+| Requisito | Onde |
+|---|---|
+| Trust OIDC com o tenant IAS, campo **Domain** preenchido (`<tenant>.accounts.ondemand.com`), nas duas subaccounts | *Security* → *Trust Configuration* |
+| Consumer assinado ao **SAP Build Work Zone, standard edition** — plano de **aplicação** (`standard (Application)`; o plano homônimo de serviço não tem *Create Site*) — com um site criado e marcado **Set as Default** | consumer → *Site Directory* |
+| Consumer **assinado** à app SaaS **MAV Context Engine** | consumer → *Instances and Subscriptions* |
+| A assinatura carrega as **três** dependências: `destination`, `html5-apps-repo` **app-host** e **app-runtime** | comando abaixo |
+| Tenant IAS com a URL do launchpad do consumer nos **Trusted Domains** do próprio IAS (sem ela o login do iframe termina em `…/ui/error/clickjacking`) | console do IAS → *Tenant Settings* |
+
+O campo `Domain` vazio na trust quebra o login de runtime e do Site Manager (`https://default/oauth2/authorize` → `DNS_PROBE_FINISHED_NXDOMAIN`) e derruba a assinatura do Work Zone com `422 "OIDC trust missing"`. Conferir: `btp get security/trust sap.custom --subaccount <id>`; corrigir: `btp update security/trust sap.custom --subaccount <id> --domain <tenant>.accounts.ondemand.com`.
+
+#### Passo 1 — dependências da assinatura
+
+Os presets vivem no `mtx/sidecar/package.json` (`destinations`, `html5-host`, `html5-runtime`) com as instâncias ligadas ao `mav-ctx-mtx` no `mta.yaml`. Conferir o que o provider declara e o que o assinante recebeu:
+
+```bash
+# callback do sidecar — esperado: TRÊS xsappnames (destination, app-host, app-runtime)
+curl -s -H "Authorization: Bearer $TOKEN" \
+  "https://<rota-do-mav-ctx-mtx>/-/cds/saas-provisioning/dependencies"
+
+# prova no tenant do assinante: a credencial do binding emite token no subdomínio dele
+# (401 invalid_client = dependência não propagada)
+curl -s -X POST "https://<subdomain-do-assinante>.authentication.us10.hana.ondemand.com/oauth/token" \
+  -u "<clientid>:<clientsecret da service key do mav-ctx-html5-runtime>" \
+  -d grant_type=client_credentials
+```
+
+Assinatura defasada → `PATCH {saas_registry_url}/saas-manager/v1/application/tenants/{tenantId}/subscriptions` com body `{}` (service key temporária do `mav-ctx-registry`; job de segundos, não destrutivo — §5.0a). **Nunca desassinar para atualizar dependências** — o unsubscribe leva o container HDI do tenant junto.
+
+#### Passo 2 — canal no Work Zone do assinante
+
+*Site Manager* → **Channel Manager** → **+ New** → **Content Provider**:
+
+| Campo | Valor |
+|---|---|
+| Content Provider Source | **Local** |
+| Title | `MAV Context Engine` |
+| ID | `mavctxengine` — conferir: o campo se autopreenche pelo título |
+| Fetching Type | **Subscribed** |
+| Business Solution | `mav-context-engine-dev` (auto-detectada da assinatura; a lista carrega async — "No solutions available" = fechar e reabrir o diálogo) |
+| Runtime Destination | `mav-context-engine-dev` — a **entrada da assinatura**, primeira da lista; não é destination da subaccount |
+| Demais campos | defaults |
+
+**Save** e aguardar *Created*. O *Report* do canal deve validar **7/7 apps, 2/2 catálogos, 2/2 grupos, 1/1 papel**.
+
+#### Passo 3 — papéis
+
+Consumer → *Security* → *Role Collections*: atribuir `~mavctxengine_mavctxengine.role.viewer` aos usuários (a role collection é recriada a cada recriação do canal; a atribuição por usuário persiste pelo nome) e, aos mesmos usuários, as role collections do backend (`Viewer`/`Admin`/`TenantAdmin`) — o papel do Work Zone decide o que aparece no launchpad, as do backend decidem o que o produto permite fazer.
+
+#### Passo 4 — atribuir o canal ao site
+
+**Sem este passo o launchpad fica vazio e o intent não resolve, mesmo com o canal validado e o papel atribuído ao usuário.** O conteúdo do site deriva dos papéis atribuídos **ao site**:
+
+*Site Directory* → site → **Role Assignments** → aba **Content Channels** → **Edit** → ligar o toggle do canal `MAV Context Engine` → **Save** (confirmar o diálogo — a operação roda em background). Atribuir o **canal** (e não papéis avulsos) resiste melhor a recriações do canal. Conferir: a aba deve mostrar *Assigned Channels (1)*.
+
+A recriação do canal **derruba esta atribuição** — refazê-la é parte de qualquer recriação.
+
+#### Propagação
+
+Mudança de canal e de dependência leva até ~1 h para refletir no runtime — o managed approuter e o conteúdo do site têm caches próprios do lado SAP, sem invalidação manual. Validar em janela nova, com sessão anônima, antes de concluir regressão.
+
+#### Diagnóstico — Error Log do Site Manager
+
+*Site Manager* → *Settings* → **Error Log** → **Download** (CSV). A ingestão atrasa ~1 h, e o *Correlation ID* de cada linha é o que o suporte SAP pede. Mensagens conhecidas:
+
+| Mensagem no log | Causa |
+|---|---|
+| `Invalid VCAP credentials for business service: html5-apps-repo` | Assinatura sem a dependência **app-runtime** (Passo 1). Corrigida a dependência, o approuter ainda serve o erro do **cache** por um período — validar em janela nova |
+| `Cannot GET /<appHostId>.<solução>.<app>/…` | O approuter só roteia `/<alias>.<app>/` (alias default = `sap.cloud.service`); a rota com prefixo de app-host não existe |
+
+O iframe do app é `<RT>/cp.portal/html5-ui5appruntime.html?fdcInfo=…`. Se o Runtime Destination do canal resolver para o **serviço** `html5-apps-repo-rt`, o iframe morre em **401** (o serviço é só-Bearer; browser não envia token). O RT precisa resolver para um host com **sessão de browser** — na prática, uma destination `NoAuthentication` apontando para `https://<subdomain-do-consumer>.launchpad.cfapps.us10.hana.ondemand.com`.
+
+
+### 8.4 Diagnóstico rápido
+
+| Sintoma | Onde olhar |
+|---|---|
+| 404 na URL do assinante | Rota não mapeada — §8.2 |
+| App abre em branco | Bootstrap do UI5: o `index.html` usa caminho absoluto `/resources/…`; relativo cairia em `/ctx-*/resources/…` e daria 404 |
+| App abre sem dados, 401 no console | Rota `/odata/v4/main` do `xs-app.json` ou XSUAA não compartilhado com o backend |
+| Tiles não aparecem no Work Zone | Canal não criado, papel não atribuído, ou cache de propagação (~1 h) — §8.3 passos 2 e 3 e *Propagação* |
+| App federado dá 403/404 ao abrir | `"public": true` ausente em algum `manifest.json`, ou `sap.cloud.service` divergente entre apps |
+| 404/500 em `manifest.json`/`Component.js` ao abrir o app | Baixar o **Error Log** (§8.3 *Diagnóstico*) e mapear a mensagem — dependência `app-runtime` ausente ou canal *Remote* órfão |
+| Intent não resolve (`Failed to resolve navigation target`), sem request de rede | Conteúdo do canal ainda não propagado ao runtime (~1 h), ou papel `~mavctxengine_…` não atribuído ao usuário |
+| Login roteia para `https://default/oauth2/authorize` (`DNS_PROBE_FINISHED_NXDOMAIN`) | Campo *Domain* vazio na Trust Configuration da subaccount; afeta runtime e Site Manager por igual |
+| Login do iframe termina em `…/ui/error/clickjacking` | URL do launchpad do consumer ausente dos **Trusted Domains do IAS** — §8.3 pré-requisitos |
+| Menu *HTML5 Applications* acusa `multiple subaccount level destinations with same sap.cloud.service` | Mais de uma destination de subaccount com o mesmo `sap.cloud.service` — remanescente do fluxo *Remote*; deixar o valor em no máximo uma |
+| Botão de ação sumiu para quem deveria vê-lo | `/user-api/currentUser` falhou; o app assume somente leitura por padrão (fail-closed). Não é permissão — quem barra é o backend |

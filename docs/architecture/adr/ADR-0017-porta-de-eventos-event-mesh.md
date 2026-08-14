@@ -45,3 +45,7 @@ O pilar Connect nasceu pull-only na referência: conectores que consultam APIs d
 ## Status
 
 Aceita — 2026-08-06. *(Proveniência: PLAN master P8/§3.3, Revisão 5 — item 5 do operador; materializada pela frente F0.)*
+
+## Observações
+
+- **2026-08-10** — Adendo de regra ([ADR-0029](ADR-0029-escopo-multitenant-only-sem-cloud-connector.md)): a porta push deixou de ser *aditiva* para o S/4 e passou a ser **a única integração S/4 do produto** — o conector pull `S4_PRIVATE` (Connectivity/Cloud Connector) citado neste corpo saiu do portfólio, porque túnel terminando em subaccount da GA do provider é proibido por compliance. Toda menção deste ADR a "pull do S/4" lê-se sob essa restrição; a porta push permanece aditiva apenas para as fontes pull por API (BTP/cloud).

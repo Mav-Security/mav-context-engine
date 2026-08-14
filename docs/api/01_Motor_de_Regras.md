@@ -75,7 +75,7 @@ Não existe tela nem entidade de conexão no produto ([**ADR-0023**](../architec
 
 | Propriedade | Obrigatória | Valores | Significado |
 |---|---|---|---|
-| `MAV.connectorType` | sim | `AUDITLOG`, `S4_PRIVATE`, `CPI`, `IAS_CHANGELOG`, `EVENT_MESH` | qual conector lê esta fonte (consumido na F4) |
+| `MAV.connectorType` | sim | `AUDITLOG`, `CPI`, `IAS_CHANGELOG`, `EVENT_MESH` — nunca um tipo que exija Cloud Connector/túnel ([ADR-0029](../architecture/adr/ADR-0029-escopo-multitenant-only-sem-cloud-connector.md)) | qual conector lê esta fonte (consumido na F4) |
 
 Exemplo de destination (cockpit **do cliente** → Connectivity → Destinations):
 

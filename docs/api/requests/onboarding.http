@@ -1,0 +1,187 @@
+### Onboarding e autorização — MAV Context Engine (F7)
+###
+### Contrato completo: ../05_Autorizacao_e_Onboarding.md
+###
+### Caminho: o serviço responde em /main (@path com barra inicial = absoluto no CAP).
+### Pelo shell a URL é /odata/v4/main e o approuter reescreve.
+###
+### O token precisa ser do ASSINANTE (subdomínio dele), não do provider:
+### as destinations de fonte vivem na subaccount do cliente (ADR-0023), e a
+### listagem recusa contexto de outro tenant.
+
+@srv = https://mav-context-engine-cf-dev-mav-context-engine-dev-mav-ctx-srv.cfapps.us10-001.hana.ondemand.com
+@base = {{srv}}/main
+@token = {{$dotenv TOKEN_ASSINANTE}}
+
+### ─────────────────────────────────────────────────────────────
+### 1. Catálogo de tipos de sistema (Viewer)
+###    O que cada tipo emite, o guia da SAP e a receita da destination.
+###    `availability`: "available" = criável; "planned" = roadmap.
+GET {{base}}/listSystemTypes()
+Authorization: Bearer {{token}}
+
+### ─────────────────────────────────────────────────────────────
+### 2. Destinations do assinante que servem como fonte (Admin)
+###    Devolve só {name, connectorType, available} — nunca credencial.
+###    Lista vazia NÃO é erro: significa que o cliente ainda não cadastrou
+###    destination no cockpit da subaccount dele.
+GET {{base}}/listSourceCandidates()
+Authorization: Bearer {{token}}
+
+### 2b. Isolamento — com token do PROVIDER isto TEM de responder 403
+###     `destination_listing_tenant_unresolved`. Se devolver destinations,
+###     há vazamento cross-tenant.
+GET {{base}}/listSourceCandidates()
+Authorization: Bearer {{$dotenv TOKEN_PROVIDER}}
+
+### ─────────────────────────────────────────────────────────────
+### 2c. A conexão FUNCIONA? (Admin) — três camadas, a última uma
+###     LEITURA REAL contra o sistema de origem (1 página, janela de
+###     5 min, teto de 15 s). Existir e ter o contrato MAV.* não prova
+###     que a credencial vale.
+###     Destination sadia → 200 {"ok":true,"stage":"CREDENTIAL","connectorType":"AUDITLOG"}
+POST {{base}}/checkSourceDestination
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "destinationName": "Central_Audit_Log_Service" }
+
+### 2d. Reprovar NÃO é erro HTTP: é 200 com ok:false + stage + code.
+###     Para ver este caminho, adultere o clientSecret da destination no
+###     cockpit do consumer e repita o request acima:
+###       → 200 {"ok":false,"stage":"CREDENTIAL","code":"source_check_read_failed"}
+###         com "HTTP 401" na message.
+###     Destination sem MAV.connectorType → stage "DESTINATION",
+###     code "destination_missing_contract".
+###     Tipo sem conector (ex.: S4_PRIVATE) → stage "CONNECTOR",
+###     code "connector_not_available".
+
+### 2e. Destination inexistente, sim, É erro — 404 destination_not_found.
+###     A fronteira é deliberada: reprovar é desfecho da verificação,
+###     "não existe" é pedido sobre coisa que não está lá.
+POST {{base}}/checkSourceDestination
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "destinationName": "Fantasma_Que_Nao_Existe" }
+
+### 2f. Sem papel Admin → 403 (a verificação usa a credencial do cliente
+###     para falar com o sistema dele; não é operação de quem só acompanha).
+POST {{base}}/checkSourceDestination
+Authorization: Bearer {{$dotenv TOKEN_VIEWER}}
+Content-Type: application/json
+
+{ "destinationName": "Central_Audit_Log_Service" }
+
+### ─────────────────────────────────────────────────────────────
+### 3. Sistema — âncora lógica das fontes (Admin)
+POST {{base}}/Systems
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "type": "BTP_SUBACCOUNT",
+  "name": "BTP — Subaccount de produção",
+  "description": "Subaccount onde roda o ambiente produtivo"
+}
+
+### 3b. Fontes agrupadas por sistema
+GET {{base}}/Systems?$expand=sources($select=destinationName,enabled)
+Authorization: Bearer {{token}}
+
+### ─────────────────────────────────────────────────────────────
+### 4. Fonte vinculada ao sistema (Admin)
+###    Criar HABILITADA enfileira a primeira varredura na hora.
+###    Substitua system_ID pelo ID devolvido no passo 3.
+POST {{base}}/Sources
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "destinationName": "Central_Audit_Log_Service",
+  "system_ID": "00000000-0000-0000-0000-000000000000",
+  "scanEveryMinutes": 60,
+  "scanOverlapMinutes": 5
+}
+
+### 4b. A varredura já está na fila? (deve aparecer SCAN/QUEUED em segundos)
+GET {{base}}/JobRuns?$filter=kind eq 'SCAN'&$orderby=createdAt desc&$top=5
+Authorization: Bearer {{token}}
+
+### 4c. Fonte SEM sistema continua válida (retrocompatibilidade permanente)
+POST {{base}}/Sources
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "destinationName": "Fonte_Sem_Sistema" }
+
+### ─────────────────────────────────────────────────────────────
+### 5. Conteúdo — instala a matriz gerenciada (nasce INATIVA)
+GET {{base}}/listContentPacks()
+Authorization: Bearer {{token}}
+
+###
+POST {{base}}/installContentPack
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "packId": "btp-audit-baseline" }
+
+### ─────────────────────────────────────────────────────────────
+### 6. Destinatários DESTA matriz (ADR-0024 — não é do tenant)
+POST {{base}}/MatrixNotificationTargets
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "matrix_ID": "00000000-0000-0000-0000-000000000000",
+  "channel": "EMAIL",
+  "address": "seguranca@cliente.com.br"
+}
+
+### ─────────────────────────────────────────────────────────────
+### 7. Cadência do resumo DESTA matriz (ADR-0026)
+PATCH {{base}}/RuleMatrices(00000000-0000-0000-0000-000000000000)
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "digestEveryMinutes": 60 }
+
+### ─────────────────────────────────────────────────────────────
+### 8. Ativação — publicar NÃO ativa; ligar a detecção é ato próprio
+POST {{base}}/setMatrixActive
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "matrix": "00000000-0000-0000-0000-000000000000", "active": true }
+
+### ─────────────────────────────────────────────────────────────
+### 9. Execuções — `lastError` é o que transforma silêncio em diagnóstico
+GET {{base}}/JobRuns?$orderby=createdAt desc&$top=20
+Authorization: Bearer {{token}}
+
+### 9b. Só o que falhou
+GET {{base}}/JobRuns?$filter=status eq 'FAILED'&$select=kind,status,lastError,scheduledAt
+Authorization: Bearer {{token}}
+
+### 9c. JobRuns é somente leitura — isto TEM de ser recusado
+PATCH {{base}}/JobRuns(00000000-0000-0000-0000-000000000000)
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "status": "COMPLETED" }
+
+### ─────────────────────────────────────────────────────────────
+### 10. Autorização por papel — com token de VIEWER, tudo abaixo dá 403
+POST {{base}}/setMatrixActive
+Authorization: Bearer {{$dotenv TOKEN_VIEWER}}
+Content-Type: application/json
+
+{ "matrix": "00000000-0000-0000-0000-000000000000", "active": true }
+
+### 10b. Settings da assinatura exigem TenantAdmin — 403 até para Admin
+POST {{base}}/setTemplateMode
+Authorization: Bearer {{$dotenv TOKEN_ADMIN}}
+Content-Type: application/json
+
+{ "mode": "CUSTOM" }

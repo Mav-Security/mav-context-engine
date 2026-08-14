@@ -78,6 +78,22 @@ const MESSAGES = {
   destination_wrong_connector: "Destination '{name}' é do tipo '{actual}', mas a fonte exige '{expected}'.",
   source_budget_exhausted: "Orçamento de páginas da fonte esgotado ({consumed} consumida(s)); a janela re-executa após o refill.",
   ingest_unknown_connector: "Sem normalizador para o connectorType '{connectorType}' — ingestão recusada (nunca 'meio certa').",
+
+  // ── Sistemas e catálogo de tipos (ADR-0027) ──────────────────────
+  connector_not_available: "O conector '{connectorType}' ainda não está disponível neste produto — a fonte não pode ser criada. Consulte o catálogo de tipos de sistema para ver o que já é suportado.",
+  system_name_taken: "Já existe um sistema chamado '{name}'. Escolha um nome que o diferencie do outro (ex.: 'IAS Produção' e 'IAS Sandbox') — a comparação ignora maiúsculas/minúsculas e espaços nas pontas.",
+  source_destination_taken: "A destination '{destinationName}' já está cadastrada como fonte. Duas fontes para a mesma destination fariam o produto ler o mesmo sistema duas vezes — e você receberia cada alerta em duplicidade.",
+  destination_listing_tenant_unresolved: "Não foi possível obter o contexto do assinante para listar as destinations. A listagem foi recusada em vez de devolver as destinations do provedor (ADR-0023).",
+
+  // ── Verificação de destination de fonte (F7 — DIAGNÓSTICO, não rejeição) ──
+  // Estes dois códigos viajam no `code`/`message` do `SourceCheckResult` da
+  // action `checkSourceDestination`, nunca num envelope de erro HTTP: falha de
+  // verificação é desfecho normal do assistente (o wizard a mostra inline) e
+  // lançá-la abriria caixa de erro para um resultado esperado. Ficam aqui
+  // porque este é o catálogo de mensagens do produto — texto que o usuário lê
+  // não nasce solto no módulo que o emite.
+  source_check_read_failed: "A destination '{name}' foi encontrada, mas a leitura de teste no sistema de origem falhou ({detail}). Confira no cockpit da sua subaccount a URL, a credencial e a permissão do cliente OAuth — o produto lê o sistema de origem, nunca o altera.",
+  source_check_timeout: "A destination '{name}' foi encontrada, mas o sistema de origem não respondeu à leitura de teste em {timeoutMs} ms. Pode ser indisponibilidade momentânea: verifique novamente antes de concluir que o cadastro está errado.",
 };
 
 /**
@@ -353,6 +369,80 @@ function ingestUnknownConnector(connectorType) {
   return buildError('ingest_unknown_connector', 422, { connectorType });
 }
 
+/** 422 — o catálogo anuncia o tipo como `planned`; conector ainda não existe (ADR-0027). */
+function connectorNotAvailable(connectorType) {
+  return buildError('connector_not_available', 422, { connectorType });
+}
+
+/**
+ * 409 — outro sistema do tenant já usa esse nome (comparação sem caixa e sem
+ * espaços de borda).
+ *
+ * É POLÍTICA de service, não integridade de banco: o nome é rótulo do cliente,
+ * a chave continua sendo o `ID`. O 409 diz "conflito com o estado atual" — o
+ * pedido é bem formado, só disputa um nome já ocupado.
+ */
+function systemNameTaken(name) {
+  return buildError('system_name_taken', 409, { name });
+}
+
+/**
+ * 409 — já existe uma fonte apontando para essa destination.
+ *
+ * Diferente de `systemNameTaken`, a comparação aqui é EXATA (só `trim`): o
+ * `destinationName` não é rótulo humano, é o identificador com que o SDK
+ * procura a destination na subaccount do assinante. Tratar "Foo" e "foo" como
+ * o mesmo nome recusaria duas destinations que o cliente pode legitimamente
+ * ter — o produto não tem como afirmar que o Destination Service as considera
+ * iguais, e recusar por suposição é pior do que aceitar.
+ */
+function sourceDestinationTaken(destinationName) {
+  return buildError('source_destination_taken', 409, { destinationName });
+}
+
+/**
+ * 403 — não deu para provar o contexto do assinante antes de listar destinations.
+ *
+ * Existe porque `getAllDestinationsFromDestinationService` faz FALLBACK
+ * SILENCIOSO para o provider quando o token do subscriber falha (medido:
+ * `iss` inexistente e JWT forjado devolvem as destinations da MAV sem lançar).
+ * Recusar é a única resposta correta: devolver a lista do provider seria
+ * mostrar ao cliente conexões que não são dele.
+ */
+function destinationListingTenantUnresolved() {
+  return buildError('destination_listing_tenant_unresolved', 403, {});
+}
+
+/**
+ * 422 — a destination resolve e o produto tem conector, mas a leitura MÍNIMA
+ * contra o sistema de origem falhou (credencial recusada, URL sem a API,
+ * cliente OAuth sem permissão).
+ *
+ * NÃO é rejeição: o envelope é consumido como DIAGNÓSTICO no
+ * `SourceCheckResult` de `checkSourceDestination` (docs/api/05 §4). O status
+ * está preenchido para o dia em que algum caminho precise lançá-lo — 422
+ * porque o pedido é sintaticamente válido e o que falha é a regra "a conexão
+ * tem de funcionar".
+ *
+ * `{detail}` é derivado só de status HTTP e código de rede — NUNCA do corpo da
+ * resposta, que pode ecoar token do cliente.
+ */
+function sourceCheckReadFailed(name, detail) {
+  return buildError('source_check_read_failed', 422, { name, detail });
+}
+
+/**
+ * 422 — a leitura mínima da verificação não respondeu dentro do teto.
+ *
+ * Código próprio (e não `source_check_read_failed`) porque a reação do cliente
+ * é outra: timeout costuma ser indisponibilidade momentânea, e a tela oferece
+ * "verificar de novo" em vez de mandar o usuário mexer no cockpit. Mesmo
+ * status e mesma natureza de diagnóstico do irmão acima.
+ */
+function sourceCheckTimeout(name, timeoutMs) {
+  return buildError('source_check_timeout', 422, { name, timeoutMs });
+}
+
 /**
  * Converte o envelope { code, status, message } num Error lançável — para os
  * caminhos SEM `req` (worker/conectores), onde não existe `req.reject`. O
@@ -405,5 +495,11 @@ module.exports = {
   artifactExpired,
   sourceBudgetExhausted,
   ingestUnknownConnector,
+  connectorNotAvailable,
+  systemNameTaken,
+  sourceDestinationTaken,
+  destinationListingTenantUnresolved,
+  sourceCheckReadFailed,
+  sourceCheckTimeout,
   asError,
 };

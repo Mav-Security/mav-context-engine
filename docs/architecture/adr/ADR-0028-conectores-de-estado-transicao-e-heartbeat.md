@@ -64,11 +64,11 @@ Regras operacionais:
 
 ### Negativas e custos aceitos
 
-- **A defasagem é a cadência.** Uma queda é percebida em até um ciclo de varredura (piso de 15 min pela premissa P3 do PLAN master) mais a cadência do digest. Conector de estado **não** é monitoração em tempo real, e prometer isso seria falso — quem precisa de segundos precisa de porta push.
+- **A defasagem é a cadência.** Uma queda é percebida em até um ciclo de varredura — **piso de 10 min** desde a emenda de 2026-08-10 à premissa P3 do PLAN master (diretriz do operador, motivada por esta classe de fonte) — mais a cadência do digest. Conector de estado **não** é monitoração em tempo real, e prometer isso seria falso — quem precisa de segundos precisa de porta push.
 - Uma coluna JSON a mais por fonte, que cresce com o número de escopos do sistema observado; fonte com centenas de escopos exige teto declarado no PLAN do conector.
 - O heartbeat pode duplicar num retry se algum campo escapar da quantização (regra 6) — defeito de conector, não do modelo, mas silencioso: só aparece como par de eventos quase idênticos no mesmo ciclo.
 - `occurredAt` sintético não é o instante do fato: correlação fina com log de terceiro (o trace do próprio sistema observado) fica limitada à janela do ciclo.
 
 ## Status
 
-Proposta — 2026-08-10. *(Primeira materialização: [PLAN_CTX_CONECTIVIDADE_SCC](../../work/PLAN_CTX_CONECTIVIDADE_SCC.md), conector `SCC_MONITOR`.)*
+Proposta — 2026-08-10. *(A primeira materialização planejada — conector `SCC_MONITOR` do [PLAN_CTX_CONECTIVIDADE_SCC](../../work/PLAN_CTX_CONECTIVIDADE_SCC.md) — morreu no mesmo dia com o [ADR-0029](ADR-0029-escopo-multitenant-only-sem-cloud-connector.md), que proibiu conexão por túnel e reescopou a F4c. O modelo de estado permanece Proposta, sem consumidor, até existir fonte de estado **sem túnel** — candidata natural: `CALM`, ROTEIRO §4.5d. Não promover a Aceita antes disso: decisão sem materialização violaria o invariante "nada sem consumidor".)*

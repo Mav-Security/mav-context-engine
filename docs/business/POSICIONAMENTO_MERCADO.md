@@ -26,7 +26,7 @@ A consequência é sempre a mesma: **a informação existia, mas ninguém foi av
 
 | Funcionalidade | O que faz | Valor para o cliente |
 |---|---|---|
-| **Connect** | Leitura das fontes SAP por conectores plugáveis — serviços BTP e S/4HANA — sem agente instalado e sem escrita: acesso somente leitura, no nível da conexão | Uma ferramenta, várias fontes; nada é alterado nos sistemas observados |
+| **Connect** | Leitura das fontes SAP por conectores plugáveis — serviços BTP por API e S/4HANA **por eventos que o próprio cliente escolhe emitir** — sem agente instalado, sem escrita e **sem túnel na rede do cliente** (ADR-0029): acesso somente leitura, no nível da conexão | Uma ferramenta, várias fontes; nada é alterado nos sistemas observados; nenhuma credencial de ERP e nenhum acesso à rede interna ficam com o fornecedor |
 | **Normalize** | Conversão para o modelo comum, com enriquecimento de contexto (quem, o quê, onde, quando — no mesmo formato para toda fonte) | Eventos comparáveis entre sistemas; fim do tratamento artesanal por console |
 | **Classify** | Categorização por regras simples definidas por quem opera — cada área descreve o que importa para ela — e, com IA, regras sugeridas e criadas por conversa, sempre com validação prévia | Quem conhece a operação escreve a regra, sem time de dados; o motor vigia na cadência escolhida (em minutos, não 1× por dia) |
 | **Analyze** | Machine learning e análises sobre o histórico normalizado: resumos periódicos, explicação do que aconteceu no período, sugestões de ajuste | Menos ruído, mais sinal; o produto aprende o padrão do próprio cliente |
@@ -62,6 +62,7 @@ A porta de entrada natural é a operação do dia a dia — a integração que f
 - **Não remedia nem altera sistemas conectados** — não provisiona, não revoga, não bloqueia. Isso é decisão de design (integridade do registro), não limitação.
 - **Não substitui os serviços da SAP** — consome Audit Log, eventos e APIs oficiais e devolve contexto, classificação e resposta em cima deles.
 - **Não exige time de dados** — as regras são simples, o copiloto explica, e o ML trabalha com o que o produto já coletou.
+- **Não é a oferta dedicada/instalável** — o Context Engine é exclusivamente SaaS multitenant ([ADR-0029](../architecture/adr/ADR-0029-escopo-multitenant-only-sem-cloud-connector.md)): nenhum túnel para a conta do fornecedor, S/4 só por eventos. O cliente que exigir instalação no próprio ambiente (global account dele, custódia total, leitura profunda do ERP) é atendido pelo **Sentinel da MAV** ou por projeto apartado sob demanda — outra oferta do portfólio, não uma variante deste produto.
 
 ## Onde nos encaixamos — vizinhos, não concorrentes
 

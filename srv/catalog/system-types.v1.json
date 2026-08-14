@@ -1,0 +1,200 @@
+{
+  "catalogVersion": "2.1.0",
+  "_comment": [
+    "Catálogo built-in de TIPOS DE SISTEMA (ADR-0027). Distribuído pelo deploy —",
+    "nunca lido de fonte externa (mesmo regime dos content packs, ADR-0022).",
+    "",
+    "CONTRATO DO CAMPO `availability` (o mais importante deste arquivo):",
+    "  available -> o conector JÁ EXISTE no produto; a fonte pode ser criada.",
+    "               Entrada `available` sem conector correspondente no registry",
+    "               QUEBRA a suíte (teste estrutural TC-F7-12).",
+    "  planned   -> o conector ainda NÃO existe. NUNCA cria fonte: o backend",
+    "               recusa com `connector_not_available` (422).",
+    "",
+    "CONTRATO DO TEXTO HUMANO (v2.1.0, 2026-08-10 — o catálogo é servido no",
+    "idioma do request; a UI não traduz o que vem do servidor):",
+    "  `name`, `description`, `captures` -> o que o cliente LÊ. SEMPRE na forma",
+    "               { \"pt\": \"…\", \"en\": \"…\" }, com os dois idiomas preenchidos.",
+    "               Faltar um QUEBRA a suíte (TC-F7-15). Em runtime o que falta",
+    "               cai no português — nunca vira chave crua na tela.",
+    "               Sim, isso duplica \"Audit Log API\" nos dois idiomas: o preço",
+    "               de não haver julgamento de \"isto é nome próprio?\" no caminho",
+    "               de quem acrescenta uma fonte. É esse julgamento que erra.",
+    "  valores de `destinationRecipe` -> string CRUA quando é literal a copiar",
+    "               (`HTTP`, `OAuth2ClientCredentials`, `MAV.connectorType`), e",
+    "               { pt, en } quando é instrução a ler (`URL`, `_hint`).",
+    "  Idioma novo = acrescentar na allowlist de `srv/lib/i18n-content.js` E",
+    "               completar TODOS os campos aqui. Nenhum app muda.",
+    "",
+    "APRESENTAÇÃO (decisão do operador, 2026-08-10 — adendo no ADR-0027):",
+    "  `planned` NÃO aparece mais como roadmap na superfície do produto. O campo",
+    "  continua no DADO, honesto, porque é ele que sustenta a recusa do backend e",
+    "  a verificação estrutural; quem decide exibir ou esconder é a UI.",
+    "",
+    "Ao entregar um conector novo, mover a entrada para `available` NO MESMO ato.",
+    "O caminho inverso (esquecer de mover) é o custo aceito registrado no ADR-0027.",
+    "",
+    "PROIBIÇÕES DE CONTEÚDO (ADR-0029 §5, verificadas na suíte): nenhuma fonte que",
+    "dependa de túnel entra aqui — nem como roadmap. Por isso o tipo S/4HANA saiu",
+    "(a única porta que lhe resta é Event Mesh, que é push e não fonte de leitura),",
+    "e o tipo de governança de acesso saiu por rodar sobre uma subaccount BTP, já",
+    "coberta por `BTP_SUBACCOUNT` (decisão do operador, 2026-08-10)."
+  ],
+  "types": [
+    {
+      "type": "BTP_SUBACCOUNT",
+      "name": { "pt": "SAP BTP — Subaccount", "en": "SAP BTP — Subaccount" },
+      "description": {
+        "pt": "Subaccount da SAP Business Technology Platform: quem entrou, o que foi configurado e quais serviços mudaram.",
+        "en": "SAP Business Technology Platform subaccount: who signed in, what was configured and which services changed."
+      },
+      "sources": [
+        {
+          "connectorType": "AUDITLOG",
+          "availability": "available",
+          "name": { "pt": "Audit Log API", "en": "Audit Log API" },
+          "captures": {
+            "pt": "Autenticação, emissão de token, mudanças de role collection, service bindings e alterações de configuração da subaccount.",
+            "en": "Authentication, token issuing, role collection changes, service bindings and subaccount configuration changes."
+          },
+          "guide": "https://help.sap.com/docs/btp/sap-business-technology-platform/audit-log-retrieval-api-usage-for-subaccounts-in-cloud-foundry-environment",
+          "destinationRecipe": {
+            "Type": "HTTP",
+            "Authentication": "OAuth2ClientCredentials",
+            "URL": {
+              "pt": "URL da instância auditlog-management (plano default) da SUA subaccount",
+              "en": "URL of the auditlog-management instance (default plan) in YOUR subaccount"
+            },
+            "MAV.connectorType": "AUDITLOG",
+            "_hint": {
+              "pt": "Crie a instância `auditlog-management` (plano `default`), gere uma service key e use clientid/clientsecret/url dela na destination.",
+              "en": "Create the `auditlog-management` instance (`default` plan), generate a service key and use its clientid/clientsecret/url in the destination."
+            }
+          }
+        },
+        {
+          "connectorType": "CF_EVENTS",
+          "availability": "planned",
+          "name": { "pt": "CF Events", "en": "CF Events" },
+          "captures": {
+            "pt": "Ciclo de vida de apps e serviços: deploy, restart, bind/unbind, escala.",
+            "en": "App and service lifecycle: deploy, restart, bind/unbind, scaling."
+          },
+          "guide": "https://help.sap.com/docs/btp/sap-business-technology-platform/monitoring-and-troubleshooting"
+        }
+      ]
+    },
+    {
+      "type": "BTP_GLOBAL_ACCOUNT",
+      "name": { "pt": "SAP BTP — Global Account", "en": "SAP BTP — Global Account" },
+      "description": {
+        "pt": "Global account da SAP BTP: o que muda acima das subaccounts — administração da conta, entitlements e ciclo de vida das subaccounts.",
+        "en": "SAP BTP global account: what changes above the subaccounts — account administration, entitlements and subaccount lifecycle."
+      },
+      "sources": [
+        {
+          "connectorType": "CENTRAL_AUDITLOG",
+          "availability": "planned",
+          "name": { "pt": "Central Audit Log API", "en": "Central Audit Log API" },
+          "captures": {
+            "pt": "Trilha de auditoria no nível da global account: administração da conta, atribuição de entitlements e criação/remoção de subaccounts.",
+            "en": "Audit trail at global account level: account administration, entitlement assignment and subaccount creation/removal."
+          },
+          "guide": "https://help.sap.com/docs/btp/sap-business-technology-platform/audit-log-retrieval-api-for-global-accounts-in-cloud-foundry-environment"
+        }
+      ]
+    },
+    {
+      "type": "IAS",
+      "name": { "pt": "IAS — SAP Cloud Identity Services (Identity Authentication)", "en": "IAS — SAP Cloud Identity Services (Identity Authentication)" },
+      "description": {
+        "pt": "Provedor de identidade: autenticação, administração de usuários e mudanças de configuração do tenant.",
+        "en": "Identity provider: authentication, user administration and tenant configuration changes."
+      },
+      "sources": [
+        {
+          "connectorType": "IAS_AUDITLOG",
+          "availability": "planned",
+          "name": { "pt": "Audit Log API", "en": "Audit Log API" },
+          "captures": {
+            "pt": "Logins, falhas de autenticação, bloqueios, alterações de política de senha e de configuração do tenant.",
+            "en": "Sign-ins, authentication failures, lockouts, password policy changes and tenant configuration changes."
+          },
+          "guide": "https://help.sap.com/docs/identity-authentication/identity-authentication/audit-logs"
+        },
+        {
+          "connectorType": "CF_EVENTS",
+          "availability": "planned",
+          "name": { "pt": "CF Events", "en": "CF Events" },
+          "captures": {
+            "pt": "Ciclo de vida de apps e serviços: deploy, restart, bind/unbind, escala.",
+            "en": "App and service lifecycle: deploy, restart, bind/unbind, scaling."
+          },
+          "guide": "https://help.sap.com/docs/btp/sap-business-technology-platform/monitoring-and-troubleshooting"
+        },
+        {
+          "connectorType": "IAS_CHANGELOG",
+          "availability": "planned",
+          "name": { "pt": "Change Log Events", "en": "Change Log Events" },
+          "captures": {
+            "pt": "Criação, alteração e exclusão de usuários e grupos (SCIM) — quem mudou o quê no cadastro de identidades.",
+            "en": "Creation, change and deletion of users and groups (SCIM) — who changed what in the identity directory."
+          },
+          "guide": "https://help.sap.com/docs/identity-authentication/identity-authentication/change-log"
+        }
+      ]
+    },
+    {
+      "type": "CPI",
+      "name": { "pt": "CPI — SAP Integration Suite (Cloud Integration)", "en": "CPI — SAP Integration Suite (Cloud Integration)" },
+      "description": {
+        "pt": "Plataforma de integração: quem alterou artefatos e credenciais de integração e como as mensagens estão sendo processadas.",
+        "en": "Integration platform: who changed integration artefacts and credentials, and how messages are being processed."
+      },
+      "sources": [
+        {
+          "connectorType": "CPI_AUDITLOG",
+          "availability": "planned",
+          "name": { "pt": "Audit Log API", "en": "Audit Log API" },
+          "captures": {
+            "pt": "Alterações de configuração do tenant de integração: deploy de integration flow, mudança de credencial de segurança e de material de chave.",
+            "en": "Integration tenant configuration changes: integration flow deployment, security credential changes and key material changes."
+          },
+          "guide": "https://help.sap.com/docs/integration-suite/sap-integration-suite/auditing-and-logging-information-for-cloud-integration"
+        },
+        {
+          "connectorType": "CF_EVENTS",
+          "availability": "planned",
+          "name": { "pt": "CF Events", "en": "CF Events" },
+          "captures": {
+            "pt": "Ciclo de vida de apps e serviços: deploy, restart, bind/unbind, escala.",
+            "en": "App and service lifecycle: deploy, restart, bind/unbind, scaling."
+          },
+          "guide": "https://help.sap.com/docs/btp/sap-business-technology-platform/monitoring-and-troubleshooting"
+        },
+        {
+          "connectorType": "CPI_MPL",
+          "availability": "planned",
+          "name": { "pt": "Monitoring Events", "en": "Monitoring Events" },
+          "captures": {
+            "pt": "Processamento de mensagens (Message Processing Log): execução, falha, retentativa e tempo de processamento por integration flow.",
+            "en": "Message processing (Message Processing Log): run, failure, retry and processing time per integration flow."
+          },
+          "guide": "https://help.sap.com/docs/integration-suite/sap-integration-suite/message-processing-logs"
+        }
+      ]
+    },
+    {
+      "type": "OTHER",
+      "name": {
+        "pt": "Outro sistema",
+        "en": "Other system"
+      },
+      "description": {
+        "pt": "Sistema que ainda não está no catálogo. O agrupamento funciona igual — o catálogo sugere, não limita (ADR-0027).",
+        "en": "A system that is not in the catalogue yet. Grouping works the same way — the catalogue suggests, it does not limit (ADR-0027)."
+      },
+      "sources": []
+    }
+  ]
+}

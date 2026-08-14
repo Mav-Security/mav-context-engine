@@ -52,4 +52,4 @@ Instruções rápidas (não copiar para o ADR novo):
 
 <Proposta | Aceita | Substituída por ADR-NNNN> — <AAAA-MM-DD>.
 
-<(Se Substituída: inclua link para o ADR sucessor. Se Aceita: a partir desta data o conteúdo é imutável — regras no `README.md` deste diretório.)>
+<(Se Substituída: inclua link para o ADR sucessor. Se Aceita: a partir desta data o corpo é inalterável — adendos datados só na seção final `## Observações`, criada no primeiro adendo; regras no `README.md` deste diretório.)>
