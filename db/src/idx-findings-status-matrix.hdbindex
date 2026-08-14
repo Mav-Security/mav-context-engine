@@ -1,0 +1,9 @@
+-- Predicados que este índice serve (PLAN_CTX_RETENCAO_DADOS §3.5):
+--   1. seleção do digest — { status: 'NEW', matrix_ID, rule_ID in (...) } em
+--      srv/lib/notify/digest.js, a cada política (600 s) e a cada job DIGEST;
+--   2. expurgo de retenção — status in ('NOTIFIED','SUPPRESSED') AND
+--      detectedAt < cutoff.
+-- STATUS lidera: é o filtro mais seletivo dos dois predicados (a maioria das
+-- linhas envelhece em NOTIFIED, e o digest procura o punhado em NEW).
+INDEX "IDX_MAV_CONTEXT_FINDINGS_STATUS_MATRIX"
+  ON "MAV_CONTEXT_FINDINGS" ("STATUS", "MATRIX_ID")

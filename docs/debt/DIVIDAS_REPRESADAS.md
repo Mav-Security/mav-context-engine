@@ -15,13 +15,12 @@ Recorte das DTs cuja execução hoje seria prematura ou impossível, cada uma co
 
 ---
 
-## Registro — 3 DTs
+## Registro — 2 DTs
 
 | DT | Sev | Área | § origem | Condição de disparo |
 |---|---|---|---|---|
 | DT-CTX-WZ-SERVING-01 | Alta | UI / Work Zone | [CONSOLIDADA §8](DIVIDA_TECNICA_CONSOLIDADA.md#8--f7--ui-e-work-zone-prompt_ctx_ui_workzone) | **VERIFICÁVEL** *(criada 2026-08-14)*: resposta publicada no chamado SAP / tópico do SAP Community (link a registrar aqui quando aberto) **OU** o reteste barato mudar de resultado — `curl -s -o /dev/null -w '%{http_code}' https://mav-context-engine-dev.launchpad.cfapps.us10.hana.ondemand.com/mavctxengine.ctxonboarding/manifest.json` deixar de responder `404`/`500` (sem sessão, `302` já indica rota viva). Configuração nossa completa e conforme os guias; dossiê em [docs/operations/incidents/2026-08-14-workzone-federation.md](../operations/incidents/2026-08-14-workzone-federation.md). Acesso ao produto segue pelo approuter customizado (runbook §8.2) |
-| DT-CTX-PURGE-QUEUE-01 | Média | Sidecar/jobs | [CONSOLIDADA §2](DIVIDA_TECNICA_CONSOLIDADA.md#2--f1--saas-multitenant-prompt_ctx_saas_mtxs) | **VERIFICÁVEL** *(reescrito 2026-08-08 — o glob antigo `PROMPT_CTX_FILA*` nunca casaria)*: existir mecânica de fila aplicável a operação de **provider** — `grep -rn "job-queue" mtx/sidecar/` → ≥1 hit, ou decisão registrada de criar fila de provider. **Conferido na F3: não dispara** — a fila entregue é por tenant; o purge é do provider. **Reconferido na F4 (2026-08-08): 0 hits — não dispara** (a F4 não tocou o sidecar) |
-| DT-CTX-TIER-FLOOR-01 | Média | Motor/guards | [CONSOLIDADA §3](DIVIDA_TECNICA_CONSOLIDADA.md#3--f2--modelo--motor-prompt_ctx_modelo_motor) | **VERIFICÁVEL** *(reescrito 2026-08-08 — o grep antigo casava com um arquivo da F1, "disparando" desde sempre)*: `grep -n "listTenantSettings\|MIN_SCAN_MINUTES" srv/lib/platform-reader.js` → ≥1 hit. **Conferido na F3: dispara parcialmente** (o leitor existe e já traz `plan`); resíduo reduzido ao par settings-por-tenant + decisão fail-open×fail-closed no caminho de request. **Reconferido na F4 (2026-08-08): 0 hits no gatilho — o leitor não ganhou settings; segue represada** |
+| DT-CTX-PURGE-QUEUE-01 | Média | Sidecar/jobs | [CONSOLIDADA §2](DIVIDA_TECNICA_CONSOLIDADA.md#2--f1--saas-multitenant-prompt_ctx_saas_mtxs) | **VERIFICÁVEL** *(reescrito 2026-08-08 — o glob antigo `PROMPT_CTX_FILA*` nunca casaria)*: existir mecânica de fila aplicável a operação de **provider** — `grep -rn "job-queue" mtx/sidecar/` → ≥1 hit, ou decisão registrada de criar fila de provider. **Conferido na F3: não dispara** — a fila entregue é por tenant; o purge é do provider. **Reconferido na F4 (2026-08-08): 0 hits — não dispara** (a F4 não tocou o sidecar). **Reconferido na entrega da retenção (2026-08-14): `grep -rn "job-queue" mtx/sidecar/` → 0 hits — não dispara.** A fila continua sendo POR TENANT; o expurgo entregue naquela frente é job de tenant, e nada de fila foi criado para operação de provider |
 ---
 
 ## O que este arquivo NÃO cobre

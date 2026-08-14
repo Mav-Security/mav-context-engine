@@ -55,10 +55,15 @@ type RuleOrigin : String(10) enum {
  * SCAN/INGEST → F4, DIGEST → F5, EXPORT → F6.
  */
 type JobKind : String(10) enum {
-  SCAN   = 'SCAN';
-  DIGEST = 'DIGEST';
-  EXPORT = 'EXPORT';
-  INGEST = 'INGEST';
+  SCAN      = 'SCAN';
+  DIGEST    = 'DIGEST';
+  EXPORT    = 'EXPORT';
+  INGEST    = 'INGEST';
+  // Expurgo por janela das tabelas do tenant (PLAN_CTX_RETENCAO_DADOS): o
+  // housekeeping é JOB da fila única (ADR-0016), nunca `setInterval` — assim
+  // ganha claim, lease, teto de runtime, backoff e linha em `JobRuns`.
+  // 9 caracteres: cabe no String(10) acima.
+  RETENTION = 'RETENTION';
 }
 
 /** Estados da máquina de execução de um job. */
@@ -496,6 +501,12 @@ entity Notifications : cuid {
   deliveryId   : String(255);             // id REAL do canal — nunca UUID interno
   reason       : String(500);             // motivo tipado do ACCEPTED_NO_ID/FAILED
   sentAt       : Timestamp;
+  // Âncora temporal do expurgo (PLAN_CTX_RETENCAO_DADOS): `sentAt` é NULO em
+  // PENDING e também no FAILED gravado por srv/lib/notify/digest.js (o ramo que
+  // registra falha de canal não escreve sentAt). Sem esta coluna, notificação
+  // que nunca saiu viveria para sempre. Só `createdAt` — o aspecto `managed`
+  // completo traria createdBy/modifiedAt sem consumidor (invariante 11).
+  createdAt    : Timestamp @cds.on.insert: $now;
 
   findings : Composition of many Findings on findings.notification = $self;
 }

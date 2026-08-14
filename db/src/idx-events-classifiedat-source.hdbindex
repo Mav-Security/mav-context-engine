@@ -1,0 +1,10 @@
+-- Predicados que este índice serve (PLAN_CTX_RETENCAO_DADOS §3.5):
+--   1. loop do classificador — { source_ID, classifiedAt: null } em
+--      srv/lib/classifier.js, executado a cada job SCAN (15–60 min por fonte);
+--   2. expurgo de retenção — classifiedAt IS NOT NULL AND occurredAt < cutoff,
+--      que NÃO filtra por fonte.
+-- Por isso CLASSIFIEDAT lidera e SOURCE_ID completa: é a coluna comum aos dois
+-- predicados. O par (SOURCE_ID, OCCURREDAT) foi descartado — em container
+-- por-tenant com 1–2 fontes a seletividade de SOURCE_ID é ~0.
+INDEX "IDX_MAV_CONTEXT_EVENTS_CLASSIFIEDAT_SOURCE"
+  ON "MAV_CONTEXT_EVENTS" ("CLASSIFIEDAT", "SOURCE_ID")

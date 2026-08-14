@@ -84,7 +84,7 @@ Cliente com a tela em inglês recebe **toda** mensagem de erro, **todo** nome/de
 | `pickText` | **Existente** | `srv/lib/i18n-content.js:100` |
 | `translationViolations` | **Existente** | `srv/lib/i18n-content.js:135` |
 
-> **Âncoras de linha de `db/schema.cds`:** [PLAN_CTX_RETENCAO_DADOS](PLAN_CTX_RETENCAO_DADOS.md) (enum `JobKind`, `Notifications`) e [PLAN_CTX_GUARDRAILS_CUD](done/PLAN_CTX_GUARDRAILS_CUD.md) inserem linhas acima destas entidades na mesma onda; a âncora **nominal** (`entity <Nome>`) é a canônica e a etapa 0 do §8 re-valida antes de editar.
+> **Âncoras de linha de `db/schema.cds`:** [PLAN_CTX_RETENCAO_DADOS](done/PLAN_CTX_RETENCAO_DADOS.md) (enum `JobKind`, `Notifications`) e [PLAN_CTX_GUARDRAILS_CUD](done/PLAN_CTX_GUARDRAILS_CUD.md) inserem linhas acima destas entidades na mesma onda; a âncora **nominal** (`entity <Nome>`) é a canônica e a etapa 0 do §8 re-valida antes de editar.
 
 ---
 

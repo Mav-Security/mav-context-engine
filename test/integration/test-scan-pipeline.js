@@ -134,7 +134,7 @@ const silent = { info: () => {}, warn: () => {}, error: () => {} };
   const readSource = (ID) => db.run(SELECT.one.from(SOURCES).where({ ID }));
 
   // ── Registro real do boot (call site da F4 sobre o registry da F3) ───────
-  await check('registerAll: executores SCAN/DIGEST/EXPORT e as 4 políticas do boot registrados', async () => {
+  await check('registerAll: executores SCAN/DIGEST/EXPORT/RETENTION e as 5 políticas do boot registrados', async () => {
     executors._reset(); policies._reset();
     require('../../srv/connectors/index.js').registerAll();
     assert.strictEqual(typeof executors.get('SCAN'), 'function', 'SCAN ausente do registry');
@@ -143,11 +143,16 @@ const silent = { info: () => {}, warn: () => {}, error: () => {} };
     // lista, apagar o registro da política deixaria a suíte VERDE com a retenção
     // do ADR-0009 desligada (guarda E call site).
     assert.deepStrictEqual(policies.all().map(([n]) => n).sort(),
-      ['digest-schedule', 'pack-sync', 'scan-recovery', 'storage-janitor']);
+      ['digest-schedule', 'pack-sync', 'retention-schedule', 'scan-recovery', 'storage-janitor']);
     assert.strictEqual(typeof executors.get('DIGEST'), 'function', 'DIGEST ausente do registry');
     // F6: sem o executor registrado, todo job EXPORT morre sem dono e nenhuma
     // extração jamais materializa artefato — com as guardas do exporter verdes.
     assert.strictEqual(typeof executors.get('EXPORT'), 'function', 'EXPORT ausente do registry');
+    // Retenção: o par executor+política é o que liga o expurgo de TABELAS. Sem o
+    // executor, todo job RETENTION morre com `no_executor_for_kind`; sem a
+    // política, nenhum sweep é enfileirado e as tabelas crescem para sempre —
+    // nos dois casos, em silêncio.
+    assert.strictEqual(typeof executors.get('RETENTION'), 'function', 'RETENTION ausente do registry');
   });
 
   // ── TC-CTX-5: dedupe estrutural com janelas sobrepostas ─────────────────

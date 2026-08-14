@@ -40,7 +40,7 @@ Quando uma DT é **resolvida**:
 | Seção | Origem | Status | DTs ativas |
 |---|---|---|---|
 | [§2](#2--f1--saas-multitenant-prompt_ctx_saas_mtxs) | F1 / SaaS multitenant (PROMPT_CTX_SAAS_MTXS) | ativa | 1 (represada) |
-| [§3](#3--f2--modelo--motor-prompt_ctx_modelo_motor) | F2 / Modelo + motor (PROMPT_CTX_MODELO_MOTOR) | ativa | 1 (represada) |
+| [§3](#3--f2--modelo--motor-prompt_ctx_modelo_motor) | F2 / Modelo + motor (PROMPT_CTX_MODELO_MOTOR) | ativa | 1 (⛔ decisão) |
 | [§8](#8--f7--ui-e-work-zone-prompt_ctx_ui_workzone) | F7 / UI e Work Zone (PROMPT_CTX_UI_WORKZONE) | ativa | 5 |
 | [§7](#7--ciclo-de-vida-de-tenant-achado-em-operação) | Ciclo de vida de tenant (achado em operação) | ativa | 1 |
 | [§9](#9--listagem-de-destinations-achado-em-revisão-adversarial) | Listagem de destinations (achado em revisão adversarial) | ativa | 1 |
@@ -59,7 +59,7 @@ Quando uma DT é **resolvida**:
 
 ## §3 — F2 / Modelo + motor (PROMPT_CTX_MODELO_MOTOR)
 
-### [F2] DT-CTX-TIER-FLOOR-01 — piso de cadência por tier não aplicado (só o piso absoluto) `[⏸️ represada]`
+### [F2] DT-CTX-TIER-FLOOR-01 — ⛔ AGUARDANDO DECISÃO — piso de cadência por tier não aplicado (só o piso absoluto)
 
 - **Tipo:** Gap funcional com gatilho (dependência de infraestrutura de outra frente)
 - **Arquivo afetado:** `srv/service.js` — guarda de cadência no `before CREATE/UPDATE Sources` (bloco `PENDENTE-CONSUMIDOR(F8)` no ponto exato onde o piso do tier entraria)
@@ -69,7 +69,9 @@ Quando uma DT é **resolvida**:
 - **Reavaliação na entrega da F3 (2026-08-08): dispara PARCIALMENTE — mantida represada, com o resíduo reduzido.** A F3 entregou metade da infraestrutura: `srv/lib/platform-reader.js` lê o container do provider a partir do `srv` e já traz `Tenants.plan` (o tier). Falta o outro lado, e ele **não é** linha de código solta:
   1. o piso do tier vem de `TenantSettings` (override por tenant), que o leitor ainda não consulta — hoje ele projeta `tenantId/subdomain/plan`;
   2. o guard vive no caminho de request (`before CREATE/UPDATE Sources`, `srv/service.js:111`), então aplicar o piso exige **leitura cross-container por requisição** — com cache e, sobretudo, uma decisão de **fail-open × fail-closed** quando a plataforma estiver indisponível (recusar a criação de fonte porque o provider oscilou é pior que aplicar só o piso absoluto). Essa decisão é o que a DT está segurando, e ela pertence à frente de tiers/quotas, com o resto do enforcement (nº de fontes, retenção, quotas).
-- **Origem:** [PROMPT_CTX_MODELO_MOTOR](../work/done/PROMPT_CTX_MODELO_MOTOR.md) ETAPA 3 (2026-08-07) · reavaliada em [PROMPT_CTX_JOB_ORCHESTRATION](../work/done/PROMPT_CTX_JOB_ORCHESTRATION.md) ETAPA 11 (2026-08-08)
+- **GATILHO DISPAROU (2026-08-14, entrega da retenção) — a DT sai de REPRESADAS e passa a AGUARDAR DECISÃO.** `grep -n "listTenantSettings" srv/lib/platform-reader.js` → hit: o leitor agora expõe os **settings por tenant**, que era exatamente a condição registrada. A infraestrutura que faltava existe e está em uso — `retention.schedule` a consome no WORKER, com `clampSetting` normalizando faixa e tier.
+- **Resíduo reescrito ao que de fato falta (o item 1 morreu; sobra o item 2, que é uma DECISÃO, não código):** aplicar o piso por tier exige lê-lo no **caminho de REQUEST** (`before CREATE/UPDATE Sources`), e isso significa leitura cross-container por requisição — com cache e, sobretudo, com uma escolha de **fail-open × fail-closed** para quando a plataforma estiver indisponível. Recusar a criação de fonte porque o container do provider oscilou é pior que aplicar só o piso absoluto; aceitar sempre é não ter piso de tier. **Quem decide:** produto + arquitetura, junto com o resto do enforcement de tier (nº de fontes, quotas) — a frente de tiers/quotas. Nota de precedente: no worker a escolha já foi feita e é **fail-safe para janelas DEFAULT** (sem plataforma, valem os defaults do tier — nunca "sem retenção"); o caminho de request pode ou não seguir a mesma linha, e é isso que precisa ser decidido.
+- **Origem:** [PROMPT_CTX_MODELO_MOTOR](../work/done/PROMPT_CTX_MODELO_MOTOR.md) ETAPA 3 (2026-08-07) · reavaliada em [PROMPT_CTX_JOB_ORCHESTRATION](../work/done/PROMPT_CTX_JOB_ORCHESTRATION.md) ETAPA 11 (2026-08-08) · **gatilho disparado e resíduo reduzido em [PROMPT_CTX_RETENCAO_DADOS](../work/done/PROMPT_CTX_RETENCAO_DADOS.md) ETAPA 12 (2026-08-14)**
 
 ## §7 — Ciclo de vida de tenant (achado em operação)
 

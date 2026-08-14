@@ -51,8 +51,12 @@ function createLoop({ listTenants, withTenant, logger = console, owner = makeOwn
    * `subdomain` atravessa até o ctx do executor por exigência do ADR-0023: é o
    * que permite resolver a destination da fonte na subaccount DO ASSINANTE. O
    * worker continua sem saber o que é SCAN — só carrega a identidade do tenant.
+   *
+   * `plan` (tier) viaja pelo mesmo motivo, para a retenção: o executor
+   * re-clampa as janelas do payload, e o clamp precisa do tier para saber quais
+   * são os defaults quando um valor está ausente ou fora da faixa.
    */
-  async function runJob(db, tenantId, job, subdomain) {
+  async function runJob(db, tenantId, job, subdomain, plan) {
     inFlight.set(job.ID, { tenantId, owner: job.owner });
     const controller = new AbortController();
     let renewTimer = null;
@@ -100,7 +104,7 @@ function createLoop({ listTenants, withTenant, logger = console, owner = makeOwn
       });
 
       await Promise.race([
-        executor(job, { tenant: tenantId, subdomain, db, logger, signal: controller.signal }),
+        executor(job, { tenant: tenantId, subdomain, plan, db, logger, signal: controller.signal }),
         capped,
       ]);
 
@@ -145,7 +149,7 @@ function createLoop({ listTenants, withTenant, logger = console, owner = makeOwn
           const job = await queue.claim(db, { owner, leaseSeconds: cfg.leaseSeconds, logger });
           if (!job) return;
           summary.claimed++;
-          const { outcome } = await runJob(db, tenantId, job, subdomain);
+          const { outcome } = await runJob(db, tenantId, job, subdomain, t?.plan);
           if (outcome === 'completed') summary.completed++;
           else if (outcome === 'lost') summary.lost++;
           else summary.failed++;
@@ -193,7 +197,7 @@ function createLoop({ listTenants, withTenant, logger = console, owner = makeOwn
         try {
           // Mesma identidade do ctx do executor: política que enfileira/resolve
           // fonte precisa do subdomínio do assinante (ADR-0023).
-          await withTenant(tenantId, (db) => fn(db, { tenant: tenantId, subdomain: t?.subdomain, logger, now: Date.now() }));
+          await withTenant(tenantId, (db) => fn(db, { tenant: tenantId, subdomain: t?.subdomain, plan: t?.plan, logger, now: Date.now() }));
         } catch (e) {
           summary.failures++;
           logger.warn(`[worker] política '${name}' falhou no tenant ${tenantId}:`, e.message);

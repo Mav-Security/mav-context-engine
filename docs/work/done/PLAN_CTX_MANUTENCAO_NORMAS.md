@@ -79,7 +79,7 @@ Ao final, todos os greps abaixo passam (são o checklist §7 em resumo):
 | `Sources` | **Existente** | `db/schema.cds`, `entity Sources` (hoje `:151`); campo `destinationName` (hoje `:154`), sem `@assert.unique` de elemento |
 | `docs/features/01..05_*.md` | **NOVOS (criados neste PLAN)** | `docs/features/` (hoje só `guide.md`) |
 
-> **Âncoras de `db/schema.cds` e `srv/service.js`:** a âncora canônica desta entrega é **nominal** (`entity <Nome>`, `annotate <Entidade> with @assert.unique.<nome>`, `recusaDestinationRepetida`); os números de linha são a foto de 2026-08-11 e envelhecem — [PLAN_CTX_RETENCAO_DADOS](../PLAN_CTX_RETENCAO_DADOS.md) (enum `JobKind`, `Notifications`) e [PLAN_CTX_GUARDRAILS_CUD](PLAN_CTX_GUARDRAILS_CUD.md) inserem linhas acima delas na mesma onda. A etapa 5 do §8 re-valida antes de escrever o registro de DT.
+> **Âncoras de `db/schema.cds` e `srv/service.js`:** a âncora canônica desta entrega é **nominal** (`entity <Nome>`, `annotate <Entidade> with @assert.unique.<nome>`, `recusaDestinationRepetida`); os números de linha são a foto de 2026-08-11 e envelhecem — [PLAN_CTX_RETENCAO_DADOS](PLAN_CTX_RETENCAO_DADOS.md) (enum `JobKind`, `Notifications`) e [PLAN_CTX_GUARDRAILS_CUD](PLAN_CTX_GUARDRAILS_CUD.md) inserem linhas acima delas na mesma onda. A etapa 5 do §8 re-valida antes de escrever o registro de DT.
 
 ---
 

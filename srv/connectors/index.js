@@ -18,6 +18,7 @@ const packSync = require('../lib/pack-sync');
 const digest = require('../lib/notify/digest');
 const exporter = require('../lib/extract/exporter');
 const janitor = require('../lib/extract/janitor');
+const retention = require('../lib/retention');
 
 /**
  * Tipos de conector REALMENTE implementados hoje — registry mínimo (ADR-0027).
@@ -47,6 +48,12 @@ function registerAll() {
   // F6 — ÚNICO apagador do Object Store (P7): expira retenção vencida e
   // reconcilia vestígio de job morto. Todo delete do produto passa por aqui.
   policies.register('storage-janitor', (db, ctx) => janitor.sweep(db, ctx));
+  // Retenção — o ÚNICO apagador de TABELAS do tenant (o janitor acima é dos
+  // BYTES no Object Store). A política decide QUANDO varrer (≤1 sweep por
+  // tenant a cada RETENTION_EVERY_HOURS); o executor itera o mapa canônico
+  // sob lease da fila, com teto de runtime e backoff.
+  executors.register('RETENTION', (job, ctx) => retention.executor(job, ctx));
+  policies.register('retention-schedule', (db, ctx) => retention.schedule(db, ctx));
 }
 
 module.exports = { registerAll, IMPLEMENTED_CONNECTOR_TYPES };

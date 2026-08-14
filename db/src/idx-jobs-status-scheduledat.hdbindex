@@ -1,0 +1,8 @@
+-- Predicado que este índice serve (PLAN_CTX_RETENCAO_DADOS §3.5):
+--   claim da fila — status = 'QUEUED' AND scheduledAt <= ? em
+--   srv/lib/job-queue.js, executado a cada WORKER_POLL_INTERVAL_MS (5 s) por
+--   tenant. É a varredura mais frequente do produto inteiro.
+-- Serve também ao expurgo (status in ('COMPLETED','FAILED') AND modifiedAt <
+-- cutoff) pela coluna líder.
+INDEX "IDX_MAV_CONTEXT_JOBS_STATUS_SCHEDULEDAT"
+  ON "MAV_CONTEXT_JOBS" ("STATUS", "SCHEDULEDAT")

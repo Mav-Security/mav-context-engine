@@ -22,6 +22,7 @@
 const { promisify } = require('node:util');
 
 const T_TENANTS = 'MAV_CONTEXT_PLATFORM_TENANTS';
+const T_TENANT_SETTINGS = 'MAV_CONTEXT_PLATFORM_TENANTSETTINGS';
 
 /** Cria o cliente lazy contra o container do provider. */
 function createPlatformDb(credentials, logger = console) {
@@ -107,8 +108,36 @@ function createPlatformReader(opts = {}) {
       return rows || [];
     },
 
+    /**
+     * Overrides de `TenantSettings` de UM tenant (consumidor: a política de
+     * retenção, que resolve as janelas antes de enfileirar o sweep).
+     *
+     * Sem binding devolve `[]` **com WARN**, e isso é fail-SAFE de propósito:
+     * o clamp downstream cai nos defaults do tier, ou seja, janelas PADRÃO —
+     * nunca "sem retenção". Silenciar aqui faria a retenção parecer aplicada
+     * com os valores do cliente quando na verdade nem foram lidos.
+     *
+     * @param {string} tenantId
+     * @returns {Promise<Array<{paramName: string, paramValue: string}>>}
+     */
+    async listTenantSettings(tenantId) {
+      if (!available) {
+        logger.warn("[platform-reader] sem binding 'platform-db' — overrides de TenantSettings não lidos (defaults do tier valem)");
+        return [];
+      }
+      if (!tenantId) return [];
+      // Aliases QUOTADOS: sem eles o HANA devolve as colunas em MAIÚSCULAS e o
+      // consumidor leria `undefined` sem erro nenhum (pitfall da caixa).
+      const rows = await db.run(
+        `SELECT PARAMNAME AS "paramName", PARAMVALUE AS "paramValue"
+           FROM ${T_TENANT_SETTINGS} WHERE TENANT_TENANTID = ?`,
+        [tenantId]
+      );
+      return rows || [];
+    },
+
     close() { db?.close(); },
   };
 }
 
-module.exports = { createPlatformReader, createPlatformDb, T_TENANTS };
+module.exports = { createPlatformReader, createPlatformDb, T_TENANTS, T_TENANT_SETTINGS };

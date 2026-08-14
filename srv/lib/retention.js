@@ -1,0 +1,461 @@
+'use strict';
+
+/**
+ * retention.js — expurgo por janela das tabelas do tenant.
+ *
+ * ══ POR QUE ISTO EXISTE ═══════════════════════════════════════════════════
+ * Até aqui NENHUMA tabela do tenant tinha housekeeping: só os bytes do Object
+ * Store expiravam (`extract/janitor.js`). `Events`, `Findings`, `Jobs`,
+ * `Notifications` e `ConsumptionCounters` cresciam para sempre no container
+ * HANA de cada assinante — custo, full scans cada vez mais lentos no worker e
+ * dado pessoal guardado além do necessário.
+ *
+ * ══ AS DUAS REGRAS QUE GOVERNAM ESTE ARQUIVO ══════════════════════════════
+ * 1. **Declarar é ligar.** O executor ITERA `RETENTION_OWNED`. Não existe uma
+ *    segunda lista de "fios" a esquecer: entrar no mapa é entrar no expurgo.
+ *    Entidade nova no CSN sem entrada em UM dos dois mapas quebra
+ *    `test/lib/test-retention-coverage.js` nomeando-a.
+ * 2. **Expurgo é JOB da fila única** (ADR-0016), nunca `setInterval`: assim
+ *    ganha claim atômico, lease, teto de runtime, backoff e linha em `JobRuns`.
+ *    A política aqui só ENFILEIRA (barata, idempotente); quem apaga é o
+ *    executor, sob posse.
+ *
+ * ══ A ORDEM DE DECLARAÇÃO É A ORDEM DE EXPURGO (não reordenar sem ler) ═════
+ * `Findings` → `Notifications` → `Events` → `Jobs` → `ConsumptionCounters`.
+ *   • `Notifications.findings` é **Composition**: apagar uma notification faz
+ *     deep-delete dos findings dela. Como todo finding é mais VELHO que sua
+ *     notification, varrer Findings ANTES (com janela `Wn >= Wf`, garantida no
+ *     resolve) faz esse deep-delete atingir conjunto já vazio.
+ *   • `Events` depois de `Findings` porque evento só sai se NENHUM finding
+ *     sobrevivente o referencia (`Findings.event` é not null — apagar o evento
+ *     antes deixaria o achado sem o "porquê", que é a explicabilidade do produto).
+ *
+ * SQL: 100% CQN. O único SQL cru autorizado nesta frente vive no
+ * `platform-reader` (leitura de TenantSettings, modelo da plataforma).
+ */
+
+const { affectedRows } = require('./job-queue');
+const queue = require('./job-queue');
+const { REGISTRY, clampSetting } = require('./tenant-settings-registry');
+
+const JOBS = 'mav.context.Jobs';
+
+/** Lote padrão do expurgo — teto de linhas por SELECT/DELETE. */
+const DEFAULT_BATCH = 500;
+/** Cadência mínima entre sweeps do MESMO tenant. */
+const DEFAULT_EVERY_HOURS = 24;
+/** Janela de `ConsumptionCounters` — knob de PLATAFORMA (insumo de billing). */
+const DEFAULT_COUNTERS_MONTHS = 24;
+
+const num = (v, d) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : d);
+
+/**
+ * Meses da janela de counters — aceita QUALQUER inteiro, inclusive 0 e
+ * negativo, e é de propósito: um valor adulterado (`0`, `-3`) precisa CHEGAR ao
+ * cálculo para que a guarda do período corrente tenha o que impedir. Silenciar
+ * aqui, caindo no default, transformaria essa guarda em código morto — e um
+ * teste que a exercitasse passaria por vácuo.
+ */
+const monthsEnv = (v, d) => (Number.isFinite(Number(v)) && String(v).trim() !== '' ? Math.trunc(Number(v)) : d);
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Mapas canônicos
+// ═══════════════════════════════════════════════════════════════════════════
+
+/**
+ * Entidade → política de expurgo.
+ *   `key`         chave temporal do cutoff
+ *   `fallbackKey` usada quando `key` é NULA na linha
+ *   `knob`        knob por tenant (REGISTRY) que dimensiona a janela
+ *   `where`       guarda: o que NUNCA entra no lote (estados vivos)
+ *   `antiJoin`    linha sobrevive se referenciada por outra entidade
+ *   `cursor`      pagina por (key, ID) — obrigatório quando o anti-join pode
+ *                 reter o lote INTEIRO (senão o laço gira no mesmo lote)
+ *   `unit`/`env`  janela em meses, vinda de env de plataforma (não do tenant)
+ */
+const RETENTION_OWNED = Object.freeze({
+  // `NEW` fica: é trabalho pendente que o digest ainda vai entregar.
+  'mav.context.Findings': {
+    key: 'detectedAt',
+    knob: 'RETENTION_FINDINGS_DAYS',
+    where: { status: { in: ['NOTIFIED', 'SUPPRESSED'] } },
+  },
+
+  // `PENDING` fica: notificação em voo. `sentAt` é NULO em PENDING e também no
+  // FAILED de falha de canal (digest.js grava o motivo sem sentAt) — por isso o
+  // fallback para `createdAt`, que é o campo criado por esta entrega.
+  'mav.context.Notifications': {
+    key: 'sentAt',
+    fallbackKey: 'createdAt',
+    knob: 'RETENTION_NOTIFICATIONS_DAYS',
+    where: { status: { in: ['SENT', 'ACCEPTED_NO_ID', 'FAILED'] } },
+  },
+
+  // `classifiedAt IS NULL` fica: evento ainda não avaliado. Além disso, evento
+  // com Finding sobrevivente fica (anti-join) — o achado precisa do evento.
+  // DEFAULT 0 = DESLIGADO (gate F6b): `normalized` é hoje a única cópia do dado
+  // ingerido; quem liga é o arquivamento contínuo.
+  'mav.context.Events': {
+    key: 'occurredAt',
+    knob: 'RETENTION_EVENTS_DAYS',
+    where: { classifiedAt: { '!=': null } },
+    antiJoin: { entity: 'mav.context.Findings', fk: 'event_ID' },
+    cursor: true,
+  },
+
+  // Não-terminais (`QUEUED`/`RUNNING`) ficam: job em voo não se apaga.
+  'mav.context.Jobs': {
+    key: 'modifiedAt',
+    knob: 'RETENTION_JOBS_DAYS',
+    where: { status: { in: ['COMPLETED', 'FAILED'] } },
+  },
+
+  // `period` é String(7) 'YYYY-MM': cutoff LEXICOGRÁFICO, nunca Timestamp.
+  // `bulk: true` porque esta entidade NÃO tem chave surrogate — a PK é composta
+  // (period, metric), então o padrão "seleciona IDs, apaga por ID" não se
+  // aplica. Sem lote: a cardinalidade é limitada por (meses × métricas), da
+  // ordem de dezenas de linhas, e paginar isso seria complexidade sem ganho.
+  'mav.context.ConsumptionCounters': {
+    key: 'period',
+    unit: 'months',
+    env: 'RETENTION_COUNTERS_MONTHS',
+    bulk: true,
+  },
+});
+
+/**
+ * Entidade → por que ela NÃO tem expurgo. Justificativa é obrigatória e o teste
+ * de cobertura exige ≥ 20 caracteres: "n/a" não é decisão.
+ */
+const RETENTION_EXEMPT = Object.freeze({
+  'mav.context.Systems':                   'cadastro; cardinalidade dirigida por ato administrativo, não por volume',
+  'mav.context.Sources':                   'cadastro; uma linha por conexão configurada pelo cliente',
+  'mav.context.Rules':                     'cadastro de regras; sai por ação do cliente ou do content pack',
+  'mav.context.RuleMatrices':              'cadastro de matrizes; desativa-se, não se expurga (ADR-0024)',
+  'mav.context.MatrixRules':               'vínculo N:N regra-matriz; cardinalidade dirigida por cadastro',
+  'mav.context.MatrixSources':             'vínculo matriz-fonte (escopo); cardinalidade dirigida por cadastro',
+  'mav.context.MatrixNotificationTargets': 'lista de destinatários da matriz; configuração, não histórico',
+  'mav.context.ContentPacks':              'catálogo instalado no tenant; uma linha por pack, sai na desinstalação',
+  'mav.context.NotificationTemplates':     'template do e-mail (ADR-0025); duas linhas por tenant, no máximo',
+  'mav.context.NotificationSettings':      'configuração de notificação do tenant; uma linha por escopo',
+  'mav.context.RuleVersions':              'append-only IMUTÁVEL por contrato; Findings.versionNo aponta para elas — expurgar mata a explicabilidade',
+  'mav.context.MatrixVersions':            'append-only IMUTÁVEL: é o snapshot que o classificador leu ao detectar',
+  'mav.context.CooldownStates':            'cardinalidade limitada por |rules × sources × matrices|; a linha vencida é REUTILIZADA por UPSERT no rearme, nunca acumula',
+  'mav.context.Extractions':               'trilha de auditoria de evidência (ADR-0008); crescimento limitado por EXPORT_MAX_RUNS_PER_DAY',
+  'mav.context.ObjectRegistry':            'índice de qual artefato existiu e quando — a trilha que o ADR-0008 exige; EXEMPT pelo CONTEÚDO, independente da forma do vínculo',
+  'mav.context.ObjectAccessLog':           'append-only: única resposta para "quem baixou a evidência" (o download não passa pelo CAP)',
+});
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Resolução de janelas
+// ═══════════════════════════════════════════════════════════════════════════
+
+/** Nomes dos knobs de retenção declarados no registry fechado. */
+function retentionKnobs() {
+  return Object.keys(REGISTRY).filter((k) => k.startsWith('RETENTION_'));
+}
+
+/**
+ * Janelas efetivas do tenant: default do tier + overrides + clamp em CADA
+ * leitura (o clamp é o que impede um valor gravado por fora de desligar a
+ * retenção de fato).
+ *
+ * Aplica também o invariante estrutural `Wn >= Wf` (§3.2 do PLAN): a janela de
+ * Notifications nunca pode ser menor que a de Findings, senão o deep-delete da
+ * Composition alcançaria findings que ainda deveriam viver.
+ *
+ * @param {string} plan  tier do tenant (desconhecido → FREE, dentro do clamp)
+ * @param {Array<{paramName: string, paramValue: string}>} [overridesRows]
+ * @param {{warn?: Function}} [logger]
+ * @returns {Record<string, number>}
+ */
+function resolveWindows(plan, overridesRows = [], logger) {
+  const overrides = {};
+  for (const row of overridesRows || []) {
+    if (row?.paramName) overrides[row.paramName] = row.paramValue;
+  }
+
+  const out = {};
+  for (const knob of retentionKnobs()) {
+    out[knob] = clampSetting(knob, overrides[knob], plan, logger);
+  }
+
+  const wf = out.RETENTION_FINDINGS_DAYS;
+  const wn = out.RETENTION_NOTIFICATIONS_DAYS;
+  if (Number.isFinite(wf) && Number.isFinite(wn) && wn < wf) {
+    logger?.warn?.(
+      `[retention] RETENTION_NOTIFICATIONS_DAYS=${wn} < RETENTION_FINDINGS_DAYS=${wf} — ajustado para ${wf} ` +
+      '(a Composition Notifications.findings faria deep-delete de achados ainda dentro da janela)'
+    );
+    out.RETENTION_NOTIFICATIONS_DAYS = wf;
+  }
+  return out;
+}
+
+/** `YYYY-MM` de agora deslocado por `months` (negativo = passado). */
+function periodOf(nowMs, monthsDelta = 0) {
+  const d = new Date(nowMs);
+  const base = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + monthsDelta, 1));
+  return `${base.getUTCFullYear()}-${String(base.getUTCMonth() + 1).padStart(2, '0')}`;
+}
+
+const iso = (ms) => new Date(ms).toISOString();
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Política — só ENFILEIRA (idempotente)
+// ═══════════════════════════════════════════════════════════════════════════
+
+// Leitor da plataforma resolvido preguiçosamente: `registerAll()` roda no boot
+// do worker ANTES de o reader do index existir; criar aqui na primeira chamada
+// resolve a ordem sem inverter o wiring.
+let _reader = null;
+function platformReader() {
+  if (!_reader) {
+    const { createPlatformReader } = require('./platform-reader');
+    _reader = createPlatformReader();
+  }
+  return _reader;
+}
+
+/** Só para teste: injeta um reader (evita tocar a plataforma real). */
+function _setPlatformReader(r) { _reader = r; }
+
+/**
+ * Política `retention-schedule`: decide QUANDO varrer.
+ *
+ * Duas guardas de idempotência, na ordem barata→cara: já há job vivo? último
+ * sweep foi há menos de `RETENTION_EVERY_HOURS`? Só então resolve janelas (que
+ * custa uma ida à plataforma) e enfileira.
+ *
+ * @param {object} db   conexão JÁ no contexto do tenant
+ * @param {{tenant?: string, plan?: string, logger?: object, now?: number}} ctx
+ */
+async function schedule(db, ctx = {}) {
+  const cds = require('@sap/cds');
+  const { SELECT } = cds.ql;
+  const logger = ctx.logger || console;
+  const now = ctx.now ?? Date.now();
+
+  const vivo = await db.run(
+    SELECT.one.from(JOBS).columns('ID').where({ kind: 'RETENTION', status: { in: ['QUEUED', 'RUNNING'] } })
+  );
+  if (vivo) return { skipped: 'já há sweep de retenção na fila' };
+
+  const everyHours = num(process.env.RETENTION_EVERY_HOURS, DEFAULT_EVERY_HOURS);
+  const ultimo = await db.run(
+    SELECT.one.from(JOBS).columns('modifiedAt')
+      .where({ kind: 'RETENTION', status: 'COMPLETED' })
+      .orderBy('modifiedAt desc')
+  );
+  if (ultimo?.modifiedAt) {
+    const horas = (now - new Date(ultimo.modifiedAt).getTime()) / 3_600_000;
+    if (horas < everyHours) return { skipped: `último sweep há ${horas.toFixed(1)}h (< ${everyHours}h)` };
+  }
+
+  let overrides = [];
+  try {
+    overrides = await platformReader().listTenantSettings(ctx.tenant);
+  } catch (e) {
+    // Falha de plataforma NÃO cancela o sweep: sem overrides valem os defaults
+    // do tier, que é janela PADRÃO — o oposto de "sem retenção".
+    logger.warn?.(`[retention] overrides do tenant indisponíveis (${e.message}) — usando defaults do tier`);
+  }
+
+  const windows = resolveWindows(ctx.plan, overrides, logger);
+  const { ID } = await queue.enqueue(db, {
+    kind: 'RETENTION',
+    payload: windows,
+    scheduledAt: now,
+    runtimeCapSeconds: 600,
+  });
+  logger.info?.(`[retention] job ${ID} enfileirado (janelas: ${JSON.stringify(windows)})`);
+  return { enqueued: ID, windows };
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Executor — quem apaga
+// ═══════════════════════════════════════════════════════════════════════════
+
+/**
+ * Predicados de corte de uma entidade — SEMPRE uma lista, e sempre objetos com
+ * chaves ANDadas.
+ *
+ * Por que uma LISTA em vez de um `or`: o `{ or: [...] }` do CQN, encadeado
+ * depois de outro `.where()`, gera SQL inválido (medido no sqlite durante esta
+ * entrega: `... and (or ? sentAt < ? and ...)`). Duas passagens com predicados
+ * simples expressam a mesma coisa, são triviais de ler e usam só a forma de
+ * objeto — que é AND por construção.
+ */
+function cutoffPredicates(spec, { cutoffIso, cutoffPeriod, now }) {
+  if (spec.unit === 'months') {
+    // Comparação LEXICOGRÁFICA de 'YYYY-MM' — nunca Timestamp.
+    // Guarda absoluta do mês corrente: o corte é truncado ao período atual, e
+    // como a comparação é `<` estrito, o mês em curso jamais entra no lote —
+    // nem com a env adulterada. Insumo de billing do período aberto não se apaga.
+    const corrente = periodOf(now);
+    const limite = cutoffPeriod < corrente ? cutoffPeriod : corrente;
+    return [{ period: { '<': limite } }];
+  }
+  if (spec.fallbackKey) {
+    return [
+      { [spec.key]: { '<': cutoffIso } },                                    // enviada e vencida
+      { [spec.key]: null, [spec.fallbackKey]: { '<': cutoffIso } },          // nunca enviada, criada antes
+    ];
+  }
+  return [{ [spec.key]: { '<': cutoffIso } }];
+}
+
+/**
+ * Um passe de expurgo sobre UMA entidade, em lotes, para UM predicado de corte.
+ *
+ * Devolve o total removido. Cada DELETE tem o retorno conferido por
+ * `affectedRows`: shape desconhecido vira 0 e o laço para — nunca se reporta
+ * expurgo que talvez não tenha acontecido.
+ */
+async function purgeEntity(db, cds, entity, spec, { predicado, batch, signal, logger }) {
+  const { SELECT, DELETE } = cds.ql;
+
+  // Entidade sem chave surrogate (PK composta): DELETE direto pelo predicado.
+  // Só é aceitável porque `bulk` é declarado no mapa apenas para entidade de
+  // cardinalidade limitada — ver o comentário da entrada em RETENTION_OWNED.
+  if (spec.bulk) {
+    const where = { ...(spec.where || {}), ...predicado };
+    const res = await db.run(DELETE.from(entity).where(where));
+    return affectedRows(res, logger);
+  }
+
+  let total = 0;
+  let cursor = null;          // { key } da última linha vista (spec.cursor)
+  let guard = 0;              // trava anti-loop: nº máximo de iterações
+
+  for (;;) {
+    if (signal?.aborted) {
+      logger.warn?.(`[retention] ${entity}: interrompido pelo teto de runtime após ${total} linha(s)`);
+      break;
+    }
+    if (++guard > 10_000) {
+      logger.warn?.(`[retention] ${entity}: limite de iterações atingido — abortando por segurança`);
+      break;
+    }
+
+    let q = SELECT.from(entity).columns('ID', spec.key).limit(batch);
+    if (spec.where) q = q.where(spec.where);
+    if (predicado) q = q.where(predicado);
+
+    if (spec.cursor && cursor) {
+      // Cursor SIMPLES (só a chave temporal), e é isso que permite não usar
+      // `or`: `occurredAt > último` pode reprocessar as linhas que empatam no
+      // mesmo timestamp, mas nunca PULA nenhuma — e reprocessar é inofensivo
+      // (o DELETE é idempotente por predicado). A trava `guard` fecha o risco
+      // de laço, e o teste TC-RET-6 mede que o cursor alcança o fim.
+      q = q.where({ [spec.key]: { '>': cursor.key } });
+    }
+    if (spec.cursor) q = q.orderBy(`${spec.key} asc`, 'ID asc');
+
+    const rows = (await db.run(q)) || [];
+    if (!rows.length) break;
+
+    if (spec.cursor) {
+      const ultima = rows[rows.length - 1];
+      cursor = { key: ultima[spec.key], ID: ultima.ID };
+    }
+
+    let ids = rows.map((r) => r.ID);
+
+    if (spec.antiJoin) {
+      // Linha referenciada por outra entidade sobrevive. 2 passos CQN (nunca
+      // SQL cru): quem tem referência sai da lista de candidatos.
+      const refs = (await db.run(
+        SELECT.from(spec.antiJoin.entity).columns(spec.antiJoin.fk)
+          .where({ [spec.antiJoin.fk]: { in: ids } })
+      )) || [];
+      const retidos = new Set(refs.map((r) => r[spec.antiJoin.fk]));
+      ids = ids.filter((id) => !retidos.has(id));
+    }
+
+    if (ids.length) {
+      const res = await db.run(DELETE.from(entity).where({ ID: { in: ids } }));
+      const n = affectedRows(res, logger);
+      if (n !== ids.length) {
+        // Corrida benigna (outro caminho já removeu) — contar o real, nunca
+        // reportar o pretendido.
+        logger.warn?.(`[retention] ${entity}: pedidos ${ids.length}, removidos ${n}`);
+      }
+      total += n;
+      if (n === 0 && !spec.cursor) break;   // sem cursor, lote que não some = laço parado
+    }
+
+    if (rows.length < batch) break;
+  }
+
+  return total;
+}
+
+/**
+ * Executor do kind `RETENTION` — contrato do registry (`srv/worker/executors.js`).
+ *
+ * Itera `RETENTION_OWNED` NA ORDEM DE DECLARAÇÃO (ver cabeçalho: a ordem é
+ * invariante, não estilo).
+ */
+async function executor(job, ctx = {}) {
+  const cds = require('@sap/cds');
+  const { db, logger = console, signal } = ctx;
+  const now = ctx.now ?? Date.now();
+
+  let payload;
+  try { payload = job?.payload ? (typeof job.payload === 'string' ? JSON.parse(job.payload) : job.payload) : {}; }
+  catch { payload = {}; }
+
+  // Re-clamp do payload: defesa contra linha de fila adulterada. O clamp vive
+  // num lugar só e é chamado dos DOIS lados (política e executor).
+  const windows = {};
+  for (const knob of retentionKnobs()) {
+    windows[knob] = clampSetting(knob, payload[knob], ctx.plan, logger);
+  }
+
+  const batch = num(process.env.RETENTION_BATCH_SIZE, DEFAULT_BATCH);
+  const months = monthsEnv(process.env.RETENTION_COUNTERS_MONTHS, DEFAULT_COUNTERS_MONTHS);
+  const removed = {};
+
+  for (const [entity, spec] of Object.entries(RETENTION_OWNED)) {
+    if (signal?.aborted) break;
+
+    let cutoffIso = null;
+    let cutoffPeriod = null;
+
+    if (spec.unit === 'months') {
+      cutoffPeriod = periodOf(now, -months);
+    } else {
+      const dias = windows[spec.knob];
+      if (!dias) {                       // 0 = desligado (Events, por default)
+        logger.info?.(`[retention] ${entity}: janela desligada (${spec.knob}=0) — nada a fazer`);
+        continue;
+      }
+      cutoffIso = iso(now - dias * 86_400_000);
+    }
+
+    // Uma passagem por predicado de corte (Notifications tem dois: enviada e
+    // vencida; nunca enviada e criada antes do corte).
+    let removidas = 0;
+    for (const predicado of cutoffPredicates(spec, { cutoffIso, cutoffPeriod, now })) {
+      if (signal?.aborted) break;
+      removidas += await purgeEntity(db, cds, entity, spec, { predicado, batch, signal, logger, now });
+    }
+    removed[entity] = removidas;
+  }
+
+  const total = Object.values(removed).reduce((a, b) => a + b, 0);
+  logger.info?.(`[retention] tenant=${ctx.tenant ?? '?'} removidas ${total} linha(s): ${JSON.stringify(removed)}`);
+  return { removed, total };
+}
+
+module.exports = {
+  RETENTION_OWNED,
+  RETENTION_EXEMPT,
+  resolveWindows,
+  retentionKnobs,
+  periodOf,
+  schedule,
+  executor,
+  _setPlatformReader,
+};

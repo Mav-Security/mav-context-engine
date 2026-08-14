@@ -330,6 +330,95 @@ no `ObjectRegistry` é órfã e some no sweep seguinte. Contrato completo, erros
 (`EVIDENCE_RETENTION_DAYS`, `XLSX_MAX_ROWS_*`, `EXPORT_*`, `PRESIGNED_TTL_SECONDS`,
 `JANITOR_GRACE_MINUTES`): [04_Extracao_e_Evidencia.md](../../api/04_Extracao_e_Evidencia.md) §10/§11.
 
+## 5.5 Retenção das tabelas do tenant — expurgo por janela
+
+O produto tem **dois apagadores, com escopos distintos**: o `storage-janitor` (§5.4) expira os
+BYTES no Object Store; a retenção descrita aqui expurga as LINHAS das tabelas do tenant. Ela é
+job `RETENTION` da fila única (ADR-0016), nunca `setInterval`: tem claim, lease, teto de runtime,
+backoff e linha em `JobRuns`.
+
+**Como funciona:** a política `retention-schedule` roda a cada tick de políticas (600 s por
+tenant), enfileira **no máximo 1 sweep por tenant a cada `RETENTION_EVERY_HOURS`** e grava as
+janelas resolvidas no `payload` do job. O executor itera o mapa canônico
+(`srv/lib/retention.js`, `RETENTION_OWNED`) **nesta ordem, que é invariante**:
+`Findings → Notifications → Events → Jobs → ConsumptionCounters`.
+
+### Envs do worker (plataforma)
+
+| Env | Default | O que faz |
+|---|---|---|
+| `RETENTION_EVERY_HOURS` | `24` | cadência mínima entre sweeps do mesmo tenant |
+| `RETENTION_BATCH_SIZE` | `500` | linhas por lote (SELECT + DELETE); o laço repete até esgotar |
+| `RETENTION_COUNTERS_MONTHS` | `24` | janela de `ConsumptionCounters` — **knob de plataforma**, não do tenant (é insumo de billing, F8) |
+
+> O registro canônico de parâmetros (`docs/runtime/ENVIRONMENT_PARAMS.md`) é criado por
+> `PLAN_CTX_GUARDS_COBERTURA`, que executa por último na onda e mede o conjunto vigente. Até lá,
+> **esta seção é o registro** dessas três envs.
+
+### Knobs por tenant (`TenantSettings`)
+
+| Knob | Faixa | Default FREE | Default STANDARD |
+|---|---|---|---|
+| `RETENTION_JOBS_DAYS` | 7–365 | 30 | 30 |
+| `RETENTION_FINDINGS_DAYS` | 30–730 | 180 | 365 |
+| `RETENTION_NOTIFICATIONS_DAYS` | 30–730 | 180 | 365 |
+| `RETENTION_EVENTS_DAYS` | 0 ou 30–730 | **0 (desligado)** | **0 (desligado)** |
+
+Três comportamentos que valem conhecer antes de mexer:
+
+- **`RETENTION_EVENTS_DAYS = 0` significa DESLIGADO, e é o default de propósito.** `Events.normalized`
+  é hoje a única cópia do dado ingerido; expurgá-lo antes de existir arquivamento contínuo (F6b)
+  destruiria corpus e conformidade. Quem liga isso é a F6b, com a checagem "janela coberta por
+  arquivo confirmado". Ligado manualmente, o piso efetivo é **30 dias**.
+- **Clamp na LEITURA.** Todo valor lido de `TenantSettings` passa por `clampSetting`: fora da faixa
+  vira o limite com WARN, ausente/não-numérico vira o default do tier, tier desconhecido vira
+  `FREE` com WARN. Um `999999` gravado por fora **não** desliga a retenção.
+- **`Wn >= Wf` é forçado.** Se a janela de Notifications ficar menor que a de Findings, ela é
+  elevada com WARN: `Notifications.findings` é Composition, e o deep-delete alcançaria achados que
+  ainda deveriam viver.
+
+### SQL de conferência (schema do TENANT — §4 para obter as credenciais)
+
+```sql
+-- 1. Estado da fila de retenção
+SELECT KIND, STATUS, LOCKEDBY, LASTERROR, MODIFIEDAT
+  FROM "<schema>".MAV_CONTEXT_JOBS WHERE KIND = 'RETENTION' ORDER BY MODIFIEDAT DESC;
+
+-- 2. Sobrou alguma linha VENCIDA? (deve ser 0 após o sweep)
+SELECT COUNT(*) FROM "<schema>".MAV_CONTEXT_JOBS
+ WHERE STATUS IN ('COMPLETED','FAILED') AND MODIFIEDAT < ADD_DAYS(CURRENT_UTCTIMESTAMP, -30);
+SELECT COUNT(*) FROM "<schema>".MAV_CONTEXT_FINDINGS
+ WHERE STATUS IN ('NOTIFIED','SUPPRESSED') AND DETECTEDAT < ADD_DAYS(CURRENT_UTCTIMESTAMP, -180);
+
+-- 3. As linhas PROTEGIDAS continuam lá? (não pode mudar antes/depois)
+SELECT COUNT(*) FROM "<schema>".MAV_CONTEXT_JOBS WHERE STATUS = 'QUEUED';
+
+-- 4. Índices vivos no container (esperado: os 3 IDX_MAV_CONTEXT_*)
+SELECT INDEX_NAME, TABLE_NAME FROM SYS.INDEXES
+-- SYS.INDEXES (e não M_INDEXES: o usuário de runtime do container não a enxerga)
+ WHERE SCHEMA_NAME = CURRENT_SCHEMA AND INDEX_NAME LIKE 'IDX_MAV_CONTEXT_%';
+```
+
+Log do fecho, no `cf logs mav-ctx-worker`:
+`[retention] tenant=<id> removidas N linha(s): {"mav.context.Findings":n, …}`.
+
+### Notas de risco (declaradas, não surpresas)
+
+- **Expurgo de `Events` × janela de idempotência.** `Events` tem unique `(source, nativeEventId,
+  payloadHash)`. Um evento expurgado que a fonte re-entregue depois é re-ingerido e nasce com
+  `classifiedAt NULL` — ou seja, é **reclassificado**, que é o comportamento correto. O piso de
+  30 dias é muitíssimo maior que o lookback do scan (1440 min) + overlap, então o caso é raro por
+  construção.
+- **`Notifications` anteriores a esta entrega** não têm `createdAt` e, se também não tiverem
+  `sentAt`, **nunca são expurgadas**. Resíduo finito, pequeno e declarado — não é defeito.
+- **`ConsumptionCounters`**: o período **corrente** nunca entra no lote, mesmo com a env
+  adulterada (inclusive negativa, que produziria corte no futuro). Quando a F8 fixar o horizonte
+  contábil, ajusta-se `RETENTION_COUNTERS_MONTHS` — sem tocar em código.
+- **Um DELETE de pai (`Systems`/`Sources`/`Rules`/`RuleMatrices`) renova `Jobs.modifiedAt`** dos
+  jobs terminais que ele anula (guard-rails de CUD). Como `modifiedAt` é a chave temporal de
+  `RETENTION_JOBS_DAYS`, aquelas linhas atrasam **no máximo uma janela** para sair. Benigno e
+  documentado; o sweep seguinte as alcança.
+
 ## 6. Verificação R6 — serviços críticos na região us10 (2026-08-07)
 
 - **Audit Log premium**: plano premium disponível em CF-EU10, CF-EU11 e **CF-US10**
