@@ -146,7 +146,7 @@ function fill(template, values, raw = []) {
 
 /** Extrai campos de exibição do JSON normalizado, sem confiar em nenhum deles. */
 function displayOf(finding) {
-  let n = {};
+  let n;
   try { n = JSON.parse(finding.normalized || '{}'); } catch { n = {}; }
   return {
     ruleName: finding.ruleName || '(regra removida)',

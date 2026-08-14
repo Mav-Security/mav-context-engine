@@ -365,6 +365,27 @@ async function rejectsForbidden(promise, what) {
       } finally { restaurar(); }
     });
 
+    await check('TC-F7-7c4: token do assinante VAZIO → recusa tipada, nunca ReferenceError (fix A1)', async () => {
+      // Health-check 2026-08-10: serviceToken pode resolver com valor FALSY sem
+      // lançar. Antes do fix, o log do ramo referenciava `iss` (const de OUTRA
+      // função) e a recusa de segurança virava ReferenceError/500 opaco.
+      for (const vazio of ['', null, undefined]) {
+        destinations._setServiceToken(async () => vazio);
+        let listagemChamada = false;
+        destinations._setListLookup(async () => { listagemChamada = true; return []; });
+        try {
+          await destinations.listSourceCandidates({ jwt: tokenValido('x'), subdomain: 'customer-consumer-subaccount', isAvailable });
+          assert.fail(`a listagem foi ACEITA com token ${JSON.stringify(vazio)}`);
+        } catch (e) {
+          assert.ok(!/iss is not defined/.test(e.message), `ReferenceError vazou: ${e.message}`);
+          const code = e.code ?? e.error?.code;
+          assert.strictEqual(String(code), 'destination_listing_tenant_unresolved',
+            `token ${JSON.stringify(vazio)}: esperava recusa tipada, veio '${code}' (${e.message})`);
+          assert.strictEqual(listagemChamada, false, 'a listagem rodou mesmo com token vazio');
+        } finally { restaurar(); }
+      }
+    });
+
     await check('TC-F7-7d: sem subdomínio, nem tenta resolver (mesma guarda do ADR-0023)', async () => {
       let chamou = false;
       destinations._setServiceToken(async () => { chamou = true; return 'x'; });

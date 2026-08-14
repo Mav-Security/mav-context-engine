@@ -55,6 +55,9 @@ const {
   destinationTenantContextRequired, destinationListingTenantUnresolved, asError,
 } = require('./errors');
 
+const cds = require('@sap/cds');
+const LOG = cds.log('destinations');
+
 // ── Leitura ESTRITA de env numérica ─────────────────────────────────
 // parseInt('120000abc') === 120000 e parseInt('12e5') === 12: um typo no
 // manifest viraria timeout silenciosamente errado. Só dígitos puros e > 0.
@@ -234,11 +237,11 @@ async function resolveSourceDestination(name, expectedType, { subdomain } = {}) 
   } catch (e) {
     // `iss` mal formado falha como "não existe" (R1) — o issuer usado é a
     // primeira coisa a conferir no diagnóstico. Não carrega segredo.
-    console.warn(`[destinations] lookup de fonte '${name}' falhou com iss=${iss}: ${e.message}`);
+    LOG.warn(`[destinations] lookup de fonte '${name}' falhou com iss=${iss}: ${e.message}`);
     throw e;
   }
   if (!destination) {
-    console.warn(`[destinations] destination de fonte '${name}' ausente na subaccount do assinante (iss=${iss})`);
+    LOG.warn(`[destinations] destination de fonte '${name}' ausente na subaccount do assinante (iss=${iss})`);
     throw asError(destinationNotFound(name));   // contrato null medido (topo)
   }
 
@@ -323,11 +326,15 @@ async function assertTenantToken(opts, subdomain) {
   try {
     token = await serviceTokenFor(opts);
   } catch (e) {
-    console.warn(`[destinations] token do assinante falhou (${subdomain}): ${e.message} — listagem RECUSADA`);
+    LOG.warn(`[destinations] token do assinante falhou (${subdomain}): ${e.message} — listagem RECUSADA`);
     throw asError(destinationListingTenantUnresolved());
   }
   if (!token) {
-    console.warn(`[destinations] token do assinante vazio (iss=${iss}) — listagem RECUSADA`);
+    // `subdomain`, não o issuer: é o identificador EM ESCOPO (o `iss` daqui era
+    // const de resolveSourceDestination — ReferenceError reproduzido no
+    // health-check de 2026-08-10). Remontar o issuer chamaria uaaDomain(), que
+    // pode LANÇAR sem binding XSUAA e mascararia a recusa tipada.
+    LOG.warn(`[destinations] token do assinante vazio (subdomain=${subdomain}) — listagem RECUSADA`);
     throw asError(destinationListingTenantUnresolved());
   }
 
@@ -340,7 +347,7 @@ async function assertTenantToken(opts, subdomain) {
   const claims = claimsOf(token);
   const zdn = claims?.ext_attr?.zdn;
   if (!zdn || String(zdn).toLowerCase() !== String(subdomain).toLowerCase()) {
-    console.warn(
+    LOG.warn(
       `[destinations] token emitido para outro tenant (pedido='${subdomain}', token='${zdn ?? 'sem zdn'}') — listagem RECUSADA`
     );
     throw asError(destinationListingTenantUnresolved());

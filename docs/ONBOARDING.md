@@ -15,9 +15,10 @@ Roteiro mínimo para humanos e agentes antes da primeira edição: ordem de leit
 Na raiz do repositório (Node.js >= 20):
 
 - `npm test` — roda `scripts/run-all-tests.js`, que descobre e agrega as suítes de `test/`. Contrato de saída por suíte: `0` = PASS, `42` = SKIP (pré-condição ausente, ex.: `@sap/cds` não instalado — o unit passa mesmo sem `npm install`), qualquer outro código = FAIL. Detalhes em [standards/testing.md](standards/testing.md).
+- `npm run lint` — ESLint com a config oficial CAP ([../eslint.config.mjs](../eslint.config.mjs)); `console.*` em `srv/`/`mtx/sidecar/` e identificador fora de escopo são erro. Norma em [standards/cap-backend.md](standards/cap-backend.md) §2.4.
 - `npm run lint:docs` — valida todos os links relativos dos `.md` e confere se [INDEX.md](INDEX.md) está em dia; se acusar defasagem, rode `npm run gen:index` e inclua o INDEX atualizado na sua mudança.
 
-Os dois rodam no CI ([../.github/workflows/ci.yml](../.github/workflows/ci.yml)) — mudança que os quebra não entra.
+Os três rodam no CI ([../.github/workflows/ci.yml](../.github/workflows/ci.yml)) — mudança que os quebra não entra.
 
 ## 3. O ciclo PLAN → PROMPT → DT em 10 linhas
 

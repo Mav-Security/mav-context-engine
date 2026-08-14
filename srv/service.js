@@ -470,9 +470,9 @@ module.exports = cds.service.impl(function () {
         if (!persistida || persistida.enabled === false) continue;
         if (await scan.hasLiveScanJob(db, fonte.ID)) continue;
         await queue.enqueue(db, { kind: 'SCAN', source: fonte.ID, scheduledAt: Date.now() });
-        console.log(`[sources] fonte ${fonte.ID} criada habilitada — SCAN imediato enfileirado`);
+        LOG.info(`[sources] fonte ${fonte.ID} criada habilitada — SCAN imediato enfileirado`);
       } catch (e) {
-        console.warn(`[sources] não deu para agendar o SCAN imediato da fonte ${fonte.ID}: ${e.message} — o recovery alcança em até um tick`);
+        LOG.warn(`[sources] não deu para agendar o SCAN imediato da fonte ${fonte.ID}: ${e.message} — o recovery alcança em até um tick`);
       }
     }
   });

@@ -10,7 +10,7 @@
     "@cap-js/sqlite": "^3"
   },
   "engines": {
-    "node": "^24"
+    "node": ">=20"
   },
   "scripts": {
     "start": "cds-serve"

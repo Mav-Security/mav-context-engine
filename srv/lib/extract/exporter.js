@@ -488,7 +488,10 @@ async function materialize(db, cds, deps, { extraction, prefix, nowMs, logger, s
   let rowsInPart = 0;
   let xlsxRows = 0;
   let xlsxBytes = 0;
-  let corpusBytes = 0;
+  // Sem inicializador (ao contrário de xlsxBytes, que acumula com +=): o corpus
+  // é parte única, atribuída no fecho do try — e o catch relança, então nenhum
+  // caminho lê esta variável antes da atribuição.
+  let corpusBytes;
   let eventCount = 0;
   let findingCount = 0;
   let omittedReason = null;

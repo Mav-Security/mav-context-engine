@@ -383,7 +383,7 @@ async function executor(job, ctx, overrides) {
   const cds = deps.cds;
   const { SELECT, INSERT, UPDATE } = cds.ql;
 
-  let payload = {};
+  let payload;
   try { payload = job.payload ? JSON.parse(job.payload) : {}; } catch { payload = {}; }
 
   // Retomada. `notification` (singular) continua sendo lido: é o formato dos

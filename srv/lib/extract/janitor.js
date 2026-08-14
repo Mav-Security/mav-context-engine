@@ -92,7 +92,7 @@ async function liveExtractions(db, cds, nowMs) {
     const alive = job.status === 'QUEUED'
       || (job.leaseUntil && new Date(job.leaseUntil).getTime() > nowMs);
     if (!alive) continue;
-    let payload = {};
+    let payload;
     try { payload = job.payload ? JSON.parse(job.payload) : {}; } catch { payload = {}; }
     if (payload.extraction) live.add(payload.extraction);
   }

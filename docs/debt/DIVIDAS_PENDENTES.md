@@ -16,12 +16,13 @@ Severidades: `🔴 Alta` · `🟠 Média` · `🟢 Baixa` · `⚪ n/d`. Áreas e
 
 ---
 
-## 1. ✅ Acionável agora — 7 DTs
+## 1. ✅ Acionável agora — 8 DTs
 
 > Estas são de quem chega: nenhuma depende de decisão de terceiro nem de evento futuro. Ordenar da mais crítica para a menos.
 
 | DT | Sev | § | Área | Descrição |
 |---|---|---|---|---|
+| DT-CTX-DESTLIST-TOKEN-SPLIT-01 | 🔴 Alta | [§9](DIVIDA_TECNICA_CONSOLIDADA.md#9--listagem-de-destinations-achado-em-revisão-adversarial) | Isolamento / Destinations | **A guarda de tenant não vincula o token que a listagem usa:** `assertTenantToken` valida um token (servido pelo cache de 5 min do SDK) e `lookupAll` adquire **outro**, que cai no PROVIDER em silêncio quando a troca do assinante falha — o cliente recebe HTTP 200 com as destinations da MAV. Reproduzido ponta a ponta contra o SDK real. Fix: a guarda devolve o token provado e a listagem usa **esse** token |
 | DT-CTX-SOURCE-UNIQUE-INERTE-01 ⚠️ PARCIAL | 🟠 Média | [§8](DIVIDA_TECNICA_CONSOLIDADA.md#8--f7--ui-e-work-zone-prompt_ctx_ui_workzone) | Modelo / Ingestão | **Guarda de unicidade de `Sources.destinationName` implementada (anotação inerte removida; `srv/service.js:353-380` + call site `:394`) mas NÃO provada:** faltam teste discriminador, trava anti-`@assert.unique`-de-elemento e o fecho pelo rito (item C4 de [PLAN_CTX_GUARDS_COBERTURA](../work/PLAN_CTX_GUARDS_COBERTURA.md)) |
 | DT-CTX-UPSERT-PACK-GUARD-01 | 🟠 Média | [§8](DIVIDA_TECNICA_CONSOLIDADA.md#8--f7--ui-e-work-zone-prompt_ctx_ui_workzone) | Motor / Packs | **Imutabilidade do conteúdo gerenciado vale só no PATCH:** `UpsertSimpleRule` reescreve `CONTENT_FIELDS` de regra `origin=PACK` sem passar pelo guard. Extrair a checagem para função única chamada pelos dois caminhos |
 | DT-CTX-GUARD-BATCH-01 | 🟠 Média | [§8](DIVIDA_TECNICA_CONSOLIDADA.md#8--f7--ui-e-work-zone-prompt_ctx_ui_workzone) | Service | **Guard de `Sources` recusa INSERT em lote:** lê `req.data.destinationName` quando o CAP entrega array. Fechado hoje por ausência de chamador; varrer os demais guards atrás do mesmo padrão |

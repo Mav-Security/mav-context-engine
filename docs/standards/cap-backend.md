@@ -61,6 +61,14 @@ Crie serviço novo **somente se** ao menos uma condição vale:
 
 Caso contrário, adicione a entidade ao serviço existente do domínio.
 
+### 2.4 Logging
+
+Todo módulo de runtime (`srv/`, `mtx/sidecar/`) loga por `cds.log('<módulo>')`, declarado uma vez no topo do arquivo — nunca `console.*`. O prefixo textual `[modulo]` no início da mensagem é mantido (facilita grep de runbook mesmo quando o transporte de log muda).
+
+`console.*` nesses diretórios é **erro de lint** (regra `no-console` em [../../eslint.config.mjs](../../eslint.config.mjs), rodada pelo portão `npm run lint` do CI). A exceção existe, mas é explícita e justificada na linha: `// eslint-disable-next-line no-console -- <motivo>`. A allowlist nasce vazia — nenhum disable preventivo.
+
+`scripts/` e `test/` ficam **fora** da regra: lá o `console` é o canal de saída do contrato 0/42/FAIL das suítes ([testing.md](testing.md)).
+
 ## 3. Convenções de nomenclatura
 
 | Item | Padrão | Exemplo |
@@ -249,6 +257,7 @@ Se o projeto é multi-cliente com isolamento lógico (banco compartilhado + colu
 - Sufixo `*Dev`/`*Test` em nome de endpoint.
 - Mensagem de erro genérica, sem nomear campo/referência e sem status HTTP correto.
 - Texto de erro hardcoded no handler em vez de chave i18n + builder.
+- `console.*` em código de runtime (`srv/`, `mtx/sidecar/`) em vez de `cds.log('<módulo>')` — a regra `no-console` do lint recusa, não é convenção de estilo (§2.4).
 - DDL manual no banco ou coluna criada fora de `db/schema.cds`.
 - Campo, função ou action **ativos sem consumidor** na mesma entrega ("já deixa pronto para a próxima frente") — o lugar deles é comentado com `PENDENTE-CONSUMIDOR(<frente>)` (§4, regra 6).
 - Default silencioso quando configuração obrigatória está ausente.
@@ -270,7 +279,7 @@ Se o projeto é multi-cliente com isolamento lógico (banco compartilhado + colu
 - [ ] Toda rejeição usa o builder de `srv/lib/errors.js` com chave i18n estável (§6).
 - [ ] Queries manuais e actions filtram tenant/escopo explicitamente (§8, quando aplicável).
 - [ ] SQL cru (se houver) revisado contra [../standards/pitfalls.md](../standards/pitfalls.md) e com shape de retorno testado (§9).
-- [ ] `npx cds compile srv` e `npm test` passam.
+- [ ] `npx cds compile srv`, `npm test` e `npm run lint` passam (o lint cobre `console.*` em runtime e identificador fora de escopo — §2.4).
 - [ ] O documento pode ser lido isoladamente por uma IA.
 
 ## 13. Fontes normativas

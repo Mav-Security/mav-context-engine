@@ -3,8 +3,9 @@
 # Roda em todo push e pull request. Portões, na ordem:
 #   1. npm run lint:docs    → links relativos válidos (scripts/lint-doc-links.js)
 #                             + docs/INDEX.md em dia (scripts/gen-index.js --check)
-#   2. npm test             → suíte agregada (scripts/run-all-tests.js)
-#   3. npx cds compile srv  → o modelo CDS compila; erro de modelo quebra o build
+#   2. npm run lint         → ESLint, config oficial CAP (eslint.config.mjs)
+#   3. npm test             → suíte agregada (scripts/run-all-tests.js)
+#   4. npx cds compile srv  → o modelo CDS compila; erro de modelo quebra o build
 #
 # Observações:
 # - A versão de Node vem do campo "engines" do package.json, via
@@ -38,6 +39,9 @@ jobs:
 
       - name: Lint de documentação (links + INDEX gerado)
         run: npm run lint:docs
+
+      - name: Lint estático (ESLint, config oficial CAP)
+        run: npm run lint
 
       - name: Testes
         run: npm test
