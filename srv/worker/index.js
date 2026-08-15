@@ -18,6 +18,7 @@
 const cds = require('@sap/cds');
 const { createPlatformReader } = require('../lib/platform-reader');
 const { createLoop } = require('./loop');
+const { createHealthServer } = require('./health');
 const executors = require('./executors');
 // F4: registra executor SCAN + política scan-recovery — o call site que tira
 // o registry do estado vazio da F3.
@@ -34,6 +35,9 @@ const CONFIG = {
   policyIntervalMs: num(process.env.WORKER_POLICY_INTERVAL_MS, 600000),  // políticas (F4: scan-recovery) — 10 min
   leaseSeconds: num(process.env.WORKER_LEASE_SECONDS, 60),
   backoffBaseSeconds: num(process.env.WORKER_BACKOFF_BASE_SECONDS, 30),
+  telemetryIntervalMs: num(process.env.WORKER_TELEMETRY_INTERVAL_MS, 300000),               // E3 — 5 min
+  backlogWarnSeconds: num(process.env.WORKER_BACKLOG_WARN_SECONDS, 1800),                   // E3 — 30 min
+  backlogWarnCooldownSeconds: num(process.env.WORKER_BACKLOG_WARN_COOLDOWN_SECONDS, 3600),  // E3 — 1 h
 };
 
 async function main() {
@@ -75,20 +79,42 @@ async function main() {
   let pollTimer = null;
   let reaperTimer = null;
   let policyTimer = null;
-  let cycle = 0;
+  let telemetryTimer = null;
+
+  /**
+   * Estado publicado pelo `/health` (E2). Mora aqui, e não no loop, porque é
+   * do PROCESSO: o loop é testável sem timers e sem servidor.
+   *
+   * O contador de ciclos migrou para cá (era variável local do `main`) — senão
+   * o `/health` publicaria `cycle: 0` para sempre e o número perderia a
+   * serventia de distinguir "ocioso" de "nunca rodou".
+   */
+  const state = {
+    bootAt: Date.now(),
+    lastTickAt: Date.now(),
+    lastReapAt: null,
+    lastTelemetry: null,
+    cycle: 0,
+  };
 
   const runTick = async () => {
     if (stopping || !CONFIG.enabled) return;
     try {
       const s = await loop.tick();
-      cycle++;
+      state.cycle++;
       // Log a cada ciclo só quando houve trabalho; a cada 60 ciclos como
       // heartbeat — silêncio absoluto não distingue "ocioso" de "travado".
-      if (s.claimed || cycle % 60 === 0) {
-        LOG.info(`[worker] ciclo ${cycle}: ${s.tenants} tenant(s), ${s.claimed} claim(s), ${s.completed} ok, ${s.failed} falha(s), ${s.lost} posse(s) perdida(s)`);
+      if (s.claimed || state.cycle % 60 === 0) {
+        LOG.info(`[worker] ciclo ${state.cycle}: ${s.tenants} tenant(s), ${s.claimed} claim(s), ${s.completed} ok, ${s.failed} falha(s), ${s.lost} posse(s) perdida(s), ${s.durationMs}ms`);
       }
     } catch (e) {
       LOG.warn('[worker] ciclo falhou:', e.message);
+    } finally {
+      // Em `finally` DE PROPÓSITO (§3.2): o carimbo mede o LOOP, não o sucesso
+      // do trabalho. Tenant com banco quebrado derrubaria o health de todos se
+      // o carimbo dependesse do caminho feliz — e a fila já trata falha por
+      // tenant sem parar o ciclo.
+      state.lastTickAt = Date.now();
     }
   };
 
@@ -96,6 +122,13 @@ async function main() {
     if (stopping || !CONFIG.enabled) return;
     try { await loop.reapTick(); }
     catch (e) { LOG.warn('[worker] reaper falhou:', e.message); }
+    finally { state.lastReapAt = Date.now(); }
+  };
+
+  const runTelemetry = async () => {
+    if (stopping || !CONFIG.enabled) return;
+    try { state.lastTelemetry = await loop.telemetryTick(); }
+    catch (e) { LOG.warn('[worker] tick de telemetria falhou:', e.message); }
   };
 
   const runPolicies = async () => {
@@ -109,8 +142,26 @@ async function main() {
   pollTimer = setInterval(runTick, CONFIG.pollIntervalMs);
   reaperTimer = setInterval(runReaper, CONFIG.reaperIntervalMs);
   policyTimer = setInterval(runPolicies, CONFIG.policyIntervalMs);
+  telemetryTimer = setInterval(runTelemetry, CONFIG.telemetryIntervalMs);
   setTimeout(runTick, 1000).unref?.();   // primeiro ciclo logo após o boot
   setTimeout(runPolicies, 5000).unref?.();   // recovery logo após o boot (fonte órfã não espera 10 min)
+  setTimeout(runTelemetry, 10000).unref?.();   // 1º snapshot ~10 s pós-boot (o /health nasce com dado)
+
+  // Servidor de saúde: sobe DEPOIS dos timers para que o primeiro check já
+  // encontre `lastTickAt` fresco — e o CF passa a reiniciar o worker quando o
+  // loop pendura (`health-check-type: http` no mta). Sem rota externa.
+  const health = await createHealthServer({
+    port: process.env.PORT || 8080,
+    logger: LOG,
+    getState: () => ({
+      enabled: CONFIG.enabled,
+      pollIntervalMs: CONFIG.pollIntervalMs,
+      owner: loop.owner,
+      platformBinding: reader.isAvailable(),
+      inFlight: loop.inFlight.size,
+      ...state,
+    }),
+  });
 
   const shutdown = async (signal) => {
     if (stopping) return;
@@ -119,12 +170,14 @@ async function main() {
     clearInterval(pollTimer);
     clearInterval(reaperTimer);
     clearInterval(policyTimer);
+    clearInterval(telemetryTimer);
     try {
       const { released } = await loop.releaseInFlight();
       LOG.info(`[worker] ${released} job(s) devolvido(s) à fila sem consumir tentativa`);
     } catch (e) {
       LOG.error('[worker] falha ao devolver jobs no shutdown:', e.message);
     } finally {
+      await health.close();
       reader.close();
       process.exit(0);
     }

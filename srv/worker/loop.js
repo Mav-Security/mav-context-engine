@@ -17,12 +17,29 @@
 const queue = require('../lib/job-queue');
 const executors = require('./executors');
 const policies = require('./policies');
+const telemetry = require('./telemetry');
 
 /** Token de posse: identifica ESTE processo/instância nas escritas com fencing. */
 function makeOwner() {
   const instance = process.env.CF_INSTANCE_INDEX ?? '0';
   const app = process.env.VCAP_APPLICATION ? 'cf' : 'local';
   return `${app}:${instance}:${process.pid}:${require('node:crypto').randomUUID().slice(0, 8)}`;
+}
+
+/**
+ * Marcador ESTÁVEL de falha terminal (PLAN E1) — job que esgotou `maxAttempts`
+ * e NÃO volta para a fila.
+ *
+ * O token `job_terminal_failure` é contrato de OPERAÇÃO: é por ele que alerta
+ * e `cf logs | grep` acham a classe inteira. Mudá-lo é breaking change para
+ * quem monitora, mesmo sem nenhum teste quebrar.
+ *
+ * Existe separado do log humano porque, antes disto, retry e desistência
+ * definitiva saíam com o MESMO texto — quem lia não conseguia distinguir "vai
+ * tentar de novo" de "morreu aqui".
+ */
+function logTerminalFailure(logger, fields) {
+  logger.warn('[worker] job_terminal_failure', fields);
 }
 
 /**
@@ -44,6 +61,17 @@ function createLoop({ listTenants, withTenant, logger = console, owner = makeOwn
   const inFlight = new Map();   // ID → { tenantId, owner }
 
   /**
+   * Sensor de backlog criado UMA vez por loop: o cooldown mora no estado dele
+   * (mapa por tenant), então recriá-lo a cada tick zeraria a janela e o warn
+   * voltaria a sair a cada 5 min — o defeito que o cooldown existe para evitar.
+   */
+  const backlogSensor = telemetry.makeBacklogSensor({
+    warnSeconds: cfg.backlogWarnSeconds,
+    cooldownSeconds: cfg.backlogWarnCooldownSeconds,
+    logger,
+  });
+
+  /**
    * Executa um job já reivindicado, com renovação de lease e teto de runtime.
    * Fecha SEMPRE com fencing; `false` no fecho = posse perdida (o reaper já
    * requeueou e outro dono assumiu) → loga e **não** reporta sucesso.
@@ -59,6 +87,7 @@ function createLoop({ listTenants, withTenant, logger = console, owner = makeOwn
   async function runJob(db, tenantId, job, subdomain, plan) {
     inFlight.set(job.ID, { tenantId, owner: job.owner });
     const controller = new AbortController();
+    const startedAt = Date.now();
     let renewTimer = null;
     let capTimer = null;
 
@@ -74,6 +103,15 @@ function createLoop({ listTenants, withTenant, logger = console, owner = makeOwn
           backoffBaseSeconds: cfg.backoffBaseSeconds, logger,
         });
         if (r === false) logger.warn(`[worker] posse perdida ao falhar ${job.ID} — ignorando`);
+        if (r !== false && r.outcome === 'failed') {
+          // `job.attempts` JÁ é a tentativa em curso: o claim incrementa e
+          // devolve o valor novo (`job-queue.js:226`). Somar 1 aqui faria o log
+          // divergir da linha do banco que o operador consulta ao lado.
+          logTerminalFailure(logger, {
+            ID: job.ID, kind: job.kind, attempts: job.attempts,
+            error: 'no_executor_for_kind', durationMs: Date.now() - startedAt,
+          });
+        }
         return { outcome: r === false ? 'lost' : r.outcome };
       }
 
@@ -113,6 +151,7 @@ function createLoop({ listTenants, withTenant, logger = console, owner = makeOwn
         logger.warn(`[worker] job ${job.ID} concluído mas posse já era de outro dono — sucesso NÃO reportado`);
         return { outcome: 'lost' };
       }
+      logger.info(`[worker] job ${job.ID} (${job.kind}) concluído em ${Date.now() - startedAt}ms`);
       return { outcome: 'completed' };
     } catch (e) {
       const r = await queue.fail(db, {
@@ -124,7 +163,15 @@ function createLoop({ listTenants, withTenant, logger = console, owner = makeOwn
         logger.warn(`[worker] posse perdida ao registrar falha de ${job.ID}`);
         return { outcome: 'lost' };
       }
-      logger.warn(`[worker] job ${job.ID} falhou (${r.outcome}): ${e.message}`);
+      const durationMs = Date.now() - startedAt;
+      logger.warn(`[worker] job ${job.ID} falhou (${r.outcome}) em ${durationMs}ms: ${e.message}`);
+      // Só o desfecho TERMINAL ganha marcador: `retry` volta para a fila e não
+      // é notícia de operação — alertar nele afogaria o sinal que importa.
+      if (r.outcome === 'failed') {
+        logTerminalFailure(logger, {
+          ID: job.ID, kind: job.kind, attempts: job.attempts, error: e.message, durationMs,
+        });
+      }
       return { outcome: r.outcome };
     } finally {
       if (renewTimer) clearInterval(renewTimer);
@@ -135,9 +182,10 @@ function createLoop({ listTenants, withTenant, logger = console, owner = makeOwn
 
   /** Um ciclo completo: percorre os tenants ativos, reivindica e executa. */
   async function tick() {
+    const startedAt = Date.now();
     const tenants = await listTenants();
-    const summary = { tenants: tenants.length, claimed: 0, completed: 0, failed: 0, lost: 0 };
-    if (!tenants.length) return summary;
+    const summary = { tenants: tenants.length, claimed: 0, completed: 0, failed: 0, lost: 0, durationMs: 0 };
+    if (!tenants.length) { summary.durationMs = Date.now() - startedAt; return summary; }
 
     for (const t of tenants) {
       const tenantId = t.tenantId ?? t;
@@ -158,6 +206,7 @@ function createLoop({ listTenants, withTenant, logger = console, owner = makeOwn
         logger.warn(`[worker] ciclo do tenant ${tenantId} falhou:`, e.message);
       }
     }
+    summary.durationMs = Date.now() - startedAt;
     return summary;
   }
 
@@ -172,6 +221,10 @@ function createLoop({ listTenants, withTenant, logger = console, owner = makeOwn
           const r = await queue.reap(db, { backoffBaseSeconds: cfg.backoffBaseSeconds, logger });
           total.expired += r.expired; total.requeued += r.requeued; total.failed += r.failed;
           if (r.expired) logger.info(`[worker] reaper tenant ${tenantId}: ${r.expired} vencida(s), ${r.requeued} requeue, ${r.failed} terminal`);
+          // Agregado, e não 1 linha por job: `reap()` devolve contagens e a lib
+          // NÃO muda por causa de log (P5). O marcador é o mesmo do caminho de
+          // execução — quem alerta filtra um token só.
+          if (r.failed > 0) logTerminalFailure(logger, { tenant: tenantId, count: r.failed, source: 'reaper' });
         });
       } catch (e) {
         logger.warn(`[worker] reaper do tenant ${tenantId} falhou:`, e.message);
@@ -208,6 +261,42 @@ function createLoop({ listTenants, withTenant, logger = console, owner = makeOwn
   }
 
   /**
+   * Um ciclo de TELEMETRIA por tenant ativo (PLAN E3): lê o agregado da fila e
+   * a idade do backlog de classificação, publica 1 linha estruturada por tenant
+   * e alimenta o sensor de warn. Mesma mecânica do reaper: falha de um tenant é
+   * logada e não derruba os demais.
+   *
+   * SÓ LEITURA (P5) — a única escrita é `stdout`.
+   *
+   * O retorno alimenta o `/health` (`index.js` guarda em `state.lastTelemetry`).
+   */
+  async function telemetryTick() {
+    const tenants = await listTenants();
+    const out = { at: new Date().toISOString(), tenants: [] };
+    for (const t of tenants) {
+      const tenantId = t.tenantId ?? t;
+      try {
+        await withTenant(tenantId, async (db) => {
+          const startedAt = Date.now();
+          const snapshot = await telemetry.collect(db);
+          const tickDurationMs = Date.now() - startedAt;
+          // GATE (§3.3): sem matriz ativa e publicada, o classificador ADIA de
+          // propósito — backlog ali é pausa de onboarding, não atraso. Passar
+          // `null` mantém o sensor calado E limpa o estado dele, enquanto a
+          // linha de telemetria continua publicando a idade CRUA (a F4c vai
+          // querer o valor mesmo pausado).
+          backlogSensor.observe(tenantId, snapshot.hasActiveMatrix ? snapshot.oldestUnclassifiedAgeSeconds : null);
+          logger.info('[worker] telemetry', { tenant: tenantId, ...snapshot, tickDurationMs });
+          out.tenants.push({ tenant: tenantId, ...snapshot, tickDurationMs });
+        });
+      } catch (e) {
+        logger.warn(`[worker] telemetria do tenant ${tenantId} falhou:`, e.message);
+      }
+    }
+    return out;
+  }
+
+  /**
    * Devolve à fila todos os jobs em execução — chamado no SIGTERM/SIGINT.
    * **Não consome tentativa** (a lib decrementa `attempts`): o job volta como
    * se nunca tivesse sido reivindicado.
@@ -230,7 +319,7 @@ function createLoop({ listTenants, withTenant, logger = console, owner = makeOwn
     return { released };
   }
 
-  return { owner, config: cfg, tick, reapTick, policyTick, releaseInFlight, inFlight, runJob };
+  return { owner, config: cfg, tick, reapTick, policyTick, telemetryTick, releaseInFlight, inFlight, runJob };
 }
 
 module.exports = { createLoop, makeOwner };

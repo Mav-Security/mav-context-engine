@@ -169,6 +169,21 @@ service MainService {
   @(restrict: [{ grant: 'READ', to: 'Viewer' }])
   entity JobRuns as projection on db.Jobs excluding { payload, leaseUntil, lockedBy, runtimeCapSeconds };
 
+  /**
+   * Agregado da fila por kind+status (PLAN E1). É o contador que a UI do shell
+   * (badge — item de PLAN futuro, ver R6) e o monitoramento leem sem varrer
+   * JobRuns linha a linha.
+   * Só leitura: quem move status é a mecânica da fila (ADR-0016).
+   */
+  @readonly
+  @(restrict: [{ grant: 'READ', to: 'Viewer' }])
+  entity JobStatusSummary as select from db.Jobs {
+    key kind,
+    key status,
+    count(ID)       as total        : Integer,
+    max(modifiedAt) as lastChangeAt : Timestamp
+  } group by kind, status;
+
   /** Cria ou atualiza uma regra simples. NÃO publica — ver publishRule. */
   @(requires: ['Admin'])
   action UpsertSimpleRule(

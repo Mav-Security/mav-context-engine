@@ -66,7 +66,11 @@ modules:
   # executa jobs. Roda do MESMO droplet do srv (path gen/srv) com
   # comando próprio: zero duplicação de lib e um único cds build.
   # Trocar o `path` quebra o reuso — é desenho, não conveniência.
-  # Sem rota HTTP; saúde pelo processo. Desligar sem undeploy:
+  # Sem rota EXTERNA, mas com saúde por HTTP: o check fala com a porta do
+  # container em /health e distingue processo vivo de LOOP vivo — 503
+  # persistente reinicia o app (hang assíncrono é o modo de falha real; o
+  # check `process` nunca o via). `WORKER_ENABLED=false` responde 200
+  # `paused`: desligar sem undeploy nunca vira crash-loop —
   # `cf set-env … WORKER_ENABLED false && cf restart …`.
   # ═══════════════════════════════════════════════════════════
   - name: mav-ctx-worker
@@ -83,7 +87,9 @@ modules:
       memory: 512MB
       disk-quota: 1GB
       no-route: true
-      health-check-type: process
+      health-check-type: http
+      health-check-http-endpoint: /health
+      health-check-invocation-timeout: 10
       command: node srv/worker/index.js
     build-parameters:
       builder: npm-ci

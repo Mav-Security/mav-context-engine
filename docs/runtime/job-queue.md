@@ -41,6 +41,11 @@ boot ─ platform-reader → Tenants ACTIVE (container do PROVIDER, binding -hdi
 | `WORKER_LEASE_SECONDS` | `60` (s) | Duração da posse; renovada a cada 1/3 desse valor durante a execução |
 | `WORKER_BACKOFF_BASE_SECONDS` | `30` (s) | Base do backoff exponencial `min(base × 2^attempts, 3600)` |
 | `WORKER_POLICY_INTERVAL_MS` | `600000` (10 min) | Tick das **políticas periódicas** por tenant (§5.1) — F4 registra `scan-recovery`; primeiro tick ~5 s após o boot |
+| `WORKER_TELEMETRY_INTERVAL_MS` | `300000` (5 min) | Tick de **telemetria** por tenant (§3.1): 1 linha `[worker] telemetry` com o agregado da fila, a idade do backlog de classificação e a duração da própria coleta; primeiro tick ~10 s após o boot |
+| `WORKER_BACKLOG_WARN_SECONDS` | `1800` (30 min) | Idade do evento não classificado mais antigo a partir da qual o tick emite `unclassified_backlog` |
+| `WORKER_BACKLOG_WARN_COOLDOWN_SECONDS` | `3600` (1 h) | Janela mínima entre dois warns de backlog **do mesmo tenant** — sem ela, um backlog de um dia renderia ~288 linhas iguais |
+
+O servidor de saúde escuta a porta que a plataforma injeta em `PORT` (fallback `8080` — §3.1).
 
 Envs do **conector** (F4; detalhe em [02_Ingestao_e_Fontes.md](../api/02_Ingestao_e_Fontes.md) §6): `CONNECTOR_HTTP_TIMEOUT_MS` (120000), `CONNECTOR_DESTINATION_TIMEOUT_MS` (`min(30000, HTTP)`), `SOURCE_BUDGET_PAGES_PER_HOUR` (120).
 
@@ -54,11 +59,49 @@ A configuração efetiva é logada no boot (`[worker] configuração efetiva: {.
 
 1. `cds.connect.to('db')` — carrega o modelo (necessário para `cds.tx({tenant})` resolver o container via service-manager).
 2. `platform-reader` lê os tenants `ACTIVE`; sem binding, devolve `[]` **com WARN** (nunca silêncio).
-3. Timers de poll e reaper; primeiro ciclo em ~1 s.
-4. `SIGTERM`/`SIGINT`: para os timers, devolve os jobs em execução (`attempts −1`) e sai com 0.
+3. Timers de poll, reaper, políticas e telemetria; primeiro ciclo em ~1 s. Depois deles sobe o **servidor de saúde** (§3.1).
+4. `SIGTERM`/`SIGINT`: para os timers, devolve os jobs em execução (`attempts −1`), **fecha o servidor de saúde** e sai com 0.
 5. `uncaughtException`/`unhandledRejection`: logados, **sem derrubar** o loop — o reaper recupera o que ficar pendurado.
 
 Log de ciclo: sempre que houver claim, e a cada 60 ciclos como heartbeat — silêncio absoluto não distingue "ocioso" de "travado".
+
+### 3.1 Saúde (`GET /health`) — processo vivo × LOOP vivo
+
+O worker não tem rota externa (`no-route: true`), mas **tem** health-check HTTP: o `mta.yaml` declara `health-check-type: http` com endpoint `/health` e `health-check-invocation-timeout: 10`, e a plataforma fala com a porta do container. A diferença é a que motivou a frente: o check `process` dá o worker por saudável para sempre quando o loop pendura (hang assíncrono, event loop bloqueado) — o modo de falha mais provável dele.
+
+| Estado | HTTP | Quando |
+|---|---|---|
+| `paused` | **200** | `WORKER_ENABLED=false`. Pausa deliberada **nunca** vira restart — kill-switch não é crash-loop |
+| `ok` | **200** | o loop tickou dentro de `max(10 × WORKER_POLL_INTERVAL_MS, 120 s)` — com o poll default, 2 min |
+| `stalled` | **503** | o loop não tickou dentro da régua. 503 persistente ⇒ **o CF reinicia o app** |
+
+O carimbo `lastTickAt` é atualizado em `finally`: mede o **loop**, não o sucesso do trabalho — tenant com banco quebrado não derruba a saúde de todos (falha por tenant já é tratada no ciclo). O corpo traz só contagens, idades e configuração (`status`, `enabled`, `owner`, `cycle`, `lastTickAgeMs`, `lastReapAt`, `inFlight`, `platformBinding`, `uptimeSeconds`, `telemetry`) — `lastError` e payloads de job **nunca** entram.
+
+Conferência em runtime (o SSH do worker volta desabilitado a cada deploy):
+
+```bash
+cf enable-ssh mav-ctx-worker && cf restart mav-ctx-worker
+cf ssh mav-ctx-worker -c "curl -s localhost:8080/health"
+```
+
+### 3.2 Telemetria e falha terminal (o que procurar no log)
+
+A cada `WORKER_TELEMETRY_INTERVAL_MS` sai **1 linha por tenant**:
+
+```
+[worker] telemetry { tenant, jobs: [{kind,status,total}], oldestUnclassifiedAgeSeconds, hasActiveMatrix, tickDurationMs }
+```
+
+`oldestUnclassifiedAgeSeconds` é `now − min(occurredAt)` dos `Events` com `classifiedAt IS NULL` — o mesmo predicado do classificador. **O warn `unclassified_backlog` só dispara com `hasActiveMatrix: true`**: sem matriz ativa e publicada o classificador ADIA de propósito (estado transitório do onboarding), então backlog ali é pausa, não atraso — a idade continua publicada, o alarme não. Um tenant recém-assinado, portanto, aparece com idade crescente e nenhum warn; isso é o comportamento correto, não um sensor quebrado.
+
+Dois marcadores estáveis para alerta por log (tokens são contrato de operação — filtrar por eles é o uso previsto):
+
+| Token | Onde nasce | Campos |
+|---|---|---|
+| `job_terminal_failure` | job que esgotou `maxAttempts` — nos caminhos de execução e, agregado, no reaper | `{ID, kind, attempts, error, durationMs}` ou `{tenant, count, source: 'reaper'}` |
+| `unclassified_backlog` | tick de telemetria, sob o gate acima e o cooldown | `{tenant, ageSeconds, warnSeconds}` |
+
+`retry` **não** emite `job_terminal_failure` — só a desistência definitiva. O agregado por `kind`+`status` está exposto em `JobStatusSummary` ([05_Autorizacao_e_Onboarding.md](../api/05_Autorizacao_e_Onboarding.md) §5).
 
 ## 4. Aquisição de trabalho (claim)
 

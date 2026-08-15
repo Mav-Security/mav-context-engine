@@ -187,6 +187,25 @@ Projeção de `Jobs` para visibilidade operacional: `kind`, `status`, `source`, 
 
 **Não expõe** `payload`, `leaseUntil`, `lockedBy` nem `runtimeCapSeconds` — são a mecânica de claim e fencing da fila, não informação de produto. **Não aceita mutação**: reprocessamento é do próprio orquestrador (backoff e recuperação automática), nunca da API.
 
+### 5.1 `JobStatusSummary` — o agregado da fila
+
+`GET /main/JobStatusSummary` · papel `Viewer` · somente leitura
+
+Contagem por `kind` + `status`, para responder "há falha na fila?" sem varrer `JobRuns` linha a linha:
+
+| Campo | Tipo | Significado |
+|---|---|---|
+| `kind` | String | `SCAN`, `DIGEST`, `EXPORT`, `RETENTION` (chave) |
+| `status` | String | `QUEUED`, `RUNNING`, `COMPLETED`, `FAILED` (chave) |
+| `total` | Integer | quantas linhas nesse par |
+| `lastChangeAt` | Timestamp | `max(modifiedAt)` do grupo — distingue um `FAILED` de agora de um de meses atrás |
+
+```http
+GET /main/JobStatusSummary?$filter=status eq 'FAILED'
+```
+
+É a fonte do contador/badge de falhas e do monitoramento externo. Como toda a agregação acontece **dentro do container do tenant** (ADR-0014), não há predicado de tenant a aplicar. Escrita é recusada (`@readonly`): quem move status é a mecânica da fila (ADR-0016). Para o rastro operacional correspondente no log do worker — marcadores `job_terminal_failure` e `unclassified_backlog` —, ver [job-queue.md §3.2](../runtime/job-queue.md).
+
 ---
 
 ## 6. Fluxo do assistente de onboarding

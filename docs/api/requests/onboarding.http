@@ -185,3 +185,14 @@ Authorization: Bearer {{$dotenv TOKEN_ADMIN}}
 Content-Type: application/json
 
 { "mode": "CUSTOM" }
+
+### ─────────────────────────────────────────────────────────────
+### 11. Agregado da fila (Viewer) — "há falha na fila?" em 1 request
+###     Substitui varrer JobRuns linha a linha. `lastChangeAt` diz se o
+###     FAILED é de agora ou histórico. Escrita é recusada (@readonly).
+GET {{base}}/JobStatusSummary?$filter=status eq 'FAILED'
+Authorization: Bearer {{token}}
+
+### 11b. Visão completa por kind+status (sem filtro)
+GET {{base}}/JobStatusSummary?$orderby=kind,status
+Authorization: Bearer {{token}}

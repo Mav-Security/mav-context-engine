@@ -287,7 +287,7 @@ Fluxo do [`README.md`](../README.md) §3 (passos 4–5). Operações git NUNCA s
 
 ### 9.2 Dívidas novas residuais criadas por este PROMPT
 
-- [ ] Resíduos declarados pelo PLAN que NÃO viram DT (já têm dono/frente): guarda de troca de tipo entre dois tipos implementados → 2º leitor (F4b/F4c, R4); extensão do contrato do leitor de estado → frente ADR-0028 (R1); reciclagem de findings de entrega falha → E1 de [`PLAN_CTX_OBSERVABILIDADE_WORKER`](../PLAN_CTX_OBSERVABILIDADE_WORKER.md) (R3); H7 → resíduo sem PLAN derivado (R5). Registrar como DT **somente** o que a execução criar de novo e sem dono — nos dois registries no mesmo ato (CONSOLIDADA + PENDENTES).
+- [ ] Resíduos declarados pelo PLAN que NÃO viram DT (já têm dono/frente): guarda de troca de tipo entre dois tipos implementados → 2º leitor (F4b/F4c, R4); extensão do contrato do leitor de estado → frente ADR-0028 (R1); reciclagem de findings de entrega falha → E1 de [`PLAN_CTX_OBSERVABILIDADE_WORKER`](PLAN_CTX_OBSERVABILIDADE_WORKER.md) (R3); H7 → resíduo sem PLAN derivado (R5). Registrar como DT **somente** o que a execução criar de novo e sem dono — nos dois registries no mesmo ato (CONSOLIDADA + PENDENTES).
 
 ### 9.3 Nota de fecho + arquivamento do par (somente com as 3 portas do DoD atravessadas e nenhuma `DT-VALIDATION-RUNTIME-PENDING` ativa)
 
