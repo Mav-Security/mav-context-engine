@@ -78,6 +78,7 @@ const MESSAGES = {
   destination_wrong_connector: "Destination '{name}' é do tipo '{actual}', mas a fonte exige '{expected}'.",
   source_budget_exhausted: "Orçamento de páginas da fonte esgotado ({consumed} consumida(s)); a janela re-executa após o refill.",
   ingest_unknown_connector: "Sem normalizador para o connectorType '{connectorType}' — ingestão recusada (nunca 'meio certa').",
+  notify_unknown_channel: "Sem canal registrado para '{channel}' — entrega recusada (nunca default silencioso).",
 
   // ── Sistemas e catálogo de tipos (ADR-0027) ──────────────────────
   connector_not_available: "O conector '{connectorType}' ainda não está disponível neste produto — a fonte não pode ser criada. Consulte o catálogo de tipos de sistema para ver o que já é suportado.",
@@ -430,6 +431,19 @@ function connectorNotAvailable(connectorType) {
 }
 
 /**
+ * 422 — a Notification pede um canal que não está no registry de canais.
+ *
+ * Acontece com linha anterior ao guard de escrita (G6) ou corrompida. Recusar é
+ * a única resposta correta: entregar por OUTRO canal seria mandar o resumo por
+ * uma via que o cliente não escolheu, e cair num default silencioso esconderia
+ * a divergência para sempre. Erro de caminho de WORKER — chega ao usuário como
+ * `Notifications.status='FAILED'` com este motivo, não como resposta HTTP.
+ */
+function notifyUnknownChannel(channel) {
+  return buildError('notify_unknown_channel', 422, { channel });
+}
+
+/**
  * 409 — outro sistema do tenant já usa esse nome (comparação sem caixa e sem
  * espaços de borda).
  *
@@ -599,6 +613,7 @@ module.exports = {
   sourceBudgetExhausted,
   ingestUnknownConnector,
   connectorNotAvailable,
+  notifyUnknownChannel,
   systemNameTaken,
   sourceDestinationTaken,
   destinationListingTenantUnresolved,

@@ -45,6 +45,7 @@ const digest = require('../../srv/lib/notify/digest.js');
 const { verdictOf } = require('../../srv/lib/notify/mail-channel.js');
 const { renderDigest, RAW_TOKENS } = require('../../srv/lib/notify/renderer.js');
 const { parseRecipients, escapeHtml } = require('../../srv/lib/notify/sanitize.js');
+const { CHANNELS } = require('../../srv/lib/notify/channels.js');
 
 /** O template oficial (o mesmo arquivo que o pack-sync semeia na linha MANAGED). */
 const MANAGED_HTML = fs.readFileSync(
@@ -206,11 +207,19 @@ function rowBadgesOf(html) {
     capture.mails = [];
     return {
       cds,
-      send: async (mail) => {
-        capture.mails.push(mail);
-        capture.mail = mail;          // último enviado — os casos de 1 matriz usam este
-        const v = verdictOf(raw);
-        return { ...v, recipients: mail.recipients, raw };
+      // O canal entra pelo REGISTRY (o `deliver` despacha por
+      // `notification.channel`); o `render` real fica, então as asserções
+      // sobre `subject`/`recipients` continuam valendo.
+      channels: {
+        SMTP_CENTRAL: {
+          render: CHANNELS.SMTP_CENTRAL.render,
+          send: async (mail) => {
+            capture.mails.push(mail);
+            capture.mail = mail;      // último enviado — os casos de 1 matriz usam este
+            const v = verdictOf(raw);
+            return { ...v, recipients: mail.recipients, raw };
+          },
+        },
       },
       enqueue: (d, j) => queue.enqueue(d, j),
     };
@@ -583,10 +592,15 @@ function rowBadgesOf(html) {
     const enviados = [];
     const deps = {
       cds,
-      send: async (mail) => {
-        enviados.push(mail.subject);
-        const raw = mail.recipients.includes('b@cliente.exemplo') ? RAW_550_SEM_REJECTED : RAW_SUCESSO;
-        return { ...verdictOf(raw), recipients: mail.recipients, raw };
+      channels: {
+        SMTP_CENTRAL: {
+          render: CHANNELS.SMTP_CENTRAL.render,
+          send: async (mail) => {
+            enviados.push(mail.subject);
+            const raw = mail.recipients.includes('b@cliente.exemplo') ? RAW_550_SEM_REJECTED : RAW_SUCESSO;
+            return { ...verdictOf(raw), recipients: mail.recipients, raw };
+          },
+        },
       },
       enqueue: (d, j) => queue.enqueue(d, j),
     };
@@ -625,7 +639,12 @@ function rowBadgesOf(html) {
     let matrizes = 0;
     const deps = {
       cds,
-      send: async () => { throw new Error('a queda acontece antes do envio'); },
+      channels: {
+        SMTP_CENTRAL: {
+          render: CHANNELS.SMTP_CENTRAL.render,
+          send: async () => { throw new Error('a queda acontece antes do envio'); },
+        },
+      },
       enqueue: (d, j) => queue.enqueue(d, j),
       matrixTargets: async (d, c, matrixId) => {
         if (++matrizes > 1) throw new Error('queda simulada do processo');
@@ -1114,6 +1133,70 @@ function rowBadgesOf(html) {
     await digest.executor(job, { db, logger: silent }, depsWith(RAW_SUCESSO));
     const [n] = await notifications();
     assert.strictEqual(n.channel, 'SMTP_CENTRAL', 'sem configuração avançada, o canal é o central');
+  });
+
+  // ══ TC-OCP-4/5: o canal da linha DESPACHA (registry aberto a extensão) ═════
+  await check('TC-OCP-4: canal novo entrega pelo registry — digest.js não é editado', async () => {
+    await clear();
+    // A matriz declara um canal que o produto não conhece; o registry injetado
+    // sim. Se `deliver` voltasse a chamar um transporte fixo, o `render` do FAKE
+    // não veria achado nenhum e o `deliveryId` viria do canal errado.
+    const mx = await seedMatrix('Matriz do canal novo', { channel: 'FAKE' });
+    await seedTarget(mx);
+    await seedFinding({ matrix: mx, i: 1 });
+
+    const visto = {};
+    const deps = {
+      cds,
+      channels: {
+        FAKE: {
+          // Shape PRÓPRIO do canal — o pipeline não pode presumir {subject,html}.
+          render: (input) => {
+            visto.findings = input.findings;
+            visto.matrixName = input.matrixName;
+            return { corpoDoCanalFake: `achados=${input.findings.length}` };
+          },
+          send: async (payload) => {
+            visto.payload = payload;
+            return { outcome: 'SENT', deliveryId: 'fake-1', reason: null };
+          },
+        },
+      },
+      enqueue: (d, j) => queue.enqueue(d, j),
+    };
+
+    const job = await claimedDigestJob();
+    await digest.executor(job, { db, logger: silent }, deps);
+
+    const [n] = await notifications();
+    assert.strictEqual(n.status, 'SENT');
+    assert.strictEqual(n.deliveryId, 'fake-1', 'o id de entrega não veio do canal declarado na linha');
+    assert.strictEqual(visto.findings?.length, 1, 'o render do canal novo não recebeu os achados');
+    assert.strictEqual(visto.matrixName, 'Matriz do canal novo');
+    assert.strictEqual(visto.payload?.corpoDoCanalFake, 'achados=1',
+      'o send recebeu um shape que não é o do render deste canal');
+    assert.deepStrictEqual(visto.payload?.recipients, ['ops@cliente.exemplo']);
+  });
+
+  await check('TC-OCP-5: canal sem implementação falha TIPADO — nunca cai em default silencioso', async () => {
+    await clear();
+    const mx = await seedMatrix('Matriz do canal órfão', { channel: 'XPTO' });
+    await seedTarget(mx);
+    await seedFinding({ matrix: mx, i: 1 });
+
+    // `channels` DEFAULT (registry real): 'XPTO' não existe em lugar nenhum.
+    const job = await claimedDigestJob();
+    await assert.rejects(
+      digest.executor(job, { db, logger: silent }, { cds, enqueue: (d, j) => queue.enqueue(d, j) }),
+      (e) => e.code === 'notify_unknown_channel'
+    );
+
+    const [n] = await notifications();
+    assert.strictEqual(n.status, 'FAILED', 'entrega impossível não pode ficar PENDING em silêncio');
+    assert.match(String(n.reason), /notify_unknown_channel/,
+      `o motivo gravado não traz o código do contrato de erro: ${n.reason}`);
+    assert.match(String(n.reason), /XPTO/, 'o motivo não diz QUAL canal faltou');
+    assert.strictEqual(n.deliveryId, null, 'sem envio não há id de entrega');
   });
 
   await check('renderer: escapa dado de terceiro antes de entrar na moldura (linha E esqueleto)', async () => {

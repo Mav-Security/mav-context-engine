@@ -34,6 +34,9 @@ const path = require('node:path');
 const check = require('../../srv/connectors/check.js');
 const destinations = require('../../srv/lib/destinations.js');
 const { IMPLEMENTED_CONNECTOR_TYPES } = require('../../srv/connectors/index.js');
+const { MAPPERS } = require('../../srv/connectors/normalize.js');
+const { READERS } = require('../../srv/connectors/readers.js');
+const scan = require('../../srv/connectors/scan.js');
 
 let failures = 0;
 let passed = 0;
@@ -112,6 +115,27 @@ function run(deps, opts) {
       [...IMPLEMENTED_CONNECTOR_TYPES].sort(),
       'registry de leituras de prova divergiu do registry de conectores'
     );
+  });
+
+  // ── TC-OCP-3: os QUATRO registries de conector cobrem os mesmos tipos ────
+  //
+  // Adicionar uma fonte nova exige tocar quatro pontos: leitor (READERS),
+  // normalizador (MAPPERS), prova de conexão (PROBES) e a lista que o catálogo
+  // publica (IMPLEMENTED). Esquecer UM deles não quebra nada no boot — quebra
+  // em produção, no tipo que o cliente cadastrou: sem mapper a ingestão recusa
+  // o evento já lido; sem probe o wizard reprova uma destination legítima.
+  // `deepStrictEqual` de chaves ordenadas dá a bidirecionalidade de graça:
+  // sobra e falta acusam igual.
+  await it('TC-OCP-3: READERS, MAPPERS e IMPLEMENTED_CONNECTOR_TYPES cobrem exatamente os mesmos tipos', () => {
+    const esperado = [...IMPLEMENTED_CONNECTOR_TYPES].sort();
+    assert.deepStrictEqual(Object.keys(MAPPERS).sort(), esperado,
+      'registry de normalizadores divergiu do registry de conectores');
+    assert.deepStrictEqual(Object.keys(READERS).sort(), esperado,
+      'registry de leitores divergiu do registry de conectores');
+    // E o registry que o EXECUTOR realmente consome é este mesmo objeto — não
+    // uma cópia que poderia envelhecer sem ninguém ver.
+    assert.deepStrictEqual(Object.keys(scan.defaultDeps.readers).sort(), esperado,
+      'o executor SCAN despacha por um registry diferente do exportado');
   });
 
   // ── Caminho feliz ─────────────────────────────────────────────────────────

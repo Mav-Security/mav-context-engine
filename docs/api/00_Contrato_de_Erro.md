@@ -149,6 +149,7 @@ Famílias de **conteúdo gerenciado e notificação** (F5 — ADR-0022/0006; con
 | `template_invalid` | Template enviado sem `{{findingsRows}}`, vazio ou acima do limite | 422 | `{detail}` |
 | `channel_destination_invalid` | Destination não serve como canal de e-mail (ausente, tipo ≠ MAIL, sem destinatário válido) | 422 | `{name}`, `{detail}` |
 | `notification_target_invalid` | Endereço de destinatário fora do formato aceito | 400 | `{address}`, `{detail}` |
+| `notify_unknown_channel` | `Notifications.channel` sem entrada no registry de canais — entrega recusada (nunca default silencioso: o canal certo já foi decidido na escrita, e entregar por outro é pior que não entregar). Não é resposta HTTP: nasce em job de fundo e o rastro é a própria linha, que fecha `status='FAILED'` com o **código** no `reason` | 422 | `{channel}` |
 
 Famílias de **extração e evidência** (F6 — ADR-0008/0009; consumidor: [04_Extracao_e_Evidencia.md](04_Extracao_e_Evidencia.md)):
 

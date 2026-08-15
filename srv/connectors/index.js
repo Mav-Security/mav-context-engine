@@ -26,12 +26,16 @@ const retention = require('../lib/retention');
  * Existe porque o catálogo de tipos de sistema promete fontes ao cliente e
  * precisa de uma fonte de verdade conferível: entrada marcada `available` sem
  * conector aqui quebra a suíte (TC-F7-12), em vez de virar promessa falsa no
- * wizard. Hoje o despacho por tipo ainda é literal em `scan.js:150`
- * (`'AUDITLOG'`); a frente do conector `SCC_MONITOR` (ADR-0028) troca isso por
- * um registry `connectorType → leitor` em `readers.js` — quando o fizer, ESTA
- * lista passa a derivar de lá, e não a conviver com ela.
+ * wizard.
+ *
+ * A lista **DERIVA** do registry de leitores (`readers.js`) — não convive com
+ * ele. Era esta a promessa registrada aqui desde a F4 ("quando o despacho
+ * virar registry, esta lista passa a derivar de lá"), e ela está cumprida: o
+ * executor SCAN não tem mais tipo literal, e fonte nova entra por UMA porta
+ * (entrada em `readers.js` + mapper no normalize + probe no check).
  */
-const IMPLEMENTED_CONNECTOR_TYPES = Object.freeze(['AUDITLOG']);
+const { READERS } = require('./readers');
+const IMPLEMENTED_CONNECTOR_TYPES = Object.freeze(Object.keys(READERS));
 
 function registerAll() {
   executors.register('SCAN', (job, ctx) => scan.executor(job, ctx));

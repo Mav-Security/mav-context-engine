@@ -37,8 +37,10 @@
 const queue = require('../job-queue');
 const { affectedRows } = require('../job-queue');
 const { effectiveNotify } = require('../matrices');
-const { renderDigest } = require('./renderer');
-const mailChannel = require('./mail-channel');
+// O digest não conhece mais renderer nem transporte: quem os conhece é o
+// registry de canais. Trocar/estender canal deixa de significar editar aqui.
+const { CHANNELS } = require('./channels');
+const { asError, notifyUnknownChannel } = require('../errors');
 const { parseRecipients } = require('./sanitize');
 
 const FINDINGS = 'mav.context.Findings';
@@ -328,7 +330,25 @@ async function deliver(db, cds, deps, { notification, template, logger = console
     : [];
   const period = periodOf(findings);
 
-  const rendered = renderDigest({
+  // O CANAL da linha decide o transporte (e o render). Antes daqui, `deliver`
+  // chamava um sender fixo e o `channel` gravado na Notification era decorativo.
+  const impl = deps.channels[notification.channel];
+  if (!impl) {
+    // Linha pré-G6 ou corrompida: falha TIPADA e visível. NUNCA cair num
+    // default silencioso — o default certo já foi decidido na ESCRITA, e
+    // "entregar por outro canal" é pior que não entregar.
+    const err = asError(notifyUnknownChannel(String(notification.channel)));
+    // O CÓDIGO entra no `reason` porque esta linha é o único rastro: job de
+    // fundo não devolve resposta HTTP, e a prosa é traduzível/mutável — o
+    // código é o que liga a falha ao contrato de erro (§6).
+    await db.run(UPDATE(NOTIFICATIONS).set({
+      status: 'FAILED',
+      reason: `${err.code}: ${err.message}`.slice(0, 500),
+    }).where({ ID: notificationId }));
+    throw err;
+  }
+
+  const rendered = impl.render({
     findings,
     totalPending: findings.length + stillPending.length,
     matrixName: matrix?.name,
@@ -341,10 +361,7 @@ async function deliver(db, cds, deps, { notification, template, logger = console
   const recipients = recipientsOf(notification);
   let verdict;
   try {
-    verdict = await deps.send(
-      { subject: rendered.subject, html: rendered.html, text: rendered.text, recipients },
-      { logger }
-    );
+    verdict = await impl.send({ ...rendered, recipients }, { logger });
   } catch (e) {
     // Falha de canal/config: registra e propaga (o retry reusa a notificação).
     await db.run(UPDATE(NOTIFICATIONS).set({
@@ -565,7 +582,7 @@ async function schedule(db, { logger = console, now = Date.now() } = {}, overrid
 
 const defaultDeps = {
   cds: require('@sap/cds'),
-  send: (mail, opts) => mailChannel.send(mail, opts),
+  channels: CHANNELS,
   enqueue: (db, job) => queue.enqueue(db, job),
   claimableFindings,
   claimFindings,

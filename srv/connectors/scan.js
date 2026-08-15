@@ -24,10 +24,12 @@ const cds = require('@sap/cds');
 const queue = require('../lib/job-queue');
 const { affectedRows } = require('../lib/job-queue');
 const destinations = require('../lib/destinations');
-const auditlogClient = require('./auditlog');
+const { READERS } = require('./readers');
 const { normalize } = require('./normalize');
 const classifier = require('../lib/classifier');
-const { isUniqueViolation, sourceBudgetExhausted, asError, entityNotFoundById } = require('../lib/errors');
+const {
+  isUniqueViolation, sourceBudgetExhausted, asError, entityNotFoundById, connectorNotAvailable,
+} = require('../lib/errors');
 
 const { SELECT, UPDATE, INSERT } = cds.ql;
 
@@ -48,7 +50,7 @@ const defaultDeps = {
   // subaccount do assinante (ADR-0023): sem `ctx.subdomain` a resolução falha
   // TIPADA em vez de cair na do provider.
   resolve: (name, type, ctx) => destinations.resolveSourceDestination(name, type, { subdomain: ctx?.subdomain }),
-  readWindow: (opts) => auditlogClient.readWindow(opts),
+  readers: READERS,
   normalize,
   enqueue: (db, job) => queue.enqueue(db, job),
   classify: (db, opts) => classifier.classifyPending(db, opts),
@@ -147,7 +149,13 @@ async function executor(job, ctx, overrides) {
     return;
   }
 
-  const { connectorType, destination } = await deps.resolve(source.destinationName, 'AUDITLOG', ctx);
+  // O tipo vem da DESTINATION (`MAV.connectorType` — ADR-0023), não de um
+  // literal aqui: por isso o `expectedType` vai nulo. A guarda passa a ser
+  // pertencer ao registry — fonte nova só precisa de entrada em `readers.js`,
+  // sem editar este executor (OCP).
+  const { connectorType, destination } = await deps.resolve(source.destinationName, null, ctx);
+  const reader = deps.readers[connectorType];
+  if (!reader) throw asError(connectorNotAvailable(connectorType));
 
   const { windowFrom, windowTo } = computeWindow(source, nowMs);
   // Janela na LINHA do job (telemetria/reprocesso) — escrita com fencing: a
@@ -165,7 +173,7 @@ async function executor(job, ctx, overrides) {
   // (a UNIQUE absorve na re-execução — P4) e janela grande não estoura heap.
   let inserted = 0;
   let deduped = 0;
-  const { pages, total } = await deps.readWindow({
+  const { pages, total } = await reader.readWindow({
     destination,
     windowFrom,
     windowTo,
@@ -213,7 +221,7 @@ async function executor(job, ctx, overrides) {
   await scheduleNext(db, source, nowMs, deps, logger, job.ID);
 
   logger.info?.(
-    `[scan] source=${source.ID} window=[${windowFrom} → ${windowTo}] pages=${pages} ` +
+    `[scan] source=${source.ID} connector=${connectorType} window=[${windowFrom} → ${windowTo}] pages=${pages} ` +
     `records=${total} inserted=${inserted} deduped=${deduped} budget=${budget.remaining} ` +
     `classified=${classified.scanned} matched=${classified.matched} suppressed=${classified.suppressed}`
   );

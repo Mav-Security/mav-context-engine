@@ -124,7 +124,9 @@ const silent = { info: () => {}, warn: () => {}, error: () => {} };
   function deps(pages) {
     return {
       resolve: async () => ({ connectorType: 'AUDITLOG', destination: { url: 'stub://' }, properties: {} }),
-      readWindow: stubReader(pages),
+      // O leitor entra pelo REGISTRY (o executor despacha por connectorType),
+      // não mais por uma costura `readWindow` única.
+      readers: { AUDITLOG: { readWindow: stubReader(pages) } },
       normalize,
       enqueue: (d, j) => queue.enqueue(d, j),
     };
@@ -292,7 +294,12 @@ const silent = { info: () => {}, warn: () => {}, error: () => {} };
         return { connectorType: 'AUDITLOG', destination: { url: 'stub://' }, properties: {} };
       },
     });
-    assert.deepStrictEqual(recebido, { name: destinationName, type: 'AUDITLOG', subdomain: 'acme' },
+    // `type: null` é o contrato NOVO (OCP): o tipo não é mais imposto pelo
+    // executor — ele vem da destination (`MAV.connectorType`, ADR-0023) e só
+    // depois é usado para despachar o leitor no registry. O que este caso
+    // guarda continua sendo o `subdomain`: sem ele a resolução cairia na
+    // subaccount do provider.
+    assert.deepStrictEqual(recebido, { name: destinationName, type: null, subdomain: 'acme' },
       'o executor resolveu a fonte sem repassar o ctx do tenant');
   });
 
@@ -371,10 +378,74 @@ const silent = { info: () => {}, warn: () => {}, error: () => {} };
     const job = await claimedScanJob(sourceId);
     let read = false;
     await scan.executor(job, { db, logger: silent }, {
-      ...deps([]), readWindow: async () => { read = true; return { records: [], pages: 0 }; },
+      ...deps([]),
+      readers: { AUDITLOG: { readWindow: async () => { read = true; return { records: [], pages: 0 }; } } },
     });
     assert.strictEqual(read, false, 'executor leu fonte desabilitada');
     assert.strictEqual(await eventCount(), 0);
+  });
+
+  // ── TC-OCP-1/2: o despacho do leitor vem do REGISTRY (OCP) ─────────────
+  //
+  // O valor do registry não é a indireção — é poder ESTENDER sem editar o
+  // executor. TC-OCP-1 prova isso com um tipo que não existe no produto:
+  // se o executor ainda tivesse `'AUDITLOG'` literal, o caso não passaria.
+  await check('TC-OCP-1: tipo NOVO despacha pelo registry sem editar scan.js', async () => {
+    await clear();
+    const sourceId = await seedSource({});
+    const job = await claimedScanJob(sourceId);
+    let leuPeloFake = false;
+
+    await scan.executor(job, { db, logger: silent }, {
+      ...deps([]),
+      // A destination diz que o tipo é FAKE (ADR-0023: o tipo vem de lá).
+      resolve: async () => ({ connectorType: 'FAKE', destination: { url: 'stub://fake' }, properties: {} }),
+      readers: {
+        FAKE: {
+          readWindow: async ({ budget, onPage }) => {
+            leuPeloFake = true;
+            budget.consume(1);
+            const items = [{ id: 'fake-1', time: new Date().toISOString(), payload: { a: 1 } }];
+            if (onPage) await onPage({ items, pageIndex: 1, nextHandle: null });
+            return { records: onPage ? [] : items, pages: 1, total: 1, truncated: false };
+          },
+        },
+      },
+      // Normalizador do tipo novo — o mapper real não conhece FAKE.
+      normalize: () => ({
+        nativeEventId: 'fake-1', occurredAt: new Date().toISOString(),
+        eventType: 'fake.event', actorId: 'a', payloadHash: 'hfake', normalized: '{}',
+      }),
+    });
+
+    assert.strictEqual(leuPeloFake, true, 'o leitor FAKE não foi despachado — o executor não usou o registry');
+    assert.strictEqual(await eventCount(), 1, 'o evento lido pelo leitor FAKE não foi persistido');
+    const src = await readSource(sourceId);
+    assert.ok(src.scanWatermarkTo, 'o watermark não avançou — a varredura não completou');
+  });
+
+  await check('TC-OCP-2: tipo FORA do registry → connector_not_available, e nada é lido', async () => {
+    await clear();
+    const sourceId = await seedSource({});
+    const job = await claimedScanJob(sourceId);
+    let leu = false;
+
+    // `readers` DEFAULT (o registry real): o executor tem de recusar antes de ler.
+    const espiao = { AUDITLOG: { readWindow: async () => { leu = true; return { records: [], pages: 0, total: 0 }; } } };
+    let erro = null;
+    try {
+      await scan.executor(job, { db, logger: silent }, {
+        ...deps([]),
+        resolve: async () => ({ connectorType: 'NAO_EXISTE', destination: { url: 'stub://' }, properties: {} }),
+        readers: espiao,
+      });
+    } catch (e) { erro = e; }
+
+    assert.ok(erro, 'tipo fora do registry foi ACEITO');
+    assert.strictEqual(String(erro.code ?? erro.error?.code), 'connector_not_available',
+      `esperava connector_not_available, veio '${erro.code}' (${erro.message})`);
+    assert.strictEqual(leu, false, 'o leitor foi chamado apesar do tipo desconhecido');
+    assert.strictEqual(await eventCount(), 0, 'evento persistido com tipo desconhecido');
   });
 
   // ── TC-F7-4/5/6: PRIMEIRA VARREDURA IMEDIATA (F7 / TC-CTX-21) ──────────

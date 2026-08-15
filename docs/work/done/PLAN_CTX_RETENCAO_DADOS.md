@@ -338,7 +338,7 @@ Isolamento de tenant: coberto por construção (executor recebe `db` já no cont
 | 2 | Knobs + `clampSetting` + casos de teste do registry | `srv/lib/tenant-settings-registry.js`, `test/lib/test-settings-registry.js` |
 | 3 | `listTenantSettings` no leitor de plataforma | `srv/lib/platform-reader.js` |
 | 4 | Mapas + resolve + política + executor (§4.1) | `srv/lib/retention.js` |
-| 5 | Wiring: registro no `registerAll` + `plan` no ctx (política `:196`; executor `:55`/`:148`/`:103`). **Fechar junto com a etapa 1**: se [PLAN_CTX_OCP_MOTOR](../PLAN_CTX_OCP_MOTOR.md) já estiver entregue, `RETENTION` no enum sem executor registrado deixa o TC-OCP-7 daquele PLAN vermelho (kind órfão fora da allowlist) | `srv/connectors/index.js`, `srv/worker/loop.js` |
+| 5 | Wiring: registro no `registerAll` + `plan` no ctx (política `:196`; executor `:55`/`:148`/`:103`). **Fechar junto com a etapa 1**: se [PLAN_CTX_OCP_MOTOR](PLAN_CTX_OCP_MOTOR.md) já estiver entregue, `RETENTION` no enum sem executor registrado deixa o TC-OCP-7 daquele PLAN vermelho (kind órfão fora da allowlist) | `srv/connectors/index.js`, `srv/worker/loop.js` |
 | 6 | Índices HDI (3) | `db/src/*.hdbindex` |
 | 7 | Suítes novas (TC-RET-1..13) | `test/lib/test-retention-coverage.js`, `test/lib/test-retention.js` |
 | 8 | Docs na mesma janela: runbook (envs `RETENTION_EVERY_HOURS`/`RETENTION_BATCH_SIZE`/`RETENTION_COUNTERS_MONTHS`, knobs, SQL de conferência, nota R2/R6/R7). As 3 envs novas entram depois no registro canônico `docs/runtime/ENVIRONMENT_PARAMS.md`, criado por [PLAN_CTX_GUARDS_COBERTURA](../PLAN_CTX_GUARDS_COBERTURA.md) — que executa por último e mede o conjunto vigente | `docs/operations/runbooks/RUNBOOK_DEV_HANA_FREE.md` |
