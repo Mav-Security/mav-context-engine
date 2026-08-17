@@ -42,6 +42,14 @@ async function upsertOnSubscribe(db, { tenantId, subdomain, now }) {
     `SELECT COUNT(*) AS "n" FROM ${T_TENANTS} WHERE tenantId = ?`, [tenantId]);
   const exists = Number(rows?.[0]?.n) > 0;
   if (exists) {
+    // Rede de segurança para o resíduo LEGADO (linhas purgadas antes de o
+    // expurgo passar a limpar settings): reassinar um tenantId que estava
+    // `PURGED` não pode ressuscitar override de outra assinatura.
+    const purgado = await db.run(
+      `SELECT COUNT(*) AS "n" FROM ${T_TENANTS} WHERE tenantId = ? AND status = 'PURGED'`, [tenantId]);
+    if (Number(purgado?.[0]?.n) > 0) {
+      await db.run(`DELETE FROM ${T_SETTINGS} WHERE tenant_tenantId = ?`, [tenantId]);
+    }
     // Re-subscribe (inclusive dentro da grace): reativa e limpa o encerramento.
     await db.run(
       `UPDATE ${T_TENANTS}
@@ -75,7 +83,24 @@ async function markUnsubscribed(db, tenantId, now) {
     [now, now, AGENT, tenantId]);
 }
 
+/**
+ * Marca o tenant como purgado E apaga os overrides dele
+ * (DT-CTX-PURGE-SETTINGS-01).
+ *
+ * O expurgo deletava o container e a linha de `Tenants` virava `PURGED`,
+ * mas `TenantSettings` ficava intacta: reassinar o MESMO `tenantId` depois
+ * herdava os overrides antigos em silêncio — medido no DEV, um
+ * `PURGE_GRACE_DAYS = 0` sobreviveu ao expurgo, e a reassinatura nasceria
+ * sem carência nenhuma de unsubscribe.
+ *
+ * A ordem importa: o DELETE vem ANTES do UPDATE, na MESMA passagem. Apagar
+ * depois deixaria a janela em que a linha já é `PURGED` mas o override
+ * ainda decide a carência; e apagar sem marcar `PURGED` perderia o estado
+ * do ciclo. Ambos falham para o mesmo lado: um tenant preso em decisão
+ * antiga.
+ */
 async function markPurged(db, tenantId, now) {
+  await db.run(`DELETE FROM ${T_SETTINGS} WHERE tenant_tenantId = ?`, [tenantId]);
   await db.run(
     `UPDATE ${T_TENANTS} SET status = 'PURGED', modifiedAt = ?, modifiedBy = ?
       WHERE tenantId = ?`,

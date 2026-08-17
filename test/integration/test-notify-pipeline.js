@@ -1062,6 +1062,33 @@ function rowBadgesOf(html) {
     assert.strictEqual(depois.value, 'a', 'o conteúdo não pode ter mudado');
   });
 
+  await check('TC-F5-5d: a ACTION honra a mesma imutabilidade do PATCH (DT-CTX-UPSERT-PACK-GUARD-01)', async () => {
+    await clear();
+    const srv = await cds.connect.to('MainService');
+    const as = (fn) => srv.tx({ user: new cds.User.Privileged() }, fn);
+
+    const ruleId = cds.utils.uuid();
+    await db.run(INSERT.into(R).entries({
+      ID: ruleId, name: 'Regra managed (action)', field: 'eventType', operator: 'EQ', value: 'a',
+      criticality: 'HIGH', enabled: true, notify: true, origin: 'PACK', baselineProtected: false,
+    }));
+
+    // A action era a porta dos fundos: o MESMO pedido que o PATCH recusa com
+    // 403 passava por aqui e reescrevia conteúdo gerenciado.
+    await assert.rejects(
+      as((tx) => tx.send('UpsertSimpleRule', { ID: ruleId, value: 'meu-valor' })),
+      (e) => e.code === 'rule_pack_content_immutable',
+      'a action contorna a imutabilidade que o PATCH aplica'
+    );
+    assert.strictEqual((await db.run(SELECT.one.from(R).where({ ID: ruleId }))).value, 'a',
+      'a action reescreveu conteúdo managed no banco');
+
+    // O ESTADO operacional continua livre pela action (a guarda é por dimensão).
+    await as((tx) => tx.send('UpsertSimpleRule', { ID: ruleId, enabled: false }));
+    assert.strictEqual((await db.run(SELECT.one.from(R).where({ ID: ruleId }))).enabled, false,
+      'a guarda passou a bloquear o estado operacional, que é do cliente');
+  });
+
   await check('TC-F5-5b: regra BASELINE não pode ser desativada nem removida (guard da F2 intacto)', async () => {
     await clear();
     const srv = await cds.connect.to('MainService');

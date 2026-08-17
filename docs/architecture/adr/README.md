@@ -75,6 +75,7 @@ Só o que vigora. As substituídas estão logo abaixo, em **Arquivadas**.
 | [0028](ADR-0028-conectores-de-estado-transicao-e-heartbeat.md) | Conectores de estado: evento sintético por transição + heartbeat quantizado | Proposta |
 | [0029](ADR-0029-escopo-multitenant-only-sem-cloud-connector.md) | Escopo multitenant-only: Cloud Connector proibido, S/4HANA somente via Event Mesh | Aceita |
 | [0030](ADR-0030-unicidade-de-identificadores-naturais-constraint-x-politica.md) | Unicidade de identificadores naturais: constraint em `Sources.destinationName`, política em `Systems.name` | Aceita |
+| [0032](ADR-0032-texto-canonico-em-ingles-resolvido-na-leitura.md) | Texto canônico em inglês: banco grava en, catálogo `{pt, en}`, resolução na leitura | Aceita |
 
 ### Arquivadas (`archived/`)
 
@@ -85,6 +86,7 @@ Decisões que deixaram de vigorar. Ficam fora do índice principal e fora do dir
 | 0003 | [ADR-0014](ADR-0014-hana-cloud-e-cds-mtxs.md) | [PostgreSQL como banco de dados](archived/ADR-0003-postgresql-como-banco.md) |
 | 0015 | [ADR-0024](ADR-0024-matrizes-de-regras-como-unidade-de-ativacao.md) | [Modelo de dados limpo (Rules/RuleVersions; sem OrgUnits/matrizes)](archived/ADR-0015-modelo-de-dados-limpo.md) |
 | 0019 | [ADR-0023](ADR-0023-destinations-de-fonte-na-subaccount-do-tenant.md) | [Cadastro de sistema-fonte exclusivamente via BTP Destinations (`MAV.*`)](archived/ADR-0019-fontes-via-btp-destinations.md) |
+| 0031 | [ADR-0032](ADR-0032-texto-canonico-em-ingles-resolvido-na-leitura.md) | [Texto de conteúdo gerenciado resolvido na leitura (canônico em pt)](archived/ADR-0031-texto-de-conteudo-gerenciado-resolvido-na-leitura.md) |
 
 > **Numeração 0004/0005:** reservada ao baseline de porte abandonado (Revisões 0–4 do PLAN master); as decisões nunca viraram arquivo neste repositório e estão registradas como histórico no texto do [ADR-0014](ADR-0014-hana-cloud-e-cds-mtxs.md). Números não são reutilizados (regra da §3).
 

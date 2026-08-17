@@ -51,10 +51,16 @@ check('variante regional é normalizada (contrato medido do req.locale e além d
 });
 
 check('locale NÃO suportado cai no padrão do projeto — nunca no do framework', () => {
-  assert.strictEqual(i18n.resolveLocale('ja'), 'pt');
-  assert.strictEqual(i18n.resolveLocale('ja-JP'), 'pt');
-  assert.strictEqual(i18n.resolveLocale('de'), 'pt');
-  assert.strictEqual(i18n.resolveLocale('zz'), 'pt');
+  // Padrão é INGLÊS ([ADR-0032]): idioma universal do produto. Um locale que
+  // o produto não fala recebe en, nunca o `default_language` do framework e
+  // nunca a chave crua.
+  assert.strictEqual(i18n.resolveLocale('ja'), 'en');
+  assert.strictEqual(i18n.resolveLocale('ja-JP'), 'en');
+  assert.strictEqual(i18n.resolveLocale('de'), 'en');
+  assert.strictEqual(i18n.resolveLocale('zz'), 'en');
+  // E o português continua sendo idioma suportado de primeira classe — é por
+  // ele que a resolução é exercitada (decisão 5 do ADR).
+  assert.strictEqual(i18n.resolveLocale('pt-BR'), 'pt');
 });
 
 check('locale ausente/lixo cai no padrão do projeto', () => {
@@ -65,7 +71,8 @@ check('locale ausente/lixo cai no padrão do projeto', () => {
 
 check('o padrão do projeto está DENTRO da allowlist (senão o fallback não resolveria)', () => {
   assert.ok(i18n.SUPPORTED_LOCALES.includes(i18n.DEFAULT_LOCALE));
-  assert.strictEqual(i18n.DEFAULT_LOCALE, 'pt', 'os textos sem sufixo do produto são pt-BR');
+  assert.strictEqual(i18n.DEFAULT_LOCALE, 'en',
+    'o idioma padrão do produto é inglês ([ADR-0032]) — trocar isto muda a resposta do produto inteiro');
 });
 
 // ── pickText: as duas formas ────────────────────────────────────────────────
@@ -85,10 +92,14 @@ check('idioma faltando cai no PADRÃO — jamais na chave crua na tela', () => {
   // Este é o critério que separa a solução escolhida da alternativa "backend
   // devolve chaves": texto que falta sai legível (no idioma errado), nunca
   // como identificador técnico no meio do assistente.
-  const soPt = { pt: 'Outro sistema' };
-  assert.strictEqual(i18n.pickText(soPt, 'en'), 'Outro sistema');
-  const vazio = { pt: 'Outro sistema', en: '' };
-  assert.strictEqual(i18n.pickText(vazio, 'en'), 'Outro sistema', 'string vazia deveria ser tratada como ausente');
+  const soEn = { en: 'Other system' };
+  assert.strictEqual(i18n.pickText(soEn, 'pt'), 'Other system');
+  const vazio = { en: 'Other system', pt: '' };
+  assert.strictEqual(i18n.pickText(vazio, 'pt'), 'Other system', 'string vazia deveria ser tratada como ausente');
+  // E o caminho inverso: campo só em pt pedido em en cai no padrão... que é o
+  // próprio en; sem ele, o texto legível que existir é melhor que a chave.
+  assert.strictEqual(i18n.pickText({ pt: 'Outro sistema' }, 'en'), 'Outro sistema',
+    'texto que falta sai legível no idioma errado, jamais como identificador técnico');
 });
 
 check('ausência devolve null (campo opcional continua opcional)', () => {

@@ -126,5 +126,35 @@ async function check(name, fn) {
     assert.ok(log.some((l) => l.step === 'container-purged' && l.status === 'OK'), 'log de purga ausente');
   });
 
+  await check('expurgo apaga TenantSettings e a reassinatura NÃO herda override (DT-CTX-PURGE-SETTINGS-01)', async () => {
+    // Override em DOIS tenants: o que vai ser purgado e o que está na grace.
+    // Sem o segundo, um DELETE largo demais passaria despercebido.
+    // O de controle leva grace LONGA de propósito: com 0 ele venceria junto e
+    // o caso não distinguiria "apagou o certo" de "apagou tudo".
+    for (const [t, grace] of [['itg-due', '0'], ['itg-hold', '365']]) {
+      await db.run(
+        `INSERT INTO mav_context_platform_TenantSettings (tenant_tenantId, paramName, paramValue) VALUES (?, ?, ?)`,
+        [t, 'PURGE_GRACE_DAYS', grace]);
+    }
+    const contaSettings = async (t) => Number((await db.run(
+      `SELECT COUNT(*) AS "n" FROM mav_context_platform_TenantSettings WHERE tenant_tenantId = ?`, [t]))?.[0]?.n);
+    assert.strictEqual(await contaSettings('itg-due'), 1, 'setup: o override do tenant a purgar não foi semeado');
+
+    const old = new Date(Date.now() - 40 * DAY).toISOString();
+    await db.run(`UPDATE mav_context_platform_Tenants SET status = 'INACTIVE', unsubscribedAt = ? WHERE tenantId = ?`, [old, 'itg-due']);
+    await lifecycle.purgeSweep({ deployment, db, cds, logger: { info: () => {}, warn: () => {} } });
+
+    assert.strictEqual(await contaSettings('itg-due'), 0,
+      'o expurgo deixou o override para trás — reassinar herdaria decisão de outra assinatura');
+    assert.strictEqual(await contaSettings('itg-hold'), 1,
+      'o expurgo apagou o override de um tenant que NÃO foi purgado (DELETE largo demais)');
+
+    // Ciclo fechado: reassinar o mesmo tenantId nasce sem override herdado.
+    const now = new Date().toISOString();
+    const platform = require('../../mtx/sidecar/lib/platform.js');
+    await platform.upsertOnSubscribe(db, { tenantId: 'itg-due', subdomain: 'itg-due', now });
+    assert.strictEqual(await contaSettings('itg-due'), 0, 'a reassinatura ressuscitou o override antigo');
+  });
+
   process.exit(failures === 0 ? 0 : 1);
 })().catch((e) => { say(`FAIL  erro não tratado: ${e.stack}`); process.exit(1); });

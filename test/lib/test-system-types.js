@@ -193,7 +193,7 @@ check('TC-F7-15d: variante regional resolve (Accept-Language: pt-BR)', () => {
 
 check('TC-F7-15e: locale não suportado cai no padrão — nunca em chave crua', () => {
   const ja = st.listTypes('ja-JP');
-  assert.deepStrictEqual(ja, st.listTypes('pt'), 'locale exótico deveria cair no português');
+  assert.deepStrictEqual(ja, st.listTypes('en'), 'locale exótico deveria cair no inglês (padrão do produto — ADR-0032)');
   for (const t of ja) {
     assert.ok(t.name && !/^[a-z_]+\./.test(t.name), `name virou chave crua em ${t.type}: ${t.name}`);
     for (const s of t.sources) {
@@ -203,8 +203,9 @@ check('TC-F7-15e: locale não suportado cai no padrão — nunca em chave crua',
 });
 
 check('TC-F7-15f: sem locale, o catálogo continua respondendo (retrocompat do chamador)', () => {
-  assert.deepStrictEqual(st.listTypes(), st.listTypes('pt'));
-  assert.deepStrictEqual(st.listTypes(undefined), st.listTypes('pt'));
+  // Sem locale, o padrão é INGLÊS ([ADR-0032]).
+  assert.deepStrictEqual(st.listTypes(), st.listTypes('en'));
+  assert.deepStrictEqual(st.listTypes(undefined), st.listTypes('en'));
 });
 
 check('TC-F7-15g: a receita traduz a INSTRUÇÃO e preserva o LITERAL', () => {

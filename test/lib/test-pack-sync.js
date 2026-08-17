@@ -237,7 +237,8 @@ check('baseline foi bumpado para 1.0.2 com ruleKey em todas as regras (Frente B)
   const pack = packs.byId('btp-audit-baseline');
   assert.ok(pack, 'pack baseline sumiu do catálogo');
   assert.strictEqual(pack.version, '1.0.2', 'sem bump de versão o pack-sync não propaga a chave aos tenants');
-  const regra = pack.rules.find((r) => /service key/i.test(r.name));
+  // O catálogo é bilíngue; o canônico que o banco grava é o en ([ADR-0032]).
+  const regra = pack.rules.find((r) => /service key/i.test(packs.canonicalText(r.name)));
   assert.ok(regra, 'regra de service key não encontrada');
   assert.strictEqual(regra.value, 'service-binding',
     'a regra continua casando um eventType que nenhuma fonte emite (defeito F5 da F4)');
@@ -374,7 +375,8 @@ async function main() {
     const m = await db.run(SELECT.one.from(E.matrices).where({ ID: res.matrixId }));
     assert.strictEqual(m.origin, 'MAV', 'a matriz do pack é gerenciada — o sync é dono da composição dela');
     assert.strictEqual(m.baselineProtected, true, 'baselineProtected do pack não chegou à matriz');
-    assert.strictEqual(m.name, pack.name);
+    // [ADR-0032]: o banco é monolíngue em en; o catálogo carrega {pt,en}.
+    assert.strictEqual(m.name, packs.canonicalText(pack.name));
     assert.strictEqual(m.status, 'published');
     assert.strictEqual(m.publishedVersion, 1);
     assert.strictEqual(m.draftVersion, null);
@@ -445,14 +447,14 @@ async function main() {
     // do envelope de erro, e na MIGRAÇÃO automática a exceção derrubaria a
     // passada INTEIRA da política (os packs seguintes nunca sincronizariam).
     await db.run(INSERT.into(E.matrices).entries({
-      ID: cds.utils.uuid(), name: pack.name, active: false, status: 'draft', origin: 'USER',
+      ID: cds.utils.uuid(), name: packs.canonicalText(pack.name), active: false, status: 'draft', origin: 'USER',
     }));
 
     const res = await packSync.ensureManagedMatrix(db, cds, pack, { now: NOW, by: 'pack-install', logger: log });
     assert.strictEqual(res.created, true, 'a colisão de nome impediu a criação da matriz gerenciada');
 
     const m = await db.run(SELECT.one.from(E.matrices).where({ ID: res.matrixId }));
-    assert.notStrictEqual(m.name, pack.name, 'duas matrizes com o mesmo nome — a UNIQUE do modelo não permite');
+    assert.notStrictEqual(m.name, packs.canonicalText(pack.name), 'duas matrizes com o mesmo nome — a UNIQUE do modelo não permite');
     assert.match(m.name, /\(2\)$/, `esperava sufixo de desambiguação, veio '${m.name}'`);
     assert.strictEqual(m.origin, 'MAV');
     assert.strictEqual(m.publishedVersion, 1, 'a matriz renomeada precisa nascer publicada como qualquer outra');

@@ -356,6 +356,94 @@ const codeOf = (e) => String(e?.code ?? e?.error?.code ?? e?.reason?.code);
       `o erro do driver não foi classificado como unicidade: ${erroDoDriver.message}`);
   });
 
+  say('\n── G7: trilha do kill-switch de notificação (DT-CTX-SETTINGS-CREATE-TRAIL-01) ──');
+
+  await check('TC-GRD-13: trilha de NotificationSettings é carimbada no CREATE e não é forjável', async () => {
+    const NS = 'mav.context.NotificationSettings';
+    const { NotificationSettings } = srv.entities;
+    const limpa = () => db.run(cds.ql.DELETE.from(NS));
+    const linha = () => db.run(cds.ql.SELECT.one.from(NS).where({ id: 'DEFAULT' }));
+
+    // (a) DESLIGAR NA PRIMEIRA VEZ é um CREATE — era exatamente o ato que
+    // ficava sem autor nem data.
+    await limpa();
+    await as((tx) => tx.run(INSERT.into(NotificationSettings).entries({ digestEnabled: false })));
+    const desligou = await linha();
+    assert.strictEqual(desligou.disabledBy, 'privileged',
+      `CREATE que desliga o digest não registrou autor: ${desligou.disabledBy}`);
+    assert.ok(Number.isFinite(Date.parse(desligou.disabledAt)),
+      `CREATE que desliga o digest não registrou data: ${desligou.disabledAt}`);
+
+    // (b) trilha é campo de SISTEMA: forja no CREATE é descartada.
+    await limpa();
+    await as((tx) => tx.run(INSERT.into(NotificationSettings).entries({
+      digestEnabled: true, disabledBy: 'forjado', disabledAt: '2020-01-01T00:00:00.000Z',
+    })));
+    const criado = await linha();
+    assert.strictEqual(criado.disabledBy ?? null, null, 'autor forjado no CREATE foi gravado');
+    assert.strictEqual(criado.disabledAt ?? null, null, 'data forjada no CREATE foi gravada');
+
+    // (c) forja num PATCH que NÃO toca o interruptor também é descartada — sem
+    // este ramo, a guarda do CREATE seria contornável por um UPDATE.
+    await as((tx) => tx.run(UPDATE(NotificationSettings).set({
+      disabledBy: 'forjado-no-patch', disabledAt: '2019-01-01T00:00:00.000Z',
+    }).where({ id: 'DEFAULT' })));
+    const depois = await linha();
+    assert.strictEqual(depois.disabledBy ?? null, null, 'PATCH forjou o autor da trilha');
+    assert.strictEqual(depois.disabledAt ?? null, null, 'PATCH forjou a data da trilha');
+
+    // (d) controle: o caminho que já funcionava continua funcionando.
+    await as((tx) => tx.run(UPDATE(NotificationSettings).set({ digestEnabled: false }).where({ id: 'DEFAULT' })));
+    assert.strictEqual((await linha()).disabledBy, 'privileged', 'UPDATE deixou de carimbar (regressão)');
+    await as((tx) => tx.run(UPDATE(NotificationSettings).set({ digestEnabled: true }).where({ id: 'DEFAULT' })));
+    assert.strictEqual((await linha()).disabledBy ?? null, null, 'religar o digest não limpou a trilha');
+    await limpa();
+  });
+
+  say('\n── G8: guards validam ENTRADA A ENTRADA em lote (DT-CTX-GUARD-BATCH-01) ──');
+
+  await check('TC-GRD-14a: lote de fontes VÁLIDAS é aceito (o campo está nas entradas, não no array)', async () => {
+    await as((tx) => tx.run(INSERT.into(Sources).entries(
+      { destinationName: 'tc-grd-14-a1' },
+      { destinationName: 'tc-grd-14-a2' },
+    )));
+    const gravadas = await db.run(cds.ql.SELECT.from('mav.context.Sources').where({ destinationName: { like: 'tc-grd-14-a%' } }));
+    assert.strictEqual(gravadas.length, 2,
+      `lote válido não gravou as 2 fontes (veio ${gravadas.length}) — o guard leu req.data.<campo> num array`);
+  });
+
+  await check('TC-GRD-14b: lote com entrada inválida recusa pelo motivo CERTO e não grava nada', async () => {
+    const e = await rejects(
+      as((tx) => tx.run(INSERT.into(Sources).entries(
+        { destinationName: 'tc-grd-14-b1' },
+        { destinationName: 'tc-grd-14-b2', scanEveryMinutes: 1 },
+      ))),
+      'lote com cadência abaixo do piso'
+    );
+    // O código certo é o da violação REAL. Antes do fix vinha
+    // `field_required`, que é 'recusou por acaso' — e mandaria o cliente
+    // procurar um campo ausente que ele mandou.
+    assert.strictEqual(codeOf(e), 'cadence_below_floor', `veio '${codeOf(e)}' (${e.message})`);
+    const gravadas = await db.run(cds.ql.SELECT.from('mav.context.Sources').where({ destinationName: { like: 'tc-grd-14-b%' } }));
+    assert.strictEqual(gravadas.length, 0, `a recusa deixou ${gravadas.length} linha(s) do lote gravada(s)`);
+  });
+
+  await check('TC-GRD-14c: guard de destinatário NÃO fica inerte em lote (gravava endereço inválido)', async () => {
+    const mxId = uuid();
+    await as((tx) => tx.run(INSERT.into(RuleMatrices).entries({ ID: mxId, name: 'TC-GRD-14c' })));
+    const e = await rejects(
+      as((tx) => tx.run(INSERT.into('MainService.MatrixNotificationTargets').entries(
+        { matrix_ID: mxId, address: 'ok@exemplo.com' },
+        { matrix_ID: mxId, address: 'lixo-sem-arroba' },
+      ))),
+      'lote com endereço inválido'
+    );
+    assert.strictEqual(codeOf(e), 'notification_target_invalid', `veio '${codeOf(e)}' (${e.message})`);
+    const alvos = await db.run(cds.ql.SELECT.from('mav.context.MatrixNotificationTargets').where({ matrix_ID: mxId }));
+    assert.deepStrictEqual(alvos.map((a) => a.address), [],
+      `o guard estava INERTE: gravou ${JSON.stringify(alvos.map((a) => a.address))}`);
+  });
+
   say(failures === 0 ? `\nOK — ${passed} caso(s), nenhum falhou.\n` : `\n${failures} caso(s) falharam.\n`);
   process.exit(failures === 0 ? 0 : 1);
 })().catch((e) => { say(`ERRO FATAL: ${e.stack || e.message}`); process.exit(1); });

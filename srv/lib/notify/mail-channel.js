@@ -30,7 +30,7 @@
 
 const { sendMail } = require('@sap-cloud-sdk/mail-client');
 const destinations = require('../destinations');
-const { channelDestinationInvalid, asError } = require('../errors');
+const { channelDestinationInvalid, asError, msg } = require('../errors');
 const { stripCrLf, parseRecipients } = require('./sanitize');
 
 /** Nome da Mail Destination do provider (knob de operação). */
@@ -104,13 +104,13 @@ async function assertMailDestination(name) {
     // A ausência continua falando a língua do canal: `destination_not_found` é
     // o vocabulário de FONTE e mudá-lo aqui quebraria o contrato de erro da F5.
     if (e?.code === 'destination_not_found') {
-      throw asError(channelDestinationInvalid(name, 'destination não encontrada'));
+      throw asError(channelDestinationInvalid(name, msg('detail_channel_destination_missing')));
     }
     throw e;
   }
   const type = String(destination.type || destination.Type || '').toUpperCase();
   if (type !== 'MAIL') {
-    throw asError(channelDestinationInvalid(name, `esperado Type MAIL, encontrado '${type || 'desconhecido'}'`));
+    throw asError(channelDestinationInvalid(name, msg('detail_channel_type_not_mail', { type: type || '?' })));
   }
   return destination;
 }
@@ -125,7 +125,7 @@ async function assertMailDestination(name) {
  */
 async function send({ subject, html, text, recipients }, { destinationName = MAIL_DESTINATION, from = MAIL_FROM, logger = console } = {}) {
   const to = parseRecipients(recipients, { logger });
-  if (!to.length) throw asError(channelDestinationInvalid(destinationName, 'nenhum destinatário válido'));
+  if (!to.length) throw asError(channelDestinationInvalid(destinationName, msg('detail_channel_no_valid_recipient')));
 
   await assertMailDestination(destinationName);
 

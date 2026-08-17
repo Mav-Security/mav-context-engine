@@ -16,8 +16,49 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { compile } = require('./rule-evaluator');
+const { pickText } = require('./i18n-content');
 
 const PACKS_DIR = path.join(__dirname, '..', 'packs');
+
+/**
+ * Texto CANÔNICO de um campo do catálogo — o que vai para o BANCO.
+ *
+ * Canônico é **inglês** ([ADR-0032]): o idioma universal do produto. O campo
+ * pode vir como `{pt, en}` (texto que o cliente lê) ou como string pura
+ * (valor literal, ex.: um `Type` de destination) — `pickText` devolve a
+ * string como está.
+ *
+ * Todo consumidor que trate o campo como string (comparação, `Set`, `where`,
+ * interpolação em mensagem) tem de passar por aqui: objeto cru vira
+ * `[object Object]` em log e NUNCA colide num `Set` — guarda inerte, a classe
+ * mais perigosa de defeito.
+ */
+function canonicalText(value) {
+  return pickText(value, 'en');
+}
+
+/**
+ * TODOS os textos que o catálogo conhece para um campo — a base da CONDIÇÃO
+ * do swap na leitura ([ADR-0032], decisão 4).
+ *
+ * A pergunta que a condição faz não é "o gravado é o texto canônico?", e sim
+ * "o gravado é ALGUM texto que o catálogo conhece?". A diferença importa em
+ * dois momentos: (a) tenant instalado sob o ADR-0031 tem o texto gravado em
+ * **pt** e continua sendo traduzido corretamente, sem script de migração —
+ * `name`/`description` não fazem parte de `CONTENT_FIELDS`, então o sync não
+ * os converge sozinho; (b) uma futura troca de canônico não quebra a
+ * detecção. O que a condição preserva é a regra que importa: texto que não é
+ * nenhum dos conhecidos = o cliente renomeou, e renomeação do cliente nunca é
+ * sobrescrita.
+ *
+ * @returns {Array<string>} textos conhecidos, sem nulos e sem repetição
+ */
+function knownTexts(value) {
+  if (value === null || value === undefined) return [];
+  if (typeof value === 'string') return [value];
+  if (typeof value !== 'object' || Array.isArray(value)) return [];
+  return [...new Set(Object.values(value).filter((v) => typeof v === 'string' && v.trim()))];
+}
 
 /** Erro tipado (contrato snake_case — docs/api/00_Contrato_de_Erro.md). */
 function invalidPack(detail) {
@@ -60,28 +101,31 @@ function byId(packId) {
  */
 function assertValid(pack) {
   if (!pack || typeof pack !== 'object') throw invalidPack('esperado objeto');
-  for (const key of ['packId', 'name', 'area', 'version']) {
+  // `name` aceita string OU {pt,en} (ADR-0032); os demais continuam string.
+  for (const key of ['packId', 'area', 'version']) {
     if (!pack[key] || typeof pack[key] !== 'string') throw invalidPack(`'${key}' obrigatório`);
   }
+  if (!canonicalText(pack.name)) throw invalidPack("'name' obrigatório");
   if (!Array.isArray(pack.rules) || pack.rules.length === 0) {
     throw invalidPack('pack sem regras');
   }
   const names = new Set();
   const keys = new Set();
   pack.rules.forEach((rule, i) => {
-    if (!rule.name || typeof rule.name !== 'string') throw invalidPack(`regra #${i + 1} sem 'name'`);
-    if (names.has(rule.name)) throw invalidPack(`nome de regra duplicado: '${rule.name}'`);
-    names.add(rule.name);
+    const nome = canonicalText(rule.name);   // dedup/mensagem sempre sobre o TEXTO
+    if (!nome) throw invalidPack(`regra #${i + 1} sem 'name'`);
+    if (names.has(nome)) throw invalidPack(`nome de regra duplicado: '${nome}'`);
+    names.add(nome);
     // `ruleKey` é a IDENTIDADE da regra no pack (P5): é por ela que o sync
     // reencontra a instalada. Chave ausente ou repetida faria o rename virar
     // remove+create — o estado do cliente seria perdido em silêncio.
-    if (!rule.ruleKey || typeof rule.ruleKey !== 'string') throw invalidPack(`regra '${rule.name}' sem 'ruleKey'`);
+    if (!rule.ruleKey || typeof rule.ruleKey !== 'string') throw invalidPack(`regra '${nome}' sem 'ruleKey'`);
     if (keys.has(rule.ruleKey)) throw invalidPack(`ruleKey duplicado: '${rule.ruleKey}'`);
     keys.add(rule.ruleKey);
     try {
       compile(rule);   // mesma compilação que a avaliação usará
     } catch (e) {
-      throw invalidPack(`regra '${rule.name}': ${e.detail || e.message}`);
+      throw invalidPack(`regra '${nome}': ${e.detail || e.message}`);
     }
   });
   return true;
@@ -148,6 +192,8 @@ function syncPlan(catalogPack, installed = [], installedPack = null) {
   // Só as SEM chave entram no índice por nome: com chave gravada, o nome deixa
   // de ser critério (é justamente o que permite renomear sem perder o estado).
   const byName = new Map(managed.filter((r) => !r.ruleKey).map((r) => [r.name, r]));
+  // Legado sem `ruleKey`: casa por QUALQUER texto conhecido do catálogo — o
+  // gravado pode ser en (canônico, ADR-0032) ou pt (tenant do ADR-0031).
 
   const toUpdate = [];
   const toCreate = [];
@@ -157,7 +203,7 @@ function syncPlan(catalogPack, installed = [], installedPack = null) {
   for (const wanted of catalogPack.rules) {
     let current = byKey.get(wanted.ruleKey);
     if (!current) {
-      const legacy = byName.get(wanted.name);
+      const legacy = knownTexts(wanted.name).map((t) => byName.get(t)).find(Boolean);
       if (legacy) {
         current = legacy;
         toKey.push({ ID: legacy.ID, ruleKey: wanted.ruleKey });
@@ -211,7 +257,40 @@ function _resetCache() {
   cache = null;
 }
 
+/**
+ * Índice de texto localizado do catálogo — o insumo do swap na LEITURA
+ * ([ADR-0032], decisão 4).
+ *
+ * Chaveado por `ruleKey` (identidade estável) para as regras, mais uma entrada
+ * `pack:<packId>` para o texto do próprio pack e uma entrada
+ * `matrix:<texto>` **por idioma conhecido** para a matriz gerenciada, que não
+ * tem FK de pack: o casamento dela é pelo texto gravado, e o gravado pode ser
+ * o canônico (en) ou o legado (pt, dos tenants do ADR-0031).
+ *
+ * O valor mantém a forma bruta do catálogo (`{pt,en}` ou string): quem serve
+ * decide o locale com `pickText`, e quem compara usa `knownTexts`. Devolver o
+ * texto já resolvido aqui esconderia do chamador a informação de que existem
+ * outros idiomas disponíveis — e é justamente essa informação que sustenta a
+ * condição do swap.
+ *
+ * @returns {Map<string, {name?: any, description?: any}>}
+ */
+function localizedTextIndex() {
+  const idx = new Map();
+  for (const pack of catalog()) {
+    idx.set(`pack:${pack.packId}`, { name: pack.name, description: pack.description });
+    // A matriz gerenciada não tem FK de pack: o índice registra TODOS os
+    // textos conhecidos do nome, para casar tanto o canônico quanto o legado.
+    for (const t of knownTexts(pack.name)) idx.set(`matrix:${t}`, { name: pack.name, description: pack.description });
+    for (const rule of pack.rules || []) {
+      if (rule.ruleKey) idx.set(rule.ruleKey, { name: rule.name, description: rule.description });
+    }
+  }
+  return idx;
+}
+
 module.exports = {
   PACKS_DIR, catalog, byId, assertValid, invalidPack, _resetCache,
   CONTENT_FIELDS, contentOf, normalizeValue, syncPlan, catalogOrder,
+  canonicalText, knownTexts, localizedTextIndex,
 };

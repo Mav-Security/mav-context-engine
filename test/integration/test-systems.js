@@ -287,8 +287,12 @@ async function rejects(promise, expectedCode) {
 
   await check('TC-F7-15i: locale não suportado pelo serviço cai no padrão do projeto', async () => {
     const ja = await catalogoEm('ja-JP');
-    const pt = await catalogoEm('pt');
-    assert.deepStrictEqual(capturasDe(ja), capturasDe(pt), 'locale exótico deveria cair no português');
+    const en = await catalogoEm('en');
+    assert.deepStrictEqual(capturasDe(ja), capturasDe(en), 'locale exótico deveria cair no inglês (padrão do produto — ADR-0032)');
+    // E o português continua servindo quando é PEDIDO — é assim que a
+    // resolução de idioma é exercitada de ponta a ponta (ADR-0032, decisão 5).
+    const pt = await catalogoEm('pt-BR');
+    assert.notDeepStrictEqual(capturasDe(pt), capturasDe(en), 'pedir pt-BR deveria mudar o texto do catálogo');
   });
 
   await check('TC-F7-15j: chamada sem locale continua respondendo (worker, teste, script)', async () => {

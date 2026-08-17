@@ -41,8 +41,7 @@ Quando uma DT é **resolvida**:
 |---|---|---|---|
 | [§2](#2--f1--saas-multitenant-prompt_ctx_saas_mtxs) | F1 / SaaS multitenant (PROMPT_CTX_SAAS_MTXS) | ativa | 1 (represada) |
 | [§3](#3--f2--modelo--motor-prompt_ctx_modelo_motor) | F2 / Modelo + motor (PROMPT_CTX_MODELO_MOTOR) | ativa | 1 (⛔ decisão) |
-| [§8](#8--f7--ui-e-work-zone-prompt_ctx_ui_workzone) | F7 / UI e Work Zone (PROMPT_CTX_UI_WORKZONE) | ativa | 5 |
-| [§7](#7--ciclo-de-vida-de-tenant-achado-em-operação) | Ciclo de vida de tenant (achado em operação) | ativa | 1 |
+| [§8](#8--f7--ui-e-work-zone-prompt_ctx_ui_workzone) | F7 / UI e Work Zone (PROMPT_CTX_UI_WORKZONE) | ativa | 3 |
 | [§9](#9--listagem-de-destinations-achado-em-revisão-adversarial) | Listagem de destinations (achado em revisão adversarial) | ativa | 1 |
 
 ## §2 — F1 / SaaS multitenant (PROMPT_CTX_SAAS_MTXS)
@@ -75,35 +74,9 @@ Quando uma DT é **resolvida**:
 
 ## §7 — Ciclo de vida de tenant (achado em operação)
 
-### [OPS] DT-CTX-PURGE-SETTINGS-01 — o expurgo não limpa os `TenantSettings` do tenant
-
-- **Tipo:** Defeito de produto (dado residual atravessa o ciclo de vida)
-- **Arquivos afetados:** `mtx/sidecar/lib/platform.js` — `markPurged` (só faz `UPDATE ... status='PURGED'`); nenhum `DELETE` de settings existe em `platform.js` nem em `lifecycle.js`
-- **Contexto:** o expurgo pós-grace apaga o container HDI do assinante e marca a linha de `Tenants` como `PURGED`, mas as linhas de `TenantSettings` daquele tenant **permanecem**. Como `upsertOnSubscribe` reusa a linha do tenant em vez de criar outra, uma reassinatura do mesmo `tenantId` **herda em silêncio** os overrides antigos.
-- **Evidência medida (2026-08-09, container do provider):** `MAV_CONTEXT_PLATFORM_TENANTSETTINGS` tem uma linha viva para o tenant `bb8e6a70-…` (`STATUS=PURGED`) com `PARAMNAME=PURGE_GRACE_DAYS`, `PARAMVALUE=0`, `CREATEDBY=tc-ctx-8p` — resíduo de um caso de teste da F1. Se esse tenant for reassinado, ele nasce com **graça zero**: o próximo unsubscribe apaga o container na hora, sem carência.
-- **Impacto / Risco:** perda de dado do assinante sem janela de recuperação, a partir de uma configuração que ninguém pediu e que não aparece em nenhuma tela. O raio cresce com o tempo: qualquer override de teste vira armadilha permanente para aquele `tenantId`.
-- **O que precisa ser feito:** decidir a semântica — (a) `markPurged` apaga os settings do tenant (o expurgo devolve o tenant ao estado de fábrica), ou (b) `upsertOnSubscribe` ignora settings de um tenant que estava `PURGED`. Preferência: (a), porque mantém a limpeza no ato que já é destrutivo por natureza. Em qualquer caso, teste discriminador com o ciclo completo: subscribe → override → unsubscribe → purge → **re-subscribe** → o override não pode reaparecer.
-- **Origem:** verificação adversarial do rename `mav-ctx-*` (2026-08-09) — achado fora do escopo do rename, em `TenantSettings` do container do provider
+*Sem DT ativa — as desta origem estão em [`../work/done/DIVIDA_TECNICA_RESOLVIDA.md`](../work/done/DIVIDA_TECNICA_RESOLVIDA.md).*
 
 ## §8 — F7 / UI e Work Zone (PROMPT_CTX_UI_WORKZONE)
-
-### [F7] DT-CTX-UPSERT-PACK-GUARD-01 — `UpsertSimpleRule` contorna a imutabilidade do conteúdo gerenciado
-
-- **Tipo:** Gap de guarda (invariante vale em metade da superfície)
-- **Arquivos afetados:** `srv/service.js` — guard `before(['UPDATE'], Rules)` × handler da action `UpsertSimpleRule`
-- **Contexto:** o guard recusa `PATCH` que toque os campos de conteúdo (`CONTENT_FIELDS`) numa regra `origin=PACK`, devolvendo `rule_pack_content_immutable`. A **action**, porém, executa `UPDATE(Rules).set(payload)` direto, sem passar por esse handler — só `baselineProtected` a barra. Regra de pack **não** protegida tem o conteúdo reescrito pela action e recusado pelo PATCH: mesma intenção, duas respostas.
-- **Impacto / Risco:** o invariante do [ADR-0022](../architecture/adr/ADR-0022-content-packs-built-in-sync-e-copia.md) ("conteúdo managed é imutável; customizar é copiar") é contornável por quem chamar a action em vez do PATCH. O `pack-sync` sobrescreveria a alteração no próximo tick — então o efeito prático é edição que some sozinha, que é pior que edição recusada.
-- **O que precisa ser feito:** aplicar a mesma checagem de `CONTENT_FIELDS`/`origin` dentro da action (ou extrair a guarda para função única chamada pelos dois caminhos — preferível, porque é a divergência entre caminhos que criou o gap). Teste discriminador: mesma alteração pela action e pelo PATCH tem de produzir a mesma rejeição.
-- **Origem:** [PROMPT_CTX_UI_WORKZONE](../work/done/PROMPT_CTX_UI_WORKZONE.md) — finding F16 (leitura de código na adaptação do editor de regras), 2026-08-10
-
-### [F7] DT-CTX-GUARD-BATCH-01 — guard de `Sources` recusa INSERT em lote
-
-- **Tipo:** Defeito de guarda (leitura de `req.data` sem tratar lote)
-- **Arquivo afetado:** `srv/service.js` — `before(['CREATE','UPDATE'], Sources)`
-- **Contexto:** o guard desestrutura `req.data.destinationName`; num INSERT com array de entradas o CAP entrega `req.data` como **array**, o campo vem `undefined` e a operação inteira é recusada com `field_required('destinationName')`. Descoberto ao escrever o teste de `Systems` (a fixture inseria três fontes de uma vez).
-- **Impacto / Risco:** nenhum caminho de produção insere fontes em lote hoje (UI e wizard inserem uma a uma), então o furo está fechado por ausência de chamador. Qualquer importação em massa futura bate nisso — e o mesmo padrão pode existir em outros guards que leem `req.data` diretamente.
-- **O que precisa ser feito:** normalizar `req.data` para array no início do guard (`Array.isArray(req.data) ? req.data : [req.data]`) e validar entrada a entrada; varrer os demais guards atrás do mesmo padrão. Teste discriminador: INSERT em lote com uma entrada inválida rejeita **apontando a entrada**, e com todas válidas passa.
-- **Origem:** [PROMPT_CTX_UI_WORKZONE](../work/done/PROMPT_CTX_UI_WORKZONE.md) — finding F12, 2026-08-10
 
 ### [F7] DT-CTX-SOURCE-UNIQUE-INERTE-01 — ⚠️ PARCIAL — guarda de unicidade de `Sources.destinationName` implementada; falta a prova pelo rito
 
@@ -116,38 +89,23 @@ Quando uma DT é **resolvida**:
 - **Desfecho técnico do TOCTOU (2026-08-14, PROMPT_CTX_GUARDRAILS_CUD G2 — a entrada NÃO muda de registry, só registra o fato):** a janela TOCTOU descrita no resíduo está **fechada** — `db/schema.cds:151` ganhou `@assert.unique: { destination: [destinationName] }` (forma de ENTIDADE, a que chega ao DDL) por decisão do [ADR-0030](../architecture/adr/ADR-0030-unicidade-de-identificadores-naturais-constraint-x-politica.md), e o service passou a **persistir** `destinationName` com trim (sem isso, `' d1 '` e `'d1'` seriam linhas distintas para a constraint). Provado por `TC-GRD-12(c)` em `test/integration/test-cud-guardrails.js`: o INSERT em nível de banco duplicado — o caminho que **não** passa pelo pré-check — é recusado pelo driver e classificado por `isUniqueViolation`. O DDL gerado confirma: `CONSTRAINT mav_context_Sources_destination UNIQUE (destinationName)` (diff de `cds compile db --to sql`). **Pré-condição de dados conferida (2026-08-14):** a contagem de duplicatas de `destinationName` rodou contra o DEV pelo runbook §4 e devolveu **0 duplicatas** no único container de tenant com o modelo do app (`90ea880a-…9715`, 1 fonte no total) — a constraint sobe sem risco de falhar o `cds upgrade`. Registro completo na [RESOLVIDA §7](../work/done/DIVIDA_TECNICA_RESOLVIDA.md). **O resíduo desta DT continua sendo o do rito** (teste discriminador do caminho de service + trava anti-`@assert.unique`-de-elemento + fecho pelo C4), inalterado.
 - **Data:** 2026-08-10 (origem) · reescrita ao resíduo em 2026-08-11 · desfecho técnico do TOCTOU registrado em 2026-08-14
 
-### [F7] DT-CTX-SETTINGS-CREATE-TRAIL-01 — `NotificationSettings` sem trilha no CREATE
+### [F7] DT-CTX-REVERT-PACK-GUARD-01 — `revertRule` é um terceiro escritor de conteúdo gerenciado
 
-- **Tipo:** Buraco pontual de trilha
-- **Arquivo afetado:** `srv/service.js` — `before('CREATE', NotificationSettings)` (ausente) × `before('UPDATE')` (grava `disabledBy`/`disabledAt`)
-- **Contexto:** o UPDATE assina quem desligou a notificação e quando; o CREATE não. Num tenant que ainda não tem a linha `DEFAULT`, um CREATE já com `digestEnabled: false` registra a decisão **sem autor nem data** — e desligar a notificação do tenant inteiro é exatamente o tipo de ato que a trilha existe para responder.
-- **Impacto / Risco:** baixo em volume (acontece no máximo uma vez por tenant), alto em natureza (a única ação sem autor é justamente a que silencia o produto).
-- **O que precisa ser feito:** o mesmo handler do UPDATE aplicado ao CREATE. A UI contorna hoje criando com os defaults e só então aplicando o PATCH — contorno de cliente não é guarda.
-- **Origem:** [PROMPT_CTX_UI_WORKZONE](../work/done/PROMPT_CTX_UI_WORKZONE.md) — finding F17, 2026-08-10
+- **Tipo:** Gap de guarda (mesma família da DT-CTX-UPSERT-PACK-GUARD-01, fechada)
+- **Arquivo afetado:** `srv/service.js` — action `revertRule`
+- **Contexto:** ao fechar a DT-CTX-UPSERT-PACK-GUARD-01 (imutabilidade do conteúdo gerenciado valendo no PATCH **e** na action `UpsertSimpleRule`), a triagem mediu um TERCEIRO caminho que escreve `field/operator/value/criticality`: `revertRule`, que hoje só checa `baselineProtected`. Republicar uma versão anterior de uma regra `origin='PACK'` reescreve conteúdo gerenciado sem passar pela guarda.
+- **Impacto / Risco:** menor que o da action (revert republica um snapshot que já foi do pack, não um valor arbitrário do cliente), mas é o mesmo invariante do [ADR-0022](../architecture/adr/ADR-0022-content-packs-built-in-sync-e-copia.md) valendo em 2 de 3 superfícies.
+- **O que precisa ser feito:** **decidir primeiro** — "reverter regra PACK a uma versão anterior **do próprio pack** conta como customização?" Se sim, o mesmo `recusaConteudoManaged` cobre o caminho; se não, a guarda precisa distinguir versão de origem PACK de versão de origem USER. Sem essa decisão, o fix pode quebrar um caminho legítimo de recuperação.
+- **Origem:** triagem de DTs prontas durante [PROMPT_CTX_I18N_BACKEND](../work/done/PROMPT_CTX_I18N_BACKEND.md), 2026-08-16
 
-### [F7] DT-CTX-I18N-BACKEND-01 — o texto que o BACKEND devolve continua monolíngue (erros, packs, trilha)
+### [F7] DT-CTX-I18N-BACKEND-01 ⚠️ PARCIAL — resíduo de i18n do backend (notificação, trilha, detalhes dinâmicos)
 
-- **Tipo:** Gap funcional transversal (o produto promete duas línguas e entrega uma na metade da superfície)
-- **Arquivos afetados:** `srv/lib/errors.js` (mapa `MESSAGES`), `srv/service.js` + `srv/lib/notify/mail-channel.js` (os `{detail}` montados no call site), `srv/packs/btp-audit-baseline.v1.json`, `srv/lib/pack-sync.js` (notas de `RuleVersions`), `srv/lib/notify/renderer.js` (assunto e rodapé do digest); ausência de `_i18n/messages*.properties`
-- **Contexto:** a UI traduz o que está nos bundles dela — o que chega pronto do servidor chega numa língua só. O defeito foi visto pelo operador com a tela em **inglês** exibindo frases em português vindas do catálogo de tipos de sistema; o levantamento que se seguiu (2026-08-10) mostrou que o catálogo era **o menor** dos casos. Inventário medido, só do que a tela mostra:
-  | Superfície | Textos | Chega à tela por |
-  |---|---|---|
-  | Catálogo de tipos de sistema | 30 campos | `ctx-onboarding` — **RESOLVIDO** nesta data (ver "O que já foi feito") |
-  | `errors.js` → mapa `MESSAGES` | 36 templates | os **7 apps**, via `apps/shared/api-error.js` |
-  | `{detail}` montado no call site e interpolado na `message` | 16 fragmentos (13 em `srv/service.js`, 3 em `mail-channel.js`) | idem |
-  | Content pack `btp-audit-baseline` (nome/descrição do pack + 6 regras) | 14 campos | `ctx-rules`, `ctx-matrices` |
-  | Notas de `RuleVersions` escritas pelo `pack-sync` | 3 padrões | `ctx-rules` (`{versions>note}`) |
-  | `Jobs.lastError` | variável (envelopes pt + erros crus de SDK em inglês) | `ctx-onboarding` (`/run/errorText`) |
-  Fora da tela, mesma doença: o e-mail de digest (assunto, rodapé, "e mais N achado(s)" — 5 textos em `renderer.js`) e a marca `…[TRUNCADO]` do Excel de evidência.
-- **O contrato já descreve a solução que não existe:** o [§4 e §5 do contrato de erro](../api/00_Contrato_de_Erro.md) especificam `_i18n/messages.properties` / `_pt` / `_en` e um helper `msg(key, params, localeOverride)` com allowlist de locales. **Nenhum desses arquivos existe** — `find . -name 'messages*.properties'` devolve zero, e `errors.js` resolve o texto de um mapa pt-BR embutido. O documento não é aspiração inofensiva: ele afirma um comportamento (§9, "cliente recebe o idioma padrão mesmo com `Accept-Language` válido → conferir a propagação do header") que faria o próximo leitor depurar o roteador atrás de um defeito que está no `errors.js`.
-- **Impacto / Risco:** 🟠 Média. Nenhuma perda de dado e nenhum risco de isolamento — o `error.code` é estável e os clientes roteiam por ele (§1.1 do contrato), então nada quebra funcionalmente. O que quebra é a promessa multilíngue do produto (item 1 da norma de UI): cliente que escolhe inglês recebe **toda** mensagem de erro, **todo** nome e descrição de regra de baseline e **toda** nota de versão em português. É a metade da superfície que a passada de qualidade da UI não alcançou, porque ela varreu os apps e o texto não está neles.
-- **O que já foi feito (2026-08-10) e por que não fecha a DT:** o catálogo de tipos de sistema foi resolvido pela família (b) — o backend devolve o texto no idioma pedido. Nasceu daí o helper reutilizável `srv/lib/i18n-content.js` (allowlist `{pt, en}` + fallback explícito, sem dependência de `@sap/cds`, exatamente como o §4 prescreve) e o padrão de conteúdo `{ "pt": …, "en": … }` com paridade cobrada na suíte. **O helper é o pedaço caro e ele já está pronto**; o que falta é aplicá-lo — mas cada uma das três frentes abaixo tem custo próprio, e a terceira exige decisão.
-- **O que precisa ser feito — três frentes de custo desigual:**
-  1. **Erros (mecânica, sem decisão pendente).** Materializar `_i18n/messages*.properties` como o §5 manda, trocar o mapa `MESSAGES` por leitura de bundle e passar o locale ao builder. Os 16 `{detail}` são o trabalho real: hoje são **texto pronto** no call site, que o §10 do próprio contrato lista como anti-padrão ("texto de erro hardcoded no handler") — cada um vira código + params, ou uma chave própria. Teste discriminador no molde do que já existe: o mesmo erro pedido em `pt` e em `en` tem de trazer `code` idêntico e `message` diferente.
-  2. **E-mail de digest e artefatos.** O digest tem destinatário conhecido (`MatrixNotificationTargets`) e o idioma preferido dele não está modelado — decidir entre idioma do tenant e idioma por destinatário antes de tocar em `renderer.js`.
-  3. **Content packs (a mais cara — exige decisão de produto).** O texto do pack **não é servido, é gravado**: o `pack-sync` copia `name`/`description` para `Rules` e `RuleMatrices` no container de cada assinante (`srv/lib/pack-sync.js:454-455`, `:279-280`), então a língua congela **na instalação** e traduzir o JSON não muda o que já está no banco. Os caminhos são (a) elementos `localized` no schema + `pack-sync` gravando os dois idiomas — mexe em `db/schema.cds` e exige upgrade de frota; (b) não gravar o texto e resolvê-lo na leitura a partir do catálogo built-in, pelo `ruleKey` — barato no banco, mas quebra a regra da cópia (regra `origin: USER` copiada de um pack passa a ter texto do cliente, e a leitura teria dois regimes). **A escolha é de produto, não de implementação**, e é ela que segura esta frente.
-- **Acréscimo ao inventário (2026-08-14, PROMPT_CTX_GUARDRAILS_CUD):** a frente 1 (erros) ganhou **3 mensagens novas** em `srv/lib/errors.js`, todas nascendo pt-BR e portanto dentro do escopo desta DT — `entity_duplicate_key`, `entity_has_children` e `payload_property_unknown`. As duas primeiras são de guard-rail transversal (aparecem em qualquer 409 de duplicidade/dependente); a terceira re-envelopa uma recusa que o **CAP** emite em inglês, então ali convivem dois idiomas até esta DT fechar. O total do mapa passa de 36 para **39** templates em `MESSAGES`.
-- **Origem:** achado do operador na superfície da F7 com a UI em inglês, 2026-08-10 — levantamento completo e correção do catálogo na mesma data
+- **Tipo:** Cobertura incompleta de idioma (o grosso foi entregue)
+- **Estado (2026-08-17):** as frentes 1 e 3 foram **entregues e validadas em runtime no DEV** por [PROMPT_CTX_I18N_BACKEND](../work/done/PROMPT_CTX_I18N_BACKEND.md): os bundles `_i18n/messages{,_pt,_en}.properties` existem com 59 chaves (42 códigos + 17 fragmentos `detail_*`), `buildError` resolve pelo bundle com fallback ao mapa embutido, os 16 call sites de `{detail}` viraram `msg('detail_*')` e o texto de content pack é servido no locale do request. Em 2026-08-17 o idioma canônico passou de pt para **inglês** ([ADR-0032](../architecture/adr/ADR-0032-texto-canonico-em-ingles-resolvido-na-leitura.md), que substitui o ADR-0031): o padrão do produto e o gravado no banco são `en`, o português segue de primeira classe e é por ele que a resolução é exercitada. No droplet do DEV, `cds.tx({locale})` devolve inglês/português/allowlist corretamente. Detalhe, mutações e a prova de runtime na [RESOLVIDA §11](../work/done/DIVIDA_TECNICA_RESOLVIDA.md).
+- **Resíduo REAL (é só isto que sobra):** (a) **digest/e-mail** — o renderer monta o texto no idioma do produto e o destinatário não tem locale modelado; exige decisão de produto ("idioma de quem recebe" é do tenant, do usuário ou da matriz?) e por isso não entrou; (b) `Jobs.lastError` — texto de exceção gravado como veio; (c) a marca `[TRUNCADO]` do Excel de evidência; (d) notas de `RuleVersions` escritas pelo `pack-sync`; (e) os `detail` **dinâmicos** de `rule-evaluator.js`/`content-packs.js`, que nascem de mensagem de exceção e não de chave.
+- **Impacto / Risco:** menor que o original — a superfície que o cliente vê na tela (erros de API e texto de regra/matriz/pack) já responde ao `Accept-Language`. O resíduo aparece em e-mail e em trilha, não no fluxo interativo.
+- **O que precisa ser feito:** derivar `PLAN_CTX_I18N_NOTIFY` **depois** da decisão de produto sobre idioma do destinatário; os itens (b)–(e) entram junto, por serem do mesmo eixo (texto que nasce fora de request).
+- **Origem:** [PROMPT_CTX_UI_WORKZONE](../work/done/PROMPT_CTX_UI_WORKZONE.md) F18 (2026-08-10); reduzida ao resíduo por [PROMPT_CTX_I18N_BACKEND](../work/done/PROMPT_CTX_I18N_BACKEND.md) em 2026-08-16
 
 ### [F7] DT-CTX-WZ-SERVING-01 — serving da federação Work Zone bloqueado no managed approuter [⏸️ represada]
 

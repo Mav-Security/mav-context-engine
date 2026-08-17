@@ -16,7 +16,7 @@ Severidades: `🔴 Alta` · `🟠 Média` · `🟢 Baixa` · `⚪ n/d`. Áreas e
 
 ---
 
-## 1. ✅ Acionável agora — 7 DTs
+## 1. ✅ Acionável agora — 3 DTs
 
 > Estas são de quem chega: nenhuma depende de decisão de terceiro nem de evento futuro. Ordenar da mais crítica para a menos.
 
@@ -24,11 +24,7 @@ Severidades: `🔴 Alta` · `🟠 Média` · `🟢 Baixa` · `⚪ n/d`. Áreas e
 |---|---|---|---|---|
 | DT-CTX-DESTLIST-TOKEN-SPLIT-01 | 🔴 Alta | [§9](DIVIDA_TECNICA_CONSOLIDADA.md#9--listagem-de-destinations-achado-em-revisão-adversarial) | Isolamento / Destinations | **A guarda de tenant não vincula o token que a listagem usa:** `assertTenantToken` valida um token (servido pelo cache de 5 min do SDK) e `lookupAll` adquire **outro**, que cai no PROVIDER em silêncio quando a troca do assinante falha — o cliente recebe HTTP 200 com as destinations da MAV. Reproduzido ponta a ponta contra o SDK real. Fix: a guarda devolve o token provado e a listagem usa **esse** token |
 | DT-CTX-SOURCE-UNIQUE-INERTE-01 ⚠️ PARCIAL | 🟠 Média | [§8](DIVIDA_TECNICA_CONSOLIDADA.md#8--f7--ui-e-work-zone-prompt_ctx_ui_workzone) | Modelo / Ingestão | **Guarda de unicidade de `Sources.destinationName` implementada (anotação inerte removida; `srv/service.js:353-380` + call site `:394`) mas NÃO provada:** faltam teste discriminador, trava anti-`@assert.unique`-de-elemento e o fecho pelo rito (item C4 de [PLAN_CTX_GUARDS_COBERTURA](../work/PLAN_CTX_GUARDS_COBERTURA.md)) |
-| DT-CTX-UPSERT-PACK-GUARD-01 | 🟠 Média | [§8](DIVIDA_TECNICA_CONSOLIDADA.md#8--f7--ui-e-work-zone-prompt_ctx_ui_workzone) | Motor / Packs | **Imutabilidade do conteúdo gerenciado vale só no PATCH:** `UpsertSimpleRule` reescreve `CONTENT_FIELDS` de regra `origin=PACK` sem passar pelo guard. Extrair a checagem para função única chamada pelos dois caminhos |
-| DT-CTX-GUARD-BATCH-01 | 🟠 Média | [§8](DIVIDA_TECNICA_CONSOLIDADA.md#8--f7--ui-e-work-zone-prompt_ctx_ui_workzone) | Service | **Guard de `Sources` recusa INSERT em lote:** lê `req.data.destinationName` quando o CAP entrega array. Fechado hoje por ausência de chamador; varrer os demais guards atrás do mesmo padrão |
-| DT-CTX-I18N-BACKEND-01 | 🟠 Média | [§8](DIVIDA_TECNICA_CONSOLIDADA.md#8--f7--ui-e-work-zone-prompt_ctx_ui_workzone) | Transversal / API | **Texto do backend continua monolíngue:** 36 mensagens de `errors.js` + 16 `{detail}` de call site + 14 campos do content pack + notas do `pack-sync` chegam em português na tela de quem escolheu inglês. Os `_i18n/messages*.properties` que o contrato de erro §5 descreve **não existem**. Catálogo de tipos já resolvido; o helper (`srv/lib/i18n-content.js`) está pronto. Frente dos packs exige decisão de produto (o texto é **gravado** no tenant, não servido) |
-| DT-CTX-SETTINGS-CREATE-TRAIL-01 | 🟢 Baixa | [§8](DIVIDA_TECNICA_CONSOLIDADA.md#8--f7--ui-e-work-zone-prompt_ctx_ui_workzone) | Notificação | **CREATE de `NotificationSettings` sem trilha:** desligar a notificação do tenant na primeira vez fica sem autor nem data. Aplicar ao CREATE o mesmo handler do UPDATE |
-| DT-CTX-PURGE-SETTINGS-01 | 🔴 Alta | [§7](DIVIDA_TECNICA_CONSOLIDADA.md#7--ciclo-de-vida-de-tenant-achado-em-operação) | Ciclo de vida | **Expurgo não limpa `TenantSettings`:** reassinar um `tenantId` já purgado faz herdar overrides antigos em silêncio. Medido no DEV: `PURGE_GRACE_DAYS=0` sobrevivendo para um tenant `PURGED` — reassinatura nasceria sem carência de unsubscribe |
+| DT-CTX-I18N-BACKEND-01 ⚠️ PARCIAL | 🟢 Baixa | [§8](DIVIDA_TECNICA_CONSOLIDADA.md#8--f7--ui-e-work-zone-prompt_ctx_ui_workzone) | Transversal / API | **Só o resíduo:** erros de API e texto de regra/matriz/pack já respondem ao `Accept-Language` (bundles, `msg('detail_*')` e resolução na leitura entregues em 2026-08-16). Sobram o **digest/e-mail** (exige decidir de quem é o idioma do destinatário), `Jobs.lastError`, a marca `[TRUNCADO]` do Excel, notas de `RuleVersions` e os `detail` dinâmicos — todos texto que nasce FORA de request |
 
 ---
 

@@ -42,14 +42,29 @@
  * consumidor natural (DT-CTX-I18N-BACKEND-01).
  */
 
-/** Idioma padrão do projeto: os textos sem sufixo são pt-BR. */
-const DEFAULT_LOCALE = 'pt';
+/**
+ * Idioma padrão do produto — **inglês** ([ADR-0032]).
+ *
+ * Vale para tudo que precisa escolher um idioma sem que ninguém tenha pedido:
+ * request sem `Accept-Language`, locale vazio, locale fora da allowlist, e o
+ * campo bilíngue que não tem o idioma pedido. Inglês é o idioma universal do
+ * produto; português é o que só a MAV usa — deixar o padrão em pt fazia todo
+ * caminho não traduzido falar uma língua que o cliente pode não ler.
+ *
+ * Trocar esta constante muda o idioma de resposta do produto inteiro: é
+ * decisão de ADR, não de conveniência de call site.
+ */
+const DEFAULT_LOCALE = 'en';
 
 /**
  * Allowlist de locales suportados. Idioma novo = acrescentar aqui **e**
  * completar todos os textos do catálogo (a suíte cobra a paridade).
+ *
+ * O português continua de primeira classe, com bundle e catálogo completos:
+ * é por ele que a resolução de idioma é exercitada — produto com um idioma só
+ * não tem como provar que traduz ([ADR-0032], decisão 5).
  */
-const SUPPORTED_LOCALES = Object.freeze(['pt', 'en']);
+const SUPPORTED_LOCALES = Object.freeze(['en', 'pt']);
 
 /**
  * Normaliza um locale cru para o subtag de idioma em minúsculas.
@@ -93,6 +108,12 @@ function usable(text) {
  * no idioma padrão — legível e errado no idioma, jamais críptico na tela. Quem
  * cobra a tradução faltante é a suíte (`translationViolations`), não o usuário.
  *
+ * A escada é `locale pedido → DEFAULT_LOCALE → qualquer idioma presente`. O
+ * último degrau existe porque o padrão mudou para `en` ([ADR-0032]): um campo
+ * que só tenha `pt` devolveria `null` pedido em `en`, e o cliente veria o
+ * campo sumir da tela — pior que vê-lo no idioma errado. A rede continua
+ * declaradamente parcial: o catálogo é validado a ter os dois idiomas.
+ *
  * @param {*} value   string, objeto por locale, null/undefined
  * @param {string} locale  locale JÁ resolvido (saída de resolveLocale)
  * @returns {string|null}
@@ -102,7 +123,11 @@ function pickText(value, locale) {
   if (typeof value === 'string') return usable(value) ? value : null;
   if (typeof value !== 'object' || Array.isArray(value)) return null;
   if (usable(value[locale])) return value[locale];
-  return usable(value[DEFAULT_LOCALE]) ? value[DEFAULT_LOCALE] : null;
+  if (usable(value[DEFAULT_LOCALE])) return value[DEFAULT_LOCALE];
+  // Último degrau: qualquer idioma presente, na ordem da allowlist. Some da
+  // tela é pior que aparecer no idioma errado.
+  for (const l of SUPPORTED_LOCALES) if (usable(value[l])) return value[l];
+  return null;
 }
 
 /**

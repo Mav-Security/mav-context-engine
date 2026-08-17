@@ -62,12 +62,14 @@ O idioma vem do header `Accept-Language` do request; o CAP normaliza a variante 
 |---|---|---|
 | `pt-BR`, `pt-PT`, `pt` | `pt` | Português |
 | `en-US`, `en-GB`, `en` | `en` | Inglês |
-| locale não suportado (ex.: `ja-JP`) | — | **Português** (fallback) |
-| *(header ausente)* | — | **Português** (fallback) |
+| locale não suportado (ex.: `ja-JP`) | `ja` → **fora da allowlist** | **Inglês** (padrão do projeto, [ADR-0032](../architecture/adr/ADR-0032-texto-canonico-em-ingles-resolvido-na-leitura.md)) |
+| *(header ausente)* | `en` — **medido**, é o default do CAP | **Inglês** |
+
+> **A linha do header ausente é contrato MEDIDO, não desejo.** O CAP resolve `req.locale = 'en'` quando o request não manda `Accept-Language` — comprovado pela probe da entrega de i18n (2026-08-16, `cds.context.locale === req.locale` nos quatro casos da tabela). A tabela dizia "Português"; o produto nunca se comportou assim. Corrigiu-se o DOC, e não o código: sniffar o header cru criaria uma segunda fonte de verdade para a pergunta que `req.locale` já responde (decisão registrada em `srv/lib/i18n-content.js`). Desde o [ADR-0032](../architecture/adr/ADR-0032-texto-canonico-em-ingles-resolvido-na-leitura.md) as duas razões concordam — o default do framework e o padrão do produto são o mesmo `en`. Cliente que queira português manda `Accept-Language: pt-BR` — que é o que o shell faz.
 
 Regras:
 
-1. **O fallback para o idioma padrão do projeto (pt) é decisão explícita**, implementada com uma allowlist de locales suportados no helper de mensagens — nunca delegada ao `default_language` do framework. Sem o guard, clientes de locale não suportado mudariam de idioma silenciosamente em um upgrade de configuração. O comportamento é protegido por teste de integração dedicado.
+1. **O fallback para o idioma padrão do projeto (`en`) é decisão explícita**, implementada com uma allowlist de locales suportados (`srv/lib/i18n-content.js`, `resolveLocale`) — nunca delegada ao `default_language` do framework. Sem o guard, clientes de locale não suportado mudariam de idioma silenciosamente em um upgrade de configuração. Inglês é o padrão porque é o idioma universal do produto; **português é idioma suportado de primeira classe** — bundle e catálogo completos —, e é por ele que a resolução de idioma é exercitada ([ADR-0032](../architecture/adr/ADR-0032-texto-canonico-em-ingles-resolvido-na-leitura.md), decisão 5): produto com um idioma só não tem como provar que traduz. O comportamento é protegido por suíte dedicada (`test/lib/test-i18n-content.js`) e pelo caso de integração TC-I18N-2.
 2. Adicionar um idioma = criar `_i18n/messages_<xx>.properties` completo + incluir o locale na allowlist do helper. Nenhum handler muda.
 3. Se o cliente recebe o idioma errado apesar do header, verifique a **propagação do header** pela cadeia (roteador/proxy pode filtrar `Accept-Language`) antes de suspeitar do backend.
 
@@ -75,24 +77,49 @@ Regras:
 
 | Arquivo | Conteúdo |
 |---|---|
-| `_i18n/messages.properties` | Fallback base (idioma padrão do projeto) |
+| `_i18n/messages.properties` | Fallback base — **inglês**, o idioma padrão do projeto ([ADR-0032](../architecture/adr/ADR-0032-texto-canonico-em-ingles-resolvido-na-leitura.md)) |
 | `_i18n/messages_pt.properties` | Português |
 | `_i18n/messages_en.properties` | Inglês |
-| `srv/lib/` (helper de mensagens) | `msg(key, params, localeOverride)` — resolve chave + interpolação + locale |
+| `srv/lib/messages.js` | Loader **lazy** dos bundles (`resolveTemplate`) — lê disco na PRIMEIRA mensagem, nunca no `require` |
+| `srv/lib/errors.js` | `msg(key, params, localeOverride)` — resolve chave + interpolação + locale; e o mapa `MESSAGES` embutido, que é o **fallback em inglês** |
+
+**Ordem de resolução** (a mesma para `buildError` e para `msg`):
+
+```text
+messageOverride → bundle[locale][chave] → bundle[base][chave] → MESSAGES[chave] (en embutido) → chave crua
+```
+
+Bundle ilegível é falha **contida**: todo `error.code` volta a sair em inglês do mapa embutido, sem exceção e sem 500. `errors.js` continua carregável com `require` direto, sem `npm install` e sem boot do CAP — é por isso que a leitura é lazy.
+
+### 5.1 Fragmentos `detail_*` — o texto que entra no `{detail}`
+
+Mensagens compostas (`extraction_window_invalid`, `template_invalid`, `channel_destination_invalid`, `matrix_managed_composition`, `notification_target_invalid`, `rule_definition_invalid`) recebem um **fragmento** no placeholder `{detail}`. Esse fragmento **não é `error.code`**: o code externo continua o da mensagem-mãe, e o fragmento é chave própria de bundle, na família `detail_*`.
+
+```js
+// errado — congela o idioma no handler (anti-padrão §10)
+req.reject(extractionWindowInvalid('windowFrom ausente ou não é um instante válido'));
+// certo — resolve no MESMO locale da mensagem-mãe
+req.reject(extractionWindowInvalid(msg('detail_window_from_missing')));
+```
+
+As 17 chaves de hoje: `detail_definition_json_malformed`, `detail_matrix_fields_not_editable` `{fields}`, `detail_matrix_whole_pack_content`, `detail_matrix_rule_add_pack_only`, `detail_matrix_rule_remove_pack_only`, `detail_template_empty`, `detail_template_too_long` `{length}{max}`, `detail_template_token_missing` `{token}`, `detail_target_empty`, `detail_target_format`, `detail_window_from_missing`, `detail_window_to_missing`, `detail_window_inverted`, `detail_window_above_ceiling` `{days}{ceiling}`, `detail_channel_destination_missing`, `detail_channel_type_not_mail` `{type}`, `detail_channel_no_valid_recipient`.
+
+Fragmentos **não entram** no mapa `MESSAGES` de propósito: `Object.keys(MESSAGES)` tem paridade bidirecional com a tabela da §6 (códigos), e misturar as duas listas quebraria aquela conferência. Consequência assumida: sem bundle legível, o `{detail}` sai como **chave crua** — falha visível, enquanto a mensagem-mãe continua legível em inglês.
 
 Regras:
 
-1. Todos os bundles têm o **mesmo conjunto de chaves** — a paridade é verificada por teste (chave adicionada em um arquivo e esquecida em outro = suíte vermelha).
-2. **Interpolação:** placeholders são `{nome}`, resolvidos pelo helper:
+1. Todos os bundles têm o **mesmo conjunto de chaves** — a paridade é verificada por teste (chave adicionada em um arquivo e esquecida em outro = suíte vermelha), e o texto do bundle **base** é **byte a byte** igual ao mapa embutido: são duas cópias do mesmo inglês e nada no runtime perceberia a divergência. A suíte também cobra que o `_pt` **difira** do base — bundle traduzido que virou cópia do inglês é tradução perdida, e sem esse caso ninguém notaria.
+2. **Chave de bundle sem consumidor é tão vermelha quanto consumidor sem chave** (invariante 11): a suíte varre `srv/**` atrás de `msg('<chave>')`, ignorando comentários — menção em exemplo de JSDoc não conta como uso.
+3. **Interpolação:** placeholders são `{nome}`, resolvidos pelo helper:
 
    ```text
-   entity_not_found_by_id={entity} '{id}' não encontrado(a)
-   → msg('entity_not_found_by_id', { entity: 'Pedido', id: '2eb83189-…' })
+   entity_not_found_by_id={entity} '{id}' not found.
+   → msg('entity_not_found_by_id', { entity: 'Order', id: '2eb83189-…' })
    ```
 
-3. Placeholder sem valor correspondente **permanece literal** (`{id}`) de propósito: denuncia o defeito de call site em vez de virar `undefined` no meio da frase, que passaria por texto legítimo.
-4. Se a chave não existe no bundle, a `message` sai com a **chave crua** — também deliberado: torna o esquecimento visível em qualquer teste manual.
-5. Funções auxiliares de validação retornam `{ code, params }` para o handler rejeitar via builder — nunca texto pronto (texto pronto congela o idioma no ponto errado da cadeia).
+4. Placeholder sem valor correspondente **permanece literal** (`{id}`) de propósito: denuncia o defeito de call site em vez de virar `undefined` no meio da frase, que passaria por texto legítimo.
+5. Se a chave não existe no bundle, a `message` sai com a **chave crua** — também deliberado: torna o esquecimento visível em qualquer teste manual.
+6. Funções auxiliares de validação retornam `{ code, params }` para o handler rejeitar via builder — nunca texto pronto (texto pronto congela o idioma no ponto errado da cadeia).
 
 ## 6. Famílias de chave genéricas
 
@@ -192,7 +219,7 @@ Dois `409` de estado com semânticas distintas — não confundir:
 
 ## 7. Exemplos de payload
 
-*(todos os exemplos abaixo usam a entidade fictícia `Pedidos`)*
+*(todos os exemplos abaixo usam a entidade fictícia `Pedidos`, com o request mandando `Accept-Language: pt-BR` — sem header, as mesmas respostas saem em inglês (§4). O que o cliente casa é o `code`, que não muda com o idioma.)*
 
 **400 — campo obrigatório ausente:**
 

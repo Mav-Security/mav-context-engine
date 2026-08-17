@@ -10,81 +10,96 @@
  *  - `message` → texto para leitura humana. NÃO estável — pode ser reescrito
  *                ou traduzido sem aviso.
  *
- * Este módulo NÃO tem dependências (nem @sap/cds): é carregável com
+ * Este módulo NÃO tem dependências duras (nem @sap/cds): é carregável com
  * `require` direto em teste unitário, sem `npm install`. A resolução i18n
- * das mensagens (bundle _i18n/messages*.properties via CAP) é camada
- * OPCIONAL por cima deste builder — ver docs/standards/cap-backend.md.
+ * **existe** em `./messages.js` (bundle `_i18n/messages*.properties`, lido de
+ * forma lazy na primeira mensagem) e o mapa abaixo é o **fallback**: bundle
+ * ilegível → a mensagem sai em INGLÊS daqui, sem exceção.
+ *
+ * O idioma padrão do produto é `en` ([ADR-0032]) — inglês é universal, e
+ * português é o idioma que só a MAV usa. Locale fora da allowlist também cai
+ * em inglês; o português é idioma suportado de primeira classe e sai pelo
+ * bundle quando o request o pede. Ver docs/api/00_Contrato_de_Erro.md §4-§5.
  *
  * Uso típico em handler:
  *   const { fieldRequired } = require('./lib/errors');
  *   if (!req.data.name) return req.reject(fieldRequired('name'));
+ *
+ * Texto de DETALHE (o {detail} das mensagens compostas) nunca é literal no
+ * call site — é chave de fragmento resolvida por `msg('detail_…')`, para que o
+ * idioma seja decidido na cadeia inteira e não congelado no handler (§10 do
+ * contrato).
  */
+
+// Camada de bundle. O require é BARATO de propósito: `messages.js` não toca
+// disco nem CAP no load — só na primeira resolução (P4).
+const { resolveTemplate } = require('./messages');
 
 /** Status HTTP usado quando o chamador não informa um. */
 const DEFAULT_STATUS = 400;
 
 /**
- * Templates default (pt-BR) por chave de erro.
+ * Templates default (INGLÊS — idioma padrão do produto, [ADR-0032]) por chave de erro.
  * Placeholders no formato {nome} — resolvidos por interpolate().
  * Chave nova aqui exige entrada correspondente na tabela de famílias de
  * chave do contrato (docs/api/00_Contrato_de_Erro.md).
  */
 const MESSAGES = {
-  field_required: "O campo '{field}' é obrigatório.",
-  field_invalid_value: "Valor '{value}' inválido para o campo '{field}'. Valores aceitos: {accepted}.",
-  entity_not_found_by_id: "{entity} '{id}' não encontrado(a).",
+  field_required: "The '{field}' field is required.",
+  field_invalid_value: "Invalid value '{value}' for field '{field}'. Accepted values: {accepted}.",
+  entity_not_found_by_id: "{entity} '{id}' not found.",
 
   // ── Fontes: cadência de varredura ────────────────────────────────
-  cadence_below_floor: "Intervalo de {value} min abaixo do piso de {floor} min permitido pelo plano.",
-  cadence_above_ceiling: "Intervalo de {value} min acima do teto de {ceiling} min (1 dia).",
-  overlap_exceeds_interval: "Sobreposição de {overlap} min não pode exceder o intervalo de {interval} min.",
+  cadence_below_floor: "Interval of {value} min is below the {floor} min floor allowed by the plan.",
+  cadence_above_ceiling: "Interval of {value} min is above the {ceiling} min ceiling (1 day).",
+  overlap_exceeds_interval: "Overlap of {overlap} min cannot exceed the interval of {interval} min.",
 
   // ── Regras e versões ─────────────────────────────────────────────
-  rule_definition_invalid: "Definição de regra inválida: {detail}",
-  rule_version_conflict: "Outra publicação da regra '{rule}' ocorreu ao mesmo tempo. Tente novamente.",
-  rule_version_not_found: "Versão {versionNo} da regra '{rule}' não encontrada.",
-  rule_baseline_protected: "A regra '{name}' pertence a uma baseline protegida e não pode ser alterada nem removida.",
-  rule_not_published: "A regra '{rule}' ainda não tem versão publicada.",
+  rule_definition_invalid: "Invalid rule definition: {detail}",
+  rule_version_conflict: "Another publication of rule '{rule}' happened at the same time. Try again.",
+  rule_version_not_found: "Version {versionNo} of rule '{rule}' not found.",
+  rule_baseline_protected: "Rule '{name}' belongs to a protected baseline and cannot be changed or removed.",
+  rule_not_published: "Rule '{rule}' has no published version yet.",
 
   // ── Content packs ────────────────────────────────────────────────
-  content_pack_not_found: "Content pack '{packId}' não existe no catálogo.",
-  content_pack_invalid: "Content pack '{packId}' inválido: {detail}",
+  content_pack_not_found: "Content pack '{packId}' does not exist in the catalog.",
+  content_pack_invalid: "Content pack '{packId}' is invalid: {detail}",
 
   // ── Conteúdo managed: packs e canal (F5 / ADR-0022, ADR-0006) ────
-  rule_pack_content_immutable: "A regra '{name}' é conteúdo gerenciado pela MAV: {fields} não podem ser alterados. Faça uma cópia do pack para customizar.",
-  channel_destination_invalid: "Destination '{name}' não serve como canal de e-mail: {detail}",
-  notification_target_invalid: "Destinatário '{address}' inválido: {detail}",
+  rule_pack_content_immutable: "Rule '{name}' is content managed by MAV: {fields} cannot be changed. Make a copy of the pack to customize it.",
+  channel_destination_invalid: "Destination '{name}' cannot serve as an e-mail channel: {detail}",
+  notification_target_invalid: "Recipient '{address}' is invalid: {detail}",
 
   // ── Ingestão: destinations (ADR-0023) e conectores (F4) ──────────
-  destination_not_found: "Destination '{name}' não existe na subaccount (ou o binding do Destination Service está ausente).",
-  destination_missing_contract: "Destination '{name}' não tem a Additional Property 'MAV.connectorType' (contrato ADR-0023).",
-  destination_tenant_context_required: "Destination de sistema-fonte '{name}' exige contexto do assinante (subdomínio): fontes vivem na subaccount do TENANT e nunca são resolvidas na do provider (ADR-0023).",
+  destination_not_found: "Destination '{name}' does not exist in the subaccount (or the Destination Service binding is missing).",
+  destination_missing_contract: "Destination '{name}' does not have the Additional Property 'MAV.connectorType' (ADR-0023 contract).",
+  destination_tenant_context_required: "Source-system destination '{name}' requires subscriber context (subdomain): sources live in the TENANT subaccount and are never resolved in the provider's (ADR-0023).",
 
   // ── Matrizes de regras (ADR-0024) ───────────────────────────────
-  matrix_version_not_found: "Versão {version} da matriz '{matrix}' não encontrada.",
-  matrix_version_conflict: "Outra publicação da matriz '{matrix}' ocorreu ao mesmo tempo. Tente novamente.",
-  matrix_managed_composition: "A matriz '{name}' é gerenciada pela MAV: {detail}. O estado operacional (ativação, destinatários, ajustes de vínculo) continua seu — para mudar a composição, faça uma cópia.",
+  matrix_version_not_found: "Version {version} of matrix '{matrix}' not found.",
+  matrix_version_conflict: "Another publication of matrix '{matrix}' happened at the same time. Try again.",
+  matrix_managed_composition: "Matrix '{name}' is managed by MAV: {detail}. The operational state (activation, recipients, binding overrides) remains yours — to change the composition, make a copy.",
 
   // ── Extração de evidência (F6 / ADR-0008, ADR-0009) ─────────────
-  extraction_active_conflict: "Já existe uma extração em andamento para esta fonte. Aguarde a conclusão ou consulte o histórico.",
-  extraction_window_invalid: "Janela de extração inválida: {detail}",
-  quota_exceeded: "Limite de {metric} atingido para o período ({limit}). Tente novamente no próximo ciclo.",
-  artifact_not_available: "Artefato {artifactType} da extração {extraction} não está disponível ({status}).",
-  artifact_expired: "Artefato {artifactType} da extração {extraction} expirou em {expiresAt} e foi removido conforme a retenção.",
+  extraction_active_conflict: "An extraction is already running for this source. Wait for it to finish or check the history.",
+  extraction_window_invalid: "Invalid extraction window: {detail}",
+  quota_exceeded: "{metric} limit reached for the period ({limit}). Try again in the next cycle.",
+  artifact_not_available: "Artifact {artifactType} of extraction {extraction} is not available ({status}).",
+  artifact_expired: "Artifact {artifactType} of extraction {extraction} expired on {expiresAt} and was removed under the retention policy.",
 
   // ── Template de notificação (ADR-0025) ──────────────────────────
-  template_managed_immutable: "O template oficial da MAV é atualizado automaticamente e não pode ser editado. Envie uma versão própria (CUSTOM) para personalizar.",
-  template_invalid: "Template inválido: {detail}",
-  destination_wrong_connector: "Destination '{name}' é do tipo '{actual}', mas a fonte exige '{expected}'.",
-  source_budget_exhausted: "Orçamento de páginas da fonte esgotado ({consumed} consumida(s)); a janela re-executa após o refill.",
-  ingest_unknown_connector: "Sem normalizador para o connectorType '{connectorType}' — ingestão recusada (nunca 'meio certa').",
-  notify_unknown_channel: "Sem canal registrado para '{channel}' — entrega recusada (nunca default silencioso).",
+  template_managed_immutable: "The official MAV template is updated automatically and cannot be edited. Upload your own version (CUSTOM) to customize it.",
+  template_invalid: "Invalid template: {detail}",
+  destination_wrong_connector: "Destination '{name}' is of type '{actual}', but the source requires '{expected}'.",
+  source_budget_exhausted: "Source page budget exhausted ({consumed} consumed); the window re-runs after the refill.",
+  ingest_unknown_connector: "No normalizer for connectorType '{connectorType}' — ingestion refused (never 'half right').",
+  notify_unknown_channel: "No channel registered for '{channel}' — delivery refused (never a silent default).",
 
   // ── Sistemas e catálogo de tipos (ADR-0027) ──────────────────────
-  connector_not_available: "O conector '{connectorType}' ainda não está disponível neste produto — a fonte não pode ser criada. Consulte o catálogo de tipos de sistema para ver o que já é suportado.",
-  system_name_taken: "Já existe um sistema chamado '{name}'. Escolha um nome que o diferencie do outro (ex.: 'IAS Produção' e 'IAS Sandbox') — a comparação ignora maiúsculas/minúsculas e espaços nas pontas.",
-  source_destination_taken: "A destination '{destinationName}' já está cadastrada como fonte. Duas fontes para a mesma destination fariam o produto ler o mesmo sistema duas vezes — e você receberia cada alerta em duplicidade.",
-  destination_listing_tenant_unresolved: "Não foi possível obter o contexto do assinante para listar as destinations. A listagem foi recusada em vez de devolver as destinations do provedor (ADR-0023).",
+  connector_not_available: "Connector '{connectorType}' is not available in this product yet — the source cannot be created. Check the system type catalog to see what is already supported.",
+  system_name_taken: "A system named '{name}' already exists. Choose a name that tells it apart from the other one (e.g. 'IAS Production' and 'IAS Sandbox') — the comparison ignores case and leading/trailing spaces.",
+  source_destination_taken: "Destination '{destinationName}' is already registered as a source. Two sources for the same destination would make the product read the same system twice — and you would get every alert twice.",
+  destination_listing_tenant_unresolved: "Could not obtain the subscriber context to list the destinations. The listing was refused instead of returning the provider's destinations (ADR-0023).",
 
   // ── Verificação de destination de fonte (F7 — DIAGNÓSTICO, não rejeição) ──
   // Estes dois códigos viajam no `code`/`message` do `SourceCheckResult` da
@@ -93,8 +108,8 @@ const MESSAGES = {
   // lançá-la abriria caixa de erro para um resultado esperado. Ficam aqui
   // porque este é o catálogo de mensagens do produto — texto que o usuário lê
   // não nasce solto no módulo que o emite.
-  source_check_read_failed: "A destination '{name}' foi encontrada, mas a leitura de teste no sistema de origem falhou ({detail}). Confira no cockpit da sua subaccount a URL, a credencial e a permissão do cliente OAuth — o produto lê o sistema de origem, nunca o altera.",
-  source_check_timeout: "A destination '{name}' foi encontrada, mas o sistema de origem não respondeu à leitura de teste em {timeoutMs} ms. Pode ser indisponibilidade momentânea: verifique novamente antes de concluir que o cadastro está errado.",
+  source_check_read_failed: "Destination '{name}' was found, but the test read on the source system failed ({detail}). Check the URL, the credential and the OAuth client permission in your subaccount cockpit — the product reads the source system, it never changes it.",
+  source_check_timeout: "Destination '{name}' was found, but the source system did not answer the test read within {timeoutMs} ms. This may be a momentary outage: check again before concluding that the registration is wrong.",
 
   // ── Guard-rails transversais de escrita (PLAN_CTX_GUARDRAILS_CUD) ──
   // As três chaves abaixo JÁ eram reservadas em docs/api/00_Contrato_de_Erro.md
@@ -102,12 +117,12 @@ const MESSAGES = {
   // implementadas. Sem ICU: `interpolate` só casa /\{(\w+)\}/, então nada de
   // `{x, select, …}` (sairia literal para o cliente) e os builders SEMPRE
   // preenchem todos os placeholders.
-  entity_duplicate_key: "Já existe {entity} com {key}. Recarregue a lista — outro usuário pode ter criado o registro há instantes.",
-  entity_has_children: "Não é possível excluir {entity}: {children} ({count} registro(s) no total). Exclua ou desvincule os dependentes primeiro — ou desative em vez de excluir.",
+  entity_duplicate_key: "{entity} with {key} already exists. Reload the list — another user may have created the record moments ago.",
+  entity_has_children: "Cannot delete {entity}: {children} ({count} record(s) in total). Delete or unlink the dependents first — or deactivate instead of deleting.",
   // A frase NÃO diz "o servidor descartaria em silêncio" (redação original do
   // PLAN): a probe da ETAPA 5 mediu que o CAP recusa a operação inteira — dizer
   // o contrário mandaria o usuário procurar dado meio-gravado que não existe.
-  payload_property_unknown: "Propriedade(s) inexistente(s) no modelo de {entity}: {property}. Verifique a grafia — a operação foi recusada por inteiro e nada foi gravado.",
+  payload_property_unknown: "Property(ies) that do not exist in the {entity} model: {property}. Check the spelling — the operation was refused in full and nothing was written.",
 };
 
 /**
@@ -131,10 +146,12 @@ function interpolate(template, params) {
 /**
  * Monta o envelope de erro { code, status, message }.
  *
- * Resolução da mensagem: `messageOverride` (se informado) > template de
- * MESSAGES[code] > a própria chave crua. A chave crua na tela é falha
- * VISÍVEL (código sem template registrado) — política deliberada: falha
- * aparente, nunca texto plausível errado.
+ * Resolução da mensagem: `messageOverride` (se informado) > template do
+ * BUNDLE no locale da request > template de MESSAGES[code] (pt embutido) > a
+ * própria chave crua. A chave crua na tela é falha VISÍVEL (código sem
+ * template registrado) — política deliberada: falha aparente, nunca texto
+ * plausível errado. O bundle entra ANTES do mapa porque é ele que carrega o
+ * idioma; sem bundle legível, tudo continua saindo em pt daqui.
  *
  * @param {string} code               chave semântica snake_case (estável)
  * @param {number} [status]           HTTP status; default 400
@@ -143,12 +160,32 @@ function interpolate(template, params) {
  * @returns {{ code: string, status: number, message: string }}
  */
 function buildError(code, status, params, messageOverride) {
-  const template = messageOverride || MESSAGES[code] || String(code);
+  const template = messageOverride || resolveTemplate(code) || MESSAGES[code] || String(code);
   return {
     code: String(code),
     status: Number(status) || DEFAULT_STATUS,
     message: interpolate(template, params),
   };
+}
+
+/**
+ * Texto localizado avulso — o helper do §5 do contrato, usado para os
+ * fragmentos `detail_*` que entram no {detail} das mensagens compostas.
+ *
+ * Resolve no MESMO locale da mensagem-mãe (mesma request), então
+ * `extractionWindowInvalid(msg('detail_window_from_missing'))` sai coerente em
+ * qualquer idioma. Sem bundle legível, cai no mapa embutido e, na ausência
+ * dele — o caso dos fragmentos —, devolve a **chave crua**: falha visível,
+ * decidida no §3.1 do PLAN (o fragmento não é `error.code` e por isso não
+ * entra em MESSAGES, que tem paridade própria com a §6 do contrato).
+ *
+ * @param {string} key               chave do bundle (ex.: 'detail_target_empty')
+ * @param {object} [params]          valores para os {placeholders}
+ * @param {string} [localeOverride]  força um locale (testes/uso fora de request)
+ * @returns {string}
+ */
+function msg(key, params, localeOverride) {
+  return interpolate(resolveTemplate(key, localeOverride) ?? MESSAGES[key] ?? String(key), params);
 }
 
 /**
@@ -579,6 +616,7 @@ module.exports = {
   MESSAGES,
   interpolate,
   buildError,
+  msg,
   fieldRequired,
   fieldInvalidValue,
   entityNotFoundById,

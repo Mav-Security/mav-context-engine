@@ -248,7 +248,8 @@ async function ensureManagedMatrix(db, cds, pack, { now, by, logger = console } 
 
   const packId = pack?.packId;
   const catalogPack = packs.byId(packId);
-  const name = pack?.name || catalogPack?.name || packId;
+  // O banco é monolíngue no CANÔNICO (en — ADR-0032); o catálogo traz {pt,en}.
+  const name = packs.canonicalText(pack?.name) || packs.canonicalText(catalogPack?.name) || packId;
   const nowIso = isoTime(now);
 
   const rules = await db.run(
@@ -277,7 +278,7 @@ async function ensureManagedMatrix(db, cds, pack, { now, by, logger = console } 
   await db.run(INSERT.into(RULE_MATRICES).entries({
     ID: matrixId,
     name: matrixName,
-    description: catalogPack?.description ?? null,
+    description: packs.canonicalText(catalogPack?.description) ?? null,
     active: false,               // P3 — a ativação é do cliente, sem exceção
     status: 'draft',             // vira 'published' no publishMatrixVersion abaixo
     origin: 'MAV',
@@ -451,8 +452,8 @@ async function syncInstalledPacks(db, { cds, logger = console, now: nowIn } = {}
 
     for (const rule of plan.toCreate) {
       const created = await db.run(INSERT.into(RULES).entries({
-        name: rule.name,
-        description: rule.description,
+        name: packs.canonicalText(rule.name),
+        description: packs.canonicalText(rule.description) ?? null,
         field: rule.field,
         operator: rule.operator,
         value: packs.normalizeValue(rule.value),
@@ -467,11 +468,11 @@ async function syncInstalledPacks(db, { cds, logger = console, now: nowIn } = {}
       }));
       const ruleId = created?.results?.[0]?.values?.[0] ?? created?.ID
         ?? (await db.run(SELECT.one.from(RULES).columns('ID')
-          .where({ name: rule.name, pack_packId: inst.packId }).orderBy('createdAt desc')))?.ID;
+          .where({ name: packs.canonicalText(rule.name), pack_packId: inst.packId }).orderBy('createdAt desc')))?.ID;
       await publish(db, cds, ruleId, { publishedBy: 'pack-sync', note: `${noteBase} (regra nova)`, now });
       createdRules.push({ ID: ruleId, ruleKey: rule.ruleKey });
       total.created++;
-      logger.info?.(`[pack-sync] regra '${rule.name}' criada (${noteBase})`);
+      logger.info?.(`[pack-sync] regra '${packs.canonicalText(rule.name)}' criada (${noteBase})`);
     }
 
     for (const gone of plan.toDeactivate) {

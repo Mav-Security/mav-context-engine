@@ -315,7 +315,9 @@ async function rejects(promise, expectedCode) {
     const catalogo = packsCatalog.byId('btp-audit-baseline');
     assert.deepStrictEqual(
       new Map(packRules.map((r) => [r.name, r.ruleKey])),
-      new Map(catalogo.rules.map((r) => [r.name, r.ruleKey])),
+      // O catálogo é bilíngue e o banco guarda o canônico en ([ADR-0032]):
+      // indexar pelo objeto cru compararia identidade de objeto, nunca texto.
+      new Map(catalogo.rules.map((r) => [packsCatalog.canonicalText(r.name), r.ruleKey])),
       'ruleKey gravado na instalação diverge do catálogo'
     );
 
@@ -331,7 +333,14 @@ async function rejects(promise, expectedCode) {
     const target = packRules[0];
     await rejects(as((tx) => tx.run(DELETE.from(Rules).where({ ID: target.ID }))), 'rule_baseline_protected');
     await rejects(as((tx) => tx.run(UPDATE(Rules).set({ enabled: false }).where({ ID: target.ID }))), 'rule_baseline_protected');
-    await rejects(call('UpsertSimpleRule', { ID: target.ID, value: 'outra-coisa' }), 'rule_baseline_protected');
+    // A action passou a recusar CONTEÚDO gerenciado antes de olhar baseline —
+    // a mesma ordem do PATCH (DT-CTX-UPSERT-PACK-GUARD-01). Antes do fix ela
+    // simplesmente REESCREVIA o valor quando a regra não era protegida; aqui a
+    // regra é PACK e protegida, então os dois motivos valem e o que responde é
+    // o primeiro, igual no caminho vizinho.
+    await rejects(call('UpsertSimpleRule', { ID: target.ID, value: 'outra-coisa' }), 'rule_pack_content_immutable');
+    // E o motivo de BASELINE continua vivo pela action, no que é dela:
+    await rejects(call('UpsertSimpleRule', { ID: target.ID, enabled: false }), 'rule_baseline_protected');
 
     const still = await as((tx) => tx.run(SELECT.one.from(Rules).where({ ID: target.ID })));
     assert.ok(still && still.enabled === true, 'regra de baseline foi removida/desativada');
@@ -926,7 +935,7 @@ async function rejects(promise, expectedCode) {
     const migradas = await db.run(SELECT.from(R).columns('name', 'ruleKey').where({ pack_packId: 'btp-audit-baseline' }));
     assert.deepStrictEqual(
       new Map(migradas.map((r) => [r.name, r.ruleKey])),
-      new Map(catalogo.rules.map((r) => [r.name, r.ruleKey])),
+      new Map(catalogo.rules.map((r) => [packsCatalog.canonicalText(r.name), r.ruleKey])),
       'o sync não gravou o ruleKey do catálogo — a migração da frota (plan.toKey) está inerte'
     );
     assert.strictEqual((await db.run(SELECT.from(RV))).length, versoesAntes,

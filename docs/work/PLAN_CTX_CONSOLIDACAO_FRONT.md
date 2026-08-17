@@ -348,7 +348,7 @@ Sem efeito persistido — nenhuma escrita em banco nesta entrega; a cadeia não 
 | R3 | Dupla UI de erro em 401 (diálogo do guard + MessageBox do api-error) | UX confusa | Desvio **independente de ordem** — `g.trigger()`, não `isExpired()` (§3.2/§4.3) — mais a correção de ordem do listener XHR; elo 6 da cadeia e TC-CF-6b; fallback declarado quando o guard não carrega (TC-CF-7) |
 | R4 | `check-dist.js` com falso positivo por mtime (OneDrive/relógio/copy) | Build vermelho espúrio | Comparação newest×newest por app (não par-a-par), mensagem nomeando o arquivo culpado; escape documentado = rebuildar o app |
 | R5 | Timer do guard defasa do `SESSION_TIMEOUT` do approuter se um dos lados mudar | Aviso mente para o usuário | Comentário cruzado nos DOIS arquivos (guard ↔ `mta.yaml:90`); item de checklist grepável |
-| R6 | Escopo residual desta frente | — | Fora por decisão, **com dono nomeado**: `check-apps.js` das 5 listas paralelas (H5) e `new-app-guide` do shell (H6) são entrega de [PLAN_CTX_OCP_SHELL](PLAN_CTX_OCP_SHELL.md), que executa **antes** desta frente (Dependências); i18n de textos do servidor é [PLAN_CTX_I18N_BACKEND](PLAN_CTX_I18N_BACKEND.md) (DT já registrada). Sem dono: OPA/QUnit (não há runner no shell — o gate segue lint+build+cadeia) |
+| R6 | Escopo residual desta frente | — | Fora por decisão, **com dono nomeado**: `check-apps.js` das 5 listas paralelas (H5) e `new-app-guide` do shell (H6) são entrega de [PLAN_CTX_OCP_SHELL](PLAN_CTX_OCP_SHELL.md), que executa **antes** desta frente (Dependências); i18n de textos do servidor é [PLAN_CTX_I18N_BACKEND](done/PLAN_CTX_I18N_BACKEND.md) (DT já registrada). Sem dono: OPA/QUnit (não há runner no shell — o gate segue lint+build+cadeia) |
 | R7 | Norma atualizada ([ui5-frontend.md](../standards/ui5-frontend.md)) diverge de `docs/qualidade-ui.md` do shell | Duas verdades | As duas mudam na MESMA etapa (§8-5), uma referenciando a outra |
 
 ---
@@ -410,7 +410,7 @@ Sem efeito persistido — nenhuma escrita em banco nesta entrega; a cadeia não 
 | `ctx-onboarding` | `Api.list`/`callFunction` paginados; `setSizeLimit` dinâmico | Fluxo do wizard |
 | `ctx-settings` / `ctx-launchpad` | Só o comum (guard + core) — sem call site de paginação (§0.1-③, P2) | Leituras V4 `requestContexts` (settings) |
 
-**Fora de escopo:** `check-apps.js` das 5 listas paralelas e `new-app-guide` (H5/H6) → entrega de [PLAN_CTX_OCP_SHELL](PLAN_CTX_OCP_SHELL.md), que executa antes desta frente; OPA/QUnit → sem runner no shell (gate segue lint+build+cadeia); i18n de textos do servidor → [PLAN_CTX_I18N_BACKEND](PLAN_CTX_I18N_BACKEND.md) (DT já registrada no backend); migração TS → P6.
+**Fora de escopo:** `check-apps.js` das 5 listas paralelas e `new-app-guide` (H5/H6) → entrega de [PLAN_CTX_OCP_SHELL](PLAN_CTX_OCP_SHELL.md), que executa antes desta frente; OPA/QUnit → sem runner no shell (gate segue lint+build+cadeia); i18n de textos do servidor → [PLAN_CTX_I18N_BACKEND](done/PLAN_CTX_I18N_BACKEND.md) (DT já registrada no backend); migração TS → P6.
 
 ### 9.3 Integração com backend
 

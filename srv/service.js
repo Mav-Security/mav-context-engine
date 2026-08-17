@@ -32,7 +32,7 @@ const {
   artifactNotAvailable, artifactExpired,
   connectorNotAvailable, systemNameTaken, sourceDestinationTaken,
   entityDuplicateKey, entityLabelFromDbError, entityHasChildren,
-  payloadPropertyUnknown,
+  payloadPropertyUnknown, msg,
 } = require('./lib/errors');
 // G4 — mapa canônico de arestas pai→filha + helpers de bloqueio/limpeza.
 const refIntegrity = require('./lib/referential-integrity');
@@ -49,6 +49,9 @@ const queue = require('./lib/job-queue');
 // varredura; ele apenas agenda a primeira, com o mesmo critério do worker.
 const scan = require('./connectors/scan');
 const packs = require('./lib/content-packs');
+// ADR-0032 — o texto de conteúdo gerenciado é resolvido na LEITURA: o banco
+// grava o CANÔNICO (en) e o service serve {pt,en} do catálogo built-in.
+const { resolveLocale, pickText } = require('./lib/i18n-content');
 const { CONTENT_FIELDS } = packs;
 const { parseSnapshot } = require('./lib/matrices');
 // Publicação de matriz e criação da matriz gerenciada vivem no pack-sync: são
@@ -489,11 +492,13 @@ module.exports = cds.service.impl(function () {
       }
     }
 
-    const { destinationName, scanEveryMinutes, scanOverlapMinutes } = req.data;
+    const entradas = entradasDe(req);
+    for (const [i, entrada] of entradas.entries()) {
+      const { destinationName, scanEveryMinutes, scanOverlapMinutes } = entrada;
 
-    if (req.event === 'CREATE' && (destinationName === undefined || String(destinationName).trim() === '')) {
-      return req.reject(fieldRequired('destinationName'));
-    }
+      if (req.event === 'CREATE' && (destinationName === undefined || String(destinationName).trim() === '')) {
+        return req.reject(fieldRequired(campoNaEntrada('destinationName', i, entradas.length)));
+      }
 
     // Estado efetivo: no UPDATE parcial, o campo omitido mantém o valor gravado.
     // `req.subject` resolve as linhas-alvo qualquer que seja a forma de endereçá-las
@@ -525,7 +530,8 @@ module.exports = cds.service.impl(function () {
       return req.reject(cadenceAboveCeiling(interval, SCAN_CEILING_MINUTES));
     }
     if (!Number.isInteger(overlap) || overlap < 0 || overlap > interval) {
-      return req.reject(overlapExceedsInterval(overlap, interval));
+        return req.reject(overlapExceedsInterval(overlap, interval));
+      }
     }
   });
 
@@ -572,25 +578,136 @@ module.exports = cds.service.impl(function () {
     }
   });
 
-  /** Enums e obrigatórios de `Rules` (L10 — o CAP não valida enum em runtime). */
-  this.before(['CREATE', 'UPDATE'], Rules, (req) => {
-    const { name, field, operator, criticality, origin } = req.data;
+  // ══════════════════════════════════════════════════════════════════════════
+  // Texto de conteúdo gerenciado no idioma da tela (ADR-0032)
+  // ══════════════════════════════════════════════════════════════════════════
 
-    if (req.event === 'CREATE') {
-      for (const [key, val] of Object.entries({ name, field, operator })) {
-        if (val === undefined || val === null || String(val).trim() === '') {
-          return req.reject(fieldRequired(key));
+  /**
+   * Colunas que o swap precisa LER para decidir, por entidade. Não são dado de
+   * produto: são o discriminador (quem é gerenciado) e a identidade no catálogo.
+   */
+  const I18N_DISCRIMINADOR = {
+    'MainService.Rules': ['origin', 'ruleKey', 'name', 'description'],
+    'MainService.RuleMatrices': ['origin', 'name', 'description'],
+  };
+
+  /**
+   * Garante o discriminador sob `$select`.
+   *
+   * Sem isto, `?$select=name,description` — a projeção que a UI usa — esconde
+   * `origin`/`ruleKey`, o `after` não tem como saber se a linha é gerenciada e
+   * o texto volta em pt: defeito que se lê como "a tradução não funciona".
+   * O que foi acrescentado fica anotado em `req._i18nAdded` e o `after` remove
+   * da resposta — o contrato do `$select` sai intacto para o cliente.
+   */
+  this.before('READ', [Rules, RuleMatrices], (req) => {
+    const cols = req.query?.SELECT?.columns;
+    if (!Array.isArray(cols) || !cols.length) return;   // SELECT * já traz tudo
+    const alvo = I18N_DISCRIMINADOR[req.target?.name] || [];
+    const nomeDe = (c) => (typeof c === 'string' ? c : c.ref?.[c.ref.length - 1]);
+    const presentes = new Set(cols.map(nomeDe).filter(Boolean));
+    if (cols.some((c) => c === '*' || nomeDe(c) === '*')) return;
+    const faltando = alvo.filter((f) => !presentes.has(f) && (f === 'origin' || f === 'ruleKey'));
+    if (!faltando.length) return;
+    for (const f of faltando) cols.push({ ref: [f] });
+    req._i18nAdded = faltando;
+  });
+
+  /**
+   * Troca o texto gravado pelo do catálogo no locale da request — SÓ quando o
+   * valor gravado é ALGUM texto que o catálogo conhece ([ADR-0032], decisão
+   * 4): o canônico (en) ou um legado (pt, dos tenants instalados sob o
+   * ADR-0031, que assim migram sem script — `name`/`description` não são
+   * dimensão de sync, então nenhuma passada os converteria sozinha). Texto
+   * divergente de TODOS os conhecidos = o cliente renomeou, e renomeação do
+   * cliente nunca é sobrescrita. Cópia `origin: USER` jamais entra aqui.
+   */
+  this.after('READ', [Rules, RuleMatrices], (result, req) => {
+    const linhas = Array.isArray(result) ? result : (result ? [result] : []);
+    if (!linhas.length) return;
+    const lang = resolveLocale(req.locale);   // uma vez por request (molde system-types.js:85)
+    const idx = packs.localizedTextIndex();
+    const ehMatriz = req.target?.name === 'MainService.RuleMatrices';
+
+    for (const linha of linhas) {
+      if (!linha || typeof linha !== 'object') continue;
+      const gerenciada = ehMatriz ? linha.origin === 'MAV' : linha.origin === 'PACK';
+      if (gerenciada) {
+        // Regra casa por `ruleKey` (identidade estável); matriz não tem FK de
+        // pack, então casa pelo TEXTO gravado — e o índice registra a matriz
+        // sob todos os idiomas conhecidos, para o legado casar também.
+        const entrada = ehMatriz ? idx.get(`matrix:${linha.name}`) : idx.get(linha.ruleKey);
+        if (entrada) {
+          for (const campo of ['name', 'description']) {
+            if (linha[campo] === undefined || entrada[campo] === undefined) continue;
+            if (!packs.knownTexts(entrada[campo]).includes(linha[campo])) continue;   // renomeado pelo cliente
+            const traduzido = pickText(entrada[campo], lang);
+            if (traduzido) linha[campo] = traduzido;
+          }
         }
       }
+      for (const extra of req._i18nAdded || []) delete linha[extra];
     }
+  });
+
+  /**
+   * Entradas que ESTA escrita carrega (DT-CTX-GUARD-BATCH-01).
+   *
+   * O CAP entrega `req.data` como ARRAY num INSERT com várias entries e como
+   * OBJETO quando é uma só. Guard que lê `req.data.<campo>` direto tem dois
+   * desfechos ruins em lote, ambos medidos: recusa um lote VÁLIDO com
+   * `field_required` (o campo está nas entradas, não no array) ou — pior —
+   * fica INERTE e deixa passar o inválido, porque `req.data.address` é
+   * `undefined` e o guard retorna cedo, GRAVANDO o que deveria recusar.
+   *
+   * Todo guard de CREATE/UPDATE valida **entrada a entrada** por aqui.
+   */
+  const entradasDe = (req) => (Array.isArray(req.data) ? req.data : [req.data]).filter(Boolean);
+
+  /** Rótulo do campo com a posição — só quando o lote tem mais de uma entrada. */
+  const campoNaEntrada = (campo, i, total) => (total > 1 ? `${campo} (entrada ${i + 1})` : campo);
+
+  /**
+   * Conteúdo gerenciado é imutável no tenant — ponto ÚNICO da checagem
+   * (DT-CTX-UPSERT-PACK-GUARD-01).
+   *
+   * Existia só no `before('UPDATE', Rules)`, então a action `UpsertSimpleRule`
+   * reescrevia `CONTENT_FIELDS` de regra `origin: PACK` sem passar por lugar
+   * nenhum: o mesmo pedido era 403 pelo PATCH e 200 pela action. Guarda que vale
+   * em um caminho e não no vizinho não é guarda — é sorte de roteamento.
+   *
+   * @returns {boolean} true se rejeitou (o chamador retorna imediatamente)
+   */
+  function recusaConteudoManaged(req, rule, payload) {
+    if (!rule || rule.origin !== 'PACK') return false;
+    const touched = CONTENT_FIELDS.filter((f) => payload[f] !== undefined);
+    if (!touched.length) return false;
+    req.reject(rulePackContentImmutable(rule.name, touched));
+    return true;
+  }
+
+  /** Enums e obrigatórios de `Rules` (L10 — o CAP não valida enum em runtime). */
+  this.before(['CREATE', 'UPDATE'], Rules, (req) => {
+    const entradas = entradasDe(req);
+    for (const [i, entrada] of entradas.entries()) {
+      const { name, field, operator, criticality, origin } = entrada;
+
+      if (req.event === 'CREATE') {
+        for (const [key, val] of Object.entries({ name, field, operator })) {
+          if (val === undefined || val === null || String(val).trim() === '') {
+            return req.reject(fieldRequired(campoNaEntrada(key, i, entradas.length)));
+          }
+        }
+      }
     if (operator !== undefined && !OPERATOR_VALUES.includes(operator)) {
       return req.reject(fieldInvalidValue('operator', operator, OPERATOR_VALUES));
     }
     if (criticality !== undefined && !CRITICALITY_VALUES.includes(criticality)) {
       return req.reject(fieldInvalidValue('criticality', criticality, CRITICALITY_VALUES));
     }
-    if (origin !== undefined && !ORIGIN_VALUES.includes(origin)) {
-      return req.reject(fieldInvalidValue('origin', origin, ORIGIN_VALUES));
+      if (origin !== undefined && !ORIGIN_VALUES.includes(origin)) {
+        return req.reject(fieldInvalidValue('origin', origin, ORIGIN_VALUES));
+      }
     }
   });
 
@@ -611,13 +728,7 @@ module.exports = cds.service.impl(function () {
     // cliente. Sem essa separação, "imutável" obrigaria o cliente a copiar o
     // pack inteiro só para silenciar uma regra barulhenta — pior UX, e ele
     // perderia os updates. Customização de conteúdo = cópia da regra (copyRule).
-    if (req.event === 'UPDATE') {
-      const touched = CONTENT_FIELDS.filter((f) => req.data[f] !== undefined);
-      if (touched.length) {
-        const managed = targets.find((r) => r.origin === 'PACK');
-        if (managed) return req.reject(rulePackContentImmutable(managed.name, touched));
-      }
-    }
+    if (req.event === 'UPDATE' && recusaConteudoManaged(req, targets.find((r) => r.origin === 'PACK'), req.data)) return;
 
     const protectedRule = targets.find((r) => r.baselineProtected);
     if (protectedRule) {
@@ -652,6 +763,9 @@ module.exports = cds.service.impl(function () {
     if (ruleId) {
       const current = await SELECT.one.from(Rules).where({ ID: ruleId });
       if (!current) return req.reject(entityNotFoundById('Rule', ruleId));
+      // Conteúdo antes de baseline — a MESMA ordem do PATCH (`:685`), senão o
+      // mesmo pedido devolveria códigos diferentes por caminho.
+      if (recusaConteudoManaged(req, current, payload)) return;
       if (current.baselineProtected) return req.reject(ruleBaselineProtected(current.name));
       if (Object.keys(payload).length) await UPDATE(Rules).set(payload).where({ ID: ruleId });
     } else {
@@ -765,7 +879,7 @@ module.exports = cds.service.impl(function () {
       try {
         definition = JSON.parse(rawDefinition);
       } catch {
-        return req.reject(ruleDefinitionInvalid('JSON malformado no parâmetro definition'));
+        return req.reject(ruleDefinitionInvalid(msg('detail_definition_json_malformed')));
       }
     } else if (ruleId) {
       const rule = await SELECT.one.from(Rules).columns('ID', 'currentVersionNo').where({ ID: ruleId });
@@ -842,8 +956,9 @@ module.exports = cds.service.impl(function () {
 
     for (const definition of pack.rules) {
       const created = await INSERT.into(Rules).entries({
-        name: definition.name,
-        description: definition.description,
+        // ADR-0032: o catálogo é bilíngue, o banco grava o canônico (en).
+        name: packs.canonicalText(definition.name),
+        description: packs.canonicalText(definition.description) ?? null,
         field: definition.field,
         operator: definition.operator,
         value: typeof definition.value === 'string' ? definition.value : JSON.stringify(definition.value),
@@ -859,7 +974,7 @@ module.exports = cds.service.impl(function () {
         ruleKey: definition.ruleKey,
       });
       const ruleId = created?.results?.[0]?.values?.[0] ?? created?.ID
-        ?? (await SELECT.one.from(Rules).columns('ID').where({ name: definition.name, origin: 'PACK' }).orderBy('createdAt desc'))?.ID;
+        ?? (await SELECT.one.from(Rules).columns('ID').where({ name: packs.canonicalText(definition.name), origin: 'PACK' }).orderBy('createdAt desc'))?.ID;
 
       await INSERT.into(RuleVersions).entries({
         rule_ID: ruleId,
@@ -883,7 +998,7 @@ module.exports = cds.service.impl(function () {
 
     await INSERT.into(ContentPacks).entries({
       packId,
-      name: pack.name,
+      name: packs.canonicalText(pack.name),
       area: pack.area,
       version: pack.version,
       baselineProtected: pack.baselineProtected === true,
@@ -935,7 +1050,7 @@ module.exports = cds.service.impl(function () {
     const copyId = cds.utils.uuid();
     await INSERT.into(Rules).entries({
       ID: copyId,
-      name: `Cópia — ${rule.name}`.slice(0, 100),
+      name: `Cópia — ${packs.canonicalText(rule.name)}`.slice(0, 100),
       description: rule.description,
       field: rule.field,
       operator: rule.operator,
@@ -1121,7 +1236,7 @@ module.exports = cds.service.impl(function () {
     if (blocked.length) {
       const managed = targets.find((m) => m.origin === 'MAV');
       if (managed) {
-        return req.reject(matrixManagedComposition(managed.name, `${blocked.join(', ')} não são editáveis aqui`));
+        return req.reject(matrixManagedComposition(managed.name, msg('detail_matrix_fields_not_editable', { fields: blocked.join(', ') })));
       }
     }
 
@@ -1152,7 +1267,7 @@ module.exports = cds.service.impl(function () {
   this.before('DELETE', RuleMatrices, async (req) => {
     const managed = (await targetsOf(req, ['ID', 'name', 'origin'])).find((m) => m.origin === 'MAV');
     if (managed) {
-      return req.reject(matrixManagedComposition(managed.name, 'a matriz inteira é conteúdo do content pack'));
+      return req.reject(matrixManagedComposition(managed.name, msg('detail_matrix_whole_pack_content')));
     }
 
     // G4 call site — depois do guard managed (mensagem mais específica) e
@@ -1173,8 +1288,8 @@ module.exports = cds.service.impl(function () {
     const managed = await managedAmong(req._matricesToFlip);
     if (managed) {
       return req.reject(matrixManagedComposition(managed.name, req.event === 'CREATE'
-        ? 'regra nova no conjunto só entra pelo content pack'
-        : 'remover regra do conjunto só acontece pelo content pack'));
+        ? msg('detail_matrix_rule_add_pack_only')
+        : msg('detail_matrix_rule_remove_pack_only')));
     }
   });
 
@@ -1467,13 +1582,13 @@ module.exports = cds.service.impl(function () {
   this.on('uploadNotificationTemplate', async (req) => {
     const { html } = req.data;
     if (typeof html !== 'string' || !html.trim()) {
-      return req.reject(templateInvalid('conteúdo vazio'));
+      return req.reject(templateInvalid(msg('detail_template_empty')));
     }
     if (html.length > TEMPLATE_MAX_CHARS) {
-      return req.reject(templateInvalid(`${html.length} caracteres — o teto é ${TEMPLATE_MAX_CHARS}`));
+      return req.reject(templateInvalid(msg('detail_template_too_long', { length: html.length, max: TEMPLATE_MAX_CHARS })));
     }
     if (!html.includes(TEMPLATE_REQUIRED_TOKEN)) {
-      return req.reject(templateInvalid(`falta o token obrigatório ${TEMPLATE_REQUIRED_TOKEN}`));
+      return req.reject(templateInvalid(msg('detail_template_token_missing', { token: TEMPLATE_REQUIRED_TOKEN })));
     }
 
     // `version`/`lastSyncAt` ficam nulos: são a identidade do arquivo oficial e
@@ -1514,22 +1629,26 @@ module.exports = cds.service.impl(function () {
    * A lista é POR MATRIZ desde o ADR-0024 — cada matriz avisa quem lhe interessa.
    */
   this.before(['CREATE', 'UPDATE'], MatrixNotificationTargets, (req) => {
-    const { address } = req.data;
-    if (address === undefined) return;
-    if (typeof address !== 'string' || !address.trim()) {
-      return req.reject(notificationTargetInvalid(String(address), 'endereço vazio'));
+    // Entrada a entrada: em lote, `req.data.address` é `undefined` e este
+    // guard ficava INERTE — gravava o endereço inválido em vez de recusar.
+    for (const entrada of entradasDe(req)) {
+      const { address } = entrada;
+      if (address === undefined) continue;
+      if (typeof address !== 'string' || !address.trim()) {
+        return req.reject(notificationTargetInvalid(String(address), msg('detail_target_empty')));
+      }
+      // Validação deliberadamente simples e local: o que prova o endereço é a
+      // entrega (o contrato anti-falso-SENT), não um regex elaborado.
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address.trim())) {
+        return req.reject(notificationTargetInvalid(address, msg('detail_target_format')));
+      }
+      entrada.address = address.trim();
     }
-    // Validação deliberadamente simples e local: o que prova o endereço é a
-    // entrega (o contrato anti-falso-SENT), não um regex elaborado.
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address.trim())) {
-      return req.reject(notificationTargetInvalid(address, 'formato de e-mail inesperado'));
-    }
-    req.data.address = address.trim();
   });
 
   /** Singleton: uma linha só, key fixa `DEFAULT` (P11). */
   this.before('CREATE', NotificationSettings, (req) => {
-    req.data.id = 'DEFAULT';
+    for (const entrada of entradasDe(req)) entrada.id = 'DEFAULT';
   });
 
   /**
@@ -1540,19 +1659,37 @@ module.exports = cds.service.impl(function () {
    * template por fallback silencioso em vez de recusar o valor errado.
    */
   this.before(['CREATE', 'UPDATE'], NotificationSettings, (req) => {
-    const { templateMode } = req.data;
-    if (templateMode !== undefined && !TEMPLATE_MODES.includes(templateMode)) {
-      return req.reject(fieldInvalidValue('templateMode', templateMode, TEMPLATE_MODES));
+    for (const { templateMode } of entradasDe(req)) {
+      if (templateMode !== undefined && !TEMPLATE_MODES.includes(templateMode)) {
+        return req.reject(fieldInvalidValue('templateMode', templateMode, TEMPLATE_MODES));
+      }
     }
   });
 
-  this.before('UPDATE', NotificationSettings, (req) => {
+  /**
+   * Trilha do kill-switch — vale no CREATE e no UPDATE
+   * (DT-CTX-SETTINGS-CREATE-TRAIL-01).
+   *
+   * Valia só no UPDATE, e desligar a notificação do tenant na PRIMEIRA vez é
+   * um CREATE: o ato mais consequente ficava sem autor nem data, e depois
+   * ninguém sabia quem calou o produto para aquele cliente.
+   *
+   * `disabledBy`/`disabledAt` são campos de SISTEMA — sempre derivados, nunca
+   * aceitos do payload (mesmo padrão dos campos de sistema da matriz). Sem o
+   * ramo do `delete`, um PATCH que não toca o interruptor poderia forjá-los e
+   * a trilha viraria decoração.
+   */
+  this.before(['CREATE', 'UPDATE'], NotificationSettings, (req) => {
     if (req.data.digestEnabled === false) {
       req.data.disabledBy = req.user?.id || 'anonymous';
       req.data.disabledAt = new Date().toISOString();
-    } else if (req.data.digestEnabled === true) {
+    } else if (req.data.digestEnabled === true || req.event === 'CREATE') {
       req.data.disabledBy = null;
       req.data.disabledAt = null;
+    } else if (req.data.disabledBy !== undefined || req.data.disabledAt !== undefined) {
+      LOG.warn('[notify] disabledBy/disabledAt vieram no payload sem tocar digestEnabled — descartados (campos de sistema)');
+      delete req.data.disabledBy;
+      delete req.data.disabledAt;
     }
   });
 
@@ -1579,16 +1716,16 @@ module.exports = cds.service.impl(function () {
     // ── Janela: obrigatória, ordenada e limitada ──────────────────────────
     const from = toInstant(windowFrom);
     const to = toInstant(windowTo);
-    if (!from) return req.reject(extractionWindowInvalid('windowFrom ausente ou não é um instante válido'));
-    if (!to) return req.reject(extractionWindowInvalid('windowTo ausente ou não é um instante válido'));
+    if (!from) return req.reject(extractionWindowInvalid(msg('detail_window_from_missing')));
+    if (!to) return req.reject(extractionWindowInvalid(msg('detail_window_to_missing')));
     if (from.getTime() >= to.getTime()) {
-      return req.reject(extractionWindowInvalid('windowFrom precisa ser anterior a windowTo'));
+      return req.reject(extractionWindowInvalid(msg('detail_window_inverted')));
     }
     const ceilingDays = maxWindowDays();
     const days = (to.getTime() - from.getTime()) / 86400000;
     if (days > ceilingDays) {
       return req.reject(extractionWindowInvalid(
-        `janela de ${Math.ceil(days)} dia(s) acima do teto de ${ceilingDays} dia(s)`
+        msg('detail_window_above_ceiling', { days: Math.ceil(days), ceiling: ceilingDays })
       ));
     }
 
@@ -1884,12 +2021,16 @@ module.exports = cds.service.impl(function () {
     }
   });
 
-  this.on('listContentPacks', async () => {
+  this.on('listContentPacks', async (req) => {
     const installed = await SELECT.from(ContentPacks).columns('packId');
     const installedIds = new Set(installed.map((p) => p.packId));
+    // Mesmo padrão do catálogo de tipos: locale resolvido UMA vez (pickText
+    // exige o locale já normalizado — `i18n-content.js`) e texto servido no
+    // idioma da tela (ADR-0032).
+    const lang = resolveLocale(req.locale);
     return packs.catalog().map((p) => ({
       packId: p.packId,
-      name: p.name,
+      name: pickText(p.name, lang),
       area: p.area,
       version: p.version,
       baselineProtected: p.baselineProtected === true,
