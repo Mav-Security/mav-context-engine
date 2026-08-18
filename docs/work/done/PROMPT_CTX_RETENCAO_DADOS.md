@@ -495,7 +495,7 @@ Boot `cds.test(ROOT)`; semear via `db.run(INSERT…)` com timestamps controlados
 
 Seção nova (após a §5.4, seguindo a numeração local — "5.5 Retenção (F-retenção)" ou equivalente):
 
-1. **Envs do worker**: `RETENTION_EVERY_HOURS` (default 24), `RETENTION_BATCH_SIZE` (default 500), `RETENTION_COUNTERS_MONTHS` (default 24 — knob de plataforma, billing F8). Nota: o registro canônico `docs/runtime/ENVIRONMENT_PARAMS.md` é criado por [PLAN_CTX_GUARDS_COBERTURA](../PLAN_CTX_GUARDS_COBERTURA.md) (último da onda) — até lá, esta seção é o registro (decisão do PLAN etapa 8).
+1. **Envs do worker**: `RETENTION_EVERY_HOURS` (default 24), `RETENTION_BATCH_SIZE` (default 500), `RETENTION_COUNTERS_MONTHS` (default 24 — knob de plataforma, billing F8). Nota: o registro canônico `docs/runtime/ENVIRONMENT_PARAMS.md` é criado por [PLAN_CTX_GUARDS_COBERTURA](PLAN_CTX_GUARDS_COBERTURA.md) (último da onda) — até lá, esta seção é o registro (decisão do PLAN etapa 8).
 2. **Knobs por tenant** (`TenantSettings`): os 4 `RETENTION_*_DAYS`, faixas, defaults por tier, semântica do `0` em EVENTS (gate F6b) e o clamp de leitura.
 3. **SQL de conferência** (o molde do §4): job enfileirado/rodando, contagem de vencidas por tabela (elo 3 da cadeia), `M_INDEXES` (elo 6).
 4. **Notas de risco**: R2 (expurgo de Events × janela de idempotência — piso 30 d ≫ lookback; re-ingestão tardia é reclassificada, comportamento correto), R6 (Notifications pré-mudança sem `createdAt` ficam — resíduo finito), R7 (counters: período corrente intocável; horizonte contábil ajusta a env sem código).

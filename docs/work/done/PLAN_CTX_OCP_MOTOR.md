@@ -304,7 +304,7 @@ function notifyUnknownChannel(channel) {
 }
 ```
 
-**Código estável nasce catalogado** (mesma janela, §8 etapa 7): o `docs/api/00_Contrato_de_Erro.md` já cataloga erros lançados **fora de request** no caminho do worker — `ingest_unknown_connector` (`:130`) e `connector_not_available` (`:160`) —, então a chave nova entra na tabela de famílias de **notificação** (F5) do §6 com a linha `notify_unknown_channel` | canal da Notification sem entrada no registry — entrega recusada | 422 | `{channel}`. Não é doc opcional: o teste de paridade `MESSAGES` ↔ §6 de [PLAN_CTX_GUARDS_COBERTURA](../PLAN_CTX_GUARDS_COBERTURA.md) reprova chave implementada e não documentada.
+**Código estável nasce catalogado** (mesma janela, §8 etapa 7): o `docs/api/00_Contrato_de_Erro.md` já cataloga erros lançados **fora de request** no caminho do worker — `ingest_unknown_connector` (`:130`) e `connector_not_available` (`:160`) —, então a chave nova entra na tabela de famílias de **notificação** (F5) do §6 com a linha `notify_unknown_channel` | canal da Notification sem entrada no registry — entrega recusada | 422 | `{channel}`. Não é doc opcional: o teste de paridade `MESSAGES` ↔ §6 de [PLAN_CTX_GUARDS_COBERTURA](PLAN_CTX_GUARDS_COBERTURA.md) reprova chave implementada e não documentada.
 
 ### 4.7 Testes — função pura de cobertura (núcleo do H4, vive na suíte nova)
 

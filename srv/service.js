@@ -2039,3 +2039,34 @@ module.exports = cds.service.impl(function () {
     }));
   });
 });
+
+/**
+ * Superfície DE TESTE dos helpers de módulo — **não é API**.
+ *
+ * Nenhum código de produção pode importar daqui: o único consumidor legítimo é
+ * `test/lib/test-service-unit.js`, e a fronteira é verificada por grep do nome
+ * deste bloco em `srv/` — a definição abaixo tem de ser a ÚNICA ocorrência.
+ * (Este comentário evita repetir o identificador de propósito: menção em prosa
+ * poluiria a própria varredura que ele descreve.)
+ *
+ * POR QUE EXISTE: estes helpers são a camada onde mora a classe de defeito mais
+ * cara de achar — ramo de erro de infraestrutura que nenhuma suíte de
+ * integração exercita, porque o caminho feliz nunca passa por ele. O
+ * `ReferenceError` do `iss` em `destinations.js` foi exatamente isso. Testá-los
+ * de fora exigiria quebrar `service.js` em handler-modules (refactor de fôlego,
+ * fora desta entrega); anexá-los ao export custa uma linha e não muda
+ * comportamento nenhum — `cds.service.impl` já devolveu o objeto que o CAP usa.
+ *
+ * Precedente no repo: `srv/lib/destinations.js` exporta `readPositiveIntEnv`
+ * para consumo cruzado.
+ */
+module.exports._testables = Object.freeze({
+  bearerOf,
+  bearerPayload,
+  tokenOf,
+  subdomainOf,
+  positiveIntEnv,
+  toInstant,
+  enumValues,
+  buildDefinition,
+});

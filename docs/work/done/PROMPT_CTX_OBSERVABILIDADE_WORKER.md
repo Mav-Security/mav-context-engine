@@ -229,7 +229,7 @@ Molde: `test/integration/test-worker-lifecycle.js` (cds.test com sqlite real, `s
 
 **Arquivos:** `docs/runtime/job-queue.md`, `docs/api/05_Autorizacao_e_Onboarding.md`, `docs/api/requests/onboarding.http`
 
-1. `job-queue.md` §2 (tabela `:34ss`): 3 linhas novas — `WORKER_TELEMETRY_INTERVAL_MS` (300000 = 5 min), `WORKER_BACKLOG_WARN_SECONDS` (1800), `WORKER_BACKLOG_WARN_COOLDOWN_SECONDS` (3600) — defaults **copiados do código**; anotar que o health server lê `PORT` (da plataforma). §3: semântica `ok`/`paused`/`stalled` com a régua `max(10×poll, 120 s)`, o gate de matriz ativa do warn e o marcador `job_terminal_failure` (token estável para alerta por log). *(O registro canônico `ENVIRONMENT_PARAMS.md` nasce em [PLAN_CTX_GUARDS_COBERTURA](../PLAN_CTX_GUARDS_COBERTURA.md), que executa depois e medirá estas 3 envs + `PORT` — nada a criar aqui.)*
+1. `job-queue.md` §2 (tabela `:34ss`): 3 linhas novas — `WORKER_TELEMETRY_INTERVAL_MS` (300000 = 5 min), `WORKER_BACKLOG_WARN_SECONDS` (1800), `WORKER_BACKLOG_WARN_COOLDOWN_SECONDS` (3600) — defaults **copiados do código**; anotar que o health server lê `PORT` (da plataforma). §3: semântica `ok`/`paused`/`stalled` com a régua `max(10×poll, 120 s)`, o gate de matriz ativa do warn e o marcador `job_terminal_failure` (token estável para alerta por log). *(O registro canônico `ENVIRONMENT_PARAMS.md` nasce em [PLAN_CTX_GUARDS_COBERTURA](PLAN_CTX_GUARDS_COBERTURA.md), que executa depois e medirá estas 3 envs + `PORT` — nada a criar aqui.)*
 2. API `05_Autorizacao_e_Onboarding.md` §5: subseção `JobStatusSummary` — shape `{kind, status, total, lastChangeAt}`, papel Viewer, `@readonly`, exemplo de `$filter=status eq 'FAILED'`.
 3. `onboarding.http`: request novo (após o 10b) — `GET {{base}}/JobStatusSummary?$filter=status eq 'FAILED'` com `TOKEN_VIEWER`.
 
@@ -285,7 +285,7 @@ Operações git NUNCA são etapa — o PROMPT termina aqui, com registries sincr
 
 - [ ] Nota de fecho no PLAN (blockquote `✅ EXECUTADO E VALIDADO EM RUNTIME` — o que a execução ensinou) + `Status: Executado`.
 - [ ] `mv docs/work/PROMPT_CTX_OBSERVABILIDADE_WORKER.md docs/work/done/` e `mv docs/work/PLAN_CTX_OBSERVABILIDADE_WORKER.md docs/work/done/`.
-- [ ] Links cruzados: `grep -rln "work/PROMPT_CTX_OBSERVABILIDADE_WORKER\|work/PLAN_CTX_OBSERVABILIDADE_WORKER" docs/ srv/ test/ | grep -v "/done/"` → corrigir cada hit (atenção: [PLAN_CTX_GUARDS_COBERTURA](../PLAN_CTX_GUARDS_COBERTURA.md) e o R3 arquivado do OCP_MOTOR apontam para este par); links internos do par movido ganham nível conforme o lint apontar.
+- [ ] Links cruzados: `grep -rln "work/PROMPT_CTX_OBSERVABILIDADE_WORKER\|work/PLAN_CTX_OBSERVABILIDADE_WORKER" docs/ srv/ test/ | grep -v "/done/"` → corrigir cada hit (atenção: [PLAN_CTX_GUARDS_COBERTURA](PLAN_CTX_GUARDS_COBERTURA.md) e o R3 arquivado do OCP_MOTOR apontam para este par); links internos do par movido ganham nível conforme o lint apontar.
 - [ ] DoD parcial? **NÃO mover** — nota `**Status (AAAA-MM-DD):** parcial — <o que falta>. Move para done/ após <gatilho>.`
 - [ ] `npm run gen:index && npm run lint:docs` → exit 0.
 

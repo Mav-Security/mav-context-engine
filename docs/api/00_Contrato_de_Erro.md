@@ -123,27 +123,16 @@ Regras:
 
 ## 6. Famílias de chave genéricas
 
-As famílias abaixo cobrem a maior parte das validações — **reutilize antes de criar chave nova**:
+As famílias abaixo cobrem a maior parte das validações — **reutilize antes de criar chave nova**. Todas têm emissor hoje; as que ainda não têm vivem na [§6.3](#63-famílias-reservadas--documentadas-antes-do-emissor) e **não** aparecem aqui.
 
 | Chave | Uso | Status | Placeholders |
 |---|---|---|---|
 | `field_required` | Campo obrigatório ausente | 400 | `{field}` |
-| `field_cannot_be_empty` | String vazia | 400 | `{field}` |
-| `field_must_be_uuid` | Formato UUID inválido | 400 | `{field}` |
-| `field_must_be_boolean` | Tipo boolean esperado | 400 | `{field}` |
-| `field_must_be_integer` | Tipo inteiro esperado | 400 | `{field}` |
-| `field_max_length` | Tamanho máximo excedido | 400 | `{field}`, `{max}` |
 | `field_invalid_value` | Valor fora do domínio aceito (enum/allowlist) | 400 | `{field}`, `{value}`, `{accepted}` |
-| `field_immutable_on_update` | Campo não alterável em UPDATE | 400 | `{field}` |
-| `field_url_payload_mismatch` | Chave da URL diverge da chave no payload | 400 | `{field}` |
 | `payload_property_unknown` | Propriedade **inexistente no modelo** | 400 | `{property}`, `{entity}` |
-| `payload_invalid_fields` | Campos que existem no modelo mas **não são graváveis** na operação | 400 | `{entity}`, `{fields}` |
-| `entity_not_found` | Registro ausente | 404 | `{entity}` |
 | `entity_not_found_by_id` | Registro ausente, com identificador | 404 | `{entity}`, `{id}` |
-| `entity_not_owned_by_tenant` | Registro fora do escopo do contexto | 403 | `{entity}` |
 | `entity_duplicate_key` | Chave natural já existe | 409 | `{entity}`, `{key}` |
 | `entity_has_children` | Remoção/alteração bloqueada por registros filhos | 409 | `{entity}`, `{children}`, `{count}` |
-| `entity_state_changed` | Guard otimista de concorrência (§6.1) | 409 | `{status}` |
 
 **Emissores dos guard-rails transversais de escrita** (implementados em 2026-08-14 — antes eram chaves reservadas sem emissor):
 
@@ -178,6 +167,21 @@ Famílias de **conteúdo gerenciado e notificação** (F5 — ADR-0022/0006; con
 | `notification_target_invalid` | Endereço de destinatário fora do formato aceito | 400 | `{address}`, `{detail}` |
 | `notify_unknown_channel` | `Notifications.channel` sem entrada no registry de canais — entrega recusada (nunca default silencioso: o canal certo já foi decidido na escrita, e entregar por outro é pior que não entregar). Não é resposta HTTP: nasce em job de fundo e o rastro é a própria linha, que fecha `status='FAILED'` com o **código** no `reason` | 422 | `{channel}` |
 
+Famílias do **motor de regras e content packs** (F2/F5 — ADR-0022/0024; consumidor: [01_Motor_de_Regras.md](01_Motor_de_Regras.md)):
+
+| Chave | Uso | Status | Placeholders |
+|---|---|---|---|
+| `cadence_below_floor` | Intervalo de varredura abaixo do piso permitido pelo plano | 400 | `{value}`, `{floor}` |
+| `cadence_above_ceiling` | Intervalo de varredura acima do teto (1 dia) | 400 | `{value}`, `{ceiling}` |
+| `overlap_exceeds_interval` | Sobreposição da janela maior que o próprio intervalo — a varredura seguinte começaria antes do fim da anterior | 400 | `{overlap}`, `{interval}` |
+| `rule_definition_invalid` | `definition` da regra ilegível ou fora do contrato do motor. O `{detail}` diz **qual** falha (chave de fragmento, nunca literal — §5.1) | 400 | `{detail}` |
+| `rule_version_conflict` | Duas publicações simultâneas da mesma regra | 409 | `{rule}` |
+| `rule_version_not_found` | `revertRule` para versão inexistente | 404 | `{rule}`, `{versionNo}` |
+| `rule_not_published` | Operação que exige versão publicada numa regra que ainda só tem rascunho | 409 | `{rule}` |
+| `rule_baseline_protected` | Alteração/remoção de regra de baseline protegida — a baseline é conteúdo da MAV, customização é por cópia | 403 | `{name}` |
+| `content_pack_not_found` | `packId` inexistente no catálogo built-in | 404 | `{packId}` |
+| `content_pack_invalid` | Pack do catálogo reprovado na validação estrutural (`assertValid`). O `{detail}` nomeia o campo | 400 | `{packId}`, `{detail}` |
+
 Famílias de **extração e evidência** (F6 — ADR-0008/0009; consumidor: [04_Extracao_e_Evidencia.md](04_Extracao_e_Evidencia.md)):
 
 | Chave | Uso | Status | Placeholders |
@@ -195,6 +199,7 @@ Famílias de **sistemas, catálogo de tipos e onboarding** (F7 — ADR-0027/0023
 | `system_name_taken` | Outro `Systems` do tenant já usa o nome (comparação **sem caixa e sem espaços de borda**). Vale em CREATE e em UPDATE que renomeia. É política de service — o nome é rótulo do cliente, a chave continua sendo o `ID` | 409 | `{name}` |
 | `connector_not_available` | O catálogo marca o `connectorType` como `planned`: o conector ainda não existe no produto e a fonte **não** pode ser criada | 422 | `{connectorType}` |
 | `destination_listing_tenant_unresolved` | Não se provou o contexto do assinante antes de listar destinations — recusar em vez de devolver as do provedor (ADR-0023) | 403 | — |
+| `source_destination_taken` | Outra `Sources` do tenant já aponta para a mesma destination. Duas fontes para a mesma origem fariam o produto ler o sistema duas vezes — e o cliente receberia cada alerta em dobro. Vale em CREATE, em UPDATE que reaponta e **dentro do mesmo lote** (a colisão intra-batch não é vista por `SELECT`) | 409 | `{destinationName}` |
 
 Duas chaves de **diagnóstico**, não de rejeição (F7 — `checkSourceDestination`; consumidor: [05_Autorizacao_e_Onboarding.md §4](05_Autorizacao_e_Onboarding.md)):
 
@@ -215,7 +220,27 @@ Dois `409` de estado com semânticas distintas — não confundir:
 ### 6.2 `payload_property_unknown` vs `payload_invalid_fields`
 
 - `payload_property_unknown`: a propriedade **não existe** no modelo (typo, campo aninhado indevido). A **detecção é do próprio CAP** (400 nativo, sem `code`); `srv/lib/strict-payload.js` a reconhece e o hook de erro do serviço a re-envelopa com esta chave, para o cliente poder rotear por `code` (§1.1). Vale para a raiz e para o interior de Compositions.
-- `payload_invalid_fields`: a propriedade **existe** no modelo, mas não é gravável naquela operação (campo de sistema, projeção read-only). Emitida pelo guard do handler.
+- `payload_invalid_fields`: a propriedade **existe** no modelo, mas não é gravável naquela operação (campo de sistema, projeção read-only). Reservada — ver §6.3.
+
+### 6.3 Famílias reservadas — documentadas antes do emissor
+
+Nomes e placeholders **decididos e congelados**, ainda sem nenhum emissor no código. Existem para que a primeira validação que precisar da condição use o nome já combinado em vez de inventar o seu — é mais barato reservar do que renomear depois que um cliente já roteia pelo `code`.
+
+**Esta tabela é exclusiva:** chave daqui que ganhar emissor (entrar em `MESSAGES`) **tem de sair** desta seção e entrar na tabela de famílias correspondente, com quem emite e quando. Quem cobra o movimento é `test/lib/test-error-contract-sync.js` — reservada com emissor é FAIL, e implementada sem linha de tabela também.
+
+| Chave | Uso previsto | Status previsto | Placeholders | Consumidor previsto |
+|---|---|---|---|---|
+| `field_cannot_be_empty` | String vazia onde o campo é obrigatório mas presente | 400 | `{field}` | genérica — primeiro emissor leva |
+| `field_must_be_uuid` | Formato UUID inválido | 400 | `{field}` | genérica — primeiro emissor leva |
+| `field_must_be_boolean` | Tipo boolean esperado | 400 | `{field}` | genérica — primeiro emissor leva |
+| `field_must_be_integer` | Tipo inteiro esperado | 400 | `{field}` | genérica — primeiro emissor leva |
+| `field_max_length` | Tamanho máximo excedido | 400 | `{field}`, `{max}` | genérica — primeiro emissor leva |
+| `field_immutable_on_update` | Campo não alterável em UPDATE | 400 | `{field}` | genérica — primeiro emissor leva |
+| `field_url_payload_mismatch` | Chave da URL diverge da chave no payload | 400 | `{field}` | genérica — primeiro emissor leva |
+| `payload_invalid_fields` | Campos que existem no modelo mas **não são graváveis** na operação (§6.2) | 400 | `{entity}`, `{fields}` | guard de handler, quando houver |
+| `entity_not_found` | Registro ausente, sem identificador no texto (a variante com id, `entity_not_found_by_id`, **é** implementada) | 404 | `{entity}` | genérica — primeiro emissor leva |
+| `entity_not_owned_by_tenant` | Registro fora do escopo do contexto | 403 | `{entity}` | genérica — primeiro emissor leva |
+| `entity_state_changed` | Guard otimista de concorrência, com a semântica fixada na §6.1 | 409 | `{status}` | primeiro UPDATE com `WHERE` de estado |
 
 ## 7. Exemplos de payload
 

@@ -48,3 +48,11 @@ jobs:
 
       - name: Compilar modelo CDS
         run: npx cds compile srv
+
+      # ÚLTIMO passo do job, e informativo por decisão: sem `--check-coverage`
+      # e sem threshold. Promover a gate exige uma baseline medida — fixar um
+      # número antes disso é chute, e um gate arbitrário só ensina a burlá-lo.
+      # Fica DEPOIS dos gates acima para que nenhum passo sem poder de veto se
+      # interponha entre dois que têm.
+      - name: Cobertura (informativo — não bloqueia)
+        run: npm run test:coverage

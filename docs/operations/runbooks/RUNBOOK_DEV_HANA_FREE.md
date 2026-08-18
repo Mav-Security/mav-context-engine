@@ -71,6 +71,40 @@ do usuário RT não é o do container. Tabelas: `MAV_CONTEXT_PLATFORM_TENANTS`,
 Credenciais de containers de TENANT: API do Service Manager com o binding `-db`
 (`GET /v1/service_instances` — label `tenant_id` — e `/v1/service_bindings`).
 
+### 4.1 Exercitar o SERVICE deployado (handler real, não só SQL)
+
+Para provar comportamento que vive em handler (`before`/`after`, swap de i18n,
+guardas), SQL não basta: sobe-se o **próprio service deployado** em processo
+dentro do droplet, sem passar por HTTP nem por approuter.
+
+```js
+process.chdir('/home/vcap/app');
+process.env.NODE_ENV = 'production';           // sem isto, cds cai no @cap-js/sqlite
+process.env.CDS_ROOT  = '/home/vcap/app';
+const cds = require('/home/vcap/app/node_modules/@sap/cds');   // caminho ABSOLUTO
+// ORDEM OBRIGATÓRIA: linkar o modelo ANTES do connect.
+cds.model = cds.linked(cds.compile.for.nodejs(require('/home/vcap/app/srv/csn.json')));
+await cds.connect.to('db');
+const main = await cds.serve('MainService').from('/home/vcap/app/srv').in(cds.app);
+const rows = await main.tx(
+  { tenant: '<tenantId>', locale: 'en', user: new cds.User({ id: 'probe', roles: ['Viewer','Admin','TenantAdmin'] }) },
+  (tx) => tx.run(cds.ql.SELECT.from(main.entities.Rules)));
+```
+
+Três armadilhas medidas (2026-08-17), todas silenciosas:
+
+1. **`cds.model` depois do `connect` não vale.** O db-service guarda o modelo no
+   instante em que nasce; linkado tarde, o CQN não infere e a query morre com
+   `Query was not inferred and includes '*' in the columns`.
+2. **Sem modelo linkado, as colunas voltam em MAIÚSCULAS** (`NAME`, `RULEKEY`) —
+   `row.name` é `undefined` e um filtro por `origin` devolve 0 linhas sem erro
+   nenhum. Com o modelo linkado vêm em minúsculas. Um probe que compare as duas
+   formas na mesma execução precisa normalizar a caixa, ou mede vácuo.
+3. **`SELECT.from('MainService.Rules')` (string) não infere** — use
+   `main.entities.<Entidade>`, que carrega a definição.
+
+Apagar os `/tmp/*.js` ao final: `cf ssh mav-ctx-srv -c "rm -f /tmp/<script>.js"`.
+
 **Tabelas do TENANT** (mesmo caminho, com as credenciais do container do tenant —
 modelo da F2/F3): `MAV_CONTEXT_SOURCES`, `MAV_CONTEXT_RULES`, `MAV_CONTEXT_RULESOURCES`,
 `MAV_CONTEXT_RULEVERSIONS`, `MAV_CONTEXT_CONTENTPACKS`, `MAV_CONTEXT_EVENTS`,

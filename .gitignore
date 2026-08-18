@@ -8,6 +8,10 @@ gen/
 dist/
 mta_archives/
 
+# Relatório de cobertura (c8) — saída de `npm run test:coverage`, nunca versionada
+coverage/
+.nyc_output/
+
 # Bancos de dados locais
 *.db
 

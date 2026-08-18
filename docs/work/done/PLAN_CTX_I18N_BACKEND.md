@@ -118,7 +118,7 @@ Cliente com a tela em inglês recebe **toda** mensagem de erro, **todo** nome/de
 
 **Opção B rejeitada:** herda dependência de boot do CAP em todo módulo importador — exatamente o defeito que a referência pagou e documentou. **Opção C rejeitada:** viola o contrato §5 que esta entrega existe para cumprir. **Opção A escolhida:** honra o seam previsto no header do `errors.js`; invariante que a protege: TC-I18N-4 (require de `errors.js` não toca disco; bundle ilegível → mensagem-mãe pt intacta).
 
-**Por que os 17 `detail_*` NÃO entram no mapa embutido `MESSAGES`** (o que tornaria o fallback total): `Object.keys(MESSAGES)` é cobrado como paridade **bidirecional** com a §6 do contrato de erro (códigos) por [PLAN_CTX_GUARDS_COBERTURA](../PLAN_CTX_GUARDS_COBERTURA.md); fragmento não é `error.code` (§3.3) e vive na §5 do contrato. Misturá-los quebraria aquela paridade. Consequência assumida e declarada: com bundle ilegível o `{detail}` degrada para chave crua, não para texto pt.
+**Por que os 17 `detail_*` NÃO entram no mapa embutido `MESSAGES`** (o que tornaria o fallback total): `Object.keys(MESSAGES)` é cobrado como paridade **bidirecional** com a §6 do contrato de erro (códigos) por [PLAN_CTX_GUARDS_COBERTURA](PLAN_CTX_GUARDS_COBERTURA.md); fragmento não é `error.code` (§3.3) e vive na §5 do contrato. Misturá-los quebraria aquela paridade. Consequência assumida e declarada: com bundle ilegível o `{detail}` degrada para chave crua, não para texto pt.
 
 ### 3.2 Locale por request sem mudar assinatura de 40 builders
 
