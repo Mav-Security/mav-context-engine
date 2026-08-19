@@ -136,18 +136,19 @@ const silent = { info: () => {}, warn: () => {}, error: () => {} };
   const readSource = (ID) => db.run(SELECT.one.from(SOURCES).where({ ID }));
 
   // ── Registro real do boot (call site da F4 sobre o registry da F3) ───────
-  await check('registerAll: executores SCAN/DIGEST/EXPORT/RETENTION e as 6 políticas do boot registrados', async () => {
+  await check('registerAll: executores SCAN/DIGEST/EXPORT/RETENTION/ARCHIVE e as 7 políticas do boot registrados', async () => {
     executors._reset(); policies._reset();
     require('../../srv/connectors/index.js').registerAll();
     assert.strictEqual(typeof executors.get('SCAN'), 'function', 'SCAN ausente do registry');
     // A F5 acrescentou `pack-sync` no mesmo registro de boot (ADR-0022); a F6, o
     // `storage-janitor` — ÚNICO apagador do Object Store (P7); a F4c, o
-    // `silence-watchdog` — quem transforma fonte muda em evento (sem ele, fonte
-    // silenciada é indistinguível de "nada aconteceu"). Sem esta linha na
-    // lista, apagar o registro da política deixaria a suíte VERDE com a retenção
-    // do ADR-0009 desligada (guarda E call site).
+    // `silence-watchdog` — quem transforma fonte muda em evento; a F6b, o
+    // `archive-schedule` — sem ele nenhuma janela vira arquivo e o expurgo de
+    // `Events` fica bloqueado para sempre pelo archive-before-purge. Sem esta
+    // lista NOMINAL, apagar o registro de qualquer política deixaria a suíte
+    // VERDE com o housekeeping correspondente desligado (guarda E call site).
     assert.deepStrictEqual(policies.all().map(([n]) => n).sort(),
-      ['digest-schedule', 'pack-sync', 'retention-schedule', 'scan-recovery', 'silence-watchdog', 'storage-janitor']);
+      ['archive-schedule', 'digest-schedule', 'pack-sync', 'retention-schedule', 'scan-recovery', 'silence-watchdog', 'storage-janitor']);
     assert.strictEqual(typeof executors.get('DIGEST'), 'function', 'DIGEST ausente do registry');
     // F6: sem o executor registrado, todo job EXPORT morre sem dono e nenhuma
     // extração jamais materializa artefato — com as guardas do exporter verdes.
@@ -157,6 +158,9 @@ const silent = { info: () => {}, warn: () => {}, error: () => {} };
     // política, nenhum sweep é enfileirado e as tabelas crescem para sempre —
     // nos dois casos, em silêncio.
     assert.strictEqual(typeof executors.get('RETENTION'), 'function', 'RETENTION ausente do registry');
+    // F6b: mesmo par para o ARQUIVO — executor sem registro deixa a janela
+    // eternamente QUEUED; política sem registro nunca fecha janela nenhuma.
+    assert.strictEqual(typeof executors.get('ARCHIVE'), 'function', 'ARCHIVE ausente do registry');
   });
 
   // ── TC-CTX-5: dedupe estrutural com janelas sobrepostas ─────────────────

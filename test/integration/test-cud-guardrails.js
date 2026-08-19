@@ -183,6 +183,34 @@ const codeOf = (e) => String(e?.code ?? e?.error?.code ?? e?.reason?.code);
     assert.strictEqual(Number(evs?.c ?? 0), 1, 'a filha sumiu apesar do 409');
   });
 
+  await check('TC-GRD-7b (F6b): fonte SEM Events, mas com arquivo, não pode ser excluída', async () => {
+    // O buraco que a F6b abre: arquivar é o que AUTORIZA o expurgo de `Events`,
+    // e sem `Events` a fonte volta a ser excluível — levando junto a referência
+    // do NDJSON de conformidade que ainda vive no bucket por até 3650 dias.
+    const srcId = uuid();
+    await db.run(INSERT.into('mav.context.Sources').entries({ ID: srcId, destinationName: 'tc-grd-7b' }));
+    const regId = uuid();
+    await db.run(INSERT.into('mav.context.ObjectRegistry').entries({
+      ID: regId, source_ID: srcId, artifactType: 'ARCHIVE_NDJSON', part: 1,
+      objectKey: 't_x/archive/src/2026-07-10.ndjson.gz', status: 'STORED',
+      windowFrom: '2026-07-10T00:00:00Z', windowTo: '2026-07-11T00:00:00Z',
+      recordCount: 3, expiresAt: '2027-07-10T00:00:00Z',
+    }));
+    const semEventos = await db.run(
+      SELECT.one.from('mav.context.Events').columns('count(*) as c').where({ source_ID: srcId })
+    );
+    assert.strictEqual(Number(semEventos?.c ?? 0), 0, 'o cenário exige a fonte SEM Events');
+
+    const e = await rejects(as((tx) => tx.run(DELETE.from(Sources).where({ ID: srcId }))), 'DELETE Sources');
+    assert.strictEqual(codeOf(e), 'entity_has_children', `veio '${codeOf(e)}' (${e.message})`);
+    assert.ok(/ObjectRegistry/.test(e.message), `ObjectRegistry não citado: ${e.message}`);
+
+    const reg = await db.run(SELECT.one.from('mav.context.ObjectRegistry').where({ ID: regId }));
+    assert.ok(reg, 'o registro do arquivo sumiu apesar do 409');
+    await db.run(DELETE.from('mav.context.ObjectRegistry').where({ ID: regId }));
+    await db.run(DELETE.from('mav.context.Sources').where({ ID: srcId }));
+  });
+
   await check('TC-GRD-8: sem bloqueadores, DELETE passa — LIMPA cooldown e ANULA job terminal', async () => {
     const srcId = uuid();
     await db.run(INSERT.into('mav.context.Sources').entries({ ID: srcId, destinationName: 'tc-grd-8' }));

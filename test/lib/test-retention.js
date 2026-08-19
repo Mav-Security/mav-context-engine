@@ -181,8 +181,16 @@ const DIA = 86_400_000;
     await rodar(janelas());                       // EVENTS_DAYS = 0 (default)
     assert.strictEqual(await count(E.events, { ID: evId }), 1, 'expurgou Events com o gate DESLIGADO');
 
+    // DOIS gates desde a F6b: o knob LIGADO ainda não basta — sem watermark de
+    // arquivo a fonte não perde linha (archive-before-purge fail-closed).
     await rodar(janelas({ RETENTION_EVENTS_DAYS: 30 }));
-    assert.strictEqual(await count(E.events, { ID: evId }), 0, 'não expurgou Events com o gate LIGADO');
+    assert.strictEqual(await count(E.events, { ID: evId }), 1,
+      'expurgou Events SEM arquivo confirmado — o archive-before-purge caiu');
+
+    await db.run(UPDATE('mav.context.Sources').set({ archiveWatermarkTo: iso(now) }).where({ ID: srcId }));
+    await rodar(janelas({ RETENTION_EVENTS_DAYS: 30 }));
+    assert.strictEqual(await count(E.events, { ID: evId }), 0, 'não expurgou Events com knob ligado E janela coberta');
+    await db.run(UPDATE('mav.context.Sources').set({ archiveWatermarkTo: null }).where({ ID: srcId }));
   });
 
   await check('TC-RET-6: lote 100% retido pelo anti-join avança (sem loop infinito)', async () => {
@@ -210,12 +218,16 @@ const DIA = 86_400_000;
       occurredAt: iso(velho + 9000), classifiedAt: iso(velho), normalized: '{}',
     }));
 
+    // Cobertura de arquivo (F6b): o caso é sobre CURSOR, não sobre o guard —
+    // o watermark libera o corte para o anti-join ser o único retentor.
+    await db.run(UPDATE('mav.context.Sources').set({ archiveWatermarkTo: iso(now) }).where({ ID: srcId }));
     // BATCH=2 força várias rodadas com lotes inteiramente retidos.
     process.env.RETENTION_BATCH_SIZE = '2';
     const antes = Date.now();
     await rodar(janelas({ RETENTION_EVENTS_DAYS: 30 }));
     const durou = Date.now() - antes;
     delete process.env.RETENTION_BATCH_SIZE;
+    await db.run(UPDATE('mav.context.Sources').set({ archiveWatermarkTo: null }).where({ ID: srcId }));
 
     for (const ev of retidos) {
       assert.strictEqual(await count(E.events, { ID: ev }), 1, 'evento retido pelo anti-join foi apagado');

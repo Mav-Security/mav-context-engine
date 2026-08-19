@@ -34,6 +34,7 @@ const { SELECT, INSERT } = cds.ql;
 
 const SOURCES = 'mav.context.Sources';
 const EVENTS = 'mav.context.Events';
+const RAW_STAGING = 'mav.context.RawStaging';
 
 /** Teto de itens processados por job — protege a memória do worker. */
 const MAX_EVENTS_PER_JOB = destinations.readPositiveIntEnv('PUSH_MAX_EVENTS_PER_JOB', 500);
@@ -81,9 +82,10 @@ async function executor(job, ctx, overrides) {
   let deduped = 0;
   for (const ce of events) {
     const evt = deps.normalize(source.connectorType, ce);
+    const eventId = cds.utils.uuid();
     try {
       await db.run(INSERT.into(EVENTS).entries({
-        ID: cds.utils.uuid(),
+        ID: eventId,
         source_ID: source.ID,
         nativeEventId: evt.nativeEventId,
         payloadHash: evt.payloadHash,
@@ -92,6 +94,15 @@ async function executor(job, ctx, overrides) {
         normalized: evt.normalized,
       }));
       inserted++;
+      // F6b — o CloudEvent inteiro É o RAW da porta push; mesma disciplina do
+      // SCAN: mesma passada, falha propaga, duplicata não regrava.
+      await db.run(INSERT.into(RAW_STAGING).entries({
+        event_ID: eventId,
+        source_ID: source.ID,
+        occurredAt: evt.occurredAt,
+        raw: JSON.stringify(ce),
+        capturedAt: new Date(nowMs).toISOString(),
+      }));
     } catch (e) {
       if (isUniqueViolation(e)) { deduped++; continue; }   // replay do broker — esperado
       throw e;

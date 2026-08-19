@@ -1,18 +1,18 @@
-# Extração e Evidência (F6)
+# Extração e Evidência (F6 · F6b)
 
-Contrato do que o cliente **leva para fora** do produto: uma janela de eventos vira dois artefatos da mesma execução — planilha classificada para o auditor e NDJSON bruto para o corpus —, gravados sob prefixo obrigatório do tenant, com histórico real por pedido e download por URL assinada auditada.
+Contrato do que o cliente **leva para fora** do produto: uma janela de eventos vira dois artefatos da mesma execução — planilha classificada para o auditor e NDJSON bruto para o corpus —, gravados sob prefixo obrigatório do tenant, com histórico real por pedido e download por URL assinada auditada. A **F6b** (§12) acrescenta o terceiro artefato, que ninguém pede: o arquivamento **contínuo** do payload cru, que é o que autoriza o expurgo do HANA.
 
 ## Status
 
 | Campo | Valor |
 |---|---|
 | Serviço | `MainService` (`/main`, OData V4) |
-| Entidades novas | `Extractions`, `ObjectRegistry`, `ObjectAccessLog`, `ConsumptionCounters` — todas **`@readonly`** na superfície (quem escreve são as actions, o executor e o janitor) |
-| Actions | `requestExtraction(source?, matrix?, criticality?, windowFrom, windowTo)` · `getDownloadUrl(extraction, artifactType, part?)` |
-| Executor | `EXPORT` (worker da fila única — [job-queue.md](../runtime/job-queue.md)) · política periódica `storage-janitor` |
-| Fontes JS | [`srv/lib/tenant-storage.js`](../../srv/lib/tenant-storage.js) (ponto único do bucket) · [`srv/lib/extract/`](../../srv/lib/extract/exporter.js) (`exporter`/`excel`/`ndjson`/`janitor`) · [`srv/service.js`](../../srv/service.js) |
+| Entidades novas | `Extractions`, `ObjectRegistry`, `ObjectAccessLog`, `ConsumptionCounters` — todas **`@readonly`** na superfície (quem escreve são as actions, o executor e o janitor). **F6b:** `ArchiveSettings` (`@readonly`; muda por action, depois da sonda) e `RawStaging` (staging interno, **sem** superfície OData) |
+| Actions | `requestExtraction(source?, matrix?, criticality?, windowFrom, windowTo)` · `getDownloadUrl(extraction, artifactType, part?)` · **F6b:** `checkArchiveDestination(destinationName)` · `setArchiveMode(mode, destinationName?)` · `replayArchive(source, windowFrom, windowTo)` |
+| Executor | `EXPORT` (worker da fila única — [job-queue.md](../runtime/job-queue.md)) · política periódica `storage-janitor` · **F6b:** executor `ARCHIVE` + política `archive-schedule` |
+| Fontes JS | [`srv/lib/tenant-storage.js`](../../srv/lib/tenant-storage.js) (ponto único do bucket) · [`srv/lib/extract/`](../../srv/lib/extract/exporter.js) (`exporter`/`excel`/`ndjson`/`janitor`) · [`srv/service.js`](../../srv/service.js) · **F6b:** [`srv/connectors/archive.js`](../../srv/connectors/archive.js) e o guard em [`srv/lib/retention.js`](../../srv/lib/retention.js) |
 | Requests | [`requests/extracao.http`](requests/extracao.http) |
-| Decisões | [ADR-0008](../architecture/adr/ADR-0008-isolamento-object-store-por-prefixo.md) (isolamento por prefixo) · [ADR-0009](../architecture/adr/ADR-0009-artefato-dual-e-retencao-por-tier.md) (artefato dual + retenção por tier) · [ADR-0016](../architecture/adr/ADR-0016-job-orchestration-unica.md) (fila única) |
+| Decisões | [ADR-0008](../architecture/adr/ADR-0008-isolamento-object-store-por-prefixo.md) (isolamento por prefixo) · [ADR-0009](../architecture/adr/ADR-0009-artefato-dual-e-retencao-por-tier.md) (artefato dual + retenção por tier) · [ADR-0016](../architecture/adr/ADR-0016-job-orchestration-unica.md) (fila única) · [ADR-0023](../architecture/adr/ADR-0023-destinations-de-fonte-na-subaccount-do-tenant.md) (destination na subaccount do tenant — mecanismo aplicado ao canal de **saída** no modo avançado) |
 
 ## 1. O artefato dual — e por que dois
 
@@ -28,6 +28,8 @@ Um artefato só não atende os dois: planilha truncada e formatada não é insum
 **Os dois nascem antes da primeira página de eventos.** Janela sem nenhum evento produz uma planilha só com o cabeçalho e um NDJSON vazio — "varri e não detectei nada" é resposta, e é assinável; artefato ausente seria indistinguível de job que morreu no meio.
 
 **Rótulos, não UUIDs.** As colunas `rule`, `matrix` e `source` saem com o nome da regra, o nome da matriz e o `destinationName` da fonte. Registro apagado depois do achado cai para o próprio ID — o achado histórico continua explicável.
+
+> **Existe um terceiro tipo — e ele não é da extração.** `ARCHIVE_NDJSON` (§12) nasce do arquivamento **contínuo**, não de um pedido: não tem `extraction` dona, não é baixável por `getDownloadUrl` e é o **único** que carrega o payload **cru** do sistema de origem. As duas linhas desta tabela continuam sendo o que uma execução de `requestExtraction` produz.
 
 ## 2. O ciclo de uma execução
 
@@ -96,6 +98,8 @@ Layout das chaves (o mesmo que o janitor lê para descobrir a extração dona de
 |---|---|---|
 | `EVIDENCE_XLSX`, parte *n* | `t_<hash>/extractions/<extraction>/evidence-part-<n>.xlsx` | `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet` |
 | `CORPUS_NDJSON` | `t_<hash>/extractions/<extraction>/corpus.ndjson.gz` | `application/gzip` |
+| `ARCHIVE_NDJSON` (§12), modo `PROVIDER` | `t_<hash>/archive/<source>/<AAAA-MM-DD>[.p<n>].ndjson.gz` | `application/gzip` |
+| `ARCHIVE_NDJSON` (§12), modo `TENANT_DESTINATION` | `ctx-archive/<source>/<AAAA-MM-DD>[.p<n>].ndjson.gz` — **sem** `t_<hash>`: o bucket é do próprio cliente, e prefixar por tenant um bucket de um só tenant seria ruído | `application/gzip` |
 
 **O download nunca passa pelo CAP.** `getDownloadUrl` devolve URL assinada com validade de `PRESIGNED_TTL_SECONDS` (300 s) — endereço temporário, não link estável: guardá-lo não substitui pedir outro, e cada pedido novo é mais uma linha na trilha, que é exatamente o ponto. Objeto que sumiu entre a emissão e o GET responde **404 do próprio bucket** (aceito: a trilha registra que a URL foi emitida).
 
@@ -118,6 +122,11 @@ Dois efeitos que valem como contrato:
 
 - **`getDownloadUrl` de artefato vencido marca `EXPIRED` mas não apaga nada** (auto-`EXPIRED`): sem essa marcação o registro seguiria anunciando bytes que a retenção já condenou. Quem remove os bytes é a varredura (c) do sweep seguinte — o janitor continua sendo o dono da expiração.
 - **Bucket inacessível não anula o trabalho já feito**: (a) e (b) valem, a varredura de órfãos fica para o tick seguinte.
+
+**O arquivo da F6b não abre exceção a nada disso** — ele entra no mesmo `ObjectRegistry`, com `expiresAt` obrigatório (`ARCHIVE_RETENTION_DAYS`), e é o janitor que o apaga quando vence. Duas notas de fronteira:
+
+- **Objeto de arquivo no bucket DO CLIENTE (modo `TENANT_DESTINATION`) é registrado, contado e vencido — mas não apagado por nós.** A varredura (a) reconhece a chave fora do prefixo do tenant, registra em log e segue; deletar exigiria custodiar a credencial do cliente, que o produto **nunca** guarda (§12). Quem apaga é a *lifecycle rule* do bucket do cliente, ou o cliente. O registro permanece `STORED` vencido — descrição honesta do que o produto sabe.
+- **`RawStaging` não é bucket.** O staging morre por `DELETE` de linhas no HANA, no fecho da janela que as arquivou (§12) — é ciclo de vida de tabela, não de objeto, e por isso não passa pelo janitor nem contradiz o "único apagador de bytes".
 
 ## 6. Particionamento e omissão da planilha
 
@@ -235,8 +244,17 @@ Trinta dias depois, com o objeto expirado e já apagado pelo janitor, o mesmo pe
 | `EXPORT_MAX_WINDOW_DAYS` | 90 | Amplitude máxima da janela pedida — acima dela, `extraction_window_invalid` (400) |
 | `PRESIGNED_TTL_SECONDS` | 300 | Validade da URL assinada; também o `ttlSeconds` gravado na trilha |
 | `JANITOR_GRACE_MINUTES` | 30 | Margem antes de o sweep considerar `PENDING`/chave sem registro um vestígio abandonado (§5) |
+| `ARCHIVE_GRACE_HOURS` | 24 | Carência após o fim do dia UTC antes de a janela ser considerada fechada (§12). **Precisa cobrir o lookback do SCAN** (1440 min): fechar antes transformaria evento normal em retardatário a cada ciclo |
+| `ARCHIVE_MAX_STAGING_AGE_HOURS` | 72 | Idade de `RawStaging` sem fecho a partir da qual a política **alerta** — o sinal de que o `Events` está preso porque o arquivo não avança (§12) |
+| `ARCHIVE_BATCH_ROWS` | 5000 | Lote de leitura do staging e do legado durante a consolidação; dimensiona o pico de memória do job `ARCHIVE`, não o tamanho da janela |
 
 O tick da política (`WORKER_POLICY_INTERVAL_MS`, default 600000) é knob do worker — [job-queue.md §2](../runtime/job-queue.md).
+
+**Knob por tenant** (`TenantSettings`, com clamp na leitura — tabela completa no [runbook §5](../operations/runbooks/RUNBOOK_DEV_HANA_FREE.md)):
+
+| Knob | Faixa | Default | FREE | Efeito |
+|---|---|---|---|---|
+| `ARCHIVE_RETENTION_DAYS` | 30–3650 | 365 | 90 | Vida do `ARCHIVE_NDJSON` — item de pricing do tier de conformidade. **Nunca é `0`/desligável**: `expiresAt` é obrigatório em todo objeto (ADR-0009), e arquivo sem prazo é bucket que cresce para sempre |
 
 ## 11. Erros e troubleshooting
 
@@ -257,3 +275,102 @@ Envelope e regras gerais: [00_Contrato_de_Erro.md](00_Contrato_de_Erro.md). Erro
 | `Extractions` parada em `RUNNING` e a fonte recusando pedido novo com 409 | Job `EXPORT` morreu **por fora** do executor (reaper, crash, recycle) | A varredura (d) do janitor marca `FAILED` no primeiro tick após `JANITOR_GRACE_MINUTES` e libera a fonte; o `error` da linha diz que veio da reconciliação |
 | `ObjectRegistry` `EXPIRED` e o objeto ainda no bucket | Auto-`EXPIRED` de um `getDownloadUrl` negado — a marcação não apaga bytes (§5) | Nada a fazer: o próximo sweep trata a chave como órfã e a remove |
 | URL assinada devolve 404 no bucket | Objeto expirou (ou foi removido) entre a emissão e o GET | Pedir outra URL; se o registro estiver `EXPIRED`, é a retenção fazendo seu trabalho |
+## 12. Arquivamento contínuo (F6b)
+
+A extração das §§1–11 é **sob demanda**: alguém pede uma janela e leva dois artefatos. O arquivamento é o oposto — **ninguém pede**, ele roda sozinho, e o que ele produz é a condição para o produto poder **apagar** `Events` do HANA. As duas coisas dividem bucket, ledger e janitor; não dividem gatilho nem finalidade.
+
+### 12.1 As duas janelas do modelo (staging → objeto)
+
+O `Events` guarda o **normalizado** — o formato do produto, suficiente para detectar. O payload **cru** do sistema de origem não cabe nele (nem deve: é a tabela quente do motor). Sem o cru não há reprocessamento com regra nova nem prova do que a fonte realmente disse. Daí as duas janelas:
+
+| Janela | Onde vive | Quando nasce | Quando morre |
+|---|---|---|---|
+| **Staging** (`RawStaging`) | HANA, no container do tenant | **Na ingestão**, na mesma transação lógica do `INSERT` do `Events` — as duas portas (PULL do `SCAN`, PUSH do `S4_EVENTS`) capturam | No **fecho** do job `ARCHIVE` que arquivou aquela janela. Não é TTL: staging só morre com objeto `STORED` confirmado |
+| **Objeto** (`ARCHIVE_NDJSON`) | Object Store (provider ou do cliente — §12.4) | Job `ARCHIVE`, um por **fonte × dia UTC** de `occurredAt` | `expiresAt` = `ARCHIVE_RETENTION_DAYS`, pelo janitor (§5) |
+
+**A captura é obrigatória, não best-effort.** Falha ao gravar o staging **derruba a página inteira de ingestão** — o job tenta de novo. Engolir a falha reabriria em silêncio o buraco que a frente inteira existe para fechar: `Events` vivo sem cópia do cru, e o expurgo passando por cima. (Duplicata de overlap, que o dedupe já descarta, não grava staging — o cru daquela linha entrou quando ela nasceu.)
+
+Uma linha do NDJSON é o envelope completo de um evento:
+
+```json
+{"eventId":"…","sourceId":"…","nativeEventId":"…","occurredAt":"2026-07-10T08:12:00Z","payloadHash":"…","actorId":"…","normalized":"{…}","raw":"{…}"}
+```
+
+`normalized` e `raw` viajam como **string** — o que foi gravado, byte a byte, sem reinterpretação. Evento ingerido **antes** da F6b não tem staging: ele entra no arquivo pelo passe de legado, com o envelope completo **menos** o `raw`. Arquivo honesto sobre o que existia é melhor que arquivo que finge ter o cru de todo mundo.
+
+### 12.2 A janela, o fecho e o `part`
+
+- **Régua de conteúdo:** dia UTC sobre `occurredAt` — a **mesma** régua do corte de retenção. Duas réguas diferentes deixariam faixa cinza permanente entre o que foi arquivado e o que pode ser apagado.
+- **Régua de tempo:** a janela `D` só fecha quando `now ≥ fim(D) + ARCHIVE_GRACE_HOURS`, medido no **relógio de parede**. A carência precisa cobrir o lookback do `SCAN` — do contrário, o evento que a fonte entrega com atraso normal viraria retardatário todo ciclo.
+- **Uma janela por vez, por fonte.** A política enfileira a janela **mais antiga não coberta** e não enfileira outra enquanto houver job `ARCHIVE` vivo para aquela fonte. É essa disciplina que faz o watermark avançar em sequência, sem cálculo de contiguidade espalhado pelo código.
+- **Retardatário vira `part`.** Staging que aparece **abaixo** do watermark (a janela dele já fechou) gera um job suplementar, que grava `<dia>.p2.ndjson.gz`, `.p3`, … O suplemento **não mexe no watermark**: ele não estende a fronteira do que está coberto, só completa o que já estava.
+- **Idempotência:** a chave do objeto é determinística por `(fonte, janela, part)`, e o registro é **registry-first** como no `EXPORT` (§2). Job re-executado recicla o `PENDING` e reescreve a mesma chave.
+
+### 12.3 O invariante: archive-before-purge, fail-closed
+
+O expurgo de `Events` nasceu **desligado de propósito** (`RETENTION_EVENTS_DAYS = 0`): sem arquivo, apagar seria destruir a única cópia. Com a F6b ele pode ser ligado, e passa a obedecer **dois portões**:
+
+```text
+corte efetivo da fonte = min( cutoff do knob , Sources.archiveWatermarkTo )
+```
+
+| Situação da fonte | O que a retenção faz |
+|---|---|
+| `archiveWatermarkTo` **nulo** (nenhuma janela arquivada) | **Nada é apagado** daquela fonte — e o log avisa: `[retention] archive-before-purge: fonte <ID> SEM arquivo confirmado — N linha(s) retida(s)` |
+| Watermark **anterior** ao corte do knob | Apaga só até o watermark — o resto espera o arquivo alcançar |
+| Watermark **além** do corte | O corte do knob manda; arquivar não antecipa expurgo |
+
+**Fail-closed é o ponto:** todo caminho de falha do arquivamento (bucket fora, credencial revogada, job travado) resulta em **menos** expurgo, nunca em mais. A ordem destrutiva dentro do job segue o mesmo princípio, e cada inversão dela é coberta por teste discriminador: (1) objeto `STORED` confirmado → (2) só então `DELETE` do staging → (3) só então o watermark avança → (4) só então a retenção alcança aquelas linhas.
+
+Na prática a corrida não é apertada: o arquivo fecha em ~D+1 e o corte de retenção fica a ≥30 dias (piso do knob) — cerca de 29 dias de folga.
+
+### 12.4 Modo avançado — o bucket do próprio cliente
+
+Por padrão (`PROVIDER`) o arquivo vai para o bucket do provider, sob o prefixo do tenant (ADR-0008). O cliente que precisa do arquivo **na sua própria conta** — política interna, região específica, retenção que ele controla — configura o modo `TENANT_DESTINATION`.
+
+**A credencial nunca é custodiada.** Ela vive na Destination da subaccount **do cliente**, é lida por requisição/job e morre com o escopo — o produto não guarda, não loga e não devolve. Revogar a Destination é ato do cliente e o efeito é imediato: o job `ARCHIVE` falha tipado, o watermark não avança e o expurgo **continua bloqueado** (§12.3).
+
+Receita da Destination (subaccount do assinante):
+
+| Campo | Valor |
+|---|---|
+| **Name** | à escolha do cliente — é o que se informa em `checkArchiveDestination` / `setArchiveMode` |
+| **Type** | `HTTP` |
+| **URL** | o endpoint do Object Store (mesmo valor de `MAV.host`; o campo é obrigatório no cockpit) |
+| **Authentication** | `BasicAuthentication` — **User** = *access key id*, **Password** = *secret access key* |
+| `MAV.connectorType` | `ARCHIVE` — é o que distingue esta Destination das de **fonte** (ADR-0023) |
+| `MAV.bucket` | nome do bucket de destino |
+| `MAV.host` | endpoint S3-compatível (ex.: `s3.eu-central-1.amazonaws.com`) |
+| `MAV.region` | região do bucket (ex.: `eu-central-1`) |
+
+O produto grava **somente** sob `ctx-archive/` nesse bucket. A permissão mínima da credencial é `PutObject`, `GetObject`, `HeadObject` e `DeleteObject` nesse prefixo — `GetObject` é exigido pelo replay (§12.5) e `DeleteObject`, apenas para o objeto-sonda se limpar.
+
+**A sonda é obrigatória para ligar o modo.** `setArchiveMode('TENANT_DESTINATION', …)` roda a mesma verificação de `checkArchiveDestination` **na própria chamada** e recusa com `422` se ela reprovar — trocar o destino do arquivo às cegas mandaria o produto arquivar em lugar nenhum e o expurgo pararia dias depois, longe da causa. A sonda tem três camadas, e o campo `stage` do resultado diz onde parou:
+
+| `stage` | O que foi provado (ou falhou) |
+|---|---|
+| `DESTINATION` | A Destination resolve na subaccount do assinante e cumpre o contrato de propriedades |
+| `CLIENT` | O cliente S3 nasce dessas propriedades e da credencial |
+| `PROBE` | Um objeto-sonda foi **gravado, lido e removido** no bucket do cliente — o único elo que prova permissão de verdade |
+
+Trocar de modo **não move** o que já foi arquivado: objeto antigo continua onde está, registrado e válido. O ledger é um só; a chave de cada linha diz de qual bucket ela é.
+
+### 12.5 Replay — reconstruir uma janela a partir do arquivo
+
+`replayArchive(source, windowFrom, windowTo)` enfileira um job por objeto `STORED` que **intersecta** a janela pedida (partes incluídas). Cada job baixa o NDJSON, descompacta e re-insere os eventos. Janela sem nenhum objeto é **recusada** com `404`, não respondida com lista vazia: "replay concluído, 0 objetos" leria como janela restaurada.
+
+- **Reconstrói, não reinterpreta.** O `normalized` gravado é reinserido como está; o `eventId` **original** é preservado. Replay não é reprocessamento com regra nova — é trazer de volta a linha que existia.
+- **Dedupe pela UNIQUE.** Evento que ainda está no HANA colide em `(source, nativeEventId, payloadHash)` e é contado como `deduped`, não como erro. Rodar replay duas vezes é seguro.
+- **Reclassificação é consequência esperada:** o evento reinserido nasce sem `classifiedAt` e volta à fila de classificação — que é o comportamento correto para uma linha que voltou a existir.
+
+### 12.6 Troubleshooting específico
+
+| Sintoma | Causa provável | Ação |
+|---|---|---|
+| `[retention] archive-before-purge: fonte <ID> SEM arquivo confirmado` | Fonte nunca teve janela arquivada — ou o primeiro `ARCHIVE` ainda não fechou | **É o invariante trabalhando.** Conferir `Jobs` de `kind='ARCHIVE'` daquela fonte e `ObjectRegistry` com `artifactType='ARCHIVE_NDJSON'`; nada a "consertar" na retenção |
+| `[archive] fail-closed: fonte <ID> … purge bloqueado` | Staging mais velho que `ARCHIVE_MAX_STAGING_AGE_HOURS` sem fecho | Ver por que o job não fecha: `Jobs.lastError` da fonte, binding do Object Store, ou (modo avançado) a Destination |
+| Job `ARCHIVE` em `FAILED` com `archiveDestination` inválida | Destination sem `MAV.bucket`/`MAV.host`, ou credencial revogada | Rodar `checkArchiveDestination` — o `stage` diz a camada. Enquanto durar, o expurgo daquela fonte fica parado (correto) |
+| `setArchiveMode` recusado com `422 archive_probe_failed` | A sonda reprovou na chamada | O `message` traz o detalhe da camada; corrigir a Destination e repetir. O modo **não** muda com sonda vermelha |
+| Watermark não avança, mas os objetos estão `STORED` | Buraco: a janela fechada não encosta no watermark anterior | Log `[archive] watermark NÃO avançado: buraco antes de …`. A guarda é deliberada — avançar por cima do buraco autorizaria expurgo de janela sem arquivo |
+| `ObjectRegistry` `STORED` e vencido, com chave `ctx-archive/…` | Objeto no bucket **do cliente** (§12.4) — o janitor não apaga fora do prefixo do tenant | Esperado. A expiração daquele objeto é do cliente (lifecycle rule do bucket dele) |
+| `replayArchive` recusado com `404` (`ArchiveObject`) | Nenhum objeto `STORED` intersecta a janela pedida | Conferir se a janela já foi arquivada (`archiveWatermarkTo`) e se o `expiresAt` não venceu — objeto expirado foi apagado pelo janitor. A recusa é deliberada: devolver "0 objetos" com `200` leria como janela restaurada |

@@ -129,6 +129,15 @@ service MainService {
   @(restrict: [{ grant: 'READ', to: 'Viewer' }, { grant: '*', to: 'TenantAdmin' }])
   entity NotificationSettings as projection on db.NotificationSettings;
 
+  /**
+   * Configuração de arquivamento (singleton `DEFAULT` — F6b). `@readonly`:
+   * quem muda o modo é a action `setArchiveMode`, DEPOIS da sonda passar —
+   * um PATCH direto apontaria o arquivo para um bucket nunca validado.
+   */
+  @readonly
+  @(restrict: [{ grant: 'READ', to: 'Viewer' }])
+  entity ArchiveSettings as projection on db.ArchiveSettings;
+
   // ── Evidência: extração dual + Object Store (F6 — ADR-0008/0009) ──
 
   /**
@@ -243,6 +252,29 @@ service MainService {
    */
   @(requires: ['Admin'])
   action regeneratePushCredential(source : UUID) returns PushCredentialResult;
+
+  // ── Arquivamento contínuo (F6b — master §4.6) ──────────────────────
+
+  /**
+   * Sonda do modo avançado: resolve a Destination `MAV.connectorType=ARCHIVE`
+   * do assinante, monta cliente S3 EFÊMERO e grava+lê+apaga um objeto-sonda no
+   * bucket DO CLIENTE. Diagnóstico em 3 camadas (destination → cliente →
+   * sonda), no molde do `checkSourceDestination`. Nenhuma credencial persiste.
+   */
+  @(requires: ['Admin'])
+  action checkArchiveDestination(destinationName : String(200)) returns ArchiveCheckResult;
+
+  /** Muda o destino do arquivo — SÓ com a sonda verde na mesma chamada. */
+  @(requires: ['Admin'])
+  action setArchiveMode(mode : String(20), destinationName : String(200)) returns ArchiveSettings;
+
+  /**
+   * Replay/backfill: re-ingere as janelas arquivadas [windowFrom, windowTo)
+   * da fonte a partir do NDJSON no Object Store — 1 job por objeto coberto;
+   * o dedupe é a UNIQUE de `Events` (reentrada é no-op contado).
+   */
+  @(requires: ['Admin'])
+  action replayArchive(source : UUID, windowFrom : Timestamp, windowTo : Timestamp) returns ReplayResult;
 
   /** Copia UMA regra (de pack ou não) como regra do cliente. */
   @(requires: ['Admin'])
@@ -385,6 +417,25 @@ service MainService {
     rulesCreated : Integer;
     skipped      : Boolean;
     matrixId     : UUID;         // matriz gerenciada do pack (nasce INATIVA)
+  }
+
+  /** Diagnóstico da sonda de arquivo (F6b) — 3 camadas, sem credencial. */
+  type ArchiveCheckResult {
+    destinationName : String(200);
+    ok              : Boolean;
+    stage           : String(20);    // 'DESTINATION' | 'CLIENT' | 'PROBE'
+    code            : String(60);
+    message         : String(500);
+    checkedAt       : Timestamp;
+  }
+
+  /** Resultado do replay (F6b): quantos objetos viraram jobs. */
+  type ReplayResult {
+    source     : UUID;
+    windowFrom : Timestamp;
+    windowTo   : Timestamp;
+    objects    : Integer;    // objetos arquivados cobertos pela janela pedida
+    jobs       : array of UUID;
   }
 
   /**

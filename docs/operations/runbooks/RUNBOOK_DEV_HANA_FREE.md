@@ -397,13 +397,20 @@ janelas resolvidas no `payload` do job. O executor itera o mapa canônico
 | `RETENTION_FINDINGS_DAYS` | 30–730 | 180 | 365 |
 | `RETENTION_NOTIFICATIONS_DAYS` | 30–730 | 180 | 365 |
 | `RETENTION_EVENTS_DAYS` | 0 ou 30–730 | **0 (desligado)** | **0 (desligado)** |
+| `ARCHIVE_RETENTION_DAYS` | 30–3650 | **90** | 365 |
 
-Três comportamentos que valem conhecer antes de mexer:
+Quatro comportamentos que valem conhecer antes de mexer:
 
-- **`RETENTION_EVENTS_DAYS = 0` significa DESLIGADO, e é o default de propósito.** `Events.normalized`
-  é hoje a única cópia do dado ingerido; expurgá-lo antes de existir arquivamento contínuo (F6b)
-  destruiria corpus e conformidade. Quem liga isso é a F6b, com a checagem "janela coberta por
-  arquivo confirmado". Ligado manualmente, o piso efetivo é **30 dias**.
+- **`RETENTION_EVENTS_DAYS = 0` significa DESLIGADO, e continua sendo o default de propósito.**
+  Ligá-lo é seguro desde a F6b, que arquiva o payload cru continuamente e impõe o
+  **archive-before-purge fail-closed**: o corte efetivo de cada fonte é
+  `min(cutoff do knob, Sources.archiveWatermarkTo)`, e fonte sem arquivo confirmado **não perde
+  linha nenhuma** (o sweep avisa no log). Ligado manualmente, o piso efetivo é **30 dias** — folga
+  de ~29 dias sobre o fecho do arquivo, que acontece em ~D+1
+  ([04_Extracao_e_Evidencia.md §12](../../api/04_Extracao_e_Evidencia.md)).
+- **`ARCHIVE_RETENTION_DAYS` é o tier de conformidade** — vida do `ARCHIVE_NDJSON`, item de
+  pricing (FREE cai para 90 d). **Nunca é `0`/desligável**: `expiresAt` é obrigatório em todo
+  objeto (ADR-0009). O valor vale para objetos **futuros**; mudar o knob não move objeto já gravado.
 - **Clamp na LEITURA.** Todo valor lido de `TenantSettings` passa por `clampSetting`: fora da faixa
   vira o limite com WARN, ausente/não-numérico vira o default do tier, tier desconhecido vira
   `FREE` com WARN. Um `999999` gravado por fora **não** desliga a retenção.
@@ -431,6 +438,20 @@ SELECT COUNT(*) FROM "<schema>".MAV_CONTEXT_JOBS WHERE STATUS = 'QUEUED';
 SELECT INDEX_NAME, TABLE_NAME FROM SYS.INDEXES
 -- SYS.INDEXES (e não M_INDEXES: o usuário de runtime do container não a enxerga)
  WHERE SCHEMA_NAME = CURRENT_SCHEMA AND INDEX_NAME LIKE 'IDX_MAV_CONTEXT_%';
+
+-- 5. F6b — até onde cada fonte está COBERTA por arquivo confirmado.
+--    NULL = nenhuma janela arquivada ⇒ Events daquela fonte NÃO é expurgado.
+SELECT ID, DESTINATIONNAME, ARCHIVEWATERMARKTO FROM "<schema>".MAV_CONTEXT_SOURCES;
+
+-- 6. F6b — staging preso (o RAW esperando janela fechar).
+--    Cresce sem parar = o job ARCHIVE não está fechando; ver Jobs KIND='ARCHIVE'.
+SELECT SOURCE_ID, COUNT(*) AS LINHAS, MIN(OCCURREDAT) AS MAIS_ANTIGO
+  FROM "<schema>".MAV_CONTEXT_RAWSTAGING GROUP BY SOURCE_ID;
+
+-- 7. F6b — os objetos de arquivo no ledger (extraction NULO é o que os separa).
+SELECT OBJECTKEY, STATUS, WINDOWFROM, RECORDCOUNT, SIZEBYTES, EXPIRESAT
+  FROM "<schema>".MAV_CONTEXT_OBJECTREGISTRY
+ WHERE ARTIFACTTYPE = 'ARCHIVE_NDJSON' ORDER BY WINDOWFROM DESC;
 ```
 
 Log do fecho, no `cf logs mav-ctx-worker`:

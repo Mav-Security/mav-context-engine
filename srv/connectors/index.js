@@ -17,6 +17,7 @@ const policies = require('../worker/policies');
 const scan = require('./scan');
 const ingest = require('./ingest');
 const watchdog = require('./watchdog');
+const archive = require('./archive');
 const packSync = require('../lib/pack-sync');
 const digest = require('../lib/notify/digest');
 const exporter = require('../lib/extract/exporter');
@@ -76,6 +77,11 @@ function registerAll() {
   // sob lease da fila, com teto de runtime e backoff.
   executors.register('RETENTION', (job, ctx) => retention.executor(job, ctx));
   policies.register('retention-schedule', (db, ctx) => retention.schedule(db, ctx));
+  // F6b — arquivamento contínuo: a janela-dia fechada vira NDJSON no Object
+  // Store (registry-first) e o watermark de arquivo avança; é ele que o sweep
+  // de `Events` do retention respeita (archive-before-purge fail-closed).
+  executors.register('ARCHIVE', (job, ctx) => archive.executor(job, ctx));
+  policies.register('archive-schedule', (db, ctx) => archive.schedule(db, ctx));
 }
 
 module.exports = { registerAll, IMPLEMENTED_CONNECTOR_TYPES };

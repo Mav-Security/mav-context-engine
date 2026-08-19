@@ -112,6 +112,14 @@ const MESSAGES = {
   source_check_read_failed: "Destination '{name}' was found, but the test read on the source system failed ({detail}). Check the URL, the credential and the OAuth client permission in your subaccount cockpit — the product reads the source system, it never changes it.",
   source_check_timeout: "Destination '{name}' was found, but the source system did not answer the test read within {timeoutMs} ms. This may be a momentary outage: check again before concluding that the registration is wrong.",
 
+  // ── Verificação de destination de ARQUIVO (F6b — mesmo molde diagnóstico) ──
+  // Viaja no `code`/`message` do `ArchiveCheckResult` de `checkArchiveDestination`
+  // e no reject de `setArchiveMode` quando a sonda reprova. Um único código para
+  // as três camadas — o campo `stage` (DESTINATION/CLIENT/PROBE) do resultado
+  // discrimina onde parou; `{detail}` vem de mensagem tipada do produto ou do
+  // erro do SDK S3, nunca do corpo de resposta do sistema do cliente.
+  archive_probe_failed: "Archive destination '{name}' failed verification ({detail}). Check the MAV.bucket, MAV.host and MAV.region properties and the credential (User/Password) in your subaccount cockpit — the product only writes archive objects under ctx-archive/ in your bucket.",
+
   // ── Guard-rails transversais de escrita (PLAN_CTX_GUARDRAILS_CUD) ──
   // As três chaves abaixo JÁ eram reservadas em docs/api/00_Contrato_de_Erro.md
   // §6 com estes nomes e estes placeholders — aqui elas passam de reservadas a
@@ -611,6 +619,18 @@ function sourceCheckTimeout(name, timeoutMs) {
 }
 
 /**
+ * 422 — a Destination `ARCHIVE` do assinante reprovou na sonda de 3 camadas
+ * (resolução, cliente S3 ou objeto-sonda). Mesma natureza diagnóstica dos
+ * `source_check_*`: consumido no `ArchiveCheckResult` e lançado pelo
+ * `setArchiveMode`, que recusa o modo avançado sem sonda verde. `{detail}`
+ * sai de mensagem tipada do produto ou do erro do SDK — nunca do corpo de
+ * resposta do bucket do cliente.
+ */
+function archiveProbeFailed(name, detail) {
+  return buildError('archive_probe_failed', 422, { name, detail });
+}
+
+/**
  * Converte o envelope { code, status, message } num Error lançável — para os
  * caminhos SEM `req` (worker/conectores), onde não existe `req.reject`. O
  * `code` vai junto: quem trata (fila → `lastError`, testes) discrimina por ele.
@@ -671,6 +691,7 @@ module.exports = {
   destinationListingTenantUnresolved,
   sourceCheckReadFailed,
   sourceCheckTimeout,
+  archiveProbeFailed,
   // Guard-rails transversais de escrita (PLAN_CTX_GUARDRAILS_CUD)
   entityDuplicateKey,
   entityHasChildren,

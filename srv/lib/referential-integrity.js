@@ -37,7 +37,7 @@ const BLOQUEIA_ATIVOS_ANULA_TERMINAIS = 'BLOQUEIA_ATIVOS_ANULA_TERMINAIS';
 const JOB_ATIVO = { status: { in: ['QUEUED', 'RUNNING'] } };
 
 /**
- * As 15 arestas dos 4 pais graváveis, na ordem em que aparecem na mensagem.
+ * As 17 arestas dos 4 pais graváveis, na ordem em que aparecem na mensagem.
  * A justificativa curta de cada BLOQUEIA é o que impede a próxima pessoa de
  * "simplificar" o mapa sem saber o que está desligando.
  */
@@ -60,6 +60,19 @@ const CHILD_EDGES = [
       // baixo burlaria a publicação.
       { entity: 'mav.context.MatrixSources', fk: 'source_ID', mode: BLOQUEIA, label: 'MatrixSources' },
       { entity: 'mav.context.Jobs', fk: 'source_ID', mode: BLOQUEIA_ATIVOS_ANULA_TERMINAIS, label: 'Jobs', activeWhere: JOB_ATIVO },
+      // F6b — o arquivo de conformidade. Esta aresta NÃO é redundante com
+      // `Events`: é justamente o expurgo (que só acontece porque a janela foi
+      // arquivada) que zera os `Events` e volta a tornar a fonte excluível.
+      // Sem BLOQUEIA aqui, apagar a fonte órfãos os objetos de 365 dias no
+      // bucket — e o replay perde a fonte de destino. Vale "desative, não
+      // exclua"; objeto de extração não conta (nasce com `source` nulo).
+      { entity: 'mav.context.ObjectRegistry', fk: 'source_ID', mode: BLOQUEIA, label: 'ObjectRegistry' },
+      // F6b — RAW ainda não arquivado: a ÚNICA cópia do payload cru daquelas
+      // linhas. `LIMPA` seria destruição silenciosa do que a frente inteira
+      // existe para preservar. Na prática `Events` bloqueia antes (staging tem
+      // FK-chave para o evento), e a redundância é deliberada: se um dia o
+      // staging passar a viver sem o `Events` dono, esta aresta já está de pé.
+      { entity: 'mav.context.RawStaging', fk: 'source_ID', mode: BLOQUEIA, label: 'RawStaging' },
       // Estado operacional puro: a janela se refaz sozinha na próxima varredura.
       { entity: 'mav.context.CooldownStates', fk: 'source_ID', mode: LIMPA, label: 'CooldownStates' },
     ],

@@ -101,6 +101,10 @@ const RETENTION_OWNED = Object.freeze({
     where: { classifiedAt: { '!=': null } },
     antiJoin: { entity: 'mav.context.Findings', fk: 'event_ID' },
     cursor: true,
+    // F6b — ARCHIVE-BEFORE-PURGE (master §4.6b): o corte respeita
+    // `Sources.archiveWatermarkTo` por fonte; sem arquivo confirmado a fonte
+    // não perde linha nenhuma (fail-closed + alerta nominal no executor).
+    archiveGuard: true,
   },
 
   // Não-terminais (`QUEUED`/`RUNNING`) ficam: job em voo não se apaga.
@@ -142,6 +146,8 @@ const RETENTION_EXEMPT = Object.freeze({
   'mav.context.MatrixVersions':            'append-only IMUTÁVEL: é o snapshot que o classificador leu ao detectar',
   'mav.context.CooldownStates':            'cardinalidade limitada por |rules × sources × matrices|; a linha vencida é REUTILIZADA por UPSERT no rearme, nunca acumula',
   'mav.context.Extractions':               'trilha de auditoria de evidência (ADR-0008); crescimento limitado por EXPORT_MAX_RUNS_PER_DAY',
+  'mav.context.RawStaging':                'fila de MATERIAL do arquivamento (F6b) — quem a apaga é o fecho do job ARCHIVE, nunca TTL cego: linha velha sem arquivo é ALERTA de fail-closed (ARCHIVE_MAX_STAGING_AGE_HOURS), porque descartá-la perderia o RAW que Events não guarda',
+  'mav.context.ArchiveSettings':           'configuração de arquivamento do tenant (F6b); uma linha singleton, mudada só pela action com sonda verde',
   'mav.context.ObjectRegistry':            'índice de qual artefato existiu e quando — a trilha que o ADR-0008 exige; EXEMPT pelo CONTEÚDO, independente da forma do vínculo',
   'mav.context.ObjectAccessLog':           'append-only: única resposta para "quem baixou a evidência" (o download não passa pelo CAP)',
 });
@@ -402,9 +408,18 @@ async function executor(job, ctx = {}) {
   const { db, logger = console, signal } = ctx;
   const now = ctx.now ?? Date.now();
 
+  // Buffer/NCLOB é `object` mas NÃO é payload parseado (contrato do driver
+  // medido em `job-queue.js`): tratá-lo como objeto zeraria todas as janelas em
+  // silêncio. A fila já normaliza para string; aqui fica a defesa em
+  // profundidade para quem chamar o executor por fora dela.
   let payload;
-  try { payload = job?.payload ? (typeof job.payload === 'string' ? JSON.parse(job.payload) : job.payload) : {}; }
-  catch { payload = {}; }
+  try {
+    const cru = job?.payload;
+    if (!cru) payload = {};
+    else if (typeof cru === 'string') payload = JSON.parse(cru);
+    else if (Buffer.isBuffer(cru)) payload = JSON.parse(cru.toString('utf8'));
+    else payload = cru;
+  } catch { payload = {}; }
 
   // Re-clamp do payload: defesa contra linha de fila adulterada. O clamp vive
   // num lugar só e é chamado dos DOIS lados (política e executor).
@@ -432,6 +447,43 @@ async function executor(job, ctx = {}) {
         continue;
       }
       cutoffIso = iso(now - dias * 86_400_000);
+    }
+
+    // ── ARCHIVE-BEFORE-PURGE (F6b, master §4.6b — fail-closed) ────────────
+    // Entidade com `archiveGuard` só perde linha coberta por arquivo
+    // CONFIRMADO: o corte efetivo POR FONTE é `min(cutoff, archiveWatermarkTo)`.
+    // Fonte sem watermark ⇒ zero expurgo dela + alerta NOMINAL — a operação
+    // destrutiva é a deleção, nunca o atraso. O knob continua mandando (o `0`
+    // desligado já saiu acima); o guard só REDUZ o alcance, nunca amplia.
+    if (spec.archiveGuard) {
+      const { SELECT } = cds.ql;
+      const fontes = await db.run(
+        SELECT.from('mav.context.Sources').columns('ID', 'archiveWatermarkTo')
+      ) || [];
+      let removidas = 0;
+      for (const fonte of fontes) {
+        if (signal?.aborted) break;
+        const marca = fonte.archiveWatermarkTo;
+        const cutoffEfetivo = marca && marca < cutoffIso ? marca : (marca ? cutoffIso : null);
+        if (!cutoffEfetivo) {
+          const retidas = await db.run(
+            SELECT.one.from(entity).columns('count(*) as n')
+              .where({ ...(spec.where || {}), source_ID: fonte.ID, [spec.key]: { '<': cutoffIso } })
+          );
+          const n = Number(retidas?.n ?? 0);
+          if (n > 0) {
+            logger.warn?.(`[retention] archive-before-purge: fonte ${fonte.ID} SEM arquivo confirmado — ${n} linha(s) de ${entity} retida(s) até o arquivamento sair`);
+          }
+          continue;
+        }
+        const predicado = { source_ID: fonte.ID, [spec.key]: { '<': cutoffEfetivo } };
+        removidas += await purgeEntity(db, cds, entity, spec, { predicado, batch, signal, logger, now });
+        if (cutoffEfetivo !== cutoffIso) {
+          logger.info?.(`[retention] archive-before-purge: fonte ${fonte.ID} cortada em ${cutoffEfetivo} (watermark) em vez de ${cutoffIso} (knob)`);
+        }
+      }
+      removed[entity] = removidas;
+      continue;
     }
 
     // Uma passagem por predicado de corte (Notifications tem dois: enviada e

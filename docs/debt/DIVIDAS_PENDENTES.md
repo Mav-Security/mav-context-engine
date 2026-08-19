@@ -16,7 +16,7 @@ Severidades: `🔴 Alta` · `🟠 Média` · `🟢 Baixa` · `⚪ n/d`. Áreas e
 
 ---
 
-## 1. ✅ Acionável agora — 4 DTs
+## 1. ✅ Acionável agora — 5 DTs
 
 > Estas são de quem chega: nenhuma depende de decisão de terceiro nem de evento futuro. Ordenar da mais crítica para a menos.
 
@@ -25,17 +25,17 @@ Severidades: `🔴 Alta` · `🟠 Média` · `🟢 Baixa` · `⚪ n/d`. Áreas e
 | DT-CTX-DESTLIST-TOKEN-SPLIT-01 | 🔴 Alta | [§9](DIVIDA_TECNICA_CONSOLIDADA.md#9--listagem-de-destinations-achado-em-revisão-adversarial) | Isolamento / Destinations | **A guarda de tenant não vincula o token que a listagem usa:** `assertTenantToken` valida um token (servido pelo cache de 5 min do SDK) e `lookupAll` adquire **outro**, que cai no PROVIDER em silêncio quando a troca do assinante falha — o cliente recebe HTTP 200 com as destinations da MAV. Reproduzido ponta a ponta contra o SDK real. Fix: a guarda devolve o token provado e a listagem usa **esse** token |
 | DT-CTX-I18N-BACKEND-01 ⚠️ PARCIAL | 🟢 Baixa | [§8](DIVIDA_TECNICA_CONSOLIDADA.md#8--f7--ui-e-work-zone-prompt_ctx_ui_workzone) | Transversal / API | **Só o resíduo:** erros de API e texto de regra/matriz/pack já respondem ao `Accept-Language` (bundles, `msg('detail_*')` e resolução na leitura entregues em 2026-08-16). Sobram o **digest/e-mail** (exige decidir de quem é o idioma do destinatário), `Jobs.lastError`, a marca `[TRUNCADO]` do Excel, notas de `RuleVersions` e os `detail` dinâmicos — todos texto que nasce FORA de request |
 | DT-VALIDATION-RUNTIME-PENDING-04 ⚠️ PARCIAL | 🟠 Média | [§10](DIVIDA_TECNICA_CONSOLIDADA.md#10--consolidação-do-front-end-do-shell-prompt_ctx_consolidacao_front) | Frontend / Shell | **Só o elo 5:** a cadeia de sessão foi observada em navegador (guard carregado, sessão morta → diálogo, sem caixa dupla, banners, idioma) nos 7 apps. Falta o discriminador do 403 de NEGÓCIO — com usuário só-`Viewer`, a mutação deve dar "Sem permissão" **sem** diálogo de sessão. **Bloqueador:** não existe usuário sem permissão de escrita no tenant de teste |
+| DT-CTX-ARCHIVE-TENANT-BUCKET-01 | 🟠 Média | [§12](DIVIDA_TECNICA_CONSOLIDADA.md#12--f6b--arquivamento-contínuo-prompt_ctx_arquivo_retencao) | Arquivo / Object Store | **Modo avançado (bucket do PRÓPRIO cliente) sem observação em runtime:** o `PROVIDER` foi provado ponta a ponta no DEV, mas nenhuma Destination `MAV.connectorType=ARCHIVE` real existe no tenant de teste. **Ato do operador:** criar a destination pela receita da doc §12.4 e rodar `checkArchiveDestination` → `setArchiveMode`. Falha aqui é **fechada** (o arquivo continua no provider e o expurgo segue guardado), nunca silenciosa |
 | DT-CTX-UI5-TEMPLATE-SHAREABLE-01 | 🟡 Baixa | [§10](DIVIDA_TECNICA_CONSOLIDADA.md#10--consolidação-do-front-end-do-shell-prompt_ctx_consolidacao_front) | Frontend / Shell | `ctx-onboarding` emite `[FUTURE FATAL]` de `templateShareable` no boot: binding de agregação com template sem a marcação que o UI5 passará a exigir. Não quebra hoje; derruba o app numa versão futura. Pré-existente — achado pela varredura de navegador |
 
 ---
 
-## 2. ⛔ Aguardando decisão — 3 DTs
+## 2. ⛔ Aguardando decisão — 2 DTs
 
 > **Não comece nenhuma destas sem a decisão.** O fix é conhecido; falta alguém **escolher** (produto, arquitetura, custo) ou **autorizar** (acesso a ambiente). Trabalhar antes = risco de jogar fora.
 
 | DT | Sev | § | Área | O que precisa ser decidido — e por quem |
 |---|---|---|---|---|
-| DT-CTX-EM-CONTRACT-01 | 🟠 Média | [§11](DIVIDA_TECNICA_CONSOLIDADA.md#11--porta-push-event-mesh-prompt_ctx_ingestao_s4_push) | Ingestão / Porta push | Contrato de transporte do Event Mesh (handshake, header da credencial, modo de lote) implementado pela especificação pública e **não medido** contra instância real — os 3 pontos estão marcados `MEDIR:` em `srv/connectors/push.js`. **Gatilho:** operador provisiona a instância de Event Mesh no assinante |
 | DT-CTX-CHECKDEST-RUNTIME-01 | 🟠 Média | [§8](DIVIDA_TECNICA_CONSOLIDADA.md#8--f7--ui-e-work-zone-prompt_ctx_ui_workzone) | UI / Wizard | **Três camadas de `checkSourceDestination` sem observação em runtime** (herdada da DT-VALIDATION-RUNTIME-PENDING-02, fechada em 2026-08-14). **Ato do operador:** sessão de usuário no navegador + destination de teste que possa ser adulterada e restaurada de propósito — a camada 3 (chamada de rede real) é a que dá valor à ação e nenhuma suíte a executa |
 | DT-CTX-TIER-FLOOR-01 | 🟠 Média | [§3](DIVIDA_TECNICA_CONSOLIDADA.md#3--f2--modelo--motor-prompt_ctx_modelo_motor) | Motor / Tiers | **Piso de cadência por tier não aplicado** (só o piso absoluto de 10 min — a F4c baixou de 15). Saiu de REPRESADAS em 2026-08-14: o gatilho disparou — `listTenantSettings` existe e é consumido pelo worker. **Falta uma DECISÃO, não código:** o guard vive no caminho de REQUEST, então o piso por tier exige leitura cross-container por requisição (com cache) e a escolha **fail-open × fail-closed** quando a plataforma oscilar. **Quem decide:** produto + arquitetura, junto com o enforcement de tier (nº de fontes, quotas) |
 

@@ -64,6 +64,10 @@ type JobKind : String(10) enum {
   // ganha claim, lease, teto de runtime, backoff e linha em `JobRuns`.
   // 9 caracteres: cabe no String(10) acima.
   RETENTION = 'RETENTION';
+  // F6b — consolida janelas-dia fechadas de `RawStaging` em NDJSON no Object
+  // Store (registry-first) e avança o `Sources.archiveWatermarkTo`; também
+  // executa o replay (`payload.mode`). 7 caracteres: cabe no String(10).
+  ARCHIVE   = 'ARCHIVE';
 }
 
 /** Estados da máquina de execução de um job. */
@@ -191,6 +195,11 @@ entity Sources : cuid, managed {
   // Estado de leitura por janela — escrito pelo executor SCAN no fecho da
   // varredura (srv/connectors/scan.js; guard anti-retrocesso no UPDATE).
   scanWatermarkTo     : Timestamp;
+  // F6b — fim da última janela-dia CONTÍGUA com arquivo CONFIRMADO no Object
+  // Store (espelho do watermark acima, para o ARQUIVO). Escrito só pelo
+  // executor ARCHIVE (guard anti-retrocesso); é a régua do invariante
+  // archive-before-purge: o expurgo de `Events` não passa dele.
+  archiveWatermarkTo  : Timestamp;
   scanLookbackMinutes : Integer not null default 1440;  // 1ª janela = últimas 24 h (PLAN §2)
   // Orçamento de páginas por fonte (lição L7 — dois leitores, um orçamento).
   // Decrementado por página lida; refill integral quando now >= apiBudgetRefillAt.
@@ -432,6 +441,24 @@ entity Events : cuid {
 annotate Events with @assert.unique.idempotency: [ source, nativeEventId, payloadHash ];
 
 /**
+ * Payload CRU aguardando arquivamento — vida curta POR DESENHO (F6b, master
+ * §4.6a): a linha nasce na MESMA passada do INSERT de `Events` (as duas portas
+ * de ingestão) e morre no fecho do job ARCHIVE que a arquivou.
+ *
+ * NÃO é histórico: é fila de material. Por isso está em `RETENTION_EXEMPT` —
+ * quem a apaga é o fecho do ARCHIVE, nunca um TTL cego: linha velha demais SEM
+ * arquivo é ALERTA de fail-closed (`ARCHIVE_MAX_STAGING_AGE_HOURS`), porque
+ * descartá-la seria perder o RAW que `Events` não guarda.
+ */
+entity RawStaging {
+  key event      : Association to Events;              // 1:1 — a identidade é a do evento
+      source     : Association to Sources not null;    // varredura por (fonte × janela) sem join
+      occurredAt : Timestamp not null;                 // cópia deliberada: define a JANELA do arquivo
+      raw        : LargeString not null;               // JSON cru da origem (registro da API / CloudEvent)
+      capturedAt : Timestamp not null;
+}
+
+/**
  * FILA ÚNICA de orquestração (ADR-0016) — uma tabela e uma mecânica para
  * todos os kinds. A mecânica (claim atômico, lease com fencing, teto na
  * linha, reaper, backoff, devolução no SIGTERM) vive só em
@@ -594,6 +621,30 @@ entity NotificationSettings {
 type ArtifactType : String(20) enum {
   EVIDENCE_XLSX  = 'EVIDENCE_XLSX';    // planilha classificada — o auditor abre
   CORPUS_NDJSON  = 'CORPUS_NDJSON';    // bruto gzipado — insumo do pilar Analyze
+  // F6b — arquivamento CONTÍNUO por janela de ingestão (não é extração sob
+  // demanda): NDJSON gzipado com o RAW + normalized de cada evento da janela.
+  // É a cópia durável que torna o expurgo de `Events` seguro
+  // (archive-before-purge) e o corpus de ML do pilar Analyze.
+  ARCHIVE_NDJSON = 'ARCHIVE_NDJSON';
+}
+
+/**
+ * Configuração de ARQUIVAMENTO do tenant (singleton — F6b, master §4.6c).
+ *
+ * `mode = 'PROVIDER'` (default, zero-config): objetos no bucket do provider
+ * sob o prefixo do tenant (ADR-0008). `mode = 'TENANT_DESTINATION'`: objetos
+ * no Object Store do PRÓPRIO cliente, resolvido pela Destination
+ * `MAV.connectorType=ARCHIVE` da subaccount do assinante — credencial criada,
+ * rotacionada e revogada pelo CLIENTE, nunca custodiada pelo produto (uso
+ * transitório por job). Linha ausente = PROVIDER (default implícito, mesmo
+ * regime do NotificationSettings acima).
+ */
+entity ArchiveSettings {
+  key id              : String(10) default 'DEFAULT';   // singleton — guard no service
+      mode            : String(20) not null default 'PROVIDER';  // 'PROVIDER' | 'TENANT_DESTINATION'
+      destinationName : String(200);                    // exigida quando TENANT_DESTINATION
+      changedBy       : String(255);
+      changedAt       : Timestamp;
 }
 
 /** Estados de uma execução de extração. */
@@ -659,9 +710,20 @@ entity Extractions : cuid, managed {
  * usada (ADR-0008 decisão 3).
  */
 entity ObjectRegistry : cuid, managed {
-  extraction   : Association to Extractions not null;
+  // DOIS produtores desde a F6b (adendo no ADR-0009 — o ledger continua ÚNICO
+  // de propósito: o janitor, único apagador de bytes, varre UM registro):
+  //   • EXTRAÇÃO (F6): `extraction` preenchida, campos de janela nulos;
+  //   • ARQUIVO  (F6b): `extraction` NULA, `source`+`windowFrom/To`+
+  //     `recordCount` preenchidos. Idempotência do arquivo =
+  //     (source, artifactType, windowFrom, part), garantida por 1-job-por-
+  //     janela no schedule (PLAN_CTX_ARQUIVO_RETENCAO §3.3).
+  extraction   : Association to Extractions;
+  source       : Association to Sources;
+  windowFrom   : Timestamp;
+  windowTo     : Timestamp;
+  recordCount  : Integer;                         // contagem do manifest (linhas do NDJSON)
   artifactType : ArtifactType not null;
-  part         : Integer not null default 1;      // XLSX particionado > 1
+  part         : Integer not null default 1;      // XLSX particionado > 1; ARQUIVO: retardatários
   objectKey    : String(500) not null;
   sizeBytes    : Integer64;
   sha256       : String(64);

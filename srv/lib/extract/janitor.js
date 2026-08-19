@@ -100,6 +100,30 @@ async function liveExtractions(db, cds, nowMs) {
 }
 
 /**
+ * Janelas de ARQUIVO com job vivo — o par do `liveExtractions` para o segundo
+ * produtor do ledger (F6b). Registro PENDING de arquivo tem `extraction_ID`
+ * NULO, então a liveness dele é por (fonte, início da janela) do job ARCHIVE:
+ * sem esta leitura, todo PENDING de arquivo com job QUEUED além do grace seria
+ * "reconciliado" como vestígio — apagando o registro de um upload por vir.
+ */
+async function liveArchiveWindows(db, cds, nowMs) {
+  const rows = await db.run(
+    cds.ql.SELECT.from(JOBS).columns('ID', 'status', 'leaseUntil', 'source_ID', 'payload')
+      .where({ kind: 'ARCHIVE', status: { in: ['QUEUED', 'RUNNING'] } })
+  ) || [];
+  const live = new Set();
+  for (const job of rows) {
+    const alive = job.status === 'QUEUED'
+      || (job.leaseUntil && new Date(job.leaseUntil).getTime() > nowMs);
+    if (!alive) continue;
+    let payload;
+    try { payload = job.payload ? JSON.parse(job.payload) : {}; } catch { payload = {}; }
+    if (job.source_ID && payload.windowFrom) live.add(`${job.source_ID}|${payload.windowFrom}`);
+  }
+  return live;
+}
+
+/**
  * Apaga os bytes e marca `EXPIRED` — a ordem é o invariante (ver cabeçalho).
  *
  * `prefix` (quando o ctx traz tenant) é a guarda de POSSE: chave fora do
@@ -161,10 +185,20 @@ async function sweep(db, ctx, overrides) {
 
   // (a) retenção vencida — o caminho normal, e o único previsto pelo ADR-0009.
   const due = await db.run(
-    SELECT.from(REGISTRY).columns('ID', 'objectKey', 'expiresAt')
+    SELECT.from(REGISTRY).columns('ID', 'objectKey', 'expiresAt', 'artifactType')
       .where({ status: 'STORED', expiresAt: { '<': nowIso } })
   ) || [];
   for (const row of due) {
+    // Objeto de ARQUIVO no bucket DO CLIENTE (modo avançado da F6b): a chave
+    // não vive sob o prefixo do provider e os bytes não são nossos de apagar —
+    // a garantia de retenção passou ao cliente (master §4.6c). Pular com log,
+    // sem marcar EXPIRED (o registro continua dizendo a verdade: STORED lá).
+    // Duplo cinto: mesmo sem este skip, `retire` recusaria a chave fora do
+    // prefixo — mas com um WARN de anomalia, e isto aqui não é anomalia.
+    if (row.artifactType === 'ARCHIVE_NDJSON' && prefix && !String(row.objectKey || '').startsWith(`${prefix}/`)) {
+      logger.info?.(`[janitor] arquivo no bucket do cliente — expiração é dele: ${row.objectKey}`);
+      continue;
+    }
     if (await retire(db, cds, deps, row, { nowIso, fromStatus: 'STORED', logger, prefix })) expired += 1;
   }
   if (due.length) logger.info?.(`[janitor] retenção: ${expired}/${due.length} objeto(s) vencido(s) removido(s)`);
@@ -173,14 +207,24 @@ async function sweep(db, ctx, overrides) {
   // linha sem `modifiedAt` não ficar invisível para sempre — comparação SQL com
   // NULL nunca é verdadeira, e o vestígio ficaria imortal.
   const pending = await db.run(
-    SELECT.from(REGISTRY).columns('ID', 'objectKey', 'extraction_ID', 'createdAt', 'modifiedAt')
+    SELECT.from(REGISTRY).columns('ID', 'objectKey', 'extraction_ID', 'source_ID', 'windowFrom', 'createdAt', 'modifiedAt')
       .where({ status: 'PENDING' })
   ) || [];
   if (pending.length) {
     const alive = await live();
+    // Liveness do 2º produtor (F6b): PENDING de arquivo não tem extração — a
+    // proteção dele é o job ARCHIVE vivo da mesma (fonte, janela). Lida só
+    // quando há PENDING sem extração, para o sweep de tenant sem arquivo não
+    // pagar a query.
+    const archiveAlive = pending.some((r) => !r.extraction_ID)
+      ? await liveArchiveWindows(db, cds, now)
+      : new Set();
     let reconciled = 0;
     for (const row of pending) {
-      if (alive.has(row.extraction_ID)) continue;         // job vivo — não se toca (M-E3)
+      const vivo = row.extraction_ID
+        ? alive.has(row.extraction_ID)                               // extração (F6)
+        : archiveAlive.has(`${row.source_ID}|${row.windowFrom}`);    // arquivo (F6b)
+      if (vivo) continue;                                 // job vivo — não se toca (M-E3)
       if (touchedAt(row) > graceCutoff) continue;         // jovem demais para ser vestígio
       if (await retire(db, cds, deps, row, { nowIso, fromStatus: 'PENDING', logger, prefix })) {
         expired += 1;

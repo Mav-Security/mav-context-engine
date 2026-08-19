@@ -261,9 +261,14 @@ function isNotFound(err) {
  * @param {{key: string, body: import('stream').Readable|Buffer|string, contentType?: string}} params
  * @returns {Promise<{etag: string|undefined}>}
  */
-async function putStream({ key, body, contentType = DEFAULT_CONTENT_TYPE } = {}) {
-  assertPrefixedKey(key);
-  const { client, bucket } = s3();
+async function putStream({ key, body, contentType = DEFAULT_CONTENT_TYPE, s3: s3Override } = {}) {
+  // `s3Override` = { client, bucket } EFÊMERO montado de uma Destination do
+  // ASSINANTE (F6b, modo avançado). A guarda de prefixo só vale no bucket
+  // COMPARTILHADO do provider — no bucket do próprio cliente o prefixo
+  // `t_<hash>/` não significa nada (o bucket inteiro é dele) e exigi-lo
+  // vazaria o hash interno de tenant para fora do nosso domínio.
+  if (!s3Override) assertPrefixedKey(key);
+  const { client, bucket } = s3Override || s3();
   const upload = new Upload({
     client,
     params: { Bucket: bucket, Key: key, Body: body, ContentType: contentType },
@@ -276,15 +281,63 @@ async function putStream({ key, body, contentType = DEFAULT_CONTENT_TYPE } = {})
 }
 
 /**
+ * Stream de LEITURA do objeto (F6b — replay/backfill lê o NDJSON arquivado).
+ * Erro de rede propaga; ausência propaga TAMBÉM (diferente do headObject):
+ * quem pede replay de objeto que sumiu precisa ver a falha, não um stream vazio.
+ *
+ * @param {{key: string, s3?: {client: object, bucket: string}}} params
+ * @returns {Promise<import('stream').Readable>}
+ */
+async function getStream({ key, s3: s3Override } = {}) {
+  if (!s3Override) assertPrefixedKey(key);
+  const { client, bucket } = s3Override || s3();
+  const r = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+  return r.Body;
+}
+
+/**
+ * Cliente S3 EFÊMERO a partir das propriedades de uma Destination do assinante
+ * (`MAV.connectorType=ARCHIVE` — F6b, master §4.6c). SEM cache de propósito:
+ * a credencial é do CLIENTE, rotacionável/revogável por ele, e o produto a usa
+ * transitoriamente por chamada — nunca a persiste, loga ou retém.
+ *
+ * Receita medida (ETAPA 0.3 do PROMPT da F6b): `MAV.bucket` + `MAV.host`
+ * (endpoint) + `MAV.region` (opcional) nas Additional Properties; access key e
+ * secret nos campos User/Password da própria destination (credential store da
+ * BTP, cifrado em repouso do lado da plataforma do cliente).
+ */
+function clientFromDestination(properties, destination) {
+  const bucket = properties?.['MAV.bucket'];
+  const host = properties?.['MAV.host'] || destination?.url;
+  const accessKeyId = destination?.username ?? destination?.user;
+  const secretAccessKey = destination?.password;
+  const faltando = [
+    ['MAV.bucket', bucket], ['MAV.host/URL', host],
+    ['User (access key)', accessKeyId], ['Password (secret)', secretAccessKey],
+  ].filter(([, v]) => !v).map(([k]) => k);
+  if (faltando.length) {
+    throw asError(fieldInvalidValue('archiveDestination', faltando.join(', '), 'destination ARCHIVE completa (receita da doc de evidência)'));
+  }
+  return {
+    client: new S3Client({
+      region: properties?.['MAV.region'] || 'us-east-1',
+      endpoint: normalizeEndpoint(host),
+      credentials: { accessKeyId, secretAccessKey },
+    }),
+    bucket,
+  };
+}
+
+/**
  * Metadados do objeto, ou **null** quando não existe. `null` em vez de throw
  * porque "não está lá" é resposta ESPERADA para o janitor (reconciliação) e
  * para o fecho do executor — erro de rede continua propagando.
  *
  * @returns {Promise<{sizeBytes: number, contentType: string|undefined}|null>}
  */
-async function headObject(key) {
-  assertPrefixedKey(key);
-  const { client, bucket } = s3();
+async function headObject(key, { s3: s3Override } = {}) {
+  if (!s3Override) assertPrefixedKey(key);
+  const { client, bucket } = s3Override || s3();
   try {
     const r = await client.send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
     return { sizeBytes: Number(r?.ContentLength ?? 0), contentType: r?.ContentType };
@@ -320,9 +373,9 @@ async function presignGet(key, ttlSeconds) {
  * o único apagador (P7) e re-executa sobre a mesma lista quando um sweep morre
  * no meio; um throw ali travaria a expiração dos demais.
  */
-async function deleteObject(key) {
-  assertPrefixedKey(key);
-  const { client, bucket } = s3();
+async function deleteObject(key, { s3: s3Override } = {}) {
+  if (!s3Override) assertPrefixedKey(key);
+  const { client, bucket } = s3Override || s3();
   try {
     await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
   } catch (e) {
@@ -364,6 +417,8 @@ module.exports = {
   tenantPrefix,
   keyFor,
   putStream,
+  getStream,
+  clientFromDestination,
   headObject,
   presignGet,
   deleteObject,

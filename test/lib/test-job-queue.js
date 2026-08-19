@@ -10,7 +10,7 @@
 // merecem prova exaustiva barata antes da integração.
 
 const assert = require('node:assert');
-const { affectedRows, backoffSeconds, SQL, TABLE } = require('../../srv/lib/job-queue.js');
+const { affectedRows, backoffSeconds, claim, SQL, TABLE } = require('../../srv/lib/job-queue.js');
 
 let failures = 0;
 function check(name, fn) {
@@ -126,4 +126,54 @@ check('TC-F3-1b: todo SQL é parametrizado e aponta a tabela da fila', () => {
   }
 });
 
-process.exit(failures === 0 ? 0 : 1);
+// ── Contrato do driver: payload NCLOB volta Buffer no SQL nativo ────────────
+// Defeito REAL medido no DEV em 2026-08-19 (F6b): a retenção lia janela 0 e
+// anunciava "janela desligada" porque o Buffer era tratado como payload já
+// parseado. Um teste que só checasse `JSON.parse` não pegaria — `JSON.parse`
+// aceita Buffer por coerção; o que quebra é quem discrimina por `typeof`.
+async function checkAsync(name, fn) {
+  try { await fn(); console.log(`  ok  ${name}`); }
+  catch (e) { failures++; console.error(`FAIL  ${name}: ${e.message}`); }
+}
+
+(async () => {
+  await checkAsync('TC-F3-3: claim normaliza payload Buffer (NCLOB do HANA) para string', async () => {
+    const cru = JSON.stringify({ RETENTION_EVENTS_DAYS: 30 });
+    const dbFake = {
+      async run(sql) {
+        if (sql === SQL.candidates) {
+          return [{
+            ID: 'j1', kind: 'RETENTION', attempts: 0, maxAttempts: 2, runtimeCapSeconds: 300,
+            payload: Buffer.from(cru, 'utf8'),          // <- como o hdb devolve NCLOB
+            source_ID: null, matrix_ID: null,
+          }];
+        }
+        return { changes: 1 };                           // claim vence
+      },
+    };
+    const job = await claim(dbFake, { owner: 'w1', now: Date.now() });
+    assert.ok(job, 'claim não devolveu job');
+    assert.strictEqual(typeof job.payload, 'string', `payload chegou como ${job.payload?.constructor?.name}`);
+    assert.strictEqual(JSON.parse(job.payload).RETENTION_EVENTS_DAYS, 30);
+    // O consumidor que discrimina por typeof precisa enxergar as chaves.
+    const comoRetencaoLe = typeof job.payload === 'string' ? JSON.parse(job.payload) : job.payload;
+    assert.strictEqual(comoRetencaoLe.RETENTION_EVENTS_DAYS, 30, 'knob invisível — janela cairia para o default 0');
+  });
+
+  await checkAsync('TC-F3-3b: payload string e payload ausente atravessam intactos', async () => {
+    const mk = (p) => ({
+      async run(sql) {
+        if (sql === SQL.candidates) {
+          return [{ ID: 'j1', kind: 'SCAN', attempts: 0, maxAttempts: 2, runtimeCapSeconds: 300, payload: p, source_ID: 's1', matrix_ID: null }];
+        }
+        return { changes: 1 };
+      },
+    });
+    const comString = await claim(mk('{"a":1}'), { owner: 'w', now: Date.now() });
+    assert.strictEqual(comString.payload, '{"a":1}');
+    const semPayload = await claim(mk(null), { owner: 'w', now: Date.now() });
+    assert.strictEqual(semPayload.payload, null, 'null virou a string "null"');
+  });
+
+  process.exit(failures === 0 ? 0 : 1);
+})();

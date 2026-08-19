@@ -52,6 +52,8 @@ const scan = require('./connectors/scan');
 // credencial leem daqui — a lista de tipos push tem UM dono, como o `READERS`
 // do pull.
 const { PUSH_TYPES, generatePushCredential, WEBHOOK_PATH } = require('./connectors/push');
+// F6b — sonda do modo avançado do arquivamento (a impl vive no connector).
+const archiveConn = require('./connectors/archive');
 const packs = require('./lib/content-packs');
 // ADR-0032 — o texto de conteúdo gerenciado é resolvido na LEITURA: o banco
 // grava o CANÔNICO (en) e o service serve {pt,en} do catálogo built-in.
@@ -267,7 +269,7 @@ module.exports = cds.service.impl(function () {
     Systems,
     Sources, Rules, RuleVersions, Events, ContentPacks,
     RuleMatrices, MatrixRules, MatrixVersions, MatrixSources, MatrixNotificationTargets,
-    NotificationTemplates, NotificationSettings,
+    NotificationTemplates, NotificationSettings, ArchiveSettings,
     Extractions, ObjectRegistry, ObjectAccessLog,
   } = this.entities;
 
@@ -980,6 +982,84 @@ module.exports = cds.service.impl(function () {
       matched: result.matched,
       sample: matchedRows.map((r) => ({ event: r.ID, occurredAt: r.occurredAt, actorId: r.actorId })),
     };
+  });
+
+  // ── Arquivamento contínuo (F6b — master §4.6) ─────────────────────
+
+  /**
+   * Sonda do modo avançado: 3 camadas (destination → cliente → objeto-sonda no
+   * bucket DO CLIENTE), veredito sem exceção para condição diagnóstica.
+   * A implementação vive em `srv/connectors/archive.js` — perto do storage,
+   * longe do SDK (que continua exclusivo do tenant-storage, TC-CTX-16).
+   */
+  this.on('checkArchiveDestination', async (req) => {
+    const { destinationName } = req.data;
+    if (!destinationName) return req.reject(fieldRequired('destinationName'));
+    return archiveConn.probeDestination(String(destinationName).trim(), { subdomain: subdomainOf(req) });
+  });
+
+  /**
+   * Muda o destino do arquivo — TENANT_DESTINATION só entra com a sonda verde
+   * NA MESMA chamada: gravar um destino nunca provado apontaria o invariante
+   * archive-before-purge para um bucket que talvez não exista.
+   */
+  this.on('setArchiveMode', async (req) => {
+    const { mode, destinationName } = req.data;
+    const modos = ['PROVIDER', 'TENANT_DESTINATION'];
+    if (!modos.includes(mode)) return req.reject(fieldInvalidValue('mode', String(mode), modos));
+    let destino = null;
+    if (mode === 'TENANT_DESTINATION') {
+      if (!destinationName) return req.reject(fieldRequired('destinationName'));
+      destino = String(destinationName).trim();
+      const sonda = await archiveConn.probeDestination(destino, { subdomain: subdomainOf(req) });
+      if (!sonda.ok) {
+        return req.reject({ code: sonda.code, status: 422, message: sonda.message });
+      }
+    }
+    const nowIso = new Date().toISOString();
+    const quem = req.user?.id || 'desconhecido';
+    const existente = await SELECT.one.from(ArchiveSettings).where({ id: 'DEFAULT' });
+    if (existente) {
+      await UPDATE('mav.context.ArchiveSettings')
+        .set({ mode, destinationName: destino, changedBy: quem, changedAt: nowIso })
+        .where({ id: 'DEFAULT' });
+    } else {
+      await INSERT.into('mav.context.ArchiveSettings')
+        .entries({ id: 'DEFAULT', mode, destinationName: destino, changedBy: quem, changedAt: nowIso });
+    }
+    return SELECT.one.from(ArchiveSettings).where({ id: 'DEFAULT' });
+  });
+
+  /**
+   * Replay/backfill: 1 job ARCHIVE (`mode: 'replay'`) por objeto STORED que
+   * cubra a janela pedida — o dedupe da UNIQUE de `Events` faz a reentrada
+   * ser no-op contado, nunca duplicata.
+   */
+  this.on('replayArchive', async (req) => {
+    const { source, windowFrom, windowTo } = req.data;
+    if (!source) return req.reject(fieldRequired('source'));
+    if (!windowFrom || !windowTo) return req.reject(fieldRequired('windowFrom/windowTo'));
+    const fonte = await SELECT.one.from(Sources).columns('ID').where({ ID: source });
+    if (!fonte) return req.reject(entityNotFoundById('Source', source));
+
+    const objetos = await SELECT.from(ObjectRegistry)
+      .columns('ID', 'objectKey', 'windowFrom', 'windowTo')
+      .where`source_ID = ${source} and artifactType = ${'ARCHIVE_NDJSON'} and status = ${'STORED'}
+             and windowFrom < ${windowTo} and windowTo > ${windowFrom}`;
+    if (!objetos.length) {
+      return req.reject(entityNotFoundById('ArchiveObject', `${source} [${windowFrom} … ${windowTo})`));
+    }
+
+    const jobs = [];
+    for (const obj of objetos) {
+      const { ID } = await queue.enqueue(cds.tx(req), {
+        kind: 'ARCHIVE', source, scheduledAt: Date.now(),
+        payload: { mode: 'replay', objectKey: obj.objectKey },
+      });
+      jobs.push(ID);
+    }
+    LOG.info(`[archive] replay pedido: fonte ${source}, ${objetos.length} objeto(s) → ${jobs.length} job(s)`);
+    return { source, windowFrom, windowTo, objects: objetos.length, jobs };
   });
 
   /** Instala um content pack do catálogo. Idempotente por `packId`. */

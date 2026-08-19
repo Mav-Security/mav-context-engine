@@ -24,11 +24,16 @@ const REGISTRY = Object.freeze({
   // piso efetivo é `floorWhenOn` — muito acima do lookback do scan, para não
   // reabrir a janela de idempotência.
   RETENTION_EVENTS_DAYS:        { type: 'int', min: 0, max: 730, default: 0, zeroDisables: true, floorWhenOn: 30 },
+  // F6b — retenção do ARQUIVO (expiresAt dos objetos ARCHIVE_NDJSON no bucket
+  // do provider). Item de PRICING (master §4.6d): o default é o tier pago;
+  // FREE cai para 90 via TIER_DEFAULTS. Nunca zeroDisables: arquivo sem prazo
+  // de morte violaria o ADR-0009 (todo objeto tem expiresAt).
+  ARCHIVE_RETENTION_DAYS:       { type: 'int', min: 30, max: 3650, default: 365 },
 });
 
 /** Tiers de produto → overrides de default por knob. */
 const TIER_DEFAULTS = Object.freeze({
-  FREE:     {},
+  FREE:     { ARCHIVE_RETENTION_DAYS: 90 },
   STANDARD: {
     MAX_SOURCES: 10, MIN_SCAN_MINUTES: 15,
     RETENTION_FINDINGS_DAYS: 365, RETENTION_NOTIFICATIONS_DAYS: 365,

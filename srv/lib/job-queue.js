@@ -220,7 +220,16 @@ async function claim(db, opts) {
     return {
       ID: candidate.ID,
       kind: candidate.kind,
-      payload: candidate.payload,
+      // CONTRATO DO DRIVER, medido no DEV em 2026-08-19 (F6b): `payload` é
+      // `LargeString` (NCLOB no HANA) e, lido por **SQL nativo** — que é como
+      // este claim lê —, o driver devolve **Buffer**, não string. Pela CQN a
+      // mesma coluna volta string. Sem esta normalização, executor que testa
+      // `typeof payload === 'string'` trata o Buffer como objeto já parseado e
+      // TODA chave vira `undefined`: a retenção lia janela 0 e anunciava
+      // "janela desligada" — expurgo silenciosamente desabilitado em produção.
+      // Normalizar aqui (e não em cada executor) mantém um contrato só: quem
+      // recebe um job da fila recebe `payload` string ou null.
+      payload: candidate.payload == null ? null : String(candidate.payload),
       source: candidate.source_ID ?? null,
       matrix_ID: candidate.matrix_ID ?? null,   // DIGEST por matriz (ADR-0026)
       attempts: Number(candidate.attempts) + 1,

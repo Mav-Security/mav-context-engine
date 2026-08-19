@@ -35,6 +35,7 @@ const { SELECT, UPDATE, INSERT } = cds.ql;
 
 const SOURCES = 'mav.context.Sources';
 const EVENTS = 'mav.context.Events';
+const RAW_STAGING = 'mav.context.RawStaging';
 const JOBS = 'mav.context.Jobs';
 
 /** Capacidade do refill (páginas/hora). A coluna `apiBudgetTokens` é o CONTADOR
@@ -183,9 +184,10 @@ async function executor(job, ctx, overrides) {
     onPage: async ({ items }) => {
       for (const raw of items) {
         const evt = deps.normalize(connectorType, raw);
+        const eventId = cds.utils.uuid();
         try {
           await db.run(INSERT.into(EVENTS).entries({
-            ID: cds.utils.uuid(),
+            ID: eventId,
             source_ID: source.ID,
             nativeEventId: evt.nativeEventId,
             payloadHash: evt.payloadHash,
@@ -194,6 +196,18 @@ async function executor(job, ctx, overrides) {
             normalized: evt.normalized,
           }));
           inserted++;
+          // F6b — captura do RAW na MESMA passada (master §4.6a): `Events` só
+          // guarda o normalizado, e o cru não é reconstituível depois. Falha
+          // aqui PROPAGA (o job re-executa): capturar "quase sempre" quebraria
+          // o archive-before-purge em silêncio. Duplicata (`deduped`) não grava
+          // staging — o RAW daquela linha entrou quando ela nasceu.
+          await db.run(INSERT.into(RAW_STAGING).entries({
+            event_ID: eventId,
+            source_ID: source.ID,
+            occurredAt: evt.occurredAt,
+            raw: JSON.stringify(raw),
+            capturedAt: new Date(nowMs).toISOString(),
+          }));
         } catch (e) {
           if (isUniqueViolation(e)) { deduped++; continue; }   // duplicata de overlap — esperada (L3)
           throw e;

@@ -46,3 +46,7 @@ A extração serve a dois consumidores com necessidades opostas: o **humano** (a
 ## Status
 
 Aceita — 2026-08-06. *(Proveniência: PLAN master P11/§2.2/L2/L6; materializada pela frente F0.)*
+
+## Observações
+
+- **2026-08-19** — A F6b (`PLAN_CTX_ARQUIVO_RETENCAO`) dá ao `ObjectRegistry` um **segundo produtor**, sem alterar nenhuma decisão desta ADR. O artefato dual continua sendo o que uma *extração* produz; o novo `ARCHIVE_NDJSON` nasce do arquivamento **contínuo**, não de um pedido, e por isso tem `extraction` **nulo** (o registro ganhou `source`, `windowFrom`, `windowTo` e `recordCount` para identificá-lo). Três pontos desta ADR seguem valendo tal e qual, e é por isso que o arquivo entrou no ledger existente em vez de um paralelo: **registry-first** (catalogar antes do primeiro byte), **`expiresAt` obrigatório em todo objeto** — daí `ARCHIVE_RETENTION_DAYS` ser um tier (365 d; FREE 90 d) e nunca um "desligado" — e **o janitor como único apagador de bytes**. A única fronteira nova: objeto gravado no bucket **do próprio cliente** (modo avançado, Destination `MAV.connectorType=ARCHIVE`) é registrado, medido e vencido, mas **não** apagado por nós — deletá-lo exigiria custodiar a credencial do cliente, que o produto não guarda. Detalhes em [04_Extracao_e_Evidencia.md §12](../../api/04_Extracao_e_Evidencia.md).

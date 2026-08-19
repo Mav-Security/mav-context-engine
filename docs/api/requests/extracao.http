@@ -15,6 +15,8 @@
 @main = {{host}}/main
 # ID de uma matriz publicada e ativa (GET do item 8 de notificacao.http).
 @matriz = <ID-da-matriz>
+# ID de uma fonte cadastrada (GET /main/Sources) — usado pelos itens 12+ da F6b.
+@fonte = <ID-da-fonte>
 
 ### 1. Pedir a extração de uma janela — o que ESTA matriz detectou em março
 # Devolve a linha QUEUED: o artefato só existe quando o executor termina.
@@ -137,3 +139,94 @@ GET {{main}}/ConsumptionCounters?$filter=period eq '2026-08'&$select=period,metr
 # NOTA: a fila (`Jobs`) não tem superfície OData por desenho (ADR-0016).
 # Telemetria do job EXPORT, do janitor e conferência de objeto no bucket:
 # SQL no container do tenant — runbook §5.4.
+###############################################################################
+# F6b — Arquivamento contínuo (docs/api/04_Extracao_e_Evidencia.md §12)
+# O arquivo não é pedido: a política `archive-schedule` enfileira sozinha.
+# O que existe aqui é a CONFIGURAÇÃO do destino e o REPLAY.
+###############################################################################
+
+### 9. Modo de arquivamento vigente (singleton — @readonly na superfície)
+# Ausente = PROVIDER (bucket do provider, prefixo do tenant — ADR-0008).
+GET {{main}}/ArchiveSettings
+
+### 10. Verificar a Destination de arquivo do cliente (sonda de 3 camadas)
+# Diagnóstico, não rejeição: reprovar responde 200 com ok=false.
+# `stage` diz onde parou: DESTINATION → CLIENT → PROBE (objeto-sonda gravado,
+# lido e removido no bucket DO CLIENTE — o único elo que prova permissão).
+POST {{main}}/checkArchiveDestination
+Content-Type: application/json
+
+{ "destinationName": "CTX_ARCHIVE" }
+
+### 10b. Destination inexistente → ok=false, stage=DESTINATION
+POST {{main}}/checkArchiveDestination
+Content-Type: application/json
+
+{ "destinationName": "NAO_EXISTE" }
+
+### 11. Ligar o modo avançado (bucket do próprio cliente)
+# A sonda roda DENTRO desta chamada: sem verde, o modo NÃO muda (422).
+# A credencial nunca é custodiada — é lida da Destination por job/requisição.
+POST {{main}}/setArchiveMode
+Content-Type: application/json
+
+{ "mode": "TENANT_DESTINATION", "destinationName": "CTX_ARCHIVE" }
+
+### 11b. Recusa: TENANT_DESTINATION sem destinationName → 400
+POST {{main}}/setArchiveMode
+Content-Type: application/json
+
+{ "mode": "TENANT_DESTINATION" }
+
+### 11c. Recusa: sonda vermelha → 422 archive_probe_failed
+# Trocar o destino às cegas pararia o expurgo dias depois, longe da causa.
+POST {{main}}/setArchiveMode
+Content-Type: application/json
+
+{ "mode": "TENANT_DESTINATION", "destinationName": "CTX_ARCHIVE_QUEBRADA" }
+
+### 11d. Recusa: modo fora do domínio → 400
+POST {{main}}/setArchiveMode
+Content-Type: application/json
+
+{ "mode": "S3_QUALQUER" }
+
+### 11e. Voltar ao padrão (bucket do provider)
+# Não move o que já foi arquivado: o ledger é um só e a chave diz de qual bucket
+# cada linha é.
+POST {{main}}/setArchiveMode
+Content-Type: application/json
+
+{ "mode": "PROVIDER" }
+
+### 12. Replay — reconstruir uma janela a partir do arquivo
+# Um job por objeto STORED que INTERSECTA a janela (partes incluídas).
+# Reconstrói, não reinterpreta: `normalized` volta como está e o eventId
+# ORIGINAL é preservado. Rodar duas vezes é seguro (dedupe pela UNIQUE).
+POST {{main}}/replayArchive
+Content-Type: application/json
+
+{ "source": "{{fonte}}", "windowFrom": "2026-07-10T00:00:00Z", "windowTo": "2026-07-11T00:00:00Z" }
+
+### 12b. Janela sem objeto arquivado → 404 entity_not_found (ArchiveObject)
+# Recusa, não resposta vazia: "replay concluído, 0 objetos" leria como sucesso
+# e o operador concluiria que a janela foi restaurada. Ou ela nunca foi
+# arquivada, ou o objeto já venceu e o janitor o apagou.
+POST {{main}}/replayArchive
+Content-Type: application/json
+
+{ "source": "{{fonte}}", "windowFrom": "2020-01-01T00:00:00Z", "windowTo": "2020-01-02T00:00:00Z" }
+
+### 13. Os objetos de arquivo no ledger (mesmo ObjectRegistry da extração)
+# `extraction` NULO + artifactType ARCHIVE_NDJSON = arquivo contínuo.
+# `recordCount` é a contagem declarada da janela; `part` > 1 = suplemento de
+# retardatário (não move o watermark).
+GET {{main}}/ObjectRegistry?$filter=artifactType eq 'ARCHIVE_NDJSON'&$select=objectKey,status,windowFrom,windowTo,recordCount,sizeBytes,expiresAt&$orderby=windowFrom desc&$top=20
+
+### 14. A régua do invariante — até onde cada fonte está coberta
+# archiveWatermarkTo NULO = nenhuma janela confirmada ⇒ retenção NÃO expurga
+# Events daquela fonte (archive-before-purge fail-closed, §12.3).
+GET {{main}}/Sources?$select=ID,destinationName,archiveWatermarkTo,lastScanAt
+
+# NOTA: `RawStaging` não tem superfície OData (staging interno, morre no fecho
+# da janela). Conferência de staging preso: SQL no container — runbook §5.5.
