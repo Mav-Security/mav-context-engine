@@ -261,8 +261,14 @@ async function scheduleNext(db, source, nowMs, overrides, logger = console, curr
  */
 async function recovery(db, { logger = console, now = Date.now() } = {}, overrides) {
   const deps = overrides ? { ...defaultDeps, ...overrides } : defaultDeps;
+  // SÓ fontes do regime PULL. Quem tem destination é quem o produto VAI LER;
+  // fonte push (F4b) não tem uma — quem entrega é o broker do assinante — e
+  // enfileirar SCAN para ela produz job que falha para sempre em retry com
+  // `Destination 'null' does not exist`. Medido no DEV em 2026-08-19, no
+  // primeiro tick depois da primeira fonte push existir.
   const sources = (await db.run(
-    SELECT.from(SOURCES).columns('ID', 'destinationName').where({ enabled: true })
+    SELECT.from(SOURCES).columns('ID', 'destinationName')
+      .where`enabled = ${true} and destinationName is not null`
   )) || [];
   let recovered = 0;
   for (const s of sources) {

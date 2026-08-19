@@ -342,13 +342,36 @@ const CE_VALIDO = (id = 'ce-1') => ({
     assert.deepStrictEqual([...IMPLEMENTED_CONNECTOR_TYPES].sort(), uniao, 'IMPLEMENTED não é a união dos regimes');
     assert.deepStrictEqual(Object.keys(check.PROBES).sort(), uniao, 'PROBES fora de paridade');
     assert.ok(Object.keys(MAPPERS).includes('S4_EVENTS'), 'mapper push ausente');
-    // A promessa do PLAN (P6): fonte nova não toca o pipeline. Estrutural
-    // porque revisão humana esquece — e o diff é a única prova.
+    // A promessa do PLAN (P6) era "fonte nova não toca o pipeline", e o
+    // runtime a corrigiu: acrescentar um REGIME toca o agendador do outro
+    // exatamente uma vez, para ele saber quais fontes são suas. `digest` e
+    // `loop` continuam intocados — o que se prova aqui é que a exceção é
+    // **essa** e não virou porta aberta.
     const { execFileSync } = require('node:child_process');
     const tocados = execFileSync('git', ['diff', '--name-only', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).split('\n');
-    for (const intocado of ['srv/connectors/scan.js', 'srv/lib/notify/digest.js', 'srv/worker/loop.js']) {
+    for (const intocado of ['srv/lib/notify/digest.js', 'srv/worker/loop.js']) {
       assert.ok(!tocados.includes(intocado), `a porta push tocou ${intocado} — a extensibilidade não se sustentou`);
     }
+  });
+
+  await it('TC-S4P-11: o agendador do PULL ignora fonte push [M7]', async () => {
+    await clear();
+    const scan = require('../../srv/connectors/scan.js');
+    const { ID: push1 } = await seedPushSource();
+    const pull1 = cds.utils.uuid();
+    await db.run(INSERT.into(S).entries({ ID: pull1, destinationName: 'd-pull-1', enabled: true }));
+
+    const enfileirados = [];
+    const out = await scan.recovery(db, { logger: silent, now: Date.now() }, {
+      enqueue: async (_db, job) => { enfileirados.push(job.source); return { ID: cds.utils.uuid() }; },
+    });
+
+    // Sem o filtro de regime, o recovery enfileira SCAN para a fonte push e o
+    // job falha para sempre com `Destination 'null' does not exist` — medido
+    // no DEV antes da correção.
+    assert.ok(enfileirados.includes(pull1), 'o recovery deixou de alcançar a fonte PULL');
+    assert.ok(!enfileirados.includes(push1), 'o recovery enfileirou SCAN para fonte PUSH (job em retry eterno)');
+    assert.strictEqual(out.sources, 1, `o recovery avaliou ${out.sources} fonte(s) — deveria ver só a pull`);
   });
 
   await it('TC-S4P-10: TC-CTX-23 — nenhuma requisição de saída no caminho push', async () => {

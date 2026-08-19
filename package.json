@@ -26,12 +26,13 @@
     "@cap-js/sqlite": "^3",
     "@sap/cds-dk": "^10",
     "c8": "^10",
-    "eslint": "^10"
+    "eslint": "^10",
+    "tar": "^7.5.22"
   },
   "scripts": {
     "start": "cds-serve",
     "watch": "cds watch",
-    "build": "cds build --production",
+    "build": "cds build --production && node scripts/check-build-resources.js",
     "test": "node scripts/run-all-tests.js",
     "test:coverage": "c8 --include \"srv/**\" --reporter=text --reporter=text-summary node scripts/run-all-tests.js",
     "lint": "eslint .",

@@ -44,7 +44,7 @@ Quando uma DT é **resolvida**:
 | [§8](#8--f7--ui-e-work-zone-prompt_ctx_ui_workzone) | F7 / UI e Work Zone (PROMPT_CTX_UI_WORKZONE) | ativa | 4 (1 represada) |
 | [§9](#9--listagem-de-destinations-achado-em-revisão-adversarial) | Listagem de destinations (achado em revisão adversarial) | ativa | 1 |
 | [§10](#10--consolidação-do-front-end-do-shell-prompt_ctx_consolidacao_front) | Consolidação do front-end do shell (PROMPT_CTX_CONSOLIDACAO_FRONT) | ativa | 2 |
-| [§11](#11--porta-push-event-mesh-prompt_ctx_ingestao_s4_push) | Porta push Event Mesh (PROMPT_CTX_INGESTAO_S4_PUSH) | ativa | 3 |
+| [§11](#11--porta-push-event-mesh-prompt_ctx_ingestao_s4_push) | Porta push Event Mesh (PROMPT_CTX_INGESTAO_S4_PUSH) | ativa | 1 |
 
 ## §2 — F1 / SaaS multitenant (PROMPT_CTX_SAAS_MTXS)
 
@@ -164,22 +164,6 @@ Quando uma DT é **resolvida**:
 
 ## §11 — Porta push Event Mesh (PROMPT_CTX_INGESTAO_S4_PUSH)
 
-### [F4b] DT-CTX-TENANT-DDL-UPGRADE-01 — coluna nova NÃO chega ao container do assinante
-
-- **ID:** DT-CTX-TENANT-DDL-UPGRADE-01
-- **Tipo:** Defeito de pipeline de deploy (migração de frota multitenant)
-- **Severidade:** 🔴 Alta
-- **Sintoma:** depois de `mbt build` + `cf deploy` com colunas novas em `db/schema.cds`, toda leitura que as cita falha no assinante com `invalid column name: $S.CONNECTORTYPE`. Medido em 2026-08-19 no tenant `90ea880a-…`: `SELECT COLUMN_NAME FROM SYS.TABLE_COLUMNS WHERE UPPER(TABLE_NAME) LIKE '%SOURCES%'` devolve as 14 colunas antigas e **nenhuma** das duas novas (`CONNECTORTYPE`, `PUSHCREDENTIALHASH`).
-- **O que já foi descartado (medido, não suposto):**
-  1. **não é build**: `gen/db/src/gen/mav.context.Sources.hdbtable` local TEM `connectorType NVARCHAR(30)` e `pushCredentialHash NVARCHAR(128)`;
-  2. **não é modelo desatualizado no sidecar**: no droplet do `mav-ctx-mtx`, `grep -c connectorType /home/vcap/app/_main/srv/csn.json` → **5**;
-  3. **não é upgrade que não rodou**: o hook `upgrade-all` rodou no deploy (`APP/TASK/upgrade`, `successfully deployed to tenant 90ea880a-…`, `Exit status 0`) e um `cf run-task mav-ctx-mtx --command "cds-mtx upgrade '*'"` manual repetiu o mesmo desfecho — **com as colunas continuando ausentes depois**.
-- **Diagnóstico:** os dois upgrades registram `with options: { skipResources: true }`. Com esse flag o `cds-mtx` **reaproveita os artefatos HDI já presentes no container** e só re-executa o deployment do que está lá — DDL nova não sobe. O modelo chega ao sidecar; os *resources* não chegam ao container.
-- **Impacto / Risco:** **qualquer** entrega futura que acrescente coluna sobe verde (suíte, lint, deploy, upgrade "successfully deployed") e quebra **só em runtime no assinante**, com uma mensagem de banco que não menciona deploy nenhum. Vale para o pull tanto quanto para o push — esta entrega só foi a primeira a acrescentar coluna depois da F4.
-- **O que precisa ser feito:** (a) descobrir como o `@sap/cds-mtxs` desta versão sobe resources num upgrade (opção da DeploymentService, não do CLI — `cds-mtx upgrade '*' --skip-resources false` **não existe**: o CLI recusa com a lista de comandos válidos); (b) decidir se o hook `upgrade-all` do `mta.yaml` passa a subir resources sempre ou só quando o CSN muda de DDL; (c) fechar com um teste de fumaça de deploy que confira uma coluna nova no container do assinante — hoje nada acusa.
-- **Fora do escopo de onde foi achada:** o par da porta push implementou e provou o seu próprio código; esta é a **cadeia de entrega**, e mexer nela no meio de outra frente trocaria um problema conhecido por um desconhecido em produção.
-- **Origem:** ETAPA 8 do [PROMPT_CTX_INGESTAO_S4_PUSH](../work/PROMPT_CTX_INGESTAO_S4_PUSH.md), 2026-08-19.
-
 ### [F4b] DT-CTX-EM-CONTRACT-01 — contrato de transporte do Event Mesh não medido
 
 - **ID:** DT-CTX-EM-CONTRACT-01
@@ -191,24 +175,3 @@ Quando uma DT é **resolvida**:
 - **Gatilho:** operador provisiona a instância de Event Mesh na subaccount do assinante (ato de operação — ROTEIRO §2).
 - **Origem:** ETAPA 0.0 do [PROMPT_CTX_INGESTAO_S4_PUSH](../work/PROMPT_CTX_INGESTAO_S4_PUSH.md), 2026-08-19.
 
-### [F4b] DT-VALIDATION-RUNTIME-PENDING-05 — cadeia da porta push no DEV
-
-- **ID:** DT-VALIDATION-RUNTIME-PENDING-05
-- **Tipo:** Validação de runtime pendente (porta 3 do DoD)
-- **Severidade:** 🟠 Média
-- **O que JÁ foi observado no DEV** (deploy de 2026-08-19): o webhook responde no artefato deployado — `curl -i -X OPTIONS https://…mav-ctx-srv.cfapps.us10-001.hana.ondemand.com/ingest/em/customer-consumer-subaccount/<id> -H 'WebHook-Request-Origin: eventmesh.sap.com'` → **`200` com `webhook-allowed-origin: eventmesh.sap.com`**; e o `POST` chega a resolver o tenant real e a consultar a fonte (o erro devolvido é o da DT-CTX-TENANT-DDL-UPGRADE-01, ou seja, o handler percorreu a cadeia inteira até o banco).
-- **Comando exato que falta rodar:**
-  ```bash
-  # 1) criar a fonte push e emitir a credencial (bloco 10-11 de docs/api/requests/ingestao.http)
-  # 2) entregar um CloudEvent válido:
-  curl -s -i -X POST "https://<srv>/ingest/em/<subdomain>/<sourceId>" \
-    -H 'content-type: application/cloudevents+json' -H "authorization: Bearer <segredo>" \
-    -d '{"specversion":"1.0","id":"e-1","source":"/default/sap.s4.beh/T01","type":"sap.s4.beh.businesspartner.v1.BusinessPartner.Created.v1","time":"2026-08-19T10:00:00Z"}'
-  # 3) conferir no droplet (cds.model linkado ANTES do connect):
-  #    SELECT KIND,STATUS FROM <schema>_JOBS WHERE KIND='INGEST'
-  #    SELECT NATIVEEVENTID FROM <schema>_EVENTS WHERE SOURCE_ID='<sourceId>'
-  # 4) reenviar o MESMO evento e conferir contagem estável (dedupe do replay)
-  ```
-- **Output esperado concreto:** `202` com `{"accepted":1,...}`; job `INGEST` `QUEUED→COMPLETED`; **1** linha em `Events` com `nativeEventId = 'e-1'`; após o reenvio, **ainda 1**.
-- **Bloqueador:** DT-CTX-TENANT-DDL-UPGRADE-01 (as colunas do regime push não existem no container do assinante). A entrega ponta a ponta **pelo broker** depende também da DT-CTX-EM-CONTRACT-01.
-- **Origem:** ETAPA 8 do [PROMPT_CTX_INGESTAO_S4_PUSH](../work/PROMPT_CTX_INGESTAO_S4_PUSH.md), 2026-08-19.

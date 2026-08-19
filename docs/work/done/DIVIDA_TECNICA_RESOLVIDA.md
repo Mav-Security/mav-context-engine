@@ -43,6 +43,7 @@ Formato de linha (exemplo fictício em [`DT_GUIDE.md §6.4`](../../process/DT_GU
 | [§13](#13--extensibilidade-de-app-novo-no-shell-guard-das-5-superfícies-prompt_ctx_ocp_shell) | Extensibilidade de app novo no shell: guard das 5 superfícies (PROMPT_CTX_OCP_SHELL) | 0 (marco) |
 | [§14](#14--consolidação-do-front-end-do-shell-prompt_ctx_consolidacao_front) | Consolidação do front-end do shell (PROMPT_CTX_CONSOLIDACAO_FRONT) | 0 (marco; 2 DTs abertas) |
 | [§15](#15--watchdog-de-silêncio-de-fonte-prompt_ctx_watchdog_silencio) | Watchdog de silêncio de fonte + pisos desacoplados (PROMPT_CTX_WATCHDOG_SILENCIO) | 0 (marco) |
+| [§16](#16--porta-push-event-mesh-prompt_ctx_ingestao_s4_push) | Porta push Event Mesh: webhook, executor INGEST e a migração de schema por tenant (PROMPT_CTX_INGESTAO_S4_PUSH) | 2 |
 
 ## §1 — Pós-F0 / decisões operacionais
 
@@ -276,3 +277,47 @@ A cadeia §5.2 inteira, portanto: fonte silenciosa → 1 sintético por slot →
 5. **Contagem exata em asserção é dívida com juros.** Duas suítes alheias caíram por fixar "1 pack" e "5 políticas". A lista nominal de políticas **merece** ficar exata (é ela que prova guarda E call site); a contagem do catálogo não — virou `find(packId)` + piso.
 6. **Mudança de constante tem raio maior que o código.** Baixar o piso de 15 para 10 deixou cinco contratos publicados mentindo (`db/schema.cds`, doc de API em dois pontos, doc de feature, ROTEIRO) — inclusive a tabela de parâmetros que um integrador lê para saber o que o backend recusa. **Regra que fica:** ao mudar um número que aparece em doc de API, grep pelo número, não só pelo símbolo.
 7. **Probe no droplet é o que separa "passa no sqlite" de "funciona".** `not like`, comparação de `Timestamp` ISO e o código de violação de UNIQUE são todos dialeto — os três só ficaram provados rodando o módulo deployado contra o HANA do DEV.
+
+## §16 — Porta push Event Mesh (PROMPT_CTX_INGESTAO_S4_PUSH)
+
+**Marco de execução — 2026-08-19. 2 DTs fechadas, 1 aberta** (`DT-CTX-EM-CONTRACT-01`, aguardando o gatilho do broker). Par [PLAN](../PLAN_CTX_INGESTAO_S4_PUSH.md) / [PROMPT](../PROMPT_CTX_INGESTAO_S4_PUSH.md) — permanece em `docs/work/` porque a ETAPA 0.0 (medição contra a instância real de Event Mesh) segue por executar.
+
+**O que entrou.** A porta push do [ADR-0017](../../architecture/adr/ADR-0017-porta-de-eventos-event-mesh.md): webhook CloudEvents em `srv/connectors/push.js` montado por `srv/server.js` (primeiro `cds.on('bootstrap')` do repo — a rota vive fora do OData e o `express.json` é local a ela, senão comeria o `$batch`), executor `INGEST` em `srv/connectors/ingest.js` com call site em `srv/connectors/index.js`, regime push em `Sources` (`connectorType` + `pushCredentialHash`, guard XOR contra o regime pull), credencial por fonte rotacionável pela action `regeneratePushCredential`, mapper e probe `S4_EVENTS`, tipo `S4HANA` no catálogo (v2.2.0) e o erro tipado `push_ingest_failed`. `IMPLEMENTED_CONNECTOR_TYPES` virou a **união** `READERS ∪ PUSH_TYPES` e a allowlist de kinds sem executor ficou **vazia**.
+
+### DT-CTX-TENANT-DDL-UPGRADE-01 — Resolvida (2026-08-19)
+
+**O sintoma:** coluna nova em `db/schema.cds` não chegava ao container do assinante. Build verde, deploy verde, `cds-mtx upgrade '*'` verde (`successfully deployed to tenant …`, `Exit status 0`) — e `SYS.TABLE_COLUMNS` do tenant `90ea880a-…` sem `CONNECTORTYPE`/`PUSHCREDENTIALHASH`, com o runtime falhando por `invalid column name: $S.CONNECTORTYPE`.
+
+**A causa, encontrada nas próprias palavras da ferramenta:** o `mbt build` (rodado de `Y:`, a unidade virtual que evita o acento do caminho) emitia `[WARNING] resources.tgz was not created - tar may have silently failed. Run 'npm add -D tar' as a workaround.` — `node_modules/@sap/cds-dk/lib/build/plugins/mtx/resourcesTarBuilder.js:30-34`. Sem `resources.tgz`, o sidecar não tem de onde tirar DDL: em produção o `getResources` procura **só** esse arquivo (`@sap/cds-mtxs/srv/model-provider.js:134-141`) e o caminho alternativo — compilar do CSN — só roda com extensibilidade ligada (`srv/plugins/hana.js:276`), que este produto não usa. O upgrade então rodava com `skipResources: true` sobre um `gen/base` sem artefato novo, e reportava sucesso.
+
+**O que mudou:** `tar` entrou como devDependency (`package.json`) e o `npm run build` passou a terminar em `node scripts/check-build-resources.js` — **guarda nova**: artefato de migração ausente ou vazio derruba o build com o motivo e a remediação, em vez de virar aviso perdido no log. **Teste discriminador provado:** com o `resources.tgz` movido para fora, `node scripts/check-build-resources.js` sai **1** nomeando o arquivo, para que serve e como resolver; com ele de volta, sai **0** (`resources.tgz: 5869 bytes`).
+
+**Prova em runtime:** após `mbt build` (agora sem o WARNING) + `cf deploy`, `ls /home/vcap/app/_main/resources.tgz` no droplet do sidecar → **5869 bytes**; e o probe no container do assinante passou a listar `CONNECTORTYPE` e `PUSHCREDENTIALHASH` entre as colunas de `MAV_CONTEXT_SOURCES`.
+
+### DT-VALIDATION-RUNTIME-PENDING-05 — Resolvida (2026-08-19)
+
+Cadeia da porta push observada no DEV, com o **artefato deployado** e o **worker real**:
+
+```
+POST /ingest/em/customer-consumer-subaccount/dce6d344-…  → 202 {"accepted":1,"job":"194ab1ba-…"}
+segredo errado → 401 · CloudEvent sem id → 422
+[ingest] source=dce6d344-… connector=S4_EVENTS received=1 inserted=1 deduped=0 classified=1 matched=1
+[worker] job 194ab1ba-… (INGEST) concluído em 394ms
+REPLAY do mesmo evento → 202, e [ingest] … received=1 inserted=0 deduped=1
+Events: nativeEventId=ce-dev-0001 occurredAt=2026-08-19T10:00:00.000Z classifiedAt=…12:33:21
+Findings: 1 NEW/HIGH, todos vindos de evento push
+Jobs da fonte push: {"INGEST/COMPLETED":2}
+ESTADO FINAL da limpeza: {"fonte":0,"eventos":0,"jobs":0,"regra":0,"matriz":0}
+```
+
+A fonte push e a credencial foram criadas pelo **service deployado** (`cds.serve('MainService').with(require(app/srv/service.js))`), então guard XOR e action `regeneratePushCredential` executaram de verdade contra o HANA — inclusive a conferência de que a projeção **não** expõe `pushCredentialHash`. TC-CTX-18 (porta push: CloudEvent válido → `Events` + classificação; origem inválida → recusa; dedupe) está satisfeito ponta a ponta com cliente HTTP; falta apenas a entrega **pelo broker**, que é a `DT-CTX-EM-CONTRACT-01`.
+
+**Bateria e mutações:** `test/lib/test-push-port.js` com 11 casos (TC-S4P-1..11) e **7 mutações, 7 discriminadoras**, todas com revert conferido por `git hash-object`: M1 `===` no lugar do `timingSafeEqual` → TC-S4P-8; M2 executor sem `isUniqueViolation` → TC-S4P-2; M3 `register('INGEST')` comentado → TC-S4P-1; M4 fallback do `ce.type` fabricado do texto cru → TC-S4P-6; M5 guard aceita tipo fora de `PUSH_TYPES` → TC-S4P-7; M6 projeção volta a expor o hash → TC-S4P-8; M7 recovery do pull volta a varrer fonte push → TC-S4P-11. Suíte do repo **43/43 pass, 0 fail**; `npm run lint` e `npm run lint:docs` exit 0.
+
+**O que a execução ensinou.**
+
+1. **Falha silenciosa de empacotamento é pior que erro de deploy.** O produto passou meses (desde a F1) subindo um sidecar incapaz de migrar schema — e nada acusou, porque a única entrega anterior com coluna nova foi a própria F4, cujo container nasceu no `subscribe` (que sobe resources de qualquer forma). O sinal existia: um `[WARNING]` no meio de centenas de linhas do `mbt build`. **Regra que fica:** artefato que o deploy **precisa ter** vira pós-condição executável do build, não linha de log — e o guard cita a remediação, porque quem o encontra está com pressa.
+2. **Excluir coluna da projeção também bloqueia a ESCRITA por ela.** `excluding { pushCredentialHash }` fazia o `UPDATE(Sources).set({ pushCredentialHash })` da action descartar o campo **em silêncio**: a rotação respondia com segredo novo e o antigo continuava valendo. A escrita foi para a entidade de banco. **Regra que fica:** campo fora da projeção só se escreve pela camada de baixo — e o teste que prova rotação tem de provar as DUAS pontas (o antigo deixa de valer **e** o novo passa a valer).
+3. **Regime novo toca o agendador do regime antigo — exatamente uma vez.** O PLAN prometia "fonte nova não toca o pipeline" (P6) e o runtime corrigiu: o `scan-recovery` varre toda fonte `enabled` e passou a enfileirar `SCAN` para a fonte push, gerando job em retry eterno com `Destination 'null' does not exist`. O filtro de regime entrou no `recovery` e no hook de primeiro SCAN. **Regra que fica:** a promessa de extensibilidade vale para **tipo** novo dentro do mesmo regime; **regime** novo precisa ensinar ao agendador do outro quais fontes são suas — e o teste estrutural passa a fixar a exceção, em vez de proibir o diff.
+4. **Teste que chama o módulo direto prova o mecanismo, não a ligação.** A mutação que comentava `executors.register('INGEST', …)` não derrubava nada, porque o caso chamava `ingest.executor` à mão. Despachar pelo registry (como o worker faz) fez a mutação passar a derrubar dois casos. É o `guarda sem call site é gap aberto` do DT_GUIDE §7.1, na forma de teste.
+5. **Três guards estruturais alheios eram cegos a regime** (paridade de registries, allowlist de kinds, receita do catálogo) e reprovavam a entrega correta. Todos foram reescritos para expressar a regra real — por regime, por entrada, por tipo de conexão — em vez de afrouxados.

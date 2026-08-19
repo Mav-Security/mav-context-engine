@@ -614,9 +614,13 @@ module.exports = cds.service.impl(function () {
         // honesta. Confiar no row agendaria varredura para fonte que o cliente
         // criou desligada.
         const persistida = await db.run(
-          SELECT.one.from(Sources).columns('enabled').where({ ID: fonte.ID })
+          SELECT.one.from(Sources).columns('enabled', 'destinationName').where({ ID: fonte.ID })
         );
         if (!persistida || persistida.enabled === false) continue;
+        // Fonte PUSH (F4b) não varre: não há destination a resolver, e o SCAN
+        // imediato viraria job em retry eterno. Quem alimenta o regime push é
+        // o webhook, quando o broker entregar.
+        if (!persistida.destinationName) continue;
         if (await scan.hasLiveScanJob(db, fonte.ID)) continue;
         await queue.enqueue(db, { kind: 'SCAN', source: fonte.ID, scheduledAt: Date.now() });
         LOG.info(`[sources] fonte ${fonte.ID} criada habilitada — SCAN imediato enfileirado`);
