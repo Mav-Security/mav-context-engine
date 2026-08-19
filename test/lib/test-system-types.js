@@ -87,11 +87,21 @@ check('listTypes devolve o shape do SystemTypeEntry', () => {
   }
 });
 
-check('toda fonte `available` tem guia e receita (o que torna o catálogo útil)', () => {
+check('toda fonte `available` tem guia e a receita do SEU regime (o que torna o catálogo útil)', () => {
+  // A exigência é por REGIME (ADR-0017), não uniforme: fonte PULL se conecta e
+  // por isso precisa da receita de destination; fonte PUSH não tem destination
+  // nenhuma a criar — quem entrega é o broker do assinante —, e cobrar uma
+  // receita dela obrigaria o catálogo a inventar um cadastro que não existe.
+  const { PUSH_TYPES } = require('../../srv/connectors/push.js');
   for (const t of st.listTypes()) {
     for (const s of t.sources) {
       if (s.availability !== 'available') continue;
       assert.ok(s.guide, `${t.type}/${s.connectorType}: fonte available sem link de guia`);
+      if (PUSH_TYPES[s.connectorType]) {
+        assert.strictEqual(s.destinationRecipe, null,
+          `${t.type}/${s.connectorType}: fonte PUSH com receita de destination — ela não conecta a lugar nenhum`);
+        continue;
+      }
       assert.ok(s.destinationRecipe, `${t.type}/${s.connectorType}: fonte available sem receita de destination`);
       const recipe = JSON.parse(s.destinationRecipe);
       assert.strictEqual(recipe['MAV.connectorType'], s.connectorType,

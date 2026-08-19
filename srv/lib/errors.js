@@ -73,6 +73,7 @@ const MESSAGES = {
   // ── Ingestão: destinations (ADR-0023) e conectores (F4) ──────────
   destination_not_found: "Destination '{name}' does not exist in the subaccount (or the Destination Service binding is missing).",
   destination_missing_contract: "Destination '{name}' does not have the Additional Property 'MAV.connectorType' (ADR-0023 contract).",
+  push_ingest_failed: 'Ingestion of the delivered event failed on our side; the broker should redeliver.',
   destination_tenant_context_required: "Source-system destination '{name}' requires subscriber context (subdomain): sources live in the TENANT subaccount and are never resolved in the provider's (ADR-0023).",
 
   // ── Matrizes de regras (ADR-0024) ───────────────────────────────
@@ -379,6 +380,18 @@ function destinationTenantContextRequired(name) {
   return buildError('destination_tenant_context_required', 500, { name });
 }
 
+/**
+ * 500 — falha NOSSA ao aceitar uma entrega da porta push (banco, fila).
+ *
+ * O status é deliberado: é o 500 que faz o broker REENTREGAR. Devolver 2xx
+ * aqui perderia o evento em silêncio, e devolver 4xx faria o broker desistir
+ * de um evento que nós é que não conseguimos guardar. A reentrega é segura
+ * porque o dedupe é estrutural (a UNIQUE de `Events`).
+ */
+function pushIngestFailed() {
+  return buildError('push_ingest_failed', 500, {});
+}
+
 /** 404 — versão de matriz inexistente (rollback/consulta). */
 function matrixVersionNotFound(matrix, version) {
   return buildError('matrix_version_not_found', 404, { matrix, version });
@@ -637,6 +650,7 @@ module.exports = {
   destinationNotFound,
   destinationMissingContract,
   destinationTenantContextRequired,
+  pushIngestFailed,
   destinationWrongConnector,
   matrixVersionNotFound,
   matrixVersionConflict,

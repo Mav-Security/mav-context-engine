@@ -1,5 +1,5 @@
 {
-  "catalogVersion": "2.1.0",
+  "catalogVersion": "2.2.0",
   "_comment": [
     "Catálogo built-in de TIPOS DE SISTEMA (ADR-0027). Distribuído pelo deploy —",
     "nunca lido de fonte externa (mesmo regime dos content packs, ADR-0022).",
@@ -43,7 +43,10 @@
   "types": [
     {
       "type": "BTP_SUBACCOUNT",
-      "name": { "pt": "SAP BTP — Subaccount", "en": "SAP BTP — Subaccount" },
+      "name": {
+        "pt": "SAP BTP — Subaccount",
+        "en": "SAP BTP — Subaccount"
+      },
       "description": {
         "pt": "Subaccount da SAP Business Technology Platform: quem entrou, o que foi configurado e quais serviços mudaram.",
         "en": "SAP Business Technology Platform subaccount: who signed in, what was configured and which services changed."
@@ -52,7 +55,10 @@
         {
           "connectorType": "AUDITLOG",
           "availability": "available",
-          "name": { "pt": "Audit Log API", "en": "Audit Log API" },
+          "name": {
+            "pt": "Audit Log API",
+            "en": "Audit Log API"
+          },
           "captures": {
             "pt": "Autenticação, emissão de token, mudanças de role collection, service bindings e alterações de configuração da subaccount.",
             "en": "Authentication, token issuing, role collection changes, service bindings and subaccount configuration changes."
@@ -75,7 +81,10 @@
         {
           "connectorType": "CF_EVENTS",
           "availability": "planned",
-          "name": { "pt": "CF Events", "en": "CF Events" },
+          "name": {
+            "pt": "CF Events",
+            "en": "CF Events"
+          },
           "captures": {
             "pt": "Ciclo de vida de apps e serviços: deploy, restart, bind/unbind, escala.",
             "en": "App and service lifecycle: deploy, restart, bind/unbind, scaling."
@@ -86,7 +95,10 @@
     },
     {
       "type": "BTP_GLOBAL_ACCOUNT",
-      "name": { "pt": "SAP BTP — Global Account", "en": "SAP BTP — Global Account" },
+      "name": {
+        "pt": "SAP BTP — Global Account",
+        "en": "SAP BTP — Global Account"
+      },
       "description": {
         "pt": "Global account da SAP BTP: o que muda acima das subaccounts — administração da conta, entitlements e ciclo de vida das subaccounts.",
         "en": "SAP BTP global account: what changes above the subaccounts — account administration, entitlements and subaccount lifecycle."
@@ -95,7 +107,10 @@
         {
           "connectorType": "CENTRAL_AUDITLOG",
           "availability": "planned",
-          "name": { "pt": "Central Audit Log API", "en": "Central Audit Log API" },
+          "name": {
+            "pt": "Central Audit Log API",
+            "en": "Central Audit Log API"
+          },
           "captures": {
             "pt": "Trilha de auditoria no nível da global account: administração da conta, atribuição de entitlements e criação/remoção de subaccounts.",
             "en": "Audit trail at global account level: account administration, entitlement assignment and subaccount creation/removal."
@@ -106,7 +121,10 @@
     },
     {
       "type": "IAS",
-      "name": { "pt": "IAS — SAP Cloud Identity Services (Identity Authentication)", "en": "IAS — SAP Cloud Identity Services (Identity Authentication)" },
+      "name": {
+        "pt": "IAS — SAP Cloud Identity Services (Identity Authentication)",
+        "en": "IAS — SAP Cloud Identity Services (Identity Authentication)"
+      },
       "description": {
         "pt": "Provedor de identidade: autenticação, administração de usuários e mudanças de configuração do tenant.",
         "en": "Identity provider: authentication, user administration and tenant configuration changes."
@@ -115,7 +133,10 @@
         {
           "connectorType": "IAS_AUDITLOG",
           "availability": "planned",
-          "name": { "pt": "Audit Log API", "en": "Audit Log API" },
+          "name": {
+            "pt": "Audit Log API",
+            "en": "Audit Log API"
+          },
           "captures": {
             "pt": "Logins, falhas de autenticação, bloqueios, alterações de política de senha e de configuração do tenant.",
             "en": "Sign-ins, authentication failures, lockouts, password policy changes and tenant configuration changes."
@@ -125,7 +146,10 @@
         {
           "connectorType": "CF_EVENTS",
           "availability": "planned",
-          "name": { "pt": "CF Events", "en": "CF Events" },
+          "name": {
+            "pt": "CF Events",
+            "en": "CF Events"
+          },
           "captures": {
             "pt": "Ciclo de vida de apps e serviços: deploy, restart, bind/unbind, escala.",
             "en": "App and service lifecycle: deploy, restart, bind/unbind, scaling."
@@ -135,7 +159,10 @@
         {
           "connectorType": "IAS_CHANGELOG",
           "availability": "planned",
-          "name": { "pt": "Change Log Events", "en": "Change Log Events" },
+          "name": {
+            "pt": "Change Log Events",
+            "en": "Change Log Events"
+          },
           "captures": {
             "pt": "Criação, alteração e exclusão de usuários e grupos (SCIM) — quem mudou o quê no cadastro de identidades.",
             "en": "Creation, change and deletion of users and groups (SCIM) — who changed what in the identity directory."
@@ -146,7 +173,10 @@
     },
     {
       "type": "CPI",
-      "name": { "pt": "CPI — SAP Integration Suite (Cloud Integration)", "en": "CPI — SAP Integration Suite (Cloud Integration)" },
+      "name": {
+        "pt": "CPI — SAP Integration Suite (Cloud Integration)",
+        "en": "CPI — SAP Integration Suite (Cloud Integration)"
+      },
       "description": {
         "pt": "Plataforma de integração: quem alterou artefatos e credenciais de integração e como as mensagens estão sendo processadas.",
         "en": "Integration platform: who changed integration artefacts and credentials, and how messages are being processed."
@@ -155,7 +185,10 @@
         {
           "connectorType": "CPI_AUDITLOG",
           "availability": "planned",
-          "name": { "pt": "Audit Log API", "en": "Audit Log API" },
+          "name": {
+            "pt": "Audit Log API",
+            "en": "Audit Log API"
+          },
           "captures": {
             "pt": "Alterações de configuração do tenant de integração: deploy de integration flow, mudança de credencial de segurança e de material de chave.",
             "en": "Integration tenant configuration changes: integration flow deployment, security credential changes and key material changes."
@@ -165,7 +198,10 @@
         {
           "connectorType": "CF_EVENTS",
           "availability": "planned",
-          "name": { "pt": "CF Events", "en": "CF Events" },
+          "name": {
+            "pt": "CF Events",
+            "en": "CF Events"
+          },
           "captures": {
             "pt": "Ciclo de vida de apps e serviços: deploy, restart, bind/unbind, escala.",
             "en": "App and service lifecycle: deploy, restart, bind/unbind, scaling."
@@ -175,12 +211,46 @@
         {
           "connectorType": "CPI_MPL",
           "availability": "planned",
-          "name": { "pt": "Monitoring Events", "en": "Monitoring Events" },
+          "name": {
+            "pt": "Monitoring Events",
+            "en": "Monitoring Events"
+          },
           "captures": {
             "pt": "Processamento de mensagens (Message Processing Log): execução, falha, retentativa e tempo de processamento por integration flow.",
             "en": "Message processing (Message Processing Log): run, failure, retry and processing time per integration flow."
           },
           "guide": "https://help.sap.com/docs/integration-suite/sap-integration-suite/message-processing-logs"
+        }
+      ]
+    },
+    {
+      "type": "S4HANA",
+      "name": {
+        "pt": "SAP S/4HANA",
+        "en": "SAP S/4HANA"
+      },
+      "description": {
+        "pt": "Sistema S/4HANA (privado ou cloud). O produto NÃO se conecta ao S/4: é o S/4 que PUBLICA eventos de negócio no Event Mesh da sua subaccount, e o Event Mesh os entrega ao CTX. Sem túnel de rede e sem componente instalado na sua infraestrutura: nenhuma credencial do ERP fica com o provedor, e você escolhe o que sai.",
+        "en": "S/4HANA system (private or cloud). The product does NOT connect to S/4: it is S/4 that PUBLISHES business events to the Event Mesh in your subaccount, and Event Mesh delivers them to CTX. No network tunnel and no component installed in your infrastructure: no ERP credential is held by the provider, and you choose what leaves."
+      },
+      "sources": [
+        {
+          "connectorType": "S4_EVENTS",
+          "availability": "available",
+          "name": {
+            "pt": "Eventos de negócio via SAP Event Mesh",
+            "en": "Business events via SAP Event Mesh"
+          },
+          "captures": {
+            "pt": "Criação, alteração e exclusão dos objetos de negócio que você habilitar no S/4 (parceiro de negócios, pedido de venda, pedido de compra e demais eventos do catálogo do seu sistema).",
+            "en": "Creation, change and deletion of the business objects you enable in S/4 (business partner, sales order, purchase order and the other events in your system catalogue)."
+          },
+          "guide": "https://help.sap.com/docs/SAP_S4HANA_ON-PREMISE/810dfd34f2bf435296198c563b3ad2f1/2c8b1f8a9d5b4c0e9f9e2a1b3c4d5e6f.html",
+          "destinationRecipe": null,
+          "_setup": {
+            "pt": "Pré-requisitos: (1) event enablement no S/4 — no S/4 privado exige o add-on de enablement e o canal de saída configurado; no S/4 Cloud a emissão é nativa; (2) entitlements enterprise-messaging e enterprise-messaging-hub na SUA subaccount; (3) uma subscription do tipo webhook no Event Mesh apontando para a URL que a ação regeneratePushCredential devolve, com o segredo dela. NÃO existe destination a criar: o produto não conecta em lugar nenhum neste regime.",
+            "en": "Prerequisites: (1) event enablement in S/4 — private S/4 needs the enablement add-on and the outbound channel configured; S/4 Cloud emits natively; (2) enterprise-messaging and enterprise-messaging-hub entitlements in YOUR subaccount; (3) a webhook subscription in Event Mesh pointing to the URL returned by the regeneratePushCredential action, using its secret. There is NO destination to create: the product does not connect anywhere in this regime."
+          }
         }
       ]
     },

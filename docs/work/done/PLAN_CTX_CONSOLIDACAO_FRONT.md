@@ -1,9 +1,19 @@
 # PLAN — Consolidação do front-end do shell: fonte única, paginação, sessão e guards de build/i18n
 
 **TL;DR:** Fechar os 5 gaps de consolidação do shell (`mav-context-engine-shell`) apontados pelo health-check MCE×Sentinel de 2026-08-10/11 (`../temp/healthcheck-mce-vs-sentinel/` — fora do repositório, docs 02/04/06/07): **D1** BaseController com fonte única via `tools/sync-shared.js` (hoje 7 cópias, 7 md5, 206–453 linhas); **D2** helper compartilhado de paginação `@odata.nextLink` com contrato `{rows, truncated}`; **D3** guarda de sessão portada do `sentinel-shell` (interceptores fetch/XHR, diálogo 401 "sessão expirada", discriminador 403-de-sessão × 403-de-negócio, timer de inatividade, banners online/offline) preservando o `api-error` por-request; **D4** guard executável contra `dist/` defasado; **D5** paridade de chaves i18n pt×en como lint. Resultado observável: 1 md5 por módulo compartilhado nos 7 apps, diálogo de recarga em 401 real (e NÃO em 403 de negócio), `node tools/check-*.js` verdes no lint/build.
-**Status:** Planejamento
-**Dependências:** Executar **depois** de [PLAN_CTX_OCP_SHELL](PLAN_CTX_OCP_SHELL.md) — os dois editam a MESMA linha `lint` do `package.json` do shell: OCP_SHELL acrescenta `check:apps` e esta frente **concatena** `check:front` à cadeia existente, sem apagá-la (cadeia final: `eslint . && npm run check:deps && npm run check:apps && npm run check:front`). Fora isso, nenhuma (mudança 100% no shell; independe do backend e de schema). Relação descritiva: o par `PLAN/PROMPT_CTX_UI_WORKZONE` segue ativo aguardando `DT-VALIDATION-RUNTIME-PENDING-02` — esta consolidação não bloqueia nem é bloqueada por aquela validação.
-**Escopo:** App UI5 (7 apps existentes do shell — mudança transversal, nenhum app novo) | Tools do shell (`tools/`) | Docs (norma [ui5-frontend.md](../standards/ui5-frontend.md) + `docs/qualidade-ui.md` do shell)
+**Status:** Executado *(aprovado pelo operador em 2026-08-18, após re-medição integral das premissas — as âncoras de código conferem uma a uma, inclusive as contagens de linha dos 7 BaseControllers; pendências de envelhecimento resolvidas na mesma data, itens ⑥–⑧ do §0.1; nenhuma decisão de produto ficou aberta)*
+**Dependências:** **SATISFEITA em 2026-08-18** — [PLAN_CTX_OCP_SHELL](PLAN_CTX_OCP_SHELL.md) executou e arquivou: a cadeia do `lint` do shell já termina em `check:apps` (medido: `package.json:9` = `eslint . && npm run check:deps && npm run check:apps`), e esta frente **concatena** `check:front` sem apagá-la (cadeia final: `… && npm run check:apps && npm run check:front`). Fora isso, nenhuma (mudança 100% no shell; independe do backend e de schema). Relação descritiva atualizada: o par `PLAN/PROMPT_CTX_UI_WORKZONE` foi **arquivado** em 2026-08-14 (a `DT-VALIDATION-RUNTIME-PENDING-02` fechou por decisão do operador); o resíduo federado vive na `DT-CTX-WZ-SERVING-01` **represada** (serving do Work Zone responde 404/500 — dossiê do incidente) — esta consolidação não é bloqueada por isso, mas o **elo 9** da cadeia §5.2 fica condicionado ao reteste daquela DT (nota no §5.2).
+**Escopo:** App UI5 (7 apps existentes do shell — mudança transversal, nenhum app novo) | Tools do shell (`tools/`) | Docs (norma [ui5-frontend.md](../../standards/ui5-frontend.md) + `docs/qualidade-ui.md` do shell)
+> ## ✅ EXECUTADO E VALIDADO EM NAVEGADOR — 2026-08-19 (nota de fecho)
+>
+> **Entregue e provado.** Os 5 gaps fecharam: **D1** — os 7 `BaseController.js` saíram de 206–453 para **16–43 linhas**, sobre `apps/shared/base-controller-core.js` (22 métodos), com `check-shared.js` provando md5 único e nenhuma redeclaração silenciosa (6 overrides declarados). **D2** — `odata-paging.js` com `{rows, truncated}` e `$top` recusado na entrada, adotado por matrices/rules/onboarding; o teto fixo do wizard virou `growSizeLimit()` no ponto de carga. **D3** — `session-guard.js` carregado nas duas superfícies (7 `index.html` + 7 `Component.js`), com o desvio da sessão em `api-error` e no core. **D4/D5** — `check-dist.js` e `check-i18n.js`, com `check:front` concatenado à cadeia do `lint` (preservando o `check:apps` do par anterior) e `check-dist` como pós-condição do `build`. `npm run lint` do shell exit 0 com a cadeia inteira; `ui5 build` verde nos 7; **cadeia §5.2 percorrida em Chromium headless com sessão real** (elos 2/3/6/7/8). Detalhe, medições e outputs na [RESOLVIDA §14](DIVIDA_TECNICA_RESOLVIDA.md).
+>
+> **O que a execução ensinou sobre ESTE PLAN:**
+> 1. **A §4.1 mandava unificar pela cópia doadora, e isso teria revertido defesa em 4 apps.** O diff dos 7 mostrou variantes que eram endurecimento progressivo, não estilo — `setupUserModel` com **5 variantes em 6 apps** (o `setModel` na View é load-bearing em Fiori Elements, onde a moldura é irmã da view e a propagação não alcança). O corpo canônico passou a ser a **união das defesas**. **Regra que fica:** ao consolidar N cópias, o que se unifica é o comportamento mais defensivo de cada método, nunca o arquivo de um doador; a diferença entre as cópias é a informação mais valiosa do diff, não ruído.
+> 2. **A tabela de corrida da §3.2 estava certa sobre a ordem e errada sobre os status.** Ela previu com precisão o problema do XHR (listener em `open`, não em `send` — confirmado por mutação). Mas as duas premissas de status vieram do harvest e **não valem nesta plataforma**: o approuter não devolve 401 (devolve `200` com HTML de login), e o `403 + x-csrf-token: Required` é rotina do `ODataModel` V4 e do nosso próprio `Api.send`, não sessão morta. **Regra que fica:** premissa sobre o que a PLATAFORMA devolve não se herda de outro produto — mede-se.
+> 3. **Três defeitos Altos passaram por 30+ casos de teste, `eslint`, `check-deps` e `ui5 build`.** Todos verificavam a tabela-verdade *assumida*; o que estava errado era a premissa. Só a varredura de navegador os expôs — e ela custou uma tarde, contra um app quebrado em produção. **Regra que fica:** entrega de front-end fecha com varredura de navegador, não com suíte verde.
+> 4. **Dois "defeitos" eram ambiente, e conferi-los primeiro teria poupado tempo:** o `500 - Pool resource could not be acquired` era o HANA free-tier parado, e o `mbt build` quebrado era o acento do caminho (`subst` numa unidade virtual resolve). Conferir banco e build **antes** de atribuir o sintoma ao código é barato.
+
 **Arquivos afetados:**
 - `../mav-context-engine-shell/apps/shared/base-controller-core.js` — **NOVO**: corpo comum dos 7 BaseControllers, namespace derivado do manifest (D1)
 - `../mav-context-engine-shell/apps/shared/odata-paging.js` — **NOVO**: `readAll()` seguindo `@odata.nextLink`, contrato `{rows, truncated}`, `$top` proibido (D2)
@@ -25,13 +35,13 @@
 
 | # | Premissa | Consequência no desenho |
 |---|---|---|
-| P1 | **Harvest seletivo = cópia adaptada, nunca import cross-repo** ([PLAN_CTX_MASTER.md](PLAN_CTX_MASTER.md) §1.5/P1) | `session-guard.js` e o contrato `{rows, truncated}` entram por cópia adaptada; `grep -rn "sentinel/"` no shell continua → 0 |
+| P1 | **Harvest seletivo = cópia adaptada, nunca import cross-repo** ([PLAN_CTX_MASTER.md](../PLAN_CTX_MASTER.md) §1.5/P1) | `session-guard.js` e o contrato `{rows, truncated}` entram por cópia adaptada; `grep -rn "sentinel/"` no shell continua → 0 |
 | P2 | **Nada sem consumidor entra ativo** (AGENTS.md invariante 11) | Helper de paginação só ganha call site onde há leitura de coleção real (§0.1-③); nenhum stub "para o futuro" |
 | P3 | **O tratamento por-request do `api-error` é superior ao do Sentinel e é preservado** (health-check doc 07 §1, veredito) | Camadas complementares: session-guard intercepta sessão/rede; `api-error` segue dono do erro de negócio (403/409/410/genérico). 401 é a única transferência de responsabilidade (§3.2) |
 | P4 | **Fonte única = `apps/shared/` distribuída por `tools/sync-shared.js`**; cópias em `webapp/shared/` são artefato gitignorado (`.gitignore` do shell) e o approuter NÃO tem rota `/shared/` (catch-all exige xsuaa — `approuter/xs-app.json:201-205`) | Todo módulo novo compartilhado nasce em `apps/shared/` e viaja DENTRO do zip de cada app — a **distribuição** vale nas duas superfícies; o **carregamento** exige call site próprio por superfície (§3.5) |
-| P5 | **Apps servidos sempre de `dist/`** (norma de pipeline; módulos html5 com `build-result: dist`, `mta.yaml:107-172`) | O guard D4 protege o invariante; rebuild faz parte de qualquer entrega de UI |
-| P6 | **Os 7 apps são JavaScript por decisão consciente** do PROMPT_CTX_UI_WORKZONE (norma [ui5-frontend.md](../standards/ui5-frontend.md):59 prescreve TS) | Nenhuma migração de linguagem aqui; D5 registra a exceção na norma em vez de "corrigir" os apps |
-| P7 | **Timer de inatividade espelha o servidor**: `SESSION_TIMEOUT: 30` (`mta.yaml:90`) | Constante do guard = 30 min com comentário apontando o `mta.yaml`; mudar um exige mudar o outro (risco R5) |
+| P5 | **Apps servidos sempre de `dist/`** (norma de pipeline; módulos html5 com `build-result: dist`, `mta.yaml:123-190`) | O guard D4 protege o invariante; rebuild faz parte de qualquer entrega de UI |
+| P6 | **Os 7 apps são JavaScript por decisão consciente** do PROMPT_CTX_UI_WORKZONE (norma [ui5-frontend.md](../../standards/ui5-frontend.md):59 prescreve TS) | Nenhuma migração de linguagem aqui; D5 registra a exceção na norma em vez de "corrigir" os apps |
+| P7 | **Timer de inatividade espelha o servidor**: `SESSION_TIMEOUT: 30` (`mta.yaml:92` — re-medido em 2026-08-18; deslocou com o `stage-cdm` no `before-all`) | Constante do guard = 30 min com comentário apontando o `mta.yaml`; mudar um exige mudar o outro (risco R5) |
 
 ### 0.1 Correção de premissa herdada (health-check de 2026-08-10 × working tree de 2026-08-11)
 
@@ -41,6 +51,12 @@
 4. **"Obstáculo: namespace AMD hardcoded" já está 6/7 resolvido:** `_appNamespace()` (equivalente do `_getAppNamespace()` de `sentinel-shell/apps/admin_rules/webapp/controller/BaseController.ts:20-23`) existe em 6 das 7 cópias (ex.: `ctx-rules/webapp/controller/BaseController.js:247-251`, usado em `:299`). Os hardcodes remanescentes: dep AMD `"<app>/shared/api-error"` (`ctx-matrices/.../BaseController.js:7`, `ctx-rules/.../BaseController.js:7`) e os fragments de `ctx-matrices` (`:316`, `:351`). A solução §3.1 elimina os dois (dep relativa `./api-error` + namespace derivado).
 5. **Referência de paginação do Sentinel vive no internal-shell:** `sentinel-internal-shell/apps/internal_ops_classification/webapp/controller/ClassificationJobs.controller.ts:317-352` (`_fetchPaged` em `:330`), não no `sentinel-shell`.
 
+**Fatos novos da re-medição de 2026-08-18** (a árvore evoluiu com as entregas da janela; as âncoras de CÓDIGO dos apps conferem uma a uma — inclusive as 7 contagens de linha do item D1, `:78`/`:316`/`:351`/`:430` exatos):
+
+6. **`dist/` defasado: "7 apps" (item ①) → hoje 1/7.** Alguém rebuildou na janela da federação: só `ctx-onboarding` tem arquivos de `webapp/` mais novos (11). E o **resíduo órfão `ctx-runs/dist/i18n/i18n_pt.properties` já foi eliminado** — o fixture natural do TC-CF-8 sumiu. O gap que o D4 fecha continua o mesmo (nada IMPEDE a regressão; o estado limpo de hoje é disciplina, não mecanismo); o TC-CF-8 passa a validar o pós-build limpo sem o bônus do órfão, e o TC-CF-10 (mutação) segue provando a classe.
+7. **A cadeia do `lint` já contém `check:apps`** ([PLAN_CTX_OCP_SHELL](PLAN_CTX_OCP_SHELL.md) executado em 2026-08-18): `package.json:9-11`. O wiring do §4.5 **concatena** `check:front` exatamente como a cadeia final prevista já descrevia. `tools/` ganhou também `check-apps.js` e `stage-cdm.js` — nenhum dos dois é tocado por esta frente.
+8. **Âncoras deslocadas no `mta.yaml`** (o `stage-cdm` entrou no `before-all:47`): `SESSION_TIMEOUT: 30` em `:92` (era `:90`); módulos `type: html5` em `:123-190` (era `:107-172`). `check-deps.js` está com **165 linhas** (bloco de saída `:159-165`). Tudo nominal — nenhum conteúdo mudou, só posição.
+
 ---
 
 ## 1. Contexto
@@ -49,10 +65,10 @@
 
 - **BaseController: 7 cópias, 7 md5 distintos, 206–453 linhas** (medido: launchpad 206, settings 278, runs 299, onboarding 304, sources 314, rules 341, matrices 453). Corpo comum replicado nos 7: idioma (`getLanguage`/`withLanguage`/`_readStoredLanguage`/`_storeLanguage`), menu de usuário (`onUserPress`/`onChangeLangSelect`/`onHome`/`onLogout`), `getOwnerModel`; em 6/7: `setupUserModel`, `_appNamespace`. Só em `ctx-matrices`: `fail()` (`:245-287`), `applyContainsFilter` (`:372-402`), `confirm` (`:410-423`); em matrices+rules: `onHelp`/`loadFragment`. O anti-padrão em tamanho real é o Sentinel: 26 cópias, 26 hashes, correções que nunca migraram (health-check doc 02 §3).
 - **Paginação: 2 implementações locais + 1 gap.** `ctx-matrices/webapp/service/Backend.js:169-184` (`list()` segue `@odata.nextLink` até o fim; `:21-23` documenta a armadilha do corte em 1000) e `ctx-rules/webapp/model/backend.js:108-127` (`readAll()`); `ctx-onboarding/webapp/service/Api.js:209-213` (`list`) e `:224-228` (`callFunction`) leem `value` e **param** — e `models.js:131-135` mitiga com `setSizeLimit(1000)` fixo no JSONModel do wizard. FEs (`ctx-sources`/`ctx-runs`) delegam ao `sap.fe`.
-- **Guarda de sessão: inexistente** (doc 07 §1, matriz completa). 401 e 403 caem juntos em "Sem permissão" (`apps/shared/api-error.js:88-93`; `ctx-matrices/.../BaseController.js:255-261`); sem interceptor fetch/XHR, sem timer client-side (só o servidor: `mta.yaml:90`), sem banner offline — queda de rede vira "Failed to fetch" genérico. Zero menção à pendência em `README.md`/`docs/qualidade-ui.md`.
-- **`dist/` defasado nos 7 apps** (§0.1-①) sem nenhum tripwire; o `mbt build` rebuilda cada `dist/` (builder custom `npm ci && npm run build`, `mta.yaml:107-172`), mas nada verifica o resultado nem protege fluxos fora do `mbt`.
-- **Paridade i18n é checklist manual** (`docs/qualidade-ui.md:17-20` exige "exatamente as mesmas chaves") — foi violada, corrigida à mão (§0.1-②) e pode regredir amanhã. A norma do backend ([ui5-frontend.md](../standards/ui5-frontend.md):36-39) ainda prescreve 3 arquivos (`i18n`+`_pt`+`_en`) enquanto o shell usa 2 (base pt-BR sem sufixo + `_en`, `supportedLocales ["", "en"]`), e `:59` exige TypeScript contra os 7 apps JS (P6).
-- Infra de qualidade existente no shell: `npm run lint` = `eslint . && node tools/check-deps.js` (`package.json:9-10`); `tools/sync-shared.js` copia `apps/shared/*.js` → `apps/<app>/webapp/shared/` (`:22-34`), amarrado no `before-all` do `mta.yaml:47-58` e no `prebuild` de cada app. Não há runner de teste — os gates são node scripts + eslint + build.
+- **Guarda de sessão: inexistente** (doc 07 §1, matriz completa). 401 e 403 caem juntos em "Sem permissão" (`apps/shared/api-error.js:88-93`; `ctx-matrices/.../BaseController.js:255-261`); sem interceptor fetch/XHR, sem timer client-side (só o servidor: `mta.yaml:92`), sem banner offline — queda de rede vira "Failed to fetch" genérico. Zero menção à pendência em `README.md`/`docs/qualidade-ui.md`.
+- **`dist/` sem nenhum tripwire** (defasado nos 7 na concepção, §0.1-①; hoje 1/7 e órfão eliminado, §0.1-⑥ — o estado limpo é disciplina, não mecanismo); o `mbt build` rebuilda cada `dist/` (builder custom `npm ci && npm run build`, `mta.yaml:123-190`), mas nada verifica o resultado nem protege fluxos fora do `mbt`.
+- **Paridade i18n é checklist manual** (`docs/qualidade-ui.md:17-20` exige "exatamente as mesmas chaves") — foi violada, corrigida à mão (§0.1-②) e pode regredir amanhã. A norma do backend ([ui5-frontend.md](../../standards/ui5-frontend.md):36-39) ainda prescreve 3 arquivos (`i18n`+`_pt`+`_en`) enquanto o shell usa 2 (base pt-BR sem sufixo + `_en`, `supportedLocales ["", "en"]`), e `:59` exige TypeScript contra os 7 apps JS (P6).
+- Infra de qualidade existente no shell (re-medida em 2026-08-18): `npm run lint` = `eslint . && npm run check:deps && npm run check:apps` (`package.json:9-11` — o `check:apps` entrou com [PLAN_CTX_OCP_SHELL](PLAN_CTX_OCP_SHELL.md)); `tools/sync-shared.js` copia `apps/shared/*.js` → `apps/<app>/webapp/shared/` (`:22-34`), amarrado no `before-all` do `mta.yaml:47-60` (que hoje também roda o `stage-cdm.js`) e no `prebuild` de cada app. Não há runner de teste — os gates são node scripts + eslint + build.
 
 ### 1.2 Problema
 
@@ -77,21 +93,21 @@ Cada correção no corpo comum do BaseController precisa ser repetida 7 vezes (o
 | Recurso | Estado | Localização verificável |
 |---|---|---|
 | `tools/sync-shared.js` (mecanismo de distribuição) | **Existente** | `../mav-context-engine-shell/tools/sync-shared.js:22-34` |
-| `tools/check-deps.js` (molde dos checks novos — bloco de saída `exit 1` nomeando o culpado) | **Existente** | `../mav-context-engine-shell/tools/check-deps.js:154-159` |
+| `tools/check-deps.js` (molde dos checks novos — bloco de saída `exit 1` nomeando o culpado) | **Existente** | `../mav-context-engine-shell/tools/check-deps.js` — 165 linhas, bloco de saída `:159-165` |
 | `apps/shared/api-error.js` | **Existente — editado (D3)** | `../mav-context-engine-shell/apps/shared/api-error.js:88-93` |
 | 7× `BaseController.js` | **Existentes — viram extensões finas (D1)** | `../mav-context-engine-shell/apps/ctx-*/webapp/controller/BaseController.js` |
 | `apps/shared/base-controller-core.js` | **NOVO (criado neste PLAN)** | `../mav-context-engine-shell/apps/shared/` |
 | `apps/shared/odata-paging.js` | **NOVO (criado neste PLAN)** | idem |
 | `apps/shared/session-guard.js` | **NOVO (harvest adaptado neste PLAN)** | idem; origem `sentinel-shell/apps/shared/session-guard.js` (373 l) |
 | 7× `index.html`, `Backend.js` / `backend.js` / `Api.js` / `models.js` | **Existentes — editados (D2/D3)** | `../mav-context-engine-shell/apps/ctx-*/webapp/index.html`; `.../ctx-matrices/webapp/service/Backend.js:169-184`, `.../ctx-rules/webapp/model/backend.js:108-127`, `.../ctx-onboarding/webapp/service/Api.js:209-228`, `.../ctx-onboarding/webapp/model/models.js:131-135` |
-| `package.json` (cadeia `lint`/`build`) e `docs/qualidade-ui.md` do shell | **Existentes — editados (D1/D4/D5)** | `../mav-context-engine-shell/package.json:9-10`; `../mav-context-engine-shell/docs/qualidade-ui.md:17-20` |
+| `package.json` (cadeia `lint`/`build`) e `docs/qualidade-ui.md` do shell | **Existentes — editados (D1/D4/D5)** | `../mav-context-engine-shell/package.json:8-11`; `../mav-context-engine-shell/docs/qualidade-ui.md:17-20` |
 | `tools/check-shared.js` / `check-dist.js` / `check-i18n.js` / `test-session-guard.js` / `test-odata-paging.js` / `test-api-error.js` | **NOVOS (criados neste PLAN)** | `../mav-context-engine-shell/tools/` |
 
 ---
 
 ## 3. Arquitetura — decisões
 
-**Sem ADR novo** — nenhuma decisão estrutural nova: o posicionamento em shell separado é o [ADR-0002](../architecture/adr/ADR-0002-apps-ui5-em-shell-separado.md) e a fonte única distribuída por `sync-shared` já é o mecanismo vigente do repo (P4). O item que mais se aproximaria de estrutural — o interceptor global de `fetch`/XHR nos 7 apps (D3) — é **passthrough por desenho** (só observa status/headers e repassa a resposta, §3.2/R2): não muda contrato, camada de dados nem fronteira de módulo, e é reversível apagando 1 `<script>`/`require` por app. Decisões de mecanismo ficam registradas aqui e na norma [ui5-frontend.md](../standards/ui5-frontend.md) (§3.7).
+**Sem ADR novo** — nenhuma decisão estrutural nova: o posicionamento em shell separado é o [ADR-0002](../../architecture/adr/ADR-0002-apps-ui5-em-shell-separado.md) e a fonte única distribuída por `sync-shared` já é o mecanismo vigente do repo (P4). O item que mais se aproximaria de estrutural — o interceptor global de `fetch`/XHR nos 7 apps (D3) — é **passthrough por desenho** (só observa status/headers e repassa a resposta, §3.2/R2): não muda contrato, camada de dados nem fronteira de módulo, e é reversível apagando 1 `<script>`/`require` por app. Decisões de mecanismo ficam registradas aqui e na norma [ui5-frontend.md](../../standards/ui5-frontend.md) (§3.7).
 
 ### 3.1 Decisão central (D1): base comum sincronizada + extensão fina por app
 
@@ -146,7 +162,7 @@ O Sentinel serve o guard por rota `^/shared/` do approuter (`localDir: static`).
 
 ### 3.7 D5 — paridade i18n chave-a-chave como lint
 
-Contagem de linhas rejeitada em 1 frase: contagem igual não prova chave igual (hoje as contagens batem — §0.1-② — e isso não provaria nada). **Escolhida:** `tools/check-i18n.js` compara o CONJUNTO de chaves de `i18n.properties` (base pt-BR) × `i18n_en.properties` por app e falha nomeando app, chave e lado faltante; entra no `npm run lint` (o gate que o CI e o operador já rodam). Na mesma janela, a norma [ui5-frontend.md](../standards/ui5-frontend.md) é atualizada: `:36-39` passa a registrar o esquema real do shell (base pt-BR sem sufixo + `_en`, `supportedLocales ["", "en"]` nos dois lugares do manifest) e `:59` ganha a exceção registrada (apps do shell CTX são JS por decisão do PROMPT_CTX_UI_WORKZONE; TS permanece o default para app novo que nasça TS). `docs/qualidade-ui.md:17-20` troca o item manual pelos comandos.
+Contagem de linhas rejeitada em 1 frase: contagem igual não prova chave igual (hoje as contagens batem — §0.1-② — e isso não provaria nada). **Escolhida:** `tools/check-i18n.js` compara o CONJUNTO de chaves de `i18n.properties` (base pt-BR) × `i18n_en.properties` por app e falha nomeando app, chave e lado faltante; entra no `npm run lint` (o gate que o CI e o operador já rodam). Na mesma janela, a norma [ui5-frontend.md](../../standards/ui5-frontend.md) é atualizada: `:36-39` passa a registrar o esquema real do shell (base pt-BR sem sufixo + `_en`, `supportedLocales ["", "en"]` nos dois lugares do manifest) e `:59` ganha a exceção registrada (apps do shell CTX são JS por decisão do PROMPT_CTX_UI_WORKZONE; TS permanece o default para app novo que nasça TS). `docs/qualidade-ui.md:17-20` troca o item manual pelos comandos.
 
 ---
 
@@ -205,7 +221,7 @@ sap.ui.define([
 
 Cópia adaptada de `sentinel-shell/apps/shared/session-guard.js` (373 l, IIFE zero-dep, UI em HTML nativo — carrega antes do UI5). Preservado verbatim: `_shouldTrigger` (401 sempre; 403 **só** com `x-csrf-token: Required` — `:200-210`), interceptor fetch (`:214-227`), timer de inatividade com aviso 2 min antes (`:299-308`), banners online/offline (`:365-371`), diálogo com `location.reload()` (`:147`), i18n pt/en embutido. Adaptações:
 
-- **Chave de idioma** `mafUserLang` → `ctxUserLang` (`:34`); `SESSION_TIMEOUT` comentado contra `mta.yaml:90` (P7).
+- **Chave de idioma** `mafUserLang` → `ctxUserLang` (`:34`); `SESSION_TIMEOUT` comentado contra `mta.yaml:92` (P7).
 - **Correção de ordem no caminho XHR:** mover o `xhr.addEventListener('load', …)` do wrapper de `send` (origem `:239-249`, registro em `:243`) para o wrapper de `open` (`:231-237`) — em `open` o listener do guard é registrado **antes** dos handlers que o app anexa entre `open()` e `send()`, que é o que torna verdadeira a afirmação de ordem do §3.2 (discriminador: TC-CF-6b).
 - **Idempotência:** `if (window["ctx-session-guard"]) { return; }` no topo do IIFE — o guard é carregado por duas vias (index.html no standalone, `Component.js` no Work Zone, §3.5) e não pode reinstalar interceptores (TC-CF-13).
 - **Export para integração e teste:** `window["ctx-session-guard"] = { isExpired, trigger, _shouldTrigger }` (o Sentinel não expõe — é o que torna TC-CF-5/6 executáveis em node e o desvio do api-error possível). `trigger(status, getHeader)` aplica `_shouldTrigger` e abre o diálogo **uma vez só**; chamá-lo com o diálogo já aberto é no-op.
@@ -290,7 +306,7 @@ Todos no molde de `tools/check-deps.js` (node puro, exit 1 nomeando o culpado):
 
 ### 4.6 Docs (D3/D5)
 
-`docs/qualidade-ui.md` (shell): itens de paridade i18n (`:17-20`) apontam `node tools/check-i18n.js`; seção nova curta "Guarda de sessão" (o que o guard cobre, o discriminador 403, como testar); item de `dist/` aponta `check-dist.js`. [ui5-frontend.md](../standards/ui5-frontend.md) (este repo): §3.7. Endpoint/action novos: **nenhum** — sem mudança em `docs/api/`.
+`docs/qualidade-ui.md` (shell): itens de paridade i18n (`:17-20`) apontam `node tools/check-i18n.js`; seção nova curta "Guarda de sessão" (o que o guard cobre, o discriminador 403, como testar); item de `dist/` aponta `check-dist.js`. [ui5-frontend.md](../../standards/ui5-frontend.md) (este repo): §3.7. Endpoint/action novos: **nenhum** — sem mudança em `docs/api/`.
 
 ---
 
@@ -310,7 +326,7 @@ Não há runner de teste no shell (§1.1): os gates são os scripts de `tools/` 
 | TC-CF-6 | discriminador D3 — 403 de negócio NÃO dispara | stub node | idem | `(403, sem header) === false`; `(403, "Required") === true` |
 | TC-CF-6b | **discriminador de ORDEM no XHR** (§3.2) | stub node com `XMLHttpRequest` fake; o app registra `onload` **entre** `open()` e `send()` | `node tools/test-session-guard.js` | em 401, o hook do guard é invocado **antes** do handler do app (falha se o listener voltar ao wrapper de `send`) |
 | TC-CF-7 | fallback D3 — guard ausente degrada | stub de `sap.ui.define`/`MessageBox`; (a) sem `window["ctx-session-guard"]`, (b) com o guard | `node tools/test-api-error.js` | (a) `handle({status:401})` → **1** `MessageBox.warning`; (b) → **0** warnings e **1** `g.trigger` — nunca silêncio, nunca caixa dupla |
-| TC-CF-8 | happy D4 — pós-build limpo | `npm run build` | `node tools/check-dist.js` | exit 0 (inclui órfão de `ctx-runs/dist/i18n/` eliminado pelo `--clean-dest`) |
+| TC-CF-8 | happy D4 — pós-build limpo | `npm run build` | `node tools/check-dist.js` | exit 0 (o órfão histórico de `ctx-runs/dist/i18n/` já foi eliminado antes desta entrega — §0.1-⑥; o check cobre a classe, e órfão plantado volta a ser FAIL) |
 | TC-CF-9 | retrocompat D2 — assinaturas preservadas | — | `grep -n "list: function\|readAll: function" (Backend.js, backend.js, Api.js)` | mesmas assinaturas públicas; loops locais de nextLink → 0 fora do helper |
 | TC-CF-10 | guard D4 (mutação) | plantar arquivo novo em `webapp/` de 1 app pós-build | `node tools/check-dist.js` | exit 1 nomeando app + arquivo |
 | TC-CF-11 | guard D5 (mutação) | plantar chave só no `i18n.properties` de 1 app | `node tools/check-i18n.js` | exit 1 nomeando app + chave + lado |
@@ -333,9 +349,9 @@ Sem efeito persistido — nenhuma escrita em banco nesta entrega; a cadeia não 
 | 6 | Sem dupla caixa em 401 | no cenário do elo 3, NENHUM MessageBox "Sem permissão" por trás do diálogo | ramo `g.trigger()` do api-error/`fail` (§4.3); se falhar só no `ctx-settings`, é a ordem do XHR — TC-CF-6b |
 | 7 | Banners de rede | DevTools offline → banner; online → some | listeners (§4.3) |
 | 8 | Idioma viaja | com `ctxUserLang=en`, textos do diálogo/banners em inglês | adaptação da chave (`:34`) |
-| 9 | Guard vivo no **Work Zone** (federado) | no launchpad da Work Zone, abrir 1 tile → DevTools: `window["ctx-session-guard"]` definido **sem** o `index.html` no caminho | `sap.ui.require` do `Component.js` (§3.5-b); elo 2 cobre só o standalone |
+| 9 | Guard vivo no **Work Zone** (federado) — **CONDICIONADO** (2026-08-18): o serving federado responde 404/500 (`DT-CTX-WZ-SERVING-01` represada), então este elo **não é observável hoje**. Prova de entrega substituta: call site estático (`grep -ln "shared/session-guard" apps/*/webapp/Component.js` → 7) + o guard dentro do zip publicado (inspeção de 1 zip, §9.8). A observação no Work Zone roda no **gatilho do reteste** daquela DT | no launchpad da Work Zone, abrir 1 tile → DevTools: `window["ctx-session-guard"]` definido **sem** o `index.html` no caminho | `sap.ui.require` do `Component.js` (§3.5-b); elo 2 cobre só o standalone |
 
-**Timer de inatividade (§9.5): cobertura declarada.** Nenhum elo acima e nenhum TC do §5.1 exercita a passagem de 28/30 min — esperar meia hora não é elo de cadeia. O timer fica coberto por: (a) o grep de constante cruzado guard ↔ `mta.yaml:90` do §7 (R5), e (b) verificação manual opcional com `SESSION_TIMEOUT` reduzido por override local (aviso deve aparecer em N−2 min). É resíduo consciente, não omissão.
+**Timer de inatividade (§9.5): cobertura declarada.** Nenhum elo acima e nenhum TC do §5.1 exercita a passagem de 28/30 min — esperar meia hora não é elo de cadeia. O timer fica coberto por: (a) o grep de constante cruzado guard ↔ `mta.yaml:92` do §7 (R5), e (b) verificação manual opcional com `SESSION_TIMEOUT` reduzido por override local (aviso deve aparecer em N−2 min). É resíduo consciente, não omissão.
 
 ---
 
@@ -347,9 +363,9 @@ Sem efeito persistido — nenhuma escrita em banco nesta entrega; a cadeia não 
 | R2 | Interceptar `window.fetch`/XHR globalmente afeta chamadas internas do UI5 (V4 model do ctx-settings usa XHR) | Quebra de carga de dados | O guard só OBSERVA a resposta e repassa (passthrough — desenho do Sentinel, provado em produção com 15 apps UI5); cadeia §5.2 cobre o ctx-settings |
 | R3 | Dupla UI de erro em 401 (diálogo do guard + MessageBox do api-error) | UX confusa | Desvio **independente de ordem** — `g.trigger()`, não `isExpired()` (§3.2/§4.3) — mais a correção de ordem do listener XHR; elo 6 da cadeia e TC-CF-6b; fallback declarado quando o guard não carrega (TC-CF-7) |
 | R4 | `check-dist.js` com falso positivo por mtime (OneDrive/relógio/copy) | Build vermelho espúrio | Comparação newest×newest por app (não par-a-par), mensagem nomeando o arquivo culpado; escape documentado = rebuildar o app |
-| R5 | Timer do guard defasa do `SESSION_TIMEOUT` do approuter se um dos lados mudar | Aviso mente para o usuário | Comentário cruzado nos DOIS arquivos (guard ↔ `mta.yaml:90`); item de checklist grepável |
-| R6 | Escopo residual desta frente | — | Fora por decisão, **com dono nomeado**: `check-apps.js` das 5 listas paralelas (H5) e `new-app-guide` do shell (H6) são entrega de [PLAN_CTX_OCP_SHELL](PLAN_CTX_OCP_SHELL.md), que executa **antes** desta frente (Dependências); i18n de textos do servidor é [PLAN_CTX_I18N_BACKEND](done/PLAN_CTX_I18N_BACKEND.md) (DT já registrada). Sem dono: OPA/QUnit (não há runner no shell — o gate segue lint+build+cadeia) |
-| R7 | Norma atualizada ([ui5-frontend.md](../standards/ui5-frontend.md)) diverge de `docs/qualidade-ui.md` do shell | Duas verdades | As duas mudam na MESMA etapa (§8-5), uma referenciando a outra |
+| R5 | Timer do guard defasa do `SESSION_TIMEOUT` do approuter se um dos lados mudar | Aviso mente para o usuário | Comentário cruzado nos DOIS arquivos (guard ↔ `mta.yaml:92`); item de checklist grepável |
+| R6 | Escopo residual desta frente | — | Fora por decisão, **com dono nomeado**: `check-apps.js` das 5 listas paralelas (H5) e `new-app-guide` do shell (H6) são entrega de [PLAN_CTX_OCP_SHELL](PLAN_CTX_OCP_SHELL.md), que executa **antes** desta frente (Dependências); i18n de textos do servidor é [PLAN_CTX_I18N_BACKEND](PLAN_CTX_I18N_BACKEND.md) (DT já registrada). Sem dono: OPA/QUnit (não há runner no shell — o gate segue lint+build+cadeia) |
+| R7 | Norma atualizada ([ui5-frontend.md](../../standards/ui5-frontend.md)) diverge de `docs/qualidade-ui.md` do shell | Duas verdades | As duas mudam na MESMA etapa (§8-5), uma referenciando a outra |
 
 ---
 
@@ -372,7 +388,7 @@ Sem efeito persistido — nenhuma escrita em banco nesta entrega; a cadeia não 
 - [ ] Timer×servidor: `grep -n "SESSION_TIMEOUT" mta.yaml apps/shared/session-guard.js` → 30 nos dois, com comentário cruzado (R5)
 - [ ] `docs/qualidade-ui.md` (shell) aponta os 3 checks (`check-shared`, `check-dist`, `check-i18n`) e tem a seção "Guarda de sessão"
 - [ ] **[MCE]** Norma: `grep -n "i18n_en" docs/standards/ui5-frontend.md` → esquema do shell registrado; `grep -ni "javascript" docs/standards/ui5-frontend.md` → exceção registrada
-- [ ] Cadeia §5.2 executada em DEV com evidência colada (elos 3, 5, 6 e 9 são o DoD do D3)
+- [ ] Cadeia §5.2 executada em DEV com evidência colada — **elos 3, 5 e 6 são o DoD do D3** (standalone); o elo 9 (federado) fica **condicionado** ao reteste da `DT-CTX-WZ-SERVING-01` (represada — serving 404/500), com a prova substituta de entrega: `grep -ln "shared/session-guard" apps/*/webapp/Component.js` → 7 **e** o guard presente no zip publicado. A observação federada NÃO bloqueia o arquivamento do par; ela herda o gatilho da DT represada, que já tem dono e reteste registrados
 
 ---
 
@@ -395,8 +411,8 @@ Sem efeito persistido — nenhuma escrita em banco nesta entrega; a cadeia não 
 
 | Campo | Valor |
 |---|---|
-| **Shell** | `mav-context-engine-shell` (existente — ADR [ADR-0002](../architecture/adr/ADR-0002-apps-ui5-em-shell-separado.md)); nenhum app novo, nenhuma superfície nova |
-| **Justificativa** | Consolidação de infraestrutura comum dos 7 apps já posicionados; posicionamento decidido no [PLAN_CTX_UI_WORKZONE.md](done/PLAN_CTX_UI_WORKZONE.md) §9.1 e inalterado |
+| **Shell** | `mav-context-engine-shell` (existente — ADR [ADR-0002](../../architecture/adr/ADR-0002-apps-ui5-em-shell-separado.md)); nenhum app novo, nenhuma superfície nova |
+| **Justificativa** | Consolidação de infraestrutura comum dos 7 apps já posicionados; posicionamento decidido no [PLAN_CTX_UI_WORKZONE.md](PLAN_CTX_UI_WORKZONE.md) §9.1 e inalterado |
 | **Serviços consumidos** | Inalterados (`/odata/v4/main`); zero endpoint/action novo no backend |
 | **Roles** | Inalteradas (`Viewer`/`Admin`/`TenantAdmin`); o 403 de negócio continua sendo mensagem do api-error — o guard não toca autorização |
 | **App de referência** | `ctx-matrices` (cópia doadora do core D1); harvest externo: `sentinel-shell/apps/shared/session-guard.js` e `_fetchPaged` do `sentinel-internal-shell` (§0.1-⑤) |
@@ -410,7 +426,7 @@ Sem efeito persistido — nenhuma escrita em banco nesta entrega; a cadeia não 
 | `ctx-onboarding` | `Api.list`/`callFunction` paginados; `setSizeLimit` dinâmico | Fluxo do wizard |
 | `ctx-settings` / `ctx-launchpad` | Só o comum (guard + core) — sem call site de paginação (§0.1-③, P2) | Leituras V4 `requestContexts` (settings) |
 
-**Fora de escopo:** `check-apps.js` das 5 listas paralelas e `new-app-guide` (H5/H6) → entrega de [PLAN_CTX_OCP_SHELL](PLAN_CTX_OCP_SHELL.md), que executa antes desta frente; OPA/QUnit → sem runner no shell (gate segue lint+build+cadeia); i18n de textos do servidor → [PLAN_CTX_I18N_BACKEND](done/PLAN_CTX_I18N_BACKEND.md) (DT já registrada no backend); migração TS → P6.
+**Fora de escopo:** `check-apps.js` das 5 listas paralelas e `new-app-guide` (H5/H6) → entrega de [PLAN_CTX_OCP_SHELL](PLAN_CTX_OCP_SHELL.md), que executa antes desta frente; OPA/QUnit → sem runner no shell (gate segue lint+build+cadeia); i18n de textos do servidor → [PLAN_CTX_I18N_BACKEND](PLAN_CTX_I18N_BACKEND.md) (DT já registrada no backend); migração TS → P6.
 
 ### 9.3 Integração com backend
 
@@ -440,7 +456,7 @@ Textos pt/en embutidos no guard (carrega antes do UI5 — não há bundle dispon
 
 ### 9.6 Regras de negócio e permissões por role
 
-Inalteradas — a tabela do [PLAN_CTX_UI_WORKZONE.md](done/PLAN_CTX_UI_WORKZONE.md) §9.6 permanece o contrato. Regra nova de UI (só apresentação): 401 = sessão (diálogo), 403 sem challenge CSRF = negócio ("Sem permissão"). Quem barra continua sendo o backend.
+Inalteradas — a tabela do [PLAN_CTX_UI_WORKZONE.md](PLAN_CTX_UI_WORKZONE.md) §9.6 permanece o contrato. Regra nova de UI (só apresentação): 401 = sessão (diálogo), 403 sem challenge CSRF = negócio ("Sem permissão"). Quem barra continua sendo o backend.
 
 ### 9.7 Arquivos e integração no shell
 

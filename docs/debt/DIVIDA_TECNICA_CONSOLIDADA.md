@@ -43,6 +43,8 @@ Quando uma DT é **resolvida**:
 | [§3](#3--f2--modelo--motor-prompt_ctx_modelo_motor) | F2 / Modelo + motor (PROMPT_CTX_MODELO_MOTOR) | ativa | 1 (⛔ decisão) |
 | [§8](#8--f7--ui-e-work-zone-prompt_ctx_ui_workzone) | F7 / UI e Work Zone (PROMPT_CTX_UI_WORKZONE) | ativa | 4 (1 represada) |
 | [§9](#9--listagem-de-destinations-achado-em-revisão-adversarial) | Listagem de destinations (achado em revisão adversarial) | ativa | 1 |
+| [§10](#10--consolidação-do-front-end-do-shell-prompt_ctx_consolidacao_front) | Consolidação do front-end do shell (PROMPT_CTX_CONSOLIDACAO_FRONT) | ativa | 2 |
+| [§11](#11--porta-push-event-mesh-prompt_ctx_ingestao_s4_push) | Porta push Event Mesh (PROMPT_CTX_INGESTAO_S4_PUSH) | ativa | 3 |
 
 ## §2 — F1 / SaaS multitenant (PROMPT_CTX_SAAS_MTXS)
 
@@ -131,3 +133,82 @@ Quando uma DT é **resolvida**:
 - **O que precisa ser feito:** a guarda passa a **devolver** o token que provou e a listagem passa a **usá-lo**, em vez de deixar o SDK adquirir um segundo token com degrau de provider. `fetchDestinations` é exportado em `@sap-cloud-sdk/connectivity/internal` e **lança** em falha (`destination-service.js:82-85`) — não existe fallback de provider nesse caminho. Manter o `delete d.authTokens` que o acessor de alto nível fazia. Teste discriminador que isso torna possível: `_setListLookup` assertar que `opts.token` recebido é **exatamente** o devolvido por `_setServiceToken`, e falhar se `lookupAll` for chamado sem `token`. Mitigação inferior (se não se quiser a entrada `/internal`): trocar `useCache: false` por `true` em `:401` — não amarra de fato, só encurta a janela.
 - **Fora do escopo de onde foi achada:** descoberta na revisão adversarial do [PROMPT_CTX_QUALIDADE_ESTATICA](../work/done/PROMPT_CTX_QUALIDADE_ESTATICA.md), cujo escopo estava fechado nos itens A1–A4 do health-check (premissa P2). O defeito é **anterior** àquela entrega — as linhas `:399-401` são o desenho original da F7; a entrega só trocou a mensagem de log do ramo vizinho. Corrigir aqui exigiria dependência nova, redesenho de `lookupAll` e validação de runtime própria contra o BTP: é PLAN próprio.
 - **Origem:** revisão adversarial de 2026-08-14 (4 lentes independentes, 16 alegações, 3 sobreviventes), durante a execução do PROMPT_CTX_QUALIDADE_ESTATICA
+
+
+## §10 — Consolidação do front-end do shell (PROMPT_CTX_CONSOLIDACAO_FRONT)
+
+### [CF] DT-VALIDATION-RUNTIME-PENDING-04 ⚠️ PARCIAL — falta só o discriminador do 403 de negócio (exige usuário Viewer)
+
+- **ID:** DT-VALIDATION-RUNTIME-PENDING-04
+- **Tipo:** Validação de runtime pendente, **reduzida ao resíduo** ([DT_GUIDE §4.3](../process/DT_GUIDE.md))
+- **Severidade:** 🟠 Média
+- **O que JÁ foi observado (2026-08-19, Chromium headless com sessão real, em 3 rodadas de correção + deploy):** a cadeia §5.2 do PLAN foi percorrida em navegador nos 7 apps. **Elo 2** — `window["ctx-session-guard"]` definido nos 7. **Elo 3** — cookies de sessão apagados e leitura disparada → overlay com título "Sessão expirada" e botão "Atualizar aplicação". **Elo 6** — nenhum MessageBox de negócio por trás do diálogo (contagem 0). **Elo 7** — banner "Conexão de rede perdida…" aparece ao ficar offline e some ao voltar. **Elo 8** — com `ctxUserLang=pt` o diálogo sai em português; com `en`, "Session expired" / "Reload application". Estado final por app: `ctx-launchpad`, `ctx-matrices` e `ctx-rules` sem nenhum erro; `ctx-sources` e `ctx-runs` só com ruído de infraestrutura do launchpad (`/sap/bc/lrep/*` 404 e telemetria do FLP 403 — pré-existentes, e o próprio UI5 registra "Application startup continues without data from this storage"); `ctx-settings` com o 403 do handshake de CSRF, que é o fluxo normal do `ODataModel` V4 e conclui com dados (`200 $metadata` → `403 $batch` → `200 HEAD` → `200 $batch`).
+- **Resíduo (é só isto):** **elo 5 — o discriminador do 403 de NEGÓCIO.** Com um usuário só-`Viewer`, disparar uma mutação e confirmar MessageBox "Sem permissão" **sem** diálogo de sessão por cima.
+- **Passos exatos:** criar (ou receber) um usuário com apenas a role collection de `Viewer` no tenant `customer-consumer-subaccount`; abrir `https://customer-consumer-subaccount-mav-ctx-shell.cfapps.us10-001.hana.ondemand.com/ctx-matrices/?sap-ui-language=pt` com ele; tentar publicar ou alterar uma matriz.
+- **Output esperado concreto:** `MessageBox` com título "Sem permissão" trazendo a mensagem do backend; `document.getElementById("ctx-session-expired-overlay")` → `null`; `window["ctx-session-guard"].isExpired()` → `false`.
+- **Bloqueador:** não existe usuário sem permissão de escrita no tenant de teste — com `admin@test.com` toda mutação é autorizada e o 403 de negócio não chega a acontecer. **Gatilho:** existir esse usuário.
+- **Por que não bloqueou o arquivamento do par (decisão do operador, 2026-08-19):** o lado do CÓDIGO está provado por teste discriminador — `tools/test-session-guard.js` prova que 403 **nunca** dispara o diálogo (em nenhuma forma, nem com desafio de CSRF) e `tools/test-api-error.js` prova que o 403 mostra "Sem permissão" com e sem o guard carregado. O que falta é a confirmação em tela de um caminho já coberto por mecanismo.
+- **Origem:** [PROMPT_CTX_CONSOLIDACAO_FRONT](../work/done/PROMPT_CTX_CONSOLIDACAO_FRONT.md), ETAPA 7 (2026-08-18); reduzida ao resíduo em 2026-08-19, após a varredura de navegador.
+
+### [CF] DT-CTX-UI5-TEMPLATE-SHAREABLE-01 — `[FUTURE FATAL]` de `templateShareable` no ctx-onboarding
+
+- **ID:** DT-CTX-UI5-TEMPLATE-SHAREABLE-01
+- **Tipo:** Dívida de compatibilidade com versão futura do framework
+- **Severidade:** 🟡 Baixa
+- **Sintoma:** no boot do `ctx-onboarding`, o UI5 loga `[FUTURE FATAL] During a clone operation, a template was found that neither was marked with 'templateShareable' (true or false) nor has a parent's aggregation name`. É um binding de agregação numa view usando template sem a marcação explícita.
+- **Impacto / Risco:** nenhum hoje — a tela funciona e o wizard opera. Mas o próprio UI5 classifica como `FUTURE FATAL`: numa versão futura deixa de ser aviso e passa a derrubar o app.
+- **O que precisa ser feito:** localizar o `template` da agregação nas views do `ctx-onboarding` e marcar `templateShareable="false"` (ou `"true"`, se o template for reaproveitado entre clones — a escolha errada troca um defeito por outro).
+- **Fora do escopo de onde foi achada:** o [PROMPT_CTX_CONSOLIDACAO_FRONT](../work/done/PROMPT_CTX_CONSOLIDACAO_FRONT.md) não tocou nenhuma view — o aviso é pré-existente e só ficou visível porque a varredura de navegador passou a ler o console do browser.
+- **Origem:** varredura de navegador do [PROMPT_CTX_CONSOLIDACAO_FRONT](../work/done/PROMPT_CTX_CONSOLIDACAO_FRONT.md), 2026-08-19.
+
+
+## §11 — Porta push Event Mesh (PROMPT_CTX_INGESTAO_S4_PUSH)
+
+### [F4b] DT-CTX-TENANT-DDL-UPGRADE-01 — coluna nova NÃO chega ao container do assinante
+
+- **ID:** DT-CTX-TENANT-DDL-UPGRADE-01
+- **Tipo:** Defeito de pipeline de deploy (migração de frota multitenant)
+- **Severidade:** 🔴 Alta
+- **Sintoma:** depois de `mbt build` + `cf deploy` com colunas novas em `db/schema.cds`, toda leitura que as cita falha no assinante com `invalid column name: $S.CONNECTORTYPE`. Medido em 2026-08-19 no tenant `90ea880a-…`: `SELECT COLUMN_NAME FROM SYS.TABLE_COLUMNS WHERE UPPER(TABLE_NAME) LIKE '%SOURCES%'` devolve as 14 colunas antigas e **nenhuma** das duas novas (`CONNECTORTYPE`, `PUSHCREDENTIALHASH`).
+- **O que já foi descartado (medido, não suposto):**
+  1. **não é build**: `gen/db/src/gen/mav.context.Sources.hdbtable` local TEM `connectorType NVARCHAR(30)` e `pushCredentialHash NVARCHAR(128)`;
+  2. **não é modelo desatualizado no sidecar**: no droplet do `mav-ctx-mtx`, `grep -c connectorType /home/vcap/app/_main/srv/csn.json` → **5**;
+  3. **não é upgrade que não rodou**: o hook `upgrade-all` rodou no deploy (`APP/TASK/upgrade`, `successfully deployed to tenant 90ea880a-…`, `Exit status 0`) e um `cf run-task mav-ctx-mtx --command "cds-mtx upgrade '*'"` manual repetiu o mesmo desfecho — **com as colunas continuando ausentes depois**.
+- **Diagnóstico:** os dois upgrades registram `with options: { skipResources: true }`. Com esse flag o `cds-mtx` **reaproveita os artefatos HDI já presentes no container** e só re-executa o deployment do que está lá — DDL nova não sobe. O modelo chega ao sidecar; os *resources* não chegam ao container.
+- **Impacto / Risco:** **qualquer** entrega futura que acrescente coluna sobe verde (suíte, lint, deploy, upgrade "successfully deployed") e quebra **só em runtime no assinante**, com uma mensagem de banco que não menciona deploy nenhum. Vale para o pull tanto quanto para o push — esta entrega só foi a primeira a acrescentar coluna depois da F4.
+- **O que precisa ser feito:** (a) descobrir como o `@sap/cds-mtxs` desta versão sobe resources num upgrade (opção da DeploymentService, não do CLI — `cds-mtx upgrade '*' --skip-resources false` **não existe**: o CLI recusa com a lista de comandos válidos); (b) decidir se o hook `upgrade-all` do `mta.yaml` passa a subir resources sempre ou só quando o CSN muda de DDL; (c) fechar com um teste de fumaça de deploy que confira uma coluna nova no container do assinante — hoje nada acusa.
+- **Fora do escopo de onde foi achada:** o par da porta push implementou e provou o seu próprio código; esta é a **cadeia de entrega**, e mexer nela no meio de outra frente trocaria um problema conhecido por um desconhecido em produção.
+- **Origem:** ETAPA 8 do [PROMPT_CTX_INGESTAO_S4_PUSH](../work/PROMPT_CTX_INGESTAO_S4_PUSH.md), 2026-08-19.
+
+### [F4b] DT-CTX-EM-CONTRACT-01 — contrato de transporte do Event Mesh não medido
+
+- **ID:** DT-CTX-EM-CONTRACT-01
+- **Tipo:** Premissa de plataforma herdada de documentação (não medida)
+- **Severidade:** 🟠 Média
+- **Sintoma:** o webhook da porta push implementa o handshake e a autenticação segundo a especificação pública que o Event Mesh diz seguir (Abstract WebHook + CloudEvents 1.0 structured), **sem** confronto com uma instância real — o gatilho da frente (instância de Event Mesh na subaccount do assinante) não disparou até 2026-08-19: `cf services` não lista nenhuma, embora a oferta `enterprise-messaging` plano `default` esteja entitled.
+- **Impacto / Risco:** três pontos podem divergir do broker real e estão marcados com `MEDIR:` em `srv/connectors/push.js` — (1) o handshake (método/headers), (2) o formato em que o broker apresenta a credencial configurada, (3) o modo de lote. Divergência em (2) faz TODA entrega tomar 401; em (1), a subscription nem ativa. Nada além desses três pontos depende do broker: identidade, dedupe, executor, mapper e guards estão provados.
+- **O que precisa ser feito:** rodar a **ETAPA 0.0** do PROMPT (medir handshake, header de credencial, shape do corpo e política de reentrega contra a instância real) e ajustar os três pontos — cada um é uma linha isolada, de propósito.
+- **Gatilho:** operador provisiona a instância de Event Mesh na subaccount do assinante (ato de operação — ROTEIRO §2).
+- **Origem:** ETAPA 0.0 do [PROMPT_CTX_INGESTAO_S4_PUSH](../work/PROMPT_CTX_INGESTAO_S4_PUSH.md), 2026-08-19.
+
+### [F4b] DT-VALIDATION-RUNTIME-PENDING-05 — cadeia da porta push no DEV
+
+- **ID:** DT-VALIDATION-RUNTIME-PENDING-05
+- **Tipo:** Validação de runtime pendente (porta 3 do DoD)
+- **Severidade:** 🟠 Média
+- **O que JÁ foi observado no DEV** (deploy de 2026-08-19): o webhook responde no artefato deployado — `curl -i -X OPTIONS https://…mav-ctx-srv.cfapps.us10-001.hana.ondemand.com/ingest/em/customer-consumer-subaccount/<id> -H 'WebHook-Request-Origin: eventmesh.sap.com'` → **`200` com `webhook-allowed-origin: eventmesh.sap.com`**; e o `POST` chega a resolver o tenant real e a consultar a fonte (o erro devolvido é o da DT-CTX-TENANT-DDL-UPGRADE-01, ou seja, o handler percorreu a cadeia inteira até o banco).
+- **Comando exato que falta rodar:**
+  ```bash
+  # 1) criar a fonte push e emitir a credencial (bloco 10-11 de docs/api/requests/ingestao.http)
+  # 2) entregar um CloudEvent válido:
+  curl -s -i -X POST "https://<srv>/ingest/em/<subdomain>/<sourceId>" \
+    -H 'content-type: application/cloudevents+json' -H "authorization: Bearer <segredo>" \
+    -d '{"specversion":"1.0","id":"e-1","source":"/default/sap.s4.beh/T01","type":"sap.s4.beh.businesspartner.v1.BusinessPartner.Created.v1","time":"2026-08-19T10:00:00Z"}'
+  # 3) conferir no droplet (cds.model linkado ANTES do connect):
+  #    SELECT KIND,STATUS FROM <schema>_JOBS WHERE KIND='INGEST'
+  #    SELECT NATIVEEVENTID FROM <schema>_EVENTS WHERE SOURCE_ID='<sourceId>'
+  # 4) reenviar o MESMO evento e conferir contagem estável (dedupe do replay)
+  ```
+- **Output esperado concreto:** `202` com `{"accepted":1,...}`; job `INGEST` `QUEUED→COMPLETED`; **1** linha em `Events` com `nativeEventId = 'e-1'`; após o reenvio, **ainda 1**.
+- **Bloqueador:** DT-CTX-TENANT-DDL-UPGRADE-01 (as colunas do regime push não existem no container do assinante). A entrega ponta a ponta **pelo broker** depende também da DT-CTX-EM-CONTRACT-01.
+- **Origem:** ETAPA 8 do [PROMPT_CTX_INGESTAO_S4_PUSH](../work/PROMPT_CTX_INGESTAO_S4_PUSH.md), 2026-08-19.

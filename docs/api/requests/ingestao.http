@@ -80,3 +80,99 @@ DELETE {{main}}/Sources(<ID-de-fonte-com-eventos>)
 
 ### 9. DELETE de sistema com fontes anexadas → 409 entity_has_children
 DELETE {{main}}/Systems(<ID-de-sistema-com-fontes>)
+
+# ══════════════════════════════════════════════════════════════════════
+# PORTA PUSH — S/4HANA via SAP Event Mesh (F4b)
+#
+# Diferença que muda tudo: aqui o produto NÃO conecta. O S/4 publica no Event
+# Mesh da subaccount do cliente e o broker ENTREGA no webhook abaixo. Não há
+# destination a criar — há uma subscription a configurar do lado do cliente.
+# ══════════════════════════════════════════════════════════════════════
+
+@push = {{host}}/ingest/em
+@subdomain = customer-consumer-subaccount
+@pushSource = <ID-da-fonte-push>
+@pushSecret = <segredo-devolvido-pela-action-10>
+
+### 10. Criar a fonte PUSH — sem destinationName, com o tipo na linha
+# O tipo vem na coluna porque não existe destination de onde lê-lo (no pull ele
+# vive na property MAV.connectorType). Mandar os dois é recusado: uma fonte não
+# tem duas identidades de conector.
+POST {{main}}/Sources
+Content-Type: application/json
+
+{ "connectorType": "S4_EVENTS" }
+
+### 11. Gerar/rotacionar o segredo do webhook — o claro aparece UMA vez
+# Guarde-o: nenhum READ o devolve. Rodar de novo invalida o anterior na hora,
+# e a subscription do broker precisa ser reconfigurada no mesmo ato.
+POST {{main}}/regeneratePushCredential
+Content-Type: application/json
+
+{ "source": "{{pushSource}}" }
+
+### 12. Handshake do webhook (é o que o broker faz ao ativar a subscription)
+OPTIONS {{push}}/{{subdomain}}/{{pushSource}}
+WebHook-Request-Origin: eventmesh.sap.com
+
+### 13. Entrega de um CloudEvent válido → 202 + job INGEST
+POST {{push}}/{{subdomain}}/{{pushSource}}
+Content-Type: application/cloudevents+json
+Authorization: Bearer {{pushSecret}}
+
+{
+  "specversion": "1.0",
+  "id": "e0f9b3c2-1111-4a2b-9c3d-000000000001",
+  "source": "/default/sap.s4.beh/T01",
+  "type": "sap.s4.beh.businesspartner.v1.BusinessPartner.Created.v1",
+  "time": "2026-08-19T10:00:00Z",
+  "data": { "BusinessPartner": "4711" }
+}
+
+### 14. REPLAY — o MESMO evento de novo → 202 e ZERO linha nova
+# É o comportamento normal do broker em qualquer falha de entrega. O dedupe é
+# estrutural: `ce.id` vira nativeEventId e a UNIQUE de Events absorve.
+POST {{push}}/{{subdomain}}/{{pushSource}}
+Content-Type: application/cloudevents+json
+Authorization: Bearer {{pushSecret}}
+
+{
+  "specversion": "1.0",
+  "id": "e0f9b3c2-1111-4a2b-9c3d-000000000001",
+  "source": "/default/sap.s4.beh/T01",
+  "type": "sap.s4.beh.businesspartner.v1.BusinessPartner.Created.v1",
+  "time": "2026-08-19T10:00:00Z",
+  "data": { "BusinessPartner": "4711" }
+}
+
+### 15. Segredo errado → 401, e NENHUM job criado
+POST {{push}}/{{subdomain}}/{{pushSource}}
+Content-Type: application/cloudevents+json
+Authorization: Bearer segredo-errado
+
+{ "specversion": "1.0", "id": "x1", "source": "/default/sap.s4.beh/T01", "type": "sap.s4.beh.businesspartner.v1.BusinessPartner.Created.v1" }
+
+### 16. CloudEvent malformado (sem `id`) → 422
+POST {{push}}/{{subdomain}}/{{pushSource}}
+Content-Type: application/cloudevents+json
+Authorization: Bearer {{pushSecret}}
+
+{ "specversion": "1.0", "source": "/default/sap.s4.beh/T01", "type": "sap.s4.beh.businesspartner.v1.BusinessPartner.Created.v1" }
+
+### 17. Fonte push com destinationName → recusado (regimes se excluem)
+POST {{main}}/Sources
+Content-Type: application/json
+
+{ "connectorType": "S4_EVENTS", "destinationName": "qualquer" }
+
+### 18. connectorType fora do registry → 422 connector_not_available
+POST {{main}}/Sources
+Content-Type: application/json
+
+{ "connectorType": "INVENTADO" }
+
+### 19. Conferir a ingestão do push (o hash do segredo NUNCA aparece aqui)
+GET {{main}}/Sources?$select=ID,connectorType,destinationName,enabled
+
+### 20. Eventos ingeridos pela porta push
+GET {{main}}/Events?$filter=source_ID eq {{pushSource}}&$select=nativeEventId,occurredAt,classifiedAt&$top=20

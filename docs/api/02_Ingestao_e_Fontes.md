@@ -80,7 +80,9 @@ Notas de medição: service keys aparecem no Audit Log como **service_bindings**
 | `CONNECTOR_HTTP_TIMEOUT_MS` | 120000 | Timeout **por página** do conector (axios rejeita `ECONNABORTED`) |
 | `CONNECTOR_DESTINATION_TIMEOUT_MS` | `min(30000, HTTP)` | Teto do lookup de destination (`CONNECTOR_DESTINATION_TIMEOUT`) |
 | `SOURCE_BUDGET_PAGES_PER_HOUR` | 120 | Capacidade do refill do orçamento por fonte |
-| `WORKER_POLICY_INTERVAL_MS` | 600000 | Tick das políticas do worker (`scan-recovery`) |
+| `WORKER_POLICY_INTERVAL_MS` | 600000 | Tick das políticas do worker (`scan-recovery`, `silence-watchdog`) |
+| `WATCHDOG_SILENCE_CYCLES` | 3 | Ciclos de cadência cobertos pela janela de silêncio (§8) |
+| `WATCHDOG_MIN_WINDOW_MINUTES` | 30 | Piso da janela de silêncio, em minutos (§8) |
 
 ## 7. Erros e troubleshooting
 
@@ -97,5 +99,89 @@ Notas de medição: service keys aparecem no Audit Log como **service_bindings**
 | `entity_has_children` (409) no `DELETE` de um **sistema** | O sistema ainda tem fontes anexadas | Desanexar (`PATCH` da fonte com `system` nulo) ou excluir as fontes primeiro |
 | `entity_duplicate_key` (409) ao criar fonte | Corrida: duas criações simultâneas para a **mesma destination**. A constraint do banco ([ADR-0030](../architecture/adr/ADR-0030-unicidade-de-identificadores-naturais-constraint-x-politica.md)) arbitra e a segunda perde | Recarregar a lista de fontes — a outra criação venceu. No caminho não-concorrente o erro é `source_destination_taken`, com mensagem específica |
 | `payload_property_unknown` (400) ao criar/editar fonte | Campo fora do modelo no payload (typo da UI ou do script) | Conferir a grafia; nada foi gravado |
+| Fonte parou de trazer eventos e ninguém avisou | A regra `source-silent` do pack `connectivity-baseline` não está ativa numa matriz que alcance a fonte (§8) | Instalar o pack e ativar a regra na matriz — o EVENTO sintético nasce de qualquer forma e fica visível em `Events` |
+| `source.silent` toda janela numa fonte de sandbox | Silêncio esperado no ambiente | Desativar a regra na matriz (o registro factual continua) ou desabilitar a fonte |
+
+## 8. Porta PUSH — S/4HANA via SAP Event Mesh (F4b)
+
+**A postura, primeiro** ([ADR-0029](../architecture/adr/ADR-0029-escopo-multitenant-only-sem-cloud-connector.md)): esta é a **única** integração S/4 do produto, e nela o CTX **não conecta em lugar nenhum**. O S/4 do cliente publica eventos de negócio no Event Mesh **da subaccount do cliente**, e o Event Mesh os entrega ao CTX por webhook. Consequências que valem como promessa comercial: sem túnel de rede, sem componente instalado na rede do cliente, **nenhuma credencial do ERP custodiada pelo provedor**, e é o cliente quem escolhe quais eventos saem.
+
+### 8.1 O endpoint
+
+```
+OPTIONS /ingest/em/<subdomain>/<sourceId>     handshake (o broker ativa a subscription)
+POST    /ingest/em/<subdomain>/<sourceId>     entrega de CloudEvents
+```
+
+`<subdomain>` é o subdomínio do assinante e `<sourceId>` o `ID` da fonte push — juntos eles endereçam o container e a linha; a credencial prova quem entrega.
+
+| Aspecto | Contrato |
+|---|---|
+| Autenticação | Segredo **por fonte**, no header `Authorization` (`Bearer <segredo>` ou `Basic <qualquer>:<segredo>`). Gerado/rotacionado pela action `regeneratePushCredential`, que devolve o claro **uma vez** — o servidor guarda `salt$hash` e nenhum READ o expõe |
+| Corpo | CloudEvents 1.0 **structured** (`application/cloudevents+json`): um objeto, ou um array no modo lote (teto por tipo) |
+| Campos exigidos | `specversion` (1.x), `id`, `source`, `type` — ausência é `422` |
+| Identidade do evento | `ce.id` vira `nativeEventId`; é ele que faz o **replay do broker** cair na UNIQUE de `Events` em vez de duplicar |
+| Resposta | `202` com `{accepted, job}` — o processamento é do executor `INGEST`, sob a fila (claim/lease/backoff). O webhook **não** processa evento |
+| Falha nossa | `500`, de propósito: é o status que faz o broker **reentregar**. Perder evento é pior que reentregar, e o dedupe absorve |
+
+### 8.2 Derivação do `eventType`
+
+`ce.type` no padrão `sap.s4.beh.<entidade>.v1.<Entidade>.<Operação>.v1` → `<entidade>.<operação>` (`Created→created`, `Changed/Updated→updated`, `Deleted→deleted`). Ex.: `sap.s4.beh.businesspartner.v1.BusinessPartner.Created.v1` → **`businesspartner.created`**. Fora do padrão, o tipo é o fallback fixo **`s4.event`** — nunca um tipo fabricado a partir do texto cru, que casaria regra por acidente.
+
+`Events.normalized` do push: `eventType`, `category: 'push.cloudevent'`, `ceType`, `ceSource`, `ceSubject`, e `actorId`/`objectKey` quando o `data` os traz.
+
+### 8.3 Como o cliente liga (ordem que funciona)
+
+1. **No S/4**: habilitar o event enablement (S/4 privado exige o add-on e o canal de saída; o S/4 Cloud emite nativamente) e escolher os eventos a publicar.
+2. **Na subaccount do cliente**: entitlements `enterprise-messaging` + `enterprise-messaging-hub` e uma instância de Event Mesh.
+3. **No CTX**: criar a fonte push (`connectorType: 'S4_EVENTS'`, **sem** `destinationName`) e rodar `regeneratePushCredential` — anotar o segredo, que não volta a aparecer.
+4. **No Event Mesh**: uma subscription do tipo **webhook** para a URL do §8.1, com o segredo no header de autenticação. O broker faz o handshake e ativa.
+5. **Conferir**: publicar um evento de teste e ver o job `INGEST` completar (`Jobs`) e a linha em `Events`.
+
+**Rotacionar o segredo invalida o anterior na hora** — a subscription precisa ser reconfigurada no mesmo ato, senão o broker passa a receber `401`.
+
+### 8.4 O que o produto NÃO faz aqui
+
+Não assina tópico pelo cliente, não configura o broker, não chama o S/4 e não escreve em nada do lado de lá (P12/TC-CTX-23): o único fluxo é de entrada. Fonte push **não** tem destination, watermark nem cadência de varredura — os campos `scanEveryMinutes`/`scanWatermarkTo` existem na linha por serem da mesma entidade, e ficam inertes.
+
+## 9. Watchdog de silêncio de fonte
+
+**O problema que ele resolve:** `Findings` vazio é indistinguível de "nada aconteceu". Para uma ferramenta de vigilância, auditoria silenciada **é** o incidente. Duas causas, ambas invisíveis para o resto do produto:
+
+1. **Origem muda** — auditoria desligada/escopo revogado no emissor: os scans continuam `COMPLETED` com `records=0` e o watermark **avança** normalmente;
+2. **Cadeia de varredura quebrada** — credencial expirada, destination apagada: o job falha e o `recovery` re-enfileira, mas se a causa persistir a fonte fica indefinidamente sem ingestão.
+
+**Como funciona.** A política `silence-watchdog` roda a cada tick do worker, por tenant, e para cada fonte `enabled`:
+
+**Duas janelas, de propósito.** O tamanho é o mesmo — `winMs = max(WATCHDOG_SILENCE_CYCLES × scanEveryMinutes, WATCHDOG_MIN_WINDOW_MINUTES)` — mas o uso é diferente, e confundi-los foi o defeito que a revisão adversarial pegou:
+
+| | Como é calculada | Para que serve |
+|---|---|---|
+| **Slot** (identidade) | Grade fixa ancorada na época: `floor(now / winMs) × winMs` | Dá o `nativeEventId` determinístico — é o que faz a UNIQUE absorver o 2º tick e limitar a **1 alarme por fonte × slot** |
+| **Janela de silêncio** (medição) | **Deslizante**, terminando agora: `[now − winMs, now]` | Decide se a fonte está muda. Medir pelo slot daria um look-back de `now − slotStart` (de ~0 a `winMs`) e alarmaria fonte **saudável** logo depois de cada virada da grade |
+
+| Passo | Regra |
+|---|---|
+| Grace | Fonte criada **dentro** da janela não é avaliada. Fonte antiga que nunca ingeriu **é** avaliada — destination quebrada desde o dia 1 é exatamente o caso a mostrar |
+| Silêncio | Nenhum evento **não-sintético** com `occurredAt ≥ now − winMs` |
+| Síntese | 1 linha em `Events` com `nativeEventId = ctx.silence:<sourceID>:<inícioDoSlotISO>` e `occurredAt` = **instante da detecção** (nunca o fim do slot, que está no futuro) |
+| Idempotência | **Estrutural**: a UNIQUE `(source, nativeEventId, payloadHash)` absorve o 2º tick do mesmo slot e a corrida entre instâncias. O `payloadHash` é função **exata** do que o `nativeEventId` codifica (`eventType`, fonte, início do slot) — qualquer campo volátil nele faria a 2ª inserção passar por não colidir |
+| Classificação | O watchdog chama a classificação **ele mesmo** — na causa (2) nenhum SCAN roda, e sem isso o sintético ficaria pendente para sempre |
+| Alarme | É do cliente: a regra `source-silent` do pack `connectivity-baseline` (área `CONNECTIVITY`), ativada numa matriz. Sem a regra ativa o **evento** existe e o **aviso** não — separação deliberada entre registrar o fato e alarmar |
+
+**Recorrência:** silêncio persistente gera 1 evento por slot subsequente ("continua mudo" é informação). O rate-limit é o próprio slot — por isso a regra do pack nasce com `cooldownMinutes: 0`.
+
+**Payload de `Events.normalized` do sintético** (shape próprio — os campos da §5 são do mapper de fonte):
+
+| Campo | Conteúdo |
+|---|---|
+| `eventType` / `objectType` | `source.silent` / `source` |
+| `silenceSince` / `detectedAt` | Limites ISO do que foi **medido**: `now − winMs` e `now` |
+| `slotStart` / `slotEnd` | O slot da grade que dá **identidade** ao alarme |
+| `expectedEveryMinutes` / `cycles` | Cadência da fonte e ciclos configurados (diagnóstico — fora do hash) |
+| `lastEventAt` | Última ingestão efetiva (não-sintética), ou `null` |
+| `scanWatermarkTo` | Watermark no momento da detecção — **avançando** ⇒ origem muda; **parado** ⇒ cadeia quebrada |
+
+**O que ele NÃO faz:** não abre conexão nenhuma, não lê sistema do cliente e não substitui o `scan-recovery` (aquele repara a cadeia; este avisa que ela não está produzindo).
 
 **`destinationName` é normalizado na gravação:** espaços nas pontas são removidos **antes** de persistir (` minha-dest ` vira `minha-dest`). Duas fontes só diferem se as destinations diferem de fato — a comparação é exata, sem normalizar caixa (ver o comentário in-loco em `srv/lib/errors.js`, `sourceDestinationTaken`).

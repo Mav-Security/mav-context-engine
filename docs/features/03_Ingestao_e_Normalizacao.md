@@ -44,7 +44,7 @@ O escopo de conectividade é **multitenant-only**: fontes acessíveis por API p�
 
 ## Regras de negócio, limites e defaults
 
-- **Cadência por fonte:** default **60 min**; piso do produto **15 min**, teto **1440 min** (1/dia) — configurável pelo tenant dentro da faixa; a faixa é fixa do produto.
+- **Cadência por fonte:** default **60 min**; piso do produto **10 min** (o piso do DIGEST é outro — 15 min, ADR-0026), teto **1440 min** (1/dia) — configurável pelo tenant dentro da faixa; a faixa é fixa do produto.
 - **Overlap de janela:** default **5 min**, sempre ≤ intervalo (guard).
 - **Lookback da primeira janela:** **1440 min** (24 h).
 - **Orçamento por fonte:** **120 páginas/hora** por default, decrementado por página lida, refill integral a cada hora — dois leitores da mesma fonte dividem um orçamento.

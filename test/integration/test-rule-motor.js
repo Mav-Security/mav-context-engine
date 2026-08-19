@@ -94,7 +94,7 @@ async function rejects(promise, expectedCode) {
   // ── Fixture ───────────────────────────────────────────────────────────────
   let sourceId;
   await check('TC-CTX-3: cadência — piso, teto e overlap rejeitados com code estável', async () => {
-    // Piso: 5 min < 15
+    // Piso da FONTE: 5 min < 10 (o piso do DIGEST é outro — 15, testado adiante)
     await rejects(as((tx) => tx.run(INSERT.into(Sources).entries({
       destinationName: 'd-floor', scanEveryMinutes: 5,
     }))), 'cadence_below_floor');
@@ -348,10 +348,19 @@ async function rejects(promise, expectedCode) {
 
   await check('TC-F2-4b: catálogo reflete instalação; pack inexistente → 404', async () => {
     const list = await call('listContentPacks', {});
-    assert.strictEqual(list.length, 1);
-    assert.strictEqual(list[0].packId, 'btp-audit-baseline');
-    assert.strictEqual(list[0].installed, true);
-    assert.strictEqual(list[0].ruleCount, 6);
+    // Por packId, nunca por posição/contagem: o catálogo cresce (a F4c trouxe o
+    // `connectivity-baseline`) e amarrar o caso ao tamanho fazia o pack novo
+    // derrubar um teste que não é sobre ele.
+    assert.ok(list.length >= 2, `catálogo com ${list.length} pack(s) — o de conectividade sumiu?`);
+    const baseline = list.find((p) => p.packId === 'btp-audit-baseline');
+    assert.ok(baseline, 'btp-audit-baseline ausente do catálogo');
+    assert.strictEqual(baseline.installed, true);
+    assert.strictEqual(baseline.ruleCount, 6);
+    // Pack opt-in (F4c): está no catálogo e NÃO nasce instalado — o cliente
+    // decide se quer ser avisado de silêncio de fonte.
+    const conectividade = list.find((p) => p.packId === 'connectivity-baseline');
+    assert.ok(conectividade, 'connectivity-baseline ausente do catálogo');
+    assert.strictEqual(conectividade.installed, false, 'pack opt-in nasceu instalado');
     await rejects(call('installContentPack', { packId: 'não-existe' }), 'content_pack_not_found');
   });
 

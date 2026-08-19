@@ -52,7 +52,11 @@ function it(name, fn) {
  * parte da entrega que registra o executor (TC-OCP-8 caso b morde se não for).
  */
 const PLANNED_KINDS_WITHOUT_EXECUTOR = Object.freeze({
-  INGEST: 'F4b — porta push Event Mesh (ROTEIRO §4.5b); o executor chega com a frente',
+  // VAZIA desde 2026-08-19: o `INGEST` era o último kind declarado sem dono, e
+  // a F4b registrou o executor (`srv/connectors/ingest.js`, call site em
+  // `srv/connectors/index.js`). Entrada nova aqui só com a frente dona nomeada
+  // — e sai no mesmo commit que registra o executor, senão o TC-OCP-8 morde
+  // com "allowlist vencida".
 });
 
 /**
@@ -159,9 +163,14 @@ function enumValues(csn, typeFqn) {
     assert.strictEqual(d.length, 1, `esperava 1 violação, veio: ${JSON.stringify(d)}`);
     assert.match(d[0], /executor 'ZUMBI' registrado sem valor no enum/);
 
-    // Estado vigente da allowlist do produto: entrada com dono declarado.
-    assert.match(PLANNED_KINDS_WITHOUT_EXECUTOR.INGEST, /F4b/,
-      'a entrada da allowlist precisa nomear a frente dona — senão é esquecimento disfarçado');
+    // Estado vigente da allowlist do produto: a regra vale para TODA entrada,
+    // não para uma chave escolhida a dedo. Amarrar a asserção a `INGEST` a
+    // fazia morrer no dia em que a F4b registrasse o executor — que é
+    // exatamente o dia em que ela mais precisava continuar viva.
+    for (const [kind, dono] of Object.entries(PLANNED_KINDS_WITHOUT_EXECUTOR)) {
+      assert.match(String(dono), /\bF\d/,
+        `a entrada '${kind}' da allowlist precisa nomear a frente dona — senão é esquecimento disfarçado`);
+    }
   });
 
   console.log(failures === 0 ? `\nOK — ${passed} caso(s), nenhum falhou.\n` : `\n${failures} caso(s) falharam.\n`);

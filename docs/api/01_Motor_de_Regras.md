@@ -145,7 +145,8 @@ Regras transversais do avaliador:
 
 | Parâmetro | Origem | Tipo | Default | Obrigatório | Uso | Fonte |
 |---|---|---|---|---|---|---|
-| `SCAN_FLOOR_MINUTES` | constante | int | `15` | — | piso absoluto de cadência | `srv/service.js` |
+| `SCAN_FLOOR_MINUTES` | constante | int | `10` | — | piso absoluto de cadência de FONTE (emenda de 2026-08-10 à P3 do master; caiu de 15 para a detecção de silêncio caber em 10 min) | `srv/service.js` |
+| `DIGEST_FLOOR_MINUTES` | constante | int | `15` | — | piso da cadência de DIGEST (ADR-0026) — constante PRÓPRIA desde 2026-08-19 | `srv/service.js` |
 | `SCAN_CEILING_MINUTES` | constante | int | `1440` | — | teto de cadência (1 dia) | `srv/service.js` |
 | `DRY_RUN_MAX_EVENTS` | constante | int | `5000` | — | teto duro de eventos por simulação | `srv/service.js` |
 | `maxEvents` | request | int | `5000` | não | limita a janela da simulação (nunca acima do teto) | `dryRunRule` |
@@ -174,7 +175,7 @@ POST /main/dryRunRule
 ### Cadência inválida
 POST /main/Sources
 { "destinationName": "x", "scanEveryMinutes": 5 }
-→ 400 { "error": { "code": "cadence_below_floor", "message": "Intervalo de 5 min abaixo do piso de 15 min permitido pelo plano." } }
+→ 400 { "error": { "code": "cadence_below_floor", "message": "Intervalo de 5 min abaixo do piso de 10 min permitido pelo plano." } }
 ```
 
 Coleção executável completa: [`requests/01_motor_de_regras.http`](requests/01_motor_de_regras.http).
@@ -204,7 +205,7 @@ Formato do payload: [`00_Contrato_de_Erro.md`](00_Contrato_de_Erro.md). Códigos
 
 ### Dívida técnica atual
 
-- [ ] Piso de cadência **por tier** não aplicado: vale só o piso absoluto de 15 min. `MIN_SCAN_MINUTES` existe no registry de settings (F1) mas exige leitura do container do provider a partir do `srv` — marcado `PENDENTE-CONSUMIDOR(F8)` em `srv/service.js`.
+- [ ] Piso de cadência **por tier** não aplicado: vale só o piso absoluto de 10 min. `MIN_SCAN_MINUTES` existe no registry de settings (F1) mas exige leitura do container do provider a partir do `srv` — marcado `PENDENTE-CONSUMIDOR(F8)` em `srv/service.js`.
 
 ### Limitações conhecidas
 

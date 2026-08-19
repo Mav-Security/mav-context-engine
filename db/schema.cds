@@ -109,11 +109,15 @@ type ChannelType : String(16) enum {
 }
 
 /** Área funcional de um content pack. */
-type PackArea : String(10) enum {
-  SECURITY = 'SECURITY';
-  BASIS    = 'BASIS';
-  IDENTITY = 'IDENTITY';
-  S4       = 'S4';
+type PackArea : String(20) enum {
+  SECURITY     = 'SECURITY';
+  BASIS        = 'BASIS';
+  IDENTITY     = 'IDENTITY';
+  S4           = 'S4';
+  // F4c — silêncio/atraso de ingestão (PLAN_CTX_WATCHDOG_SILENCIO §2). O
+  // alargamento para String(20) existe por causa DESTE valor (12 caracteres);
+  // recebe as fontes CALM/CPI_MPL quando elas chegarem (ROTEIRO §4.5d).
+  CONNECTIVITY = 'CONNECTIVITY';
 }
 
 // ────────────────────────── Entidades ─────────────────────────────
@@ -166,8 +170,21 @@ entity Sources : cuid, managed {
   // constraint no DDL — medido. Pré-requisito de dado: o service PERSISTE o
   // valor com trim (sem isso ' d1 ' e 'd1' seriam linhas distintas aqui e a
   // mesma destination para o produto).
-  destinationName    : String(200) not null;
-  scanEveryMinutes   : Integer not null default 60;  // guards: srv/service.js (piso 15 / teto 1440)
+  // NULL ⇔ fonte PUSH (F4b/ADR-0017): não há destination porque o produto não
+  // conecta — o broker do assinante ENTREGA. A obrigatoriedade do regime PULL
+  // não sumiu: mudou de camada, para o guard XOR de `srv/service.js`, que
+  // recusa pull sem destination e push COM destination.
+  destinationName    : String(200);
+  // Regime PUSH apenas. No PULL o tipo do conector vive na property
+  // `MAV.connectorType` da destination (ADR-0023) e esta coluna fica NULL —
+  // duas fontes de verdade para o mesmo dado seria o defeito que o ADR evita.
+  // Valores pela allowlist `PUSH_TYPES` (srv/connectors/push.js).
+  connectorType      : String(30);
+  // Segredo do webhook em repouso, no formato `salt$sha256(salt+segredo)`. O
+  // segredo em claro NUNCA é persistido, logado ou devolvido num READ: ele
+  // aparece UMA vez, na resposta da action que o gera/rotaciona.
+  pushCredentialHash : String(128);
+  scanEveryMinutes   : Integer not null default 60;  // guards: srv/service.js (piso 10 / teto 1440); o piso do DIGEST é outro (15). Sem efeito no regime push (o broker entrega)
   scanOverlapMinutes : Integer not null default 5;   // guard: overlap <= intervalo
   enabled            : Boolean not null default true;
 

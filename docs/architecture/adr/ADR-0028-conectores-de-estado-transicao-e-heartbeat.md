@@ -71,4 +71,4 @@ Regras operacionais:
 
 ## Status
 
-Proposta — 2026-08-10. *(A primeira materialização planejada — conector `SCC_MONITOR` do [PLAN_CTX_CONECTIVIDADE_SCC](../../work/PLAN_CTX_CONECTIVIDADE_SCC.md) — morreu no mesmo dia com o [ADR-0029](ADR-0029-escopo-multitenant-only-sem-cloud-connector.md), que proibiu conexão por túnel e reescopou a F4c. O modelo de estado permanece Proposta, sem consumidor, até existir fonte de estado **sem túnel** — candidata natural: `CALM`, ROTEIRO §4.5d. Não promover a Aceita antes disso: decisão sem materialização violaria o invariante "nada sem consumidor".)*
+Proposta — 2026-08-10. *(A primeira materialização planejada — conector `SCC_MONITOR` do [PLAN_CTX_CONECTIVIDADE_SCC](../../work/done/PLAN_CTX_WATCHDOG_SILENCIO.md) — morreu no mesmo dia com o [ADR-0029](ADR-0029-escopo-multitenant-only-sem-cloud-connector.md), que proibiu conexão por túnel e reescopou a F4c. O modelo de estado permanece Proposta, sem consumidor, até existir fonte de estado **sem túnel** — candidata natural: `CALM`, ROTEIRO §4.5d. Não promover a Aceita antes disso: decisão sem materialização violaria o invariante "nada sem consumidor".)*

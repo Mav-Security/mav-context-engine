@@ -37,12 +37,21 @@ service MainService {
   entity Systems as projection on db.Systems;
 
   /**
-   * Fonte conectada — ponteiro para uma BTP Destination (ADR-0023).
-   * Conexão (URL/credencial/tipo) NÃO fica aqui: vive na destination
-   * da subaccount DO ASSINANTE, com Additional Properties `MAV.*`.
+   * Fonte conectada — em dois regimes que se excluem na linha (ADR-0017):
+   *
+   *  • PULL  — ponteiro para uma BTP Destination (ADR-0023). Conexão
+   *            (URL/credencial/tipo) NÃO fica aqui: vive na destination da
+   *            subaccount DO ASSINANTE, com Additional Properties `MAV.*`.
+   *  • PUSH  — sem destination: o broker do assinante ENTREGA no webhook
+   *            (F4b). O tipo vem na coluna `connectorType` porque não há
+   *            destination de onde lê-lo.
+   *
+   * `pushCredentialHash` é EXCLUÍDO da projeção: o segredo do webhook não é
+   * legível nem escrevível pela API — nasce e rotaciona só pela action
+   * `regeneratePushCredential`, que o devolve em claro UMA vez.
    */
   @(restrict: [{ grant: 'READ', to: 'Viewer' }, { grant: '*', to: 'Admin' }])
-  entity Sources as projection on db.Sources;
+  entity Sources as projection on db.Sources excluding { pushCredentialHash };
 
   /**
    * Regra do cliente — definição de catálogo, NÃO unidade de ativação
@@ -224,6 +233,17 @@ service MainService {
   @(requires: ['Admin'])
   action installContentPack(packId : String(60)) returns InstallResult;
 
+  /**
+   * Gera (ou ROTACIONA) o segredo do webhook de uma fonte push — F4b.
+   *
+   * O claro volta UMA vez, aqui: o servidor guarda só `salt$hash` e nenhum
+   * READ o devolve. Rodar de novo invalida o anterior na hora — a subscription
+   * do broker precisa ser reconfigurada, e é por isso que a rotação é um ato
+   * explícito e não um efeito colateral de outra operação.
+   */
+  @(requires: ['Admin'])
+  action regeneratePushCredential(source : UUID) returns PushCredentialResult;
+
   /** Copia UMA regra (de pack ou não) como regra do cliente. */
   @(requires: ['Admin'])
   action copyRule(rule : UUID) returns Rules;
@@ -365,6 +385,18 @@ service MainService {
     rulesCreated : Integer;
     skipped      : Boolean;
     matrixId     : UUID;         // matriz gerenciada do pack (nasce INATIVA)
+  }
+
+  /**
+   * Retorno de `regeneratePushCredential`. `secret` é a ÚNICA aparição do
+   * segredo em claro em todo o produto — não é persistido, não é logado e não
+   * volta em nenhum READ posterior.
+   */
+  type PushCredentialResult {
+    source    : UUID;
+    secret    : String(64);
+    rotatedAt : Timestamp;
+    endpoint  : String(500);     // caminho a colar na subscription do broker
   }
 
   /**

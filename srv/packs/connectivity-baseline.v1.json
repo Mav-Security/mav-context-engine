@@ -1,0 +1,33 @@
+{
+  "packId": "connectivity-baseline",
+  "name": {
+    "pt": "Conectividade — silêncio de ingestão",
+    "en": "Connectivity — ingestion silence"
+  },
+  "area": "CONNECTIVITY",
+  "version": "1.0.0",
+  "baselineProtected": false,
+  "description": {
+    "pt": "Vigilância da própria ingestão: avisa quando uma fonte habilitada deixa de produzir eventos dentro da janela esperada — auditoria desligada na origem ou cadeia de varredura quebrada. Não é baseline protegida: silêncio pode ser esperado em ambiente de teste, e o cliente decide se quer o aviso.",
+    "en": "Watches the ingestion itself: warns when an enabled source stops producing events within the expected window — auditing disabled at the origin or a broken scan chain. Not a protected baseline: silence may be expected in test landscapes, and the customer decides whether to be warned."
+  },
+  "rules": [
+    {
+      "ruleKey": "source-silent",
+      "name": {
+        "pt": "Fonte sem ingestão",
+        "en": "Source gone silent"
+      },
+      "description": {
+        "pt": "Fonte habilitada não produziu nenhum evento dentro da janela esperada. Para uma ferramenta de vigilância, auditoria silenciada é o incidente — não a ausência dele. O evento traz a última ingestão efetiva e o watermark da varredura: watermark avançando indica origem muda; watermark parado indica cadeia de varredura quebrada.",
+        "en": "An enabled source produced no events within the expected window. For a monitoring tool, silenced auditing IS the incident — not the absence of one. The event carries the last effective ingestion and the scan watermark: an advancing watermark points to a mute origin; a stalled watermark points to a broken scan chain."
+      },
+      "field": "eventType",
+      "operator": "EQ",
+      "value": "source.silent",
+      "criticality": "HIGH",
+      "cooldownMinutes": 0,
+      "notify": true
+    }
+  ]
+}

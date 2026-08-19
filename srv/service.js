@@ -48,6 +48,10 @@ const queue = require('./lib/job-queue');
 // Só o PREDICADO anti-duplicação (`hasLiveScanJob`) — o service não executa
 // varredura; ele apenas agenda a primeira, com o mesmo critério do worker.
 const scan = require('./connectors/scan');
+// Registry da porta push (F4b): o guard XOR de `Sources` e a action de
+// credencial leem daqui — a lista de tipos push tem UM dono, como o `READERS`
+// do pull.
+const { PUSH_TYPES, generatePushCredential, WEBHOOK_PATH } = require('./connectors/push');
 const packs = require('./lib/content-packs');
 // ADR-0032 — o texto de conteúdo gerenciado é resolvido na LEITURA: o banco
 // grava o CANÔNICO (en) e o service serve {pt,en} do catálogo built-in.
@@ -62,9 +66,22 @@ const { ensureManagedMatrix, publishMatrixVersion, freeMatrixName } = require('.
 const LOG = cds.log('main-service');
 
 // ── Limites de cadência (PLAN master P3) ────────────────────────────────────
-/** Piso absoluto do produto, em minutos: nenhuma fonte varre mais rápido. */
-const SCAN_FLOOR_MINUTES = 15;
-/** Teto: uma varredura por dia é o mínimo de cadência aceito. */
+/**
+ * Piso absoluto da cadência de FONTE, em minutos: nenhuma fonte varre mais
+ * rápido. Baixou de 15 para 10 na emenda de 2026-08-10 à P3 do master, para
+ * que a detecção de silêncio de fonte (F4c) caiba em 10 min.
+ */
+const SCAN_FLOOR_MINUTES = 10;
+/**
+ * Piso da cadência de DIGEST (ADR-0026), em minutos. Constante PRÓPRIA de
+ * propósito: até 2026-08-19 os dois pisos eram a MESMA constante, e baixar o
+ * da fonte teria baixado de carona o do digest — permitindo e-mail a cada 10
+ * min, que é decisão do ADR-0026, não da F4c (PLAN_CTX_WATCHDOG_SILENCIO
+ * §3.6). NUNCA voltar a compartilhar constante com a fonte.
+ */
+const DIGEST_FLOOR_MINUTES = 15;
+/** Teto: uma varredura por dia é o mínimo de cadência aceito. Único de
+ *  propósito — nada distingue o teto entre os dois eixos. */
 const SCAN_CEILING_MINUTES = 1440;
 /** Teto duro de eventos por simulação (PLAN R7 — protege memória/tempo do srv). */
 const DRY_RUN_MAX_EVENTS = 5000;
@@ -496,7 +513,38 @@ module.exports = cds.service.impl(function () {
     for (const [i, entrada] of entradas.entries()) {
       const { destinationName, scanEveryMinutes, scanOverlapMinutes } = entrada;
 
-      if (req.event === 'CREATE' && (destinationName === undefined || String(destinationName).trim() === '')) {
+      // ── REGIME DA FONTE: pull XOR push (ADR-0017/F4b) ──────────────────
+      // As duas portas de ingestão se excluem NA LINHA: pull aponta para uma
+      // destination do assinante (ADR-0023) e o tipo do conector vem de lá;
+      // push não tem destination (o broker entrega) e por isso declara o tipo
+      // na coluna. Aceitar os dois juntos criaria uma fonte com DUAS
+      // identidades de conector e nenhum critério para decidir qual vale.
+      //
+      // Estado efetivo, não payload: no UPDATE parcial o campo omitido mantém
+      // o gravado, senão um PATCH de cadência numa fonte push seria lido como
+      // "virou pull sem destination" e recusado sem motivo.
+      let tipo = entrada.connectorType;
+      let destino = destinationName;
+      if (req.event === 'UPDATE' && (tipo === undefined || destino === undefined)) {
+        const [atual] = await targetsOf(req, ['connectorType', 'destinationName']);
+        if (atual) {
+          if (tipo === undefined) tipo = atual.connectorType;
+          if (destino === undefined) destino = atual.destinationName;
+        }
+      }
+      const ehPush = tipo !== undefined && tipo !== null && String(tipo).trim() !== '';
+      const temDestino = destino !== undefined && destino !== null && String(destino).trim() !== '';
+
+      if (ehPush) {
+        if (!PUSH_TYPES[String(tipo).trim()]) {
+          return req.reject(connectorNotAvailable(String(tipo).trim()));
+        }
+        if (temDestino) {
+          return req.reject(fieldInvalidValue(
+            campoNaEntrada('destinationName', i, entradas.length), String(destino), 'vazio em fonte push'
+          ));
+        }
+      } else if (req.event === 'CREATE' && !temDestino) {
         return req.reject(fieldRequired(campoNaEntrada('destinationName', i, entradas.length)));
       }
 
@@ -931,6 +979,41 @@ module.exports = cds.service.impl(function () {
   });
 
   /** Instala um content pack do catálogo. Idempotente por `packId`. */
+  /**
+   * F4b — gera/ROTACIONA o segredo do webhook de uma fonte push.
+   *
+   * O claro sai daqui e não volta a existir do lado do servidor: guarda-se
+   * `salt$hash` (`srv/connectors/push.js`), a projeção exclui a coluna e
+   * nenhum READ a devolve. Rotacionar invalida o anterior na hora — por isso é
+   * ato explícito, nunca efeito colateral de um PATCH.
+   */
+  this.on('regeneratePushCredential', async (req) => {
+    const { source } = req.data;
+    if (!source) return req.reject(fieldRequired('source'));
+
+    const fonte = await SELECT.one.from(Sources).columns('ID', 'connectorType').where({ ID: source });
+    if (!fonte) return req.reject(entityNotFoundById('Source', source));
+    // Credencial só existe no regime push: numa fonte pull ela não teria
+    // consumidor nenhum e daria a impressão de que há uma porta aberta.
+    if (!fonte.connectorType || !PUSH_TYPES[String(fonte.connectorType)]) {
+      return req.reject(connectorNotAvailable(String(fonte.connectorType || '—')));
+    }
+
+    const { secret, stored } = generatePushCredential();
+    // Escrita na ENTIDADE DE BANCO, não na projeção: `Sources` do serviço
+    // exclui `pushCredentialHash` (o segredo não é superfície de API), e um
+    // `UPDATE` pela projeção descartaria o campo **em silêncio** — a rotação
+    // pareceria ter funcionado e o segredo antigo continuaria valendo.
+    // Medido pelo TC-S4P-8 antes de virar defeito de produção.
+    await UPDATE('mav.context.Sources').set({ pushCredentialHash: stored }).where({ ID: source });
+    return {
+      source,
+      secret,
+      rotatedAt: new Date().toISOString(),
+      endpoint: WEBHOOK_PATH.replace(':subdomain', subdomainOf(req) || '<subdomain>').replace(':sourceId', source),
+    };
+  });
+
   this.on('installContentPack', async (req) => {
     const { packId } = req.data;
     if (!packId) return req.reject(fieldRequired('packId'));
@@ -1180,16 +1263,18 @@ module.exports = cds.service.impl(function () {
 
   /**
    * Faixa da cadência de digest da matriz (ADR-0026): [piso 15, teto 1440] —
-   * a MESMA do scan, com os MESMOS erros tipados. `null` é legal e significa
-   * "herda o default do produto"; `undefined` significa "não tocou no campo".
-   * Devolve o envelope de erro ou null.
+   * o TETO é o mesmo do scan; o PISO é próprio (`DIGEST_FLOOR_MINUTES`) desde
+   * 2026-08-19, quando o piso da fonte caiu para 10. Os erros tipados são os
+   * mesmos e carregam o número, então a mensagem continua correta sozinha.
+   * `null` é legal e significa "herda o default do produto"; `undefined`
+   * significa "não tocou no campo". Devolve o envelope de erro ou null.
    */
   function validateDigestCadence(row) {
     const v = row?.digestEveryMinutes;
     if (v === undefined || v === null) return null;
     const minutes = Number(v);
-    if (!Number.isInteger(minutes) || minutes < SCAN_FLOOR_MINUTES) {
-      return cadenceBelowFloor(v, SCAN_FLOOR_MINUTES);
+    if (!Number.isInteger(minutes) || minutes < DIGEST_FLOOR_MINUTES) {
+      return cadenceBelowFloor(v, DIGEST_FLOOR_MINUTES);
     }
     if (minutes > SCAN_CEILING_MINUTES) {
       return cadenceAboveCeiling(v, SCAN_CEILING_MINUTES);

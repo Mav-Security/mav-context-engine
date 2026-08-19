@@ -134,6 +134,23 @@ const PROBES = Object.freeze({
       throw e;
     }
   },
+
+  /**
+   * S4_EVENTS (porta PUSH, F4b) — **prova sem chamada**.
+   *
+   * Não há o que sondar: o produto não conecta em lugar nenhum neste regime, é
+   * o broker do assinante que entrega no webhook. Chamar o Event Mesh (ou o
+   * S/4) daqui para "testar" seria exatamente a requisição de saída que o
+   * P12/TC-CTX-23 proíbe — e não provaria nada sobre a entrega, que depende da
+   * subscription configurada do lado do cliente.
+   *
+   * A entrada existe para manter a paridade dos registries (todo tipo
+   * implementado tem probe) e para que a camada 2 do `checkSourceDestination`
+   * não recuse o tipo como "conector indisponível". A prontidão real de uma
+   * fonte push é ter credencial emitida — verificada no próprio webhook, no
+   * único momento em que ela pode ser verificada de verdade: a entrega.
+   */
+  S4_EVENTS: async () => { /* no-op deliberado — ver o comentário acima */ },
 });
 
 /**

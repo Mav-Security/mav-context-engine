@@ -37,6 +37,7 @@ apps/<nome_app>/
 |  |  |- i18n.properties
 |  |  |- i18n_pt.properties
 |  |  |- i18n_en.properties
+|  |  |    (esquema de 3 arquivos; ver a nota de esquema real do shell abaixo)
 |  |- image/
 |  |  |- logo.png
 |  |- css/
@@ -57,7 +58,10 @@ apps/<nome_app>/
 - **Nome da pasta** em `snake_case` com prefixo por área funcional (ex.: `admin_<função>`, `ops_<função>`, `audit_<função>`), de forma que a área fique evidente no launchpad e nas URLs.
 - **URL pública**: `/<nome_app>/app` — nunca expor `index.html` na URL (ver §5.2).
 - **Linguagem**: TypeScript para apps novas. JavaScript apenas em apps legadas ainda não migradas.
+  - **Exceção registrada (`mav-context-engine-shell`):** os 7 apps do shell CTX são **JavaScript por decisão consciente** do `PROMPT_CTX_UI_WORKZONE` — foram escritos assim e migrá-los não entrega nada ao cliente. O default acima continua valendo para app novo; a exceção existe para que a norma descreva o produto em vez de reprovar 7 apps que ninguém pretende reescrever.
 - **Tema**: `sap_horizon`.
+
+> **Esquema de i18n — o shell CTX usa 2 arquivos, não 3.** A árvore acima mostra `i18n.properties` + `_pt` + `_en`. O `mav-context-engine-shell` usa **base pt-BR sem sufixo (`i18n.properties`) + `i18n_en.properties`**, com `supportedLocales: ["", "en"]` nos dois lugares do manifest (o bloco `sap.app.i18n` e o model `i18n`). Os dois esquemas funcionam; o que **não** funciona é declarar `supportedLocales: [""]` — aí o UI5 nunca carrega os bundles com sufixo e a tradução fica inerte no repositório. A paridade de chaves entre os dois bundles é verificada por `tools/check-i18n.js` no `npm run lint` do shell.
 
 ---
 

@@ -2,18 +2,21 @@
 
 /**
  * connectors/index.js — ponto único de REGISTRO da frente de ingestão no
- * worker: executor `SCAN` + política `scan-recovery`. Chamado no boot
+ * worker: executores `SCAN`/`INGEST` + políticas de fundo. Chamado no boot
  * (`srv/worker/index.js`) — é o call site que tira o registry de executores
  * do estado vazio da F3.
  *
- * F4b registra aqui S4_PRIVATE/INGEST; F5/F6, DIGEST/EXPORT — sempre par
- * (executor no registry, política se houver), nunca lógica inline no worker.
+ * Sempre PAR (executor no registry, política se houver), nunca lógica inline
+ * no worker. O `S4_PRIVATE` que esta nota prometia saiu do portfólio com o
+ * [ADR-0029]: a integração S/4 é só a porta push (`INGEST`, F4b).
  */
 
 const cds = require('@sap/cds');
 const executors = require('../worker/executors');
 const policies = require('../worker/policies');
 const scan = require('./scan');
+const ingest = require('./ingest');
+const watchdog = require('./watchdog');
 const packSync = require('../lib/pack-sync');
 const digest = require('../lib/notify/digest');
 const exporter = require('../lib/extract/exporter');
@@ -35,15 +38,30 @@ const retention = require('../lib/retention');
  * (entrada em `readers.js` + mapper no normalize + probe no check).
  */
 const { READERS } = require('./readers');
-const IMPLEMENTED_CONNECTOR_TYPES = Object.freeze(Object.keys(READERS));
+const { PUSH_TYPES } = require('./push');
+// A lista é a UNIÃO dos dois regimes de ingestão (ADR-0017): o pull entra por
+// `READERS` (quem LÊ) e o push por `PUSH_TYPES` (quem RECEBE). Continua
+// DERIVADA — nunca uma lista literal a envelhecer ao lado dos registries.
+const IMPLEMENTED_CONNECTOR_TYPES = Object.freeze([
+  ...new Set([...Object.keys(READERS), ...Object.keys(PUSH_TYPES)]),
+]);
 
 function registerAll() {
   executors.register('SCAN', (job, ctx) => scan.executor(job, ctx));
+  // F4b — a porta push converge aqui: o webhook enfileira `INGEST` e este
+  // executor faz o MESMO que o SCAN faz depois de ler (normalize → INSERT
+  // dedupado → classify), sem watermark e sem agendar próximo ciclo.
+  executors.register('INGEST', (job, ctx) => ingest.executor(job, ctx));
   executors.register('DIGEST', (job, ctx) => digest.executor(job, ctx));
   // F6 — materializa a evidência dual da extração (ADR-0008/0009). O payload
   // carrega o ID da `Extractions`; a fila continua genérica.
   executors.register('EXPORT', (job, ctx) => exporter.executor(job, ctx));
   policies.register('scan-recovery', (db, ctx) => scan.recovery(db, ctx));
+  // F4c — silêncio de fonte vira EVENTO no pipeline normal, nunca Finding
+  // direto: detecção por ausência de eventos não-sintéticos na janela, síntese
+  // idempotente pela UNIQUE de `Events` e classificação feita pelo próprio
+  // watchdog (na cadeia quebrada nenhum SCAN roda para classificar).
+  policies.register('silence-watchdog', (db, ctx) => watchdog.sweep(db, ctx));
   // F5 — ciclo de vida do conteúdo managed (ADR-0022): traz o tenant para a
   // versão do catálogo built-in a cada tick, preservando o que é do cliente.
   policies.register('pack-sync', (db, ctx) => packSync.syncInstalledPacks(db, { ...ctx, cds }));

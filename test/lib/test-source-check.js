@@ -36,6 +36,7 @@ const destinations = require('../../srv/lib/destinations.js');
 const { IMPLEMENTED_CONNECTOR_TYPES } = require('../../srv/connectors/index.js');
 const { MAPPERS } = require('../../srv/connectors/normalize.js');
 const { READERS } = require('../../srv/connectors/readers.js');
+const { PUSH_TYPES } = require('../../srv/connectors/push.js');
 const scan = require('../../srv/connectors/scan.js');
 
 let failures = 0;
@@ -126,15 +127,29 @@ function run(deps, opts) {
   // o evento já lido; sem probe o wizard reprova uma destination legítima.
   // `deepStrictEqual` de chaves ordenadas dá a bidirecionalidade de graça:
   // sobra e falta acusam igual.
-  await it('TC-OCP-3: READERS, MAPPERS e IMPLEMENTED_CONNECTOR_TYPES cobrem exatamente os mesmos tipos', () => {
+  await it('TC-OCP-3: os registries de conector cobrem os mesmos tipos, por REGIME', () => {
     const esperado = [...IMPLEMENTED_CONNECTOR_TYPES].sort();
+    const pull = Object.keys(READERS).sort();
+    const push = Object.keys(PUSH_TYPES).sort();
+
+    // Todo tipo implementado precisa de NORMALIZADOR e de PROVA, venha por
+    // qual porta vier: sem mapper a ingestão recusa o evento já recebido; sem
+    // probe o wizard reprova uma fonte legítima.
     assert.deepStrictEqual(Object.keys(MAPPERS).sort(), esperado,
       'registry de normalizadores divergiu do registry de conectores');
-    assert.deepStrictEqual(Object.keys(READERS).sort(), esperado,
-      'registry de leitores divergiu do registry de conectores');
+
+    // Já LEITOR e PORTA PUSH são por REGIME e se excluem — desde a F4b a lista
+    // implementada é a UNIÃO dos dois, e exigir `READERS ≡ IMPLEMENTED` (como
+    // esta asserção fazia até 2026-08-19) obrigaria toda fonte push a ter um
+    // leitor que ela por definição não tem.
+    assert.deepStrictEqual([...new Set([...pull, ...push])].sort(), esperado,
+      'a união pull ∪ push divergiu do registry de conectores');
+    assert.deepStrictEqual(pull.filter((t) => push.includes(t)), [],
+      'um tipo está nos DOIS regimes — pull e push se excluem por fonte');
+
     // E o registry que o EXECUTOR realmente consome é este mesmo objeto — não
     // uma cópia que poderia envelhecer sem ninguém ver.
-    assert.deepStrictEqual(Object.keys(scan.defaultDeps.readers).sort(), esperado,
+    assert.deepStrictEqual(Object.keys(scan.defaultDeps.readers).sort(), pull,
       'o executor SCAN despacha por um registry diferente do exportado');
   });
 

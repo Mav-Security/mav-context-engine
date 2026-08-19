@@ -142,6 +142,18 @@ As famílias abaixo cobrem a maior parte das validações — **reutilize antes 
 | `entity_has_children` | `srv/lib/referential-integrity.js`, chamado nos `before DELETE` de `Systems`/`Sources`/`Rules`/`RuleMatrices` | o pai tem dependentes históricos. A mensagem traz a contagem por filha e a remediação ("desative em vez de excluir") |
 | `payload_property_unknown` | `srv/lib/strict-payload.js` + o mesmo hook de erro | o **CAP** recusa a propriedade fora do modelo (400 sem `code`) e o hook re-envelopa com a chave do produto. A detecção é do framework — ver [cap-backend.md §5.1](../standards/cap-backend.md) |
 
+**Emissor fora do OData — o webhook da porta push** (F4b, `srv/connectors/push.js`). A rota `/ingest/em/:subdomain/:sourceId` não é OData e o cliente dela é um **broker**, não uma tela: o envelope é o mesmo (`{ error: { code, message } }`), mas os status carregam semântica de entrega, e é por eles que o Event Mesh decide reentregar.
+
+| Chave reusada | Status na porta push | Quando | O que o broker faz |
+|---|---|---|---|
+| `entity_not_found_by_id` | 404 | subdomínio sem tenant ativo, ou `sourceId` inexistente | não reentrega (recusa definitiva) |
+| `field_invalid_value` (`authorization`) | **401** | segredo ausente ou errado | não reentrega — reconfigurar a subscription |
+| `field_invalid_value` (`source.enabled`) | 409 | fonte desabilitada pelo cliente | não reentrega |
+| `connector_not_available` | 409 | `connectorType` da fonte fora do registry `PUSH_TYPES` | não reentrega |
+| `field_required` / `field_invalid_value` (`event.*`) | 422 | CloudEvent sem `id`/`source`/`type`/`specversion`, ou `source` fora do padrão | não reentrega |
+| `field_invalid_value` (`batch`) | 413 | lote acima do teto do tipo | não reentrega |
+| `push_ingest_failed` | 500 | falha NOSSA (banco, fila) | **reentrega** — e é o que se quer: perder evento é pior, e a UNIQUE de `Events` deduplica |
+
 Famílias de **ingestão** (F4 — destination/conector; consumidor: [02_Ingestao_e_Fontes.md](02_Ingestao_e_Fontes.md)):
 
 | Chave | Uso | Status | Placeholders |

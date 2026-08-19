@@ -62,7 +62,7 @@ Adotamos **Sistema** como âncora lógica opcional de fontes, em duas peças de 
 
 Aceita — 2026-08-10. *(Decisão do operador na revisão da F7, aprovada no mesmo dia; materialização: pré-etapa do [PLAN_CTX_UI_WORKZONE](../../work/done/PLAN_CTX_UI_WORKZONE.md).)*
 
-> **Nota de correção de Status — 2026-08-10, ajuste solicitado explicitamente pelo operador.** A linha de Status deste arquivo dizia `Proposta` enquanto o [índice da §5](README.md) já a registrava como `Aceita`; a divergência foi detectada na redação do [PLAN_CTX_CONECTIVIDADE_SCC](../../work/PLAN_CTX_CONECTIVIDADE_SCC.md). O operador confirmou que a decisão **estava aceita** e autorizou o ajuste. Alterou-se **somente** a linha de Status — à época, a única mudança permitida em ADR aceito ([README §4](README.md)); o corpo permanece intacto.
+> **Nota de correção de Status — 2026-08-10, ajuste solicitado explicitamente pelo operador.** A linha de Status deste arquivo dizia `Proposta` enquanto o [índice da §5](README.md) já a registrava como `Aceita`; a divergência foi detectada na redação do [PLAN_CTX_CONECTIVIDADE_SCC](../../work/done/PLAN_CTX_WATCHDOG_SILENCIO.md). O operador confirmou que a decisão **estava aceita** e autorizou o ajuste. Alterou-se **somente** a linha de Status — à época, a única mudança permitida em ADR aceito ([README §4](README.md)); o corpo permanece intacto.
 
 ## Observações
 

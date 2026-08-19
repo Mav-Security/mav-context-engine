@@ -110,6 +110,16 @@ const CANONICAL_TABLE = {
   'audit.data-access': { derive: 'sem operação fina na v1', types: [], fallback: 'data-access.read' },
   'audit.data-modification': { derive: 'sem operação fina na v1', types: [], fallback: 'data-modification.changed' },
   '*': { derive: 'categoria desconhecida', types: [], fallback: 'audit.<categoria-sem-prefixo>' },
+  // Porta PUSH (F4b): o tipo vem do `ce.type` do emissor, então a lista de
+  // tipos é ABERTA por natureza — `businesspartner.created`,
+  // `salesorder.updated`, um por objeto de negócio que o cliente habilitar. Só
+  // o fallback é enumerável aqui; regra de pack que queira casar um tipo de
+  // negócio específico o declara na regra, como faria com qualquer valor.
+  'push.cloudevent': {
+    derive: 'ce.type `sap.s4.beh.<entidade>.v1.<Entidade>.<Operação>.v1` → `<entidade>.<operação>` (S4_OPS)',
+    types: [],
+    fallback: 's4.event',
+  },
 };
 
 // ── Helpers ─────────────────────────────────────────────────────────
@@ -200,9 +210,82 @@ function mapAuditlog(raw) {
   };
 }
 
+// ── Porta PUSH: CloudEvent do S/4 (F4b) ─────────────────────────────
+//
+// O `ce.type` do S/4 business event tem forma canônica
+// `sap.s4.beh.<entidade>.v1.<Entidade>.<Operação>.v1` — a operação é o
+// penúltimo segmento. A derivação é DETERMINÍSTICA e o que não casa cai num
+// fallback distinguível: ingestão "meio certa" com tipo inventado é o defeito
+// que o vocabulário fechado existe para impedir (mesma regra do pull).
+
+/** Operação canônica a partir do sufixo do `ce.type` do S/4. */
+const S4_OPS = { Created: 'created', Changed: 'updated', Updated: 'updated', Deleted: 'deleted' };
+
+/** Fallback determinístico da porta push — nunca um tipo inventado. */
+const S4_FALLBACK = 's4.event';
+
+/** `ce.type` do S/4 → `<entidade>.<operação>` canônico, ou o fallback. */
+function deriveS4EventType(ceType) {
+  const partes = String(ceType ?? '').split('.');
+  if (partes.length < 3) return S4_FALLBACK;
+  const op = S4_OPS[partes[partes.length - 2]];
+  // A entidade é o 4º segmento do prefixo `sap.s4.beh.<entidade>` — é ele que
+  // nomeia o objeto de negócio; o `<Entidade>` da cauda é o mesmo nome em
+  // CamelCase e não acrescenta informação.
+  const entidade = partes[0] === 'sap' && partes[3] ? partes[3] : null;
+  if (!op || !entidade) return S4_FALLBACK;
+  return `${entidade.toLowerCase()}.${op}`;
+}
+
+/**
+ * Mapper S4_EVENTS: CloudEvent 1.0 (structured) → linha pronta para `Events`.
+ * A identidade vem da ORIGEM (`ce.id`), como no pull vem do `message_uuid`:
+ * é ela que faz o replay do broker cair na UNIQUE em vez de duplicar.
+ */
+function mapS4Event(ce) {
+  const eventType = deriveS4EventType(ce?.type);
+  const data = (ce && typeof ce.data === 'object' && ce.data) || {};
+  const normalized = {
+    eventType,
+    category: 'push.cloudevent',
+    ceType: ce?.type ? String(ce.type) : undefined,
+    ceSource: ce?.source ? String(ce.source) : undefined,
+    ceSubject: ce?.subject ? String(ce.subject) : undefined,
+    actorId: typeof data.actor === 'string' ? data.actor : undefined,
+    objectKey: typeof data.key === 'string' ? data.key : undefined,
+  };
+  for (const k of Object.keys(normalized)) normalized[k] === undefined && delete normalized[k];
+
+  return {
+    eventType,
+    actorId: normalized.actorId ?? null,
+    // `ce.time` é opcional na spec; sem ele o instante do fato é desconhecido e
+    // vale a mesma convenção do pull (época), nunca o relógio de agora — que
+    // faria o mesmo evento reentregue ter payload diferente.
+    occurredAt: ce?.time ? new Date(ce.time).toISOString() : new Date(0).toISOString(),
+    nativeEventId: String(ce?.id ?? ''),
+    payloadHash: sha256(stableStringify(ce)),
+    normalized: JSON.stringify(normalized),
+  };
+}
+
+/**
+ * Tipos SINTÉTICOS — produzidos pelo PRÓPRIO produto, nunca por mapper de
+ * fonte. Registry FECHADO como o resto do vocabulário: entrada nova só com
+ * decisão de produto. Eles são `eventType` de primeira classe (regra de pack
+ * casa por igualdade, como em qualquer outro), mas nascem sem registro cru —
+ * por isso vivem fora do `CANONICAL_TABLE`, que é indexado por categoria da
+ * fonte.
+ *
+ *   source.silent → produtor: srv/connectors/watchdog.js
+ *                   (PLAN_CTX_WATCHDOG_SILENCIO §3.4); consumidor: regra
+ *                   `source-silent` do pack `connectivity-baseline`.
+ */
+const SYNTHETIC_EVENT_TYPES = Object.freeze(['source.silent']);
+
 // ── Registry FECHADO ────────────────────────────────────────────────
 
-const MAPPERS = { AUDITLOG: mapAuditlog };
+const MAPPERS = { AUDITLOG: mapAuditlog, S4_EVENTS: mapS4Event };
 
 /**
  * Normaliza um registro cru do conector para o shape de `Events`.
@@ -221,6 +304,9 @@ module.exports = {
   normalize,
   MAPPERS,
   CANONICAL_TABLE,
+  SYNTHETIC_EVENT_TYPES,
+  deriveS4EventType,
+  S4_FALLBACK,
   CONFIG_OBJECT_SLUGS,
   SECURITY_EVENT_MAP,
   stableStringify,
