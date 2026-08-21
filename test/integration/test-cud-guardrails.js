@@ -472,6 +472,301 @@ const codeOf = (e) => String(e?.code ?? e?.error?.code ?? e?.reason?.code);
       `o guard estava INERTE: gravou ${JSON.stringify(alvos.map((a) => a.address))}`);
   });
 
+  // ══════════════════════════════════════════════════════════════════════════
+  // F8a — limites por plano no caminho de escrita (TC-GTM-1..5, 11)
+  //
+  // O plano vem do container do PROVIDER, que não existe em teste local: o
+  // stub do leitor é injetado em `tenant-plan` (mesma disciplina do
+  // `_setPlatformReader` da retenção). Sem stub, o plano é DESCONHECIDO e
+  // nenhum limite comercial se aplica — que é o fallback fail-open provado
+  // pelos casos existentes desta suíte, todos criando 2+ fontes.
+  // ══════════════════════════════════════════════════════════════════════════
+  say('\n── F8a: cota e piso de cadência por plano ──');
+
+  const tenantPlan = require(path.join(ROOT, 'srv/lib/tenant-plan.js'));
+  const comPlano = (plan) => {
+    tenantPlan._setPlatformReader({ readTenant: async () => (plan ? { plan } : null) });
+  };
+  const semPlano = () => tenantPlan._setPlatformReader({ readTenant: async () => null });
+  // Requisição COM tenant: no harness local `req.tenant` é undefined, e sem
+  // tenant não há assinatura — logo não há plano nem limite comercial (o mesmo
+  // fail-open do provider indisponível). Os casos de cota precisam de um.
+  const asT = (fn) => srv.tx({ tenant: 't-gtm', user: new cds.User.Privileged() }, fn);
+  const limparFontes = async () => { await db.run(cds.ql.DELETE.from('mav.context.Sources')); };
+
+  await check('TC-GTM-1: FREE no limite — 2ª fonte recusada com 409 tier_limit_exceeded, e NADA é gravado', async () => {
+    await limparFontes();
+    comPlano('FREE');
+    await asT((tx) => tx.run(INSERT.into(Sources).entries({ destinationName: 'tc-gtm-1-a' })));
+    const e = await rejects(
+      asT((tx) => tx.run(INSERT.into(Sources).entries({ destinationName: 'tc-gtm-1-b' }))),
+      'CREATE além da cota'
+    );
+    assert.strictEqual(codeOf(e), 'tier_limit_exceeded', `veio '${codeOf(e)}' (${e.message})`);
+    assert.ok(/FREE/.test(e.message), `a mensagem não nomeia o plano: ${e.message}`);
+    assert.ok(/1/.test(e.message), `a mensagem não nomeia o limite: ${e.message}`);
+    const n = await db.run(cds.ql.SELECT.one.from('mav.context.Sources').columns('count(*) as c'));
+    assert.strictEqual(Number(n?.c ?? 0), 1, 'a fonte recusada foi gravada');
+  });
+
+  await check('TC-GTM-2: STANDARD acomoda até 10 e recusa a 11ª', async () => {
+    await limparFontes();
+    comPlano('STANDARD');
+    for (let i = 0; i < 10; i++) {
+      await asT((tx) => tx.run(INSERT.into(Sources).entries({ destinationName: `tc-gtm-2-${i}` })));
+    }
+    const e = await rejects(
+      asT((tx) => tx.run(INSERT.into(Sources).entries({ destinationName: 'tc-gtm-2-x' }))),
+      'CREATE da 11ª'
+    );
+    assert.strictEqual(codeOf(e), 'tier_limit_exceeded', `veio '${codeOf(e)}'`);
+    assert.ok(/STANDARD/.test(e.message), `a mensagem não nomeia o plano: ${e.message}`);
+  });
+
+  await check('TC-GTM-3 [M2]: lote NÃO fura a cota — recusa integral, nada gravado', async () => {
+    await limparFontes();
+    comPlano('FREE');
+    const e = await rejects(
+      asT((tx) => tx.run(INSERT.into(Sources).entries(
+        { destinationName: 'tc-gtm-3-a' },
+        { destinationName: 'tc-gtm-3-b' },
+      ))),
+      'lote de 2 com cota 1'
+    );
+    assert.strictEqual(codeOf(e), 'tier_limit_exceeded', `veio '${codeOf(e)}' (${e.message})`);
+    const n = await db.run(cds.ql.SELECT.one.from('mav.context.Sources').columns('count(*) as c'));
+    assert.strictEqual(Number(n?.c ?? 0), 0, 'o lote gravou apesar da recusa');
+  });
+
+  await check('TC-GTM-4: piso de cadência é o do PLANO — FREE recusa 30, STANDARD aceita', async () => {
+    await limparFontes();
+    comPlano('STANDARD');
+    const src = cds.utils.uuid();
+    await asT((tx) => tx.run(INSERT.into(Sources).entries({ ID: src, destinationName: 'tc-gtm-4', scanEveryMinutes: 30 })));
+    comPlano('FREE');
+    const e = await rejects(
+      asT((tx) => tx.run(UPDATE(Sources).set({ scanEveryMinutes: 30 }).where({ ID: src }))),
+      'cadência 30 no FREE'
+    );
+    assert.strictEqual(codeOf(e), 'cadence_below_floor', `veio '${codeOf(e)}' (${e.message})`);
+    assert.ok(/60/.test(e.message), `o piso do tier não aparece na mensagem: ${e.message}`);
+  });
+
+  await check('TC-GTM-5 [M1]: sem plano, o piso ABSOLUTO do produto continua valendo', async () => {
+    await limparFontes();
+    // Plano desconhecido zera o piso DO TIER (fail-open: nada comercial se
+    // aplica). O piso do PRODUTO não é comercial — é proteção de capacidade da
+    // plataforma e da fonte do cliente — e por isso sobrevive. É este o cenário
+    // que discrimina o `Math.max`: com um tier real (>= 10) a mutação é
+    // invisível, porque os dois pisos coincidem.
+    semPlano();
+    const e = await rejects(
+      asT((tx) => tx.run(INSERT.into(Sources).entries({ destinationName: 'tc-gtm-5', scanEveryMinutes: 5 }))),
+      'cadência 5 sem plano'
+    );
+    assert.strictEqual(codeOf(e), 'cadence_below_floor', `veio '${codeOf(e)}' (${e.message})`);
+    assert.ok(/10/.test(e.message), `o piso absoluto não aparece na mensagem: ${e.message}`);
+    // E o valor no piso passa: a guarda é do produto, não uma recusa geral.
+    await asT((tx) => tx.run(INSERT.into(Sources).entries({ destinationName: 'tc-gtm-5-ok', scanEveryMinutes: 10 })));
+  });
+
+  await check('TC-GTM-11: upgrade vale sem reprovisionar — mesma requisição, outra resposta', async () => {
+    await limparFontes();
+    comPlano('FREE');
+    await asT((tx) => tx.run(INSERT.into(Sources).entries({ destinationName: 'tc-gtm-11-a' })));
+    await rejects(
+      asT((tx) => tx.run(INSERT.into(Sources).entries({ destinationName: 'tc-gtm-11-b' }))),
+      'antes do upgrade'
+    );
+    comPlano('STANDARD');                       // = o UPDATE de Tenants.plan, sem tocar container
+    await asT((tx) => tx.run(INSERT.into(Sources).entries({ destinationName: 'tc-gtm-11-b' })));
+    const n = await db.run(cds.ql.SELECT.one.from('mav.context.Sources').columns('count(*) as c'));
+    assert.strictEqual(Number(n?.c ?? 0), 2, 'a 2ª fonte não entrou após o upgrade');
+  });
+
+  await check('TC-GTM-6 [M5]: provider fora ⇒ escrita PASSA (fail-open), nunca bloqueia cliente', async () => {
+    await limparFontes();
+    tenantPlan._setPlatformReader({ readTenant: async () => { throw new Error('provider fora'); } });
+    await asT((tx) => tx.run(INSERT.into(Sources).entries({ destinationName: 'tc-gtm-6-a' })));
+    await asT((tx) => tx.run(INSERT.into(Sources).entries({ destinationName: 'tc-gtm-6-b' })));
+    const n = await db.run(cds.ql.SELECT.one.from('mav.context.Sources').columns('count(*) as c'));
+    assert.strictEqual(Number(n?.c ?? 0), 2, 'indisponibilidade do provider bloqueou a escrita — fail-closed disfarçado');
+  });
+
+  await check('TC-GTM-13: tenant sem linha em Tenants não é tratado como gratuito (nem quebra)', async () => {
+    await limparFontes();
+    semPlano();
+    await asT((tx) => tx.run(INSERT.into(Sources).entries({ destinationName: 'tc-gtm-13-a' })));
+    await asT((tx) => tx.run(INSERT.into(Sources).entries({ destinationName: 'tc-gtm-13-b' })));
+    const n = await db.run(cds.ql.SELECT.one.from('mav.context.Sources').columns('count(*) as c'));
+    assert.strictEqual(Number(n?.c ?? 0), 2, 'plano desconhecido virou cota de gratuito');
+  });
+
+  await check('TC-GTM-10b [M6]: emissão de auditoria vira auditRecords — agregada, pós-flush, por tenant', async () => {
+    // A cadeia INTEIRA no servidor real (cds.test boota o bootstrap completo,
+    // então o `cds.once('served')` do produto JÁ registrou o observador):
+    // emissão pelo MESMO canal que o plugin usa (o serviço `audit-log`
+    // outboxed) → flush pós-commit → observador → gravação agregada em
+    // transação própria. O defeito que este caso discrimina foi REPRODUZIDO
+    // antes da correção: gravar num after('*') do MainService lia o tally
+    // antes do flush da outbox e o contador ficava zero para sempre.
+    const audit = await cds.connect.to('audit-log');
+    const TEN = 't-aud';
+    const contador = async () => Number((await db.tx({ tenant: TEN }, (tx) =>
+      tx.run(cds.ql.SELECT.one.from('mav.context.ConsumptionCounters').columns('value').where({ metric: 'auditRecords' }))))?.value ?? 0);
+    const flush = () => new Promise((r) => setTimeout(r, 800));
+
+    const antes = await contador();
+    // 3 emissões na MESMA requisição → UMA escrita de +3, não três de +1.
+    await srv.tx({ tenant: TEN, user: new cds.User.Privileged() }, async (tx) => {
+      for (let i = 0; i < 3; i++) await audit.log('SensitiveDataRead', { data_subjects: [], attributes: [] });
+      await tx.run(cds.ql.SELECT.from(Systems).columns('ID').limit(1));
+    });
+    await flush();
+    assert.strictEqual(await contador(), antes + 3, 'as 3 emissões da requisição não viraram +3 no contador');
+
+    // Requisição seguinte com 1 emissão → +1 (o tally não vaza entre contextos).
+    await srv.tx({ tenant: TEN, user: new cds.User.Privileged() }, async (tx) => {
+      await audit.log('SensitiveDataRead', { data_subjects: [], attributes: [] });
+      await tx.run(cds.ql.SELECT.from(Systems).columns('ID').limit(1));
+    });
+    await flush();
+    assert.strictEqual(await contador(), antes + 4, 'a 2ª requisição não somou exatamente 1');
+
+    // Emissão SEM tenant (job/boot) não é volume de cliente e não conta.
+    await cds.tx({ user: new cds.User.Privileged() }, async () => {
+      await audit.log('SensitiveDataRead', { data_subjects: [], attributes: [] });
+    });
+    await flush();
+    assert.strictEqual(await contador(), antes + 4, 'emissão sem tenant entrou na fatura de alguém');
+  });
+
+  // Restaura o estado para não contaminar suítes que rodem depois no mesmo processo.
+  await limparFontes();
+  semPlano();
+
+  // ══════════════════════════════════════════════════════════════════════════
+  // F8b — crédito: o proibitivo (nunca para) e a action real (TC-CRD-9, 12)
+  // ══════════════════════════════════════════════════════════════════════════
+  say('\n── F8b: degradação por crédito — espaça, nunca para ──');
+
+  const credit = require(path.join(ROOT, 'srv/lib/credit.js'));
+  const scan = require(path.join(ROOT, 'srv/connectors/scan.js'));
+  const ingest = require(path.join(ROOT, 'srv/connectors/ingest.js'));
+
+  await check('TC-CRD-9 [M4] (PROIBITIVO): saldo esgotado ESPAÇA a varredura — e nada mais para', async () => {
+    const TEN = 't-crd';
+    await db.run(cds.ql.DELETE.from('mav.context.Sources'));
+    semPlano();   // fonte criada sem limite comercial no caminho
+
+    // Esgota o crédito de verdade: watch real com leitor stub (sem concessão).
+    credit._clearCache();
+    credit._setPlatformReader({ readCreditGrants: async () => [], listTenantSettings: async () => [] });
+    const w = await credit.watch(null, { tenant: TEN, logger: { warn: () => {} } }, {
+      limitsFor: async () => ({ plan: 'STANDARD', conhecido: true }),
+      readCounters: async () => [{ period: new Date().toISOString().slice(0, 7), metric: 'scanRuns', value: 1 }],
+    });
+    assert.strictEqual(w.status, 'EXHAUSTED', `setup: esperava EXHAUSTED, veio ${JSON.stringify(w)}`);
+
+    // (a) O SCAN real fecha, agenda ESPAÇADO — e a fonte segue enabled.
+    const srcId = cds.utils.uuid();
+    await db.run(cds.ql.INSERT.into('mav.context.Sources').entries({
+      ID: srcId, destinationName: 'tc-crd-9', connectorType: 'AUDITLOG', enabled: true, scanEveryMinutes: 60,
+    }));
+    const jobId = cds.utils.uuid();
+    await db.run(cds.ql.INSERT.into('mav.context.Jobs').entries({
+      ID: jobId, kind: 'SCAN', status: 'RUNNING', scheduledAt: new Date().toISOString(),
+      attempts: 1, maxAttempts: 3, source_ID: srcId,
+    }));
+    const antesMs = Date.now();
+    await scan.executor(
+      { ID: jobId, source: srcId, owner: 'T' },
+      { db, tenant: TEN, logger: { info: () => {}, warn: () => {} } },
+      {
+        resolve: async () => ({ connectorType: 'FAKE', destination: {} }),
+        readers: { FAKE: { readWindow: async ({ onPage }) => { await onPage({ items: [] }); return { pages: 1, total: 0, truncated: false }; } } },
+        normalize: () => { throw new Error('sem itens'); },
+        classify: async () => ({ scanned: 0, matched: 0, suppressed: 0 }),
+        enqueue: async (dbx, job) => db.run(cds.ql.INSERT.into('mav.context.Jobs').entries({
+          ID: cds.utils.uuid(), kind: job.kind, status: 'QUEUED',
+          scheduledAt: new Date(job.scheduledAt).toISOString(), attempts: 0, maxAttempts: 3, source_ID: job.source,
+        })),
+        // degradeFactorFor NÃO é substituído: o default aponta para o credit
+        // real — é o caminho de produção inteiro que está sob teste.
+      }
+    );
+    const fonte = await db.run(cds.ql.SELECT.one.from('mav.context.Sources').where({ ID: srcId }));
+    assert.strictEqual(fonte.enabled, true, 'REGRESSÃO PROIBIDA: a degradação DESABILITOU a fonte');
+    const prox = await db.run(cds.ql.SELECT.one.from('mav.context.Jobs')
+      .where({ kind: 'SCAN', status: 'QUEUED', source_ID: srcId }));
+    assert.ok(prox, 'a degradação SUPRIMIU a próxima varredura — espaçar nunca é parar');
+    const dist = Date.parse(prox.scheduledAt) - antesMs;
+    assert.ok(dist >= 4 * 60 * 60_000 * 0.95, `scheduledAt deveria estar ~4×60min à frente — veio ${Math.round(dist / 60000)}min`);
+
+    // (b) A porta PUSH continua aceitando com o crédito esgotado.
+    const evAntes = Number((await db.run(cds.ql.SELECT.one.from('mav.context.Events').columns('count(*) as c')))?.c ?? 0);
+    const srcPush = cds.utils.uuid();
+    await db.run(cds.ql.INSERT.into('mav.context.Sources').entries({ ID: srcPush, connectorType: 'S4_EVENTS', enabled: true }));
+    await ingest.executor(
+      { ID: cds.utils.uuid(), source: srcPush, payload: JSON.stringify({ events: [{ specversion: '1.0', id: 'crd-9', source: '/s', type: 'sap.s4.beh.x.v1.X.Created.v1', time: new Date().toISOString() }] }) },
+      { db, tenant: TEN, logger: { info: () => {}, warn: () => {} } },
+      { classify: async () => ({}) }
+    );
+    const evDepois = Number((await db.run(cds.ql.SELECT.one.from('mav.context.Events').columns('count(*) as c')))?.c ?? 0);
+    assert.strictEqual(evDepois, evAntes + 1, 'REGRESSÃO PROIBIDA: o push deixou de ingerir com saldo esgotado');
+
+    // (c) O fator tem UM call site (o fecho do SCAN): notificação, retenção,
+    // arquivo e ingestão nunca consultam crédito — coleta e trilha não param.
+    const foraDoEscopo = ['srv/lib/notify', 'srv/lib/retention.js', 'srv/connectors/archive.js', 'srv/connectors/ingest.js', 'srv/lib/extract'];
+    for (const alvo of foraDoEscopo) {
+      const abs = path.join(ROOT, alvo);
+      const arquivos = fs.statSync(abs).isDirectory() ? fs.readdirSync(abs).map((f) => path.join(abs, f)) : [abs];
+      for (const f of arquivos.filter((x) => x.endsWith('.js'))) {
+        assert.ok(!/degradeFactorFor|credit\b/.test(fs.readFileSync(f, 'utf8')),
+          `${alvo} consulta crédito — só o scheduleNext do SCAN pode degradar`);
+      }
+    }
+
+    // limpeza do caso
+    credit._clearCache();
+    await db.run(cds.ql.DELETE.from('mav.context.Jobs').where({ source_ID: { in: [srcId, srcPush] } }));
+    await db.run(cds.ql.DELETE.from('mav.context.Events').where({ source_ID: srcPush }));
+    await db.run(cds.ql.DELETE.from('mav.context.RawStaging').where({ source_ID: srcPush }));
+    await db.run(cds.ql.DELETE.from('mav.context.Sources').where({ ID: { in: [srcId, srcPush] } }));
+  });
+
+  await check('TC-CRD-12: getCreditStatement REAL — saldo, decomposição e versão dos pesos', async () => {
+    const TEN = 't-crd12';
+    credit._clearCache();
+    credit._setPlatformReader({
+      readCreditGrants: async () => [{ ID: 'G1', credits: 500, grantedAt: '2026-01-01T00:00:00Z', expiresAt: '2027-01-01T00:00:00Z' }],
+      listTenantSettings: async () => [{ paramName: 'CREDIT_MONTHLY_CAP', paramValue: '400' }],
+    });
+    tenantPlan._setPlatformReader({ readTenant: async () => ({ plan: 'STANDARD' }) });
+    await db.run(cds.ql.DELETE.from('mav.context.ConsumptionCounters'));
+    await db.tx({ tenant: TEN }, (tx) => tx.run(cds.ql.INSERT.into('mav.context.ConsumptionCounters').entries([
+      { period: '2026-08', metric: 'scanRuns', value: 10 },        // 10 créditos
+      { period: '2026-08', metric: 'ingestedEvents', value: 500 }, // 5
+      { period: '2026-08', metric: 'exportRuns', value: 2 },       // 10
+    ])));
+
+    const s = await srv.tx({ tenant: TEN, user: new cds.User.Privileged() }, (tx) => tx.send('getCreditStatement', {}));
+    assert.strictEqual(s.mode, 'CREDIT');
+    assert.ok(/^\d+\.\d+\.\d+$/.test(s.weightsVersion), 'weightsVersion ausente do extrato');
+    assert.strictEqual(s.monthDebit, 25, `débito do mês deveria ser 25 (10+5+10) — veio ${s.monthDebit}`);
+    assert.strictEqual(s.balance, 475, `saldo deveria ser 500−25 — veio ${s.balance}`);
+    assert.strictEqual(s.monthlyCap, 400, 'o teto do cliente não chegou ao extrato');
+    const grupos = new Set((s.lines || []).map((l) => l.group));
+    assert.ok(grupos.has('PLATFORM') && grupos.has('AI'), `decomposição incompleta: ${[...grupos]}`);
+    const ai = s.lines.find((l) => l.metric === 'aiTokens');
+    assert.strictEqual(Number(ai.units), 0, 'a linha de IA deveria sair zerada até a IA-F0');
+
+    // limpeza
+    credit._clearCache();
+    await db.run(cds.ql.DELETE.from('mav.context.ConsumptionCounters'));
+    semPlano();
+  });
+
   say(failures === 0 ? `\nOK — ${passed} caso(s), nenhum falhou.\n` : `\n${failures} caso(s) falharam.\n`);
   process.exit(failures === 0 ? 0 : 1);
 })().catch((e) => { say(`ERRO FATAL: ${e.stack || e.message}`); process.exit(1); });

@@ -204,6 +204,12 @@ Famílias de **extração e evidência** (F6 — ADR-0008/0009; consumidor: [04_
 | `artifact_not_available` | O artefato pedido ainda não existe: sem registro no `ObjectRegistry`, registro `PENDING`, ou parte inexistente. O `{status}` reportado é o da **extração** quando não há registro — é ele que explica se o artefato ainda vai nascer | 404 | `{extraction}`, `{artifactType}`, `{status}` |
 | `artifact_expired` | Retenção do tier vencida: os bytes foram (ou serão) apagados pelo janitor, e o registro é marcado `EXPIRED` na própria emissão negada | 410 | `{extraction}`, `{artifactType}`, `{expiresAt}` |
 
+Famílias de **limites de plano** (F8a — [ADR-0021](../architecture/adr/ADR-0021-unidade-comercial-credito-unico.md); consumidor: [02_Ingestao_e_Fontes.md](02_Ingestao_e_Fontes.md)):
+
+| Chave | Uso | Status | Placeholders |
+|---|---|---|---|
+| `tier_limit_exceeded` | A assinatura já usa toda a cota do plano para aquele recurso (hoje: fontes cadastradas). **Não confundir com `quota_exceeded`**: aquele é teto de consumo por *período* e o ciclo seguinte o zera; este é conflito com o **estado atual** — esperar não resolve, o cliente remove um item ou muda de plano. `{resource}` sai de lista fechada do produto, nunca do payload | 409 | `{plan}`, `{limit}`, `{resource}` |
+
 Famílias de **sistemas, catálogo de tipos e onboarding** (F7 — ADR-0027/0023; consumidor: [05_Autorizacao_e_Onboarding.md](05_Autorizacao_e_Onboarding.md)):
 
 | Chave | Uso | Status | Placeholders |

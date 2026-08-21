@@ -32,8 +32,13 @@ const {
   artifactNotAvailable, artifactExpired,
   connectorNotAvailable, systemNameTaken, sourceDestinationTaken,
   entityDuplicateKey, entityLabelFromDbError, entityHasChildren,
-  payloadPropertyUnknown, msg,
+  payloadPropertyUnknown, msg, tierLimitExceeded,
 } = require('./lib/errors');
+// F8a — tier do assinante no caminho de escrita (cota do gratuito + piso de
+// cadência). Fail-open por decisão: ver srv/lib/tenant-plan.js.
+const { limitsFor } = require('./lib/tenant-plan');
+// F8a — metering: mesmo incrementador do exporter/archive/scan (um só contador).
+const { bumpCounter } = require('./lib/extract/exporter');
 // G4 — mapa canônico de arestas pai→filha + helpers de bloqueio/limpeza.
 const refIntegrity = require('./lib/referential-integrity');
 // G3 — reconhecedor da recusa nativa de propriedade desconhecida.
@@ -511,6 +516,36 @@ module.exports = cds.service.impl(function () {
       }
     }
 
+    // ── F8a: cota de fontes do plano (só CREATE) ──────────────────────────
+    // NESTE handler, e não num `before` vizinho, pelo mesmo motivo medido lá em
+    // cima: "handler A lê a tabela → handler B recusa" trava o SQLite de teste
+    // sem devolver erro.
+    //
+    // `UPDATE` fica de fora de propósito: editar fonte existente não muda a
+    // contagem, e recusá-la puniria o cliente por um estado que ele já tem.
+    //
+    // O lote conta pelo TAMANHO: um CREATE em array cria N linhas na mesma
+    // transação, e contar 1 deixaria a cota ser furada por payload em lote (a
+    // lição do TC-GRD-14c, do outro guard de lote).
+    //
+    // TOCTOU declarado: duas requisições simultâneas podem passar juntas e
+    // estourar a cota em 1. É o mesmo trade-off já aceito na guarda de
+    // unicidade acima — cota é limite comercial, não invariante de integridade,
+    // e não existe constraint de "contar linhas por tenant".
+    if (req.event === 'CREATE') {
+      // `maxSources === null` = plano desconhecido (provider fora, tenant sem
+      // linha): NÃO limita. Cair no tier gratuito aqui bloquearia cliente
+      // pagante por defeito de infra — ver o bloco de `limitsFor`.
+      const { plan, maxSources } = await limitsFor(req.tenant, { logger: LOG });
+      if (maxSources !== null) {
+        const atual = await SELECT.one.from(Sources).columns('count(*) as n');
+        const entrando = Array.isArray(req.data) ? req.data.length : 1;
+        if (Number(atual?.n ?? 0) + entrando > maxSources) {
+          return req.reject(tierLimitExceeded('sources', maxSources, plan));
+        }
+      }
+    }
+
     const entradas = entradasDe(req);
     for (const [i, entrada] of entradas.entries()) {
       const { destinationName, scanEveryMinutes, scanOverlapMinutes } = entrada;
@@ -566,12 +601,13 @@ module.exports = cds.service.impl(function () {
     if (interval === undefined) interval = 60;   // default do modelo
     if (overlap === undefined) overlap = 5;
 
-    // PENDENTE-CONSUMIDOR(F8): piso por TIER (`MIN_SCAN_MINUTES` de TenantSettings,
-    // srv/lib/tenant-settings-registry.js) — exige leitura do container do provider
-    // a partir do srv, que nasce com a frente de tiers/quotas. Até lá vale o piso
-    // absoluto do produto, que é o limite inferior de qualquer tier.
-    // const floor = Math.max(SCAN_FLOOR_MINUTES, await tierFloorFor(req.tenant));
-    const floor = SCAN_FLOOR_MINUTES;
+    // F8a — piso por TIER. O piso ABSOLUTO do produto continua sendo o limite
+    // inferior de QUALQUER plano: o tier pode ser mais restritivo, nunca mais
+    // permissivo (um override de `MIN_SCAN_MINUTES` abaixo de 10 não afrouxa
+    // nada — TC-GTM-5). Provider indisponível ⇒ `limitsFor` devolve o gratuito
+    // com WARN e a escrita segue: quem recusa é a regra, não a infra.
+    const { minScanMinutes } = await limitsFor(req.tenant, { logger: LOG });
+    const floor = Math.max(SCAN_FLOOR_MINUTES, minScanMinutes);
 
     if (!Number.isInteger(interval) || interval < floor) {
       return req.reject(cadenceBelowFloor(interval, floor));
@@ -1060,6 +1096,22 @@ module.exports = cds.service.impl(function () {
     }
     LOG.info(`[archive] replay pedido: fonte ${source}, ${objetos.length} objeto(s) → ${jobs.length} job(s)`);
     return { source, windowFrom, windowTo, objects: objetos.length, jobs };
+  });
+
+  /**
+   * F8b — extrato de crédito. Handler FINO por desenho: a conta inteira vive
+   * em `srv/lib/credit.js` (função pura + leitor do provider); aqui só se
+   * fornece o leitor de counters do TENANT desta requisição. Nenhum erro
+   * novo: FREE não é erro (`mode:'QUOTA'`) e plataforma fora responde
+   * `balance: null` — a recusa por infra é exatamente o que o fail-open proíbe.
+   */
+  this.on('getCreditStatement', async (req) => {
+    const credit = require('./lib/credit');
+    return credit.statement({
+      readCounters: async () => cds.tx(req).run(
+        SELECT.from('mav.context.ConsumptionCounters').columns('period', 'metric', 'value')
+      ),
+    }, { tenant: req.tenant, logger: LOG });
   });
 
   /** Instala um content pack do catálogo. Idempotente por `packId`. */
@@ -2206,6 +2258,66 @@ module.exports = cds.service.impl(function () {
       ruleCount: p.rules.length,
       installed: installedIds.has(p.packId),
     }));
+  });
+
+  // ══ F8a — repasse do AUDIT_TRAIL (P15) ══════════════════════════════════
+  //
+  // O plugin oficial (`@cap-js/audit-logging`, ADR-0018) é quem escreve no
+  // Audit Log Service; aqui só se OBSERVA o volume, porque o custo por GB do
+  // plano premium é item de fatura, não de margem. Nenhuma chamada à API do ALS
+  // nasce daqui — isso seria regressão do ADR.
+  //
+  // ══ A TEMPORALIDADE DA OUTBOX É O CONTRATO (medido, não suposto) ══
+  // O serviço `audit-log` do projeto é OUTBOXED (`outbox: true`): a emissão só
+  // ATRAVESSA os handlers no flush da outbox, DEPOIS do commit da requisição.
+  // O primeiro desenho desta frente gravava num `after('*')` do MainService —
+  // que roda ANTES do commit — e por isso lia o tally sempre em zero: em
+  // produção o contador ficaria eternamente vazio, em silêncio. Reproduzido em
+  // sqlite com o servidor completo antes desta versão. Daí as três decisões:
+  //
+  //   • a GRAVAÇÃO vive no próprio observador, agregada por contexto: as
+  //     emissões de uma mesma requisição flusham juntas no `succeeded`, e um
+  //     `setImmediate` único (agendado na primeira) grava a soma DEPOIS de
+  //     todas — uma escrita por requisição, não por registro;
+  //   • a transação do bump é PRÓPRIA (`cds.tx({tenant})`): no flush, a tx da
+  //     requisição já commitou e não pode mais carregar escrita nenhuma;
+  //   • requisição que FALHA não conta de graça: a outbox só flusha no
+  //     `succeeded`, então auditoria de operação revertida nunca chega aqui.
+  //
+  // Emissão sem tenant (boot, probe de plataforma) não é volume de cliente e
+  // fica de fora — o repasse é por assinatura.
+  cds.once('served', async () => {
+    try {
+      const audit = await cds.connect.to('audit-log');
+      audit.before('*', () => {
+        const ctx = cds.context;
+        if (!ctx?.tenant) return;
+        ctx._auditTally = (ctx._auditTally || 0) + 1;
+        if (ctx._auditFlushAgendado) return;
+        ctx._auditFlushAgendado = true;
+        const tenant = ctx.tenant;
+        setImmediate(async () => {
+          const n = ctx._auditTally;
+          ctx._auditTally = 0;
+          ctx._auditFlushAgendado = false;
+          if (!n) return;
+          try {
+            await cds.tx({ tenant }, (tx) => bumpCounter(tx, cds, {
+              period: new Date().toISOString().slice(0, 7),
+              metric: 'auditRecords',
+              delta: n,
+              logger: LOG,
+            }));
+          } catch (e) {
+            // Contador é subproduto: nunca interfere na trilha que já foi emitida.
+            LOG.warn('[metering] auditRecords não atualizado:', e.message);
+          }
+        });
+      });
+      LOG.info('[metering] observador do audit-log registrado — AUDIT_TRAIL medido');
+    } catch (e) {
+      LOG.warn('[metering] audit-log indisponível; AUDIT_TRAIL não será medido:', e.message);
+    }
   });
 });
 

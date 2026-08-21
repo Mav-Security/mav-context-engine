@@ -132,6 +132,14 @@ const MESSAGES = {
   // PLAN): a probe da ETAPA 5 mediu que o CAP recusa a operação inteira — dizer
   // o contrário mandaria o usuário procurar dado meio-gravado que não existe.
   payload_property_unknown: "Property(ies) that do not exist in the {entity} model: {property}. Check the spelling — the operation was refused in full and nothing was written.",
+
+  // ── Limites do plano (F8a) ────────────────────────────────────────────────
+  // Chave PRÓPRIA, e não o `quota_exceeded` acima: aquele diz "try again in the
+  // next cycle", verdade para execuções por dia e mentira para um limite de
+  // cadastro — o ciclo seguinte não libera vaga nenhuma. Mesmo critério que
+  // separou `source_check_timeout` de `source_check_read_failed`: o que muda é
+  // a REAÇÃO do cliente (aqui: remover algo, ou mudar de plano).
+  tier_limit_exceeded: "Your {plan} plan allows up to {limit} {resource}. Remove one, or upgrade the plan to add more.",
 };
 
 /**
@@ -631,6 +639,18 @@ function archiveProbeFailed(name, detail) {
 }
 
 /**
+ * 409 — a assinatura já usa toda a cota do plano para aquele recurso.
+ *
+ * `409` (e não `429`) porque o conflito é com o **estado atual da assinatura**,
+ * não com uma janela de tempo: esperar não resolve; o cliente remove um item ou
+ * muda de plano. `{resource}` sai de uma lista fechada do produto (nunca do
+ * payload do cliente) e `{limit}`/`{plan}` vêm do registry de knobs.
+ */
+function tierLimitExceeded(resource, limit, plan) {
+  return buildError('tier_limit_exceeded', 409, { resource, limit, plan });
+}
+
+/**
  * Converte o envelope { code, status, message } num Error lançável — para os
  * caminhos SEM `req` (worker/conectores), onde não existe `req.reject`. O
  * `code` vai junto: quem trata (fila → `lastError`, testes) discrimina por ele.
@@ -692,6 +712,7 @@ module.exports = {
   sourceCheckReadFailed,
   sourceCheckTimeout,
   archiveProbeFailed,
+  tierLimitExceeded,
   // Guard-rails transversais de escrita (PLAN_CTX_GUARDRAILS_CUD)
   entityDuplicateKey,
   entityHasChildren,

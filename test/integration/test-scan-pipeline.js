@@ -148,7 +148,7 @@ const silent = { info: () => {}, warn: () => {}, error: () => {} };
     // lista NOMINAL, apagar o registro de qualquer política deixaria a suíte
     // VERDE com o housekeeping correspondente desligado (guarda E call site).
     assert.deepStrictEqual(policies.all().map(([n]) => n).sort(),
-      ['archive-schedule', 'digest-schedule', 'pack-sync', 'retention-schedule', 'scan-recovery', 'silence-watchdog', 'storage-janitor']);
+      ['archive-schedule', 'credit-watch', 'digest-schedule', 'pack-sync', 'retention-schedule', 'scan-recovery', 'silence-watchdog', 'storage-janitor']);
     assert.strictEqual(typeof executors.get('DIGEST'), 'function', 'DIGEST ausente do registry');
     // F6: sem o executor registrado, todo job EXPORT morre sem dono e nenhuma
     // extração jamais materializa artefato — com as guardas do exporter verdes.

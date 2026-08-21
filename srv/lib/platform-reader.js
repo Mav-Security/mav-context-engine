@@ -23,6 +23,7 @@ const { promisify } = require('node:util');
 
 const T_TENANTS = 'MAV_CONTEXT_PLATFORM_TENANTS';
 const T_TENANT_SETTINGS = 'MAV_CONTEXT_PLATFORM_TENANTSETTINGS';
+const T_CREDIT_GRANTS = 'MAV_CONTEXT_PLATFORM_CREDITGRANTS';
 
 /** Cria o cliente lazy contra o container do provider. */
 function createPlatformDb(credentials, logger = console) {
@@ -88,6 +89,72 @@ function createPlatformReader(opts = {}) {
     isAvailable: () => available,
 
     /**
+     * UMA linha de `Tenants`, por chave — consumidor: a resolução de tier no
+     * caminho de escrita (`tenant-plan.js`, F8a).
+     *
+     * Duas diferenças deliberadas em relação ao `listActiveTenants` abaixo, e
+     * as duas importam:
+     *   • **sem filtro de status** — tenant em grace (`INACTIVE`) que ainda
+     *     alcance o serviço não pode perder o tier que paga e cair no gratuito
+     *     em silêncio;
+     *   • **por chave** — o guard roda por requisição de escrita, e varrer a
+     *     frota inteira para achar uma linha custa O(frota) a cada `CREATE`.
+     *
+     * Sem binding devolve `null` **com WARN** (o chamador decide o fallback —
+     * aqui ele é fail-open, PLAN §3.3).
+     *
+     * @param {string} tenantId
+     * @returns {Promise<{tenantId: string, subdomain: string, plan: string, status: string}|null>}
+     */
+    async readTenant(tenantId) {
+      if (!available) {
+        logger.warn("[platform-reader] sem binding 'platform-db' — tier do tenant não lido (defaults do gratuito valem)");
+        return null;
+      }
+      if (!tenantId) return null;
+      // Aliases QUOTADOS: sem eles o HANA devolve as colunas em MAIÚSCULAS e
+      // `row.plan` seria `undefined` sem erro nenhum (pitfall da caixa).
+      const rows = await db.run(
+        `SELECT TENANTID AS "tenantId", SUBDOMAIN AS "subdomain", PLAN AS "plan", STATUS AS "status"
+           FROM ${T_TENANTS} WHERE TENANTID = ?`,
+        [tenantId]
+      );
+      return rows?.[0] ?? null;
+    },
+
+    /**
+     * Concessões de crédito de UM tenant (F8b) — consumidores: o extrato
+     * (`credit.statement`) e a política `credit-watch`.
+     *
+     * ORDENADO por `expiresAt`: o FIFO do saldo nasce aqui, e a função pura
+     * (`computeBalance`) re-ordena defensivamente — confiar em ordenação de
+     * SQL que ninguém testa seria acoplamento invisível.
+     *
+     * Sem binding devolve `null` com WARN (≠ `[]`, que significa "tenant sem
+     * concessão"): o chamador precisa distinguir "não sei" de "não tem" — o
+     * fail-open do crédito (fator 1, `balance: null`) depende disso.
+     *
+     * @param {string} tenantId
+     * @returns {Promise<Array<{ID:string,kind:string,credits:number,grantedAt:string,expiresAt:string}>|null>}
+     */
+    async readCreditGrants(tenantId) {
+      if (!available) {
+        logger.warn("[platform-reader] sem binding 'platform-db' — concessões de crédito não lidas (extrato indisponível, fator 1)");
+        return null;
+      }
+      if (!tenantId) return null;
+      // Aliases QUOTADOS (contrato (b) da Diretiva 7 do PROMPT): sem eles o
+      // HANA dobra para MAIÚSCULAS e `row.credits` é undefined sem erro.
+      const rows = await db.run(
+        `SELECT ID AS "ID", KIND AS "kind", CREDITS AS "credits",
+                GRANTEDAT AS "grantedAt", EXPIRESAT AS "expiresAt"
+           FROM ${T_CREDIT_GRANTS} WHERE TENANT_TENANTID = ? ORDER BY EXPIRESAT`,
+        [tenantId]
+      );
+      return rows || [];
+    },
+
+    /**
      * Tenants que o produto considera ativos.
      *
      * Sem binding, devolve `[]` **com WARN** — nunca em silêncio: uma lista
@@ -140,4 +207,4 @@ function createPlatformReader(opts = {}) {
   };
 }
 
-module.exports = { createPlatformReader, createPlatformDb, T_TENANTS, T_TENANT_SETTINGS };
+module.exports = { createPlatformReader, createPlatformDb, T_TENANTS, T_TENANT_SETTINGS, T_CREDIT_GRANTS };

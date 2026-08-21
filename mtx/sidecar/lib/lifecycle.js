@@ -43,6 +43,27 @@ function tenantOf(req) {
     ?? req?.data?.tenant ?? null;
 }
 
+/**
+ * Plano da assinatura no payload do callback — ou `null` quando ele não viaja.
+ *
+ * **Medido, não suposto** (F8a): a lista abaixo são os campos que o SaaS
+ * Provisioning usa nas variantes documentadas do callback; o passo
+ * `subscription-payload-keys` do hook registra as chaves REAIS de cada entrega,
+ * e é ele que confirma qual delas esta landscape usa. Nenhum campo é inventado:
+ * chave desconhecida ⇒ `null` ⇒ o plano continua vindo do caminho do operador,
+ * e o produto não passa a acreditar num tier que ninguém lhe disse.
+ *
+ * Valor fora do catálogo de tiers também vira `null` — normalizar em silêncio
+ * faria um plano novo do cockpit ser tratado como gratuito sem rastro.
+ */
+function planoDoCallback(data) {
+  if (!data) return null;
+  const bruto = data.subscriptionAppPlan ?? data.planName ?? data.plan ?? data.subscriptionPlan ?? null;
+  if (!bruto || typeof bruto !== 'string') return null;
+  const nome = bruto.trim().toUpperCase();
+  return platform.TIERS.includes(nome) ? nome : null;
+}
+
 function registerHooks({ provisioning, deployment, db, cds, logger = console, callbackDelayMs = 5000 }) {
   // Falha de anotação NUNCA derruba a assinatura (a plataforma ANOTA o ciclo
   // de vida, não o controla — PLAN §2). Exceção: o override do DELETE, onde
@@ -59,9 +80,21 @@ function registerHooks({ provisioning, deployment, db, cds, logger = console, ca
     const subdomain = req.data?.subscribedSubdomain ?? '';
     const now = new Date().toISOString();
     await annotate(async () => {
-      await platform.upsertOnSubscribe(db, { tenantId: tenant, subdomain, now });
+      // F8a — o plano da assinatura decide limites no caminho de escrita, então
+      // precisa vir do callback quando ele o traz. O nome do campo NÃO é
+      // suposto: `planoDoCallback` lê os candidatos conhecidos e o passo abaixo
+      // registra as CHAVES REAIS do payload, que é o que fecha a medição no DEV
+      // (a lição da DT-CTX-EM-CONTRACT-01: contrato de plataforma se mede).
+      const plan = planoDoCallback(req.data);
+      await platform.upsertOnSubscribe(db, { tenantId: tenant, subdomain, plan: plan ?? undefined, now });
+      if (plan) {
+        // Assinatura já existente que mudou de plano: upgrade sem reprovisionar.
+        await platform.setPlan(db, tenant, plan, now);
+      }
       await platform.log(db, tenant, 'subscription-received', 'OK',
-        JSON.stringify({ subdomain, eventType: req.data?.eventType ?? null }), now);
+        JSON.stringify({ subdomain, eventType: req.data?.eventType ?? null, plan: plan ?? null }), now);
+      await platform.log(db, tenant, 'subscription-payload-keys', 'OK',
+        JSON.stringify(Object.keys(req.data || {})).slice(0, 1000), now);
       // Fluxo SÍNCRONO (e re-subscribe na grace): o deploy do container roda
       // DENTRO do on-handler, antes deste after — o markActive do deployment
       // achou a tabela vazia. A verdade é o DeploymentService: container já
@@ -172,4 +205,4 @@ function startSweepTimer({ deployment, db, cds, logger = console, env = process.
   return timer;
 }
 
-module.exports = { registerHooks, purgeSweep, startSweepTimer, graceDaysFor, isPurgeDue, tenantOf };
+module.exports = { registerHooks, purgeSweep, startSweepTimer, graceDaysFor, isPurgeDue, tenantOf, planoDoCallback };

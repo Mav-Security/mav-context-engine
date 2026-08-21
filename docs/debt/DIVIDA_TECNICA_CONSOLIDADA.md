@@ -40,7 +40,6 @@ Quando uma DT é **resolvida**:
 | Seção | Origem | Status | DTs ativas |
 |---|---|---|---|
 | [§2](#2--f1--saas-multitenant-prompt_ctx_saas_mtxs) | F1 / SaaS multitenant (PROMPT_CTX_SAAS_MTXS) | ativa | 1 (represada) |
-| [§3](#3--f2--modelo--motor-prompt_ctx_modelo_motor) | F2 / Modelo + motor (PROMPT_CTX_MODELO_MOTOR) | ativa | 1 (⛔ decisão) |
 | [§8](#8--f7--ui-e-work-zone-prompt_ctx_ui_workzone) | F7 / UI e Work Zone (PROMPT_CTX_UI_WORKZONE) | ativa | 4 (1 represada) |
 | [§9](#9--listagem-de-destinations-achado-em-revisão-adversarial) | Listagem de destinations (achado em revisão adversarial) | ativa | 1 |
 | [§10](#10--consolidação-do-front-end-do-shell-prompt_ctx_consolidacao_front) | Consolidação do front-end do shell (PROMPT_CTX_CONSOLIDACAO_FRONT) | ativa | 2 |
@@ -58,22 +57,6 @@ Quando uma DT é **resolvida**:
 - **Gatilho (conferível) — REESCRITO em 2026-08-08:** ~~`ls docs/work/done/PROMPT_CTX_FILA*.md`~~ (glob nunca casaria: o par da F3 chama-se `PROMPT_CTX_JOB_ORCHESTRATION`). Novo gatilho **VERIFICÁVEL**: existir mecânica de fila aplicável a operações de **provider** — hoje não existe. Concretamente: `grep -rn "job-queue" mtx/sidecar/` → ≥1 hit, **ou** decisão registrada de criar fila de provider.
 - **Reavaliação na entrega da F3 (2026-08-08): o gatilho NÃO dispara.** A fila entregue é **por tenant** — `Jobs` vive no container de cada assinante e o worker a percorre com `cds.tx({tenant})`. O purge-sweep é operação de **provider**: roda no sidecar, lê `Tenants` do container do provider e chama `DeploymentService` para deletar containers — não há tenant onde enfileirar esse job, e criar fila de provider só para ele seria uma segunda mecânica (violaria o ADR-0016 tanto quanto duplicar a lib). A DT permanece represada, com o texto acima corrigido.
 - **Origem:** [PROMPT_CTX_SAAS_MTXS](../work/done/PROMPT_CTX_SAAS_MTXS.md) ETAPA 3/8 (2026-08-07) · reavaliada em [PROMPT_CTX_JOB_ORCHESTRATION](../work/done/PROMPT_CTX_JOB_ORCHESTRATION.md) ETAPA 11 (2026-08-08)
-
-## §3 — F2 / Modelo + motor (PROMPT_CTX_MODELO_MOTOR)
-
-### [F2] DT-CTX-TIER-FLOOR-01 — ⛔ AGUARDANDO DECISÃO — piso de cadência por tier não aplicado (só o piso absoluto)
-
-- **Tipo:** Gap funcional com gatilho (dependência de infraestrutura de outra frente)
-- **Arquivo afetado:** `srv/service.js` — guarda de cadência no `before CREATE/UPDATE Sources` (bloco `PENDENTE-CONSUMIDOR(F8)` no ponto exato onde o piso do tier entraria)
-- **Contexto:** o PLAN §P6 previa `piso efetivo = max(15, MIN_SCAN_MINUTES do tier)`. Entregue: o **piso absoluto do produto (15 min)** + teto (1440) + `overlap ≤ intervalo`, todos com 400 tipado e provados por TC-CTX-3 e mutação M3. O piso **por tier** ficou de fora: `MIN_SCAN_MINUTES` vive em `TenantSettings` no container do PROVIDER, e o `srv` não tem leitor da plataforma — construí-lo agora seria infraestrutura sem consumidor além deste guard (invariante 11 do `AGENTS.md`).
-- **Impacto / Risco:** um tenant de tier restrito (ex.: FREE com piso 60 min) pode configurar cadência de 15 min. Risco de custo/quota, não de correção nem de isolamento; o limite inferior absoluto do produto continua protegido.
-- **Gatilho (conferível) — REESCRITO em 2026-08-08:** o texto anterior (`grep -rn "platform-conn\|TenantSettings" srv/` → ≥1 hit) era **defeituoso**: casava com `srv/lib/tenant-settings-registry.js`, que existe desde a F1 — ou seja, "disparava" desde antes de nascer. Novo gatilho **VERIFICÁVEL**: `grep -n "listTenantSettings\|MIN_SCAN_MINUTES" srv/lib/platform-reader.js` → ≥1 hit (o leitor passa a expor os **settings por tenant**, não só a lista de tenants).
-- **Reavaliação na entrega da F3 (2026-08-08): dispara PARCIALMENTE — mantida represada, com o resíduo reduzido.** A F3 entregou metade da infraestrutura: `srv/lib/platform-reader.js` lê o container do provider a partir do `srv` e já traz `Tenants.plan` (o tier). Falta o outro lado, e ele **não é** linha de código solta:
-  1. o piso do tier vem de `TenantSettings` (override por tenant), que o leitor ainda não consulta — hoje ele projeta `tenantId/subdomain/plan`;
-  2. o guard vive no caminho de request (`before CREATE/UPDATE Sources`, `srv/service.js:111`), então aplicar o piso exige **leitura cross-container por requisição** — com cache e, sobretudo, uma decisão de **fail-open × fail-closed** quando a plataforma estiver indisponível (recusar a criação de fonte porque o provider oscilou é pior que aplicar só o piso absoluto). Essa decisão é o que a DT está segurando, e ela pertence à frente de tiers/quotas, com o resto do enforcement (nº de fontes, retenção, quotas).
-- **GATILHO DISPAROU (2026-08-14, entrega da retenção) — a DT sai de REPRESADAS e passa a AGUARDAR DECISÃO.** `grep -n "listTenantSettings" srv/lib/platform-reader.js` → hit: o leitor agora expõe os **settings por tenant**, que era exatamente a condição registrada. A infraestrutura que faltava existe e está em uso — `retention.schedule` a consome no WORKER, com `clampSetting` normalizando faixa e tier.
-- **Resíduo reescrito ao que de fato falta (o item 1 morreu; sobra o item 2, que é uma DECISÃO, não código):** aplicar o piso por tier exige lê-lo no **caminho de REQUEST** (`before CREATE/UPDATE Sources`), e isso significa leitura cross-container por requisição — com cache e, sobretudo, com uma escolha de **fail-open × fail-closed** para quando a plataforma estiver indisponível. Recusar a criação de fonte porque o container do provider oscilou é pior que aplicar só o piso absoluto; aceitar sempre é não ter piso de tier. **Quem decide:** produto + arquitetura, junto com o resto do enforcement de tier (nº de fontes, quotas) — a frente de tiers/quotas. Nota de precedente: no worker a escolha já foi feita e é **fail-safe para janelas DEFAULT** (sem plataforma, valem os defaults do tier — nunca "sem retenção"); o caminho de request pode ou não seguir a mesma linha, e é isso que precisa ser decidido.
-- **Origem:** [PROMPT_CTX_MODELO_MOTOR](../work/done/PROMPT_CTX_MODELO_MOTOR.md) ETAPA 3 (2026-08-07) · reavaliada em [PROMPT_CTX_JOB_ORCHESTRATION](../work/done/PROMPT_CTX_JOB_ORCHESTRATION.md) ETAPA 11 (2026-08-08) · **gatilho disparado e resíduo reduzido em [PROMPT_CTX_RETENCAO_DADOS](../work/done/PROMPT_CTX_RETENCAO_DADOS.md) ETAPA 12 (2026-08-14)**
 
 ## §7 — Ciclo de vida de tenant (achado em operação)
 
@@ -135,7 +118,6 @@ Quando uma DT é **resolvida**:
 - **Fora do escopo de onde foi achada:** descoberta na revisão adversarial do [PROMPT_CTX_QUALIDADE_ESTATICA](../work/done/PROMPT_CTX_QUALIDADE_ESTATICA.md), cujo escopo estava fechado nos itens A1–A4 do health-check (premissa P2). O defeito é **anterior** àquela entrega — as linhas `:399-401` são o desenho original da F7; a entrega só trocou a mensagem de log do ramo vizinho. Corrigir aqui exigiria dependência nova, redesenho de `lookupAll` e validação de runtime própria contra o BTP: é PLAN próprio.
 - **Origem:** revisão adversarial de 2026-08-14 (4 lentes independentes, 16 alegações, 3 sobreviventes), durante a execução do PROMPT_CTX_QUALIDADE_ESTATICA
 
-
 ## §10 — Consolidação do front-end do shell (PROMPT_CTX_CONSOLIDACAO_FRONT)
 
 ### [CF] DT-VALIDATION-RUNTIME-PENDING-04 ⚠️ PARCIAL — falta só o discriminador do 403 de negócio (exige usuário Viewer)
@@ -161,7 +143,6 @@ Quando uma DT é **resolvida**:
 - **O que precisa ser feito:** localizar o `template` da agregação nas views do `ctx-onboarding` e marcar `templateShareable="false"` (ou `"true"`, se o template for reaproveitado entre clones — a escolha errada troca um defeito por outro).
 - **Fora do escopo de onde foi achada:** o [PROMPT_CTX_CONSOLIDACAO_FRONT](../work/done/PROMPT_CTX_CONSOLIDACAO_FRONT.md) não tocou nenhuma view — o aviso é pré-existente e só ficou visível porque a varredura de navegador passou a ler o console do browser.
 - **Origem:** varredura de navegador do [PROMPT_CTX_CONSOLIDACAO_FRONT](../work/done/PROMPT_CTX_CONSOLIDACAO_FRONT.md), 2026-08-19.
-
 
 ## §11 — Porta push Event Mesh (PROMPT_CTX_INGESTAO_S4_PUSH)
 

@@ -83,6 +83,7 @@ Notas de medição: service keys aparecem no Audit Log como **service_bindings**
 | `WORKER_POLICY_INTERVAL_MS` | 600000 | Tick das políticas do worker (`scan-recovery`, `silence-watchdog`) |
 | `WATCHDOG_SILENCE_CYCLES` | 3 | Ciclos de cadência cobertos pela janela de silêncio (§8) |
 | `WATCHDOG_MIN_WINDOW_MINUTES` | 30 | Piso da janela de silêncio, em minutos (§8) |
+| `TENANT_PLAN_TTL_SECONDS` | 60 | Validade do cache do tier por tenant — a janela em que um upgrade ainda não vale (§10.2) |
 
 ## 7. Erros e troubleshooting
 
@@ -98,6 +99,8 @@ Notas de medição: service keys aparecem no Audit Log como **service_bindings**
 | `entity_has_children` (409) no `DELETE` de uma **fonte** | A fonte tem histórico: eventos ingeridos, extrações de evidência ou escopo de matriz. O produto preserva isso — a mensagem diz o quê e quanto | Parar de coletar é `enabled=false`, não excluir. Para excluir de fato: remover o escopo nas matrizes e aguardar a retenção limpar eventos/extrações |
 | `entity_has_children` (409) no `DELETE` de um **sistema** | O sistema ainda tem fontes anexadas | Desanexar (`PATCH` da fonte com `system` nulo) ou excluir as fontes primeiro |
 | `entity_duplicate_key` (409) ao criar fonte | Corrida: duas criações simultâneas para a **mesma destination**. A constraint do banco ([ADR-0030](../architecture/adr/ADR-0030-unicidade-de-identificadores-naturais-constraint-x-politica.md)) arbitra e a segunda perde | Recarregar a lista de fontes — a outra criação venceu. No caminho não-concorrente o erro é `source_destination_taken`, com mensagem específica |
+| `tier_limit_exceeded` (409) ao criar fonte | A cota de fontes do plano está cheia (§10). **Não** é teto de período: esperar não libera vaga | Remover uma fonte, ou mudar o plano da assinatura — vale em até `TENANT_PLAN_TTL_SECONDS`, sem reprovisionar |
+| Limites do plano não parecem valer | Plano DESCONHECIDO: container do provider indisponível, ou assinatura sem linha em `Tenants`. É fail-open deliberado (§10.2) | Procurar o WARN `[tenant-plan]` no log do `srv`; o consumo continua medido em `ConsumptionCounters` |
 | `payload_property_unknown` (400) ao criar/editar fonte | Campo fora do modelo no payload (typo da UI ou do script) | Conferir a grafia; nada foi gravado |
 | Fonte parou de trazer eventos e ninguém avisou | A regra `source-silent` do pack `connectivity-baseline` não está ativa numa matriz que alcance a fonte (§8) | Instalar o pack e ativar a regra na matriz — o EVENTO sintético nasce de qualquer forma e fica visível em `Events` |
 | `source.silent` toda janela numa fonte de sandbox | Silêncio esperado no ambiente | Desativar a regra na matriz (o registro factual continua) ou desabilitar a fonte |
@@ -185,3 +188,43 @@ Não assina tópico pelo cliente, não configura o broker, não chama o S/4 e n�
 **O que ele NÃO faz:** não abre conexão nenhuma, não lê sistema do cliente e não substitui o `scan-recovery` (aquele repara a cadeia; este avisa que ela não está produzindo).
 
 **`destinationName` é normalizado na gravação:** espaços nas pontas são removidos **antes** de persistir (` minha-dest ` vira `minha-dest`). Duas fontes só diferem se as destinations diferem de fato — a comparação é exata, sem normalizar caixa (ver o comentário in-loco em `srv/lib/errors.js`, `sourceDestinationTaken`).
+## 10. Limites por plano (F8a)
+
+O tier da assinatura decide **duas** coisas no cadastro de fontes — e explicitamente **não** decide preço:
+
+| O que o plano decide | Knob | `FREE` | `STANDARD` | Natureza |
+|---|---|---|---|---|
+| Quantas fontes o assinante pode cadastrar | `MAX_SOURCES` | 1 | 10 | **Cota do gratuito** (o funil) e, no pago, **trilho de segurança** ajustável por tenant — nunca item de preço ([ADR-0021](../architecture/adr/ADR-0021-unidade-comercial-credito-unico.md)) |
+| Cadência mínima de varredura | `MIN_SCAN_MINUTES` | 60 | 15 | Proteção de capacidade — da plataforma **e** da fonte do cliente (orçamento de API) |
+
+**O piso absoluto do produto (10 min) vence sempre.** O tier pode ser mais restritivo, nunca mais permissivo: o piso efetivo é `max(10, piso do tier)`. Um override de `MIN_SCAN_MINUTES` abaixo de 10 não afrouxa nada.
+
+Estourar a cota responde **`409 tier_limit_exceeded`**, nomeando plano e limite. Não confundir com `quota_exceeded` (429), que é teto de consumo **por período** e se resolve esperando o ciclo seguinte: aqui esperar não resolve — o cliente remove uma fonte ou muda de plano. `CREATE` em lote conta pelo **tamanho do lote**: dois cadastros numa cota de um são recusados juntos, e nada é gravado.
+
+**O que NÃO limita nada aqui é o consumo.** Créditos, pesos por operação, saldo, teto e degradação são a camada comercial da ADR-0021 e vivem na frente seguinte; esta entrega mede (§10.1) e aplica só o que está na tabela acima.
+
+### 10.1 O que é medido
+
+`ConsumptionCounters` acumula por período (`YYYY-MM`) **quantidade física** — nunca valor:
+
+| Métrica | O que conta | Onde nasce |
+|---|---|---|
+| `scanRuns` | Varreduras concluídas | fecho do executor `SCAN` |
+| `ingestedEvents` | Eventos **novos** — duplicata deduplicada pelo overlap **não** conta | fecho do executor `SCAN` |
+| `exportRuns` | Execuções de extração | executor `EXPORT` |
+| `storageBytes` | Bytes gravados no Object Store (evidência, corpus e arquivo) | `EXPORT` e `ARCHIVE` |
+| `auditRecords` | Registros emitidos ao Audit Log Service — repasse do custo do plano premium | observador do serviço `audit-log`, **uma** escrita por requisição |
+
+Requisição que falha não conta `auditRecords` — e por construção, não por convenção: o serviço de auditoria é *outboxed*, a emissão só atravessa os handlers **depois** do commit, e operação revertida nunca chega a flushar. Pela mesma razão, a gravação do contador é feita pelo próprio observador (agregada por requisição, em transação própria), nunca no fecho da requisição — que acontece **antes** do flush.
+
+> **`auditRecords = 0` é o valor esperado hoje**, e não um defeito: a superfície atual não tem operação que emita auditoria — o único campo anotado do modelo (`Events.actorId`, `IsPotentiallyPersonal`) só geraria registro em **modificação**, e `Events` é somente leitura no `/main`; leitura só é logada para campos `IsPotentiallySensitive`, que não existem. O contador passa a se mover quando o produto ganhar entidade pessoal modificável ou campo sensível legível — o mecanismo está provado de ponta a ponta (emissão real ao ALS → `+1` exato, medido no DEV em 2026-08-19).
+
+### 10.2 De onde vem o plano (e quando a mudança vale)
+
+A fonte de verdade é uma só: a coluna `plan` da assinatura, no container do **provider**. O `srv` a lê por tenant e guarda por `TENANT_PLAN_TTL_SECONDS` (60 s).
+
+Consequências que valem como contrato:
+
+- **Upgrade não reprovisiona nada.** Mudar o plano é um `UPDATE` de uma coluna: nenhum deploy, nenhum re-subscribe, nada no container do assinante. A mudança passa a valer em **até um TTL**, e nesse intervalo duas instâncias de `srv` podem responder diferente — aceito, e nenhum dos dois desfechos é destrutivo.
+- **Plano desconhecido não vira plano gratuito.** Se o container do provider estiver indisponível, ou a assinatura não tiver linha, **nenhum limite comercial é aplicado** e o log registra o motivo. Cair no tier mais restritivo pareceria conservador, mas bloquearia um cliente pagante por causa de uma indisponibilidade que ele não vê nem resolve. Só os invariantes absolutos do produto continuam valendo, e o consumo continua sendo medido — o excedente fica visível e cobrável.
+- **Tier fora do catálogo avisa e não limita.** Um plano criado no cockpit que o produto ainda não conhece nunca é normalizado em silêncio para outro.

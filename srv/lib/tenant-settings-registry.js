@@ -29,6 +29,13 @@ const REGISTRY = Object.freeze({
   // FREE cai para 90 via TIER_DEFAULTS. Nunca zeroDisables: arquivo sem prazo
   // de morte violaria o ADR-0009 (todo objeto tem expiresAt).
   ARCHIVE_RETENTION_DAYS:       { type: 'int', min: 30, max: 3650, default: 365 },
+
+  // ── F8b: teto mensal de crédito (ADR-0021 d.5, D6a) ──────────────────────
+  // ESCOLHA DO CLIENTE, não do tier — por isso NÃO entra em TIER_DEFAULTS: o
+  // teto é o instrumento de alçada do comprador (base + teto é o valor que ele
+  // leva à aprovação), e o produto não decide isso por ele. `0` = sem teto
+  // adicional (no pré-pago o saldo já é o teto natural). Unidade: créditos/mês.
+  CREDIT_MONTHLY_CAP:           { type: 'int', min: 0, max: 1000000, default: 0, zeroDisables: true },
 });
 
 /** Tiers de produto → overrides de default por knob. */

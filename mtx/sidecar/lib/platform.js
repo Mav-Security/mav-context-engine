@@ -37,7 +37,14 @@ const DEFAULT_PURGE_GRACE_DAYS = 30;
 
 const AGENT = 'mtx-sidecar';
 
-async function upsertOnSubscribe(db, { tenantId, subdomain, now }) {
+// Tiers conhecidos do produto — espelho de TIER_DEFAULTS
+// (srv/lib/tenant-settings-registry.js), pelo mesmo motivo do
+// DEFAULT_PURGE_GRACE_DAYS acima: o sidecar não enxerga srv/ após o build. A
+// paridade é conferida por teste discriminador.
+const TIERS = Object.freeze(['FREE', 'STANDARD']);
+const TIER_PADRAO = 'FREE';
+
+async function upsertOnSubscribe(db, { tenantId, subdomain, plan = TIER_PADRAO, now }) {
   const rows = await db.run(
     `SELECT COUNT(*) AS "n" FROM ${T_TENANTS} WHERE tenantId = ?`, [tenantId]);
   const exists = Number(rows?.[0]?.n) > 0;
@@ -58,14 +65,54 @@ async function upsertOnSubscribe(db, { tenantId, subdomain, now }) {
         WHERE tenantId = ?`,
       [subdomain, now, now, AGENT, tenantId]);
   } else {
+    // O plano deixou de ser literal (F8a): ele decide limites no caminho de
+    // escrita, então precisa vir de quem sabe — o chamador, que o lê do
+    // callback do registry quando ele viaja lá. Default explícito, nunca
+    // embutido no SQL: plano desconhecido cai no gratuito e fica visível.
+    const tier = TIERS.includes(plan) ? plan : TIER_PADRAO;
     await db.run(
       `INSERT INTO ${T_TENANTS}
          (createdAt, createdBy, modifiedAt, modifiedBy,
           tenantId, subdomain, plan, storagePrefix, status, subscribedAt)
-       VALUES (?, ?, ?, ?, ?, ?, 'FREE', ?, 'ONBOARDING', ?)`,
-      [now, AGENT, now, AGENT, tenantId, subdomain, derivePrefix(tenantId), now]);
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'ONBOARDING', ?)`,
+      [now, AGENT, now, AGENT, tenantId, subdomain, tier, derivePrefix(tenantId), now]);
   }
   return { existed: exists };
+}
+
+/**
+ * Muda o tier da assinatura — o **upgrade sem reprovisionar** (F8a).
+ *
+ * Só toca o container do provider: nenhum deploy, nenhum re-subscribe, nada no
+ * container do assinante. O `srv` passa a enxergar o plano novo no fim do TTL
+ * do cache (`TENANT_PLAN_TTL_SECONDS`).
+ *
+ * **Idempotente por desenho**: escreve (e registra trilha) só quando o valor
+ * MUDA — assinatura reprocessada pelo registry, que reentrega o mesmo evento,
+ * não pode encher o `ProvisioningLog` de mudanças que não aconteceram.
+ *
+ * **Plano desconhecido é RECUSADO, não normalizado**: normalizar em silêncio
+ * esconderia um tier criado no cockpit e não acompanhado pelo código — o
+ * cliente pagaria por um plano que o produto trata como outro.
+ *
+ * @returns {Promise<{changed: boolean, from: string|null, to: string}>}
+ */
+async function setPlan(db, tenantId, plan, now) {
+  if (!tenantId) throw new Error('setPlan: tenantId obrigatório');
+  if (!TIERS.includes(plan)) {
+    throw new Error(`setPlan: plano '${plan}' fora do catálogo de tiers (${TIERS.join(', ')})`);
+  }
+  const rows = await db.run(
+    `SELECT plan AS "plan" FROM ${T_TENANTS} WHERE tenantId = ?`, [tenantId]);
+  const atual = rows?.[0]?.plan ?? null;
+  if (atual === null) return { changed: false, from: null, to: plan };   // tenant inexistente: nada a mudar
+  if (atual === plan) return { changed: false, from: atual, to: plan };
+
+  await db.run(
+    `UPDATE ${T_TENANTS} SET plan = ?, modifiedAt = ?, modifiedBy = ? WHERE tenantId = ?`,
+    [plan, now, AGENT, tenantId]);
+  await log(db, tenantId, 'plan-changed', 'OK', JSON.stringify({ from: atual, to: plan }), now);
+  return { changed: true, from: atual, to: plan };
 }
 
 async function markActive(db, tenantId, now) {
@@ -152,8 +199,8 @@ async function log(db, tenantId, step, status, detail, now) {
 }
 
 module.exports = {
-  derivePrefix, DEFAULT_PURGE_GRACE_DAYS,
-  upsertOnSubscribe, markActive, markUnsubscribed, markPurged,
+  derivePrefix, DEFAULT_PURGE_GRACE_DAYS, TIERS,
+  upsertOnSubscribe, setPlan, markActive, markUnsubscribed, markPurged,
   closurePackage, listInactive, log,
   _tables: { T_TENANTS, T_SETTINGS, T_LOG },
 };

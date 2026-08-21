@@ -276,6 +276,16 @@ service MainService {
   @(requires: ['Admin'])
   action replayArchive(source : UUID, windowFrom : Timestamp, windowTo : Timestamp) returns ReplayResult;
 
+  /**
+   * Extrato de crédito (F8b — ADR-0021): saldo DERIVADO na leitura (concessões
+   * vigentes − consumo × pesos versionados), decomposto plataforma × IA, com
+   * teto do cliente, burn e projeção de esgotamento. Tenant FREE responde
+   * `mode: 'QUOTA'` (a cota é o funil — d.2a); plataforma indisponível responde
+   * `balance: null` (fail-open — a UI mostra "indisponível", nunca bloqueia).
+   */
+  @(requires: ['Viewer'])
+  action getCreditStatement() returns CreditStatement;
+
   /** Copia UMA regra (de pack ou não) como regra do cliente. */
   @(requires: ['Admin'])
   action copyRule(rule : UUID) returns Rules;
@@ -436,6 +446,34 @@ service MainService {
     windowTo   : Timestamp;
     objects    : Integer;    // objetos arquivados cobertos pela janela pedida
     jobs       : array of UUID;
+  }
+
+  /** Uma linha do extrato de crédito: a métrica física e o que ela custou. */
+  type CreditLine {
+    metric  : String(30);
+    group   : String(10);    // 'PLATFORM' | 'AI' (decomposição da ADR-0021 d.1)
+    units   : Integer64;     // unidades físicas acumuladas (a conta é conferível à mão)
+    credits : Decimal(12,2); // proporcional por linha; o débito oficial arredonda no TOTAL
+  }
+
+  /**
+   * Retorno de `getCreditStatement`. `balance` NULO = plataforma indisponível
+   * (fail-open) ou `mode: 'QUOTA'` (tier gratuito — sem saldo por desenho).
+   * `weightsVersion` é o rastro da retroatividade declarada: peso muda por
+   * release e recalcula o extrato inteiro.
+   */
+  type CreditStatement {
+    weightsVersion : String(20);
+    mode           : String(10);   // 'CREDIT' | 'QUOTA'
+    plan           : String(20);
+    balance        : Integer;
+    expired        : Integer;      // créditos que expiraram sem uso (perdidos — d.6)
+    uncovered      : Integer;      // débito que nenhuma concessão cobriu
+    monthlyCap     : Integer;      // teto do CLIENTE (0 = sem teto adicional)
+    monthDebit     : Integer;      // débito do mês corrente (arredondado no total)
+    burn30d        : Integer;
+    projectionDays : Integer;      // saldo / burn diário; nulo sem burn
+    lines          : array of CreditLine;
   }
 
   /**

@@ -82,6 +82,10 @@ function registerAll() {
   // de `Events` do retention respeita (archive-before-purge fail-closed).
   executors.register('ARCHIVE', (job, ctx) => archive.executor(job, ctx));
   policies.register('archive-schedule', (db, ctx) => archive.schedule(db, ctx));
+  // F8b — crédito como limitador (ADR-0021): calcula o status por tenant e
+  // publica o fator de degradação no cache em memória; quem o consome é o
+  // scheduleNext do SCAN. Espaça a varredura — coleta e notificação nunca param.
+  policies.register('credit-watch', (db, ctx) => require('../lib/credit').watch(db, ctx));
 }
 
 module.exports = { registerAll, IMPLEMENTED_CONNECTOR_TYPES };

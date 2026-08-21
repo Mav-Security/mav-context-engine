@@ -758,6 +758,13 @@ entity ObjectAccessLog : cuid {
  */
 entity ConsumptionCounters {
   key period : String(7);      // 'YYYY-MM'
-  key metric : String(30);     // 'exportRuns' | 'storageBytes'
+  // Métrica é LINHA, não coluna: acrescentar uma não migra nada. Vigentes:
+  //   'exportRuns'     (F6)  · execuções de extração
+  //   'storageBytes'   (F6/F6b) · bytes gravados no Object Store
+  //   'scanRuns'       (F8a) · varreduras concluídas
+  //   'ingestedEvents' (F8a) · eventos NOVOS (dedupe do overlap não conta)
+  //   'auditRecords'   (F8a) · registros emitidos ao Audit Log (repasse — P15)
+  // Quantidade FÍSICA, sempre: peso e conversão em crédito são da F8b (ADR-0021).
+  key metric : String(30);
       value  : Integer64 not null default 0;
 }

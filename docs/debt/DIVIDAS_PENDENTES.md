@@ -30,14 +30,13 @@ Severidades: `🔴 Alta` · `🟠 Média` · `🟢 Baixa` · `⚪ n/d`. Áreas e
 
 ---
 
-## 2. ⛔ Aguardando decisão — 2 DTs
+## 2. ⛔ Aguardando decisão — 1 DT
 
 > **Não comece nenhuma destas sem a decisão.** O fix é conhecido; falta alguém **escolher** (produto, arquitetura, custo) ou **autorizar** (acesso a ambiente). Trabalhar antes = risco de jogar fora.
 
 | DT | Sev | § | Área | O que precisa ser decidido — e por quem |
 |---|---|---|---|---|
 | DT-CTX-CHECKDEST-RUNTIME-01 | 🟠 Média | [§8](DIVIDA_TECNICA_CONSOLIDADA.md#8--f7--ui-e-work-zone-prompt_ctx_ui_workzone) | UI / Wizard | **Três camadas de `checkSourceDestination` sem observação em runtime** (herdada da DT-VALIDATION-RUNTIME-PENDING-02, fechada em 2026-08-14). **Ato do operador:** sessão de usuário no navegador + destination de teste que possa ser adulterada e restaurada de propósito — a camada 3 (chamada de rede real) é a que dá valor à ação e nenhuma suíte a executa |
-| DT-CTX-TIER-FLOOR-01 | 🟠 Média | [§3](DIVIDA_TECNICA_CONSOLIDADA.md#3--f2--modelo--motor-prompt_ctx_modelo_motor) | Motor / Tiers | **Piso de cadência por tier não aplicado** (só o piso absoluto de 10 min — a F4c baixou de 15). Saiu de REPRESADAS em 2026-08-14: o gatilho disparou — `listTenantSettings` existe e é consumido pelo worker. **Falta uma DECISÃO, não código:** o guard vive no caminho de REQUEST, então o piso por tier exige leitura cross-container por requisição (com cache) e a escolha **fail-open × fail-closed** quando a plataforma oscilar. **Quem decide:** produto + arquitetura, junto com o enforcement de tier (nº de fontes, quotas) |
 
 
 ---

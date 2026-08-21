@@ -85,7 +85,14 @@ const cds = require('/home/vcap/app/node_modules/@sap/cds');   // caminho ABSOLU
 // ORDEM OBRIGATÓRIA: linkar o modelo ANTES do connect.
 cds.model = cds.linked(cds.compile.for.nodejs(require('/home/vcap/app/srv/csn.json')));
 await cds.connect.to('db');
-const main = await cds.serve('MainService').from('/home/vcap/app/srv').in(cds.app);
+// `.with(impl)` é OBRIGATÓRIO (medido em 2026-08-19, F8a): sem ele o serviço
+// sobe SEM os handlers do produto — guard nenhum roda, e o probe "prova" que
+// uma escrita inválida passa quando na verdade só está medindo um serviço oco
+// (cadência de 1 min aceita, destinationName gravado sem trim). Se o probe
+// exercita comportamento registrado em `cds.once('served')` (ex.: o observador
+// de metering), emitir o evento como o bootstrap real faz.
+const main = await cds.serve('MainService').from('/home/vcap/app/srv').with('/home/vcap/app/srv/service.js').in(cds.app);
+await cds.emit('served', cds.services);   // dispara os cds.once('served') do produto
 const rows = await main.tx(
   { tenant: '<tenantId>', locale: 'en', user: new cds.User({ id: 'probe', roles: ['Viewer','Admin','TenantAdmin'] }) },
   (tx) => tx.run(cds.ql.SELECT.from(main.entities.Rules)));
@@ -473,6 +480,98 @@ Log do fecho, no `cf logs mav-ctx-worker`:
   jobs terminais que ele anula (guard-rails de CUD). Como `modifiedAt` é a chave temporal de
   `RETENTION_JOBS_DAYS`, aquelas linhas atrasam **no máximo uma janela** para sair. Benigno e
   documentado; o sweep seguinte as alcança.
+
+## 5.6 Tier da assinatura e consumo (F8a)
+
+O plano vive **no container do provider** (`MAV_CONTEXT_PLATFORM_TENANTS.PLAN`), nunca no do assinante — e é ele que decide a cota de fontes e o piso de cadência ([02_Ingestao_e_Fontes.md §10](../../api/02_Ingestao_e_Fontes.md)).
+
+### Conferir o plano vigente
+
+```sql
+-- container do PROVIDER (§4 para as credenciais)
+SELECT TENANTID, SUBDOMAIN, PLAN, STATUS FROM MAV_CONTEXT_PLATFORM_TENANTS ORDER BY TENANTID;
+```
+
+### Upgrade / downgrade — sem reprovisionar
+
+Dois caminhos, mesmo efeito; o código depende só da coluna:
+
+1. **Callback do SaaS Registry** — quando a assinatura muda de plano, o hook do sidecar chama `setPlan`. O campo que carrega o plano é lido por `planoDoCallback` (`mtx/sidecar/lib/lifecycle.js`), que aceita só tiers do catálogo e **nunca inventa** nome; o passo `subscription-payload-keys` do `ProvisioningLog` registra as chaves reais de cada entrega — é ele que confirma se esta landscape manda o plano.
+2. **Ato do operador** — `UPDATE` direto, para quando a landscape não oferece múltiplos planos de assinatura:
+
+```sql
+UPDATE MAV_CONTEXT_PLATFORM_TENANTS
+   SET PLAN = 'STANDARD', MODIFIEDAT = CURRENT_UTCTIMESTAMP, MODIFIEDBY = 'operador'
+ WHERE TENANTID = '<zid>';
+```
+
+**Nenhum dos dois toca o container do assinante**: sem deploy, sem re-subscribe, sem migração. A mudança passa a valer em até `TENANT_PLAN_TTL_SECONDS` (60 s) — o cache do tier no `srv`. Tiers válidos: `FREE`, `STANDARD` (o código **recusa** qualquer outro em vez de normalizar em silêncio).
+
+### O que conferir quando os limites "não parecem valer"
+
+```sql
+-- 1. A assinatura tem linha? (sem linha ⇒ plano DESCONHECIDO ⇒ nenhum limite comercial)
+SELECT COUNT(*) FROM MAV_CONTEXT_PLATFORM_TENANTS WHERE TENANTID = '<zid>';
+
+-- 2. Trilha das mudanças de plano
+SELECT STEP, DETAIL, "AT" FROM MAV_CONTEXT_PLATFORM_PROVISIONINGLOG
+ WHERE TENANT = '<zid>' AND STEP IN ('plan-changed','subscription-payload-keys')
+ ORDER BY "AT" DESC;
+```
+
+No log do `srv`, o WARN `[tenant-plan] …` diz por que o plano não foi resolvido. **Isso é fail-open deliberado**: plano desconhecido não vira tier gratuito, porque bloquear cliente pagante por indisponibilidade do provider é pior que deixar passar — e o consumo segue medido.
+
+### Consumo do período (schema do TENANT)
+
+```sql
+SELECT PERIOD, METRIC, VALUE FROM "<schema>".MAV_CONTEXT_CONSUMPTIONCOUNTERS
+ ORDER BY PERIOD DESC, METRIC;
+-- esperado: scanRuns, ingestedEvents, exportRuns, storageBytes, auditRecords
+```
+
+`ingestedEvents` conta evento **novo** (duplicata do overlap não entra) e `auditRecords` conta **uma vez por requisição**, não por registro emitido. São quantidades físicas: peso e conversão em crédito são da frente seguinte ([ADR-0021](../../architecture/adr/ADR-0021-unidade-comercial-credito-unico.md)).
+
+## 5.7 Crédito (F8b) — conceder, conferir e degradação
+
+O crédito vive em dois lugares e **nenhum deles é um saldo gravado**: as concessões em `MAV_CONTEXT_PLATFORM_CREDITGRANTS` (container do **provider**) e o consumo em `ConsumptionCounters` (container do tenant). O saldo é derivado a cada leitura — [06_Credito_e_Consumo.md](../../api/06_Credito_e_Consumo.md).
+
+### Conceder crédito (ato do operador; na F8c, do billing da Store)
+
+```sql
+-- container do PROVIDER (§4 para as credenciais). `credits` SEMPRE > 0:
+-- correção é concessão nova (BONUS), nunca UPDATE nem valor negativo.
+INSERT INTO MAV_CONTEXT_PLATFORM_CREDITGRANTS
+  (ID, CREATEDAT, CREATEDBY, MODIFIEDAT, MODIFIEDBY,
+   TENANT_TENANTID, KIND, CREDITS, GRANTEDAT, EXPIRESAT, NOTE)
+VALUES
+  (SYSUUID, CURRENT_UTCTIMESTAMP, 'operador', CURRENT_UTCTIMESTAMP, 'operador',
+   '<zid>', 'PACKAGE', 500, CURRENT_UTCTIMESTAMP,
+   ADD_MONTHS(CURRENT_UTCTIMESTAMP, 12),          -- pacote vale 12 meses (ADR-0021 d.6)
+   'pacote de teste');
+-- SUBSCRIPTION usa o fim do ciclo como EXPIRESAT; BONUS a critério.
+```
+
+### Conferir
+
+```sql
+-- as concessões do tenant (FIFO por expiração é a ordem de consumo)
+SELECT ID, KIND, CREDITS, GRANTEDAT, EXPIRESAT, NOTE
+  FROM MAV_CONTEXT_PLATFORM_CREDITGRANTS WHERE TENANT_TENANTID = '<zid>' ORDER BY EXPIRESAT;
+```
+
+O extrato (`POST /main/getCreditStatement`, ou probe §4.1 — **sempre** `.with(impl)` + `cds.emit('served')`) reflete o INSERT na leitura seguinte, sem deploy. A conta é conferível: `Σ ConsumptionCounters × pesos v1` ([06 §2](../../api/06_Credito_e_Consumo.md)).
+
+### Degradação (e o que ela nunca faz)
+
+Saldo ≤ 0 ou `CREDIT_MONTHLY_CAP` do mês atingido ⇒ no tick seguinte do `credit-watch` a **próxima** varredura sai com `scanEveryMinutes × CREDIT_DEGRADE_FACTOR`:
+
+```sql
+-- schema do TENANT: o espaçamento aparece no scheduledAt do job QUEUED
+SELECT ID, KIND, STATUS, SCHEDULEDAT FROM "<schema>".MAV_CONTEXT_JOBS
+ WHERE KIND = 'SCAN' AND STATUS = 'QUEUED' ORDER BY SCHEDULEDAT;
+```
+
+**Fonte continua `enabled`, push continua aceito, digest continua saindo** — degradação que "parou" alguma coisa é regressão (TC-CRD-9). Re-conceder volta o fator a 1 no tick seguinte; o fator também **expira sozinho** (TTL de 2 ticks) se o watch parar de rodar.
 
 ## 6. Verificação R6 — serviços críticos na região us10 (2026-08-07)
 

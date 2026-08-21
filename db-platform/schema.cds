@@ -34,6 +34,29 @@ entity TenantSettings : managed {
       paramValue: String(255) not null;
 }
 
+/**
+ * Ledger de CONCESSÕES de crédito (F8b — ADR-0021). Append-only por prática:
+ * não há UPDATE de concessão; correção é concessão nova, e negativa é proibida
+ * (o produtor recusa `credits <= 0`).
+ *
+ * O SALDO nunca é coluna: é derivado na leitura (concessões vigentes − consumo
+ * × pesos versionados), com atribuição FIFO por expiração — zero estado
+ * duplicado, zero job de reconciliação (PLAN_CTX_CREDITO_CONSUMO §3.2).
+ *
+ * Quem insere: o operador (runbook §5.7) e, na F8c, o billing da Store.
+ * Sem expurgo, como ProvisioningLog: cardinalidade = concessões/ano por tenant.
+ */
+entity CreditGrants : managed {
+  key ID        : UUID;
+      tenant    : Association to Tenants not null;
+      @assert.range
+      kind      : String(12) enum { SUBSCRIPTION; PACKAGE; BONUS } not null;
+      credits   : Integer not null;        // sempre > 0 (guard no produtor)
+      grantedAt : Timestamp not null;
+      expiresAt : Timestamp not null;      // pacote: +12 meses; assinatura: fim do ciclo (ADR-0021 d.6)
+      note      : String(255);             // origem humana (pedido, campanha, ajuste)
+}
+
 /** Trilha idempotente dos hooks do produto (o provisionamento do container é logado pelo sidecar). */
 entity ProvisioningLog {
   key ID     : UUID;

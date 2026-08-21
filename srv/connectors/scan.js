@@ -27,6 +27,9 @@ const destinations = require('../lib/destinations');
 const { READERS } = require('./readers');
 const { normalize } = require('./normalize');
 const classifier = require('../lib/classifier');
+// F8a — metering de plataforma. Mesmo incrementador do exporter e do archive:
+// contador é UM só, com uma implementação só (retry otimista lá dentro).
+const { bumpCounter } = require('../lib/extract/exporter');
 const {
   isUniqueViolation, sourceBudgetExhausted, asError, entityNotFoundById, connectorNotAvailable,
 } = require('../lib/errors');
@@ -55,6 +58,10 @@ const defaultDeps = {
   normalize,
   enqueue: (db, job) => queue.enqueue(db, job),
   classify: (db, opts) => classifier.classifyPending(db, opts),
+  // F8b — fator de degradação por crédito (ADR-0011 §4: espaça, nunca para).
+  // Lazy require: credit.js puxa credit-weights e o registry, e o scan é
+  // carregado por suítes que não querem esse grafo inteiro no boot.
+  degradeFactorFor: (tenant, nowMs) => require('../lib/credit').degradeFactorFor(tenant, nowMs),
 };
 
 /**
@@ -232,7 +239,29 @@ async function executor(job, ctx, overrides) {
       .where`ID = ${source.ID} and ( scanWatermarkTo < ${windowTo} or scanWatermarkTo is null )`
   );
 
-  await scheduleNext(db, source, nowMs, deps, logger, job.ID);
+  // F8b — degradação por crédito SÓ neste call site (o do fecho): recovery e
+  // primeira-varredura agendam imediato e ficam intactos. Fator 1 sem
+  // informação (cache vazio, tenant FREE, plataforma fora) — fail-open.
+  const fatorCredito = deps.degradeFactorFor?.(ctx.tenant, nowMs) ?? 1;
+  if (fatorCredito > 1) {
+    logger.warn?.(`[scan] cadência degradada por crédito (fator ${fatorCredito}) — fonte ${source.ID}; coleta e notificação seguem`);
+  }
+  await scheduleNext(db, source, nowMs, deps, logger, job.ID, fatorCredito);
+
+  // MEDIÇÃO (F8a) — quantidade física, nunca preço: peso e conversão em crédito
+  // são da F8b (ADR-0021). `inserted`, e não `total`: duplicata deduplicada não
+  // é evento ingerido, e cobrá-la seria cobrar pelo overlap que o próprio
+  // produto escolhe fazer. Depois do fecho e fora do caminho crítico: falha de
+  // contador não pode derrubar uma varredura que já gravou tudo.
+  const periodo = new Date(nowMs).toISOString().slice(0, 7);
+  try {
+    await bumpCounter(db, cds, { period: periodo, metric: 'scanRuns', delta: 1, logger });
+    if (inserted > 0) {
+      await bumpCounter(db, cds, { period: periodo, metric: 'ingestedEvents', delta: inserted, logger });
+    }
+  } catch (e) {
+    logger.warn?.(`[scan] contadores de consumo não atualizados (${e.message}) — a varredura foi concluída`);
+  }
 
   logger.info?.(
     `[scan] source=${source.ID} connector=${connectorType} window=[${windowFrom} → ${windowTo}] pages=${pages} ` +
@@ -258,10 +287,13 @@ async function hasLiveScanJob(db, sourceId, excludeJobId) {
  * POLÍTICA — fecho agenda o próximo SCAN da fonte em `now + scanEveryMinutes`.
  * Linha NOVA, nunca regrava terminal; não insere se já há OUTRO job vivo.
  */
-async function scheduleNext(db, source, nowMs, overrides, logger = console, currentJobId = undefined) {
+async function scheduleNext(db, source, nowMs, overrides, logger = console, currentJobId = undefined, fator = 1) {
   const deps = overrides ? { ...defaultDeps, ...overrides } : defaultDeps;
   if (await hasLiveScanJob(db, source.ID, currentJobId)) return { scheduled: 0 };
-  const scheduledAt = nowMs + Number(source.scanEveryMinutes ?? 60) * 60_000;
+  // `fator` ≥ 1 (F8b): saldo esgotado ESPAÇA a próxima varredura — nunca a
+  // suprime. `Math.max` blinda contra fator < 1 vindo de env adulterada:
+  // crédito jamais ACELERA cadência por cima do que o cliente configurou.
+  const scheduledAt = nowMs + Number(source.scanEveryMinutes ?? 60) * 60_000 * Math.max(1, Number(fator) || 1);
   await deps.enqueue(db, { kind: 'SCAN', source: source.ID, scheduledAt });
   logger.info?.(`[scan] próximo SCAN da fonte ${source.ID} agendado para ${new Date(scheduledAt).toISOString()}`);
   return { scheduled: 1 };

@@ -1,0 +1,45 @@
+# Crédito e Consumo (F8b) — requests de referência
+# Uso local: cds watch → http://localhost:4004 (auth mocked).
+# Contrato completo: ../06_Credito_e_Consumo.md
+#
+# O SALDO é derivado na leitura (concessões − consumo × pesos): não existe
+# endpoint de escrita de saldo, e `CreditGrants` NÃO tem superfície OData —
+# conceder crédito é ato do operador no container do PROVIDER (runbook §5.7)
+# e, na F8c, do billing da Store.
+
+@host = http://localhost:4004
+@main = {{host}}/main
+
+### 1. O extrato — tenant pago com concessão
+# mode=CREDIT; `lines` decompostas PLATFORM × AI (a linha aiTokens sai zerada
+# até a IA-F0); a conta é conferível à mão: Σ counters × pesos v1 (§2 do doc).
+POST {{main}}/getCreditStatement
+Content-Type: application/json
+
+{}
+
+### 2. Conferência manual da conta — os contadores físicos do período
+# scanRuns 1/varredura · ingestedEvents 1/100 · exportRuns 5/extração ·
+# storageBytes 1/GB · auditRecords 1/1000. Débito = round da SOMA do período.
+GET {{main}}/ConsumptionCounters?$select=period,metric,value&$orderby=period desc,metric
+
+### 3. Tenant FREE → mode=QUOTA
+# Não é erro: o tier gratuito opera sob COTA (a cota é o funil — ADR-0021
+# d.2a). `balance` nulo por desenho; as linhas físicas continuam visíveis.
+POST {{main}}/getCreditStatement
+Content-Type: application/json
+
+{}
+
+### 4. Plataforma indisponível → balance: null (fail-open)
+# O extrato NUNCA inventa número nem bloqueia: `balance: null` + WARN no log
+# do srv. O consumo continua sendo medido; a UI mostra "indisponível".
+POST {{main}}/getCreditStatement
+Content-Type: application/json
+
+{}
+
+# NOTA — degradação: com saldo esgotado (ou CREDIT_MONTHLY_CAP atingido) a
+# PRÓXIMA varredura é agendada com scanEveryMinutes × CREDIT_DEGRADE_FACTOR.
+# Fonte segue enabled, push segue aceito, digest segue saindo (TC-CRD-9 é
+# proibitivo). Conferência do espaçamento: SQL da fila no runbook §5.7.

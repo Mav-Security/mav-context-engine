@@ -176,3 +176,38 @@ GET {{main}}/Sources?$select=ID,connectorType,destinationName,enabled
 
 ### 20. Eventos ingeridos pela porta push
 GET {{main}}/Events?$filter=source_ID eq {{pushSource}}&$select=nativeEventId,occurredAt,classifiedAt&$top=20
+
+###############################################################################
+# F8a — limites por plano (docs/api/02_Ingestao_e_Fontes.md §10)
+###############################################################################
+
+### 25. Cadastrar fonte — recusada por cota do plano (409 tier_limit_exceeded)
+# Tenant FREE que já tem 1 fonte. NÃO é o 429 quota_exceeded: aquele é teto de
+# período e passa no ciclo seguinte; este é conflito com o estado da assinatura,
+# e esperar não libera vaga.
+POST {{main}}/Sources
+Content-Type: application/json
+
+{ "destinationName": "IAS_Segunda_Fonte", "connectorType": "AUDITLOG" }
+
+### 25b. O mesmo request DEPOIS do upgrade — aceito, sem reprovisionar
+# A mudança de plano é um UPDATE de coluna no container do provider: nenhum
+# deploy, nenhum re-subscribe. Vale em até TENANT_PLAN_TTL_SECONDS (60 s).
+POST {{main}}/Sources
+Content-Type: application/json
+
+{ "destinationName": "IAS_Segunda_Fonte", "connectorType": "AUDITLOG" }
+
+### 25c. Cadência abaixo do piso do PLANO (400 cadence_below_floor)
+# FREE: piso 60. STANDARD: 15. O piso ABSOLUTO do produto (10) vence sempre —
+# tier pode ser mais restritivo, nunca mais permissivo.
+POST {{main}}/Sources
+Content-Type: application/json
+
+{ "destinationName": "IAS_Cadencia", "connectorType": "AUDITLOG", "scanEveryMinutes": 30 }
+
+### 26. Consumo do período — as 5 métricas (quantidade física, nunca preço)
+GET {{main}}/ConsumptionCounters?$filter=period eq '2026-08'&$select=period,metric,value&$orderby=metric
+
+# NOTA: o plano da assinatura NÃO tem superfície OData — ele vive no container
+# do provider. Conferência e upgrade: runbook §5.6.

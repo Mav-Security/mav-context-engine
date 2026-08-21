@@ -17,6 +17,7 @@ Mapa de toda a pasta `docs/`, agrupado por subpasta, com título e resumo extra�
 - [Classificação e Notificação (F5)](api/03_Classificacao_e_Notificacao.md) — Contrato do que acontece **depois** do evento ingerido: classificação contra regras publicadas, cooldown, digest por e-mail com prova real de entrega — e o ciclo de vida do conteúdo gerenciado pela MAV (ADR-0022).
 - [Extração e Evidência (F6 · F6b)](api/04_Extracao_e_Evidencia.md) — Contrato do que o cliente **leva para fora** do produto: uma janela de eventos vira dois artefatos da mesma execução — planilha classificada para o auditor e NDJSON bruto para o corpus —, gravados sob prefixo obrigatório do tenant, com histórico real por pedido e download por URL assinada auditada. A **F6b** (§12) acrescenta o terceiro artefato, que ninguém pede: o arquivamento **contínuo** do payload cru, que é o que autoriza o expurgo do HANA.
 - [05 — Autorização e onboarding](api/05_Autorizacao_e_Onboarding.md) — Contrato de **papel→operação** do `MainService` e os endpoints que o assistente de onboarding consome. Complementa o contrato de erro e as demais páginas de API desta pasta.
+- [Crédito e Consumo (F8b)](api/06_Credito_e_Consumo.md) — Contrato da camada comercial da ADR-0021: o cliente vê **uma moeda — crédito** —, o consumo físico vira débito por uma **tabela de pesos versionada**, o saldo é sempre **derivado na leitura**, e a falta dele **espaça a varredura sem nunca parar o produto**.
 - [Guia editorial — docs/api](api/guide.md) — Contrato editorial para criar, revisar e manter a documentação dos serviços expostos pelo backend CAP do projeto.
 
 ## docs/architecture/
@@ -129,6 +130,6 @@ Mapa de toda a pasta `docs/`, agrupado por subpasta, com título e resumo extra�
 
 ## docs/work/done/
 
-- [work/done/](work/done/) — 47 arquivo(s) concluído(s): pares PLAN/PROMPT arquivados e DTs resolvidas (histórico, não indexado individualmente).
+- [work/done/](work/done/) — 51 arquivo(s) concluído(s): pares PLAN/PROMPT arquivados e DTs resolvidas (histórico, não indexado individualmente).
 
-_78 documento(s) indexado(s) + 47 arquivado(s) em docs/work/done/._
+_79 documento(s) indexado(s) + 51 arquivado(s) em docs/work/done/._

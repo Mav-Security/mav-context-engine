@@ -250,6 +250,8 @@ Trinta dias depois, com o objeto expirado e já apagado pelo janitor, o mesmo pe
 
 O tick da política (`WORKER_POLICY_INTERVAL_MS`, default 600000) é knob do worker — [job-queue.md §2](../runtime/job-queue.md).
 
+> **`ConsumptionCounters` tem CINCO métricas desde a F8a** — `exportRuns` e `storageBytes` (desta frente), mais `scanRuns`, `ingestedEvents` e `auditRecords` ([02_Ingestao_e_Fontes.md §10.1](02_Ingestao_e_Fontes.md)). Métrica é **linha**, não coluna: acrescentar uma não migra nada, e todas contam quantidade física — preço é da camada de crédito ([ADR-0021](../architecture/adr/ADR-0021-unidade-comercial-credito-unico.md)).
+
 **Knob por tenant** (`TenantSettings`, com clamp na leitura — tabela completa no [runbook §5](../operations/runbooks/RUNBOOK_DEV_HANA_FREE.md)):
 
 | Knob | Faixa | Default | FREE | Efeito |
