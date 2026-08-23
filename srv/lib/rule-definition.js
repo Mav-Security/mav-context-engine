@@ -1,0 +1,93 @@
+'use strict';
+
+/**
+ * rule-definition.js — o PONTO ÚNICO de montagem do snapshot de regra.
+ *
+ * Existe porque `buildDefinition` vivia DUPLICADO, palavra por palavra, em
+ * `srv/service.js` (publishRule/upsert) e `srv/lib/pack-sync.js` — e com a
+ * árvore da ADR-0033 uma cópia atualizada e outra esquecida fariam a regra
+ * publicada pelo pack perder o `when` em silêncio. Um corpo, dois consumidores.
+ *
+ * ══ CONTRATOS QUE ESTE ARQUIVO CARREGA ══
+ *
+ *   • MODO V1 — regra simples produz o JSON com ESTA ordem de chaves, byte a
+ *     byte igual ao publicado desde a F2: {field, operator, value, criticality,
+ *     cooldownMinutes, notify, sources}. Mudar a ordem mudaria a string do
+ *     snapshot e, com ela, o `snapshotHash` de TODA matriz republicada —
+ *     poluição de trilha sem mudança real (TC-DSL-12 e a mutação M-DSL-5
+ *     guardam isso).
+ *
+ *   • MODO ÁRVORE — `when` presente ⇒ as chaves planas NÃO são emitidas
+ *     (ADR-0033 r.2: um modo por definição; snapshot com os dois é rejeitado
+ *     pela compilação). O shape: {when, criticality, cooldownMinutes, notify,
+ *     sources}.
+ *
+ *   • `sources` sai sempre vazio desde o ADR-0024: escopo por fonte é da
+ *     MATRIZ (`MatrixSources`). O campo permanece porque `[]` já significava
+ *     "todas as fontes" — mudar o shape invalidaria snapshots publicados.
+ *
+ * Sem @sap/cds: carregável por `require` direto em unit.
+ */
+
+/**
+ * Lê a coluna `Rules.definition` (string JSON ou objeto) e devolve o nó `when`,
+ * ou `null` quando a coluna está vazia/sem `when`. NÃO valida a árvore — quem
+ * valida é `compile()`/`assertShape` (rule-evaluator), nos call sites de
+ * escrita e publicação.
+ */
+function parseWhen(definition) {
+  if (definition === undefined || definition === null || definition === '') return null;
+  let def = definition;
+  if (typeof def === 'string') {
+    try { def = JSON.parse(def); }
+    catch { return null; }   // coluna ilegível ⇒ trata como sem árvore (a escrita valida antes)
+  }
+  if (!def || typeof def !== 'object' || Array.isArray(def)) return null;
+  return def.when !== undefined ? def.when : null;
+}
+
+/**
+ * Lê o bloco `aggregate` da coluna (ADR-0035), ou `null` quando a regra não é
+ * de agregação. Sem ele no SNAPSHOT, a regra publicada perderia o que a torna
+ * uma regra de limiar e passaria a alarmar POR EVENTO — o bloco tem de viajar
+ * junto com o `when`.
+ */
+function parseAggregate(definition) {
+  if (definition === undefined || definition === null || definition === '') return null;
+  let def = definition;
+  if (typeof def === 'string') {
+    try { def = JSON.parse(def); }
+    catch { return null; }
+  }
+  if (!def || typeof def !== 'object' || Array.isArray(def)) return null;
+  return def.aggregate !== undefined ? def.aggregate : null;
+}
+
+/** Snapshot autossuficiente que o avaliador consome (ADR-0024/ADR-0033/ADR-0035). */
+function buildDefinition(rule, sourceIds = []) {
+  const when = parseWhen(rule.definition);
+  if (when !== null) {
+    const aggregate = parseAggregate(rule.definition);
+    return {
+      when,
+      // `aggregate` só aparece quando existe: regra de árvore pura mantém o
+      // shape de 5 chaves que o snapshot publicado sempre teve.
+      ...(aggregate !== null ? { aggregate } : {}),
+      criticality: rule.criticality,
+      cooldownMinutes: rule.cooldownMinutes,
+      notify: rule.notify,
+      sources: sourceIds,
+    };
+  }
+  return {
+    field: rule.field,
+    operator: rule.operator,
+    value: rule.value,
+    criticality: rule.criticality,
+    cooldownMinutes: rule.cooldownMinutes,
+    notify: rule.notify,
+    sources: sourceIds,
+  };
+}
+
+module.exports = { buildDefinition, parseWhen, parseAggregate };

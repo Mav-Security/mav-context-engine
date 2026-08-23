@@ -17,8 +17,17 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { compile } = require('./rule-evaluator');
 const { pickText } = require('./i18n-content');
+// Nenhum dos dois importa este módulo — a validação do pack fica na ponta da
+// cadeia (catálogo → normalizador → motor), sem ciclo.
+const ruleAttributes = require('./rule-attributes');
+const systemTypes = require('./system-types');
 
 const PACKS_DIR = path.join(__dirname, '..', 'packs');
+
+/** Vocabulário avaliável do produto (ADR-0034) — o default do gate. */
+function vocabularioAvaliavel() {
+  return ruleAttributes.catalogFields().map((f) => f.key);
+}
 
 /**
  * Texto CANÔNICO de um campo do catálogo — o que vai para o BANCO.
@@ -97,9 +106,19 @@ function byId(packId) {
 /**
  * Valida o pack inteiro: metadados + TODAS as regras compiláveis.
  * Lança no primeiro problema — o call site não instala nada em caso de erro.
+ *
+ * `opts.knownKeys` é o vocabulário avaliável (ADR-0034). O default é o
+ * vocabulário REAL do produto, de propósito: o gate precisa valer também no
+ * `syncPlan`, que valida o pack do catálogo sem passar por service nenhum.
+ * Gate que depende de todo chamador lembrar de ligá-lo é gate que um dia não
+ * roda — e o pack com chave inexistente instala uma regra que nunca casa nada.
+ * O parâmetro fica para injeção em teste, não como interruptor.
+ *
  * @param {object} pack
+ * @param {{knownKeys?: string[]}} [opts]
  */
-function assertValid(pack) {
+function assertValid(pack, opts = {}) {
+  const knownKeys = opts.knownKeys ?? vocabularioAvaliavel();
   if (!pack || typeof pack !== 'object') throw invalidPack('esperado objeto');
   // `name` aceita string OU {pt,en} (ADR-0032); os demais continuam string.
   for (const key of ['packId', 'area', 'version']) {
@@ -108,6 +127,16 @@ function assertValid(pack) {
   if (!canonicalText(pack.name)) throw invalidPack("'name' obrigatório");
   if (!Array.isArray(pack.rules) || pack.rules.length === 0) {
     throw invalidPack('pack sem regras');
+  }
+  // AFINIDADE DE CONECTOR (opcional): declara para que tipo de fonte as regras
+  // deste pack fazem sentido, e a matriz gerenciada a herda. Valor inventado
+  // seria pior que ausente — a matriz nasceria com uma afinidade que nenhuma
+  // fonte casa e o pack instalaria 32 regras que nunca são avaliadas.
+  if (pack.connectorType !== undefined && pack.connectorType !== null) {
+    const conhecidos = systemTypes.knownConnectorTypes();
+    if (typeof pack.connectorType !== 'string' || !conhecidos.includes(pack.connectorType)) {
+      throw invalidPack(`'connectorType' inválido: ${JSON.stringify(pack.connectorType)} (conhecidos: ${conhecidos.join(', ')})`);
+    }
   }
   const names = new Set();
   const keys = new Set();
@@ -122,8 +151,29 @@ function assertValid(pack) {
     if (!rule.ruleKey || typeof rule.ruleKey !== 'string') throw invalidPack(`regra '${nome}' sem 'ruleKey'`);
     if (keys.has(rule.ruleKey)) throw invalidPack(`ruleKey duplicado: '${rule.ruleKey}'`);
     keys.add(rule.ruleKey);
+    // ── Um modo por regra, e a árvore SÓ dentro de `definition` (ADR-0033 r.2)
+    // `when`/`aggregate` no TOPO compila (é uma árvore válida) e passaria daqui,
+    // mas o install lê a árvore de `definition` e essa fica vazia: a regra
+    // instalaria INERTE, com a condição perdida em silêncio. Recusar nomeando é
+    // a única saída — o autor do pack corrige movendo a árvore para dentro.
+    for (const chave of ['when', 'aggregate']) {
+      if (rule[chave] !== undefined) {
+        throw invalidPack(`regra '${nome}': '${chave}' no topo — a árvore vive dentro de 'definition' (ADR-0033)`);
+      }
+    }
+    const temArvore = rule.definition !== undefined && rule.definition !== null;
+    const discretas = ['field', 'operator', 'value'].filter((f) => rule[f] !== undefined && rule[f] !== null);
+    if (temArvore && discretas.length) {
+      throw invalidPack(`regra '${nome}': 'definition' e ${discretas.join('/')} na mesma regra — um modo por regra (ADR-0033)`);
+    }
+
     try {
-      compile(rule);   // mesma compilação que a avaliação usará
+      // Regra de pack vive em UM de dois modos (ADR-0033 r.2): v1 discreto
+      // (`field`/`operator`/`value` no topo) ou árvore aninhada em `definition`.
+      // Compilar o objeto CRU só enxerga o primeiro: a árvore em `definition`
+      // seria invisível, a regra cairia no modo v1 e a recusa viria como
+      // "'field' é obrigatório" — mensagem que não descreve o problema.
+      compile(rule.definition ? rule.definition : rule, { knownKeys });
     } catch (e) {
       throw invalidPack(`regra '${nome}': ${e.detail || e.message}`);
     }
@@ -143,12 +193,16 @@ function assertValid(pack) {
  * FONTE ÚNICA: o guard do service, o diff do sync e o teste leem desta lista.
  * Campo novo entra aqui **ou** vira estado do cliente — nunca fica implícito.
  */
-const CONTENT_FIELDS = ['field', 'operator', 'value', 'criticality'];
+const CONTENT_FIELDS = ['field', 'operator', 'value', 'criticality', 'definition'];
 
-/** `value` do catálogo pode ser array (IN_LIST) — no banco é sempre string. */
+/**
+ * `value` do catálogo pode ser array (IN_LIST) e `definition` pode ser objeto
+ * (árvore ADR-0033) — no banco ambos são sempre string.
+ */
 function normalizeValue(value) {
   if (value === undefined || value === null) return null;
-  return Array.isArray(value) ? JSON.stringify(value) : String(value);
+  if (Array.isArray(value) || typeof value === 'object') return JSON.stringify(value);
+  return String(value);
 }
 
 /** Extrai só a dimensão conteúdo, normalizada para comparação/escrita. */
@@ -156,7 +210,7 @@ function contentOf(rule) {
   const out = {};
   for (const f of CONTENT_FIELDS) {
     if (rule[f] === undefined) continue;
-    out[f] = f === 'value' ? normalizeValue(rule[f]) : rule[f];
+    out[f] = (f === 'value' || f === 'definition') ? normalizeValue(rule[f]) : rule[f];
   }
   return out;
 }

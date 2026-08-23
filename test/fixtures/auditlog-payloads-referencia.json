@@ -1,0 +1,757 @@
+{
+  "_comentario": "Payloads de audit log REAIS documentados no catálogo de origem, um por regra do pack btp-auditlog-corpus. Cópia adaptada com fonte citada (campo `origem`) — nunca leitura cross-repo em runtime. `casa` é o veredito ESPERADO da regra sobre este payload: false marca exemplo NEGATIVO (o catálogo documenta o caso que a regra deve recusar).",
+  "casos": [
+    {
+      "ruleKey": "access-group-create",
+      "origem": "ACCESS/ACCESS_GROUP_CREATE/AUDITLOG.md",
+      "casa": true,
+      "raw": {
+        "category": "audit.configuration",
+        "user": "user/sap.default/admin@empresa.com",
+        "message": {
+          "object": {
+            "type": "xs_rolecollection",
+            "id": {
+              "crudType": "CREATE",
+              "rolecollection_name": "Nova RC Customizada"
+            }
+          },
+          "success": true
+        }
+      }
+    },
+    {
+      "ruleKey": "access-group-delete",
+      "origem": "ACCESS/ACCESS_GROUP_DELETE/AUDITLOG.md",
+      "casa": true,
+      "raw": {
+        "category": "audit.configuration",
+        "user": "user/sap.default/admin@empresa.com",
+        "message": {
+          "object": {
+            "type": "xs_rolecollection",
+            "id": {
+              "crudType": "DELETE",
+              "rolecollection_name": "RC A Remover"
+            }
+          },
+          "success": true
+        }
+      }
+    },
+    {
+      "ruleKey": "access-group-role-add",
+      "origem": "ACCESS/ACCESS_GROUP_ROLE_ADD/AUDITLOG.md",
+      "casa": false,
+      "raw": {
+        "category": "audit.configuration",
+        "user": "client/hcp_onboarding",
+        "message": {
+          "object": {
+            "type": "xsrolecollection2role",
+            "id": {
+              "crudType": "CREATE",
+              "role_name": "Auditlog_Auditor",
+              "role_roletemplate_name": "Auditlog_Auditor",
+              "role_roletemplate_app_appid": "auditlog-management!b6316",
+              "rolecollection_name": "Subaccount Viewer"
+            }
+          },
+          "success": true
+        }
+      }
+    },
+    {
+      "ruleKey": "access-group-role-remove",
+      "origem": "ACCESS/ACCESS_GROUP_ROLE_REMOVE/AUDITLOG.md",
+      "casa": true,
+      "raw": {
+        "category": "audit.configuration",
+        "user": "user/sap.default/admin@empresa.com",
+        "message": {
+          "object": {
+            "type": "xsrolecollection2role",
+            "id": {
+              "crudType": "DELETE",
+              "role_name": "Global Account Admin",
+              "role_roletemplate_name": "GlobalAccount_Admin",
+              "rolecollection_name": "MAV Sentinel RiskRule"
+            }
+          },
+          "success": true
+        }
+      }
+    },
+    {
+      "ruleKey": "access-group-update",
+      "origem": "ACCESS/ACCESS_GROUP_UPDATE/AUDITLOG.md",
+      "casa": true,
+      "raw": {
+        "category": "audit.configuration",
+        "user": "user/sap.default/admin@empresa.com",
+        "message": {
+          "object": {
+            "type": "xs_rolecollection",
+            "id": {
+              "crudType": "UPDATE",
+              "rolecollection_name": "RC Renomeada"
+            }
+          },
+          "success": true
+        }
+      }
+    },
+    {
+      "ruleKey": "access-principal-grant",
+      "origem": "ACCESS/ACCESS_PRINCIPAL_GRANT/AUDITLOG.md",
+      "casa": true,
+      "raw": {
+        "category": "audit.configuration",
+        "user": "user/sap.default/admin@empresa.com",
+        "message": {
+          "object": {
+            "type": "xs_rolecollection2user",
+            "id": {
+              "crudType": "CREATE",
+              "user_id": "10767dad-6be5-4a9b-a9b7-4c4bf4cd5778",
+              "rolecollection_name": "Global Account Administrator"
+            }
+          },
+          "success": true
+        }
+      }
+    },
+    {
+      "ruleKey": "access-principal-revoke",
+      "origem": "ACCESS/ACCESS_PRINCIPAL_REVOKE/AUDITLOG.md",
+      "casa": true,
+      "raw": {
+        "category": "audit.configuration",
+        "user": "user/sap.default/admin@empresa.com",
+        "message": {
+          "object": {
+            "type": "xs_rolecollection2user",
+            "id": {
+              "crudType": "DELETE",
+              "user_id": "10767dad-6be5-4a9b-a9b7-4c4bf4cd5778",
+              "rolecollection_name": "Global Account Administrator"
+            }
+          },
+          "success": true
+        }
+      }
+    },
+    {
+      "ruleKey": "auth-client-auth-failed-burst",
+      "origem": "ACCESS/AUTH_CLIENT_AUTH_FAILED_BURST/AUDITLOG.md",
+      "casa": true,
+      "raw": {
+        "category": "audit.security-events",
+        "user": "UNKNOWN_USER",
+        "tenant": "067d7fb0-dd24-40dc-8948-a86a147517c6",
+        "message": {
+          "user": "UNKNOWN_USER",
+          "tenant": "067d7fb0-dd24-40dc-8948-a86a147517c6",
+          "data": {
+            "level": "INFO",
+            "origin": null,
+            "user": null,
+            "message": "PrincipalAuthenticationFailure ('null'): principal=sb-f40aaaa2-ace1-42df-ad9d-7139da5e8499!b42778, origin=[3.121.35.143], identityZoneId=[067d7fb0-dd24-40dc-8948-a86a147517c6]"
+          }
+        }
+      }
+    },
+    {
+      "ruleKey": "auth-idp-create",
+      "origem": "ACCESS/AUTH_IDP_CREATE/AUDITLOG.md",
+      "casa": true,
+      "raw": {
+        "category": "audit.configuration",
+        "user": "user/sap.default/vinicius.asada@mavhub.com",
+        "tenant": "067d7fb0-dd24-40dc-8948-a86a147517c6",
+        "message": {
+          "object": {
+            "type": "IdentityProvider",
+            "id": {
+              "crudType": "CREATE",
+              "creationTimestamp": "2026-04-23T00:46:05.131807Z",
+              "origin": "sap.default",
+              "onBehalfOf": "user/sap.default/vinicius.asada@mavhub.com"
+            }
+          },
+          "attributes": [
+            {
+              "name": "complete",
+              "new": "{\"type\":\"saml\",\"name\":\"Sentinel\",\"originKey\":\"sentinel.accounts.ondemand.com\",\"active\":true,\"config\":{\"metaDataLocation\":\"<XML>\",\"addShadowUserOnLogin\":true,\"iasTenant\":{\"host\":\"sentinel.accounts.ondemand.com\"}}}"
+            }
+          ],
+          "success": true
+        }
+      }
+    },
+    {
+      "ruleKey": "auth-idp-delete",
+      "origem": "ACCESS/AUTH_IDP_DELETE/AUDITLOG.md",
+      "casa": true,
+      "raw": {
+        "category": "audit.configuration",
+        "user": "user/sap.default/vinicius.asada@mavhub.com",
+        "tenant": "067d7fb0-dd24-40dc-8948-a86a147517c6",
+        "message": {
+          "object": {
+            "type": "IdentityProvider",
+            "id": {
+              "crudType": "DELETE",
+              "creationTimestamp": "2026-04-23T00:48:23.438114Z",
+              "origin": "sap.default",
+              "onBehalfOf": "user/sap.default/vinicius.asada@mavhub.com"
+            }
+          },
+          "attributes": [
+            {
+              "name": "complete",
+              "old": "{\"type\":\"saml\",\"name\":\"Sentinel\",\"originKey\":\"sentinel.accounts.ondemand.com\",\"active\":true,\"version\":2,\"config\":{...}}"
+            }
+          ],
+          "success": true
+        }
+      }
+    },
+    {
+      "ruleKey": "auth-idp-update",
+      "origem": "ACCESS/AUTH_IDP_UPDATE/AUDITLOG.md",
+      "casa": true,
+      "raw": {
+        "category": "audit.configuration",
+        "user": "user/sap.default/vinicius.asada@mavhub.com",
+        "tenant": "067d7fb0-dd24-40dc-8948-a86a147517c6",
+        "message": {
+          "object": {
+            "type": "IdentityProvider",
+            "id": {
+              "crudType": "UPDATE",
+              "creationTimestamp": "2026-03-14T22:40:13.700918Z",
+              "origin": "sap.default",
+              "onBehalfOf": "user/sap.default/vinicius.asada@mavhub.com"
+            }
+          },
+          "attributes": [
+            {
+              "name": "complete",
+              "old": "{\"type\":\"oidc1.0\",\"name\":\"sap.default\",\"originKey\":\"sap.default\",\"active\":true,\"version\":0,\"config\":{\"relyingPartyId\":null,\"discoveryUrl\":null,...}}",
+              "new": "{\"type\":\"oidc1.0\",\"name\":\"sap.default\",\"originKey\":\"sap.default\",\"active\":true,\"version\":1,\"config\":{\"relyingPartyId\":\"4f93bf90-...\",\"discoveryUrl\":\"https://accounts.sap.com/.well-known/openid-configuration\",...}}"
+            }
+          ],
+          "success": true
+        }
+      }
+    },
+    {
+      "ruleKey": "conn-dest-create",
+      "origem": "CONNECTIVITY/CONN_DEST_CREATE/AUDITLOG.md",
+      "casa": true,
+      "raw": {
+        "time": "2026-04-15T20:04:42.509Z",
+        "category": "audit.configuration",
+        "user": "vinicius.asada@mavhub.com",
+        "als_service_id": "14d776d8-ac5b-48e7-8e0a-73dc5a088b0b",
+        "message": {
+          "object": {
+            "type": "objectId",
+            "id": {
+              "action": "About to perform",
+              "operationType": "Create",
+              "loggedBy": "com.sap.cloud.cf.destinations.audit.AuditLogOperationHelper",
+              "object_id": "About to perform: CREATE from com.sap.cloud.cf.destinations.audit.AuditLogOperationHelper"
+            }
+          },
+          "status": "END",
+          "success": true,
+          "attributes": [
+            {
+              "name": "test_destination_log",
+              "new": "{\"metadata\":{\"userAgent\":\"COCKPIT\"},\"Owner\":{\"SubaccountId\":\"5cc2f69b-61f0-4b18-a674-7bedd46f3870\",\"InstanceId\":null},\"Description\":\"<hash>\",\"clientId\":\"<hash>\",\"User\":\"<hash>\",\"tokenServiceURL\":\"<hash>\",\"Password\":\"<hash>\",\"Name\":\"test_destination_log\",\"Type\":\"HTTP\",\"URL\":\"<hash>\",\"Authentication\":\"OAuth2Password\",\"ProxyType\":\"Internet\"}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "ruleKey": "conn-dest-delete",
+      "origem": "CONNECTIVITY/CONN_DEST_DELETE/AUDITLOG.md",
+      "casa": true,
+      "raw": {
+        "time": "2026-04-15T20:13:03.975Z",
+        "category": "audit.configuration",
+        "user": "vinicius.asada@mavhub.com",
+        "als_service_id": "14d776d8-ac5b-48e7-8e0a-73dc5a088b0b",
+        "message": {
+          "object": {
+            "type": "objectId",
+            "id": {
+              "action": "About to perform",
+              "operationType": "Delete",
+              "loggedBy": "com.sap.cloud.cf.destinations.audit.AuditLogOperationHelper",
+              "object_id": "About to perform: DELETE from com.sap.cloud.cf.destinations.audit.AuditLogOperationHelper"
+            }
+          },
+          "status": "END",
+          "success": true,
+          "attributes": [
+            {
+              "name": "teste_deletar",
+              "old": "{\"Name\":\"teste_deletar\",\"Owner\":{\"SubaccountId\":\"5cc2f69b-61f0-4b18-a674-7bedd46f3870\",\"InstanceId\":null}}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "ruleKey": "conn-dest-update",
+      "origem": "CONNECTIVITY/CONN_DEST_UPDATE/AUDITLOG.md",
+      "casa": true,
+      "raw": {
+        "time": "2026-04-15T20:08:58.007Z",
+        "category": "audit.configuration",
+        "user": "vinicius.asada@mavhub.com",
+        "als_service_id": "14d776d8-ac5b-48e7-8e0a-73dc5a088b0b",
+        "message": {
+          "object": {
+            "type": "objectId",
+            "id": {
+              "action": "About to perform",
+              "operationType": "Update",
+              "loggedBy": "com.sap.cloud.cf.destinations.audit.AuditLogOperationHelper",
+              "object_id": "About to perform: UPDATE from com.sap.cloud.cf.destinations.audit.AuditLogOperationHelper"
+            }
+          },
+          "status": "END",
+          "success": true,
+          "attributes": [
+            {
+              "name": "changedConfigurationPropertyKeys",
+              "new": "Description, clientId, User, clientSecret, tokenServiceURL, etag, Password"
+            },
+            {
+              "name": "test_destination_log",
+              "old": "{\"Name\":\"test_destination_log\",\"Type\":\"HTTP\",\"Description\":\"test\",\"URL\":\"https://amer.cockpit.btp.cloud.sap/\",\"ProxyType\":\"Internet\",\"Authentication\":\"OAuth2Password\",\"clientId\":\"fsdfsdfsdfsd\",\"clientSecret\":\"sdfdfsdf\",\"tokenServiceURL\":\"https://google.com\",\"User\":\"sdfdsfdsf123\",\"Password\":\"<hash>\",\"etag\":\"...\"}",
+              "new": "{\"Name\":\"test_destination_log\",\"Type\":\"HTTP\",\"Description\":\"<hash>\",\"URL\":\"<hash>\",\"ProxyType\":\"Internet\",\"Authentication\":\"OAuth2Password\",\"clientId\":\"<hash>\",\"clientSecret\":\"<hash>\",\"tokenServiceURL\":\"<hash>\",\"User\":\"<hash>\",\"Password\":\"<hash>\",\"etag\":\"...\"}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "ruleKey": "cred-dest-cert-upload",
+      "origem": "CREDENTIALS/CRED_DEST_CERT_UPLOAD/AUDITLOG.md",
+      "casa": true,
+      "raw": {
+        "category": "audit.configuration",
+        "user": "vinicius.asada@mavhub.com",
+        "time": "2026-04-23T15:17:32.527Z",
+        "tenant": "067d7fb0-dd24-40dc-8948-a86a147517c6",
+        "message": {
+          "object": {
+            "type": "objectId",
+            "id": {
+              "operationType": "Create",
+              "loggedBy": "com.sap.cloud.cf.destinations.audit.AuditLogOperationHelper"
+            }
+          },
+          "attributes": [
+            {
+              "name": "ClientCertificateAuthentication_TEST",
+              "new": "{\"KeyStorePassword\":\"<hash>\",\"Type\":\"HTTP\",\"Owner\":{\"SubaccountId\":\"067d7fb0-...\",\"InstanceId\":null},\"Description\":\"<hash>\",\"KeyStoreLocation\":\"<hash>\",\"Authentication\":\"ClientCertificateAuthentication\",\"propertiesMetadata\":[],\"ProxyType\":\"Internet\",\"KeyStore.Source\":\"<hash do .p12/.pfx>\",\"URL\":\"https://customer-consumer...\",...}"
+            }
+          ],
+          "status": "END",
+          "success": true
+        }
+      }
+    },
+    {
+      "ruleKey": "cred-dest-secret-change",
+      "origem": "CREDENTIALS/CRED_DEST_SECRET_CHANGE/AUDITLOG.md",
+      "casa": true,
+      "raw": {
+        "time": "2026-04-15T20:08:58.007Z",
+        "category": "audit.configuration",
+        "user": "vinicius.asada@mavhub.com",
+        "message": {
+          "object": {
+            "type": "objectId",
+            "id": {
+              "operationType": "Update",
+              "loggedBy": "com.sap.cloud.cf.destinations.audit.AuditLogOperationHelper"
+            }
+          },
+          "status": "END",
+          "success": true,
+          "attributes": [
+            {
+              "name": "changedConfigurationPropertyKeys",
+              "new": "Description, clientId, User, clientSecret, tokenServiceURL, etag, Password"
+            },
+            {
+              "name": "test_destination_log",
+              "old": "{\"Name\":\"test_destination_log\",...,\"clientSecret\":\"sdfdfsdf\",\"tokenServiceURL\":\"https://google.com\",...}",
+              "new": "{...,\"clientSecret\":\"<hash>\",\"tokenServiceURL\":\"<hash>\",...}"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "ruleKey": "cred-oauth-client-create",
+      "origem": "CREDENTIALS/CRED_OAUTH_CLIENT_CREATE/AUDITLOG.md",
+      "casa": true,
+      "raw": {
+        "category": "audit.configuration",
+        "user": "client/sap_sb",
+        "time": "2026-04-23T00:37:14.878661Z",
+        "tenant": "067d7fb0-dd24-40dc-8948-a86a147517c6",
+        "message": {
+          "object": {
+            "type": "apiaccess",
+            "id": {
+              "crudType": "CREATE",
+              "creationTimestamp": "2026-04-23T00:37:14.878661Z",
+              "onBehalfOf": "2509d0f6-ce9b-4de2-8fb2-b3150acdcfea"
+            }
+          },
+          "attributes": [
+            {
+              "name": "complete",
+              "new": "\"ServiceInstanceId: 21bfca2b-7e09-4bd6-972b-59621fe47912, userName: null, xs-security.json: null\""
+            }
+          ],
+          "success": true,
+          "status": "END"
+        }
+      }
+    },
+    {
+      "ruleKey": "cred-oauth-client-delete",
+      "origem": "CREDENTIALS/CRED_OAUTH_CLIENT_DELETE/AUDITLOG.md",
+      "casa": true,
+      "raw": {
+        "category": "audit.configuration",
+        "user": "client/sap_sb",
+        "time": "2026-03-09T00:17:58.924296Z",
+        "tenant": "5cc2f69b-61f0-4b18-a674-7bedd46f3870",
+        "message": {
+          "object": {
+            "type": "application",
+            "id": {
+              "crudType": "DELETE",
+              "onBehalfOf": "2509d0f6-ce9b-4de2-8fb2-b3150acdcfea"
+            }
+          },
+          "attributes": [
+            {
+              "name": "complete",
+              "old": "\"Service instanceId: 90e5d5f8-64c0-4122-..., oldApp: com.sap.xs2.security.authorization.XSApp (keys:{ \\\"appid\\\"=na-8d51efcf-...!t42778 }, values:{ \\\"clientid\\\"=sb-na-8d51efcf-...!t42778 \\\"planid\\\"=... \\\"orgid\\\"=... \\\"grant_type_client_credentials\\\"=t \\\"grant_type_password\\\"=t ... })\""
+            }
+          ],
+          "success": true,
+          "status": "END"
+        }
+      }
+    },
+    {
+      "ruleKey": "int-iflow-deploy",
+      "origem": "INTEGRATION/INT_IFLOW_DEPLOY/AUDITLOG.md",
+      "casa": true,
+      "raw": {
+        "time": "2026-03-23T19:04:07.609Z",
+        "user": "sb-04e9e8dd-8d85-4154-823e-3a7feb3212ac!b410603|auditlog!b3718",
+        "tenant": "54514396-aba3-41c8-b0fa-8fc222884896",
+        "category": "audit.configuration",
+        "message": {
+          "object": {
+            "type": "Deployment",
+            "id": {
+              "type": "BUNDLE",
+              "description": "Deployment"
+            }
+          },
+          "attributes": [
+            {
+              "name": "id",
+              "old": "",
+              "new": "a51dcd04-35b2-4eb4-a187-ca16f3f705c8"
+            },
+            {
+              "name": "symbolicName",
+              "old": "",
+              "new": "HelloWorldTimer"
+            },
+            {
+              "name": "version",
+              "old": "",
+              "new": "1.0.0"
+            },
+            {
+              "name": "deployedBy",
+              "old": "",
+              "new": "vinicius.asada@mavhub.com"
+            },
+            {
+              "name": "created",
+              "old": "",
+              "new": "Mon Mar 23 19:04:07 UTC 2026"
+            },
+            {
+              "name": "tenantName",
+              "old": "mav-auditlog-global",
+              "new": "mav-auditlog-global"
+            },
+            {
+              "name": "runtimeLocationId",
+              "old": "",
+              "new": "cloudintegration"
+            }
+          ],
+          "success": true
+        }
+      }
+    },
+    {
+      "ruleKey": "mass-role-revoke",
+      "origem": "BEHAVIOR/MASS_ROLE_REVOKE/AUDITLOG.md",
+      "casa": true,
+      "raw": {
+        "category": "audit.configuration",
+        "time": "2026-04-21T14:03:10Z",
+        "user": "user/sap.default/admin@empresa.com",
+        "message": {
+          "object": {
+            "type": "xs_rolecollection2user",
+            "id": {
+              "crudType": "DELETE",
+              "user_id": "10767dad-6be5-4a9b-a9b7-4c4bf4cd5778",
+              "rolecollection_name": "Auditlog_Auditor"
+            }
+          },
+          "success": true
+        }
+      }
+    },
+    {
+      "ruleKey": "mass-subaccount-delete-prod",
+      "origem": "BEHAVIOR/MASS_SUBACCOUNT_DELETE_PROD/AUDITLOG.md",
+      "casa": false,
+      "raw": {
+        "category": "audit.configuration",
+        "user": "vinicius.asada@mavhub.com",
+        "time": "2026-04-23T01:08:00.537Z",
+        "tenant": "963fdab6-6a19-41e3-9c04-00a2ffa8b2f2",
+        "message": {
+          "object": {
+            "type": "DELETE",
+            "id": {
+              "entity": "com.sap.core.commercial.service.accounts.model.Subaccount"
+            }
+          },
+          "attributes": [
+            {
+              "name": "com.sap.core.commercial.service.accounts.model.Subaccount",
+              "old": "",
+              "new": "{\"id\":...,\"guid\":\"e8a3aebd-...\",\"displayName\":\"TESTE NOVO CLIENTE CRIADO\",\"usedForProduction\":\"NOT_USED_FOR_PRODUCTION\",...}"
+            }
+          ],
+          "success": true
+        }
+      }
+    },
+    {
+      "ruleKey": "mass-user-delete",
+      "origem": "BEHAVIOR/MASS_USER_DELETE/AUDITLOG.md",
+      "casa": true,
+      "raw": {
+        "time": "2026-04-07T21:19:36.456Z",
+        "user": "user/sap.default/vinicius.asada@mavhub.com",
+        "category": "audit.configuration",
+        "tenant": "067d7fb0-dd24-40dc-8948-a86a147517c6",
+        "identityProvider": "sap.default",
+        "message": {
+          "object": {
+            "type": "scim user",
+            "id": {
+              "crudType": "DELETE",
+              "creationTimestamp": "2026-04-07T21:19:36.456148Z",
+              "origin": "sap.default",
+              "onBehalfOf": "user/sap.default/vinicius.asada@mavhub.com"
+            }
+          },
+          "attributes": [
+            {
+              "name": "complete",
+              "old": "{\"id\":\"bba5dd83-eb3e-4640-b9af-050a2744b845\",\"userName\":\"henrique.soares@mavhub.com\",\"name\":{\"formatted\":\"Henrique Soares\",\"familyName\":\"Soares\",\"givenName\":\"Henrique\"},\"emails\":[{\"value\":\"henrique.soares@mavhub.com\",\"primary\":false}],\"active\":true,\"origin\":\"sap.custom\",\"zoneId\":\"067d7fb0-dd24-40dc-8948-a86a147517c6\",...}"
+            }
+          ],
+          "success": true,
+          "status": "END"
+        }
+      }
+    },
+    {
+      "ruleKey": "plat-entitlement-change",
+      "origem": "INFRASTRUCTURE/PLAT_ENTITLEMENT_CHANGE/AUDITLOG.md",
+      "casa": true,
+      "raw": {
+        "category": "audit.configuration",
+        "user": "vinicius.asada@mavhub.com",
+        "time": "2026-01-28T11:16:45.837Z",
+        "message": {
+          "object": {
+            "type": "CREATE",
+            "id": {
+              "entity": "com.sap.core.commercial.service.entitlements.model.AssignedEntitlement"
+            }
+          },
+          "attributes": [
+            {
+              "name": "com.sap.core.commercial.service.entitlements.model.AssignedEntitlement",
+              "old": "",
+              "new": "{\"id\":2581761,\"entityGUID\":\"d4636cf6-...\",\"entityType\":\"DIRECTORY\",\"parentEntityGUID\":\"963fdab6-...\",\"parentEntityType\":\"GLOBAL_ACCOUNT\",\"amount\":\"1\",...}"
+            }
+          ],
+          "success": true,
+          "status": "END"
+        }
+      }
+    },
+    {
+      "ruleKey": "plat-quota-change",
+      "origem": "INFRASTRUCTURE/PLAT_QUOTA_CHANGE/AUDITLOG.md",
+      "casa": true,
+      "raw": {
+        "category": "audit.configuration",
+        "user": "vinicius.asada@mavhub.com",
+        "time": "2026-01-28T11:16:45.837Z",
+        "message": {
+          "object": {
+            "type": "CREATE",
+            "id": {
+              "entity": "com.sap.core.commercial.service.entitlements.model.ServicePlanAssignmentLog"
+            }
+          },
+          "attributes": [
+            {
+              "name": "com.sap.core.commercial.service.entitlements.model.ServicePlanAssignmentLog",
+              "old": "",
+              "new": "{\"id\":124308319,\"parentEntityGUID\":\"963fdab6-...\",\"parentEntityType\":\"GLOBAL_ACCOUNT\",\"operation\":\"AMOUNT_CHANGE\",\"totalAssignedAmount\":\"1\",\"numberOfAssignedEntities\":1,...}"
+            }
+          ],
+          "success": true
+        }
+      }
+    },
+    {
+      "ruleKey": "plat-subaccount-create",
+      "origem": "INFRASTRUCTURE/PLAT_SUBACCOUNT_CREATE/AUDITLOG.md",
+      "casa": true,
+      "raw": {
+        "category": "audit.configuration",
+        "user": "vinicius.asada@mavhub.com",
+        "time": "2026-03-05T19:32:20.619Z",
+        "tenant": "963fdab6-6a19-41e3-9c04-00a2ffa8b2f2",
+        "message": {
+          "object": {
+            "type": "CREATE",
+            "id": {
+              "entity": "com.sap.core.commercial.service.accounts.model.Subaccount"
+            }
+          },
+          "attributes": [
+            {
+              "name": "com.sap.core.commercial.service.accounts.model.Subaccount",
+              "old": "",
+              "new": "{\"id\":5021888,\"guid\":\"5cc2f69b-61f0-4b18-a674-7bedd46f3870\",\"displayName\":\"MAV Sentinel - DEV\",\"region\":\"br10\",\"entityState\":\"STARTED\",\"contractStatus\":\"ACTIVE\",\"subdomain\":\"mav-sentinel-dev\",\"usedForProduction\":\"NOT_USED_FOR_PRODUCTION\",\"properties\":[{\"category\":\"CUSTOM\",\"key\":\"environment-scope\",\"value\":\"[\\\"platform\\\"]\",...}],...}"
+            }
+          ],
+          "success": true,
+          "status": "END"
+        }
+      }
+    },
+    {
+      "ruleKey": "plat-subaccount-delete",
+      "origem": "INFRASTRUCTURE/PLAT_SUBACCOUNT_DELETE/AUDITLOG.md",
+      "casa": true,
+      "raw": {
+        "category": "audit.configuration",
+        "user": "vinicius.asada@mavhub.com",
+        "time": "2026-03-05T19:19:16.427Z",
+        "tenant": "963fdab6-6a19-41e3-9c04-00a2ffa8b2f2",
+        "message": {
+          "object": {
+            "type": "DELETE",
+            "id": {
+              "entity": "com.sap.core.commercial.service.accounts.model.Subaccount"
+            }
+          },
+          "attributes": [
+            {
+              "name": "com.sap.core.commercial.service.accounts.model.Subaccount",
+              "old": "",
+              "new": "{\"id\":3383026,\"guid\":\"c2f58799-3ef8-4082-9713-bd98462364db\",\"displayName\":\"MAV SOLUCOES TECNOLOGICAS LTDA-SAM-Development\",\"region\":\"br10\",\"entityState\":\"DELETING\",\"stateMessage\":\"Deleting subaccount entitlements.\",\"stateDetails\":\"DELETE_SUBACCOUNT_ENTITLEMENT\",\"usedForProduction\":\"NOT_USED_FOR_PRODUCTION\",\"createdDate\":\"Jul 25, 2025, 2:55:58 PM\",\"createdBy\":\"vinicius.asada@mavhub.com\",...}"
+            }
+          ],
+          "success": true,
+          "status": "END"
+        }
+      }
+    },
+    {
+      "ruleKey": "int-credential-change",
+      "origem": "INTEGRATION/INT_CREDENTIAL_CHANGE/AUDITLOG.md",
+      "casa": true,
+      "raw": {
+        "time": "2026-05-03T19:59:06.406Z",
+        "category": "audit.security-events",
+        "als_service_id": "6240850c-521f-4b49-bfca-34d3f7c71bef",
+        "message": {
+          "data": "{\"action\":\"PasswordStore\",\"objectType\":\"Credential\",\"objectId\":\"TEST_USER_CREDENTIAL\",\"attributes\":{},\"changedAttributes\":{}}"
+        }
+      }
+    },
+    {
+      "ruleKey": "int-jdbc-datasource-change",
+      "origem": "INTEGRATION/INT_JDBC_DATASOURCE_CHANGE/AUDITLOG.md",
+      "casa": true,
+      "raw": {
+        "time": "2026-05-03T20:00:45.469Z",
+        "category": "audit.security-events",
+        "als_service_id": "6240850c-521f-4b49-bfca-34d3f7c71bef",
+        "message": {
+          "data": "{\"action\":\"PasswordStore\",\"objectType\":\"Data Source\",\"objectId\":\"TEST_JDBC_DATA_SOURCE\",\"attributes\":{},\"changedAttributes\":{}}"
+        }
+      }
+    },
+    {
+      "ruleKey": "int-security-material-change",
+      "origem": "INTEGRATION/INT_SECURITY_MATERIAL_CHANGE/AUDITLOG.md",
+      "casa": true,
+      "raw": {
+        "time": "2026-05-03T19:44:47.625Z",
+        "user": "",
+        "tenant": "54514396-aba3-41c8-b0fa-8fc222884896",
+        "category": "audit.security-events",
+        "als_service_id": "6240850c-521f-4b49-bfca-34d3f7c71bef",
+        "message": {
+          "object": {
+            "type": "",
+            "id": {
+              "type": "",
+              "description": ""
+            }
+          },
+          "attributes": [],
+          "data": "{\"action\":\"Create\",\"objectType\":\"X.509 Key-Pair\",\"objectId\":\"test\",\"attributes\":{\"Subject CN\":\"teste\",\"Issuer CN\":\"teste\",\"Keystore Name\":\"system\",\"Serial Number\":\"3518711922\"},\"changedAttributes\":{}}"
+        }
+      }
+    }
+  ]
+}

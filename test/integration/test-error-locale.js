@@ -260,15 +260,20 @@ const PT_ONLY = /[ãõçáéíóúâêôàÃÕÇÁÉÍÓÚÂÊÔÀ]/;
   });
 
   // ══ TC-I18N-10/11: paridade e guardas do catálogo ════════════════════════
-  await check('TC-I18N-10: os 14 campos de texto do pack REAL não têm violação de tradução', async () => {
-    const v = [
-      ...translationViolations(catalogo.name, 'pack.name'),
-      ...translationViolations(catalogo.description, 'pack.description'),
-      ...catalogo.rules.flatMap((r, i) => [
-        ...translationViolations(r.name, `rules[${i}].name`),
-        ...translationViolations(r.description, `rules[${i}].description`),
+  await check('TC-I18N-10: NENHUM pack do catálogo tem violação de tradução', async () => {
+    // Varre `packs.catalog()` inteiro, e não um `packId` escrito à mão: pack
+    // novo nasceria sem cobertura de idioma nenhuma e ninguém perceberia — o
+    // caso passaria verde medindo o pack antigo.
+    const todos = packs.catalog();
+    assert.ok(todos.length >= 2, `catálogo com ${todos.length} pack(s) — a varredura ficou cega`);
+    const v = todos.flatMap((p) => [
+      ...translationViolations(p.name, `${p.packId}.name`),
+      ...translationViolations(p.description, `${p.packId}.description`),
+      ...p.rules.flatMap((r) => [
+        ...translationViolations(r.name, `${p.packId}.${r.ruleKey}.name`),
+        ...translationViolations(r.description, `${p.packId}.${r.ruleKey}.description`),
       ]),
-    ];
+    ]);
     assert.deepStrictEqual(v, [], `campo sem tradução no catálogo real: ${JSON.stringify(v)}`);
   });
 

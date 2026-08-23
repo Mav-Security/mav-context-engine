@@ -1,0 +1,12 @@
+-- Predicados que este índice serve (PLAN_CTX_MOTOR_CONTAGEM_EXATA §2 e §3.5):
+--   1. decisão do limiar — contagem das contribuições de um grupo,
+--      { MATRIX_ID, RULE_ID, WINDOWSTART, GROUPHASH }, executada uma vez por
+--      evento material enquanto a janela não disparou (srv/lib/classifier.js);
+--   2. purga conjunta do fecho — apaga o livro das chaves cujo estado morreu,
+--      pelas MESMAS 4 colunas, a cada execução do estágio.
+-- A ordem é a da chave de estado (matriz → regra → janela → grupo): os dois
+-- predicados fixam as quatro colunas, e a igualdade completa torna a leitura da
+-- contagem uma varredura de faixa contígua. EVENT_ID fica fora de propósito —
+-- ele é PK (unicidade do livro), não critério de agrupamento.
+INDEX "IDX_MAV_CONTEXT_AGGCONTRIB_WINDOW"
+  ON "MAV_CONTEXT_AGGREGATECONTRIBUTIONS" ("MATRIX_ID", "RULE_ID", "WINDOWSTART", "GROUPHASH")

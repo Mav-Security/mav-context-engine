@@ -229,7 +229,11 @@ async function executor(job, ctx, overrides) {
   // ANTES do watermark: a janela só "fecha" com a classificação em dia. Falha
   // aqui derruba o job (retry da fila) sem avançar o watermark, e os eventos
   // já inseridos são reclassificados sem duplicar (UNIQUE de Findings).
-  const classified = await deps.classify(db, { cds, sourceId: source.ID, now: nowMs, logger });
+  // `connectorType` viaja para a classificação: no regime PULL ele existe SÓ
+  // aqui, resolvido da destination alguns passos acima (ADR-0023 — a coluna
+  // `Sources.connectorType` é push-only e fica NULL). Sem passá-lo, a afinidade
+  // de conector das matrizes ficaria inerte justamente no regime principal.
+  const classified = await deps.classify(db, { cds, sourceId: source.ID, tenant: ctx.tenant, now: nowMs, logger, connectorType });
 
   // Fecho: watermark avança, NUNCA retrocede (guard — mutação M1). Escrito
   // ANTES do scheduleNext: cadeia quebrada aqui é exatamente o que o recovery

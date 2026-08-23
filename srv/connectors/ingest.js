@@ -112,7 +112,7 @@ async function executor(job, ctx, overrides) {
   // Classificação (F5) — o MESMO estágio idempotente do pull, sobre
   // `classifiedAt IS NULL`. Falha aqui derruba o job (retry da fila) e os
   // eventos já inseridos são reclassificados sem duplicar (UNIQUE de Findings).
-  const classified = await deps.classify(db, { cds, sourceId: source.ID, now: nowMs, logger });
+  const classified = await deps.classify(db, { cds, sourceId: source.ID, tenant: ctx.tenant, now: nowMs, logger });
 
   logger.info?.(
     `[ingest] source=${source.ID} connector=${source.connectorType} received=${events.length} ` +

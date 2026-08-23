@@ -35,6 +35,14 @@ const {
   effectiveNotify,
   effectiveCooldownMinutes,
 } = require('./matrices');
+const {
+  // `cruzaThreshold` do matcher NÃO entra aqui: ele avalia igualdade
+  // instantânea, correta para a simulação (evento a evento, estado efêmero) e
+  // errada para o caminho persistido, onde a decisão é por TRAVESSIA sobre o
+  // livro (ADR-0036 r.2). Quem decide aqui é `cruzouPorTravessia`, abaixo.
+  parseWindow, janelaDe, chaveDoGrupo,
+  MAX_WINDOW_MINUTES, DISTINCT_WARN, DISTINCT_HARD_CAP,
+} = require('./aggregate-matcher');
 
 const EVENTS = 'mav.context.Events';
 const RULES = 'mav.context.Rules';
@@ -42,11 +50,223 @@ const RULE_MATRICES = 'mav.context.RuleMatrices';
 const MATRIX_RULES = 'mav.context.MatrixRules';
 const MATRIX_VERSIONS = 'mav.context.MatrixVersions';
 const MATRIX_SOURCES = 'mav.context.MatrixSources';
+const SOURCES = 'mav.context.Sources';
 const FINDINGS = 'mav.context.Findings';
 const COOLDOWNS = 'mav.context.CooldownStates';
+const AGGREGATE_STATES = 'mav.context.AggregateStates';
+const AGGREGATE_CONTRIBUTIONS = 'mav.context.AggregateContributions';
+const CLASSIFY_LEASES = 'mav.context.ClassifyLeases';
 
 /** Lote por volta do laço — janela grande não vira uma query gigante. */
 const DEFAULT_BATCH = 500;
+
+/**
+ * Folga do expurgo de estado de agregação: uma janela pode estar sendo contada
+ * agora, e o instante que a define é o do EVENTO — que pode chegar atrasado.
+ * Só se apaga o que nem o evento mais atrasado plausível alcançaria.
+ */
+const AGGREGATE_PURGE_SLACK_MS = 60 * 60_000;
+
+/**
+ * Tentativas do compare-and-swap do conjunto de distintos. Cada perda significa
+ * que outra execução gravou entre a leitura e a escrita — relê e refaz sobre o
+ * valor novo. O teto existe para não girar para sempre sob contenção; estourá-lo
+ * descarta a contribuição DESTE evento (erro sempre para menos, nunca alarme
+ * falso) com aviso.
+ */
+const DISTINCT_CAS_RETRIES = 5;
+
+/** Linhas afetadas por um DML — o adapter devolve `{changes}` ou `{rowCount}`,
+ *  nunca rows (RETURNING é descartado). É o veredito do disparo único. */
+function linhasAfetadas(r) {
+  if (typeof r === 'number') return r;
+  return r?.changes ?? r?.rowCount ?? 0;
+}
+
+/**
+ * Duração do lease por fonte e folga de renovação (ADR-0036 r.3). Curto de
+ * propósito: se o detentor morrer, a fonte volta a ser classificável rápido —
+ * o lease é otimização, e uma fonte parada esperando lease morto seria pior que
+ * a sobreposição que ele evita.
+ */
+const LEASE_MS = 2 * 60_000;
+const LEASE_CLAIM_TIMEOUT_MS = 3_000;
+
+/**
+ * Exclusão mútua por fonte — OTIMIZAÇÃO, nunca correção (ADR-0036 r.3). A
+ * exatidão da contagem vem do livro; o lease só evita trabalho duplicado.
+ *
+ * Roda em transação PRÓPRIA e curta: escrita feita na transação de quem chama
+ * só ficaria visível no commit dela — tarde demais para excluir alguém.
+ *
+ * **Condicionado ao dialeto.** Em bancos cujo write-lock é do arquivo inteiro
+ * (SQLite), abrir uma transação própria enquanto a do chamador está aberta e
+ * suja simplesmente TRAVA — medido no smoke da ETAPA 0 (timeout de 5 s). Fora
+ * de HANA, portanto, a classificação segue sem lease: mais lenta sob
+ * sobreposição, nunca errada.
+ *
+ * @returns {Promise<{ok: boolean, holder?: string, motivo?: string}>}
+ */
+async function adquirirLease(cds, tenant, sourceId, logger) {
+  const kind = cds.db?.kind ?? cds.env?.requires?.db?.kind;
+  if (kind !== 'hana') return { ok: true, semLease: true, motivo: `dialeto ${kind ?? '?'}` };
+  if (!tenant) return { ok: true, semLease: true, motivo: 'tenant não informado pelo chamador' };
+
+  const holder = cds.utils.uuid();
+  const ate = new Date(Date.now() + LEASE_MS).toISOString();
+  const agora = new Date().toISOString();
+  const { UPDATE, INSERT } = cds.ql;
+
+  const claim = cds.tx({ tenant }, async (tx) => {
+    // Vencedor é quem afeta a linha — o mesmo árbitro do disparo e do claim da
+    // fila. Lease vencido é adquirível: crash não tranca a fonte.
+    const r = await tx.run(UPDATE(CLASSIFY_LEASES)
+      .set({ holder, leaseUntil: ate })
+      .where({ source_ID: sourceId, leaseUntil: { '<': agora } }));
+    if (linhasAfetadas(r) === 1) return true;
+    try {
+      await tx.run(INSERT.into(CLASSIFY_LEASES).entries({ source_ID: sourceId, holder, leaseUntil: ate }));
+      return true;                       // primeira classificação desta fonte
+    } catch (e) {
+      if (isUniqueViolation(e)) return false;   // alguém detém e está vivo
+      throw e;
+    }
+  });
+
+  try {
+    const venceu = await Promise.race([
+      claim,
+      new Promise((r) => setTimeout(() => r('timeout'), LEASE_CLAIM_TIMEOUT_MS).unref?.()),
+    ]);
+    if (venceu === 'timeout') {
+      logger.warn?.(`[classifier] source=${sourceId} claim de lease não respondeu em ${LEASE_CLAIM_TIMEOUT_MS} ms — seguindo SEM lease`);
+      return { ok: true, semLease: true, motivo: 'timeout no claim' };
+    }
+    return venceu ? { ok: true, holder } : { ok: false, motivo: 'outra execução detém o lease' };
+  } catch (e) {
+    // Falha do mecanismo NUNCA bloqueia a classificação (a exatidão é do livro).
+    logger.warn?.(`[classifier] source=${sourceId} lease indisponível (${e.message}) — seguindo SEM lease`);
+    return { ok: true, semLease: true, motivo: 'erro no claim' };
+  }
+}
+
+/**
+ * Renova o lease por lote — só o DETENTOR, e só se a linha ainda for dele.
+ *
+ * O `holder` é o fencing: um detentor obsoleto (que dormiu além do vencimento
+ * e teve a fonte tomada por outra execução) não afeta linha nenhuma e recebe
+ * `false`. Sem renovação, execução mais longa que a duração do lease perderia
+ * a fonte no meio e outra entraria — a contagem seguiria exata (é o livro que
+ * a garante), mas o trabalho duplicado que o lease existe para evitar voltaria
+ * justamente no lote grande, que é quando ele mais importa.
+ *
+ * @returns {Promise<boolean>} `false` = perdeu a posse; quem chama para de
+ *   renovar e segue sem lease (nunca aborta: correção não depende disto).
+ */
+async function renovarLease(cds, tenant, sourceId, holder, logger) {
+  if (!holder) return false;
+  try {
+    const { UPDATE } = cds.ql;
+    const r = await cds.tx({ tenant }, (tx) => tx.run(UPDATE(CLASSIFY_LEASES)
+      .set({ leaseUntil: new Date(Date.now() + LEASE_MS).toISOString() })
+      .where({ source_ID: sourceId, holder })));
+    const manteve = linhasAfetadas(r) === 1;
+    if (!manteve) {
+      logger.warn?.(`[classifier] source=${sourceId} lease perdido para outra execução — seguindo SEM lease (a contagem segue exata pelo livro)`);
+    }
+    return manteve;
+  } catch (e) {
+    logger.debug?.(`[classifier] source=${sourceId} renovação de lease falhou (${e.message}) — seguindo sem renovar`);
+    return false;
+  }
+}
+
+/** Libera o lease — só o detentor, e só se ainda for dele (fencing). */
+async function liberarLease(cds, tenant, sourceId, holder, logger) {
+  if (!holder) return;
+  try {
+    const { UPDATE } = cds.ql;
+    await cds.tx({ tenant }, (tx) => tx.run(UPDATE(CLASSIFY_LEASES)
+      .set({ leaseUntil: new Date(0).toISOString() })
+      .where({ source_ID: sourceId, holder })));
+  } catch (e) {
+    // Lease não liberado expira sozinho: perde-se eficiência, nunca correção.
+    logger.debug?.(`[classifier] source=${sourceId} lease não liberado (${e.message}) — expira em ${LEASE_MS} ms`);
+  }
+}
+
+/**
+ * Registra a contribuição de UM evento a UMA janela/grupo — o ato de contar
+ * (ADR-0036 r.1). A PK natural `(matriz, regra, evento)` é o árbitro.
+ *
+ * `recordedAt` é o instante REAL da escrita, medido aqui — nunca o relógio
+ * congelado no início da execução. A diferença é a correção de um defeito
+ * medido: o expurgo separa a era morta da era nova comparando `recordedAt` com
+ * o início do fecho, e uma execução longa que começou ANTES do purgador
+ * gravaria contribuições com carimbo velho, embora escritas depois. O fecho as
+ * apagaria como "era velha" e pouparia o estado (que tem `lastEventAt`
+ * fresco) — deixando estado vivo com livro vazio, que é falso negativo e
+ * recontagem ao mesmo tempo. Carimbo tardio + corte cedo é o par seguro.
+ *
+ * @returns {Promise<boolean>} `true` se ESTE evento contou agora; `false` se já
+ *   havia contado (reapresentação, retentativa ou execução concorrente). O
+ *   `false` NÃO é erro e não interrompe a avaliação: quem já contou ainda pode
+ *   ser a apresentação que retoma um disparo interrompido.
+ */
+async function registrarContribuicao(db, cds, pk, eventId) {
+  const { INSERT } = cds.ql;
+  try {
+    await db.run(INSERT.into(AGGREGATE_CONTRIBUTIONS).entries({
+      ...pk, event_ID: eventId, recordedAt: new Date().toISOString(),
+    }));
+    return true;                       // venceu: este evento conta
+  } catch (e) {
+    if (isUniqueViolation(e)) return false;   // "já contou" — nada a repetir
+    throw e;
+  }
+}
+
+/**
+ * Total do grupo segundo o LIVRO (ADR-0036 r.2) — a única leitura que decide o
+ * limiar enquanto a janela não disparou.
+ *
+ * Forma canônica `{func, args, as}` de propósito: é a que o compilador CQN
+ * traduz igual em todos os dialetos (a string `'count(*) as total'` também
+ * funciona, mas depende do parser). Nunca materializar o grupo para contar em
+ * memória: o custo cresceria com a rajada, que é o momento crítico.
+ */
+async function contarLivro(db, cds, chave) {
+  const { SELECT } = cds.ql;
+  const r = await db.run(
+    SELECT.from(AGGREGATE_CONTRIBUTIONS)
+      .columns({ func: 'count', args: [{ val: 1 }], as: 'total' })
+      .where(chave)
+  );
+  const linha = Array.isArray(r) ? r[0] : r;
+  return Number(linha?.total ?? linha?.TOTAL ?? 0);
+}
+
+/**
+ * Limiar cruzado? Semântica de TRAVESSIA (ADR-0036 r.2), não de igualdade
+ * instantânea: como o livro cresce de um em um e nunca encolhe, `total >= alvo`
+ * prova que a contagem PASSOU pelo valor exato — mesmo que a apresentação que
+ * observa só chegue depois dele (retomada de um disparo interrompido com um
+ * evento intercalado). `gt` continua estrito por definição do operador.
+ */
+function cruzouPorTravessia(total, threshold) {
+  const alvo = Number(threshold?.value);
+  switch (threshold?.op) {
+    case 'gt': return total > alvo;
+    case 'gte':
+    case 'eq': return total >= alvo;
+    default: {
+      const err = new Error(`operador de limiar desconhecido: ${JSON.stringify(threshold?.op)}`);
+      err.code = 'aggregate_threshold_op_unknown';
+      throw err;
+    }
+  }
+}
+
 
 /**
  * Compila a `definition` pinada no snapshot, com cache no escopo da execução.
@@ -106,7 +326,7 @@ async function hasAnyActiveMatrix(db, cds) {
   return ativas.some((m) => m.publishedVersion !== null && m.publishedVersion !== undefined);
 }
 
-async function loadEligibleMatrices(db, cds, sourceId, logger = console) {
+async function loadEligibleMatrices(db, cds, sourceId, logger = console, connectorTypeInformado = null) {
   const { SELECT } = cds.ql;
 
   // `firstMatchWins` NÃO entra neste SELECT: ele é CONTEÚDO (viaja em
@@ -116,15 +336,53 @@ async function loadEligibleMatrices(db, cds, sourceId, logger = console) {
   // publicação nenhuma e sem mexer no `publishedVersion` que a auditoria ancora.
   const active = await db.run(
     SELECT.from(RULE_MATRICES)
-      .columns('ID', 'name', 'publishedVersion')
+      .columns('ID', 'name', 'publishedVersion', 'connectorType')
       .where({ active: true })
   );
   // Dormência filtrada em JS, e não com `publishedVersion != null` no CQN: a
   // tabela é pequena (unidades de matrizes) e a semântica de `!=` com NULL varia
   // por dialeto — aqui ela é o critério de "não avalia nada", caro demais para
   // depender de tradução.
-  const matrices = active.filter((m) => m.publishedVersion !== null && m.publishedVersion !== undefined);
-  if (!matrices.length) return [];
+  const publicadas = active.filter((m) => m.publishedVersion !== null && m.publishedVersion !== undefined);
+  if (!publicadas.length) return [];
+
+  // ── AFINIDADE DE CONECTOR ─────────────────────────────────────────────────
+  // Regra é sempre específica de um conector: a folha que casa um evento de
+  // Audit Log jamais casa um changelog de IAS. Avaliar a matriz de um conector
+  // contra fonte de OUTRO é custo por evento sem chance de achado.
+  //
+  // Pula-se SOMENTE quando os DOIS lados são conhecidos e diferem. Fonte sem
+  // `MAV.connectorType` na destination tem a coluna NULL (caso real) e continua
+  // sendo avaliada; matriz com a coluna NULL avalia todas as fontes
+  // (comportamento anterior, preservado). Na dúvida, avalia-se: falso negativo
+  // por filtro é pior que avaliação a mais, e o `when` da regra é quem decide.
+  //
+  // DE ONDE VEM O TIPO DA FONTE — e por que não basta ler a coluna.
+  // `Sources.connectorType` é **regime PUSH apenas** (ADR-0023): no PULL o tipo
+  // vive na property `MAV.connectorType` da DESTINATION e a coluna fica NULL, de
+  // propósito — duas fontes de verdade para o mesmo dado é o defeito que a ADR
+  // evita. Ler só a coluna deixaria o filtro inerte justamente no regime
+  // principal. Quem já resolveu o tipo o PASSA (`opts.connectorType`): no scan
+  // ele está em escopo desde a resolução da destination, sem chamada de rede
+  // nova e sem cache a divergir. Sem nenhum dos dois, o tipo é desconhecido — e
+  // desconhecido é avaliado.
+  //
+  // 1 SELECT por execução, e só quando alguma matriz declara afinidade E o
+  // chamador não informou o tipo.
+  let matrices = publicadas;
+  if (publicadas.some((m) => m.connectorType)) {
+    const tipoDaFonte = connectorTypeInformado
+      || (await db.run(SELECT.one.from(SOURCES).columns('connectorType').where({ ID: sourceId })))?.connectorType
+      || null;
+    if (tipoDaFonte) {
+      matrices = publicadas.filter((m) => !m.connectorType || m.connectorType === tipoDaFonte);
+      const puladas = publicadas.length - matrices.length;
+      if (puladas) {
+        logger.debug?.(`[classifier] ${puladas} matriz(es) puladas na fonte ${sourceId}: afinidade ≠ ${tipoDaFonte}`);
+      }
+      if (!matrices.length) return [];
+    }
+  }
 
   // Escopo por fonte — 1 SELECT para a coleção inteira.
   const scopes = await db.run(
@@ -245,159 +503,554 @@ async function loadEligibleMatrices(db, cds, sourceId, logger = console) {
  * @param {object} opts { cds, sourceId, batch, now, logger }
  * @returns {Promise<{scanned:number, matched:number, suppressed:number, matrices:number, rules:number}>}
  */
-async function classifyPending(db, { cds, sourceId, batch = DEFAULT_BATCH, now = Date.now(), logger = console } = {}) {
-  const { SELECT, INSERT, UPDATE, UPSERT } = cds.ql;
+async function classifyPending(db, {
+  cds, sourceId, tenant, batch = DEFAULT_BATCH, now = Date.now(), logger = console,
+  // Tipo do conector DESTA fonte, quando o chamador já o resolveu. No PULL é a
+  // única via: a coluna `Sources.connectorType` é push-only por decisão da
+  // ADR-0023 (ver `loadEligibleMatrices`). Ausente ⇒ cai na coluna, e a
+  // ausência das duas significa desconhecido, que é avaliado.
+  connectorType = null,
+} = {}) {
+  const { SELECT, INSERT, UPDATE, UPSERT, DELETE } = cds.ql;
   const stats = { scanned: 0, matched: 0, suppressed: 0, matrices: 0, rules: 0 };
 
-  const matrices = await loadEligibleMatrices(db, cds, sourceId, logger);
-  stats.matrices = matrices.length;
-  for (const m of matrices) stats.rules += m.entries.length;
-
-  // SEM MATRIZ ELEGÍVEL, NÃO SE CLASSIFICA — o evento espera quem o avalie.
-  //
-  // Decisão do operador em 2026-08-11 (DT-CTX-ATIVACAO-CLASSIFICACAO-01,
-  // caminho "b" dos três oferecidos). O que acontecia antes: o assistente cria
-  // a fonte no passo 1 e isso dispara a varredura NA HORA; a matriz só é
-  // ativada no passo 5. Fechando a varredura nesse intervalo, o classificador
-  // rodava sem ninguém para avaliar, marcava `classifiedAt` em todos os eventos
-  // e eles saíam PARA SEMPRE do predicado de pendentes — o resumo do wizard
-  // dizia "N eventos analisados, 0 achados" com tudo certo, e a primeira
-  // impressão do produto era "não detecta nada".
-  //
-  // O adiamento vale SÓ para "não existe matriz ativa e publicada no tenant" —
-  // não para "existem, mas nenhuma cobre esta fonte". A diferença decide se o
-  // evento tem prospecto de avaliador:
-  //
-  //   • nenhuma matriz ativa  → estado TRANSITÓRIO do onboarding. Ativar é o
-  //     passo seguinte do assistente, e adiar preserva os eventos para ele.
-  //   • fora de escopo / snapshot sem regra aplicável → CONFIGURAÇÃO deliberada.
-  //     Existe ecossistema de avaliação e esta fonte foi excluída dele; adiar
-  //     acumularia pendentes para sempre, sem nada que os viesse resolver. Aqui
-  //     marcar continua certo, e é o que TC-M10b e TC-F5-1c guardam.
-  //
-  // O custo aceito do adiamento: eventos acumulam enquanto o cliente não ativa
-  // nada, e a primeira ativação avalia o acumulado inteiro — que é o desejado
-  // (nada se perde). O volume de NOTIFICAÇÃO não acompanha o de achados: o
-  // cooldown por (regra, matriz, fonte) transforma a repetição em `SUPPRESSED`
-  // e a entrega é por digest. O que a retenção apagar antes da ativação, apagou.
-  if (!matrices.length && !(await hasAnyActiveMatrix(db, cds))) {
-    stats.deferred = true;
-    logger.info?.(
-      `[classifier] source=${sourceId} nenhuma matriz ativa no tenant — classificação ADIADA `
-      + `(eventos seguem pendentes até a primeira ativação)`
-    );
+  // Exclusão mútua por fonte (ADR-0036 r.3) — OTIMIZAÇÃO: quem não adquire
+  // PULA a fonte (não espera, não falha), porque o detentor cobre os mesmos
+  // pendentes. Sem lease adquirível, classifica-se assim mesmo: a exatidão da
+  // contagem é do livro, nunca do lease.
+  const lease = await adquirirLease(cds, tenant, sourceId, logger);
+  if (!lease.ok) {
+    stats.skippedByLease = true;
+    logger.info?.(`[classifier] source=${sourceId} pulada — ${lease.motivo}`);
     return stats;
   }
+  try {
 
-  // Cooldown vivo em memória durante a execução: dois eventos da mesma regra no
-  // MESMO lote precisam respeitar a janela que o primeiro acabou de armar. Uma
-  // leitura só, da fonte inteira — a fonte é fixa nesta execução.
-  //
-  // A chave carrega a MATRIZ: a mesma regra em duas matrizes tem duas janelas
-  // independentes, porque tem dois públicos. Sem isso, a matriz que classificasse
-  // primeiro suprimiria o achado da outra (defeito medido em 2026-08-08).
-  const cooldownKey = (ruleId, matrixId) => `${matrixId}#${ruleId}`;
-  const cooldownUntil = new Map();
-  for (const row of await db.run(
-    SELECT.from(COOLDOWNS).columns('rule_ID', 'matrix_ID', 'suppressUntil').where({ source_ID: sourceId })
-  )) {
-    cooldownUntil.set(
-      cooldownKey(row.rule_ID, row.matrix_ID),
-      row.suppressUntil ? new Date(row.suppressUntil).getTime() : 0
-    );
-  }
-  const cds_now = new Date(now).toISOString();
+    const matrices = await loadEligibleMatrices(db, cds, sourceId, logger, connectorType);
+    stats.matrices = matrices.length;
+    for (const m of matrices) stats.rules += m.entries.length;
 
-  for (;;) {
-    const pending = await db.run(
-      SELECT.from(EVENTS).columns('ID', 'normalized', 'occurredAt')
-        .where({ source_ID: sourceId, classifiedAt: null })
-        .limit(batch)
-    );
-    if (!pending.length) break;
+    // SEM MATRIZ ELEGÍVEL, NÃO SE CLASSIFICA — o evento espera quem o avalie.
+    //
+    // Decisão do operador em 2026-08-11 (DT-CTX-ATIVACAO-CLASSIFICACAO-01,
+    // caminho "b" dos três oferecidos). O que acontecia antes: o assistente cria
+    // a fonte no passo 1 e isso dispara a varredura NA HORA; a matriz só é
+    // ativada no passo 5. Fechando a varredura nesse intervalo, o classificador
+    // rodava sem ninguém para avaliar, marcava `classifiedAt` em todos os eventos
+    // e eles saíam PARA SEMPRE do predicado de pendentes — o resumo do wizard
+    // dizia "N eventos analisados, 0 achados" com tudo certo, e a primeira
+    // impressão do produto era "não detecta nada".
+    //
+    // O adiamento vale SÓ para "não existe matriz ativa e publicada no tenant" —
+    // não para "existem, mas nenhuma cobre esta fonte". A diferença decide se o
+    // evento tem prospecto de avaliador:
+    //
+    //   • nenhuma matriz ativa  → estado TRANSITÓRIO do onboarding. Ativar é o
+    //     passo seguinte do assistente, e adiar preserva os eventos para ele.
+    //   • fora de escopo / snapshot sem regra aplicável → CONFIGURAÇÃO deliberada.
+    //     Existe ecossistema de avaliação e esta fonte foi excluída dele; adiar
+    //     acumularia pendentes para sempre, sem nada que os viesse resolver. Aqui
+    //     marcar continua certo, e é o que TC-M10b e TC-F5-1c guardam.
+    //
+    // O custo aceito do adiamento: eventos acumulam enquanto o cliente não ativa
+    // nada, e a primeira ativação avalia o acumulado inteiro — que é o desejado
+    // (nada se perde). O volume de NOTIFICAÇÃO não acompanha o de achados: o
+    // cooldown por (regra, matriz, fonte) transforma a repetição em `SUPPRESSED`
+    // e a entrega é por digest. O que a retenção apagar antes da ativação, apagou.
+    if (!matrices.length && !(await hasAnyActiveMatrix(db, cds))) {
+      stats.deferred = true;
+      logger.info?.(
+        `[classifier] source=${sourceId} nenhuma matriz ativa no tenant — classificação ADIADA `
+        + `(eventos seguem pendentes até a primeira ativação)`
+      );
+      return stats;
+    }
 
-    for (const event of pending) {
-      stats.scanned++;
-      let normalized;
-      try {
-        normalized = JSON.parse(event.normalized);
-      } catch {
-        // Evento ilegível não trava o estágio nem volta amanhã: marca e segue.
-        await db.run(UPDATE(EVENTS).set({ classifiedAt: cds_now }).where({ ID: event.ID, classifiedAt: null }));
-        continue;
-      }
+    // Cooldown vivo em memória durante a execução: dois eventos da mesma regra no
+    // MESMO lote precisam respeitar a janela que o primeiro acabou de armar. Uma
+    // leitura só, da fonte inteira — a fonte é fixa nesta execução.
+    //
+    // A chave carrega a MATRIZ: a mesma regra em duas matrizes tem duas janelas
+    // independentes, porque tem dois públicos. Sem isso, a matriz que classificasse
+    // primeiro suprimiria o achado da outra (defeito medido em 2026-08-08).
+    const cooldownKey = (ruleId, matrixId) => `${matrixId}#${ruleId}`;
+    const cooldownUntil = new Map();
+    for (const row of await db.run(
+      SELECT.from(COOLDOWNS).columns('rule_ID', 'matrix_ID', 'suppressUntil').where({ source_ID: sourceId })
+    )) {
+      cooldownUntil.set(
+        cooldownKey(row.rule_ID, row.matrix_ID),
+        row.suppressUntil ? new Date(row.suppressUntil).getTime() : 0
+      );
+    }
+    const cds_now = new Date(now).toISOString();
 
-      for (const matrix of matrices) {
-        for (const entry of matrix.entries) {
-          if (!entry.predicate.test(normalized)) continue;
+    // ── Contagem de agregação: exactly-once por evento (ADR-0036) ─────────────
+    //
+    // NÃO existe cache de contador aqui, e a ausência é a decisão. O total que
+    // decide o limiar é a CONTAGEM DO LIVRO (`AggregateContributions`), lido do
+    // banco a cada apresentação enquanto a janela não disparou — nunca o contador
+    // materializado em `AggregateStates`, que é leitura de conveniência.
+    //
+    // Três invariantes que sustentam isso, cada um com mutação que o prova:
+    //
+    //  • ARBITRAGEM POR ESCRITA — contar é inserir a linha `(matriz, regra,
+    //    evento)`; a PK decide quem conta. Violação significa "este evento já
+    //    contou", e o efeito não se repete. É a mesma arbitragem do disparo único
+    //    e do dedupe de `Findings`, agora valendo por evento: o SELECT de
+    //    pendentes não reserva nada, e duas execuções concorrentes na mesma fonte
+    //    (são quatro os chamadores possíveis) apresentam o MESMO evento sem que
+    //    isso infle o total.
+    //
+    //  • SERIALIZAÇÃO PELO ESTADO — o `UPDATE count += 1` na linha do grupo é
+    //    obrigatório como ESCRITA, ainda que o valor seja display: o row-lock
+    //    ordena as transações concorrentes do grupo, e sem ele duas delas leriam
+    //    o livro sem enxergar a contribuição não-confirmada da outra — uma rajada
+    //    repartida entre execuções poderia não disparar nunca.
+    //
+    //  • DECISÃO POR TRAVESSIA — o livro só cresce, de um em um, então
+    //    `total >= alvo` prova que o valor exato FOI atingido. Igualdade estrita
+    //    emudeceria a janela sempre que um evento se intercalasse entre um
+    //    disparo interrompido e a sua retomada.
+    //
+    // Contribuição jamais se desfaz: ela registra um fato verdadeiro (o evento
+    // contou). A única reversão do desenho é a marca de disparo cujo achado não
+    // nasceu, desfeita no `catch` do evento — e a retomada reavalia o limiar na
+    // apresentação seguinte, inclusive quando ela é uma duplicata.
 
-          const ckey = cooldownKey(entry.rule_ID, matrix.matrixId);
-          const until = cooldownUntil.get(ckey) ?? 0;
-          const suppressed = until > now;
-          const notifiable = effectiveNotify(entry);
+    // Expurgo por INATIVIDADE (`lastEventAt`), nunca por idade da janela: a
+    // janela é do EVENTO e o corte seria do relógio do processo, então replay de
+    // arquivo e backlog de onboarding (eventos legitimamente antigos) teriam o
+    // estado apagado no mesmo fecho que o criou — contador zerado a cada
+    // execução e `fired` perdido, fazendo a mesma janela alarmar de novo.
+    const cutoffInatividade = new Date(now - MAX_WINDOW_MINUTES * 60_000 - AGGREGATE_PURGE_SLACK_MS).toISOString();
 
-          let inserted = true;
-          try {
-            await db.run(INSERT.into(FINDINGS).entries({
-              ID: cds.utils.uuid(),
-              event_ID: event.ID,
-              rule_ID: entry.rule_ID,
-              matrix_ID: matrix.matrixId,
-              versionNo: entry.versionNo,
-              criticality: effectiveCriticality(entry),
-              status: suppressed ? 'SUPPRESSED' : 'NEW',
-              detectedAt: cds_now,
-            }));
-          } catch (e) {
-            if (!isUniqueViolation(e)) throw e;
-            inserted = false;   // já classificado por execução anterior
-          }
+    for (;;) {
+      const pending = await db.run(
+        SELECT.from(EVENTS).columns('ID', 'normalized', 'occurredAt')
+          .where({ source_ID: sourceId, classifiedAt: null })
+          .limit(batch)
+      );
+      if (!pending.length) break;
 
-          if (inserted) {
-            if (suppressed) {
-              stats.suppressed++;
-            } else {
-              stats.matched++;
-              // Só o achado NOTIFICÁVEL arma/renova a janela: supressão existe
-              // para não repetir AVISO, e regra que não avisa não tem o que
-              // silenciar. Achado já existente (dedup) também não re-arma —
-              // reprocessar não pode esticar a janela.
-              if (notifiable) {
-                const nextUntil = now + effectiveCooldownMinutes(entry) * 60_000;
-                cooldownUntil.set(ckey, nextUntil);
-                await db.run(UPSERT.into(COOLDOWNS).entries({
-                  rule_ID: entry.rule_ID,
-                  source_ID: sourceId,
-                  matrix_ID: matrix.matrixId,
-                  suppressUntil: new Date(nextUntil).toISOString(),
-                }));
+      for (const event of pending) {
+        stats.scanned++;
+        let normalized;
+        try {
+          normalized = JSON.parse(event.normalized);
+        } catch {
+          // Evento ilegível não trava o estágio nem volta amanhã: marca e segue.
+          await db.run(UPDATE(EVENTS).set({ classifiedAt: cds_now }).where({ ID: event.ID, classifiedAt: null }));
+          continue;
+        }
+
+        // Disparos marcados por ESTE evento e ainda sem achado correspondente —
+        // a ÚNICA reversão do desenho (ADR-0036 r.2). A contagem nunca entra
+        // aqui: contribuição registra um fato verdadeiro (o evento contou) e não
+        // se desfaz; a retentativa reapresenta o evento, a unicidade do livro
+        // impede a recontagem, e a decisão por travessia retoma o disparo.
+        const disparosPendentes = [];
+        try {
+          for (const matrix of matrices) {
+            for (const entry of matrix.entries) {
+              if (!entry.predicate.test(normalized)) continue;
+              // Disparo já marcado no banco e ainda sem achado correspondente.
+              let disparouAqui = false;
+
+              // ── REGRA DE AGREGAÇÃO (ADR-0035) ──────────────────────────────
+              // `test` só disse que o evento é MATERIAL. O que decide achado aqui
+              // é o contador da janela cruzar o limiar — e quem arbitra o disparo
+              // é o banco, nunca este processo.
+              if (entry.predicate.kind === 'aggregate') {
+                const agg = entry.predicate.aggregate;
+                const windowMs = parseWindow(agg.window);
+                if (!windowMs) continue;   // já recusado na escrita; defesa em profundidade
+
+                let windowStartIso;
+                try {
+                  windowStartIso = new Date(janelaDe(event.occurredAt, windowMs)).toISOString();
+                } catch (e) {
+                  logger.warn?.(`[classifier] evento ${event.ID} sem instante utilizável para agregação: ${e.message}`);
+                  continue;
+                }
+                const groupHash = chaveDoGrupo(normalized, agg.groupBy);
+                const pk = {
+                  matrix_ID: matrix.matrixId, rule_ID: entry.rule_ID,
+                  windowStart: windowStartIso, groupHash,
+                };
+
+                // ── 1. Garantir a linha da janela/grupo ────────────────────────
+                // INSERT-or-existe: a corrida entre duas execuções que veem a linha
+                // ausente é resolvida pela UNIQUE (a perdedora só segue adiante).
+                let linha = await db.run(
+                  SELECT.one.from(AGGREGATE_STATES).columns('count', 'distinctJson', 'fired').where(pk)
+                );
+                if (!linha) {
+                  try {
+                    await db.run(INSERT.into(AGGREGATE_STATES).entries({
+                      ...pk, count: 0, distinctJson: null, fired: false, lastEventAt: cds_now,
+                    }));
+                  } catch (e) {
+                    if (!isUniqueViolation(e)) throw e;   // outra execução criou primeiro
+                  }
+                  linha = await db.run(
+                    SELECT.one.from(AGGREGATE_STATES).columns('count', 'distinctJson', 'fired').where(pk)
+                  );
+                  if (!linha) continue;   // sumiu sob nós (expurgo concorrente): próximo evento reabre
+                }
+
+                // ── 2. Contabilizar: o LIVRO arbitra (ADR-0036 r.1) ────────────
+                // Contar é inserir a linha `(matriz, regra, evento)`. Quem insere
+                // conta; violação de unicidade significa "este evento já contou"
+                // e o efeito não se repete — mas a apresentação repetida SEGUE
+                // para a decisão, porque pode ser a retomada de um disparo
+                // interrompido antes de o achado nascer.
+                let valorAtual;
+                if (agg.metric === 'distinctCount') {
+                  const bruto = normalized[agg.distinctField];
+                  if (bruto === undefined || bruto === null || bruto === '') continue;
+                  const serializado = JSON.stringify(bruto);
+
+                  // Merge por COMPARE-AND-SWAP, nunca reescrita do conjunto lido.
+                  // Reescrever apagaria o que outra execução gravou entre a leitura
+                  // e a escrita (lost update), e a releitura seguinte mediria o
+                  // próprio estrago — o total do banco deixaria de ser árbitro
+                  // justamente no caminho que a ADR-0035 r.5 protege. O UPDATE só
+                  // vale se a linha ainda estiver como a enxergamos; perdida a
+                  // corrida, relê e refaz sobre o valor novo. A métrica `count`
+                  // não precisa disto porque o `+=` soma DENTRO do banco.
+                  //
+                  // O token do CAS é `count`, NÃO o próprio `distinctJson`: em
+                  // HANA a coluna é NCLOB, e comparar NCLOB é erro de banco
+                  // ("Cannot compare NCLOB and NCLOB" — medido no DEV em
+                  // 2026-08-21, com a suíte SQLite verde). `count` é inteiro,
+                  // comparável em qualquer dialeto, sobe UMA vez por valor novo
+                  // aceito (para regra de distintos ele É o tamanho do conjunto)
+                  // e todo escritor da linha o move — inclusive a compensação.
+                  let vistoJson = linha.distinctJson ?? null;
+                  let vistoCount = linha.count ?? 0;
+                  let veredito = 'perdeu';
+                  let tamanhoConjunto = 0;
+                  for (let tentativa = 0; tentativa <= DISTINCT_CAS_RETRIES; tentativa++) {
+                    let distintos;
+                    try { distintos = new Set(vistoJson ? JSON.parse(vistoJson) : []); }
+                    catch { distintos = new Set(); }      // conteúdo ilegível reinicia (fail-soft)
+                    if (distintos.has(serializado)) { tamanhoConjunto = distintos.size; veredito = 'repetido'; break; }
+                    if (distintos.size >= DISTINCT_HARD_CAP) { tamanhoConjunto = distintos.size; veredito = 'teto'; break; }
+                    distintos.add(serializado);
+                    const gravou = await db.run(UPDATE(AGGREGATE_STATES)
+                      .set({ distinctJson: JSON.stringify([...distintos]), count: vistoCount + 1, lastEventAt: cds_now })
+                      .where({ ...pk, count: vistoCount }));
+                    if (linhasAfetadas(gravou) === 1) {
+                      if (distintos.size === DISTINCT_WARN + 1) {
+                        logger.warn?.(`[classifier] regra ${entry.rule_ID}: mais de ${DISTINCT_WARN} valores distintos no mesmo grupo — provável campo de alta cardinalidade em distinctField`);
+                      }
+                      tamanhoConjunto = distintos.size;
+                      veredito = 'contou';
+                      break;
+                    }
+                    const relida = await db.run(SELECT.one.from(AGGREGATE_STATES).columns('count', 'distinctJson').where(pk));
+                    if (!relida) { veredito = 'sumiu'; break; }   // expurgo concorrente
+                    vistoJson = relida.distinctJson ?? null;
+                    vistoCount = relida.count ?? 0;
+                  }
+                  if (veredito === 'teto') {
+                    logger.warn?.(`[classifier] regra ${entry.rule_ID}: conjunto de distintos no teto (${DISTINCT_HARD_CAP}) — valor descartado`);
+                  } else if (veredito === 'perdeu') {
+                    logger.warn?.(`[classifier] regra ${entry.rule_ID}: conjunto de distintos em corrida persistente (${DISTINCT_CAS_RETRIES} tentativas) — valor não contabilizado nesta passagem`);
+                  }
+                  // Teto, corrida persistente e expurgo concorrente não contam e
+                  // não decidem. `repetido` SEGUE: o valor já está no conjunto,
+                  // mas esta apresentação pode ser a retomada de um disparo
+                  // interrompido — e o conjunto é idempotente por construção.
+                  if (veredito !== 'contou' && veredito !== 'repetido') continue;
+
+                  // Livro para regra de distintos: evidência de quais eventos
+                  // compuseram o grupo e dedupe de reapresentação. O total que
+                  // decide continua sendo o TAMANHO DO CONJUNTO.
+                  await registrarContribuicao(db, cds, pk, event.ID);
+                  valorAtual = tamanhoConjunto;
+                } else {
+                  // Arbitragem por escrita: quem insere conta. Já-contado não
+                  // repete o efeito, mas segue para a decisão (retomada).
+                  const contou = await registrarContribuicao(db, cds, pk, event.ID);
+                  if (contou) {
+                    // PONTO DE SERIALIZAÇÃO (ADR-0036 r.2): o valor é display, a
+                    // ESCRITA é obrigatória — o row-lock ordena as transações
+                    // concorrentes do grupo, e sem ela cada uma leria o livro sem
+                    // enxergar a contribuição não-confirmada da outra.
+                    await db.run(UPDATE(AGGREGATE_STATES)
+                      .set({ count: { '+=': 1 }, lastEventAt: cds_now }).where(pk));
+                  }
+                  // Janela já disparada não consulta o livro (ADR-0036: depois do
+                  // disparo, custo zero). O árbitro final continua sendo o UPDATE
+                  // condicional adiante, para o caso de outra execução ter
+                  // disparado entre a leitura desta linha e agora.
+                  if (linha.fired) {
+                    if (matrix.firstMatchWins) break;
+                    continue;
+                  }
+                  valorAtual = await contarLivro(db, cds, pk);
+                }
+
+                // ── 3. Decidir por TRAVESSIA sobre o total do livro ────────────
+                // `eq` lê-se como "a contagem PASSOU pelo valor exato", não como
+                // "está nele agora": o livro cresce de um em um e nunca encolhe,
+                // então um evento intercalado entre um disparo interrompido e a
+                // sua retomada não pode emudecer a janela (ADR-0036 r.2).
+                if (!cruzouPorTravessia(valorAtual, agg.threshold)) {
+                  if (matrix.firstMatchWins) break;   // material conta como match para a ordem
+                  continue;
+                }
+
+                // ── 4. DISPARO ÚNICO: o vencedor é quem marca a linha ──────────
+                const disparo = await db.run(
+                  UPDATE(AGGREGATE_STATES).set({ fired: true }).where({ ...pk, fired: false })
+                );
+                if (linhasAfetadas(disparo) === 0) {
+                  // Já disparado (por esta execução ou por outra): NÃO emite achado.
+                  if (matrix.firstMatchWins) break;
+                  continue;
+                }
+                stats.aggregateFires = (stats.aggregateFires ?? 0) + 1;
+                // Marcar como disparado ANTES de o achado existir queimaria a janela
+                // se a inserção falhasse: nenhuma execução futura conseguiria emitir
+                // o achado (o `fired` já estaria lá, e o UPDATE condicional recusaria
+                // toda tentativa seguinte). Por isso o achado entra sob COMPENSAÇÃO.
+                disparosPendentes.push(pk);
+                disparouAqui = true;
               }
+
+              const ckey = cooldownKey(entry.rule_ID, matrix.matrixId);
+              const until = cooldownUntil.get(ckey) ?? 0;
+              const suppressed = until > now;
+              const notifiable = effectiveNotify(entry);
+
+              let inserted = true;
+              try {
+                await db.run(INSERT.into(FINDINGS).entries({
+                  ID: cds.utils.uuid(),
+                  event_ID: event.ID,
+                  rule_ID: entry.rule_ID,
+                  matrix_ID: matrix.matrixId,
+                  versionNo: entry.versionNo,
+                  criticality: effectiveCriticality(entry),
+                  status: suppressed ? 'SUPPRESSED' : 'NEW',
+                  detectedAt: cds_now,
+                }));
+                if (disparouAqui) disparosPendentes.pop();   // achado existe: disparo consumado
+              } catch (e) {
+                if (isUniqueViolation(e)) {
+                  // Achado JÁ existe (execução anterior): nada a compensar — o
+                  // disparo está consumado, não pendente.
+                  inserted = false;
+                  if (disparouAqui) disparosPendentes.pop();
+                } else {
+                  // Falha real: quem compensa é o `catch` do EVENTO — ele desfaz o
+                  // disparo E a contagem, que é o par indivisível.
+                  throw e;
+                }
+              }
+
+              if (inserted) {
+                if (suppressed) {
+                  stats.suppressed++;
+                } else {
+                  stats.matched++;
+                  // Só o achado NOTIFICÁVEL arma/renova a janela: supressão existe
+                  // para não repetir AVISO, e regra que não avisa não tem o que
+                  // silenciar. Achado já existente (dedup) também não re-arma —
+                  // reprocessar não pode esticar a janela.
+                  if (notifiable) {
+                    const nextUntil = now + effectiveCooldownMinutes(entry) * 60_000;
+                    cooldownUntil.set(ckey, nextUntil);
+                    await db.run(UPSERT.into(COOLDOWNS).entries({
+                      rule_ID: entry.rule_ID,
+                      source_ID: sourceId,
+                      matrix_ID: matrix.matrixId,
+                      suppressUntil: new Date(nextUntil).toISOString(),
+                    }));
+                  }
+                }
+              }
+
+              // `firstMatchWins` é POR MATRIZ (as outras seguem avaliando) e vale
+              // sobre o MATCH, não sobre a inserção: reprocessar um evento já
+              // classificado tem que parar no mesmo vínculo, senão a segunda
+              // execução criaria um achado que a primeira nunca criou.
+              if (matrix.firstMatchWins) break;
             }
           }
 
-          // `firstMatchWins` é POR MATRIZ (as outras seguem avaliando) e vale
-          // sobre o MATCH, não sobre a inserção: reprocessar um evento já
-          // classificado tem que parar no mesmo vínculo, senão a segunda
-          // execução criaria um achado que a primeira nunca criou.
-          if (matrix.firstMatchWins) break;
+          // Marca DEPOIS dos achados: crash no meio deixa o evento pendente, e a
+          // UNIQUE de `Findings` torna o reprocesso inofensivo.
+          await db.run(UPDATE(EVENTS).set({ classifiedAt: cds_now }).where({ ID: event.ID, classifiedAt: null }));
+        } catch (e) {
+          // O evento continua PENDENTE (a marca acima não chegou a rodar) e será
+          // reapresentado. Desfazer o DISPARO é obrigatório — marca sem achado
+          // queimaria a janela para sempre, porque o UPDATE condicional recusaria
+          // toda tentativa seguinte. A CONTAGEM não se desfaz: o evento contou de
+          // fato, o livro impede que ele conte de novo, e a travessia garante que
+          // a reapresentação ainda encontre o limiar cruzado.
+          for (const pk of disparosPendentes) {
+            try {
+              await db.run(UPDATE(AGGREGATE_STATES).set({ fired: false }).where({ ...pk, fired: true }));
+              stats.aggregateFires = Math.max(0, (stats.aggregateFires ?? 1) - 1);
+            } catch (eComp) {
+              logger.error?.(`[classifier] REVERSÃO FALHOU: janela permanece marcada como disparada sem achado — ${eComp.message}`);
+            }
+          }
+          if (disparosPendentes.length) {
+            logger.warn?.(`[classifier] evento ${event.ID}: ${disparosPendentes.length} disparo(s) desfeito(s) para nova tentativa — ${e.message}`);
+          }
+          throw e;
         }
       }
 
-      // Marca DEPOIS dos achados: crash no meio deixa o evento pendente, e a
-      // UNIQUE de `Findings` torna o reprocesso inofensivo.
-      await db.run(UPDATE(EVENTS).set({ classifiedAt: cds_now }).where({ ID: event.ID, classifiedAt: null }));
+      // Lote fechado: renova a posse (ADR-0036 r.3). ANTES do `break`, e a
+      // ordem importa — depois dele, a renovação só rodaria quando houvesse
+      // outro lote, isto é, nunca no caso comum. Execução longa sem renovar
+      // perde a fonte no meio e o trabalho volta a ser duplicado justamente no
+      // volume alto. Perder a posse NÃO aborta nada: a exatidão é do livro, só
+      // se para de renovar.
+      if (lease.holder) {
+        const manteve = await renovarLease(cds, tenant, sourceId, lease.holder, logger);
+        if (!manteve) lease.holder = null;
+      }
+
+      if (pending.length < batch) break;
     }
 
-    if (pending.length < batch) break;
-  }
-
-  if (stats.scanned) {
-    logger.info?.(
-      `[classifier] source=${sourceId} matrices=${stats.matrices} rules=${stats.rules} `
-      + `classified=${stats.scanned} matched=${stats.matched} suppressed=${stats.suppressed}`
+    // ── Expurgo do estado morto (ADR-0035 r.6) ────────────────────────────────
+    // Quem apaga é este estágio, nunca um TTL cego: janela encerrada é estado
+    // morto, mas janela VIVA apagada zeraria o contador no meio da contagem —
+    // rajada viraria falso negativo silencioso. É o call site que a entrada
+    // `RETENTION_EXEMPT` de AggregateStates declara.
+    //
+    // O critério é SÓ a inatividade, sem filtrar por matriz elegível e sem exigir
+    // que esta execução tenha regra de agregação: estado de matriz desativada,
+    // despublicada ou fora do escopo desta fonte não é alcançado por execução
+    // nenhuma — e, como a entidade é isenta de retenção, ninguém mais o apagaria.
+    // Filtrar tornaria o estado órfão imortal, que é o oposto do que a isenção
+    // promete.
+    //
+    // TRÊS FASES, e cada uma existe por um motivo diferente:
+    //   1. o ESTADO morre, re-qualificado por inatividade no próprio statement —
+    //      execução concorrente que tenha revivido a chave (replay de evento
+    //      tardio é caminho de primeira classe) tem `lastEventAt` fresco e fica;
+    //   2. o LIVRO DA ERA QUE MORREU some: contribuições das chaves mortas cujo
+    //      `recordedAt` é anterior ao início deste fecho. A re-qualificação por
+    //      instante é o que separa a era velha da nova — se um revive recriar a
+    //      MESMA chave, a contagem dele precisa começar do zero (é o "recomeça do
+    //      zero" que a semântica de janela promete), e sem esta fase o livro
+    //      antigo ressuscitaria junto com o estado;
+    //   3. varredura de ÓRFÃOS: contribuição cuja chave não tem mais estado
+    //      nenhum — autocura de assimetria deixada por crash entre as fases, de
+    //      agora ou de qualquer execução anterior.
+    // Nunca a ordem inversa: livro que sobreviva ao seu estado responderia "já
+    // contou" a uma contagem recomeçada, e a janela ficaria muda para sempre.
+    const inicioDoFecho = cds_now;
+    const candidatas = await db.run(
+      SELECT.from(AGGREGATE_STATES)
+        .columns('matrix_ID', 'rule_ID', 'windowStart', 'groupHash')
+        .where({ lastEventAt: { '<': cutoffInatividade } })
     );
+    // Fases 1 e 2 andam JUNTAS, chave a chave — e o elo entre elas é o número de
+    // linhas afetadas, não a lista lida. A lista é uma FOTO: entre lê-la e
+    // apagar, uma execução concorrente pode reviver a chave, e aí o estado
+    // sobrevive (o predicado re-qualificado deixa de casar). Iterar a foto para
+    // apagar o livro puniria justamente quem reviveu — estado vivo com o livro
+    // da sua janela apagado, que é falso negativo e recontagem ao mesmo tempo.
+    // Só apaga o livro de quem MORREU de fato, e o banco é quem diz isso.
+    let n = 0;
+    for (const chave of candidatas) {
+      const alvo = {
+        matrix_ID: chave.matrix_ID, rule_ID: chave.rule_ID,
+        windowStart: chave.windowStart, groupHash: chave.groupHash,
+      };
+      const morreu = await db.run(
+        DELETE.from(AGGREGATE_STATES).where({ ...alvo, lastEventAt: { '<': cutoffInatividade } })
+      );
+      if (linhasAfetadas(morreu) !== 1) continue;   // revivida no intervalo: fica intacta
+      n += 1;
+      // O livro da ERA que morreu: a re-qualificação por instante separa a era
+      // velha da nova, para que um revive posterior recomece do zero.
+      await db.run(DELETE.from(AGGREGATE_CONTRIBUTIONS).where({
+        ...alvo, recordedAt: { '<': inicioDoFecho },
+      }));
+    }
+    // Fase 3 — ÓRFÃOS, e só quando pode haver órfão novo.
+    //
+    // Esta varredura é a autocura de assimetria deixada por crash entre as
+    // fases: contribuição cuja chave não tem mais estado nenhum. Ela custa duas
+    // leituras SEM filtro — o conjunto de estados e as chaves distintas do
+    // livro do tenant —, ou seja, cresce com o volume de eventos materiais, não
+    // com o de grupos. Rodá-la em TODA execução fazia todo job pagar esse preço
+    // inclusive quando não classificou um único evento e nada morreu.
+    //
+    // Órfão só nasce quando um estado morre. Por isso a varredura roda apenas
+    // quando esta execução matou alguma chave (`n > 0`). Consequência declarada:
+    // um órfão deixado por crash é curado na PRÓXIMA execução em que alguma
+    // janela morrer — garantia eventual, não imediata. Como janelas morrem
+    // continuamente num tenant ativo, a espera é curta; e a assimetria que ele
+    // representa (livro sem estado) não produz alarme falso nem emudece janela
+    // viva: ela só ocupa espaço até ser varrida.
+    //
+    // Comparação em JS, e não subconsulta correlacionada, porque o `NOT EXISTS` do CQN
+    // exigiria alias correlacionado que o compilador não resolve, e SQL nativo
+    // fora da lib de fila viola a decisão 2 da ADR-0016.
+    const chaveTexto = (k) => [
+      k.matrix_ID, k.rule_ID, new Date(k.windowStart).toISOString(), k.groupHash,
+    ].join('|');
+    let nOrfaos = 0;
+    if (n > 0) {
+    // A ORDEM destas duas leituras é o que fecha a corrida, e ela é o inverso
+    // da intuição: o LIVRO primeiro, os estados DEPOIS. Uma chave só vira
+    // candidata a órfã se estava no livro na primeira leitura E continuava sem
+    // estado na segunda — e como o produto cria o estado ANTES da contribuição,
+    // uma chave revivida no intervalo aparece em `vivas` e é poupada. Lendo os
+    // estados primeiro, um revive que commitasse entre as duas leituras seria
+    // julgado por uma foto obsoleta e teria o livro apagado: contagem viva
+    // destruída, com o contador materializado ainda exibindo o total cheio —
+    // falso negativo silencioso, o pior modo de falha deste motor.
+    const doLivro = await db.run(
+      SELECT.distinct.from(AGGREGATE_CONTRIBUTIONS)
+        .columns('matrix_ID', 'rule_ID', 'windowStart', 'groupHash')
+    );
+    const vivas = new Set((await db.run(
+      SELECT.from(AGGREGATE_STATES).columns('matrix_ID', 'rule_ID', 'windowStart', 'groupHash')
+    )).map(chaveTexto));
+    for (const chave of doLivro) {
+      if (vivas.has(chaveTexto(chave))) continue;
+      // Re-qualificação no statement, como nas fases 1 e 2: entre a leitura dos
+      // estados e este DELETE ainda cabe um revive, e a contribuição dele é
+      // mais nova que o início do fecho. Sem esta cláusula, a autocura de
+      // órfãos levaria junto a contagem que acabou de nascer.
+      const r = await db.run(DELETE.from(AGGREGATE_CONTRIBUTIONS).where({
+        matrix_ID: chave.matrix_ID, rule_ID: chave.rule_ID,
+        windowStart: chave.windowStart, groupHash: chave.groupHash,
+        recordedAt: { '<': inicioDoFecho },
+      }));
+      nOrfaos += linhasAfetadas(r);
+    }
+    }
+    if (n || nOrfaos) {
+      logger.info?.(`[classifier] source=${sourceId} estados de agregação expurgados=${n} (sem atividade desde ${cutoffInatividade})`
+        + (nOrfaos ? `, contribuições do livro removidas=${nOrfaos}` : ''));
+    }
+
+    if (stats.scanned) {
+      logger.info?.(
+        `[classifier] source=${sourceId} matrices=${stats.matrices} rules=${stats.rules} `
+        + `classified=${stats.scanned} matched=${stats.matched} suppressed=${stats.suppressed}`
+        + (stats.aggregateFires ? ` aggregateFires=${stats.aggregateFires}` : '')
+      );
+    }
+    return stats;
+
+  } finally {
+    await liberarLease(cds, tenant, sourceId, lease.holder, logger);
   }
-  return stats;
 }
 
 module.exports = { classifyPending, loadEligibleMatrices, hasAnyActiveMatrix, DEFAULT_BATCH };

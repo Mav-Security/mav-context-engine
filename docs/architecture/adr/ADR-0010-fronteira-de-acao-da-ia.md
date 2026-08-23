@@ -4,7 +4,7 @@ A IA age apenas dentro do próprio produto (Plano A), sob Change Gate assimétri
 
 ## Contexto
 
-O produto é camada de **detecção e evidência**: lê sistemas do cliente, classifica e custodia prova. A camada de IA é funcionalidade principal (P6) e inclui agência — criar/editar/ativar regras e operar jobs. Isso cria uma tensão que precisa de fronteira explícita: quem detecta e custodia evidência **não pode alterar o objeto observado** sem deixar de ser testemunha confiável dele. Configurar o instrumento de medição é legítimo e auditável; alterar o que está sendo medido, não. Além disso, o produto ingere log de terceiros por construção — texto plantado em evento é vetor real de prompt injection.
+O produto é camada de **detecção e evidência**: lê sistemas do cliente, classifica e custodia prova. A camada de IA é funcionalidade principal e inclui agência — criar/editar/ativar regras e operar jobs. Isso cria uma tensão que precisa de fronteira explícita: quem detecta e custodia evidência **não pode alterar o objeto observado** sem deixar de ser testemunha confiável dele. Ajustar o instrumento de observação é legítimo e auditável; interferir naquilo que ele observa, não. Além disso, o produto ingere log de terceiros por construção — texto plantado em evento é vetor real de prompt injection.
 
 ## Decisão
 
@@ -21,7 +21,7 @@ O produto é camada de **detecção e evidência**: lê sistemas do cliente, cla
 ### IA somente leitura (agente apenas propõe)
 
 - **Descrição:** toda ação de IA vira sugestão para clique humano.
-- **Motivo da rejeição:** subutiliza a capacidade principal do produto; com versionamento, simulação, reversão e os três pilares, a agência dentro do próprio instrumento é segura e auditável — decisão explícita do operador (Revisão 3 do master).
+- **Motivo da rejeição:** subutiliza a capacidade principal do produto; com versionamento, simulação, reversão e os três pilares, a agência dentro do próprio instrumento é segura e auditável — decisão explícita do operador.
 
 ### Agência também sobre sistemas conectados (remediação)
 
@@ -31,7 +31,7 @@ O produto é camada de **detecção e evidência**: lê sistemas do cliente, cla
 ### Aprovação por segunda pessoa nas operações redutoras
 
 - **Descrição:** quatro-olhos para desativar/afrouxar/suprimir.
-- **Motivo da rejeição:** decisão do operador (Revisão 4): produto compacto, de poucos usuários, com eventos backfilláveis — o custo de fluxo não paga o risco residual; os três pilares incondicionais cobrem o que a segregação cobriria.
+- **Motivo da rejeição:** decisão do operador: produto compacto, de poucos usuários, com eventos backfilláveis — o custo de fluxo não paga o risco residual; os três pilares incondicionais cobrem o que a segregação cobriria.
 
 ## Consequências
 
@@ -48,3 +48,5 @@ O produto é camada de **detecção e evidência**: lê sistemas do cliente, cla
 ## Status
 
 Aceita — 2026-08-06. *(Proveniência: PLAN master P12/§11.4, Revisões 3–4; materializada pela frente F0.)*
+
+- **2026-08-21** — Normalização editorial para a forma "ADR é princípio" (AGENTS.md 12c): estado de projeto, datas, medições, âncoras de código e referências a artefatos de processo saíram do corpo — passam a viver nos PLANs que materializam a decisão. **Nenhuma definição funcional mudou**: decisão, alternativas e consequências permanecem as mesmas.

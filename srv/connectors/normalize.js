@@ -140,7 +140,73 @@ function tryParse(s) {
   try { return JSON.parse(s); } catch { return null; }
 }
 
+// ── Derivação de identidade e forma (ADR-0034 regra 2) ──────────────
+//
+// CÓPIA ADAPTADA de `sentinel/srv/lib/audit-rules.js:25-45` (comportamento
+// validado em produção no produto de referência) — cópia, NUNCA import
+// cross-repo. O que muda na adaptação: só o que é do MCE (nomes de chave e o
+// regime de ausência); a classificação em si é idêntica, caso a caso.
+//
+// Os overrides POR CONECTOR da origem (`provisioned_user_operations-*@uaa.*`
+// do CF, DN técnico do IAS) NÃO entram: são de conectores que este produto não
+// tem. Cada conector novo traz os seus junto com o seu mapper (ADR-0034 r.2).
+
+/** Contas técnicas nomeadas — lista literal congelada 1:1 com a fonte. */
+const SYSTEM_USER_LITERALS = Object.freeze([
+  'UNKNOWN_USER', 'technicalUser', 'n/a', 'CLOUD_FOUNDRY_SYNC', 'admin', 'SAP',
+]);
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Conta de sistema/técnica (não-humana)?
+ *
+ * Ator VAZIO conta como sistema: registro sem executor identificado é rotina de
+ * plataforma, não ação de pessoa — tratá-lo como humano faria toda regra de
+ * acesso alarmar em cima de ruído. É a semântica da origem, preservada.
+ */
+function isSystemUser(user) {
+  if (!user || String(user).trim() === '') return true;
+  const u = String(user).trim();
+  if (u.startsWith('sb-')) return true;
+  if (u.startsWith('client/')) return true;
+  if (SYSTEM_USER_LITERALS.includes(u)) return true;
+  if (u.startsWith('idz-admin-')) return true;
+  if (UUID_RE.test(u)) return true;
+  return false;
+}
+
+/**
+ * Normaliza `object.type`: minúsculas sem underscore. A plataforma mistura
+ * convenções para o MESMO objeto (`xs_rolecollection` × `xsrolecollection`), e
+ * sem a forma normalizada a regra precisaria enumerar as grafias.
+ */
+function normalizeObjType(objType) {
+  return String(objType).toLowerCase().replace(/_/g, '');
+}
+
 // ── Mapper AUDITLOG ─────────────────────────────────────────────────
+
+/**
+ * Detalhe do objeto configurado, do identificador composto do registro cru.
+ * Ausência devolve `undefined` — a chave é OMITIDA no normalized (nunca `''`).
+ */
+function detalheDoObjeto(msg) {
+  const id = msg?.object?.id;
+  const txt = (v) => (v === undefined || v === null || v === '' ? undefined : String(v));
+  return {
+    loggedBy: txt(id?.loggedBy),
+    operationType: txt(id?.operationType),
+    objectEntity: txt(id?.entity),
+    onBehalfOf: txt(id?.onBehalfOf),
+    targetUserId: txt(id?.user_id),
+    objectIdType: txt(id?.type),
+    objectStatus: txt(msg?.status),
+    // Estrutura composta entra como string JSON (ADR-0034 r.2) — filtrável por
+    // `contains`/`regex`, nunca por navegação. Uma das DUAS únicas do produto.
+    attributes: Array.isArray(msg?.attributes) ? JSON.stringify(msg.attributes) : undefined,
+  };
+}
 
 function deriveConfiguration(msg) {
   const objectType = typeof msg?.object?.type === 'string' ? msg.object.type : '';
@@ -151,21 +217,359 @@ function deriveConfiguration(msg) {
   const hit = CONFIG_OBJECT_SLUGS.find((e) => e.pattern.test(objectType));
   // identityProvider no corpo marca operação de trust mesmo sem object.type próprio.
   const slug = hit ? hit.slug : (msg?.identityProvider ? 'trust' : null);
-  if (slug && op) return { eventType: `${slug}.${op}`, objectType, crudType: crud };
-  if (slug) return { eventType: `${slug}.changed`, objectType, crudType: crud || undefined };
-  return { eventType: CANONICAL_TABLE['audit.configuration'].fallback, objectType: objectType || undefined, crudType: crud || undefined };
+  // Detalhe do objeto e forma normalizada acompanham TODOS os ramos: eles não
+  // dependem da classificação do eventType, e omiti-los no ramo de fallback
+  // faria a mesma chave existir ou sumir conforme o tipo casasse ou não.
+  const detalhe = detalheDoObjeto(msg);
+  const objectTypeNorm = objectType ? normalizeObjType(objectType) : undefined;
+  // `objectType || undefined` em TODOS os ramos: o registro de trust reconhecido
+  // por `identityProvider` não traz `object.type`, e devolvê-lo como `''` faria
+  // a chave existir vazia no normalized — quebrando "campo ausente é chave
+  // ausente" só nesse ramo. O efeito não é cosmético: `neq` responde `true`
+  // para chave vazia e `false` para chave ausente, então o mesmo registro
+  // casaria ou não conforme o ramo que a derivação tomou.
+  const tipo = objectType || undefined;
+  if (slug && op) return { eventType: `${slug}.${op}`, objectType: tipo, crudType: crud, objectTypeNorm, ...detalhe };
+  if (slug) return { eventType: `${slug}.changed`, objectType: tipo, crudType: crud || undefined, objectTypeNorm, ...detalhe };
+  return {
+    eventType: CANONICAL_TABLE['audit.configuration'].fallback,
+    objectType: tipo,
+    crudType: crud || undefined,
+    objectTypeNorm,
+    ...detalhe,
+  };
 }
 
 function deriveSecurityEvent(msg) {
   const data = tryParse(msg?.data);
   const eventName = typeof data?.message === 'string' ? data.message.split(/[\s(]/, 1)[0] : '';
   const hit = SECURITY_EVENT_MAP.find((e) => e.pattern.test(eventName));
+  // `principal=<id>` no texto do evento — o executor que o emissor só reporta
+  // dentro da mensagem (cópia adaptada de record-preprocess.js:226-229 da
+  // referência). Sem ele, regra de rajada de autenticação não tem por que
+  // agrupar.
+  const texto = typeof data?.message === 'string' ? data.message : '';
+  const principal = texto.match(/principal=([^,\s]+)/);
+  const nivel = typeof data?.level === 'string' && data.level ? data.level.toUpperCase() : undefined;
   return {
     eventType: hit ? hit.eventType : CANONICAL_TABLE['audit.security-events'].fallback,
     eventName: eventName || undefined,
     ip: msg?.ip,
+    secLevel: nivel,
+    secOrigin: typeof data?.origin === 'string' && data.origin ? data.origin : undefined,
+    principalRef: principal ? principal[1] : undefined,
+    // A segunda (e última) estrutura-como-string do produto: o bloco `data` cru
+    // do evento de segurança, filtrável por `contains`/`regex`.
+    secData: typeof msg?.data === 'string' && msg.data ? msg.data : undefined,
   };
 }
+
+/**
+ * CHAVES COMPARTILHADAS entre portas de ingestão — definidas UMA vez.
+ *
+ * `eventType`, `category` e `actorId` existem no vocabulário de toda porta.
+ * Cada lista de mapper reusa estes metadados e fornece só o seu `pick`: com
+ * duas descrições paralelas para a mesma chave, uma delas seria metadado morto
+ * (o catálogo deduplica e publica a primeira) e nada impediria as duas de
+ * divergirem em significado com o tempo. Por isso o texto aqui é **neutro de
+ * porta**: descreve a chave, não a fonte que a preencheu.
+ */
+const CAMPO_EVENT_TYPE = {
+  key: 'eventType',
+  label: { pt: 'Tipo de evento', en: 'Event type' },
+  description: {
+    pt: 'Tipo canônico derivado pelo normalizador — o contrato entre fontes e regras.',
+    en: 'Canonical type derived by the normalizer — the contract between sources and rules.',
+  },
+  example: 'rolecollection.created',
+};
+
+const CAMPO_CATEGORY = {
+  key: 'category',
+  label: { pt: 'Categoria da fonte', en: 'Source category' },
+  description: {
+    pt: 'Categoria do registro na fonte que o originou — por auditoria ou por porta de eventos.',
+    en: 'Category of the record at the originating source — audit stream or event port.',
+  },
+  example: 'audit.configuration',
+};
+
+const CAMPO_ACTOR_ID = {
+  key: 'actorId',
+  label: { pt: 'Autor', en: 'Actor' },
+  description: {
+    pt: 'Identidade que executou a ação observada (usuário ou credencial técnica), quando a fonte a carrega.',
+    en: 'Identity that performed the observed action (user or technical credential), when the source carries it.',
+  },
+  example: 'sb-mav-ctx!b1234',
+  personalData: true,
+};
+
+/**
+ * VOCABULÁRIO de chaves avaliáveis do `normalized` (ADR-0033) — registry
+ * FECHADO como o resto do arquivo, e a FONTE ÚNICA do catálogo que
+ * `srv/lib/rule-attributes.js` publica em `listRuleAttributes`.
+ *
+ * O próprio `mapAuditlog` monta `normalized` ITERANDO esta lista: chave
+ * produzida pelo mapper sem entrada no catálogo é estruturalmente impossível
+ * (TC-DSL-14 guarda; M-DSL-4 prova a mutação). A ORDEM das entradas é a ordem
+ * das chaves no JSON persistido em `Events.normalized` — não reordenar.
+ *
+ * Cada entrada: `key` (sem ponto — o avaliador lê `ev[field]` plano),
+ * `label`/`description` `{pt,en}` (conteúdo do produto, regime do
+ * i18n-content), `example` literal e `pick(ctx)` — devolve `undefined` para
+ * OMITIR a chave ("campo ausente NUNCA casa"); `null` é valor e permanece.
+ * `values` estático só quando o domínio é fechado AQUI (crudType, success);
+ * eventType/category derivam do CANONICAL_TABLE no rule-attributes.
+ */
+const NORMALIZED_FIELDS = [
+  { ...CAMPO_EVENT_TYPE, pick: ({ derived }) => derived.eventType },
+  { ...CAMPO_CATEGORY, pick: ({ category }) => category },
+  { ...CAMPO_ACTOR_ID, pick: ({ raw }) => raw?.user },
+  {
+    key: 'tenant',
+    label: { pt: 'Tenant', en: 'Tenant' },
+    description: {
+      pt: 'Identificador do tenant (zona) onde o evento ocorreu.',
+      en: 'Identifier of the tenant (zone) where the event happened.',
+    },
+    example: '90ea880a-45db-4c36-a2c9-59634e2e9715',
+    pick: ({ raw }) => raw?.tenant,
+  },
+  {
+    key: 'orgId',
+    label: { pt: 'Organização (CF)', en: 'Org (CF)' },
+    description: {
+      pt: 'Organização Cloud Foundry associada ao registro.',
+      en: 'Cloud Foundry organization associated with the record.',
+    },
+    example: 'a1b2c3d4-0000-4000-8000-000000000001',
+    pick: ({ raw }) => raw?.org_id,
+  },
+  {
+    key: 'spaceId',
+    label: { pt: 'Espaço (CF)', en: 'Space (CF)' },
+    description: {
+      pt: 'Espaço Cloud Foundry associado ao registro.',
+      en: 'Cloud Foundry space associated with the record.',
+    },
+    example: 'a1b2c3d4-0000-4000-8000-000000000002',
+    pick: ({ raw }) => raw?.space_id,
+  },
+  {
+    key: 'appOrServiceId',
+    label: { pt: 'App/serviço emissor', en: 'Emitting app/service' },
+    description: {
+      pt: 'Aplicação ou serviço que emitiu o registro de auditoria.',
+      en: 'Application or service that emitted the audit record.',
+    },
+    example: 'xsuaa',
+    pick: ({ raw }) => raw?.app_or_service_id,
+  },
+  {
+    key: 'objectType',
+    label: { pt: 'Tipo do objeto', en: 'Object type' },
+    description: {
+      pt: 'Tipo do objeto configurado, como a fonte o nomeia.',
+      en: 'Type of the configured object, as named by the source.',
+    },
+    example: 'xsrolecollection2role',
+    pick: ({ derived }) => derived.objectType,
+  },
+  {
+    key: 'crudType',
+    label: { pt: 'Operação (CRUD)', en: 'Operation (CRUD)' },
+    description: {
+      pt: 'Operação crua de configuração reportada pela fonte.',
+      en: 'Raw configuration operation reported by the source.',
+    },
+    example: 'CREATE',
+    values: ['CREATE', 'UPDATE', 'DELETE'],
+    pick: ({ derived }) => derived.crudType,
+  },
+  {
+    key: 'eventName',
+    label: { pt: 'Nome do evento', en: 'Event name' },
+    description: {
+      pt: 'Nome do evento de segurança como o emissor o reporta.',
+      en: 'Security event name as reported by the emitter.',
+    },
+    example: 'IdentityProviderCreatedEvent',
+    pick: ({ derived }) => derived.eventName,
+  },
+  {
+    key: 'ip',
+    label: { pt: 'IP de origem', en: 'Source IP' },
+    description: {
+      pt: 'Endereço IP de origem reportado no evento de segurança.',
+      en: 'Source IP address reported in the security event.',
+    },
+    example: '203.0.113.10',
+    personalData: true,
+    pick: ({ derived }) => derived.ip,
+  },
+  {
+    key: 'success',
+    label: { pt: 'Sucesso', en: 'Success' },
+    description: {
+      pt: 'Resultado booleano da operação, quando a fonte o reporta.',
+      en: 'Boolean outcome of the operation, when the source reports it.',
+    },
+    example: 'true',
+    values: ['true', 'false'],
+    pick: ({ msg }) => (typeof msg?.success === 'boolean' ? String(msg.success) : undefined),
+  },
+  // ── ADR-0034: chaves DERIVADAS na ingestão (append-only a partir daqui) ──
+  // Entrada nova SEMPRE no fim: a ordem desta lista é a ordem das chaves no
+  // JSON persistido, e reordenar mudaria o shape de todo evento novo.
+  {
+    key: 'isSystemUser',
+    label: { pt: 'Conta técnica', en: 'Technical account' },
+    description: {
+      pt: 'Indica se quem executou é conta de sistema/técnica, e não uma pessoa.',
+      en: 'Whether the actor is a system/technical account rather than a person.',
+    },
+    example: 'false',
+    values: ['true', 'false'],
+    pick: ({ raw }) => String(isSystemUser(raw?.user)),
+  },
+  {
+    key: 'objectTypeNorm',
+    label: { pt: 'Tipo do objeto (normalizado)', en: 'Object type (normalized)' },
+    description: {
+      pt: 'Tipo do objeto em minúsculas e sem underscore — a mesma coisa escrita de um jeito só.',
+      en: 'Object type in lowercase without underscores — one spelling for the same thing.',
+    },
+    example: 'xsrolecollection2user',
+    pick: ({ derived }) => derived.objectTypeNorm,
+  },
+  {
+    key: 'loggedBy',
+    label: { pt: 'Registrado por', en: 'Logged by' },
+    description: {
+      pt: 'Identidade que a fonte registra como autora da mudança de configuração.',
+      en: 'Identity the source records as the author of the configuration change.',
+    },
+    example: 'admin@empresa.com',
+    personalData: true,
+    pick: ({ derived }) => derived.loggedBy,
+  },
+  {
+    key: 'operationType',
+    label: { pt: 'Tipo de operação', en: 'Operation type' },
+    description: {
+      pt: 'Operação específica sobre o objeto, como a fonte a nomeia.',
+      en: 'Specific operation on the object, as named by the source.',
+    },
+    example: 'GRANT',
+    pick: ({ derived }) => derived.operationType,
+  },
+  {
+    key: 'objectEntity',
+    label: { pt: 'Entidade do objeto', en: 'Object entity' },
+    description: {
+      pt: 'Entidade a que o objeto configurado pertence.',
+      en: 'Entity the configured object belongs to.',
+    },
+    example: 'RoleCollection',
+    pick: ({ derived }) => derived.objectEntity,
+  },
+  {
+    key: 'onBehalfOf',
+    label: { pt: 'Em nome de', en: 'On behalf of' },
+    description: {
+      pt: 'Identidade em nome de quem a ação foi executada, quando há delegação.',
+      en: 'Identity on whose behalf the action was performed, when delegated.',
+    },
+    example: 'gestor@empresa.com',
+    personalData: true,
+    pick: ({ derived }) => derived.onBehalfOf,
+  },
+  {
+    key: 'targetUserId',
+    label: { pt: 'Usuário alvo', en: 'Target user' },
+    description: {
+      pt: 'Identidade que RECEBEU a ação — quem foi afetado, não quem agiu.',
+      en: 'Identity that RECEIVED the action — who was affected, not who acted.',
+    },
+    example: 'usuario@empresa.com',
+    personalData: true,
+    pick: ({ derived }) => derived.targetUserId,
+  },
+  {
+    key: 'objectIdType',
+    label: { pt: 'Tipo do identificador', en: 'Identifier type' },
+    description: {
+      pt: 'Natureza do identificador do objeto, quando a fonte a distingue.',
+      en: 'Nature of the object identifier, when the source distinguishes it.',
+    },
+    example: 'ROLE',
+    pick: ({ derived }) => derived.objectIdType,
+  },
+  {
+    key: 'objectStatus',
+    label: { pt: 'Situação do objeto', en: 'Object status' },
+    description: {
+      pt: 'Situação reportada para o objeto no registro de configuração.',
+      en: 'Status reported for the object in the configuration record.',
+    },
+    example: 'OK',
+    pick: ({ derived }) => derived.objectStatus,
+  },
+  {
+    key: 'attributes',
+    label: { pt: 'Atributos alterados', en: 'Changed attributes' },
+    description: {
+      pt: 'Lista de atributos alterados, como texto JSON — filtre com "contém" ou expressão regular.',
+      en: 'List of changed attributes, as JSON text — filter it with "contains" or a regular expression.',
+    },
+    example: '[{"name":"role","new":"Admin"}]',
+    personalData: true,
+    pick: ({ derived }) => derived.attributes,
+  },
+  {
+    key: 'secLevel',
+    label: { pt: 'Nível do evento de segurança', en: 'Security event level' },
+    description: {
+      pt: 'Severidade que o emissor atribuiu ao evento de segurança.',
+      en: 'Severity the emitter assigned to the security event.',
+    },
+    example: 'WARNING',
+    pick: ({ derived }) => derived.secLevel,
+  },
+  {
+    key: 'secOrigin',
+    label: { pt: 'Origem do evento de segurança', en: 'Security event origin' },
+    description: {
+      pt: 'Serviço de identidade que originou o evento de segurança.',
+      en: 'Identity service that originated the security event.',
+    },
+    example: 'accounts.sap.com',
+    pick: ({ derived }) => derived.secOrigin,
+  },
+  {
+    key: 'principalRef',
+    label: { pt: 'Principal do evento', en: 'Event principal' },
+    description: {
+      pt: 'Identidade citada no texto do evento de segurança — quem tentou autenticar.',
+      en: 'Identity named in the security event text — who attempted to authenticate.',
+    },
+    example: 'sb-cliente!b123',
+    personalData: true,
+    pick: ({ derived }) => derived.principalRef,
+  },
+  {
+    key: 'secData',
+    label: { pt: 'Detalhe do evento de segurança', en: 'Security event detail' },
+    description: {
+      pt: 'Bloco de detalhe do evento de segurança, como texto — filtre com "contém" ou expressão regular.',
+      en: 'Security event detail block, as text — filter it with "contains" or a regular expression.',
+    },
+    example: '{"level":"WARNING","message":"…"}',
+    personalData: true,
+    pick: ({ derived }) => derived.secData,
+  },
+];
 
 /**
  * Mapper AUDITLOG: registro cru do Retrieval API → linha pronta para `Events`.
@@ -183,22 +587,14 @@ function mapAuditlog(raw) {
   else if (category === 'audit.data-modification') derived = { eventType: CANONICAL_TABLE['audit.data-modification'].fallback };
   else derived = { eventType: `audit.${category.replace(/^audit\./, '') || 'unknown'}` };
 
-  // Achatado para o avaliador (campo ausente NUNCA casa — só entra o que existe).
-  const normalized = {
-    eventType: derived.eventType,
-    category,
-    actorId: raw?.user,
-    tenant: raw?.tenant,
-    orgId: raw?.org_id,
-    spaceId: raw?.space_id,
-    appOrServiceId: raw?.app_or_service_id,
-    objectType: derived.objectType,
-    crudType: derived.crudType,
-    eventName: derived.eventName,
-    ip: derived.ip,
-    success: typeof msg?.success === 'boolean' ? String(msg.success) : undefined,
-  };
-  for (const k of Object.keys(normalized)) normalized[k] === undefined && delete normalized[k];
+  // Achatado para o avaliador ITERANDO o vocabulário (ADR-0033): campo ausente
+  // NUNCA casa — `pick` devolve undefined e a chave não entra; null permanece.
+  const normalized = {};
+  const ctx = { raw, msg, derived, category };
+  for (const f of NORMALIZED_FIELDS) {
+    const v = f.pick(ctx);
+    if (v !== undefined) normalized[f.key] = v;
+  }
 
   return {
     eventType: derived.eventType,
@@ -242,19 +638,76 @@ function deriveS4EventType(ceType) {
  * A identidade vem da ORIGEM (`ce.id`), como no pull vem do `message_uuid`:
  * é ela que faz o replay do broker cair na UNIQUE em vez de duplicar.
  */
+/**
+ * VOCABULÁRIO da porta PUSH — mesmo regime de lista do `NORMALIZED_FIELDS`
+ * (ADR-0034 regra 1: a regra vale para TODA porta de ingestão, sem conector
+ * privilegiado). A ORDEM é a do objeto literal que este mapper produzia antes
+ * de iterar a lista: preservá-la mantém o JSON de `Events.normalized` byte a
+ * byte igual para o mesmo CloudEvent.
+ *
+ * `eventType`, `category` e `actorId` também existem no vocabulário do
+ * AUDITLOG: o catálogo (rule-attributes) deduplica por chave e mantém os
+ * metadados da PRIMEIRA ocorrência — as entradas daqui descrevem a MESMA
+ * coisa vista pela porta push, nunca um significado diferente.
+ */
+const S4_FIELDS = [
+  { ...CAMPO_EVENT_TYPE, pick: ({ eventType }) => eventType },
+  { ...CAMPO_CATEGORY, pick: () => 'push.cloudevent' },
+  {
+    key: 'ceType',
+    label: { pt: 'Tipo do evento (origem)', en: 'Event type (source)' },
+    description: {
+      pt: 'Tipo do evento exatamente como o emissor o declara.',
+      en: 'Event type exactly as declared by the emitter.',
+    },
+    example: 'sap.s4.beh.businesspartner.v1.BusinessPartner.Created.v1',
+    pick: ({ ce }) => (ce?.type ? String(ce.type) : undefined),
+  },
+  {
+    key: 'ceSource',
+    label: { pt: 'Origem do evento', en: 'Event source' },
+    description: {
+      pt: 'Sistema emissor do evento de negócio.',
+      en: 'System that emitted the business event.',
+    },
+    example: '/default/sap.s4.beh/123',
+    pick: ({ ce }) => (ce?.source ? String(ce.source) : undefined),
+  },
+  {
+    key: 'ceSubject',
+    label: { pt: 'Assunto do evento', en: 'Event subject' },
+    description: {
+      pt: 'Assunto do evento — normalmente a instância de negócio afetada.',
+      en: 'Event subject — usually the affected business instance.',
+    },
+    example: 'BP-42',
+    pick: ({ ce }) => (ce?.subject ? String(ce.subject) : undefined),
+  },
+  { ...CAMPO_ACTOR_ID, pick: ({ data }) => (typeof data.actor === 'string' ? data.actor : undefined) },
+  {
+    key: 'objectKey',
+    label: { pt: 'Chave do objeto', en: 'Object key' },
+    description: {
+      pt: 'Chave de negócio do objeto afetado pelo evento.',
+      en: 'Business key of the object affected by the event.',
+    },
+    example: 'BP-42',
+    pick: ({ data }) => (typeof data.key === 'string' ? data.key : undefined),
+  },
+];
+
 function mapS4Event(ce) {
   const eventType = deriveS4EventType(ce?.type);
   const data = (ce && typeof ce.data === 'object' && ce.data) || {};
-  const normalized = {
-    eventType,
-    category: 'push.cloudevent',
-    ceType: ce?.type ? String(ce.type) : undefined,
-    ceSource: ce?.source ? String(ce.source) : undefined,
-    ceSubject: ce?.subject ? String(ce.subject) : undefined,
-    actorId: typeof data.actor === 'string' ? data.actor : undefined,
-    objectKey: typeof data.key === 'string' ? data.key : undefined,
-  };
-  for (const k of Object.keys(normalized)) normalized[k] === undefined && delete normalized[k];
+
+  // Mesmo laço do mapAuditlog (ADR-0034 r.1): chave produzida fora da lista do
+  // mapper é estruturalmente impossível — inclusive nesta porta.
+  const normalized = {};
+  const ctx = { ce, data, eventType };
+  for (const f of S4_FIELDS) {
+    const v = f.pick(ctx);
+    if (v !== undefined) normalized[f.key] = v;
+  }
 
   return {
     eventType,
@@ -304,6 +757,8 @@ module.exports = {
   normalize,
   MAPPERS,
   CANONICAL_TABLE,
+  NORMALIZED_FIELDS,
+  S4_FIELDS,
   SYNTHETIC_EVENT_TYPES,
   deriveS4EventType,
   S4_FALLBACK,

@@ -41,10 +41,13 @@ Quando uma DT é **resolvida**:
 |---|---|---|---|
 | [§2](#2--f1--saas-multitenant-prompt_ctx_saas_mtxs) | F1 / SaaS multitenant (PROMPT_CTX_SAAS_MTXS) | ativa | 1 (represada) |
 | [§8](#8--f7--ui-e-work-zone-prompt_ctx_ui_workzone) | F7 / UI e Work Zone (PROMPT_CTX_UI_WORKZONE) | ativa | 4 (1 represada) |
-| [§9](#9--listagem-de-destinations-achado-em-revisão-adversarial) | Listagem de destinations (achado em revisão adversarial) | ativa | 1 |
 | [§10](#10--consolidação-do-front-end-do-shell-prompt_ctx_consolidacao_front) | Consolidação do front-end do shell (PROMPT_CTX_CONSOLIDACAO_FRONT) | ativa | 2 |
 | [§11](#11--porta-push-event-mesh-prompt_ctx_ingestao_s4_push) | Porta push Event Mesh (PROMPT_CTX_INGESTAO_S4_PUSH) | ativa | 1 |
 | [§12](#12--f6b--arquivamento-contínuo-prompt_ctx_arquivo_retencao) | F6b / Arquivamento contínuo (PROMPT_CTX_ARQUIVO_RETENCAO) | ativa | 1 |
+| [§13](#13--m1--motor-dsl-prompt_ctx_motor_dsl) | M1 / Motor DSL (PROMPT_CTX_MOTOR_DSL) | ativa | 1 |
+| [§14](#14--m3--motor-agregação-prompt_ctx_motor_agregacao) | M3 / Motor Agregação (PROMPT_CTX_MOTOR_AGREGACAO) | ativa | 1 |
+| [§15](#15--correções-pós-revisão-da-m-exa-contagem-exactly-once) | Correções pós-revisão da M-EXA (contagem exactly-once) | ativa | 1 |
+| [§16](#16--m5--porte-do-corpus-de-audit-log-prompt_ctx_motor_porte_regras) | M5 / Porte do corpus de Audit Log (PROMPT_CTX_MOTOR_PORTE_REGRAS) | ativa | 2 |
 
 ## §2 — F1 / SaaS multitenant (PROMPT_CTX_SAAS_MTXS)
 
@@ -63,15 +66,6 @@ Quando uma DT é **resolvida**:
 *Sem DT ativa — as desta origem estão em [`../work/done/DIVIDA_TECNICA_RESOLVIDA.md`](../work/done/DIVIDA_TECNICA_RESOLVIDA.md).*
 
 ## §8 — F7 / UI e Work Zone (PROMPT_CTX_UI_WORKZONE)
-
-### [F7] DT-CTX-REVERT-PACK-GUARD-01 — `revertRule` é um terceiro escritor de conteúdo gerenciado
-
-- **Tipo:** Gap de guarda (mesma família da DT-CTX-UPSERT-PACK-GUARD-01, fechada)
-- **Arquivo afetado:** `srv/service.js` — action `revertRule`
-- **Contexto:** ao fechar a DT-CTX-UPSERT-PACK-GUARD-01 (imutabilidade do conteúdo gerenciado valendo no PATCH **e** na action `UpsertSimpleRule`), a triagem mediu um TERCEIRO caminho que escreve `field/operator/value/criticality`: `revertRule`, que hoje só checa `baselineProtected`. Republicar uma versão anterior de uma regra `origin='PACK'` reescreve conteúdo gerenciado sem passar pela guarda.
-- **Impacto / Risco:** menor que o da action (revert republica um snapshot que já foi do pack, não um valor arbitrário do cliente), mas é o mesmo invariante do [ADR-0022](../architecture/adr/ADR-0022-content-packs-built-in-sync-e-copia.md) valendo em 2 de 3 superfícies.
-- **O que precisa ser feito:** **decidir primeiro** — "reverter regra PACK a uma versão anterior **do próprio pack** conta como customização?" Se sim, o mesmo `recusaConteudoManaged` cobre o caminho; se não, a guarda precisa distinguir versão de origem PACK de versão de origem USER. Sem essa decisão, o fix pode quebrar um caminho legítimo de recuperação.
-- **Origem:** triagem de DTs prontas durante [PROMPT_CTX_I18N_BACKEND](../work/done/PROMPT_CTX_I18N_BACKEND.md), 2026-08-16
 
 ### [F7] DT-CTX-I18N-BACKEND-01 ⚠️ PARCIAL — resíduo de i18n do backend (notificação, trilha, detalhes dinâmicos)
 
@@ -98,25 +92,6 @@ Quando uma DT é **resolvida**:
 - **O que falta observar:** `POST /main/checkSourceDestination` com `{"destinationName":"Central_Audit_Log_Service"}` e token do assinante — uma vez com a destination sadia (`{"ok":true,"stage":"CREDENTIAL","connectorType":"AUDITLOG"}`) e outra com o `clientSecret` adulterado no cockpit do consumer (`{"ok":false,"stage":"CREDENTIAL","code":"source_check_read_failed"}` com `HTTP 401` na message), exibida inline no passo Fonte do wizard com "testar de novo". A camada 3 é uma chamada de rede que nenhuma suíte executa — é ela que dá valor à ação.
 - **Bloqueador:** exige sessão de usuário no navegador (o approuter recusa `client_credentials`) e uma destination de teste que possa ser quebrada e restaurada de propósito — atos do operador.
 - **Origem:** resíduo da DT-VALIDATION-RUNTIME-PENDING-02, decisão do operador em 2026-08-14.
-
-## §9 — Listagem de destinations (achado em revisão adversarial)
-
-### [F7] DT-CTX-DESTLIST-TOKEN-SPLIT-01 — a guarda de tenant não vincula o token que a listagem realmente usa
-
-- **Tipo:** Defeito de isolamento (guarda prova uma coisa, a operação executa com outra)
-- **Severidade:** 🔴 Alta
-- **Arquivo afetado:** `srv/lib/destinations.js` — `listSourceCandidates`, o par `assertTenantToken` (:399) × `lookupAll({ ...opts, useCache: false })` (:401)
-- **Contexto:** a guarda existe para impedir que a listagem de destinations do picker de fontes caia na subaccount do **provider** (finding F1 do ADR-0023, medido no DEV). Mas guarda e operação fazem **duas aquisições de token independentes, com política de cache oposta**:
-  - **guarda** — `serviceTokenFor` → `connectivity.serviceToken('destination', {jwt})`; o SDK aplica `useCache: true` por default (`token-accessor.js:25-29`) e devolve do `clientCredentialsTokenCache` (TTL 5 min). A guarda pode ser satisfeita por um token cunhado minutos antes.
-  - **listagem** — `lookupAll` passa `useCache: false`, forçando uma troca NOVA. Em `destination-accessor.js:105-106` o caminho é `(await getSubscriberToken(options))?.serviceJwt || (await getProviderServiceToken(options))`: quando a troca do assinante falha, `get-subscriber-token.js:41-44` **engole com `logger.warn`** e devolve `undefined` — e o `||` cai no token do **PROVIDER**.
-  - O produto não re-checa nada depois: `destinations.js:404-417` só filtra por `MAV.connectorType` e projeta `{name, connectorType, available}`.
-- **Evidência (reproduzida ponta a ponta em 2026-08-14, contra o SDK REAL — única falha injetada foi a resposta do XSUAA; `serviceToken`+cache, `getSubscriberToken`, o `||`, `getProviderServiceToken`, `fetchDestinations` por HTTP e o `listSourceCandidates` do produto são código de produção):** com a troca do assinante saudável, o tenant `cliente-abc` recebe `[{"name":"s4-do-cliente-abc",…}]`; passando a troca do assinante a falhar, **sem nenhum erro e com HTTP 200** o mesmo tenant recebe `[{"name":"mav-ctx-auditlog-mgmt","connectorType":"AUDITLOG","available":true}]` — destination do provider. A guarda não chegou a ir ao XSUAA nessa segunda rodada (cache hit) e **passou**.
-- **Gatilho realista (corrigido na refutação — o gatilho ingênuo estava errado):** 429/5xx genéricos atingiriam também `getProviderServiceToken` (mesmo binding, mesmo `useCache:false`) e a chamada **lançaria**, sem vazar. O gatilho real é **assimétrico, escopado ao assinante**: (a) o circuit breaker do SDK é por tenant — `circuitBreakerKeyBuilder({uri, tenantId}) => uri::tenantId` (`resilience/dist/circuit-breaker.js:35-36`), então o breaker do assinante abre (volumeThreshold 10, resetTimeout 30 s) enquanto o do provider segue fechado, e por 30 s **toda** listagem cai no provider com a guarda ainda servida pelo cache de 5 min; (b) XSUAA recusando o `zid` do assinante (propagação de subscribe/unsubscribe) sem afetar o grant do provider.
-- **Corroboração histórica:** [PROMPT_CTX_UI_WORKZONE](../work/done/PROMPT_CTX_UI_WORKZONE.md) registra a medição no DEV em que a listagem trouxe `mav-ctx-auditlog-mgmt` como se fosse candidata a fonte do cliente — isto é, a destination do provider tem contrato `MAV.*` e passa pelo filtro.
-- **Por que a suíte verde não pega:** `test/lib/test-authz.js` TC-F7-7a…7c4 sempre substitui `_setServiceToken` **e** `_setListLookup` de forma **coerente**. O par que quebra (guarda OK + listagem no provider) é **inexprimível** com os hooks atuais, porque nada liga o token provado ao `lookupAll`.
-- **O que precisa ser feito:** a guarda passa a **devolver** o token que provou e a listagem passa a **usá-lo**, em vez de deixar o SDK adquirir um segundo token com degrau de provider. `fetchDestinations` é exportado em `@sap-cloud-sdk/connectivity/internal` e **lança** em falha (`destination-service.js:82-85`) — não existe fallback de provider nesse caminho. Manter o `delete d.authTokens` que o acessor de alto nível fazia. Teste discriminador que isso torna possível: `_setListLookup` assertar que `opts.token` recebido é **exatamente** o devolvido por `_setServiceToken`, e falhar se `lookupAll` for chamado sem `token`. Mitigação inferior (se não se quiser a entrada `/internal`): trocar `useCache: false` por `true` em `:401` — não amarra de fato, só encurta a janela.
-- **Fora do escopo de onde foi achada:** descoberta na revisão adversarial do [PROMPT_CTX_QUALIDADE_ESTATICA](../work/done/PROMPT_CTX_QUALIDADE_ESTATICA.md), cujo escopo estava fechado nos itens A1–A4 do health-check (premissa P2). O defeito é **anterior** àquela entrega — as linhas `:399-401` são o desenho original da F7; a entrega só trocou a mensagem de log do ramo vizinho. Corrigir aqui exigiria dependência nova, redesenho de `lookupAll` e validação de runtime própria contra o BTP: é PLAN próprio.
-- **Origem:** revisão adversarial de 2026-08-14 (4 lentes independentes, 16 alegações, 3 sobreviventes), durante a execução do PROMPT_CTX_QUALIDADE_ESTATICA
 
 ## §10 — Consolidação do front-end do shell (PROMPT_CTX_CONSOLIDACAO_FRONT)
 
@@ -173,3 +148,70 @@ Quando uma DT é **resolvida**:
   4. Adulterar a credencial da Destination → o job `ARCHIVE` seguinte termina `FAILED` com `lastError` tipado, `archiveWatermarkTo` **não** avança e a fonte para de perder linha na retenção (fail-closed, provado no `PROVIDER` — aqui é a repetição no canal do cliente).
 - **Bloqueador:** não existe bucket de cliente nem Destination `ARCHIVE` na subaccount de teste, e criar uma exige acesso ao cockpit **e** uma conta de Object Store fora do provider (ato do operador, com credencial que o produto deliberadamente não custodia).
 - **Origem:** ETAPA 8 do [PROMPT_CTX_ARQUIVO_RETENCAO](../work/done/PROMPT_CTX_ARQUIVO_RETENCAO.md), 2026-08-19.
+
+## §13 — M1 / Motor DSL (PROMPT_CTX_MOTOR_DSL)
+
+### [M1] DT-CTX-RULES-DOTPATH-HELP-01 — texto de ajuda do `ctx-rules` ensina dot-path que o motor não executa
+
+- **ID:** DT-CTX-RULES-DOTPATH-HELP-01
+- **Tipo:** Defeito de conteúdo de UI (texto), com o mecanismo do fecho já entregue
+- **Severidade:** 🟠 Média
+- **Arquivos afetados:** `mav-context-engine-shell/apps/ctx-rules/webapp/i18n/i18n.properties:127` (`ttFieldExample=Exemplo: usuario.email`) e `:242` (`help_field=… Escreva o caminho do dado usando pontos, como em usuario.email …`), mais os equivalentes no bundle `i18n_en.properties`
+- **Sintoma:** a ajuda do formulário de regra ensina o operador a escrever `usuario.email` (dot-path). O avaliador — nos DOIS modos (ADR-0033) — resolve `field` por **lookup plano** no evento normalizado: não existe dot-path, e o campo real é `actorId`. Quem segue a ajuda escreve uma regra sintaticamente aceita que **nunca casa nada**.
+- **Impacto / Risco:** regra silenciosamente inerte criada de boa-fé — exatamente a classe de falha silenciosa que o produto caça. Mitigação existente: o dry-run mostra 0 matches, e desde o M1 o vocabulário REAL é servido por `GET /main/listRuleAttributes()` (30 chaves sem ponto, com rótulo/descrição/exemplo em pt/en, geradas do normalizador — `srv/lib/rule-attributes.js`).
+- **O que precisa ser feito:** reescrever `help_field`/`ttFieldExample` (pt e en) para chaves planas com exemplos do catálogo real (ex.: `actorId`, `eventType`), preferencialmente consumindo `listRuleAttributes` no próprio formulário (ComboBox de campo em vez de Input livre). É entrega de UI da frente **M4** (`PLAN_CTX_MOTOR_UI_AUTORIA` — construtor de regra), que já vai reescrever esse formulário; corrigir só o texto antes disso é aceitável como quick-fix se o M4 atrasar.
+- **Bloqueador:** nenhum técnico — aguarda a frente M4 (dona do formulário) para não editar duas vezes o mesmo texto.
+- **Origem:** ETAPA 10 do [PROMPT_CTX_MOTOR_DSL](../work/done/PROMPT_CTX_MOTOR_DSL.md), 2026-08-21 (finding do PLAN §0.1, medido no levantamento de paridade).
+
+## §14 — M3 / Motor Agregação (PROMPT_CTX_MOTOR_AGREGACAO)
+
+### [M3] DT-CTX-DRYRUN-SAMPLE-ORDER-01 — a simulação amostra uma fatia arbitrária da base, e para agregação isso subnotifica
+
+- **ID:** DT-CTX-DRYRUN-SAMPLE-ORDER-01
+- **Tipo:** Defeito de contrato de simulação (amostragem sem ordem definida)
+- **Severidade:** 🟠 Média
+- **Arquivos afetados:** `srv/service.js:1031` (`SELECT.from(Events).columns(…).limit(limit)` — sem `ORDER BY`), teto em `srv/service.js:104` (`DRY_RUN_MAX_EVENTS = 5000`)
+- **Sintoma:** quando a base do tenant tem mais eventos que `maxEvents`, o `limit` sem `ORDER BY` devolve uma fatia **arbitrária** — não "os mais recentes", como o nome do parâmetro sugere. **Medido no DEV em 2026-08-21:** base com 667 eventos; `dryRunRule` com `maxEvents: 500` sobre uma regra de agregação (janela 10m, `gte 3`) devolveu `matched=0`; a mesma regra com `maxEvents: 5000` (`evaluated=667`) devolveu `matched=1`. O grupo existia nas duas vezes — a fatia de 500 o partiu.
+- **Impacto / Risco:** para regra de **agregação** o erro é sistemático e sempre para menos: o grupo precisa estar **inteiro** na amostra para cruzar o limiar, e uma fatia arbitrária o fragmenta. O operador simula a regra que acabou de escrever, vê `matched=0` e conclui que a regra está errada — quando o que falhou foi a amostra. Para regra de evento o efeito é diluído (a taxa de casamento na amostra ainda é indicativa). Mitigação existente: `windowFrom`/`windowTo` estreitam o conjunto e tornam a simulação exata (provado no mesmo probe: `evaluated=5, matched=1`), e a limitação está declarada na doc de API.
+- **O que precisa ser feito:** decidir a ordenação da amostra (`.orderBy('occurredAt desc')` é o candidato óbvio) **medindo o custo do sort em HANA**: não há índice declarado por `occurredAt` em `Events` (`db/schema.cds:436` — a única anotação é a UNIQUE de idempotência em `:449`), então ordenar a base inteira antes de cortar pode ser caro no tenant grande. Alternativa mais barata: derivar `windowFrom` padrão a partir da maior janela da definição quando o total excede o teto. Discriminador exigido: caso que semeia um grupo além do teto e exige `matched=1`.
+- **Bloqueador:** nenhum técnico — é decisão de escopo com custo a medir. Herdeira natural é a frente **M4** (autoria/simulação na UI), dona da experiência de quem lê o resultado do dry-run.
+- **Origem:** ETAPA 8 do [PROMPT_CTX_MOTOR_AGREGACAO](../work/done/PROMPT_CTX_MOTOR_AGREGACAO.md), 2026-08-21 (ELO6 da cadeia §5.2 — o elo inconclusivo foi o que revelou a amostragem).
+
+## §15 — Correções pós-revisão da M-EXA (contagem exactly-once)
+
+### [M-EXA] DT-VALIDATION-RUNTIME-PENDING-06 — correções F10/F11 sem observação em runtime (sessão CF expirada)
+
+- **ID:** DT-VALIDATION-RUNTIME-PENDING-06
+- **Tipo:** Validação de runtime pendente (DT_GUIDE §6.5)
+- **Severidade:** 🟠 Média
+- **Arquivos afetados:** `srv/lib/classifier.js` — `registrarContribuicao` (carimbo `recordedAt` medido no instante da ESCRITA — correção do F10) e `renovarLease` + a chamada por lote (correção do F11)
+- **Sintoma:** as duas correções nasceram de revisão adversarial **posterior** ao arquivamento do par. O F10 foi reproduzido por script do cético — a fronteira de eras do expurgo cortava o lado errado e deixava **estado vivo com livro vazio**, produzindo falso negativo e recontagem ao mesmo tempo. Estão provadas localmente (suíte 52/52, caso novo `TC-EXA-7c`, mutação `M-EXA-11` derrubando-o com reversão por hash), mas **não observadas em HANA**: o DEV segue com o binário anterior. O F10 é **exclusivo do caminho HANA** — a sobreposição entre execuções não é executável em SQLite —, então é exatamente lá que a prova falta.
+- **Impacto / Risco:** o DEV mantém o comportamento defeituoso até o redeploy; medição feita nele sobre a fronteira de eras mede o código antigo. O `.mtar` novo **já está construído** (`MBT exit=0`, artefato conferido carregando as duas correções) — falta só publicar.
+- **(1) Comando exato:** `cf login` (ato do operador); depois, do caminho sem acento, `mbt build > /tmp/mbt.log 2>&1; MBT=$?` e `[ "$MBT" -eq 0 ] && cf deploy mta_archives/mav-context-engine_1.0.0.mtar -f`; conferir o binário no droplet com `cf ssh mav-ctx-srv -c "grep -c renovarLease /home/vcap/app/srv/lib/classifier.js"`; então rodar o probe dos elos F10/F11 (preparado em `scratchpad/probe-exa-f10.js`).
+- **(2) Output esperado concreto:** o `grep` no droplet devolve **2**; o elo F10 devolve `revive de job antigo → livro=1, estado=1` (a contribuição sobreviveu) e **nunca** `livro=0`; o elo F11 mostra `leaseUntil` avançando entre lotes com o **mesmo** `holder`.
+- **(3) Bloqueador (atualizado em 2026-08-23, tarde):** o bloqueio original (sessão CF expirada) foi resolvido pelo operador e **as 6 correções estão publicadas no droplet** — conferidas por `grep` uma a uma, incluindo F14/F15/F16/F17 da segunda rodada de revisão. O que impede a prova agora é **instabilidade do ambiente DEV após o religamento do HANA free tier**: o probe falha de forma intermitente em pontos diferentes (`Pool resource could not be acquired within 1s`, `Pool failed connecting to 'undefined'`, `could not get valid credentials from Service Manager`) e, na última tentativa, travou 10 minutos sem erro. O produto em si está saudável (worker processando o tenant normalmente). Mitigações já entregues: **pool configurado** nos dois `package.json` (raiz e sidecar, pitfall §2.2 — vale a partir do próximo deploy) e o probe (`scratchpad/probe-exa-f10.js`) ganhou warm-up com retry, pré-limpeza própria e wrappers corrigidos para tx de tenant (`db.run` cru resolvia tenant `undefined` em HANA — bug do instrumento, corrigido). **Caminho recomendado:** rodar os elos desta DT logo após o deploy da ETAPA 9 da M5, na mesma sessão — ambiente recém-deployado e aquecido, já com o pool novo valendo.
+- **Origem:** revisão adversarial pós-execução do par [PROMPT_CTX_MOTOR_CONTAGEM_EXATA](../work/done/PROMPT_CTX_MOTOR_CONTAGEM_EXATA.md), findings F10–F13, 2026-08-23.
+## §16 — M5 / Porte do corpus de Audit Log (PROMPT_CTX_MOTOR_PORTE_REGRAS)
+
+### [M5] DT-CTX-PACK-SNAPSHOT-V1-SHAPE-01 — install e sync publicam `value` de `IN_LIST` em formas diferentes
+
+- **ID:** DT-CTX-PACK-SNAPSHOT-V1-SHAPE-01
+- **Tipo:** Divergência de forma entre dois caminhos que deveriam convergir
+- **Severidade:** 🟢 Baixa
+- **Arquivos afetados:** `srv/service.js` (`installContentPack`, montagem do snapshot v1) e `srv/lib/pack-sync.js` (`publish`)
+- **Contexto:** os dois usam o MESMO `buildDefinition` (`srv/lib/rule-definition.js`), e é ele que faz a árvore da ADR-0033 viajar nos dois caminhos. No modo **v1 discreto**, porém, o install monta do objeto do CATÁLOGO — onde `value` de `IN_LIST` é **array** — e o sync monta da LINHA do banco, onde a mesma informação já é **string JSON**. Medido: `{"value":["a","b"]}` no install contra `{"value":"[\"a\",\"b\"]"}` no sync, para a mesma regra.
+- **Impacto / Risco:** **nenhum no veredito** — medido que `compile` aceita as duas formas e produz o mesmo resultado (`casa evento? true` nas duas). O custo é de trilha: a mesma regra publicada pelo install e depois republicada pelo sync gera `snapshotHash` diferente sem nenhuma mudança de conteúdo, e uma comparação byte a byte entre versões acusaria diferença falsa.
+- **Por que não foi corrigida aqui:** uniformizar exige mudar a string publicada de **um dos dois lados**, e o snapshot v1 é congelado byte a byte desde a F2 — `TC-DSL-12` e a mutação `M-DSL-5` guardam exatamente isso. Mexer nele sem decisão poluiria a trilha de toda matriz republicada, que é o dano que a regra do congelamento existe para evitar.
+- **O que precisa ser decidido:** qual lado passa a mandar. Alternativas: (a) o sync desserializa `value` antes de montar (alinha ao install, muda a trilha das republicações existentes); (b) o install serializa (alinha ao sync, muda a trilha das instalações novas); (c) aceitar a divergência e comparar versões pelo conteúdo compilado, nunca pela string.
+- **Origem:** revisão adversarial da entrega [PROMPT_CTX_MOTOR_PORTE_REGRAS](../work/done/PROMPT_CTX_MOTOR_PORTE_REGRAS.md), 2026-08-23.
+
+### [M5] DT-CTX-VOCAB-PORTA-UNICA-01 — o gate de vocabulário valida contra a UNIÃO das portas, não contra a porta do pack
+
+- **ID:** DT-CTX-VOCAB-PORTA-UNICA-01
+- **Tipo:** Gate largo demais (aceita o que nunca vai casar)
+- **Severidade:** 🟢 Baixa
+- **Arquivos afetados:** `srv/lib/rule-attributes.js` (`catalogFields`), consumido por `srv/lib/content-packs.js` (`assertValid`) e pelos call sites de escrita do service
+- **Contexto:** `catalogFields()` devolve as **30** chaves do produto, que são a união da porta AUDITLOG (26) com as 4 exclusivas da porta PUSH (`ceType`, `ceSource`, `ceSubject`, `objectKey`). O gate confere pertencimento a essa união. Desde que o pack passou a declarar `connectorType` (esta entrega), existe um alvo mais estreito que o gate não usa: uma regra de um pack `AUDITLOG` que enderece `ceType` é **aceita** e nunca casa evento nenhum.
+- **Impacto / Risco:** baixo hoje — nenhuma regra do catálogo real cai nesse caso (medido: as 32 do corpus usam 18 chaves, todas da porta AUDITLOG), e o `TC-PORT-16` pegaria o sintoma em qualquer regra que tenha payload de referência. O risco é de conteúdo futuro escrito à mão.
+- **O que precisa ser feito:** o catálogo de atributos precisa **carregar a porta** de cada chave — hoje a informação existe só na prosa da doc e no nome do campo. Com ela, `assertValid` filtra o vocabulário pelo `connectorType` do pack antes de compilar. É mudança no catálogo (território da M2), não no caminho do pack.
+- **Origem:** revisão adversarial da entrega [PROMPT_CTX_MOTOR_PORTE_REGRAS](../work/done/PROMPT_CTX_MOTOR_PORTE_REGRAS.md), 2026-08-23.

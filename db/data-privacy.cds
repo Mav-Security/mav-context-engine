@@ -25,10 +25,20 @@ using { mav.context as db } from './schema';
  * evento como portador do titular (papel `Actor`, id em `actorId`), o registro
  * no ALS sai completo. Se um dia existir entidade de identidade no modelo,
  * inverter para `Other` + associação é o caminho correto.
+ *
+ * `normalized` é o JSON plano que o mapper produz na ingestão. Ele carrega, por
+ * decisão de vocabulário ([ADR-0034] regra 4), chaves que identificam pessoas —
+ * quem registrou a mudança, em nome de quem, quem foi o alvo, o principal
+ * citado no evento de segurança, o IP e os blocos de detalhe crus. A lista
+ * dessas chaves NÃO se repete aqui: ela é derivada do catálogo
+ * (`catalogFields()` em `srv/lib/rule-attributes.js`, campo `personalData`), e
+ * a suíte falha se uma chave marcada como pessoal existir sem esta anotação —
+ * duas listas manuais divergiriam no primeiro campo novo.
  */
 annotate db.Events with @PersonalData: {
   DataSubjectRole: 'Actor',
   EntitySemantics: 'DataSubject'
 } {
-  actorId @PersonalData: { FieldSemantics: 'DataSubjectID', IsPotentiallyPersonal };
+  actorId    @PersonalData: { FieldSemantics: 'DataSubjectID', IsPotentiallyPersonal };
+  normalized @PersonalData: { IsPotentiallyPersonal };
 };

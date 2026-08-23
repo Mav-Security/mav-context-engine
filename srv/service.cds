@@ -211,6 +211,9 @@ service MainService {
     field           : String(100),
     operator        : String(20),
     value           : String(1000),
+    // Modo árvore (ADR-0033): `{"when": <nó>}` no dialeto — exclusivo com
+    // field/operator/value (guard de modo no service).
+    definition      : LargeString,
     criticality     : String(10),
     cooldownMinutes : Integer,
     notify          : Boolean,
@@ -366,6 +369,15 @@ service MainService {
    */
   @(requires: ['Viewer'])
   function listSystemTypes() returns many SystemTypeEntry;
+
+  /**
+   * Catálogo de atributos avaliáveis pela DSL — GERADO do vocabulário canônico
+   * do normalizador (ADR-0033/PLAN M1 §3.5), nunca mantido à mão: chave que o
+   * mapper produz sem estar catalogada é estruturalmente impossível. Texto
+   * humano no idioma do request, allowlist {pt, en}.
+   */
+  @(requires: ['Viewer'])
+  function listRuleAttributes() returns many RuleAttribute;
 
   /**
    * Destinations da subaccount DO ASSINANTE que servem como fonte (ADR-0023):
@@ -554,6 +566,19 @@ service MainService {
     name        : String(100);
     description : String(500);
     sources     : many SystemTypeSource;
+  }
+
+  /**
+   * Atributo avaliável pela DSL (retorno de `listRuleAttributes`). `values`
+   * traz o vocabulário canônico quando o domínio é fechado (ex.: `eventType`);
+   * vazio quando o campo é texto livre.
+   */
+  type RuleAttribute {
+    ![key]      : String(60);
+    label       : String(100);
+    description : String(500);
+    example     : String(200);
+    values      : many String(100);
   }
 
   /**

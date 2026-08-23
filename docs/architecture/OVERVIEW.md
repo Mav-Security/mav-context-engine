@@ -149,7 +149,7 @@ Decididos no PLAN master e materializados na F0:
 - [ADR-0009](adr/ADR-0009-artefato-dual-e-retencao-por-tier.md) — artefato dual e retenção por tier
 - [ADR-0010](adr/ADR-0010-fronteira-de-acao-da-ia.md) — fronteira de ação da IA (Plano A/B) e governança agêntica
 - [ADR-0011](adr/ADR-0011-consumo-de-ia-via-orchestration.md) — consumo de IA via Orchestration, hospedagem MAV/BYO, RG por tenant
-- [ADR-0012](adr/ADR-0012-grounding-gerenciado-vs-corpus.md) — grounding gerenciado × corpus de extração
+- [ADR-0012](adr/ADR-0012-grounding-gerenciado-vs-corpus.md) — grounding gerenciado × acervo de extração
 - [ADR-0013](adr/ADR-0013-ui-hibrida-work-zone.md) — UI híbrida com Work Zone como entrada principal
 - [ADR-0014](adr/ADR-0014-hana-cloud-e-cds-mtxs.md) — SAP HANA Cloud + cds-mtxs (um HDI container por tenant)
 - [ADR-0024](adr/ADR-0024-matrizes-de-regras-como-unidade-de-ativacao.md) — matrizes de regras como unidade de ativação (modelo do Sentinel; substitui o ADR-0015)

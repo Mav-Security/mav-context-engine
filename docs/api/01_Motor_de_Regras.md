@@ -9,7 +9,7 @@ Contrato do serviço que cadastra fontes, escreve regras, publica versões imut�
 | Serviço CAP | `MainService` |
 | Path | `/main` (OData V4) |
 | Fonte CDS | [`srv/service.cds`](../../srv/service.cds) |
-| Handler | [`srv/service.js`](../../srv/service.js) · libs: [`rule-evaluator.js`](../../srv/lib/rule-evaluator.js), [`content-packs.js`](../../srv/lib/content-packs.js), [`errors.js`](../../srv/lib/errors.js) |
+| Handler | [`srv/service.js`](../../srv/service.js) · libs: [`rule-evaluator.js`](../../srv/lib/rule-evaluator.js), [`rule-definition.js`](../../srv/lib/rule-definition.js), [`rule-attributes.js`](../../srv/lib/rule-attributes.js), [`content-packs.js`](../../srv/lib/content-packs.js), [`errors.js`](../../srv/lib/errors.js) |
 | Status | Atual (F2 — modelo + motor) |
 
 ## Resumo do serviço
@@ -27,7 +27,7 @@ XSUAA (F1). Roles `Viewer`/`Admin`/`TenantAdmin` existem no `xs-security.json` m
 | Entidade | Projeção de | Chave | Escrita | Regras de validação |
 |---|---|---|---|---|
 | `Sources` | `mav.context.Sources` | `ID` (UUID) | CRUD | `destinationName` obrigatório e **único**; cadência: `scanEveryMinutes` ∈ [15, 1440] e `scanOverlapMinutes` ≤ intervalo |
-| `Rules` | `mav.context.Rules` | `ID` (UUID) | CRUD | `name`/`field`/`operator` obrigatórios; enums validados server-side; regra com `baselineProtected` não é removível nem desativável. **Regra é definição: sozinha, não detecta nada** (§ Matrizes) |
+| `Rules` | `mav.context.Rules` | `ID` (UUID) | CRUD | `name` obrigatório; **exatamente um modo por linha** (ADR-0033): ou `field`/`operator` (modo simples, obrigatórios juntos), ou `definition` (árvore `when`, validada estruturalmente na escrita — 400 nomeando o nó). Misturar os dois → 400 `rule_definition_invalid`. Enums validados server-side; regra com `baselineProtected` não é removível nem desativável. **Regra é definição: sozinha, não detecta nada** (§ Matrizes) |
 | `RuleMatrices` | `mav.context.RuleMatrices` | `ID` (UUID) | CRUD | `name` único no tenant; nasce sempre `draft`/`active:false`/sem versão e **assim permanece por escrita direta**: o servidor descarta `active`, `status`, `publishedVersion/draftVersion`, `origin`, `baselineProtected` e a trilha em CREATE **e** UPDATE (com aviso no log). A máquina de estados só se move pelas actions — é lá que a trilha é escrita; matriz `origin: MAV` recusa mudança de **composição** (403 `matrix_managed_composition`), mas aceita ativação, destinatários e overrides. `digestEveryMinutes` (cadência de envio DESTA matriz — ADR-0026): `NULL` herda o default do produto; fora de [15, 1440] → 400 `cadence_below_floor`/`cadence_above_ceiling` |
 | `MatrixRules` | `mav.context.MatrixRules` | **composta** `(matrix_ID, rule_ID)` | CRUD | vínculo regra↔matriz com `enabled`, `sortOrder` e overrides (`criticalityOverride`, `notifyOverride`, `cooldownMinutesOverride`); mudar a composição de matriz publicada joga a matriz para `draft` |
 | `MatrixSources` | `mav.context.MatrixSources` | **composta** `(matrix_ID, source_ID)` | CRUD | escopo por fonte; **sem nenhuma linha = a matriz vale para todas as fontes** |
@@ -67,6 +67,48 @@ Consequências que valem a pena ter em mente:
 - **A mesma regra em duas matrizes gera dois achados** do mesmo evento (um por matriz), cada um com a criticidade efetiva daquela matriz — é isso que faz o relatório por matriz fechar.
 - `firstMatchWins` é **por matriz**: com ele ligado, a matriz para no primeiro vínculo (por `sortOrder`) que casar.
 
+### Afinidade de conector: `RuleMatrices.connectorType`
+
+Uma regra é sempre específica de um conector — a folha que casa um evento de Audit Log jamais casa um changelog de IAS. `RuleMatrices.connectorType` declara para qual **tipo de fonte** a matriz faz sentido, e o classificador a pula nas demais.
+
+| `connectorType` da matriz | `connectorType` da fonte | A matriz é avaliada? |
+|---|---|---|
+| `NULL` | qualquer (inclusive `NULL`) | **sim** — NULL na matriz significa "todas as fontes" |
+| `AUDITLOG` | `AUDITLOG` | sim |
+| `AUDITLOG` | `NULL` (destination sem `MAV.connectorType`) | **sim** — na dúvida, avalia-se |
+| `AUDITLOG` | `IAS_CHANGELOG` | não |
+
+A regra de leitura é uma só: **pula-se apenas quando os dois lados são conhecidos e diferem**. Um falso negativo por filtro seria pior que uma avaliação a mais — quem decide se o evento casa continua sendo o `when` da regra.
+
+A coluna é **preenchida pelo pack**: a matriz gerenciada herda o `connectorType` declarado no catálogo, e a cópia de uma matriz (`copyMatrix`) leva a afinidade junto. Numa matriz gerenciada (`origin: MAV`) a coluna não é editável por PATCH — ela vem do catálogo e o sync a restauraria; numa matriz do cliente é campo normal.
+
+## Content packs do produto
+
+Packs são catálogo built-in ([ADR-0022](../architecture/adr/ADR-0022-content-packs-built-in-sync-e-copia.md)): instalar é uma action por tenant, e cada pack vira **uma matriz gerenciada**, publicada e inativa.
+
+| `packId` | Regras | Modo | `connectorType` | `baselineProtected` |
+|---|---|---|---|---|
+| `btp-audit-baseline` | 6 | v1 discreto | — (todas as fontes) | **sim** — conteúdo e composição imutáveis |
+| `connectivity-baseline` | 1 | v1 discreto | — | sim |
+| `btp-auditlog-corpus` | **32** (28 de evento + 4 de limiar) | árvore (`definition`) | `AUDITLOG` | **não** — o cliente desativa ou remove regra a regra |
+
+O **corpus de Audit Log** cobre seis famílias, nesta ordem no arquivo (que é o `sortOrder` do vínculo e, com `firstMatchWins`, a precedência):
+
+1. **Limiar** (4) — rajada de autenticação de cliente OAuth, revogação em massa de grupos de autorização, exclusão em massa de usuários e de subcontas.
+2. **Acesso** (9) — ciclo de vida de grupos de autorização e atribuição de principals, incluindo autoatribuição e autorrevogação.
+3. **Credenciais** (4) — certificado e segredo embarcados em destination, OAuth clients do XSUAA.
+4. **Confiança** (3) — provedores de identidade.
+5. **Conectividade** (3) — destinations.
+6. **Integração** (5) — iFlows e material de segurança do CPI.
+7. **Plataforma** (4) — subcontas, entitlements e quotas.
+
+Duas propriedades valem a pena saber antes de ativar:
+
+- **O cooldown é calibrado por criticidade** — `CRITICAL` 15 min, `HIGH` 30 min, `MEDIUM`/`LOW` 60 min — e é ajustável **por vínculo**, sem tocar a regra.
+- **As 32 nascem ligadas, a matriz não.** Instalar não muda a detecção; ativar a matriz é o ato que faz as 32 valerem, e vale para os eventos que chegarem **depois**.
+
+Cada regra do corpus carrega o campo `source` citando o identificador de origem no corpus de referência — proveniência de porte, ignorada por instalação e sync.
+
 ## Cadastro de sistema-fonte: a destination é o cadastro
 
 Não existe tela nem entidade de conexão no produto ([**ADR-0023**](../architecture/adr/ADR-0023-destinations-de-fonte-na-subaccount-do-tenant.md)). Criar uma fonte é: **o cliente** cadastra a destination na **própria subaccount** (a que assinou o produto, no cockpit dele) e aponta `Sources.destinationName` para ela. O produto resolve tenant-aware — nunca procura a destination na subaccount do provider.
@@ -99,12 +141,13 @@ POST /main/Sources
 
 | Nome | Parâmetros | Retorno | Efeito | Idempotência |
 |---|---|---|---|---|
-| `UpsertSimpleRule` | `ID?`, `name`, `description?`, `field`, `operator`, `value?`, `criticality?`, `cooldownMinutes?`, `notify?`, `enabled?` | `Rules` | cria/atualiza a regra no catálogo. **Não publica e não liga detecção** — o escopo por fonte deixou de ser da regra (é da matriz, por `MatrixSources`) | sim, por `ID` |
+| `UpsertSimpleRule` | `ID?`, `name`, `description?`, `field?`, `operator?`, `value?`, `definition?`, `criticality?`, `cooldownMinutes?`, `notify?`, `enabled?` | `Rules` | cria/atualiza a regra no catálogo — modo simples (`field`+`operator`) **ou** árvore (`definition`, quando `field`/`operator` são dispensados). **Não publica e não liga detecção** — o escopo por fonte deixou de ser da regra (é da matriz, por `MatrixSources`) | sim, por `ID` |
 | `publishRule` | `rule: UUID`, `note?` | `{rule, versionNo, publishedAt}` | congela o estado atual como `RuleVersions(N+1)` e atualiza `currentVersionNo` | não — cada chamada cria versão |
 | `revertRule` | `rule: UUID`, `toVersionNo: Integer` | `{rule, versionNo, publishedAt}` | republica o snapshot da versão alvo como versão nova (`note: revert-to-N`) e realinha a regra | não — cada chamada cria versão |
 | `dryRunRule` | `rule?`, `definition?` (JSON), `windowFrom?`, `windowTo?`, `maxEvents?` | `{evaluated, matched, sample[]}` | simula contra `Events` já ingeridos. **Não persiste nada** | sim |
 | `installContentPack` | `packId` | `{packId, rulesCreated, skipped, matrix}` | cria as regras do pack (`origin: PACK`, `baselineProtected` herdada) + versão 1 de cada **e a matriz gerenciada** (publicada na v1, **inativa**) | **sim** — pack já instalado devolve `{rulesCreated: 0, skipped: true}` |
 | `listContentPacks` *(function)* | — | `many PackCatalogEntry` | catálogo dos arquivos `srv/packs/*.json` + estado de instalação | sim |
+| `listRuleAttributes` *(function)* | — | `many RuleAttribute` | catálogo dos atributos avaliáveis (`key`, `label`, `description`, `example`, `values`) — **gerado** da UNIÃO dos vocabulários de todas as portas de ingestão (ADR-0034), no idioma do request (allowlist `{pt, en}`); `values` vazio = texto livre | sim |
 | `publishMatrix` | `matrix: UUID`, `comment?` | `{matrix, version, snapshotHash, publishedBy, publishedAt}` | congela a composição atual como `MatrixVersions(N+1)`. **Nunca altera `active`** | não — cada chamada cria versão |
 | `setMatrixActive` | `matrix: UUID`, `active: Boolean` | `RuleMatrices` | liga/desliga a matriz e grava a trilha (`activeChangedBy/At`). Permitido em qualquer matriz, inclusive a baseline | sim |
 | `discardDraft` | `matrix: UUID` | `RuleMatrices` | descarta o rascunho: restaura os vínculos da `publishedVersion` e volta a `published`. Sem publicação anterior, é no-op | sim |
@@ -115,18 +158,54 @@ POST /main/Sources
 
 ### Forma da regra e operadores
 
-`definition` (snapshot em `RuleVersions.definition`) é autossuficiente:
+Uma regra tem **exatamente um** de dois modos ([ADR-0033](../architecture/adr/ADR-0033-representacao-da-definicao-de-regra-colunas-x-arvore.md)); o snapshot publicado (`RuleVersions.definition`) é autossuficiente nos dois:
 
 ```json
-{
-  "field": "eventType",
-  "operator": "EQ",
-  "value": "authentication.failed",
-  "criticality": "MEDIUM",
-  "cooldownMinutes": 60,
-  "notify": true,
-}
+// MODO SIMPLES (v1) — condição única nas colunas field/operator/value
+{ "field": "eventType", "operator": "EQ", "value": "authentication.failed",
+  "criticality": "MEDIUM", "cooldownMinutes": 60, "notify": true, "sources": [] }
+
+// MODO ÁRVORE — coluna Rules.definition = {"when": <nó>}
+{ "when": { "all": [
+    { "field": "eventType", "op": "contains", "value": "rolecollection" },
+    { "not": { "field": "actorId", "op": "startsWith", "value": "sb-" } }
+  ] },
+  "criticality": "HIGH", "cooldownMinutes": 60, "notify": true, "sources": [] }
 ```
+
+Nos dois modos `field` é **chave plana** do evento normalizado (`normalized`), resolvida por lookup direto — o catálogo do que existe vem de `listRuleAttributes`. Não há dot-path.
+
+#### Vocabulário avaliável (ADR-0034)
+
+O que uma regra pode endereçar é **exclusivamente** o vocabulário normalizado: chaves derivadas na ingestão e catalogadas. O payload cru nunca é superfície de regra — ele vive na fila de arquivamento e no arquivo NDJSON, e reavaliar o passado é replay, nunca reprocessamento. Chave nova vale para eventos ingeridos a partir da entrega que a criou.
+
+**Porta AUDITLOG** (categorias `audit.*`) — 26 chaves. Identidade e contexto: `eventType`, `category`, `actorId`, `isSystemUser`, `tenant`, `orgId`, `spaceId`, `appOrServiceId`. Objeto configurado: `objectType`, `objectTypeNorm` (minúsculas sem underscore — a mesma coisa escrita de um jeito só), `crudType`, `operationType`, `objectEntity`, `objectIdType`, `objectStatus`. Pessoas envolvidas: `loggedBy` (quem registrou), `onBehalfOf` (delegação), `targetUserId` (quem recebeu a ação). Evento de segurança: `eventName`, `secLevel`, `secOrigin`, `principalRef`, `ip`. Resultado: `success`. Detalhe composto: `attributes`, `secData`.
+
+**Porta PUSH** (`push.cloudevent`) — 7 chaves, das quais 4 exclusivas: `ceType`, `ceSource`, `ceSubject`, `objectKey` (as outras três — `eventType`, `category`, `actorId` — são as mesmas do AUDITLOG, vistas por esta porta).
+
+Duas regras de leitura valem para todo o vocabulário:
+
+- **Campo ausente é chave ausente.** O mapper OMITE a chave quando o registro cru não traz o dado — nunca materializa `""`. Na prática: `exists` é falso, `notContains` casa, e igualdade não casa.
+- **Estrutura composta entra como string JSON** (regime "estrutura como string"), filtrável por `contains`/`regex`. São exatamente **duas** chaves assim: `attributes` (lista de atributos alterados) e `secData` (bloco de detalhe do evento de segurança). Uma terceira estrutura como string só nasce com decisão registrada.
+
+`isSystemUser` distingue rotina técnica de ação humana (conta vazia, `sb-*`, `client/*`, `idz-admin-*`, UUID puro e uma lista fechada de nomes técnicos contam como sistema). É o filtro que faz uma regra de acesso valer a pena: sem ele, todo alarme dispara igualmente para o robô e para a pessoa.
+
+**Tabela de tradução — vocabulário de origem → chave do produto.** Útil ao portar regra escrita para um motor irmão que avalia o registro cru achatado:
+
+| Campo na origem | Chave aqui | Observação |
+|---|---|---|
+| `category`, `user` | `category`, `actorId` | mesmos dados, nome do produto |
+| `isSystemUser` | `isSystemUser` | mesma heurística, com os overrides de conectores que este produto ainda não tem deixados de fora |
+| `crudTypeResolved`, `successResolved`, `objectTypeNorm` | `crudType`, `success`, `objectTypeNorm` | — |
+| `message.object.type` | `objectType` | — |
+| `message.object.id.{loggedBy, operationType, entity, onBehalfOf, user_id, type}` | `loggedBy`, `operationType`, `objectEntity`, `onBehalfOf`, `targetUserId`, `objectIdType` | detalhe do identificador composto |
+| `message.status`, `message.attributes`, `message.data` | `objectStatus`, `attributes`, `secData` | as duas últimas como string JSON |
+| `secEvent.{eventType, principalRef}`, `data.level`, `data.origin` | `eventName`, `principalRef`, `secLevel`, `secOrigin` | — |
+| `resourceType`, `action`, `attributeName`, `attributeValue`, `userId`, `cfEventType`, `actor.guid`, `target.*`, `integrationFlowName` | *(sem equivalente)* | pertencem a conectores que este produto não tem; entram com o conector dono, nunca por adaptação silenciosa da regra |
+
+**Divergência declarada** em relação ao motor de origem: lá, campos de evento de segurança são materializados como `""` quando ausentes; aqui a chave é omitida. O veredito de `exists` é o mesmo nos dois — a diferença não muda o resultado de nenhuma regra portada.
+
+#### Modo simples (v1) — registry de 6 operadores, CAIXA_ALTA
 
 | Operador | `value` | Semântica |
 |---|---|---|
@@ -135,11 +214,59 @@ POST /main/Sources
 | `IN_LIST` | array ou JSON de array **não-vazio** | pertence à lista, case-insensitive |
 | `IS_SET` | ignorado | campo presente e não-vazio |
 
-Regras transversais do avaliador:
-
 - **Campo ausente nunca casa** — inclusive em `NE`/`NOT_CONTAINS`: num motor de detecção, casar por ausência alarmaria todo evento de formato diferente. Presença se testa com `IS_SET`.
-- **`field` é caminho plano** no evento normalizado (`normalized`), resolvido por lookup direto — sem `eval`, sem regex do usuário (`REGEX` fora do registry v1 por risco de ReDoS).
+- `REGEX` **não existe neste modo** (enum fechado) — regex é recurso do modo árvore, onde o padrão é validado na escrita.
 - Registry **fechado**: operador fora da lista é recusado na criação, na publicação e na instalação de pack.
+
+#### Modo árvore — dialeto `when` (15 operadores, minúsculos)
+
+Nós de composição: `all` (E — todos casam), `any` (OU — algum casa), `not` (negação de 1 nó) — **um por nó**, aninháveis. Folha: `{ "field", "op", "value" }` ou `{ "field", "op", "valueField" }` (comparação campo-a-campo, só em `eq`/`neq`/`gt`/`gte`/`lt`/`lte`). Comparações textuais são **case-sensitive** (diferente do v1); coerção é `String(v)`.
+
+| `op` | `value` | Semântica | Campo ausente |
+|---|---|---|---|
+| `eq` / `neq` | texto | igualdade/desigualdade textual | **nunca casa** (nos dois) |
+| `in` / `notIn` | array não-vazio | pertence / não pertence (coerção textual por item) | ausente vira o literal `"undefined"` na coerção — só casa lista que contenha esse literal |
+| `contains` / `startsWith` / `endsWith` | texto | substring / prefixo / sufixo | não casa |
+| `notContains` | texto | ausência de substring | **casa** (ausente não contém nada) |
+| `regex` / `notRegex` | padrão ≤ 500 chars; prefixo `(?i)` = ignore-case | casa / não casa o padrão | avaliado como `""` (string vazia) |
+| `exists` | ignorado | presente, não-nulo e não-vazio (trim) | não casa (`not`+`exists` testa ausência) |
+| `gt` / `gte` / `lt` / `lte` | número (ou `valueField`) | comparação numérica (`Number(v)`) | não casa (`NaN`) |
+
+#### Modo agregação — regra de limiar (ADR-0035)
+
+Uma regra de agregação **conta** os eventos que casam o seu `when` dentro de uma janela e só produz achado quando o contador cruza o limiar. Acrescente o bloco `aggregate` ao lado do `when`:
+
+```json
+{ "when": { "all": [ { "field": "category", "op": "eq", "value": "audit.security-events" },
+                     { "field": "eventName", "op": "eq", "value": "PrincipalAuthenticationFailure" } ] },
+  "aggregate": { "window": "10m", "groupBy": ["principalRef"],
+                 "metric": "count", "threshold": { "op": "gte", "value": 10 } } }
+```
+
+| Campo | Valores | Significado |
+|---|---|---|
+| `window` | `<n>m` ou `<n>h`, teto **1440 min** | tamanho da janela de contagem |
+| `groupBy` | array não-vazio de **chaves planas** do vocabulário | conta separadamente por combinação de valores (a ordem faz parte da identidade do grupo) |
+| `metric` | `count` (default) ou `distinctCount` | quantos eventos, ou quantos valores diferentes |
+| `distinctField` | chave do vocabulário | obrigatório em `distinctCount`, proibido de estar no `groupBy` |
+| `threshold` | `{ "op": "gte" \| "gt" \| "eq", "value": <inteiro > 0> }` | quando o contador vira achado |
+
+Como a contagem se comporta:
+
+- **A janela é fixa e ancorada na época**, calculada sobre o instante do **evento** (`floor(instante / janela) × janela`) — nunca sobre o relógio de quem classifica. Consequência declarada: uma rajada que atravessa a fronteira da janela se divide entre duas e pode não cruzar o limiar em nenhuma. Quem precisa de mais sensibilidade aumenta a janela ou baixa o limiar.
+- **`when` é obrigatório** — sem ele nada seria contado, então a escrita recusa.
+- **Um achado por janela e grupo.** Cruzar o limiar produz **um** `Finding`, apontando o **evento-gatilho** — aquele em que a contagem atingiu o limiar. O gatilho é o N-ésimo evento **na ordem em que o estágio processou o lote**, que nem sempre é a ordem cronológica: o achado identifica a rajada, não o instante exato do N-ésimo evento por relógio. O contador segue subindo sem alarmar de novo, e a janela seguinte é uma contagem nova que pode alarmar outra vez.
+- **A contagem é por matriz.** A mesma regra em duas matrizes conta e dispara separadamente — cada matriz tem seu público.
+- **Cada evento conta exatamente uma vez.** A contagem é durável e vive no banco: eventos da mesma janela e grupo que chegam em lotes ou execuções diferentes somam no mesmo total, e uma rajada repartida entre passagens do estágio alarma normalmente. Reapresentar um evento — replay de arquivo, retentativa de um job, duas execuções simultâneas sobre a mesma fonte — **não o conta de novo**: cada contribuição é registrada com identidade própria `(matriz, regra, evento)` e a segunda tentativa é recusada pelo banco. Um total "N na janela" corresponde a N eventos reais, distintos.
+- **O alarme carrega a evidência.** As contribuições de uma janela e grupo são a lista exata dos eventos que compuseram o total — a resposta reconstituível para "quais eventos geraram este achado", e não apenas um número. Elas vivem enquanto a janela vive e são descartadas com ela.
+- **O limiar é por travessia, não por igualdade instantânea.** A contagem cresce de um em um, então `eq N` significa "a contagem **passou** por N", e não "está exatamente em N no instante em que alguém olhou". A diferença aparece na recuperação: se um alarme se perde por falha transitória e a contagem, nesse meio-tempo, já passou de N, o achado ainda sai — uma vez só. Sem isso, a janela emudeceria para sempre justamente no caso em que houve mais ataque, não menos.
+- **Evento atrasado conta na janela dele.** Replay de arquivo e backlog de onboarding entram na janela do próprio instante e podem produzir achado de uma janela antiga. O estado de contagem é descartado por **inatividade** — nenhum evento novo naquele grupo por mais que o teto de janela (1440 min) mais uma folga —, não pela idade da janela. Depois do descarte, um evento retardatário daquela mesma janela recomeça a contagem do zero e pode alarmar outra vez.
+- O achado segue o ciclo normal: criticidade efetiva, cooldown e supressão como qualquer outro. Como o cooldown é por `(matriz, regra, fonte)`, o disparo de um grupo pode suprimir o de outro grupo da mesma regra dentro da janela de cooldown.
+- **Simular não conta**: `dryRunRule` com bloco `aggregate` devolve em `matched` o número de **grupos** que cruzariam e a amostra com o gatilho de cada um, sem gravar estado nenhum. **Cuidado com o tamanho da amostra:** a simulação lê no máximo `maxEvents` eventos (teto 5000) e, acima disso, a fatia **não é ordenada** — um grupo pode chegar partido e não cruzar o limiar, dando `matched=0` para uma regra correta. Para simular uma rajada com exatidão, estreite com `windowFrom`/`windowTo` em vez de aumentar `maxEvents`.
+
+**Validação estrutural na escrita** (CREATE/UPDATE de `Rules`, `UpsertSimpleRule`, `dryRunRule`): árvore malformada é recusada com 400 `rule_definition_invalid` **nomeando o caminho do nó** (ex.: `when.all[1].any: array vazio`). Recusas: nó nulo/não-objeto, composição vazia ou dupla (`all`+`any`), composição misturada com folha, `op` fora do dialeto, `value` e `valueField` juntos, `valueField` em operador sem suporte, `in`/`notIn` sem array não-vazio, regex inválida ou > 500 chars, profundidade > 8, mais de 100 nós.
+
+**Limites e execução**: a árvore validada compila para um predicado puro; avaliação é fail-soft por regra na varredura (árvore que só quebra em runtime nunca derruba o lote — mas a escrita impede que exista).
 
 ## Parâmetros e configurações
 
@@ -157,8 +284,9 @@ Regras transversais do avaliador:
 
 1. **Conectar fonte** — o cliente cadastra a destination com `MAV.connectorType` na própria subaccount → cria `Sources` apontando para ela → guards de cadência aprovam ou rejeitam com 400 tipado.
 2. **Escrever e publicar regra** — `UpsertSimpleRule` (não muda comportamento) → `dryRunRule` com `definition` inline para conferir o alcance → `publishRule` → a versão passa a valer para tudo que vier depois.
-3. **Reverter** — `RuleVersions` mostra o histórico → `revertRule(rule, toVersionNo)` cria a versão nova com o snapshot antigo; a v1 permanece intacta.
+3. **Reverter** — `RuleVersions` mostra o histórico → `revertRule(rule, toVersionNo)` cria a versão nova com o snapshot antigo e a regra volta ao modo daquela versão; a v1 permanece intacta. **Só vale em regra do cliente** (`origin: USER`): reverter uma regra de pack é reescrever conteúdo gerenciado e responde `403 rule_pack_content_immutable`. Para recuperar uma versão antiga de uma regra de pack, use `copyRule` e reverta **na cópia** — o histórico da regra original continua registrado.
 4. **Adotar baseline** — `listContentPacks` → `installContentPack('btp-audit-baseline')` → 6 regras protegidas, já publicadas em v1.
+5. **Adotar o corpus de Audit Log** — `installContentPack('btp-auditlog-corpus')` → 32 regras (28 de evento + 4 de limiar) e uma matriz gerenciada `AUDITLOG`, publicada e **inativa** → `setMatrixActive(matrix, true)` quando quiser que passem a valer. As 32 **não** são protegidas: cada uma pode ser desativada ou removida sem copiar o pack.
 
 ## Exemplos
 
@@ -189,7 +317,7 @@ Formato do payload: [`00_Contrato_de_Erro.md`](00_Contrato_de_Erro.md). Códigos
 | `cadence_below_floor` / `cadence_above_ceiling` | 400 | intervalo fora de [15, 1440] | ajustar `scanEveryMinutes` |
 | `overlap_exceeds_interval` | 400 | sobreposição maior que o intervalo | reduzir `scanOverlapMinutes` |
 | `field_invalid_value` | 400 | enum inválido (`operator`, `criticality`, `origin`) | usar valor da lista devolvida em `accepted` |
-| `rule_definition_invalid` | 400 | operador fora do registry, `value` ausente, `IN_LIST` sem array, JSON malformado | conferir o snapshot com a tabela de operadores |
+| `rule_definition_invalid` | 400 | operador fora do registry/dialeto, `value` ausente, `IN_LIST`/`in` sem array, JSON malformado, árvore malformada (a mensagem **nomeia o nó**), os dois modos na mesma regra, bloco `aggregate` inválido (a mensagem **nomeia o campo**: `aggregate.window`, `aggregate.groupBy[i]`, `aggregate.threshold.op`…) | conferir com a tabela de operadores do modo; para árvore, corrigir o nó apontado |
 | `rule_not_published` | 409 | `dryRunRule(rule)` numa regra sem versão | publicar antes, ou simular com `definition` inline |
 | `rule_version_conflict` | 409 | duas publicações da mesma regra ao mesmo tempo | repetir a chamada (a sequência de versões nunca fica com buraco) |
 | `rule_version_not_found` | 404 | `revertRule` para versão inexistente | listar versões via navegação `Rules(<id>)/versions` |

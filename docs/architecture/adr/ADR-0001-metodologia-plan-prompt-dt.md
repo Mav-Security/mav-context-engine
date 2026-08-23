@@ -4,11 +4,18 @@ Todo trabalho de mudança segue o ciclo PLAN (decisão) → PROMPT (execução) 
 
 ## Contexto
 
-Os produtos da MAV são desenvolvidos em SAP CAP/BTP com participação intensa de agentes de IA. Nesse cenário, a documentação de processo não é burocracia: é o contrato executável que humanos e agentes seguem para produzir mudanças previsíveis e auditáveis.
+Os produtos da MAV são desenvolvidos em SAP CAP/BTP com participação intensa de agentes de IA. Nesse cenário, a documentação de processo não é burocracia: é o contrato executável que humanos e agentes seguem para produzir mudanças previsíveis e auditáveis. Um agente não herda contexto tácito nem intenção não escrita — ele executa o que está registrado; o que não está no repositório não existe para quem executa a mudança seguinte.
 
-A metodologia nasceu e amadureceu no desenvolvimento do produto MAV Sentinel (2025–2026), onde o trabalho passou a ser guiado por pares de documentos — um PLAN com a decisão e um PROMPT com a execução — e por registros de dívida técnica. A prática provou valor, mas acumulou defeitos estruturais observados na origem: guias normativos guardados em pasta `archive/` (sinalizando obsolescência do que era norma viva); formatos descritos apenas em prosa, sem template copiável; duas variantes divergentes da metodologia (backend e frontend) que entraram em contradição — por exemplo, sobre tachar ou remover dívida resolvida; decisões de arquitetura enterradas dentro de PLANs; índice de documentação mantido à mão e cronicamente defasado; e conhecimento de execução retido em memória local de agente em vez de versionado no repositório.
+Guiar o trabalho por pares de documentos — um com a decisão, outro com a execução — somados a um registro de dívida técnica é prática de valor conhecido, mas que degenera por um conjunto de anti-padrões previsíveis. São eles as forças que esta decisão existe para neutralizar:
 
-Este template é a oportunidade de fundar novos projetos já com a metodologia consolidada e os defeitos corrigidos desde o dia zero.
+- **Norma viva guardada em pasta de arquivo morto** — a localização passa a mensagem oposta à do conteúdo, e quem lê conclui que a regra caducou.
+- **Formato descrito apenas em prosa, sem template copiável** — cada autor reinventa a estrutura, e a divergência entra pelo primeiro documento escrito.
+- **Variantes paralelas da mesma norma** (uma por camada, por exemplo backend e frontend) — normas paralelas divergem por construção: a correção aplicada em uma só delas vira contradição normativa.
+- **Decisão estrutural enterrada dentro de documento de execução** — o porquê fica irrecuperável para quem só encontra a forma, e a decisão acaba refeita do zero, muitas vezes ao contrário.
+- **Índice de documentação mantido à mão** — defasa em relação ao que existe, e índice que mente é pior do que ausência de índice.
+- **Conhecimento de execução retido em memória local de agente** (armadilha de plataforma, contrato de biblioteca) — não sobrevive à troca de agente nem de pessoa, e o mesmo tropeço é pago outra vez.
+
+Fundar um projeto já com a metodologia consolidada custa uma fração do que custa corrigi-la depois, quando cada anti-padrão acima já tem documentos e hábitos apoiados nele.
 
 ## Decisão
 
@@ -28,22 +35,22 @@ A evolução da metodologia é registrada em [CHANGELOG.md](../../process/CHANGE
 ### Desenvolvimento ad-hoc guiado por issues e conversas
 
 - **Descrição:** Trabalhar a partir de issues, chat e conhecimento tácito, sem documentos formais de decisão e execução.
-- **Motivo da rejeição:** Foi exatamente o modo que gerou as dívidas que a metodologia corrige: premissas não validadas antes da execução, correções declaradas prontas sem verificação em runtime e decisões irrecuperáveis. Com agentes de IA executando mudanças, a ausência de contrato escrito multiplica o retrabalho.
+- **Motivo da rejeição:** Sem contrato escrito, a premissa entra na execução sem validação, a correção é declarada pronta sem verificação em runtime e a decisão morre junto com a conversa que a produziu — restam efeitos sem causa registrada. Com agentes de IA executando mudanças, a ausência de contrato escrito multiplica o retrabalho: cada execução recomeça do zero de contexto.
 
 ### Ferramenta externa de gestão (Jira/Confluence/wiki)
 
 - **Descrição:** Registrar decisões, execução e dívidas em ferramenta fora do repositório.
 - **Motivo da rejeição:** O conteúdo sai do versionamento junto ao código, fica invisível para agentes que operam no repositório e não pode ser reforçado por lint/CI. Docs-as-code mantém processo e código no mesmo ciclo de revisão.
 
-### Manter as duas variantes da metodologia de origem
+### Manter uma variante da metodologia por camada
 
-- **Descrição:** Preservar o guia de backend e o guia de frontend como documentos independentes, como na origem.
-- **Motivo da rejeição:** A divergência comprovadamente produziu contradições normativas (ex.: tachar vs remover dívida resolvida) e duplicação de manutenção. Um guia único com seções condicionais por camada elimina a raiz do problema.
+- **Descrição:** Preservar o guia de backend e o guia de frontend como documentos normativos independentes.
+- **Motivo da rejeição:** Duas normas sobre o mesmo processo divergem por construção — a correção aplicada em uma só delas vira contradição normativa (ex.: tachar vs remover dívida resolvida) — e a manutenção é paga em dobro. Um guia único com seções condicionais por camada elimina a raiz do problema.
 
 ### Metodologia "leve" sem porta de runtime no DoD
 
 - **Descrição:** Aceitar checklist + suíte verde como definição de pronto.
-- **Motivo da rejeição:** A experiência de origem registrou correções declaradas prontas com mecanismo inerte e defeitos reais convivendo com centenas de testes passando. A porta de runtime (comando concreto + output esperado observado) é a única que detecta isso.
+- **Motivo da rejeição:** Checklist e suíte verde provam que o código existe e que os testes escritos passam; não provam que o mecanismo novo está ligado ao caminho real de execução — guarda inerte e defeito real convivem com suíte inteira verde. A porta de runtime (comando concreto + output esperado observado) é a única que detecta isso.
 
 ## Consequências
 
@@ -63,3 +70,5 @@ A evolução da metodologia é registrada em [CHANGELOG.md](../../process/CHANGE
 ## Status
 
 Aceita — 2026-08-04.
+
+- **2026-08-21** — Normalização editorial para a forma "ADR é princípio" (AGENTS.md 12c): estado de projeto, datas, medições, âncoras de código e referências a artefatos de processo saíram do corpo — passam a viver nos PLANs que materializam a decisão. **Nenhuma definição funcional mudou**: decisão, alternativas e consequências permanecem as mesmas.

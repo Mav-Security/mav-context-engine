@@ -4,7 +4,7 @@
  * service.js — implementação do MainService (srv/service.cds): motor de regras.
  *
  * Invariantes que este arquivo protege:
- *  1. **Avaliação só sobre snapshot publicado** (ADR-0015): `publishRule` congela
+ *  1. **Avaliação só sobre snapshot publicado** (ADR-0024): `publishRule` congela
  *     a regra em `RuleVersions.definition`; editar `Rules` não muda detecção.
  *  2. **`RuleVersions` é imutável**: não existe handler de UPDATE/DELETE aqui, e
  *     a projeção é `@readonly`. Reverter = publicar versão nova com snapshot antigo.
@@ -45,7 +45,17 @@ const refIntegrity = require('./lib/referential-integrity');
 const strictPayload = require('./lib/strict-payload');
 // Catálogo built-in de tipos de sistema (ADR-0027) — conteúdo do produto.
 const systemTypes = require('./lib/system-types');
+// Catálogo de atributos avaliáveis pela DSL (ADR-0033) — derivado do normalizador.
+const ruleAttributes = require('./lib/rule-attributes');
+
+// Vocabulário avaliável — a lista que valida `groupBy`/`distinctField` de
+// regra de agregação na ESCRITA (ADR-0035 r.2). Fica aqui e não no motor
+// porque o motor não pode depender do catálogo (o catálogo depende do
+// normalizador; a dependência inversa criaria ciclo).
+const chavesDoVocabulario = () => ruleAttributes.catalogFields().map((f) => f.key);
 const { compile, evaluate, OPERATOR_NAMES } = require('./lib/rule-evaluator');
+// Aritmética da agregação (ADR-0035) — o dry-run simula com estado efêmero.
+const { parseWindow, janelaDe, chaveDoGrupo, aplicar } = require('./lib/aggregate-matcher');
 // Ponto ÚNICO do bucket (ADR-0008 decisão 2): o service só consome `presignGet`
 // — nunca monta chave, nunca fala com o SDK do Object Store.
 const storage = require('./lib/tenant-storage');
@@ -249,25 +259,9 @@ function targetsOf(req, columns) {
   return q;
 }
 
-/**
- * Snapshot autossuficiente que o avaliador consome (ADR-0015).
- *
- * `sources` sai sempre vazio desde o ADR-0024: escopo por fonte deixou de ser
- * da REGRA e passou a ser da MATRIZ (`MatrixSources`). O campo permanece no
- * JSON porque `[]` já significava "todas as fontes" para o avaliador — mudar o
- * shape invalidaria os snapshots publicados antes desta onda.
- */
-function buildDefinition(rule, sourceIds = []) {
-  return {
-    field: rule.field,
-    operator: rule.operator,
-    value: rule.value,
-    criticality: rule.criticality,
-    cooldownMinutes: rule.cooldownMinutes,
-    notify: rule.notify,
-    sources: sourceIds,
-  };
-}
+// Snapshot da regra: PONTO ÚNICO em srv/lib/rule-definition.js (ADR-0033) —
+// a duplicação com o pack-sync foi eliminada junto com a chegada da árvore.
+const { buildDefinition } = require('./lib/rule-definition');
 
 module.exports = cds.service.impl(function () {
   const {
@@ -513,6 +507,16 @@ module.exports = cds.service.impl(function () {
     for (const entry of Array.isArray(req.data) ? req.data : [req.data]) {
       if (entry?.destinationName !== undefined && entry.destinationName !== null) {
         entry.destinationName = String(entry.destinationName).trim();
+      }
+      // `connectorType` pela MESMA razão, e o custo de não fazer foi medido: o
+      // guard de regime abaixo apara o valor só para CONSULTAR o registry, então
+      // ` S4_EVENTS ` passa na validação e é gravado com os espaços. A partir
+      // daí tudo que compara o valor por igualdade falha em silêncio — o filtro
+      // de afinidade de matriz pula a matriz certa, a porta push devolve
+      // `connector_not_available` em toda entrega e a ingestão recusa o lote.
+      // O cliente vê a fonte criada com sucesso e nada funciona nela.
+      if (entry?.connectorType !== undefined && entry.connectorType !== null) {
+        entry.connectorType = String(entry.connectorType).trim();
       }
     }
 
@@ -777,24 +781,66 @@ module.exports = cds.service.impl(function () {
   }
 
   /** Enums e obrigatórios de `Rules` (L10 — o CAP não valida enum em runtime). */
-  this.before(['CREATE', 'UPDATE'], Rules, (req) => {
+  this.before(['CREATE', 'UPDATE'], Rules, async (req) => {
     const entradas = entradasDe(req);
-    for (const [i, entrada] of entradas.entries()) {
-      const { name, field, operator, criticality, origin } = entrada;
 
-      if (req.event === 'CREATE') {
-        for (const [key, val] of Object.entries({ name, field, operator })) {
-          if (val === undefined || val === null || String(val).trim() === '') {
-            return req.reject(fieldRequired(campoNaEntrada(key, i, entradas.length)));
+    // Estado atual dos alvos — só quando um UPDATE toca o MODO da regra
+    // (payload parcial: decidir por payload sozinho deixaria passar um
+    // `definition` gravado por cima de uma linha v1 sem limpar as discretas).
+    const tocaModo = (e) => ['field', 'operator', 'value', 'definition'].some((k) => e[k] !== undefined);
+    const alvos = (req.event === 'UPDATE' && entradas.some(tocaModo))
+      ? await targetsOf(req, ['ID', 'field', 'operator', 'value', 'definition'])
+      : [];
+
+    for (const [i, entrada] of entradas.entries()) {
+      const { name, criticality, origin } = entrada;
+
+      // ── Guard de MODO (ADR-0033 r.2): exatamente um por linha ──────────────
+      // Efetivo = payload sobre o estado atual (UPDATE) ou o próprio payload
+      // (CREATE). Regra em modo árvore deixa field/operator/value NULL; regra
+      // v1 não carrega `definition`. Os dois juntos = ambiguidade recusada.
+      const efetivos = req.event === 'UPDATE' && alvos.length
+        ? alvos.map((a) => ({ ...a, ...entrada }))
+        : [entrada];
+      for (const ef of efetivos) {
+        const temArvore = ef.definition !== undefined && ef.definition !== null && String(ef.definition).trim() !== '';
+        const temDiscretas = [ef.field, ef.operator, ef.value]
+          .some((v) => v !== undefined && v !== null && String(v).trim() !== '');
+        if (temArvore && temDiscretas) {
+          return req.reject(ruleDefinitionInvalid(
+            "'definition' (árvore) e 'field'/'operator'/'value' na mesma regra — um modo por linha (ADR-0033)"));
+        }
+        if (req.event === 'CREATE') {
+          if (name === undefined || name === null || String(name).trim() === '') {
+            return req.reject(fieldRequired(campoNaEntrada('name', i, entradas.length)));
+          }
+          if (!temArvore) {
+            for (const key of ['field', 'operator']) {
+              const val = ef[key];
+              if (val === undefined || val === null || String(val).trim() === '') {
+                return req.reject(fieldRequired(campoNaEntrada(key, i, entradas.length)));
+              }
+            }
+          }
+        }
+        // ── Validação da árvore NA ESCRITA (ADR-0033 r.3 — o defeito nº 1 da
+        // origem não é herdado): compila; falha nomeia o caminho do nó. ──
+        if (temArvore) {
+          try {
+            compile(typeof ef.definition === 'string' ? ef.definition : JSON.stringify(ef.definition), { knownKeys: chavesDoVocabulario() });
+          } catch (e) {
+            return req.reject(ruleDefinitionInvalid(e.detail || e.message));
           }
         }
       }
-    if (operator !== undefined && !OPERATOR_VALUES.includes(operator)) {
-      return req.reject(fieldInvalidValue('operator', operator, OPERATOR_VALUES));
-    }
-    if (criticality !== undefined && !CRITICALITY_VALUES.includes(criticality)) {
-      return req.reject(fieldInvalidValue('criticality', criticality, CRITICALITY_VALUES));
-    }
+
+      const operator = entrada.operator;
+      if (operator !== undefined && operator !== null && !OPERATOR_VALUES.includes(operator)) {
+        return req.reject(fieldInvalidValue('operator', operator, OPERATOR_VALUES));
+      }
+      if (criticality !== undefined && !CRITICALITY_VALUES.includes(criticality)) {
+        return req.reject(fieldInvalidValue('criticality', criticality, CRITICALITY_VALUES));
+      }
       if (origin !== undefined && !ORIGIN_VALUES.includes(origin)) {
         return req.reject(fieldInvalidValue('origin', origin, ORIGIN_VALUES));
       }
@@ -818,6 +864,21 @@ module.exports = cds.service.impl(function () {
     // cliente. Sem essa separação, "imutável" obrigaria o cliente a copiar o
     // pack inteiro só para silenciar uma regra barulhenta — pior UX, e ele
     // perderia os updates. Customização de conteúdo = cópia da regra (copyRule).
+    // O DISCRIMINADOR DA GUARDA NÃO PODE SER GRAVÁVEL POR QUEM ELA RESTRINGE.
+    // `origin` e `baselineProtected` são o que decidem se a regra é conteúdo
+    // gerenciado; aceitá-los num PATCH deixa a família inteira de guardas do
+    // ADR-0022 contornável por UMA linha de payload. Medido antes do fix:
+    // `PATCH Rules(id) {origin:'USER'}` era ACEITO numa regra do pack e, a
+    // partir dali, PATCH de conteúdo e `revertRule` passavam — com
+    // `pack_packId` ainda apontando para o pack, de modo que o sync passaria a
+    // brigar com a linha. É o mesmo tratamento que `RuleMatrices` já dá aos
+    // seus campos de procedência: o servidor decide, o payload não opina.
+    const procedencia = ['origin', 'baselineProtected'].filter((f) => entradasDe(req).some((e) => e[f] !== undefined));
+    if (req.event === 'UPDATE' && procedencia.length) {
+      const alvo = targets[0];
+      return req.reject(rulePackContentImmutable(alvo?.name ?? '—', procedencia));
+    }
+
     if (req.event === 'UPDATE' && recusaConteudoManaged(req, targets.find((r) => r.origin === 'PACK'), req.data)) return;
 
     const protectedRule = targets.find((r) => r.baselineProtected);
@@ -859,7 +920,10 @@ module.exports = cds.service.impl(function () {
       if (current.baselineProtected) return req.reject(ruleBaselineProtected(current.name));
       if (Object.keys(payload).length) await UPDATE(Rules).set(payload).where({ ID: ruleId });
     } else {
-      for (const key of ['name', 'field', 'operator']) {
+      // Modo árvore (ADR-0033): `definition` dispensa as discretas — o guard de
+      // modo e a compilação do fecho garantem o resto.
+      const exige = payload.definition ? ['name'] : ['name', 'field', 'operator'];
+      for (const key of exige) {
         if (!payload[key]) return req.reject(fieldRequired(key));
       }
       const created = await INSERT.into(Rules).entries({ ...payload, origin: 'USER' });
@@ -871,7 +935,7 @@ module.exports = cds.service.impl(function () {
     // que aceitar uma regra que só quebraria no publish (ou pior, na varredura).
     const saved = await SELECT.one.from(Rules).where({ ID: ruleId });
     try {
-      compile(buildDefinition(saved, []));
+      compile(buildDefinition(saved, []), { knownKeys: chavesDoVocabulario() });
     } catch (e) {
       return req.reject(ruleDefinitionInvalid(e.detail || e.message));
     }
@@ -889,7 +953,7 @@ module.exports = cds.service.impl(function () {
     const definition = buildDefinition(rule);
 
     try {
-      compile(definition);   // versão publicada é sempre avaliável
+      compile(definition, { knownKeys: chavesDoVocabulario() });   // versão publicada é sempre avaliável
     } catch (e) {
       return req.reject(ruleDefinitionInvalid(e.detail || e.message));
     }
@@ -907,17 +971,44 @@ module.exports = cds.service.impl(function () {
     if (!rule) return req.reject(entityNotFoundById('Rule', ruleId));
     if (rule.baselineProtected) return req.reject(ruleBaselineProtected(rule.name));
 
+    // TERCEIRA superfície de escrita de conteúdo gerenciado (ADR-0022), fechada
+    // aqui pela decisão do operador de 2026-08-23: reverter regra de pack a uma
+    // versão anterior do PRÓPRIO pack **conta como customização** — numa matriz
+    // gerenciada o que é do cliente é ativar/desativar, não o conteúdo. Quem
+    // precisa da versão antiga usa a via sancionada: `copyRule` e reverte na
+    // CÓPIA (as versões continuam registradas, nada se perde).
+    //
+    // A guarda vive aqui, e não no `before(UPDATE, Rules)` onde
+    // `recusaConteudoManaged` mora, porque o `UPDATE` abaixo é PROGRAMÁTICO:
+    // roda direto no banco e não passa por handler nenhum. Medido: sem esta
+    // linha, o revert reescrevia `value` de uma regra PACK sem obstáculo.
+    if (rule.origin === 'PACK') {
+      return req.reject(rulePackContentImmutable(rule.name, CONTENT_FIELDS));
+    }
+
     const target = await SELECT.one.from(RuleVersions).where({ rule_ID: ruleId, versionNo: toVersionNo });
     if (!target) return req.reject(ruleVersionNotFound(ruleId, toVersionNo));
 
     const definition = JSON.parse(target.definition);
     const result = await publishSnapshot(req, ruleId, definition, target.origin, `revert-to-${toVersionNo}`);
     if (result && result.versionNo) {
-      // A regra volta a refletir a versão que passou a valer.
+      // A regra volta a refletir a versão que passou a valer — INCLUSIVE o modo.
+      //
+      // O snapshot revertido está em UM dos dois modos (ADR-0033 r.2) e a linha
+      // tem de ficar no MESMO: o modo oposto é zerado no mesmo UPDATE. Medido
+      // antes do fix: `definition` ficava de fora do SET, então reverter uma
+      // regra de ÁRVORE publicava a v1 e deixava a linha na v2 — e o
+      // `publishMatrix` seguinte, que monta o snapshot lendo `Rules.definition`,
+      // desfazia a reversão sozinho. Medido também: `set({campo: undefined})`
+      // grava NULL, então o caminho inverso deixaria os dois modos na linha.
+      const arvore = definition.when !== undefined
+        ? { when: definition.when, ...(definition.aggregate !== undefined ? { aggregate: definition.aggregate } : {}) }
+        : null;
       await UPDATE(Rules).set({
-        field: definition.field,
-        operator: definition.operator,
-        value: definition.value,
+        field: arvore ? null : (definition.field ?? null),
+        operator: arvore ? null : (definition.operator ?? null),
+        value: arvore ? null : packs.normalizeValue(definition.value),
+        definition: arvore ? packs.normalizeValue(arvore) : null,
         criticality: definition.criticality,
         cooldownMinutes: definition.cooldownMinutes,
         notify: definition.notify,
@@ -983,7 +1074,7 @@ module.exports = cds.service.impl(function () {
     }
 
     try {
-      compile(definition);
+      compile(definition, { knownKeys: chavesDoVocabulario() });
     } catch (e) {
       return req.reject(ruleDefinitionInvalid(e.detail || e.message));
     }
@@ -1005,9 +1096,40 @@ module.exports = cds.service.impl(function () {
       parsed.push({ row, normalized });
     }
 
+    const predicate = compile(definition, { knownKeys: chavesDoVocabulario() });
+
+    // ── Simulação de regra de AGREGAÇÃO (ADR-0035) ────────────────────
+    // Estado EFÊMERO da chamada: a simulação continua uma função pura — nada
+    // de `AggregateStates` é lido ou escrito, e rodar o dry-run dez vezes não
+    // muda o que a detecção real fará. `matched` conta GRUPOS que cruzariam o
+    // limiar (não eventos), e a amostra traz o evento-gatilho de cada um.
+    if (predicate.kind === 'aggregate') {
+      const agg = predicate.aggregate;
+      const windowMs = parseWindow(agg.window);
+      const estados = new Map();
+      const gatilhos = [];
+      for (const { row, normalized } of parsed) {
+        if (!predicate.test(normalized)) continue;
+        let windowStart;
+        try { windowStart = janelaDe(row.occurredAt, windowMs); } catch { continue; }
+        const chave = `${windowStart}|${chaveDoGrupo(normalized, agg.groupBy)}`;
+        let estado = estados.get(chave);
+        if (!estado) { estado = { count: 0, fired: false }; estados.set(chave, estado); }
+        const r = aplicar(estado, normalized, agg, { logger: LOG, ruleId: 'dry-run' });
+        if (r.contabilizou && r.cruzou && !estado.fired) {
+          estado.fired = true;
+          if (gatilhos.length < 20) gatilhos.push(row);
+        }
+      }
+      return {
+        evaluated: parsed.length,
+        matched: [...estados.values()].filter((e) => e.fired).length,
+        sample: gatilhos.map((r) => ({ event: r.ID, occurredAt: r.occurredAt, actorId: r.actorId })),
+      };
+    }
+
     const result = evaluate(definition, parsed.map((p) => p.normalized), { maxSample: 20 });
     const matchedRows = [];
-    const predicate = compile(definition);
     for (const { row, normalized } of parsed) {
       if (matchedRows.length >= 20) break;
       if (predicate.test(normalized)) matchedRows.push(row);
@@ -1158,7 +1280,7 @@ module.exports = cds.service.impl(function () {
     if (!pack) return req.reject(contentPackNotFound(packId));
 
     try {
-      packs.assertValid(pack);
+      packs.assertValid(pack, { knownKeys: chavesDoVocabulario() });
     } catch (e) {
       return req.reject(contentPackInvalid(packId, e.detail || e.message));
     }
@@ -1173,39 +1295,66 @@ module.exports = cds.service.impl(function () {
     const installedBy = req.user?.id || 'anonymous';
     let rulesCreated = 0;
 
-    for (const definition of pack.rules) {
+    // A variável do laço se chamava `definition` e colidia com a COLUNA
+    // `definition` (a árvore da ADR-0033) — `definition.definition` seria o
+    // nome de uma armadilha. Aqui ela é a regra do catálogo, e é isso que diz.
+    for (const rule of pack.rules) {
+      // Conteúdo da regra, normalizado igual nos dois caminhos (install e sync):
+      // `normalizeValue` cobre array de IN_LIST e objeto de árvore, que no banco
+      // são sempre string.
+      const conteudo = {
+        field: rule.field,
+        operator: rule.operator,
+        // `value` fica CRU aqui (array de IN_LIST continua array). O snapshot v1
+        // é byte a byte congelado desde a F2 e é montado deste objeto: serializar
+        // antes mudaria a string publicada e, com ela, o `snapshotHash` de toda
+        // matriz republicada. Quem serializa para o BANCO é a linha, abaixo.
+        value: rule.value,
+        // A ÁRVORE ACOMPANHA. Sem esta linha, regra de árvore (e toda regra de
+        // agregação) instalava com a coluna NULL: catálogo e tenant discordavam,
+        // o snapshot saía em modo v1 vazio e o alarme nunca tocava — o pior modo
+        // de falha da ADR-0022. O `toCreate` do pack-sync sempre gravou; era o
+        // install que divergia.
+        definition: rule.definition,
+        criticality: rule.criticality || 'MEDIUM',
+        cooldownMinutes: rule.cooldownMinutes ?? 60,
+        notify: rule.notify !== false,
+      };
+
       const created = await INSERT.into(Rules).entries({
         // ADR-0032: o catálogo é bilíngue, o banco grava o canônico (en).
-        name: packs.canonicalText(definition.name),
-        description: packs.canonicalText(definition.description) ?? null,
-        field: definition.field,
-        operator: definition.operator,
-        value: typeof definition.value === 'string' ? definition.value : JSON.stringify(definition.value),
-        criticality: definition.criticality || 'MEDIUM',
-        cooldownMinutes: definition.cooldownMinutes ?? 60,
-        notify: definition.notify !== false,
+        name: packs.canonicalText(rule.name),
+        description: packs.canonicalText(rule.description) ?? null,
+        ...conteudo,
+        // No BANCO, `value` e `definition` são sempre string — `normalizeValue`
+        // é o mesmo conversor que o pack-sync usa nas duas colunas.
+        value: typeof rule.value === 'string' ? rule.value : JSON.stringify(rule.value),
+        definition: packs.normalizeValue(rule.definition),
         enabled: true,
         origin: 'PACK',
         baselineProtected: pack.baselineProtected === true,
         pack_packId: packId,
         // Identidade estável do catálogo (P5): gravada na instalação, o sync
         // reencontra a regra por ela mesmo depois de um rename.
-        ruleKey: definition.ruleKey,
+        ruleKey: rule.ruleKey,
       });
       const ruleId = created?.results?.[0]?.values?.[0] ?? created?.ID
-        ?? (await SELECT.one.from(Rules).columns('ID').where({ name: packs.canonicalText(definition.name), origin: 'PACK' }).orderBy('createdAt desc'))?.ID;
+        ?? (await SELECT.one.from(Rules).columns('ID').where({ name: packs.canonicalText(rule.name), origin: 'PACK' }).orderBy('createdAt desc'))?.ID;
 
       await INSERT.into(RuleVersions).entries({
         rule_ID: ruleId,
         versionNo: 1,
-        definition: JSON.stringify(buildDefinition({
-          field: definition.field,
-          operator: definition.operator,
-          value: definition.value,
-          criticality: definition.criticality || 'MEDIUM',
-          cooldownMinutes: definition.cooldownMinutes ?? 60,
-          notify: definition.notify !== false,
-        })),
+        // MESMO `buildDefinition` do `publish` do pack-sync — o montador é um só,
+        // e é ele que faz a ÁRVORE viajar nos dois caminhos.
+        //
+        // O que NÃO é idêntico, e é deliberado: no modo v1 o install monta o
+        // snapshot do objeto do CATÁLOGO (onde `value` de `IN_LIST` é array) e o
+        // sync monta da LINHA (onde já é string). Uniformizar mudaria a string
+        // publicada de um dos dois lados e, com ela, o `snapshotHash` de toda
+        // matriz republicada — poluição de trilha sem mudança real. A diferença
+        // é invisível para o avaliador (`compile` aceita as duas formas) e está
+        // registrada como `DT-CTX-PACK-SNAPSHOT-V1-SHAPE-01`.
+        definition: JSON.stringify(buildDefinition(conteudo)),
         publishedAt: installedAt,
         publishedBy: installedBy,
         origin: 'PACK',
@@ -1274,6 +1423,17 @@ module.exports = cds.service.impl(function () {
       field: rule.field,
       operator: rule.operator,
       value: rule.value,
+      // A ÁRVORE ACOMPANHA A CÓPIA. Sem esta linha, copiar uma regra em modo
+      // árvore (ADR-0033) produz uma regra COM AS DUAS COLUNAS DE MODO VAZIAS —
+      // isto é, sem condição nenhuma — enquanto o snapshot v1 abaixo, montado
+      // da regra ORIGINAL, carrega a árvore: a linha e a própria versão dela
+      // nascem discordando. Era invisível enquanto todo pack era v1 discreto;
+      // o primeiro pack em modo árvore torna o defeito o caso NORMAL.
+      //
+      // Isto é a via sancionada: conteúdo de pack é imutável no tenant, e quem
+      // precisa customizar (ou restaurar uma versão anterior) copia e mexe na
+      // CÓPIA. Uma cópia vazia transformaria a única saída num beco.
+      definition: rule.definition,
       criticality: rule.criticality,
       cooldownMinutes: rule.cooldownMinutes,
       notify: rule.notify,
@@ -1319,7 +1479,12 @@ module.exports = cds.service.impl(function () {
    * transformava a matriz do pack em matriz do cliente e liberava add/remove de
    * vínculo e o DELETE que as linhas abaixo recusam (medido em 2026-08-08).
    */
-  const MATRIX_MANAGED_FIELDS = ['name', 'firstMatchWins', 'bindings', 'origin', 'baselineProtected'];
+  // `connectorType` entra aqui pela mesma razão que `name`: numa matriz
+  // gerenciada ele vem do catálogo do pack e o sync o restaura na passada
+  // seguinte. Aceitá-lo no PATCH daria ao cliente uma edição que se desfaz
+  // sozinha, sem erro e sem explicação. Em matriz USER (inclusive na cópia de
+  // uma gerenciada) segue editável — lá a afinidade é decisão de quem opera.
+  const MATRIX_MANAGED_FIELDS = ['name', 'firstMatchWins', 'bindings', 'origin', 'baselineProtected', 'connectorType'];
   /**
    * Campos que são PRODUTO das actions, nunca do payload: a máquina de estados
    * (draft → publicada → ativa), a procedência e as duas trilhas. Os valores são
@@ -1742,6 +1907,11 @@ module.exports = cds.service.impl(function () {
       draftVersion: null,
       origin: 'USER',                  // cópia de matriz gerenciada NÃO é gerenciada
       baselineProtected: false,
+      // A afinidade de conector ACOMPANHA a cópia: as regras copiadas são as
+      // mesmas, e portanto continuam específicas do mesmo conector. Zerar aqui
+      // faria a cópia avaliar fontes que a original nunca avaliou — mudança de
+      // comportamento silenciosa a partir de um botão que se chama "copiar".
+      connectorType: src.connectorType ?? null,
     });
 
     const bindings = await SELECT.from(MatrixRules).where({ matrix_ID: matrixId });
@@ -2154,6 +2324,14 @@ module.exports = cds.service.impl(function () {
    * contrato de erro.
    */
   this.on('listSystemTypes', (req) => systemTypes.listTypes(req.locale));
+
+  /**
+   * Catálogo de atributos avaliáveis pela DSL (ADR-0033) — derivado do
+   * vocabulário canônico do normalizador em `srv/lib/rule-attributes.js`;
+   * mesmo regime de idioma do listSystemTypes (conteúdo do servidor,
+   * allowlist {pt, en}).
+   */
+  this.on('listRuleAttributes', (req) => ruleAttributes.listAttributes(req.locale));
 
   /**
    * Picker do wizard: as destinations do ASSINANTE que servem como fonte.

@@ -393,6 +393,36 @@ const silent = { info: () => {}, warn: () => {}, error: () => {} };
 
   // ── TC-OCP-1/2: o despacho do leitor vem do REGISTRY (OCP) ─────────────
   //
+  // ── TC-PORT-15: o CALL SITE da afinidade de conector ─────────────────────
+  // A afinidade de matriz por conector (M5) compara o tipo da matriz com o tipo
+  // da FONTE. No regime PULL esse tipo NÃO existe em `Sources.connectorType` —
+  // a coluna é push-only por decisão da ADR-0023 e fica NULL — e vive só na
+  // destination, resolvida aqui dentro do scan. Se o executor não repassar o
+  // tipo à classificação, o filtro fica INERTE justamente no regime principal:
+  // a matriz do pack de Audit Log avaliaria fonte de qualquer conector, e
+  // nenhum teste do classificador pegaria, porque lá o tipo chega por parâmetro.
+  // Guarda sem call site é gap aberto — este caso é o call site.
+  await check('TC-PORT-15: o scan REPASSA o connectorType da destination à classificação', async () => {
+    const sourceId = await seedSource();
+    const job = await claimedScanJob(sourceId);
+
+    let optsRecebidas = null;
+    await scan.executor(job, { db, logger: silent }, {
+      ...deps([[rawRecord(1)]]),
+      classify: async (_db, opts) => { optsRecebidas = opts; return { scanned: 0, matched: 0 }; },
+    });
+
+    assert.ok(optsRecebidas, 'o executor não chamou a classificação');
+    // O valor tem de ser o que `resolve` devolveu (o stub devolve AUDITLOG):
+    // sem o repasse ele chega `undefined` e o filtro cai no ramo "desconhecido".
+    assert.strictEqual(optsRecebidas.connectorType, 'AUDITLOG',
+      `a classificação recebeu connectorType=${JSON.stringify(optsRecebidas.connectorType)} — sem ele a afinidade por conector é inerte no PULL`);
+    // A fonte continua com a coluna NULL: é isso que torna o repasse necessário.
+    const fonte = await readSource(sourceId);
+    assert.strictEqual(fonte.connectorType ?? null, null,
+      'fixture inválida: a fonte tem connectorType na coluna, e aí o caso não prova o repasse');
+  });
+
   // O valor do registry não é a indireção — é poder ESTENDER sem editar o
   // executor. TC-OCP-1 prova isso com um tipo que não existe no produto:
   // se o executor ainda tivesse `'AUDITLOG'` literal, o caso não passaria.

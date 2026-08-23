@@ -142,6 +142,8 @@ const NAO_TERMINAL = {
         "digest { status: 'NEW', matrix_ID } + expurgo status in ('NOTIFIED','SUPPRESSED')",
       'idx-jobs-status-scheduledat.hdbindex':
         "claim da fila status='QUEUED' AND scheduledAt <= ? (a cada 5 s)",
+      'idx-aggcontrib-window.hdbindex':
+        'contagem do livro { matrix_ID, rule_ID, windowStart, groupHash } por evento material + purga conjunta do fecho pelas mesmas 4 colunas',
     };
     const dir = path.join(ROOT, 'db/src');
     const arquivos = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.hdbindex')) : [];
@@ -150,7 +152,7 @@ const NAO_TERMINAL = {
     if (semPredicado.length) throw new Error(`índice sem predicado declarado no teste: ${semPredicado.join(', ')}`);
     const semArquivo = Object.keys(INVENTARIO).filter((f) => !arquivos.includes(f));
     if (semArquivo.length) throw new Error(`predicado declarado sem arquivo em db/src: ${semArquivo.join(', ')}`);
-    assert.strictEqual(arquivos.length, 3, `esperava 3 índices, achei ${arquivos.length}`);
+    assert.strictEqual(arquivos.length, 4, `esperava 4 índices, achei ${arquivos.length}`);
   });
 
   check('TC-RET-2 (mutação): entidade fake no CSN é ACUSADA pelo TC-RET-1a', () => {

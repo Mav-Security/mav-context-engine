@@ -106,20 +106,45 @@ function lookupSource(opts) {
 }
 
 // ── Terceira porta: LISTAGEM (F7 — picker do wizard) ────────────────
-// `getAllDestinationsFromDestinationService` NÃO aceita `selectionStrategy`
-// (`AllDestinationOptions = Omit<…,'selectionStrategy'|'isolationStrategy'>`),
-// então o `alwaysSubscriber` que protege o lookup unitário não existe aqui.
-// Pior: o SDK escolhe o token com `subscriberToken || providerToken`
-// (destination-accessor.js:105-106) e a falha do primeiro vira só um `warn`
-// (get-subscriber-token.js:42-45). MEDIDO no DEV: `iss` de subdomain
-// inexistente e JWT forjado NÃO lançam — devolvem as destinations do PROVIDER.
-// Por isso a listagem só é chamada depois de o token do tenant ser PROVADO
-// (ver `assertTenantToken`), e nunca em cima do resultado bruto.
+// O acessor de alto nível (`getAllDestinationsFromDestinationService`) NÃO
+// aceita `selectionStrategy` e escolhe o token com `subscriberToken ||
+// providerToken` (destination-accessor.js:105-106): a falha da troca do
+// assinante vira só um `warn` (get-subscriber-token.js:41-44) e o `||` cai no
+// token do PROVIDER — MEDIDO no DEV: `iss` de subdomain inexistente e JWT
+// forjado NÃO lançam, devolvem as destinations da MAV.
+//
+// Pior (DT-CTX-DESTLIST-TOKEN-SPLIT-01): mesmo com a guarda `assertTenantToken`
+// ANTES, guarda e acessor faziam DUAS aquisições de token independentes — a
+// guarda podia ser satisfeita pelo cache de 5 min do SDK enquanto a listagem,
+// com `useCache:false`, caía no degrau de provider (gatilho real: circuit
+// breaker POR TENANT do SDK aberto só para o assinante, 30 s de janela).
+//
+// O fix é estrutural: a listagem NÃO adquire token nenhum. Ela recebe em
+// `opts.token` o MESMO token que a guarda provou (zdn conferido) e chama o
+// endpoint de listagem DIRETO com ele (`fetchDestinations`, export interna do
+// SDK), que LANÇA em falha (destination-service.js:82-88) — não existe degrau
+// de provider neste caminho. O `delete d.authTokens` do acessor de alto nível
+// é preservado (a listagem crua traz credencial em claro).
+const internal = require('@sap-cloud-sdk/connectivity/internal');
+
 let listOverride = null;
-/** Hook de teste da listagem. null = volta ao SDK. */
+/** Hook de teste da listagem. null = volta ao caminho real (token OBRIGATÓRIO). */
 function _setListLookup(fn) { listOverride = typeof fn === 'function' ? fn : null; }
-function lookupAll(opts) {
-  return listOverride ? listOverride(opts) : connectivity.getAllDestinationsFromDestinationService(opts);
+async function lookupAll(opts) {
+  if (listOverride) return listOverride(opts);
+  // Invariante interna (não é contrato de API): listagem sem o token PROVADO é
+  // erro de programação — o único call site é listSourceCandidates, que amarra.
+  if (!opts?.token) {
+    const err = new Error('lookupAll sem token provado — a listagem só roda com o token que assertTenantToken devolveu (DT-CTX-DESTLIST-TOKEN-SPLIT-01)');
+    err.code = 'DESTLIST_TOKEN_UNBOUND';
+    throw err;
+  }
+  const uri = internal.getDestinationServiceCredentials().uri;
+  const [instance, subaccount] = await Promise.all([
+    internal.fetchDestinations(uri, opts.token, 'instance', { useCache: false }),
+    internal.fetchDestinations(uri, opts.token, 'subaccount', { useCache: false }),
+  ]);
+  return [...instance, ...subaccount].map((d) => { delete d.authTokens; return d; });
 }
 
 let tokenOverride = null;
@@ -352,6 +377,11 @@ async function assertTenantToken(opts, subdomain) {
     );
     throw asError(destinationListingTenantUnresolved());
   }
+
+  // O token PROVADO é devolvido para a listagem usar EXATAMENTE ele — guarda e
+  // operação deixam de ser duas aquisições independentes (o par cache-de-5-min
+  // × troca nova era o furo da DT-CTX-DESTLIST-TOKEN-SPLIT-01).
+  return token;
 }
 
 /**
@@ -395,10 +425,13 @@ async function listSourceCandidates({ subdomain, jwt, isAvailable } = {}) {
 
   // A guarda compara o tenant DENTRO do token emitido com o pedido: se o
   // serviço cair no provider (o fallback silencioso do finding F1), o `zdn`
-  // diverge e a listagem é recusada em vez de mostrar conexões da MAV.
-  await assertTenantToken(opts, subdomain);
+  // diverge e a listagem é recusada em vez de mostrar conexões da MAV. O token
+  // que ELA provou é o token que a listagem usa — uma aquisição, não duas
+  // (DT-CTX-DESTLIST-TOKEN-SPLIT-01: com aquisições independentes, a guarda
+  // podia passar pelo cache enquanto a listagem caía no degrau de provider).
+  const token = await assertTenantToken(opts, subdomain);
 
-  const all = (await lookupAll({ ...opts, useCache: false })) || [];
+  const all = (await lookupAll({ ...opts, useCache: false, token })) || [];
   const out = [];
   const vistos = new Set();
   for (const d of all) {

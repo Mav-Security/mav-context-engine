@@ -19,9 +19,21 @@
     "profile": "mtx-sidecar",
     "requires": {
       "[production]": {
+        "db": {
+          "pool": {
+            "min": 0,
+            "max": 5,
+            "acquireTimeoutMillis": 10000
+          }
+        },
         "platform-db": {
           "kind": "hana",
-          "vcap": { "name": "mav-ctx-hdi" }
+          "vcap": { "name": "mav-ctx-hdi" },
+          "pool": {
+            "min": 0,
+            "max": 5,
+            "acquireTimeoutMillis": 10000
+          }
         },
         "destinations": true,
         "html5-host": true,

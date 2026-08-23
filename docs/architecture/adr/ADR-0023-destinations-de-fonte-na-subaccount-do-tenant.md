@@ -4,33 +4,31 @@ Cada assinante cadastra as destinations das próprias fontes na própria subacco
 
 ## Contexto
 
-O [ADR-0019](archived/ADR-0019-fontes-via-btp-destinations.md) acertou o essencial — conexão de fonte vive **exclusivamente** em BTP Destination, com contrato `MAV.*`, sem tela nem custódia de credencial no produto — mas errou a **localização**: fixou a destination na subaccount do **provider**, rejeitando a alternativa por tenant com uma justificativa factualmente incorreta ("consumo cross-subaccount exige infraestrutura de confiança adicional por cliente"). O Destination Service é **nativamente multitenant**: uma app SaaS com XSUAA `tenant-mode: shared` (que este produto tem desde a F1) resolve destinations mantidas **na subaccount do subscriber** passando o contexto do tenant (`jwt` da requisição ou `iss` com o subdomínio) — e a referência (Sentinel) operou exatamente esse modelo em produção, inclusive com guarda explícita contra fallback ao provider (`requireSubscriberContext`).
+O [ADR-0019](archived/ADR-0019-fontes-via-btp-destinations.md) acertou o essencial — conexão de fonte vive **exclusivamente** em BTP Destination, com contrato `MAV.*`, sem tela nem custódia de credencial no produto — mas errou a **localização**: fixou a destination na subaccount do **provider**, rejeitando a alternativa por tenant com uma justificativa factualmente incorreta ("consumo cross-subaccount exige infraestrutura de confiança adicional por cliente"). O Destination Service é **nativamente multitenant**: uma app SaaS com XSUAA em `tenant-mode: shared` resolve destinations mantidas **na subaccount do subscriber** passando o contexto do tenant (`jwt` da requisição ou `iss` com o subdomínio), e a guarda contra fallback ao provider é parte conhecida desse padrão.
 
-O operador identificou o defeito em 2026-08-08, após F4/F5 em runtime: *"o cadastro de sistemas-fonte é feito POR TENANT — cada tenant busca na própria subaccount subscribed as destinations"*. Quatro fatos sustentam a correção:
+A pergunta em aberto, portanto, não é *onde a conexão é declarada* — isso o ADR-0019 resolveu — mas em qual subaccount ela vive: a do provider da solução ou a do assinante que a consome. Quatro fatos sustentam a segunda resposta:
 
-1. **O dado da fonte é por subaccount.** O Audit Log, o IAS e o CF que o cliente quer vigiar são os da subaccount/paisagem DELE — a credencial de leitura só pode nascer lá. No modelo do ADR-0019, o smoke da F4 leu o audit log **do provider** como se fosse do tenant: adequado como teste, impossível como produto.
-2. **Self-service**: destination no provider transforma todo onboarding de fonte em ato do operador MAV — incompatível com o P7 (valor em minutos, trial self-service). O ADR-0019 registrou isso como custo aceito; com N clientes é insustentável.
+1. **O dado da fonte é por subaccount.** O Audit Log, o IAS e o CF que o cliente quer vigiar são os da subaccount/paisagem DELE — a credencial de leitura só pode nascer lá. Destination no provider faz o produto ler o ambiente do provider como se fosse o do assinante: adequado como teste, impossível como produto.
+2. **Self-service**: destination no provider transforma todo onboarding de fonte em ato do operador MAV — incompatível com a promessa de valor em minutos e trial self-service. O ADR-0019 registrou isso como custo aceito; com N clientes é insustentável.
 3. **Custódia e raio de dano**: credenciais dos sistemas de TODOS os clientes numa subaccount que os clientes não governam (não veem, não rotacionam, não revogam) — inaceitável em assessment, e um único comprometimento expõe todos.
-4. **Cloud Connector (F4b)**: conecta-se a uma subaccount. No modelo antigo, o on-premise do cliente teria que se conectar à subaccount da MAV, junto de outros clientes; no modelo por tenant, conecta-se à subaccount do próprio cliente — o padrão SAP.
+4. **Cloud Connector**: conecta-se a uma subaccount. No modelo do provider, o on-premise do cliente teria que se conectar à subaccount da MAV, junto de outros clientes; no modelo por tenant, conecta-se à subaccount do próprio cliente — o padrão SAP.
 
 ## Decisão
 
 Adotamos **destinations de sistema-fonte na subaccount do ASSINANTE**, resolvidas tenant-aware:
 
 1. **Cadastro**: o cliente cria as destinations das suas fontes (Audit Log da subaccount dele, S/4, IAS, CPI, …) **na própria subaccount subscrita**, pela tela padrão do cockpit — que ele acessa e governa. O contrato `MAV.*` (`MAV.connectorType` etc.) permanece o do ADR-0019, inalterado.
-2. **Resolução tenant-aware**: o ponto único (`srv/lib/destinations.js`) resolve com o contexto do tenant — `jwt` quando houver requisição; `iss` (subdomínio do subscriber, que o `platform-reader` já projeta) nos workers. A instância `destination/lite` do provider é o veículo; as ENTRADAS lidas são as do subscriber.
-3. **Fallback ao provider é PROIBIDO para fontes** (guarda estrutural + teste proibitivo): destination de fonte não encontrada no tenant → erro tipado, nunca leitura de uma destination homônima do provider — ler a fonte de outro contexto seria vazamento. (Mesma guarda que a referência operava.)
-4. **O que permanece no provider** (exceções nomeadas): o **canal central de notificação** (`SMTP_MAIL` — ADR-0006 §1, default zero-config; canais próprios do tenant são o modo avançado/F5b, que resolve tenant-aware pela mesma mecânica) e os **serviços consumidos por binding** (HANA/service-manager, XSUAA, ALS, Object Store). Conteúdo managed (packs) segue built-in (ADR-0022).
-5. **Escopo**: vale para toda fonte de ingestão (pull e push/F4b — o Cloud Connector do cliente conecta na subaccount DELE). A UI (F7) lista as destinations **do tenant** filtradas por `MAV.connectorType` — sem tela de cadastro, como antes.
-
-**Migração (DEV)**: a fonte de teste atual aponta para destination no provider; ao implementar, o operador recria a destination na subaccount do consumer de teste e a fonte passa a ler o audit log **do consumer** — que é, aliás, a primeira validação honesta do produto real.
+2. **Resolução tenant-aware**: o ponto único de resolução de destinations resolve com o contexto do tenant — `jwt` quando houver requisição; `iss` (subdomínio do subscriber, projetado pelo leitor de plataforma) nos workers. A instância `destination/lite` do provider é o veículo; as ENTRADAS lidas são as do subscriber.
+3. **Fallback ao provider é PROIBIDO para fontes** (guarda estrutural + teste proibitivo): destination de fonte não encontrada no tenant → erro tipado, nunca leitura de uma destination homônima do provider — ler a fonte de outro contexto seria vazamento.
+4. **O que permanece no provider** (exceções nomeadas): o **canal central de notificação** (`SMTP_MAIL` — ADR-0006 §1, default zero-config; canais próprios do tenant são o modo avançado, que resolve tenant-aware pela mesma mecânica) e os **serviços consumidos por binding** (HANA/service-manager, XSUAA, ALS, Object Store). Conteúdo managed (packs) segue built-in (ADR-0022).
+5. **Escopo**: vale para toda fonte de ingestão (pull e push — o Cloud Connector do cliente conecta na subaccount DELE). A UI lista as destinations **do tenant** filtradas por `MAV.connectorType` — sem tela de cadastro no produto.
 
 ## Alternativas rejeitadas
 
 ### Manter destinations de fonte no provider (ADR-0019 §1)
 
-- **Descrição:** o modelo vigente até esta data.
-- **Motivo da rejeição:** os 4 fatos do Contexto — dado por subaccount (o produto leria o ambiente errado), onboarding sem self-service, custódia/raio de dano invertidos, Cloud Connector inviável. A premissa técnica da rejeição original ("exige infraestrutura adicional") é falsa: a resolução por subscriber é nativa do Destination Service com o XSUAA shared existente.
+- **Descrição:** manter a destination de fonte na subaccount do provider, como o ADR-0019 fixou.
+- **Motivo da rejeição:** os 4 fatos do Contexto — dado por subaccount (o produto leria o ambiente errado), onboarding sem self-service, custódia/raio de dano invertidos, Cloud Connector inviável. A premissa técnica da rejeição original ("exige infraestrutura adicional") é falsa: a resolução por subscriber é nativa do Destination Service com XSUAA em `tenant-mode: shared`.
 
 ### Espelhar credenciais do cliente em tabela/keystore do produto
 
@@ -46,20 +44,22 @@ Adotamos **destinations de sistema-fonte na subaccount do ASSINANTE**, resolvida
 
 ### Positivas
 
-- O produto passa a ler **os ambientes do cliente** — o que ele vende — com onboarding self-service (cliente cadastra a fonte no próprio cockpit e cria a `Source` apontando para ela).
+- O produto lê **os ambientes do cliente** — o que ele vende — com onboarding self-service (cliente cadastra a fonte no próprio cockpit e cria a `Source` apontando para ela).
 - Custódia correta: credencial nasce, roda e morre na conta do cliente; rotação/revogação sem tocar a MAV; isolamento por assinatura também na camada de conexão.
-- F4b destravada do jeito certo: Cloud Connector do cliente na subaccount do cliente.
-- O harvest já contém o padrão pronto (`iss`/`requireSubscriberContext` do conector da referência) — a adaptação da F4 o removeu por obediência ao ADR-0019 e agora o restaura.
+- Conectividade on-premise pelo caminho certo: Cloud Connector do cliente na subaccount do cliente.
+- Nada a inventar: a resolução por subscriber (`iss` + guarda de contexto obrigatório) é padrão conhecido da plataforma, não mecanismo próprio do produto.
 
 ### Negativas e custos aceitos
 
-- **Retrabalho da F4** (aceito e pequeno): `destinations.js` ganha contexto de tenant, o executor SCAN passa o subdomínio (o `platform-reader` já o fornece), e a guarda anti-fallback vira teste proibitivo — frente própria de código, com migração da destination de teste para o consumer.
-- Diagnóstico de fonte passa a depender do cockpit do CLIENTE (a MAV não vê a destination dele) — o produto compensa com erros tipados que apontam o campo (`destination_not_found`/`destination_missing_contract` já existem) e com a doc de onboarding por conector.
-- Suporte guiado: instruir o cliente a cadastrar (doc + UI F7 com filtro) em vez de fazer por ele.
+- **Custo de implementação** (aceito e pequeno): a resolução de destinations carrega contexto de tenant, o executor SCAN propaga o subdomínio do subscriber e a guarda anti-fallback vira teste proibitivo.
+- Diagnóstico de fonte depende do cockpit do CLIENTE (a MAV não vê a destination dele) — o produto compensa com erros tipados que apontam o campo (`destination_not_found`/`destination_missing_contract`) e com a doc de onboarding por conector.
+- Suporte guiado: instruir o cliente a cadastrar (doc + UI com filtro) em vez de fazer por ele.
 
 ## Status
 
 Aceita — 2026-08-08 *(aprovada pelo operador: "aprovo a 23"; a remoção física do ADR-0019 segue a política de limpeza de documentos vivos, executada pelo PLAN de correção de arquitetura)*.
+
+- **2026-08-21** — Normalização editorial para a forma "ADR é princípio" (AGENTS.md 12c): estado de projeto, datas, medições, âncoras de código e referências a artefatos de processo saíram do corpo — passam a viver nos PLANs que materializam a decisão. **Nenhuma definição funcional mudou**: decisão, alternativas e consequências permanecem as mesmas.
 
 ## Observações
 

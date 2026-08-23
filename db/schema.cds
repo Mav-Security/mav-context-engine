@@ -226,9 +226,17 @@ entity Sources : cuid, managed {
 entity Rules : cuid, managed {
   name               : String(100) not null;
   description        : String(1000);
-  field              : String(100) not null;   // caminho plano no evento normalizado
-  operator           : RuleOperator not null;
+  // ── A condição, em UM de dois modos (ADR-0033; guard de modo no service) ──
+  // MODO V1 — condição única nas 3 colunas abaixo (nullable desde a árvore:
+  // regra em modo árvore as deixa NULL; linha v1 continua preenchendo as 3).
+  field              : String(100);            // caminho plano no evento normalizado
+  operator           : RuleOperator;
   value              : String(1000);           // IN_LIST: JSON array; IS_SET: ignorado
+  // MODO ÁRVORE — dialeto do Sentinel por cópia adaptada (ADR-0033 r.1):
+  // `{"when": <nó>}` com all/any/not e folha {field, op, value|valueField},
+  // `op` minúsculo. AUTORITATIVA quando presente; compilada na escrita, na
+  // publicação e na instalação de pack — árvore malformada nunca persiste.
+  definition         : LargeString;
   criticality        : Criticality not null default 'MEDIUM';
   cooldownMinutes    : Integer not null default 60;    // definição; supressão é F5
   notify             : Boolean not null default true;  // definição; entrega é F5
@@ -288,6 +296,22 @@ entity RuleMatrices : cuid, managed {
   // USER = do cliente (cópia ou criada do zero).
   origin            : String(10) not null default 'USER';     // 'MAV' | 'USER'
   baselineProtected : Boolean not null default false;         // protege CONTEÚDO/composição, nunca o `active`
+
+  // Afinidade da matriz com um TIPO DE CONECTOR (1 matriz baseline por tipo de
+  // conector). Regra é sempre específica de um conector — a mesma folha que
+  // casa um evento de Audit Log nunca casa um changelog de IAS —, então avaliar
+  // uma matriz contra fonte de OUTRO conector é custo puro por evento.
+  //
+  // NULL = avalia TODAS as fontes (comportamento anterior, preservado em toda
+  // matriz existente). A matriz gerenciada de um pack herda o `connectorType`
+  // declarado no pack; matriz do cliente pode editá-lo.
+  //
+  // O classificador pula a matriz somente quando OS DOIS lados são conhecidos e
+  // diferem: fonte sem `MAV.connectorType` na destination tem esta coluna NULL
+  // (caso real — ver `Sources.connectorType`) e continua sendo avaliada. Na
+  // dúvida, avalia-se: falso negativo por filtro é pior que avaliação a mais, e
+  // o `when` da regra é quem decide.
+  connectorType     : String(30);
 
   // Canal de saída DESTA matriz (ADR-0024 decisão 7). Os modos avançados
   // (SMTP do tenant, ANS) chegam na F5b — o enum já é o ponto único.
@@ -571,6 +595,97 @@ entity CooldownStates {
   // matrizes é o comportamento CORRETO: são dois públicos distintos.
   key matrix        : Association to RuleMatrices;
       suppressUntil : Timestamp not null;
+}
+
+/**
+ * Estado parcial de agregação ([ADR-0035]) — a memória que uma regra de
+ * limiar precisa ter ENTRE lotes de classificação.
+ *
+ * A chave É o escopo de contagem: (matriz, regra, início-da-janela, grupo).
+ * A **matriz** entra pelo mesmo motivo do cooldown acima — a unidade de
+ * avaliação e de achado do produto é a matriz (ADR-0024): a mesma regra em
+ * duas matrizes conta e dispara separadamente, para dois públicos distintos.
+ *
+ * `windowStart` é `floor(occurredAt / janela) * janela` — função pura do
+ * instante do EVENTO, nunca do relógio de quem classifica: o mesmo evento cai
+ * na mesma janela em qualquer máquina, a qualquer hora que seja processado.
+ *
+ * `fired` é o árbitro do disparo único: a transição para `true` é um UPDATE
+ * condicional (`WHERE fired = false`) e só quem afeta a linha emite o achado —
+ * dois caminhos de classificação concorrentes nunca alarmam em dobro.
+ *
+ * NÃO é histórico: janela encerrada é estado morto, expurgado pelo próprio
+ * estágio de classificação (por isso `RETENTION_EXEMPT` em srv/lib/retention.js).
+ * Reclassificação deliberada de eventos passados reconstrói do zero.
+ */
+entity AggregateStates {
+  key matrix       : Association to RuleMatrices;
+  key rule         : Association to Rules;
+  key windowStart  : Timestamp;
+  key groupHash    : String(64);
+      count        : Integer not null default 0;
+      // Só `metric: distinctCount` usa: JSON array dos valores já vistos no
+      // grupo. LargeString porque a cardinalidade é do conteúdo da regra, não
+      // do modelo — o teto duro do matcher é que protege a linha.
+      // NUNCA use esta coluna em predicado: LargeString é NCLOB no HANA e
+      // comparar NCLOB é erro de banco (pitfalls §3.1b). Quem precisa de
+      // compare-and-swap sobre ela usa `count` como token.
+      distinctJson : LargeString;
+      fired        : Boolean not null default false;
+      // ATENÇÃO ao nome: guarda o instante de PROCESSAMENTO da última
+      // contabilização, não o instante do evento. É o sinal de INATIVIDADE que
+      // o expurgo do estágio usa — a idade da janela não serve, porque evento
+      // atrasado (replay, backlog) cria janela antiga que está viva agora.
+      lastEventAt  : Timestamp;
+}
+
+/**
+ * O LIVRO exactly-once da contagem de agregação (ADR-0036).
+ *
+ * Uma linha por CONTRIBUIÇÃO de um evento a uma janela/grupo. A PK natural
+ * `(matrix, rule, event)` é o ÁRBITRO: quem insere conta, e violação de
+ * unicidade significa "este evento já contou" — a mesma arbitragem por escrita
+ * do disparo único e do dedupe de `Findings`, agora valendo por evento.
+ *
+ * A decisão do limiar DERIVA deste livro (contagem das linhas do grupo, com
+ * semântica de travessia), nunca do contador materializado em
+ * `AggregateStates` — aquele é leitura de conveniência e ponto de serialização.
+ *
+ * Ciclo de vida preso ao estado (ADR-0035 r.6): morre na mesma passada do fecho
+ * que apaga a linha do grupo. Livro que sobreviva ao seu estado responderia
+ * "já contou" para uma contagem que recomeçou — e emudeceria a janela.
+ */
+entity AggregateContributions {
+  key matrix      : Association to RuleMatrices;
+  key rule        : Association to Rules;
+  key event       : Association to Events;
+      // Correlação com a linha de estado: serve à contagem do grupo e à purga
+      // conjunta. Tipos comparáveis por decisão — nunca LOB (pitfalls §3.1b).
+      windowStart : Timestamp   not null;
+      groupHash   : String(64)  not null;
+      // Instante de PROCESSAMENTO da contribuição (não o do evento). Duas
+      // funções: é parte da evidência (ADR-0036 r.4 — "quando este evento entrou
+      // na contagem") e separa ERAS da mesma chave no expurgo. Sem ele, um
+      // evento tardio que reviva uma janela já expurgada ressuscitaria o livro
+      // antigo junto com o estado, e a contagem continuaria de onde parou em vez
+      // de recomeçar do zero.
+      recordedAt  : Timestamp   not null;
+}
+
+/**
+ * Exclusão mútua POR FONTE do estágio de classificação (ADR-0036 r.3).
+ *
+ * É OTIMIZAÇÃO, nunca correção: a exatidão da contagem vem do livro acima. Sem
+ * lease adquirível, a classificação segue — mais lenta, nunca errada.
+ *
+ * `holder` é o fencing: renovação e liberação valem apenas para quem detém.
+ * `leaseUntil` no passado = adquirível por outra execução (crash não tranca a
+ * fonte). Auto-gerida: não entra em retenção nem em expurgo de estágio.
+ */
+entity ClassifyLeases {
+  key source     : Association to Sources;
+      holder     : String(36) not null;
+      leaseUntil : Timestamp  not null;
 }
 
 /**

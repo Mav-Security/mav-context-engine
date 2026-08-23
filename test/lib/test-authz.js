@@ -398,6 +398,29 @@ async function rejectsForbidden(promise, what) {
       } finally { restaurar(); }
     });
 
+    await check('TC-F7-7g: a listagem usa EXATAMENTE o token que a guarda provou (DT-CTX-DESTLIST-TOKEN-SPLIT-01)', async () => {
+      // O defeito era estrutural: guarda e listagem faziam DUAS aquisições de
+      // token independentes — a guarda passava pelo cache de 5 min enquanto a
+      // listagem, com troca nova, caía no degrau de provider do SDK. O par
+      // "guarda OK + listagem no provider" era INEXPRIMÍVEL com os hooks,
+      // porque nada ligava o token provado ao lookupAll. Este teste é o que o
+      // fix torna possível: o hook da listagem ASSERTA o vínculo.
+      const tokenProvado = tokenValido('customer-consumer-subaccount');
+      destinations._setServiceToken(async () => tokenProvado);
+      let tokenRecebido = null;
+      destinations._setListLookup(async (opts) => {
+        tokenRecebido = opts?.token;
+        if (!opts?.token) throw new Error('lookupAll chamado SEM token — o vínculo guarda→listagem não existe');
+        return [destDoCliente];
+      });
+      try {
+        const out = await destinations.listSourceCandidates({ jwt: tokenValido('x'), subdomain: 'customer-consumer-subaccount', isAvailable });
+        assert.strictEqual(out.length, 1);
+        assert.strictEqual(tokenRecebido, tokenProvado,
+          'a listagem recebeu um token DIFERENTE do que a guarda provou — duas aquisições de novo');
+      } finally { restaurar(); }
+    });
+
     await check('TC-F7-7e: nomes duplicados (instance + subaccount) não viram linhas repetidas', async () => {
       destinations._setServiceToken(async () => tokenValido('customer-consumer-subaccount'));
       // O SDK concatena os dois níveis sem dedupe (destination-accessor.js:117).

@@ -4,33 +4,36 @@
 
 ## Contexto
 
-Duas entidades do modelo têm identificador natural cuja unicidade por tenant é regra de produto, mas **nenhuma tem constraint no banco** — a unicidade é "política de service" declarada em comentário no schema (`db/schema.cds`, entidades `Systems` e `Sources`) e aplicada por pré-check em JavaScript (`srv/service.js` — guard de `Systems.name` com comparação normalizada, e `recusaDestinationRepetida` para `Sources.destinationName`). Ambos os guards documentam in-loco o mesmo limite: a **janela TOCTOU** entre o SELECT do pré-check e o INSERT — dois CREATEs concorrentes com o mesmo valor passam os dois pré-checks e gravam duplicata **sem erro nenhum**. É o resíduo real da `DT-CTX-SOURCE-UNIQUE-INERTE-01` (reescrita ao resíduo pelo PLAN_CTX_MANUTENCAO_NORMAS em 2026-08-14).
+Duas entidades do modelo têm identificador natural cuja unicidade por tenant é regra de produto. Unicidade admite dois árbitros possíveis, e escolher entre eles é decisão arquitetural, não detalhe de implementação:
+
+- **Constraint de banco** — cobre **todos** os caminhos de escrita por construção, presentes e futuros, mas só sabe implementar o predicado de igualdade que o motor relacional compara. É contrato duradouro de dados: entra por upgrade de esquema em toda a frota multitenant e falha o upgrade de qualquer tenant que já contenha duplicata.
+- **Política de service** — pré-check em código antes da escrita. Expressa qualquer igualdade que o produto queira, inclusive normalizações que o SQL não oferece de forma portátil, mas carrega uma **janela TOCTOU** intrínseca entre o SELECT do pré-check e o INSERT: dois CREATEs concorrentes com o mesmo valor passam os dois pré-checks e gravam duplicata **sem erro nenhum** — e a garantia vale só para os caminhos de escrita que passam pelo guard.
 
 Os dois identificadores não são simétricos, e é essa assimetria que a decisão precisa respeitar:
 
 - **`Sources.destinationName`** é identificador **técnico**: aponta para uma BTP Destination (ADR-0023), e a comparação de igualdade é **exata após trim** — o mesmo predicado que uma UNIQUE de banco implementa. Uma fonte por destination é invariante do wizard.
-- **`Systems.name`** é **rótulo humano**: a igualdade do produto é **normalizada** (trim + `toLowerCase()` Unicode — o caso real do usuário foi "PRODUÇÃO" vs "produção", TC-F7-13), e o comentário do guard registra por que isso roda em JS: o `LOWER()` do SQLite é ASCII-only. Uma UNIQUE crua em `name` **não** implementa essa igualdade — duas grafias distintas do mesmo rótulo passariam pela constraint e continuariam indistinguíveis no seletor do assistente.
+- **`Systems.name`** é **rótulo humano**: a igualdade do produto é **normalizada** (trim + `toLowerCase()` Unicode), porque duas grafias que diferem só em caixa ou espaço designam o mesmo sistema para quem opera o produto. Essa igualdade não é expressável de forma portátil em SQL — o `LOWER()` de um motor relacional não é garantidamente Unicode-aware — e por isso vive na aplicação. Uma UNIQUE crua em `name` **não** implementa essa igualdade: duas grafias distintas do mesmo rótulo passariam pela constraint e continuariam indistinguíveis no seletor do assistente.
 
-O contexto imediato: o PLAN_CTX_GUARDRAILS_CUD instala o hook global que converte violação de UNIQUE em `409 entity_duplicate_key` (G1) — ou seja, o custo de *ler* uma violação de constraint como erro legível deixa de existir. A anotação relevante é a forma de **entidade** do `@assert.unique` (a forma de elemento é inerte no DDL — medido, comentário em `db/schema.cds` na própria entidade `Sources`). Constraint de banco é contrato duradouro de dados (`cds upgrade` em toda a frota multitenant; falha se houver duplicata pré-existente), portanto a escolha é estrutural e se registra aqui — o PLAN referencia, não decide.
+Duas propriedades de forma fecham o quadro. A anotação `@assert.unique` só gera constraint no DDL na forma de **entidade** — a forma de elemento é inerte. E o custo de *ler* uma violação de constraint como erro legível desaparece onde existe conversão global de violação de UNIQUE em `409 entity_duplicate_key`: sem ela, o árbitro certo devolve erro opaco; com ela, a constraint é tão apresentável quanto o pré-check.
 
 ## Decisão
 
-1. **`Sources.destinationName` ganha constraint real** — forma de entidade `@assert.unique: { destination: [destinationName] }` em `db/schema.cds` — entregue pelo PLAN_CTX_GUARDRAILS_CUD junto com dois pré-requisitos do mesmo PLAN: (a) o service passa a **persistir** o valor com trim (hoje só compara com trim e grava cru — sem isso, `' d1 '` e `'d1'` seriam linhas distintas para a constraint e a mesma destination para o produto); (b) o hook G1 converte a violação em `409 entity_duplicate_key`. O pré-check de service existente (`recusaDestinationRepetida`) **permanece** — ele dá a mensagem específica (`source_destination_taken`) no caminho comum; a constraint é o árbitro do caso concorrente que o pré-check não alcança.
+1. **`Sources.destinationName` ganha constraint real** — forma de entidade `@assert.unique: { destination: [destinationName] }` no modelo de dados — sob dois pré-requisitos inseparáveis dela: (a) o service **persiste** o valor com trim (comparar com trim e gravar cru faria de `' d1 '` e `'d1'` duas linhas distintas para a constraint e a mesma destination para o produto); (b) a violação de UNIQUE é convertida em `409 entity_duplicate_key`. O pré-check de service (`recusaDestinationRepetida`) **permanece** — ele dá a mensagem específica (`source_destination_taken`) no caminho comum; a constraint é o árbitro do caso concorrente que o pré-check não alcança.
 2. **`Systems.name` permanece política de service** — pré-check normalizado + janela TOCTOU documentada in-loco como limite conhecido. **Gatilho de promoção registrado:** este item volta a ADR (novo) quando (a) existir migração de dados planejada que já exija transformação em `Systems` (a coluna normalizada persistida pega carona), **ou** (b) uma duplicata real de `Systems.name` for observada em tenant produtivo — o que ocorrer primeiro.
-3. **Escopo onde esta decisão NÃO vale:** as 4 constraints já existentes no DDL (`RuleMatrices.name`, `MatrixNotificationTargets`, `Events`, `Findings`) não mudam; a conversão genérica unique→409 (G1), o payload estrito (G3) e a integridade referencial (G4) são decisões do PLAN_CTX_GUARDRAILS_CUD, não deste ADR.
-4. **Pré-condição operacional da constraint:** contagem de duplicatas pré-existentes de `destinationName` no DEV **antes** do upgrade (a constraint falha o deploy do tenant se houver); existindo duplicata, a limpeza é ato do operador e a constraint entra depois dela.
+3. **Escopo onde esta decisão NÃO vale:** as constraints de unicidade já existentes no DDL (`RuleMatrices.name`, `MatrixNotificationTargets`, `Events`, `Findings`) não mudam; a conversão genérica unique→409, o payload estrito e a integridade referencial são regras gerais de guardrail de CUD, decididas fora deste ADR.
+4. **Pré-condição operacional da constraint:** nenhum tenant pode conter duplicata pré-existente de `destinationName` quando a constraint entra — a verificação prévia é obrigatória, porque a constraint falha o deploy do tenant se houver; existindo duplicata, a limpeza é ato do operador e a constraint entra depois dela.
 
 ## Alternativas rejeitadas
 
 ### Constraint nas duas colunas (inclusive `Systems.name`)
 
 - **Descrição:** `@assert.unique` de entidade também em `Systems.name`, fechando o TOCTOU dos dois identificadores no banco.
-- **Motivo da rejeição:** UNIQUE em `name` **não implementa a igualdade do produto** (normalizada Unicode) — "PRODUÇÃO" e "produção" continuariam coexistindo, que é exatamente o caso real que motivou o guard (TC-F7-13). O fechamento honesto exige **coluna normalizada persistida** + limpeza dos duplicados já existentes no DEV + `cds upgrade` de frota — mudança de modelo desproporcional a uma colisão que exige dois admins do mesmo tenant digitando o mesmo rótulo no mesmo instante. Constraint que não implementa a regra real é falsa segurança: passa a existir um árbitro no banco que arbitra o predicado errado.
+- **Motivo da rejeição:** UNIQUE em `name` **não implementa a igualdade do produto** (normalizada Unicode) — duas grafias do mesmo rótulo que difiram só em caixa continuariam coexistindo, que é exatamente a colisão que a igualdade normalizada existe para resolver. O fechamento honesto exige **coluna normalizada persistida** + limpeza dos duplicados pré-existentes + upgrade de esquema em toda a frota — mudança de modelo desproporcional a uma colisão que exige dois admins do mesmo tenant digitando o mesmo rótulo no mesmo instante. Constraint que não implementa a regra real é falsa segurança: instala no banco um árbitro que arbitra o predicado errado.
 
 ### Manter política de service nas duas colunas (status quo)
 
 - **Descrição:** nenhuma constraint nova; os dois TOCTOUs seguem documentados como limite conhecido.
-- **Motivo da rejeição:** para `Sources.destinationName` o fechamento é **barato e exato** — a igualdade do produto é a igualdade da constraint (exata pós-trim), a anotação é uma linha, e o hook G1 do mesmo PLAN já entrega o 409 legível. Manter aberta uma janela de duplicata silenciosa que o banco fecha de graça — numa coluna que é chave técnica de conector — seria conservar o defeito por simetria com um caso (`Systems.name`) cujo custo é de outra ordem.
+- **Motivo da rejeição:** para `Sources.destinationName` o fechamento é **barato e exato** — a igualdade do produto é a igualdade da constraint (exata pós-trim), a anotação é uma linha, e a conversão genérica de violação de UNIQUE já entrega o 409 legível. Manter aberta uma janela de duplicata silenciosa que o banco fecha de graça — numa coluna que é chave técnica de conector — seria conservar o defeito por simetria com um caso (`Systems.name`) cujo custo é de outra ordem.
 
 ### Fechar o TOCTOU na aplicação (serialização/lock no pré-check)
 
@@ -41,18 +44,20 @@ O contexto imediato: o PLAN_CTX_GUARDRAILS_CUD instala o hook global que convert
 
 ### Positivas
 
-- A janela TOCTOU de `Sources.destinationName` (documentada em `srv/service.js` e descrita na `DT-CTX-SOURCE-UNIQUE-INERTE-01`) é **fechada pelo árbitro certo**: sob corrida, um CREATE vence e o outro recebe `409 entity_duplicate_key` — nunca duplicata silenciosa.
-- O invariante do wizard (uma fonte por destination) passa a valer **por construção**, para qualquer caminho de escrita presente ou futuro.
-- A assimetria entre os dois identificadores fica **decidida e datada**, com gatilho objetivo de revisão — em vez de re-discutida a cada PLAN que tangencia a região.
-- O trim persistido elimina a divergência "compara com trim, grava cru" — o dado passa a ser o que o produto compara.
+- A janela TOCTOU de `Sources.destinationName` é **fechada pelo árbitro certo**: sob corrida, um CREATE vence e o outro recebe `409 entity_duplicate_key` — nunca duplicata silenciosa.
+- O invariante do wizard (uma fonte por destination) vale **por construção**, para qualquer caminho de escrita presente ou futuro.
+- A assimetria entre os dois identificadores fica **decidida**, com gatilho objetivo de revisão — em vez de re-discutida a cada mudança que tangencia a região.
+- O trim persistido elimina a divergência entre comparar com trim e gravar cru — o dado armazenado é exatamente o que o produto compara.
 
 ### Negativas e custos aceitos
 
-- **Upgrade de frota com pré-condição de dados:** a constraint falha o `cds upgrade` de qualquer tenant com duplicata pré-existente; a contagem prévia e a eventual limpeza (ato do operador) entram no caminho crítico da entrega do PLAN_CTX_GUARDRAILS_CUD.
+- **Upgrade de frota com pré-condição de dados:** a constraint falha o upgrade de esquema de qualquer tenant com duplicata pré-existente; a verificação prévia e a eventual limpeza (ato do operador) entram no caminho crítico de qualquer entrega que introduza a constraint.
 - **Divergência deliberada entre colunas irmãs:** um identificador com constraint, outro com política — quem ler o schema precisa do comentário in-loco (mantido) e deste ADR para entender que a diferença é decisão, não esquecimento.
 - **`Systems.name` continua com a janela aberta** até o gatilho da Decisão 2 — duplicata sob corrida permanece possível ali, aceita por ser o caso de custo desproporcional.
-- Mensagens do caminho concorrente (`entity_duplicate_key`) nascem genéricas (rótulo best-effort do driver — regra de segurança do PLAN §3.1), menos específicas que a do pré-check (`source_destination_taken`); é o preço de o árbitro ser genérico.
+- Mensagens do caminho concorrente (`entity_duplicate_key`) nascem genéricas (rótulo best-effort do driver, por regra de segurança), menos específicas que a do pré-check (`source_destination_taken`); é o preço de o árbitro ser genérico.
 
 ## Status
 
 Aceita — 2026-08-14 (aprovada pelo operador na mesma data, ao autorizar a derivação do PROMPT_CTX_GUARDRAILS_CUD). A partir desta data o corpo é inalterável — adendos datados só na seção `## Observações`.
+
+- **2026-08-21** — Normalização editorial para a forma "ADR é princípio" (AGENTS.md 12c): estado de projeto, datas, medições, âncoras de código e referências a artefatos de processo saíram do corpo — passam a viver nos PLANs que materializam a decisão. **Nenhuma definição funcional mudou**: decisão, alternativas e consequências permanecem as mesmas.

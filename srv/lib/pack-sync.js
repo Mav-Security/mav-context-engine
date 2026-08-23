@@ -32,18 +32,9 @@ const { buildSnapshot, snapshotHash } = require('./matrices');
 const { affectedRows } = require('./job-queue');
 const { asError, isUniqueViolation, matrixVersionConflict, entityNotFoundById } = require('./errors');
 
-/** Snapshot que a `RuleVersion` congela — mesmo formato do publishRule. */
-function buildDefinition(rule, sourceIds = []) {
-  return {
-    field: rule.field,
-    operator: rule.operator,
-    value: rule.value,
-    criticality: rule.criticality,
-    cooldownMinutes: rule.cooldownMinutes,
-    notify: rule.notify,
-    sources: sourceIds,
-  };
-}
+// Snapshot da regra: PONTO ÚNICO em rule-definition.js (ADR-0033) — mesmo
+// formato do publishRule por construção, não por disciplina de cópia.
+const { buildDefinition } = require('./rule-definition');
 
 const RULES = 'mav.context.Rules';
 const RULE_VERSIONS = 'mav.context.RuleVersions';
@@ -244,10 +235,32 @@ async function publishMatrixVersion(db, cds, matrixId, { publishedBy = 'pack-syn
  */
 async function ensureManagedMatrix(db, cds, pack, { now, by, logger = console } = {}) {
   const { SELECT, INSERT, UPDATE } = cds.ql;
-  if (pack?.matrix_ID) return { matrixId: pack.matrix_ID, created: false };
-
   const packId = pack?.packId;
   const catalogPack = packs.byId(packId);
+
+  if (pack?.matrix_ID) {
+    // MIGRAÇÃO — a matriz gerenciada já existe (tenant instalado antes de o
+    // pack declarar afinidade). Ela ganha o `connectorType` do catálogo na
+    // primeira passada após o deploy, sem republicar nada: a afinidade é filtro
+    // de AVALIAÇÃO, não conteúdo do snapshot.
+    //
+    // Só ESCREVE quando o catálogo declara um valor e a matriz está diferente.
+    // Nunca LIMPA: pack que não declara afinidade deixa a matriz como está —
+    // apagar um valor por omissão do catálogo alargaria a avaliação em silêncio.
+    if (catalogPack?.connectorType) {
+      const atual = await db.run(
+        SELECT.one.from(RULE_MATRICES).columns('connectorType').where({ ID: pack.matrix_ID })
+      );
+      if (atual && atual.connectorType !== catalogPack.connectorType) {
+        await db.run(UPDATE(RULE_MATRICES)
+          .set({ connectorType: catalogPack.connectorType })
+          .where({ ID: pack.matrix_ID }));
+        logger.info?.(`[pack-sync] matriz ${pack.matrix_ID} do pack '${packId}' migrada para connectorType '${catalogPack.connectorType}'`);
+      }
+    }
+    return { matrixId: pack.matrix_ID, created: false };
+  }
+
   // O banco é monolíngue no CANÔNICO (en — ADR-0032); o catálogo traz {pt,en}.
   const name = packs.canonicalText(pack?.name) || packs.canonicalText(catalogPack?.name) || packId;
   const nowIso = isoTime(now);
@@ -283,6 +296,9 @@ async function ensureManagedMatrix(db, cds, pack, { now, by, logger = console } 
     status: 'draft',             // vira 'published' no publishMatrixVersion abaixo
     origin: 'MAV',
     baselineProtected: pack?.baselineProtected === true,
+    // 1 pack = 1 matriz = 1 tipo de conector: a matriz herda a afinidade
+    // declarada no catálogo. Pack sem afinidade → NULL → avalia todas as fontes.
+    connectorType: catalogPack?.connectorType ?? null,
   }));
 
   if (ordered.length) {
@@ -457,6 +473,9 @@ async function syncInstalledPacks(db, { cds, logger = console, now: nowIn } = {}
         field: rule.field,
         operator: rule.operator,
         value: packs.normalizeValue(rule.value),
+        // Árvore (ADR-0033): objeto no catálogo → string no banco; regra
+        // simples fica com null aqui — um modo por linha.
+        definition: packs.normalizeValue(rule.definition),
         criticality: rule.criticality || 'MEDIUM',
         cooldownMinutes: rule.cooldownMinutes ?? 60,
         notify: rule.notify !== false,

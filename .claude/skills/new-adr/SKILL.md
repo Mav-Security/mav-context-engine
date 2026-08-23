@@ -44,6 +44,7 @@ Decisão **estrutural**: difícil de reverter, afeta mais de um módulo/reposit�
 5. **Adicionar a linha ao índice:** tabela da seção "## 5. Índice dos ADRs deste repositório" do README dos ADRs — mesma forma das linhas existentes: número NNNN como link markdown para o arquivo novo, título e status `Proposta`.
 6. **Validações finais (todas devem passar):**
    - Autorrevisão pelo "## 6. Checklist de qualidade de um ADR" do README dos ADRs.
+   - `node scripts/lint-adr-principle.js` → exit 0 — **a ADR inteira é princípio** (nada de data, âncora arquivo:linha, artefato de processo, linguagem temporal/medição ou ambiente fora de Status/Observações); em hit, MOVER o texto para o PLAN, nunca afrouxar o detector.
    - `ls docs/architecture/adr/ADR-NNNN-<slug>.md` → existe; número não colide com nenhum arquivo existente.
    - `grep -c "ADR-NNNN" docs/architecture/adr/README.md` → ≥1 (linha do índice adicionada).
    - `grep -c "Alternativa" docs/architecture/adr/ADR-NNNN-<slug>.md` → ≥2 alternativas rejeitadas.

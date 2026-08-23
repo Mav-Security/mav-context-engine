@@ -140,6 +140,49 @@ Content-Type: application/json
 GET {{host}}/main/Rules?$filter=origin eq 'PACK'&$select=name,criticality,baselineProtected,currentVersionNo
 Authorization: Bearer {{token}}
 
+### Instalar o corpus de Audit Log — 32 regras + matriz AUDITLOG, INATIVA
+POST {{host}}/main/installContentPack
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "packId": "btp-auditlog-corpus" }
+
+### A matriz gerenciada nasce inativa e com a afinidade do pack
+GET {{host}}/main/RuleMatrices?$filter=origin eq 'MAV'&$select=name,active,connectorType,publishedVersion
+Authorization: Bearer {{token}}
+
+### As 4 regras de LIMIAR do corpus
+### `definition` é LargeString (NCLOB no HANA) e NÃO se filtra — nem por
+### `contains`, nem por igualdade (pitfalls §3.1b). Traga as regras do pack e
+### confira o bloco `aggregate` na resposta, do lado do cliente.
+GET {{host}}/main/Rules?$filter=pack_packId eq 'btp-auditlog-corpus'&$select=ruleKey,criticality,cooldownMinutes,currentVersionNo
+Authorization: Bearer {{token}}
+
+### Ligar o corpus — a partir daqui os eventos NOVOS passam a ser avaliados
+### (semear evento ANTES de ativar mede vácuo: a matriz inativa não avalia nada)
+POST {{host}}/main/setMatrixActive
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "matrix": "<ID-da-matriz-do-corpus>", "active": true }
+
+### Silenciar UMA regra do corpus (permitido: o pack não é protegido)
+### (substitua <ID> por uma regra com pack_packId = 'btp-auditlog-corpus')
+PATCH {{host}}/main/Rules(<ID>)
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "enabled": false }
+
+### Reverter uma regra do corpus → 403 rule_pack_content_immutable
+### Conteúdo de pack é imutável no tenant: para voltar a uma versão anterior,
+### use copyRule e reverta NA CÓPIA (origin USER).
+POST {{host}}/main/revertRule
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "rule": "<ID-de-regra-do-corpus>", "toVersionNo": 1 }
+
 ### Tentar desativar uma regra de baseline → 403 rule_baseline_protected
 ### (substitua <ID> por um ID devolvido na consulta acima)
 PATCH {{host}}/main/Rules(<ID>)
@@ -189,3 +232,119 @@ Authorization: Bearer {{token}}
 ### DELETE de regra vinculada a matriz → 409 entity_has_children
 DELETE {{host}}/main/Rules(<ID-de-regra-vinculada>)
 Authorization: Bearer {{token}}
+
+### ── Modo árvore (ADR-0033) ─────────────────────────────────────────────────
+
+### Regra em modo árvore → 201 (sem field/operator; a árvore é validada na escrita)
+POST {{host}}/main/Rules
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Rolecollection alterada por humano",
+  "criticality": "HIGH",
+  "definition": "{\"when\":{\"all\":[{\"field\":\"eventType\",\"op\":\"contains\",\"value\":\"rolecollection\"},{\"not\":{\"field\":\"actorId\",\"op\":\"startsWith\",\"value\":\"sb-\"}}]}}"
+}
+
+### Árvore malformada → 400 rule_definition_invalid NOMEANDO o nó (when.any: array vazio)
+POST {{host}}/main/Rules
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "name": "Árvore inválida (teste)", "definition": "{\"when\":{\"any\":[]}}" }
+
+### Os dois modos na mesma regra → 400 rule_definition_invalid (um modo por linha)
+POST {{host}}/main/Rules
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Dois modos (teste)",
+  "field": "eventType", "operator": "EQ", "value": "user.created",
+  "definition": "{\"when\":{\"field\":\"eventType\",\"op\":\"exists\"}}"
+}
+
+### dryRunRule com árvore inline (não persiste nada)
+POST {{host}}/main/dryRunRule
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "definition": "{\"when\":{\"field\":\"eventType\",\"op\":\"regex\",\"value\":\"(?i)^trust\\.\"}}", "maxEvents": 100 }
+
+### Catálogo de atributos avaliáveis (idioma do request; values vazio = texto livre)
+GET {{host}}/main/listRuleAttributes()
+Authorization: Bearer {{token}}
+Accept-Language: pt-BR
+
+### ── Vocabulário expandido (ADR-0034) ───────────────────────────────────────
+
+### Só ação HUMANA sobre role collection (isSystemUser separa pessoa de rotina técnica)
+POST {{host}}/main/dryRunRule
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "definition": "{\"when\":{\"all\":[{\"field\":\"eventType\",\"op\":\"contains\",\"value\":\"rolecollection\"},{\"field\":\"isSystemUser\",\"op\":\"eq\",\"value\":\"false\"}]}}", "maxEvents": 200 }
+
+### Auto-concessão de privilégio: quem registrou é quem recebeu (comparação campo-a-campo)
+POST {{host}}/main/dryRunRule
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "definition": "{\"when\":{\"all\":[{\"field\":\"operationType\",\"op\":\"exists\"},{\"field\":\"loggedBy\",\"op\":\"eq\",\"valueField\":\"targetUserId\"}]}}", "maxEvents": 200 }
+
+### Detalhe composto filtrado como texto (attributes é string JSON)
+POST {{host}}/main/dryRunRule
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "definition": "{\"when\":{\"field\":\"attributes\",\"op\":\"contains\",\"value\":\"\\\"new\\\":\\\"Admin\\\"\"}}", "maxEvents": 200 }
+
+### Catálogo completo em inglês (30 entradas: 26 do AUDITLOG + 4 exclusivas da porta push)
+GET {{host}}/main/listRuleAttributes()
+Authorization: Bearer {{token}}
+Accept-Language: en
+
+### ── Regra de agregação / limiar (ADR-0035) ─────────────────────────────────
+
+### Rajada de falha de autenticação: 10 do mesmo principal em 10 min → 201
+POST {{host}}/main/Rules
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Rajada de autenticação falhada por principal",
+  "criticality": "HIGH",
+  "definition": "{\"when\":{\"all\":[{\"field\":\"category\",\"op\":\"eq\",\"value\":\"audit.security-events\"},{\"field\":\"eventName\",\"op\":\"eq\",\"value\":\"PrincipalAuthenticationFailure\"}]},\"aggregate\":{\"window\":\"10m\",\"groupBy\":[\"principalRef\"],\"metric\":\"count\",\"threshold\":{\"op\":\"gte\",\"value\":10}}}"
+}
+
+### Revogação em massa: 3+ alvos DISTINTOS pelo mesmo autor em 5 min → 201
+POST {{host}}/main/Rules
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "name": "Revogação de acesso em massa",
+  "criticality": "HIGH",
+  "definition": "{\"when\":{\"all\":[{\"field\":\"objectTypeNorm\",\"op\":\"eq\",\"value\":\"xsrolecollection2user\"},{\"field\":\"crudType\",\"op\":\"eq\",\"value\":\"DELETE\"},{\"field\":\"isSystemUser\",\"op\":\"eq\",\"value\":\"false\"}]},\"aggregate\":{\"window\":\"5m\",\"groupBy\":[\"actorId\"],\"metric\":\"distinctCount\",\"distinctField\":\"targetUserId\",\"threshold\":{\"op\":\"gte\",\"value\":3}}}"
+}
+
+### Operador de limiar fora do conjunto → 400 nomeando aggregate.threshold.op
+POST {{host}}/main/Rules
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "name": "Limiar inválido (teste)", "definition": "{\"when\":{\"field\":\"eventType\",\"op\":\"exists\"},\"aggregate\":{\"window\":\"10m\",\"groupBy\":[\"actorId\"],\"threshold\":{\"op\":\"lt\",\"value\":3}}}" }
+
+### groupBy fora do vocabulário → 400 nomeando aggregate.groupBy[0]
+POST {{host}}/main/Rules
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "name": "Grupo inválido (teste)", "definition": "{\"when\":{\"field\":\"eventType\",\"op\":\"exists\"},\"aggregate\":{\"window\":\"10m\",\"groupBy\":[\"usuario.email\"],\"threshold\":{\"op\":\"gte\",\"value\":3}}}" }
+
+### Simular a rajada: matched = GRUPOS que cruzariam (não grava estado)
+POST {{host}}/main/dryRunRule
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "definition": "{\"when\":{\"field\":\"eventType\",\"op\":\"eq\",\"value\":\"authentication.failed\"},\"aggregate\":{\"window\":\"10m\",\"groupBy\":[\"principalRef\"],\"metric\":\"count\",\"threshold\":{\"op\":\"gte\",\"value\":3}}}", "maxEvents": 500 }

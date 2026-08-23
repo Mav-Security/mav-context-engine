@@ -210,7 +210,7 @@ check('TC-B5c: assertValid exige ruleKey presente e único', () => {
 });
 
 check('TC-F5-5: CONTENT_FIELDS é a fonte única da dimensão conteúdo', () => {
-  assert.deepStrictEqual(packs.CONTENT_FIELDS, ['field', 'operator', 'value', 'criticality']);
+  assert.deepStrictEqual(packs.CONTENT_FIELDS, ['field', 'operator', 'value', 'criticality', 'definition']);
   // O guard do service e o sync leem a MESMA lista — se alguém adicionar um
   // campo de conteúdo só num dos lados, este teste denuncia.
   const svc = require('node:fs').readFileSync(require('node:path').join(__dirname, '../../srv/service.js'), 'utf8');

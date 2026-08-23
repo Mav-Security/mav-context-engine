@@ -96,6 +96,18 @@ Para acrescentar um item novo, siga a §8. Os itens estão agrupados por tema: C
 - **Causa:** o driver do HANA entrega LOB como `Buffer`; o sqlite da suíte entrega `string`. `JSON.parse(buffer)` até funciona (o `ToString` implícito resolve), mas qualquer atalho do tipo `if (typeof x === 'object') return x;` **devolve o Buffer cru** — `Buffer` é `typeof 'object'`. Medido em runtime (us10-001, 2026-08-09): o executor `EXPORT` morria com `payload sem 'extraction'` no primeiro job real, sem um único teste local acusar.
 - **Regra prática:** trate `Buffer.isBuffer(x)` **antes** de qualquer checagem de `typeof === 'object'`, convertendo com `x.toString('utf8')`. E quando um caso de teste depende do TIPO que o banco devolve, injete o tipo do HANA à mão (`Buffer.from(String(valor), 'utf8')`) — é a única forma de o sqlite provar o caminho de produção (mesma lição do item 3.1 com o lowercasing).
 
+### 3.1b `LargeString` não pode ser COMPARADO no HANA — nada de `WHERE lob = ?`
+
+- **Sintoma:** um `UPDATE ... WHERE <coluna LargeString> = <valor lido>` (o padrão do compare-and-swap otimista) passa verde na suíte inteira e estoura em produção com `general error: = Cannot compare NCLOB and NCLOB`. Medido no DEV em 2026-08-21, no merge do conjunto de distintos de `AggregateStates.distinctJson`.
+- **Causa:** `LargeString` vira NCLOB no HANA, e NCLOB **não é comparável** em predicado — nem com outro NCLOB, nem com literal. O sqlite da suíte compara texto sem reclamar, então o defeito é invisível localmente. `IS NULL` continua válido (não é comparação), o que torna a armadilha pior: a **primeira** escrita da linha funciona e só a segunda quebra.
+- **Regra prática:** compare-and-swap sobre conteúdo de LOB usa um **token comparável** na mesma linha — um inteiro que todo escritor mova (contador, versão), nunca o próprio LOB. Vale para qualquer predicado: filtrar, deduplicar ou ordenar por coluna `LargeString` é erro de banco esperando o primeiro dado real. Caso concreto no repo: `srv/lib/classifier.js` faz CAS do conjunto de distintos com `WHERE ... count = <lido>`, com o motivo escrito no ponto do código.
+
+### 3.1c `UPDATE.set({ campo: undefined })` grava **NULL** — não ignora o campo
+
+- **Sintoma:** um `UPDATE` que monta o `set` a partir de um objeto parcial zera colunas que ninguém pretendia tocar. Aparece como "o revert limpou os campos do outro modo" ou "o patch apagou dado que não estava no payload".
+- **Causa:** o `set` do CQN trata `undefined` como valor a gravar, não como ausência. Medido em 2026-08-23 no `revertRule`: `set({ value: undefined })` deixou a coluna `NULL`.
+- **Regra prática:** decida explicitamente por campo — ou monte o `set` só com o que vai mudar, ou escreva `null` de propósito quando limpar for a intenção. Onde existe um invariante de "um modo por linha" (ADR-0033), o UPDATE tem de gravar o modo novo **e** zerar o oposto no MESMO comando; contar com o `undefined` para "não mexer" deixa os dois modos na linha.
+
 ### 3.2 Contrato de retorno de `db.run` para DML: `{changes}`, e as rows são descartadas
 
 - **Sintoma:** `INSERT ... RETURNING id` via `db.run` nunca devolve o id; `r.rowCount` de UPDATE/DELETE cru é sempre `undefined`; guardas baseadas em "linhas afetadas" nunca disparam.
@@ -219,6 +231,12 @@ Para acrescentar um item novo, siga a §8. Os itens estão agrupados por tema: C
   4. **`xsappname` é imutável no XSUAA.** Trocá-lo é a única parte que realmente exige recriar a instância, com reconstrução das role collections — decida esse eixo à parte do rename.
 - **Referências cruzadas:** o inverso também vale — recursos `org.cloudfoundry.existing-service` não são tocados por `--delete-services` nem aparecem em `cf mta` (por desenho, [ADR-0008](../architecture/adr/ADR-0008-isolamento-object-store-por-prefixo.md)).
 
+### 4.14 Build que falha + `.mtar` antigo no disco = deploy verde com código velho
+
+- **Sintoma:** `cf deploy` termina com sucesso, os apps sobem, e o comportamento em runtime continua o de antes da correção. O `grep` no droplet mostra o código **antigo** — enquanto a fonte local tem o novo.
+- **Causa:** duas coisas se somam. (1) `mta_archives/*.mtar` é um artefato **persistente**: se `mbt build` falhar, o arquivo da build anterior continua lá, e `cf deploy` o aceita sem reclamar — não existe checagem de frescor. (2) Encadear `mbt build | tail -N && cf deploy` **mascara o exit status**: em pipeline, `$?` é o do último comando (`tail`, sempre 0), então o `&&` dispara mesmo com o build quebrado. Medido em 2026-08-21: `pre_build` falhou por `node_modules` corrompido (`@sap/cds-mtxs` sem `package.json`, erro `Required CDS models [@sap/cds-mtxs/srv/bootstrap] cannot be resolved`) e o deploy seguinte publicou o mtar da build anterior — verde ponta a ponta.
+- **Regra prática:** guarde o exit status do build **antes** de qualquer pipe (`mbt build > log 2>&1; MBT=$?`) e só deploie com `MBT = 0`. Depois do deploy, **prove no droplet** que o binário é o esperado (`cf ssh <app> -c "grep -c '<marcador da correção>' /home/vcap/app/srv/<arquivo>"`) — a mesma disciplina do item 4.1, agora valendo para o `.mtar`. Se o `pre_build` falhar, suspeite de `node_modules` incompleto antes de suspeitar do código: `npm install` e refaça (ver §7.3 sobre `node_modules` em pasta sincronizada em nuvem).
+
 ## 5. UI5/Fiori
 
 ### 5.1 Apps são servidos de `dist/` — editar `webapp/` exige rebuild
@@ -332,6 +350,18 @@ Para acrescentar um item novo, siga a §8. Os itens estão agrupados por tema: C
 - **Sintoma:** fix declarado "pronto" com o mecanismo inerte: a guarda existe, mas nada a invoca no caminho real; um parâmetro novo opcional que nenhum call site passa; uma métrica emitida que ninguém lê.
 - **Causa:** work package fatiado por arquivo deixou o consumidor fora do escopo. O executor (humano ou agente) respeitou a lista de arquivos, entregou metade do mecanismo e declarou fechado. Um gap "fechado" pela metade é pior que aberto: sai do registro de dívida e ninguém volta nele.
 - **Regra prática:** um gap só é fechado com `arquivo:linha` da guarda **e** do call site. Ao aceitar um relatório de conclusão, faça grep pelo nome da função/parâmetro **fora** do arquivo que o define. Ao fatiar escopos, se guarda e consumidor caírem em pacotes distintos, crie um item explícito de ligação. Relatório de subagente não é evidência.
+
+### 7.1a O DISCRIMINADOR de uma guarda não pode ser gravável por quem ela restringe
+
+- **Sintoma:** a guarda existe, tem call site, tem teste discriminador e mutação — e mesmo assim é contornável por um `PATCH` de uma linha, porque o campo que ela usa para decidir "isto é protegido" está aberto a escrita.
+- **Causa:** a lista de campos que a guarda protege (aqui `CONTENT_FIELDS`) e o campo que ela consulta para saber SE deve proteger (aqui `Rules.origin`) são coisas diferentes, e é fácil blindar a primeira e esquecer a segunda. Medido em 2026-08-23: `PATCH Rules(id) {origin:'USER'}` numa regra de content pack era **aceito**, e a partir dali o PATCH de conteúdo e o `revertRule` passavam — com `pack_packId` intacto, de modo que o sync passaria a brigar com a linha.
+- **Regra prática:** ao escrever uma guarda condicional, pergunte **quem pode mudar a condição**. Procedência (`origin`), proteção (`baselineProtected`) e qualquer flag que decida regime são campos de **sistema**: o servidor os escreve, o payload não opina — no CREATE e no UPDATE. O teste da guarda tem de incluir a tentativa de virar o discriminador, e também a prova de que a guarda **não ficou larga demais** (o que é legitimamente do cliente continua editável). Precedente no repo: `MATRIX_MANAGED_FIELDS`/`MATRIX_SYSTEM_FIELDS` fazem isso para `RuleMatrices` desde o ADR-0024; `Rules` só ganhou o mesmo em 2026-08-23.
+
+### 7.1b Regra portada de outro motor: traduzir o CAMPO não basta — o valor tem de casar o payload real
+
+- **Sintoma:** a regra instala, publica, é avaliada a cada evento e **nunca dispara**. Nenhum teste acusa: a suíte prova que a regra COMPILA e que o `field` existe no vocabulário, não que ela case alguma coisa.
+- **Causa:** `attributes` e `secData` entram como **estrutura em string** (ADR-0034 r.2), e essa string é `JSON.stringify` do array de `{name, old, new}`. O encoding difere do motor de origem, e erra nos **dois sentidos**: quando `new` é texto simples as aspas ficam simples (literal herdado com `\"` sobra escape); quando `new` é JSON aninhado elas ficam escapadas (literal sem `\"` falta escape). Medido em 2026-08-23 no porte do corpus de Audit Log: 3 de 32 regras nasceram mudas, uma delas por um valor (`isSystemUser eq ""`) que o normalizador deste produto nunca emite.
+- **Regra prática:** todo porte de regra leva junto o **payload real** do conector como fixture e um caso que passa esse payload pelo normalizador DESTE produto exigindo o veredito esperado — inclusive os exemplos NEGATIVOS, que provam que a regra não é larga demais. Preservar `value` byte a byte só é correto quando o encoding do campo é o mesmo dos dois lados; onde não for, a correção vai no gerador, com o motivo escrito e uma guarda que falha se a âncora da correção morrer. Caso concreto: `test/lib/test-pack-corpus.js` (TC-PORT-16) sobre `test/fixtures/auditlog-payloads-referencia.json`.
 
 ### 7.2 Onda paralela de fixes exige revisão adversarial — suíte verde não prova ausência de regressão
 

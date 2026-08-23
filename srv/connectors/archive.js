@@ -446,7 +446,7 @@ async function replayObject(db, ctx, deps, payload, logger) {
   }
 
   const classified = sourceId
-    ? await deps.classify(db, { cds, sourceId, now: Date.now(), logger })
+    ? await deps.classify(db, { cds, sourceId, tenant: ctx.tenant, now: Date.now(), logger })
     : { scanned: 0, matched: 0 };
   logger.info?.(
     `[archive] replay key=${objectKey} inserted=${inserted} deduped=${deduped} ` +

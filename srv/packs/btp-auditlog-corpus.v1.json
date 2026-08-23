@@ -1,0 +1,1425 @@
+{
+  "packId": "btp-auditlog-corpus",
+  "name": {
+    "pt": "Corpus de Audit Log do BTP",
+    "en": "BTP Audit Log Corpus"
+  },
+  "area": "SECURITY",
+  "version": "1.0.0",
+  "connectorType": "AUDITLOG",
+  "baselineProtected": false,
+  "description": {
+    "pt": "Trinta e duas regras de detecção sobre o Audit Log do SAP BTP: acesso, credenciais, confiança, conectividade, integração e plataforma, mais quatro regras de limiar para rajada e ação em massa. Não protegidas — cada regra pode ser desativada ou removida pelo cliente.",
+    "en": "Thirty-two detection rules over the SAP BTP audit log: access, credentials, trust, connectivity, integration and platform, plus four threshold rules for bursts and mass actions. Not protected — the customer can disable or remove each rule individually."
+  },
+  "rules": [
+    {
+      "ruleKey": "mass-subaccount-delete-prod",
+      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=MASS_SUBACCOUNT_DELETE_PROD_AUDITLOG",
+      "name": {
+        "pt": "Exclusão em massa de subcontas",
+        "en": "Mass subaccount deletion"
+      },
+      "description": {
+        "pt": "Mesmo ator humano exclui 2 ou mais subcontas em 1 hora, agrupado por ator, contando toda exclusão não marcada explicitamente como não-produtiva. Excluir subconta apaga um tenant inteiro e sua trilha; em massa, o padrão é de sabotagem.",
+        "en": "Same human actor deletes 2 or more subaccounts within 1 hour, grouped by actor, counting every deletion not explicitly tagged as non-production. Deleting a subaccount wipes an entire tenant and its trail; in bulk it reads as sabotage."
+      },
+      "criticality": "CRITICAL",
+      "cooldownMinutes": 15,
+      "notify": true,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "objectType",
+              "op": "eq",
+              "value": "DELETE"
+            },
+            {
+              "field": "objectEntity",
+              "op": "eq",
+              "value": "com.sap.core.commercial.service.accounts.model.Subaccount"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            },
+            {
+              "field": "attributes",
+              "op": "notContains",
+              "value": "NOT_USED_FOR_PRODUCTION"
+            }
+          ]
+        },
+        "aggregate": {
+          "window": "1h",
+          "groupBy": [
+            "actorId"
+          ],
+          "metric": "count",
+          "threshold": {
+            "op": "gte",
+            "value": 2
+          }
+        }
+      }
+    },
+    {
+      "ruleKey": "auth-client-auth-failed-burst",
+      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=AUTH_CLIENT_AUTH_FAILED_BURST_AUDITLOG",
+      "name": {
+        "pt": "Rajada de falhas de autenticação de cliente OAuth",
+        "en": "OAuth client authentication failure burst"
+      },
+      "description": {
+        "pt": "Mesmo cliente OAuth (prefixo sb-) com 10 ou mais autenticações rejeitadas em 10 minutos, agrupadas por cliente. Indica força bruta de credencial ou segredo expirado em loop de retentativa, que polui a trilha e pode mascarar um ataque real.",
+        "en": "Same OAuth client (sb- prefix) with 10 or more rejected authentications in 10 minutes, grouped by client. Points to credential brute-force or an expired secret retrying in a loop, which floods the trail and can mask a real attack."
+      },
+      "criticality": "MEDIUM",
+      "cooldownMinutes": 60,
+      "notify": true,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.security-events"
+            },
+            {
+              "field": "eventName",
+              "op": "eq",
+              "value": "PrincipalAuthenticationFailure"
+            },
+            {
+              "field": "principalRef",
+              "op": "startsWith",
+              "value": "sb-"
+            }
+          ]
+        },
+        "aggregate": {
+          "window": "10m",
+          "groupBy": [
+            "principalRef"
+          ],
+          "metric": "count",
+          "threshold": {
+            "op": "gte",
+            "value": 10
+          }
+        }
+      }
+    },
+    {
+      "ruleKey": "mass-role-revoke",
+      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=MASS_ROLE_REVOKE_AUDITLOG",
+      "name": {
+        "pt": "Revogação em massa de grupos de autorização",
+        "en": "Mass role collection revocation"
+      },
+      "description": {
+        "pt": "Um mesmo ator humano remove grupos de autorização de 3 ou mais principals distintos em 5 minutos, agrupado por ator. A revogação em massa deixa pessoas sem acesso e pode isolar quem reagiria a um ataque em curso.",
+        "en": "One human actor removes role collections from 3 or more distinct principals within 5 minutes, grouped by actor. Mass revocation locks people out and can isolate whoever would react to an attack in progress."
+      },
+      "criticality": "MEDIUM",
+      "cooldownMinutes": 60,
+      "notify": true,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "objectTypeNorm",
+              "op": "eq",
+              "value": "xsrolecollection2user"
+            },
+            {
+              "field": "crudType",
+              "op": "eq",
+              "value": "DELETE"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        },
+        "aggregate": {
+          "window": "5m",
+          "groupBy": [
+            "actorId"
+          ],
+          "metric": "distinctCount",
+          "threshold": {
+            "op": "gte",
+            "value": 3
+          },
+          "distinctField": "targetUserId"
+        }
+      }
+    },
+    {
+      "ruleKey": "mass-user-delete",
+      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=MASS_USER_DELETE_AUDITLOG",
+      "name": {
+        "pt": "Exclusão em massa de usuários",
+        "en": "Mass user deletion"
+      },
+      "description": {
+        "pt": "Mesmo ator humano com 3 ou mais exclusões de usuário em 5 minutos, agrupado por ator. Exclusão em massa corta o acesso da equipe e apaga contas que o atacante criou e usou, dificultando identificar o responsável.",
+        "en": "Same human actor with 3 or more user deletions in 5 minutes, grouped by actor. Mass deletion cuts off team access and erases accounts an attacker created and used, making attribution harder."
+      },
+      "criticality": "MEDIUM",
+      "cooldownMinutes": 60,
+      "notify": true,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "objectTypeNorm",
+              "op": "eq",
+              "value": "scim user"
+            },
+            {
+              "field": "crudType",
+              "op": "eq",
+              "value": "DELETE"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        },
+        "aggregate": {
+          "window": "5m",
+          "groupBy": [
+            "actorId"
+          ],
+          "metric": "count",
+          "threshold": {
+            "op": "gte",
+            "value": 3
+          }
+        }
+      }
+    },
+    {
+      "ruleKey": "access-group-delete",
+      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=ACCESS_GROUP_DELETE_AUDITLOG",
+      "name": {
+        "pt": "Exclusão de grupo de autorização",
+        "en": "Role collection deleted"
+      },
+      "description": {
+        "pt": "Um ator humano exclui um grupo de autorização, levando junto todas as atribuições de principals. Pode derrubar o acesso de administradores legítimos ou apagar a trilha de um grupo criado pelo próprio atacante.",
+        "en": "A human actor deletes a role collection, taking every principal assignment with it. It can lock out legitimate administrators or erase the trail of a collection the attacker created."
+      },
+      "criticality": "CRITICAL",
+      "cooldownMinutes": 15,
+      "notify": true,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "objectTypeNorm",
+              "op": "eq",
+              "value": "xsrolecollection"
+            },
+            {
+              "field": "crudType",
+              "op": "eq",
+              "value": "DELETE"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "ruleKey": "access-principal-grant-self",
+      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=ACCESS_PRINCIPAL_GRANT_SELF_AUDITLOG",
+      "name": {
+        "pt": "Autoatribuição de grupo de autorização",
+        "en": "Self-granted role collection"
+      },
+      "description": {
+        "pt": "Um ator humano atribui um grupo de autorização a si mesmo — quem concede e quem recebe são o mesmo identificador. Não há aprovador independente, e o padrão é típico de escalada após comprometimento de conta.",
+        "en": "A human actor grants a role collection to themselves — the granting and the receiving identifiers are the same. No independent approver is involved, and the pattern is typical of escalation after an account compromise."
+      },
+      "criticality": "CRITICAL",
+      "cooldownMinutes": 15,
+      "notify": true,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "objectTypeNorm",
+              "op": "eq",
+              "value": "xsrolecollection2user"
+            },
+            {
+              "field": "crudType",
+              "op": "eq",
+              "value": "CREATE"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            },
+            {
+              "field": "onBehalfOf",
+              "op": "exists"
+            },
+            {
+              "field": "targetUserId",
+              "op": "exists"
+            },
+            {
+              "field": "onBehalfOf",
+              "op": "eq",
+              "valueField": "targetUserId"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "ruleKey": "access-principal-revoke-self",
+      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=ACCESS_PRINCIPAL_REVOKE_SELF_AUDITLOG",
+      "name": {
+        "pt": "Autorrevogação de grupo de autorização",
+        "en": "Self-revoked role collection"
+      },
+      "description": {
+        "pt": "Um ator humano remove a si mesmo de um grupo de autorização — quem revoga e quem perde o privilégio são o mesmo identificador. Pode ser break-glass legítimo ou remoção da própria trilha; a regra não separa os dois.",
+        "en": "A human actor removes themselves from a role collection — the revoking and the losing identifiers are the same. It can be legitimate break-glass cleanup or someone erasing their own trail; the rule does not separate the two."
+      },
+      "criticality": "CRITICAL",
+      "cooldownMinutes": 15,
+      "notify": true,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "objectTypeNorm",
+              "op": "eq",
+              "value": "xsrolecollection2user"
+            },
+            {
+              "field": "crudType",
+              "op": "eq",
+              "value": "DELETE"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            },
+            {
+              "field": "onBehalfOf",
+              "op": "exists"
+            },
+            {
+              "field": "targetUserId",
+              "op": "exists"
+            },
+            {
+              "field": "onBehalfOf",
+              "op": "eq",
+              "valueField": "targetUserId"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "ruleKey": "access-group-role-add",
+      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=ACCESS_GROUP_ROLE_ADD_AUDITLOG",
+      "name": {
+        "pt": "Inclusão de role em grupo de autorização",
+        "en": "Role added to role collection"
+      },
+      "description": {
+        "pt": "Um ator humano faz uma role passar a compor um grupo de autorização existente. Amplia os privilégios de todos os membros de uma vez, sem gerar nenhum evento de concessão individual — o caminho clássico de escalada.",
+        "en": "A human actor adds a role to an existing role collection. It widens privileges for every member at once without producing a single individual grant event — the classic escalation path."
+      },
+      "criticality": "HIGH",
+      "cooldownMinutes": 30,
+      "notify": true,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "objectTypeNorm",
+              "op": "eq",
+              "value": "xsrolecollection2role"
+            },
+            {
+              "field": "crudType",
+              "op": "eq",
+              "value": "CREATE"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "ruleKey": "access-group-role-remove",
+      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=ACCESS_GROUP_ROLE_REMOVE_AUDITLOG",
+      "name": {
+        "pt": "Remoção de role de grupo de autorização",
+        "en": "Role removed from role collection"
+      },
+      "description": {
+        "pt": "Um ator humano faz uma role deixar de compor um grupo de autorização. Pode quebrar operação legítima e pode ocultar privilégio: o principal continua no grupo, mas o privilégio some sem evento de revogação.",
+        "en": "A human actor removes a role from a role collection. It can break legitimate operations and can hide privilege: the principal stays in the collection while the privilege disappears with no revocation event."
+      },
+      "criticality": "HIGH",
+      "cooldownMinutes": 30,
+      "notify": true,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "objectTypeNorm",
+              "op": "eq",
+              "value": "xsrolecollection2role"
+            },
+            {
+              "field": "crudType",
+              "op": "eq",
+              "value": "DELETE"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "ruleKey": "access-principal-grant",
+      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=ACCESS_PRINCIPAL_GRANT_AUDITLOG",
+      "name": {
+        "pt": "Atribuição de grupo de autorização a principal",
+        "en": "Role collection granted to a principal"
+      },
+      "description": {
+        "pt": "Um ator humano dá a um principal os privilégios agregados em um grupo de autorização. É a concessão direta de privilégio — as demais regras de grupo de autorização são preparação para esta ou consequência dela.",
+        "en": "A human actor gives a principal the privileges bundled in a role collection. This is the direct grant of privilege — every other role collection rule is either preparation for it or a consequence of it."
+      },
+      "criticality": "HIGH",
+      "cooldownMinutes": 30,
+      "notify": true,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "objectTypeNorm",
+              "op": "eq",
+              "value": "xsrolecollection2user"
+            },
+            {
+              "field": "crudType",
+              "op": "eq",
+              "value": "CREATE"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "ruleKey": "access-group-create",
+      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=ACCESS_GROUP_CREATE_AUDITLOG",
+      "name": {
+        "pt": "Criação de grupo de autorização",
+        "en": "Role collection created"
+      },
+      "description": {
+        "pt": "Um ator humano cria um grupo de autorização. É o primeiro passo para montar um perfil de privilégios fora da governança e precondição de escalada: criar o grupo, agregar roles e atribuí-lo a si mesmo.",
+        "en": "A human actor creates a role collection. It is the first step in assembling a privilege profile outside governance and a precondition for escalation: create it, add roles, then grant it to yourself."
+      },
+      "criticality": "MEDIUM",
+      "cooldownMinutes": 60,
+      "notify": true,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "objectTypeNorm",
+              "op": "eq",
+              "value": "xsrolecollection"
+            },
+            {
+              "field": "crudType",
+              "op": "eq",
+              "value": "CREATE"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "ruleKey": "access-principal-revoke",
+      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=ACCESS_PRINCIPAL_REVOKE_AUDITLOG",
+      "name": {
+        "pt": "Revogação de grupo de autorização de principal",
+        "en": "Role collection revoked from a principal"
+      },
+      "description": {
+        "pt": "Um ator humano tira de um principal os privilégios agregados em um grupo de autorização. É o fim normal de um offboarding, mas também expõe o caso inverso: remover um administrador legítimo para abrir caminho à ação seguinte.",
+        "en": "A human actor takes the privileges bundled in a role collection away from a principal. It is the normal end of offboarding, but it also exposes the inverse case: removing a legitimate administrator to clear the way for the next action."
+      },
+      "criticality": "MEDIUM",
+      "cooldownMinutes": 60,
+      "notify": true,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "objectTypeNorm",
+              "op": "eq",
+              "value": "xsrolecollection2user"
+            },
+            {
+              "field": "crudType",
+              "op": "eq",
+              "value": "DELETE"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "ruleKey": "access-group-update",
+      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=ACCESS_GROUP_UPDATE_AUDITLOG",
+      "name": {
+        "pt": "Alteração de grupo de autorização",
+        "en": "Role collection changed"
+      },
+      "description": {
+        "pt": "Um ator humano altera um grupo de autorização — o objeto em si, não seus vínculos de role ou de principal. Qualquer alteração dispara, sem dizer qual campo mudou; renomear um grupo mascara privilégio.",
+        "en": "A human actor changes a role collection — the object itself, not its role or principal bindings. Any change fires the rule without telling which field moved; renaming a collection masks privilege."
+      },
+      "criticality": "LOW",
+      "cooldownMinutes": 60,
+      "notify": false,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "objectTypeNorm",
+              "op": "eq",
+              "value": "xsrolecollection"
+            },
+            {
+              "field": "crudType",
+              "op": "eq",
+              "value": "UPDATE"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "ruleKey": "cred-dest-cert-upload",
+      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=CRED_DEST_CERT_UPLOAD_AUDITLOG",
+      "name": {
+        "pt": "Criação de destination com certificado embarcado",
+        "en": "Destination created with embedded certificate"
+      },
+      "description": {
+        "pt": "Criação bem-sucedida de destination que autentica com certificado de cliente, por ator humano. O material de certificado fica embarcado no tenant e autentica o sistema nos endpoints que a destination alcança.",
+        "en": "Successful creation of a destination that authenticates with a client certificate, by a human actor. The certificate material stays embedded in the tenant and authenticates the system against the endpoints that destination reaches."
+      },
+      "criticality": "HIGH",
+      "cooldownMinutes": 30,
+      "notify": true,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "loggedBy",
+              "op": "eq",
+              "value": "com.sap.cloud.cf.destinations.audit.AuditLogOperationHelper"
+            },
+            {
+              "field": "operationType",
+              "op": "eq",
+              "value": "Create"
+            },
+            {
+              "field": "objectStatus",
+              "op": "eq",
+              "value": "END"
+            },
+            {
+              "field": "success",
+              "op": "eq",
+              "value": "true"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            },
+            {
+              "field": "attributes",
+              "op": "contains",
+              "value": "\\\"Authentication\\\":\\\"ClientCertificateAuthentication\\\""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "ruleKey": "cred-dest-secret-change",
+      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=CRED_DEST_SECRET_CHANGE_AUDITLOG",
+      "name": {
+        "pt": "Alteração de credencial embarcada em destination",
+        "en": "Embedded destination credential change"
+      },
+      "description": {
+        "pt": "Atualização bem-sucedida de destination por ator humano em que o delta toca clientSecret, Password, User, clientId ou tokenServiceURL. Alterar essas chaves pode redirecionar o fluxo de autenticação para fora do perímetro.",
+        "en": "Successful update of a destination by a human actor whose delta touches clientSecret, Password, User, clientId or tokenServiceURL. Changing these keys can redirect the authentication flow outside the perimeter."
+      },
+      "criticality": "HIGH",
+      "cooldownMinutes": 30,
+      "notify": true,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "loggedBy",
+              "op": "eq",
+              "value": "com.sap.cloud.cf.destinations.audit.AuditLogOperationHelper"
+            },
+            {
+              "field": "operationType",
+              "op": "eq",
+              "value": "Update"
+            },
+            {
+              "field": "objectStatus",
+              "op": "eq",
+              "value": "END"
+            },
+            {
+              "field": "success",
+              "op": "eq",
+              "value": "true"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            },
+            {
+              "field": "attributes",
+              "op": "regex",
+              "value": "(?:^|, )(?:clientSecret|Password|User|clientId|tokenServiceURL)(?:,|$)"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "ruleKey": "cred-oauth-client-delete",
+      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=CRED_OAUTH_CLIENT_DELETE_AUDITLOG",
+      "name": {
+        "pt": "Remoção de OAuth client XSUAA",
+        "en": "XSUAA OAuth client deletion"
+      },
+      "description": {
+        "pt": "Remoção de OAuth client XSUAA nos planos application ou apiaccess, por qualquer ator. O clientid deixa de valer junto com suas service keys, e o evento vira a única evidência do client removido.",
+        "en": "Deletion of an XSUAA OAuth client on the application or apiaccess plans, by any actor. The clientid stops working along with its service keys, and the event becomes the only remaining evidence of the client."
+      },
+      "criticality": "HIGH",
+      "cooldownMinutes": 30,
+      "notify": true,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "objectType",
+              "op": "in",
+              "value": [
+                "application",
+                "apiaccess"
+              ]
+            },
+            {
+              "field": "crudType",
+              "op": "eq",
+              "value": "DELETE"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "ruleKey": "cred-oauth-client-create",
+      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=CRED_OAUTH_CLIENT_CREATE_AUDITLOG",
+      "name": {
+        "pt": "Criação de OAuth client XSUAA",
+        "en": "XSUAA OAuth client creation"
+      },
+      "description": {
+        "pt": "Criação de OAuth client XSUAA nos planos application ou apiaccess, por qualquer ator, inclusive o broker da plataforma. Cada client novo amplia a superfície de autenticação e antecede a emissão do segredo.",
+        "en": "Creation of an XSUAA OAuth client on the application or apiaccess plans, by any actor, including the platform broker. Each new client widens the authentication surface and comes before the secret is issued."
+      },
+      "criticality": "MEDIUM",
+      "cooldownMinutes": 60,
+      "notify": true,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "objectType",
+              "op": "in",
+              "value": [
+                "application",
+                "apiaccess"
+              ]
+            },
+            {
+              "field": "crudType",
+              "op": "eq",
+              "value": "CREATE"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "ruleKey": "auth-idp-delete",
+      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=AUTH_IDP_DELETE_AUDITLOG",
+      "name": {
+        "pt": "Provedor de identidade removido",
+        "en": "Identity provider removed"
+      },
+      "description": {
+        "pt": "Um ator humano remove um provedor de identidade do tenant. Quem entrava por ele perde o acesso na hora, e a remoção apaga a configuração do provedor — forma comum de apagar a trilha depois de abusá-lo.",
+        "en": "A human actor deletes an identity provider from the tenant. Everyone who signed in through it loses access at once, and the removal wipes the provider's configuration — a common way to erase the trail after abusing it."
+      },
+      "criticality": "CRITICAL",
+      "cooldownMinutes": 15,
+      "notify": true,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "objectTypeNorm",
+              "op": "eq",
+              "value": "identityprovider"
+            },
+            {
+              "field": "crudType",
+              "op": "eq",
+              "value": "DELETE"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "ruleKey": "auth-idp-create",
+      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=AUTH_IDP_CREATE_AUDITLOG",
+      "name": {
+        "pt": "Novo provedor de identidade registrado",
+        "en": "New identity provider registered"
+      },
+      "description": {
+        "pt": "Um ator humano registra um novo provedor de identidade no tenant. Todo principal que ele autenticar passa a ser aceito, então um provedor malicioso concede acesso persistente e contorna os controles de login existentes.",
+        "en": "A human actor registers a new identity provider in the tenant. Every principal that provider authenticates is accepted from then on, so a rogue provider grants persistent access and bypasses existing login controls."
+      },
+      "criticality": "HIGH",
+      "cooldownMinutes": 30,
+      "notify": true,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "objectTypeNorm",
+              "op": "eq",
+              "value": "identityprovider"
+            },
+            {
+              "field": "crudType",
+              "op": "eq",
+              "value": "CREATE"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "ruleKey": "auth-idp-update",
+      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=AUTH_IDP_UPDATE_AUDITLOG",
+      "name": {
+        "pt": "Configuração de provedor de identidade alterada",
+        "en": "Identity provider configuration changed"
+      },
+      "description": {
+        "pt": "Um ator humano altera a configuração de um provedor de identidade existente. Trocar material de assinatura, endpoints ou mapeamento de claims faz login forjado passar por válido; qualquer alteração dispara, sem dizer qual campo mudou.",
+        "en": "A human actor changes the configuration of an existing identity provider. Swapping signing material, endpoints or claim mappings makes forged logins look valid; any change fires the rule, which does not say which field changed."
+      },
+      "criticality": "HIGH",
+      "cooldownMinutes": 30,
+      "notify": true,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "objectTypeNorm",
+              "op": "eq",
+              "value": "identityprovider"
+            },
+            {
+              "field": "crudType",
+              "op": "eq",
+              "value": "UPDATE"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "ruleKey": "conn-dest-create",
+      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=CONN_DEST_CREATE_AUDITLOG",
+      "name": {
+        "pt": "Destination criada por ator humano",
+        "en": "Destination created by human actor"
+      },
+      "description": {
+        "pt": "Um ator humano cria com sucesso uma nova destination, endpoint de saída nomeado que reúne URL, tipo de autenticação e credencial embarcada. Abre um novo caminho para dados saírem do tenant.",
+        "en": "A human actor successfully creates a new destination, a named outbound endpoint bundling URL, authentication type and embedded credential. It opens a new path for data to leave the tenant."
+      },
+      "criticality": "MEDIUM",
+      "cooldownMinutes": 60,
+      "notify": false,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "loggedBy",
+              "op": "eq",
+              "value": "com.sap.cloud.cf.destinations.audit.AuditLogOperationHelper"
+            },
+            {
+              "field": "operationType",
+              "op": "eq",
+              "value": "Create"
+            },
+            {
+              "field": "objectStatus",
+              "op": "eq",
+              "value": "END"
+            },
+            {
+              "field": "success",
+              "op": "eq",
+              "value": "true"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "ruleKey": "conn-dest-delete",
+      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=CONN_DEST_DELETE_AUDITLOG",
+      "name": {
+        "pt": "Destination removida por ator humano",
+        "en": "Destination deleted by human actor"
+      },
+      "description": {
+        "pt": "Um ator humano remove uma destination com sucesso. Integrações que dependiam dela param, e o evento guarda apenas o nome, então a URL e a autenticação que ela carregava não podem mais ser reconstituídas.",
+        "en": "A human actor successfully deletes a destination. Integrations that relied on it break, and the event keeps only its name, so the URL and authentication it carried can no longer be reconstructed."
+      },
+      "criticality": "MEDIUM",
+      "cooldownMinutes": 60,
+      "notify": false,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "loggedBy",
+              "op": "eq",
+              "value": "com.sap.cloud.cf.destinations.audit.AuditLogOperationHelper"
+            },
+            {
+              "field": "operationType",
+              "op": "eq",
+              "value": "Delete"
+            },
+            {
+              "field": "objectStatus",
+              "op": "eq",
+              "value": "END"
+            },
+            {
+              "field": "success",
+              "op": "eq",
+              "value": "true"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "ruleKey": "conn-dest-update",
+      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=CONN_DEST_UPDATE_AUDITLOG",
+      "name": {
+        "pt": "Destination alterada por ator humano",
+        "en": "Destination changed by human actor"
+      },
+      "description": {
+        "pt": "Um ator humano altera uma destination existente com sucesso, em qualquer campo, inclusive URL, tipo de autenticação ou credencial embarcada. Um endpoint redirecionado ou reconfigurado pode enviar dados do tenant para outro lugar.",
+        "en": "A human actor successfully changes an existing destination, in any field, including URL, authentication type or the embedded credential. A redirected or reconfigured endpoint can send tenant data somewhere new."
+      },
+      "criticality": "MEDIUM",
+      "cooldownMinutes": 60,
+      "notify": false,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "loggedBy",
+              "op": "eq",
+              "value": "com.sap.cloud.cf.destinations.audit.AuditLogOperationHelper"
+            },
+            {
+              "field": "operationType",
+              "op": "eq",
+              "value": "Update"
+            },
+            {
+              "field": "objectStatus",
+              "op": "eq",
+              "value": "END"
+            },
+            {
+              "field": "success",
+              "op": "eq",
+              "value": "true"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "ruleKey": "int-keystore-backup",
+      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=INT_KEYSTORE_BACKUP_AUDITLOG",
+      "name": {
+        "pt": "Backup de keystore do CPI",
+        "en": "CPI keystore backup"
+      },
+      "description": {
+        "pt": "Detecta backup do material de segurança do keystore do CPI. O backup consolida as chaves privadas do tenant num único artefato baixável: uma cópia que saia do tenant vale por todas as chaves de uma vez.",
+        "en": "Detects a backup of the CPI keystore security material. The backup consolidates the tenant's private keys into a single downloadable artifact, so one copy leaving the tenant is worth every key at once."
+      },
+      "criticality": "HIGH",
+      "cooldownMinutes": 30,
+      "notify": true,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.security-events"
+            },
+            {
+              "field": "secData",
+              "op": "contains",
+              "value": "\"objectType\":\"Backup "
+            }
+          ]
+        }
+      }
+    },
+    {
+      "ruleKey": "int-credential-change",
+      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=INT_CREDENTIAL_CHANGE_AUDITLOG",
+      "name": {
+        "pt": "Alteração de credencial de usuário do CPI",
+        "en": "CPI user credential change"
+      },
+      "description": {
+        "pt": "Detecta criação, alteração ou remoção de credencial de usuário no CPI. A credencial é reutilizada por qualquer iFlow: trocar a senha mantendo o nome cria acesso persistente sem mudança visível no desenho da integração.",
+        "en": "Detects a user credential created, changed or deleted in CPI. Any iFlow reuses that credential, so swapping the password while keeping the name grants persistent access with no visible change to the integration design."
+      },
+      "criticality": "MEDIUM",
+      "cooldownMinutes": 60,
+      "notify": true,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.security-events"
+            },
+            {
+              "field": "secData",
+              "op": "contains",
+              "value": "\"objectType\":\"Credential\""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "ruleKey": "int-iflow-deploy",
+      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=INT_IFLOW_DEPLOY_AUDITLOG",
+      "name": {
+        "pt": "Deploy de iFlow no runtime do CPI",
+        "en": "iFlow deployment on the CPI runtime"
+      },
+      "description": {
+        "pt": "Detecta o deploy de um artefato de integração (iFlow) como bundle no runtime do CPI. O artefato passa a processar tráfego de mensagens e a ler credenciais em execução, então um deploy indevido expõe os sistemas conectados.",
+        "en": "Detects an integration artifact (iFlow) deployed as a bundle on the CPI runtime. The artifact then processes message traffic and reads credentials at runtime, so an unauthorized deploy exposes the connected systems."
+      },
+      "criticality": "MEDIUM",
+      "cooldownMinutes": 60,
+      "notify": true,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "objectType",
+              "op": "eq",
+              "value": "Deployment"
+            },
+            {
+              "field": "objectIdType",
+              "op": "eq",
+              "value": "BUNDLE"
+            },
+            {
+              "field": "attributes",
+              "op": "contains",
+              "value": "\"name\":\"runtimeLocationId\""
+            },
+            {
+              "field": "attributes",
+              "op": "contains",
+              "value": "\"new\":\"cloudintegration\""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "ruleKey": "int-jdbc-datasource-change",
+      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=INT_JDBC_DATASOURCE_CHANGE_AUDITLOG",
+      "name": {
+        "pt": "Alteração de data source do CPI",
+        "en": "CPI data source change"
+      },
+      "description": {
+        "pt": "Detecta criação, alteração ou remoção de data source no CPI, a conexão de banco que qualquer iFlow reutiliza. Ela carrega usuário e senha embutidos: trocá-la redireciona ou expõe o acesso ao banco corporativo.",
+        "en": "Detects a data source created, changed or deleted in CPI, the database connection any iFlow reuses. It carries an embedded user and password, so changing it redirects or exposes access to the corporate database."
+      },
+      "criticality": "MEDIUM",
+      "cooldownMinutes": 60,
+      "notify": true,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.security-events"
+            },
+            {
+              "field": "secData",
+              "op": "contains",
+              "value": "\"objectType\":\"Data Source\""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "ruleKey": "int-security-material-change",
+      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=INT_SECURITY_MATERIAL_CHANGE_AUDITLOG",
+      "name": {
+        "pt": "Alteração de material de segurança do CPI",
+        "en": "CPI security material change"
+      },
+      "description": {
+        "pt": "Detecta criação, alteração ou remoção de material de segurança no keystore do CPI: par de chaves X.509, certificado ou material de segurança genérico. Esse material autentica o tenant perante sistemas de backend confiáveis.",
+        "en": "Detects security material created, changed or deleted in the CPI keystore: an X.509 key pair, a certificate, or a generic security material entry. This material authenticates the tenant against trusted backend systems."
+      },
+      "criticality": "MEDIUM",
+      "cooldownMinutes": 60,
+      "notify": true,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.security-events"
+            },
+            {
+              "any": [
+                {
+                  "field": "secData",
+                  "op": "contains",
+                  "value": "\"objectType\":\"X.509 Key-Pair\""
+                },
+                {
+                  "field": "secData",
+                  "op": "contains",
+                  "value": "\"objectType\":\"X.509 Certificate\""
+                },
+                {
+                  "field": "secData",
+                  "op": "contains",
+                  "value": "\"objectType\":\"Security Material\""
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "ruleKey": "plat-subaccount-delete",
+      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=PLAT_SUBACCOUNT_DELETE_AUDITLOG",
+      "name": {
+        "pt": "Subconta excluída permanentemente",
+        "en": "Subaccount permanently deleted"
+      },
+      "description": {
+        "pt": "Evento DELETE da entidade de subconta, por ator humano, na trilha de auditoria de configuração. A remoção é irreversível: dados, instâncias, bindings e os próprios logs de auditoria somem — o que também apaga a trilha.",
+        "en": "A DELETE event on the subaccount entity, by a human actor, in the configuration audit trail. Removal is irreversible: data, service instances, bindings and the subaccount's own audit logs are gone — which also erases the trail."
+      },
+      "criticality": "CRITICAL",
+      "cooldownMinutes": 15,
+      "notify": true,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "objectType",
+              "op": "eq",
+              "value": "DELETE"
+            },
+            {
+              "field": "objectEntity",
+              "op": "eq",
+              "value": "com.sap.core.commercial.service.accounts.model.Subaccount"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "ruleKey": "plat-subaccount-create",
+      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=PLAT_SUBACCOUNT_CREATE_AUDITLOG",
+      "name": {
+        "pt": "Nova subconta provisionada",
+        "en": "New subaccount provisioned"
+      },
+      "description": {
+        "pt": "Evento CREATE da entidade de subconta na trilha de auditoria de configuração. Cada subconta nova é um limite de isolamento próprio, com entitlements e usuários; uma criada fora do processo opera fora do monitoramento existente.",
+        "en": "A CREATE event on the subaccount entity in the configuration audit trail. Every new subaccount is a fresh isolation boundary with its own entitlements and users; one created off-process operates outside existing monitoring."
+      },
+      "criticality": "HIGH",
+      "cooldownMinutes": 30,
+      "notify": true,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "objectType",
+              "op": "eq",
+              "value": "CREATE"
+            },
+            {
+              "field": "objectEntity",
+              "op": "eq",
+              "value": "com.sap.core.commercial.service.accounts.model.Subaccount"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "ruleKey": "plat-entitlement-change",
+      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=PLAT_ENTITLEMENT_CHANGE_AUDITLOG",
+      "name": {
+        "pt": "Entitlement atribuído ou alterado",
+        "en": "Entitlement assigned or changed"
+      },
+      "description": {
+        "pt": "Qualquer mudança em atribuição de entitlement — plano concedido ou quantidade alterada — por ator humano. Entitlements definem quais serviços o alvo pode consumir, então cada mudança redesenha o perímetro de capacidades.",
+        "en": "Any change on an entitlement assignment — plan granted or amount altered — by a human actor. Entitlements decide which services the target may consume, so every change redraws the capability perimeter."
+      },
+      "criticality": "MEDIUM",
+      "cooldownMinutes": 60,
+      "notify": true,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "objectEntity",
+              "op": "eq",
+              "value": "com.sap.core.commercial.service.entitlements.model.AssignedEntitlement"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "ruleKey": "plat-quota-change",
+      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=PLAT_QUOTA_CHANGE_AUDITLOG",
+      "name": {
+        "pt": "Quota de serviço alterada",
+        "en": "Service quota changed"
+      },
+      "description": {
+        "pt": "Realocação de quota de serviço registrada no log de atribuição de plano, por ator humano. Aumentar a quota pode preceder abuso de recursos; reduzi-la abaixo do uso atual deixa cargas em execução sem recursos.",
+        "en": "A service quota reallocation recorded on the plan assignment log, by a human actor. Raising quota can precede resource abuse; cutting it below what is already in use starves running workloads."
+      },
+      "criticality": "MEDIUM",
+      "cooldownMinutes": 60,
+      "notify": true,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "objectEntity",
+              "op": "eq",
+              "value": "com.sap.core.commercial.service.entitlements.model.ServicePlanAssignmentLog"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -35,6 +35,8 @@ Regra-mãe da metodologia: **PLAN referencia ADR, nunca contém a decisão estru
 
 Limite: observação **nunca muda a decisão**. Se o adendo que você quer escrever inverte ou substitui a Decisão, o caminho continua sendo ADR **novo** + arquivamento do antigo (abaixo). Mudou de ideia? Escreva um ADR **novo** com a decisão nova e, no ADR antigo, troque a seção Status para `Substituída por ADR-NNNN` com link para o sucessor. O corpo antigo permanece intacto como registro histórico. **ADR nunca é apagado.**
 
+**Normalização editorial (forma, nunca conteúdo)** *(autorizada pelo operador em 2026-08-21, no endurecimento de "ADR é princípio")*: quando a norma de FORMA muda, o corpo de um ADR aceito pode ser reescrito para se conformar a ela, sob três condições cumulativas: (1) **autorização explícita do operador** para a rodada de normalização; (2) **nenhuma definição funcional muda** — decisão, numeração de regras, parâmetros, limites, alternativas e consequências permanecem os mesmos, e só a redação que carregava data, estado, âncora de código ou artefato de processo é reescrita; (3) **registro datado no Status**, no formato `- **AAAA-MM-DD** — Normalização editorial …`, dizendo o que saiu e afirmando que a decisão não mudou. Isto **não** é exceção à inalterabilidade da decisão: é a distinção entre o que o ADR decide (imutável) e como o ADR está escrito (conformável à norma vigente). Mudança de decisão continua exigindo ADR novo + substituição.
+
 **Arquivamento — no MESMO ato da substituição:** marcar o Status e **mover o arquivo para `archived/`** são um passo só. O diretório ativo `adr/` contém **apenas o que vigora**; misturar decisão viva e decisão morta no mesmo lugar obriga cada leitor (humano ou IA) a conferir o Status de todo arquivo antes de confiar nele. Os quatro atos do arquivamento:
 
 1. Status do ADR antigo → `Substituída por [ADR-NNNN](../ADR-NNNN-<slug>.md)` + data do arquivamento (o link sobe um nível: o sucessor fica em `adr/`).
@@ -58,13 +60,13 @@ Só o que vigora. As substituídas estão logo abaixo, em **Arquivadas**.
 | [0009](ADR-0009-artefato-dual-e-retencao-por-tier.md) | Extração com artefato dual e retenção por tier | Aceita |
 | [0010](ADR-0010-fronteira-de-acao-da-ia.md) | Fronteira de ação da IA (Plano A/B) e governança agêntica | Aceita |
 | [0011](ADR-0011-consumo-de-ia-via-orchestration.md) | Consumo de IA via Orchestration, hospedagem MAV e RG por tenant | Aceita |
-| [0012](ADR-0012-grounding-gerenciado-vs-corpus.md) | Grounding gerenciado × corpus de extração | Aceita |
+| [0012](ADR-0012-grounding-gerenciado-vs-corpus.md) | Grounding gerenciado × acervo de extração | Aceita |
 | [0013](ADR-0013-ui-hibrida-work-zone.md) | UI híbrida com Work Zone como entrada principal | Aceita |
 | [0014](ADR-0014-hana-cloud-e-cds-mtxs.md) | SAP HANA Cloud + cds-mtxs (um HDI container por tenant) | Aceita |
 | [0016](ADR-0016-job-orchestration-unica.md) | Job Orchestration única (política fora da fila) | Aceita |
 | [0017](ADR-0017-porta-de-eventos-event-mesh.md) | Porta de eventos push via SAP Event Mesh | Aceita |
 | [0018](ADR-0018-auditoria-via-cap-audit-logging.md) | Auditoria e dados pessoais via @cap-js/audit-logging | Aceita |
-| [0020](ADR-0020-validacao-em-duas-camadas-sem-qas.md) | Validação em duas camadas: sqlite local + DEV com HANA como gate definitivo (sem QAS) | Aceita |
+| [0020](ADR-0020-validacao-em-duas-camadas-sem-qas.md) | Validação em duas camadas: sqlite local + ambiente integrado com HANA como gate definitivo (sem QAS) | Aceita |
 | [0021](ADR-0021-unidade-comercial-credito-unico.md) | Unidade comercial: crédito único, pacotes pré-pagos e o que cada modo de IA cobra | Aceita |
 | [0022](ADR-0022-content-packs-built-in-sync-e-copia.md) | Content packs built-in permanentes: imutáveis no tenant, sync automático e customização por cópia | Aceita |
 | [0023](ADR-0023-destinations-de-fonte-na-subaccount-do-tenant.md) | Destinations de sistema-fonte na subaccount do TENANT, resolução tenant-aware (substitui ADR-0019) | Aceita |
@@ -76,6 +78,10 @@ Só o que vigora. As substituídas estão logo abaixo, em **Arquivadas**.
 | [0029](ADR-0029-escopo-multitenant-only-sem-cloud-connector.md) | Escopo multitenant-only: Cloud Connector proibido, S/4HANA somente via Event Mesh | Aceita |
 | [0030](ADR-0030-unicidade-de-identificadores-naturais-constraint-x-politica.md) | Unicidade de identificadores naturais: constraint em `Sources.destinationName`, política em `Systems.name` | Aceita |
 | [0032](ADR-0032-texto-canonico-em-ingles-resolvido-na-leitura.md) | Texto canônico em inglês: banco grava en, catálogo `{pt, en}`, resolução na leitura | Aceita |
+| [0033](ADR-0033-representacao-da-definicao-de-regra-colunas-x-arvore.md) | Definição de regra: dialeto do Sentinel (árvore `when`, 15 operadores, `valueField`) em JSON autoritativo; discretas são o modo v1 | Aceita |
+| [0034](ADR-0034-vocabulario-de-avaliacao-normalizado-x-payload-cru.md) | Superfície de avaliação: vocabulário normalizado por categoria, catalogado; payload cru nunca é superfície de regra | Aceita |
+| [0035](ADR-0035-agregacao-janela-tumbling-e-estado-persistido.md) | Agregação: janela fixa ancorada na época, estado persistido por (matriz, regra, janela, grupo), disparo único por escrita condicional | Aceita |
+| [0036](ADR-0036-contagem-exactly-once-livro-de-contribuicoes.md) | Contagem exactly-once por livro de contribuições: unicidade (matriz, regra, evento), decisão por travessia derivada do livro; exclusão mútua é só otimização | Aceita |
 
 ### Arquivadas (`archived/`)
 
@@ -88,7 +94,7 @@ Decisões que deixaram de vigorar. Ficam fora do índice principal e fora do dir
 | 0019 | [ADR-0023](ADR-0023-destinations-de-fonte-na-subaccount-do-tenant.md) | [Cadastro de sistema-fonte exclusivamente via BTP Destinations (`MAV.*`)](archived/ADR-0019-fontes-via-btp-destinations.md) |
 | 0031 | [ADR-0032](ADR-0032-texto-canonico-em-ingles-resolvido-na-leitura.md) | [Texto de conteúdo gerenciado resolvido na leitura (canônico em pt)](archived/ADR-0031-texto-de-conteudo-gerenciado-resolvido-na-leitura.md) |
 
-> **Numeração 0004/0005:** reservada ao baseline de porte abandonado (Revisões 0–4 do PLAN master); as decisões nunca viraram arquivo neste repositório e estão registradas como histórico no texto do [ADR-0014](ADR-0014-hana-cloud-e-cds-mtxs.md). Números não são reutilizados (regra da §3).
+> **Numeração 0004/0005:** reservada a decisões de um baseline de porte que foi abandonado antes de virar arquivo neste repositório. Os números permanecem ocupados para sempre (§3): nunca serão reutilizados, e não existe arquivo correspondente a procurar.
 
 > Ao criar um ADR, adicione a linha aqui (a skill `/new-adr` já faz isso). O [docs/INDEX.md](../../INDEX.md) geral é gerado por script e também lista os ADRs.
 
@@ -102,6 +108,7 @@ Decisões que deixaram de vigorar. Ficam fora do índice principal e fora do dir
 - [ ] Linha adicionada ao índice da §5.
 - [ ] PLANs relacionados referenciam o ADR em vez de repetir a decisão.
 - [ ] O documento pode ser lido isoladamente por uma IA.
+- [ ] **A ADR inteira é princípio — "cravada na pedra"** (AGENTS.md invariante 12c): NENHUMA seção (Contexto incluso) menciona evento temporal, estado atual do projeto, medição datada, infraestrutura viva, arquivo:linha ou artefato de processo (PLAN/levantamento). O Contexto descreve as forças como princípios; a Decisão declara regras autossuficientes; Alternativas se rejeitam por argumento lógico; Consequências são propriedades. Medições e estado vivem no PLAN que materializa a ADR. Permitido: referenciar outra ADR e a data do Status. Teste: o documento inteiro continua verdadeiro daqui a 5 anos sem editar uma linha. **Executável**: `npm run lint:docs` reprova violação (`scripts/lint-adr-principle.js` — detectores de data, âncora arquivo:linha, artefato de processo, linguagem temporal e ambiente; allowlist congelada nos números pré-norma).
 
 ## Anti-padrões (não faça)
 

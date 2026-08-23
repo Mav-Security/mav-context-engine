@@ -260,7 +260,7 @@ async function sweep(db, ctx = {}, overrides = {}) {
       // SEMPRE após síntese ou dedupe (M5): na cadeia quebrada nenhum SCAN
       // roda, e sem esta chamada o sintético ficaria `classifiedAt` NULL para
       // sempre — o watchdog seria inútil justamente no pior caso.
-      const classified = await classify(db, { cds, sourceId: source.ID, now, logger });
+      const classified = await classify(db, { cds, sourceId: source.ID, tenant: ctx.tenant, now, logger });
 
       if (synthesized) {
         logger.info?.(

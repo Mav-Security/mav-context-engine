@@ -353,6 +353,7 @@ const MIN = 60_000;
 
   await check('TC-WDG-10: TODO pack casa o vocabulário emitido e a área existe no CSN', async () => {
     const packs = require('../../srv/lib/content-packs.js');
+    const { compile } = require('../../srv/lib/rule-evaluator.js');
     const { CANONICAL_TABLE, SYNTHETIC_EVENT_TYPES } = require('../../srv/connectors/normalize.js');
     // Generalização deliberada: o guard equivalente do test-normalize.js olha
     // SÓ o btp-audit-baseline, então o 2º pack do produto nasceria sem
@@ -366,11 +367,49 @@ const MIN = 60_000;
       : []);
     assert.ok(areas.has('CONNECTIVITY'), `PackArea sem CONNECTIVITY: [${[...areas]}]`);
 
+    // Vocabulário avaliável — o que uma regra de ÁRVORE pode endereçar. As
+    // regras discretas continuam medidas contra o que os mappers EMITEM; são
+    // duas perguntas diferentes e as duas valem.
+    const vocab = new Set(require('../../srv/lib/rule-attributes.js').catalogFields().map((f) => f.key));
+
+    /** Toda chave endereçada pela árvore: folhas do `when` + agrupamento. */
+    const chavesDaArvore = (def) => {
+      const out = [];
+      (function anda(no) {
+        if (!no || typeof no !== 'object') return;
+        if (Array.isArray(no.all)) no.all.forEach(anda);
+        if (Array.isArray(no.any)) no.any.forEach(anda);
+        if (no.not) anda(no.not);
+        if (typeof no.field === 'string') out.push(no.field);
+        if (typeof no.valueField === 'string') out.push(no.valueField);
+      })(def.when);
+      if (def.aggregate) {
+        out.push(...(def.aggregate.groupBy || []));
+        if (def.aggregate.distinctField) out.push(def.aggregate.distinctField);
+      }
+      return out;
+    };
+
     const catalogo = packs.catalog();
     assert.ok(catalogo.length >= 2, `catálogo com ${catalogo.length} pack(s) — o novo não foi descoberto`);
     for (const pack of catalogo) {
       assert.ok(areas.has(pack.area), `pack '${pack.packId}' com área '${pack.area}' fora do enum`);
       for (const rule of pack.rules) {
+        if (rule.definition) {
+          // Modo ÁRVORE (ADR-0033): compila de verdade — é a mesma compilação
+          // que a avaliação usará — e confere que TODA chave endereçada existe
+          // no vocabulário. Chave fora dele produz regra que nunca casa nada:
+          // um alarme instalado e mudo, que nenhuma suíte de comportamento pega
+          // porque não há evento que a dispare.
+          assert.doesNotThrow(
+            () => compile(rule.definition, { knownKeys: [...vocab] }),
+            `regra '${rule.ruleKey}' (${pack.packId}) não compila`,
+          );
+          for (const chave of chavesDaArvore(rule.definition)) {
+            assert.ok(vocab.has(chave), `regra '${rule.ruleKey}' (${pack.packId}) endereça '${chave}', fora do vocabulário`);
+          }
+          continue;
+        }
         assert.strictEqual(rule.field, 'eventType', `regra '${rule.ruleKey}' não casa eventType`);
         if (rule.operator === 'EQ') {
           assert.ok(emitted.has(rule.value), `EQ '${rule.value}' (${rule.ruleKey}) não é emitido por ninguém`);

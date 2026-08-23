@@ -60,6 +60,10 @@ const CHILD_EDGES = [
       // baixo burlaria a publicação.
       { entity: 'mav.context.MatrixSources', fk: 'source_ID', mode: BLOQUEIA, label: 'MatrixSources' },
       { entity: 'mav.context.Jobs', fk: 'source_ID', mode: BLOQUEIA_ATIVOS_ANULA_TERMINAIS, label: 'Jobs', activeWhere: JOB_ATIVO },
+      // Lease do estágio (ADR-0036 r.3): otimização de execução, não histórico —
+      // bloquear a exclusão de uma fonte porque alguém a está classificando
+      // seria transformar uma trava de eficiência em regra de negócio.
+      { entity: 'mav.context.ClassifyLeases', fk: 'source_ID', mode: LIMPA, label: 'ClassifyLeases' },
       // F6b — o arquivo de conformidade. Esta aresta NÃO é redundante com
       // `Events`: é justamente o expurgo (que só acontece porque a janela foi
       // arquivada) que zera os `Events` e volta a tornar a fonte excluível.
@@ -85,6 +89,14 @@ const CHILD_EDGES = [
       // Achado explicável exige a regra viva: sem ela, o "porquê" morre.
       { entity: 'mav.context.Findings', fk: 'rule_ID', mode: BLOQUEIA, label: 'Findings' },
       { entity: 'mav.context.CooldownStates', fk: 'rule_ID', mode: LIMPA, label: 'CooldownStates' },
+      // Estado de janela de agregação (ADR-0035): contador não é histórico —
+      // sem a regra ele é lixo, e bloquear a exclusão por causa de uma contagem
+      // em curso seria "não dá para apagar a regra porque ela está contando".
+      { entity: 'mav.context.AggregateStates', fk: 'rule_ID', mode: LIMPA, label: 'AggregateStates' },
+      // Livro de contribuições (ADR-0036): acompanha o estado que ele contabiliza
+      // — sem a regra não há o que contar, e livro órfão do seu estado só serviria
+      // para dizer "já contou" a uma contagem que nunca mais existirá.
+      { entity: 'mav.context.AggregateContributions', fk: 'rule_ID', mode: LIMPA, label: 'AggregateContributions' },
     ],
   },
   {
@@ -100,6 +112,8 @@ const CHILD_EDGES = [
       { entity: 'mav.context.ContentPacks', fk: 'matrix_ID', mode: BLOQUEIA, label: 'ContentPacks' },
       { entity: 'mav.context.Jobs', fk: 'matrix_ID', mode: BLOQUEIA_ATIVOS_ANULA_TERMINAIS, label: 'Jobs', activeWhere: JOB_ATIVO },
       { entity: 'mav.context.CooldownStates', fk: 'matrix_ID', mode: LIMPA, label: 'CooldownStates' },
+      { entity: 'mav.context.AggregateStates', fk: 'matrix_ID', mode: LIMPA, label: 'AggregateStates' },
+      { entity: 'mav.context.AggregateContributions', fk: 'matrix_ID', mode: LIMPA, label: 'AggregateContributions' },
     ],
   },
 ];

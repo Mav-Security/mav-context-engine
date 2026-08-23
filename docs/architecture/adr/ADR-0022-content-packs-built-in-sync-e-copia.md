@@ -4,18 +4,22 @@ Conteúdo managed vive no repo do produto (built-in, permanente); tenant recebe 
 
 ## Contexto
 
-A F2 entregou content packs como arquivos versionados em `srv/packs/*.json`, com instalação idempotente por `packId` e regras `origin: PACK` (baseline protegida contra edição/remoção). A F4, medindo o Audit Log real, encontrou uma regra do pack baseline **morta desde a instalação** (`CONTAINS 'servicekey'` — o BTP emite `service-binding.*`; os dados reais do tenant DEV trazem 20 ocorrências que a regra corrigida casaria). O JSON do catálogo foi corrigido, mas a instalação idempotente **não reprocessa conteúdo**: o tenant que já instalou segue com a regra inerte — o pior falso conforto num produto de detecção. Isso abriu a [DT-CTX-PACK-UPGRADE-01](../../debt/DIVIDA_TECNICA_CONSOLIDADA.md) com três perguntas de produto: upgrade automático ou explícito? o que fazer com regra de pack editada pelo cliente? baseline pode mudar sem ação humana?
+Conteúdo de detecção distribuído pela MAV (content packs, `origin: PACK`) é **produto**, não configuração do cliente: a MAV escreve a regra, o tenant a recebe instalada, e a qualidade da detecção de toda a base depende de a MAV conseguir corrigi-la e evoluí-la **depois** da instalação.
 
-O operador decidiu a linha em 2026-08-08 (conversa da F4): conteúdo managed **imutável** dentro do sistema, customização por **cópia**, atualização **automática por job**, catálogo **built-in como caminho permanente** (sem feed externo), com packs por região no futuro e publicação pública das regras como atividade de **negócio**, apartada do código. O produto criará múltiplos packs por área (gestão de acessos, segurança, operação, …) e possivelmente por jurisdição (ex.: pack LGPD só faz sentido no Brasil).
+Daí a força central. Instalação idempotente por `packId` resolve o problema de instalar duas vezes, mas não o de **corrigir**: uma regra que nasce errada — casando um `eventType` que a plataforma de origem nunca emite, por exemplo — fica inerte no tenant que já a instalou, e nenhuma reinstalação a conserta. Num produto de detecção esse é o pior modo de falha que existe: não é o alarme que toca à toa, é o alarme que nunca toca, com o cliente convencido de que está coberto. Todo ciclo de vida de conteúdo gerenciado precisa, por isso, responder a três perguntas antes de existir: o update é automático ou explícito? o que acontece com a regra managed que o cliente editou? a baseline pode mudar sem ação humana?
 
-Duas invariantes existentes condicionam a solução: o versionamento imutável de `RuleVersions` (F2 — publicar é o ato que passa a valer; reversão = republicar) e o registry de **políticas periódicas** do worker (F4 — trabalho recorrente por tenant que não é job de fila).
+Três propriedades entram em tensão nessas respostas. **Autonomia do cliente** — ele precisa ajustar a detecção ao seu ambiente. **Integridade do conteúdo gerenciado** — a MAV precisa consertar o que distribuiu, em todos os tenants, sem negociar caso a caso. **Auditabilidade** — num produto de custódia de evidência, nada muda no que o tenant detecta sem rastro de quem mudou, para o quê, e sem caminho de volta.
+
+O canal de distribuição é a raiz de confiança de tudo isso: quem controla o conteúdo dos packs controla o que todos os tenants detectam. Canal novo — endpoint próprio, repositório de terceiro, feed assinado — é superfície de supply-chain permanente sobre a detecção, e precisa se pagar contra a alternativa de embarcar o conteúdo no mesmo artefato que o processo de release já constrói, testa e distribui. A tendência de o catálogo crescer em vários packs por área (gestão de acessos, segurança, operação) e por jurisdição — um pack de LGPD só faz sentido para tenant no Brasil — não altera esse cálculo: é dimensão do catálogo, não canal.
+
+Duas invariantes do produto condicionam a solução: o versionamento imutável de `RuleVersions` (publicar é o ato que passa a valer; reverter é republicar) e o registry de **políticas periódicas** do worker — trabalho recorrente por tenant que não é job de fila.
 
 ## Decisão
 
 Adotamos o ciclo de vida de conteúdo managed em cinco regras:
 
-1. **Catálogo built-in é o canal permanente.** A fonte de verdade do conteúdo é `srv/packs/*.json` no repositório do produto; a distribuição é o deploy (um deploy atualiza o catálogo de todas as instalações). O CI é gate de conteúdo: o teste `PACK×TABELA` (`test/lib/test-normalize.js`) impede regra que case `eventType` que nenhum mapper emite. **Não existe** feed externo, endpoint de conteúdo nem leitura de repositório público pelo produto — nem agora, nem como evolução planejada.
-2. **Regra managed é imutável no tenant — na dimensão CONTEÚDO.** Em regras `origin: PACK`, o cliente não altera `field/operator/value/criticality` (a definição da detecção). O **estado operacional** (`enabled`, `notify`, `cooldownMinutes`, roteamento) é do cliente e o sync o preserva — exceto em regra **baseline** (`baselineProtected`), que segue não-desativável e não-removível como hoje.
+1. **Catálogo built-in é o canal permanente.** A fonte de verdade do conteúdo é `srv/packs/*.json` no repositório do produto; a distribuição é o deploy (um deploy atualiza o catálogo de todas as instalações). O CI é gate de conteúdo: um teste de paridade `PACK×TABELA` impede regra que case `eventType` que nenhum mapper emite. **Não existe** feed externo, endpoint de conteúdo nem leitura de repositório público pelo produto — nem como evolução planejada.
+2. **Regra managed é imutável no tenant — na dimensão CONTEÚDO.** Em regras `origin: PACK`, o cliente não altera `field/operator/value/criticality` (a definição da detecção). O **estado operacional** (`enabled`, `notify`, `cooldownMinutes`, roteamento) é do cliente e o sync o preserva — exceto em regra **baseline** (`baselineProtected`), que permanece não-desativável e não-removível.
 3. **Customização = cópia com proveniência.** Actions `copyContentPack(packId)` / `copyRule(rule)` criam regras `origin: USER`, sem proteção, registrando pack e versão de origem. Cópias nunca são tocadas pelo sync; a proveniência permite à UI apontar divergência da standard sem prometer merge.
 4. **Sync automático por política `pack-sync`** (registry de políticas do worker, tick lento — ordem de horas — com execução pós-boot). Por tenant: pack instalado com versão < catálogo → sobrescreve o conteúdo de cada regra PACK (**publicando `RuleVersion` nova** — o snapshot local imutável é requisito de auditoria: histórico do tenant, rollback em 1 passo, `publishedBy` identificando o sync), cria regras novas do pack, **desativa com nota** (nunca deleta) regra que saiu do catálogo, e atualiza a trilha local do pack. Baseline atualiza sem ação humana — as salvaguardas são o versionamento imutável, a trilha e o gate de CI.
 5. **Trilha local por tenant é dado de primeira classe.** `ContentPacks` registra a história daquele tenant (instalação, versão corrente, última execução/resultado do sync); as `RuleVersions` carregam o histórico por regra. Tenants com datas de onboarding diferentes têm trilhas diferentes — isso é correto e auditável, não é drift.
@@ -27,7 +31,7 @@ Adotamos o ciclo de vida de conteúdo managed em cinco regras:
 ### Feed externo de conteúdo (endpoint MAV via destination, conteúdo assinado)
 
 - **Descrição:** `MAV.connectorType=CONTENT_FEED` apontando para um serviço da MAV (ex.: `mavhub.com/getMatrix('security')`) devolvendo packs com manifest assinado (Ed25519); o produto sincroniza sem depender de deploy.
-- **Motivo da rejeição:** decisão do operador — infraestrutura pública, custódia de chave de assinatura e superfície de supply-chain permanentes para resolver um problema que o deploy já resolve (a cadência de conteúdo pode acompanhar a cadência de release; o gate de CI sobre o conteúdo é desejável, não um estorvo). Multi-região não muda o cálculo: packs regionais continuam embarcados.
+- **Motivo da rejeição:** infraestrutura pública, custódia de chave de assinatura e superfície de supply-chain permanentes para resolver um problema que o deploy já resolve (a cadência de conteúdo pode acompanhar a cadência de release; o gate de CI sobre o conteúdo é desejável, não um estorvo). Multi-região não muda o cálculo: packs regionais continuam embarcados.
 
 ### Repositório GitHub público como canal técnico de distribuição
 
@@ -43,8 +47,8 @@ Adotamos o ciclo de vida de conteúdo managed em cinco regras:
 
 ### Positivas
 
-- Upgrade **seguro por construção**: sobrescrever conteúdo managed não destrói nada do cliente (estado preservado, cópias intocadas), e cada mudança é uma `RuleVersion` — rollback em 1 passo e trilha de auditoria de graça (reuso integral da F2).
-- O caso real da F4 (regra `servicekey` morta no tenant DEV) se corrige sozinho no primeiro `pack-sync` após o deploy do catálogo corrigido.
+- Upgrade **seguro por construção**: sobrescrever conteúdo managed não destrói nada do cliente (estado preservado, cópias intocadas), e cada mudança é uma `RuleVersion` — rollback em 1 passo e trilha de auditoria de graça, por reuso integral do versionamento imutável já existente.
+- Regra managed inerte no tenant se corrige sozinha no primeiro `pack-sync` após o deploy do catálogo corrigido — sem ação do cliente, sem reinstalação e sem suporte no meio.
 - Conteúdo passa pelo CI antes de alcançar qualquer tenant — regra morta quebra a suíte, não o cliente.
 - Zero infraestrutura nova; nenhum segredo ou chave de distribuição a custodiar.
 
@@ -53,8 +57,10 @@ Adotamos o ciclo de vida de conteúdo managed em cinco regras:
 - **Cadência de conteúdo = cadência de deploy**: um hotfix de regra exige release do produto. Aceito — o deploy é barato, e o gate de CI sobre conteúdo é parte do valor.
 - Cliente que quer variar um único parâmetro de regra managed precisa copiá-la (e a cópia não recebe updates). Aceito — a proveniência mitiga, e o caso comum ("só desligar/ajustar cooldown") é coberto pela separação conteúdo×estado.
 - Packs regionais exigirão critério de elegibilidade por tenant (região do subaccount/`TenantSettings`) — trabalho da frente que os criar.
-- A implementação (guards por dimensão conteúdo×estado, actions de cópia, política `pack-sync`, trilha em `ContentPacks`) é uma entrega própria — registrada em [DT-CTX-PACK-UPGRADE-01](../../debt/DIVIDA_TECNICA_CONSOLIDADA.md), agora acionável.
+- A implementação (guards por dimensão conteúdo×estado, actions de cópia, política `pack-sync`, trilha em `ContentPacks`) é uma entrega própria, não um efeito colateral de outra frente.
 
 ## Status
 
 Aceita — 2026-08-08 *(aprovada pelo operador: "concordo com o 'ADR-0022', aprovado"; implementação definida como pré-etapa do PLAN da F5)*.
+
+- **2026-08-21** — Normalização editorial para a forma "ADR é princípio" (AGENTS.md 12c): estado de projeto, datas, medições, âncoras de código e referências a artefatos de processo saíram do corpo — passam a viver nos PLANs que materializam a decisão. **Nenhuma definição funcional mudou**: decisão, alternativas e consequências permanecem as mesmas.
