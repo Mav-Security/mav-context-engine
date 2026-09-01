@@ -14,6 +14,7 @@ Normas de organização de `srv/`, handlers, validação server-side, i18n, mode
 5. **Nunca confie em entrada externa.** Requests, payloads de fila, parâmetros de URL e webhooks são validados e sanitizados na fronteira do sistema — as anotações CDS sozinhas não bastam (ver §5).
 6. **Core fechado para modificação, aberto para extensão.** Variações de comportamento entram por composição: registro (mapa `TIPO → módulo`), estratégia ou handler adicional — nunca editando o núcleo a cada caso novo. Se adicionar uma variação exige mexer no core, redesenhe.
 7. **Fail loud, never silent.** Parâmetro obrigatório ausente ou configuração inválida lança erro claro e imediato, indicando o que falta e onde corrigir — nunca cai em default silencioso.
+8. **Escrita é CRUD guardado; action só com semântica própria.** A regra que decide se uma escrita é aceitável vive no `before` da entidade (§5), onde vale igual para tela, assistente, integração e teste. Action existe só quando o ato tem semântica que o CRUD não expressa: transição de estado com pré-condição, unidade de trabalho sobre mais de um recurso, efeito colateral que o chamador precisa conhecer, ou intenção a registrar. "Mudar um campo que o usuário edita" não justifica action — campo sensível pede guard no `before`. Action que altera dados delega ao próprio serviço para atravessar os mesmos guards; nunca escreve direto no banco (a regra teria duas sedes e divergiria na primeira correção).
 
 ## 2. Organização de `srv/`
 

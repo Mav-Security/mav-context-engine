@@ -327,7 +327,9 @@ Materialização: entradas no `srv/catalog/system-types.v1.json` do ADR-0027 (qu
 
 ## 5. Trilho de IA (IA-F0..IA-F8)
 
-Fiel ao PLAN §11.6 (com uma aresta adicional — nota ao fim da seção) — cada fase é um par PLAN/PROMPT próprio, no mesmo ciclo do §1. A coluna "Destravada por" é a frente/fase de que a entrega depende:
+Fiel ao PLAN §11.6 — cada fase é um par PLAN/PROMPT próprio, no mesmo ciclo do §1. A coluna "Destravada por" é a frente/fase de que a entrega depende.
+
+O trilho tem duas metades, e a fronteira entre elas é a premissa **P17** do PLAN ([ADR-0037](architecture/adr/ADR-0037-motor-de-ia-embarcado-e-canal-de-agente.md)): **IA-F0..IA-F6 constroem o motor** — a inteligência embarcada, que roda contínua e autônoma; **IA-F7..IA-F8 constroem os canais** que alcançam esse motor de fora (A2A/BYOA e catálogo de agentes da SAP, Joule, MCP). Canal é adaptador de superfície sobre serviços que já existem: nenhuma capacidade de negócio nasce numa fase de canal, e nenhuma feature entregue nas fases de motor pode exigir que o assinante licencie Joule ou AI units.
 
 | Fase | Entrega | Destravada por |
 |---|---|---|
@@ -340,12 +342,12 @@ Fiel ao PLAN §11.6 (com uma aresta adicional — nota ao fim da seção) — ca
 | IA-F4 | **Change Gate completo** + `AiRuleChangeLog` (trigger) + baseline protegida + escopos + feed ALS | IA-F3 |
 | IA-F5 | Autoria de regra, roteamento, supressão com prazo, higiene de catálogo via `RuleOpsService` | IA-F4 |
 | IA-F6 | Ativação/desativação/supressão por agente (`AI.Activate`; baseline fora do alcance) | IA-F5 |
-| IA-F7 | Skills + agente no **Joule Studio**, empacotamento e guia de onboarding | IA-F2; IA-F1a + IA-F1b |
+| IA-F7 | **Endpoint A2A/BYOA do produto** (síncrono ~60 s + callback assíncrono, multi-turno) + **registro no catálogo de agentes da SAP**; skills + agente no **Joule Studio**, empacotamento e guia de onboarding | IA-F2; IA-F1a + IA-F1b |
 | IA-F8 | **Servidor MCP** com o recorte conservador do PLAN §11.5 | IA-F5 |
 
-**Ordem inegociável** (PLAN §10): **simulação (IA-F3) antes da governança (IA-F4); governança antes de qualquer escrita agêntica (IA-F5+)**; Joule por último. TC-CTX-24 (Change Gate proibitivo) fecha em IA-F4/IA-F6.
+**Ordem inegociável** (PLAN §10): **simulação (IA-F3) antes da governança (IA-F4); governança antes de qualquer escrita agêntica (IA-F5+)**; **canais por último** — motor antes de canal (P17/ADR-0037), com o Joule dependendo também de produto estável e da GA da geração nova do Joule Studio. TC-CTX-24 (Change Gate proibitivo) fecha em IA-F4/IA-F6 — e vale igualmente para as origens de canal abertas na IA-F7/IA-F8, que não podem ter caminho de escrita próprio.
 
-*Correção proposta ao PLAN master:* o §11.6 do PLAN não lista IA-F0 como dependência da IA-F1, mas a chamada via Orchestration da IA-F1 exige destination, resource group por tenant e a chamada ponta a ponta que só nascem em IA-F0 — a tabela acima (e o mermaid do §6) já incorporam essa aresta; espelhar no master na próxima revisão.
+A IA-F1 depende da IA-F0 porque a chamada via Orchestration exige destination, resource group por tenant e a cadeia ponta a ponta que só nascem lá — aresta presente nesta tabela, no mermaid do §6 e no §11.6 do PLAN master.
 
 ## 6. Mapa de paralelismo
 

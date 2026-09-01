@@ -41,11 +41,13 @@ Cada documento deve ser legível, ao mesmo tempo, por:
 |---|---|---|
 | [`00_Contrato_de_Erro.md`](00_Contrato_de_Erro.md) | transversal — envelope de erro, códigos e i18n de todos os serviços | `srv/lib/errors.js` |
 | `NN_<Dominio>.md` | um serviço CAP exposto (um path OData) | `.cds` + `.js` do serviço |
+| `NN_<Canal>.md` | uma **superfície de canal de agente** que não é OData — endpoint A2A/BYOA, servidor MCP ([ADR-0037](../architecture/adr/ADR-0037-motor-de-ia-embarcado-e-canal-de-agente.md)) | handler do canal + o serviço CAP que ele adapta |
 
 Regras do mapa:
 
 - Um documento por serviço exposto. Serviços muito pequenos do mesmo domínio podem compartilhar documento — registre a decisão no cabeçalho.
 - O contrato de erro é documentado **uma vez** em `00_Contrato_de_Erro.md`; os documentos de domínio o referenciam e listam apenas os erros específicos do próprio serviço.
+- **Canal de agente é adaptador, nunca serviço paralelo:** o documento de um canal descreve a superfície (transporte, formato, sessão, limites de tempo) e **referencia** o serviço CAP que executa — nunca redocumenta a regra de negócio nem descreve capacidade que só exista ali (ADR-0037, regras 3 e 8). Erros seguem o mesmo envelope do `00_Contrato_de_Erro.md`, traduzidos para o transporte do canal.
 
 ## 5. Estrutura obrigatória de cada documento
 

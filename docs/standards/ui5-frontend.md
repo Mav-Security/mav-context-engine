@@ -8,7 +8,7 @@ Normas obrigatórias para apps SAPUI5/Fiori: estrutura, manifest, i18n desde o d
 
 ## 1. Princípios
 
-1. **Monorepo shell**: o repositório de frontend é um monorepo que hospeda um AppRouter central (entry-point único), um launchpad (`apps/flp`) como página inicial e as apps de negócio em `apps/`.
+1. **Monorepo shell, um só**: o repositório de frontend é um monorepo que hospeda um AppRouter central (entry-point único), um launchpad (`apps/flp`) como página inicial e as apps de negócio em `apps/`. O produto tem **um único shell, o de consumidor** — a operação do provider é feita por runbook e script versionados ([ADR-0007](../architecture/adr/ADR-0007-operacao-provider-sem-servico-interno.md)), de modo que não há serviço interno nem shell administrativo para o qual clonar apps ou reescrever rotas.
 2. **Apps independentes**: cada app é uma aplicação SAPUI5 completa, com seu próprio `Component`, `manifest.json` e `xs-app.json`. As apps são servidas pelo HTML5 Application Repository e acessadas via AppRouter.
 3. **Navegação full-page**: a navegação entre apps é feita por redirecionamento completo (`window.location.href`), nunca por lazy-loading ou container federado. Cada app sobe seu próprio bootstrap UI5; o estado compartilhado se limita a `sessionStorage`/`localStorage` (ver §6).
 4. **i18n desde o dia 1**: nenhum texto visível ao usuário entra hardcoded em view, fragment ou controller — nem "temporariamente" (ver §4).
@@ -381,31 +381,7 @@ O `.mtaext` carrega configuração específica do ambiente (ex.: padrões de hos
 
 ---
 
-## 10. Variantes de shell
-
-Quando o produto precisa de mais de uma experiência sobre as mesmas apps (ex.: shell **consumer**, autenticado por usuário final com detecção de papel e feature flags, e shell **interno/administrativo**, para operação do provedor), a variante é um **repositório shell próprio**, com seu AppRouter e seu launchpad, que **clona as apps da variante de origem aplicando transformações sistemáticas** — nunca um fork ad-hoc.
-
-Padrão da transformação consumer → interna (generalizar conforme o produto):
-
-| Aspecto | Consumer | Variante interna |
-|---------|----------|------------------|
-| Nome/namespace | `<nome_app>` | `<prefixo>_<nome_app>` (renomear em TODOS os configs, manifest, index.html, controllers) |
-| Rotas de API (`xs-app.json`) | rotas diretas ao serviço | reescritas para o serviço interno (`"target": "/internal/$1"` + destination do backend); nunca rota direta |
-| Detecção de papel | dinâmica (token/roles) | removida — perfil fixo (`isReadOnly: false`) |
-| Feature flags | carregadas do backend | todas hardcoded `true` |
-| Navegação | contexto implícito do usuário | contexto explícito na rota (ex.: SplitApp com master de seleção do contexto de trabalho e parâmetros `{contextoPaiId}/{contextoFilhoId}` em todas as rotas) |
-| Home | `/flp/home` | `/<prefixo>_flp/home` |
-
-Regras da variante:
-
-- Existe **uma app de referência** da variante; toda clonagem segue o checklist arquivo-por-arquivo documentado no repositório da variante, cobrindo configs, manifest, Component, controllers, views, fragments, i18n, `mta.yaml`, AppRouter e tile no launchpad da variante.
-- Fragments e assets sem namespace são copiados verbatim; qualquer arquivo com namespace é renomeado de forma exaustiva (uma ocorrência esquecida = fragment que não carrega em runtime).
-- O AppRouter da variante pode reescrever prefixos de rota das apps clonadas para o serviço da variante — portanto "a app clonada chama a rota da origem" não é defeito por si só; o defeito real é endpoint inexistente no serviço de destino.
-- As regras de i18n (§4) e de build (§8) valem integralmente para a variante.
-
----
-
-## 11. Anti-padrões (não faça)
+## 10. Anti-padrões (não faça)
 
 | Anti-padrão | Consequência | Alternativa |
 |---|---|---|
@@ -422,7 +398,7 @@ Regras da variante:
 
 ---
 
-## 12. Checklist de conformidade (PR de frontend)
+## 11. Checklist de conformidade (PR de frontend)
 
 - [ ] Estrutura segue §2; namespace = `sap.app.id` = nome da pasta (os três idênticos).
 - [ ] `manifest.json` com os campos de §3; `supportedLocales` completos; `fallbackLocale: "pt"`; `async: true`.
@@ -436,7 +412,7 @@ Regras da variante:
 
 ---
 
-## 13. Fontes normativas
+## 12. Fontes normativas
 
 - [ADR-0002 — Apps UI5 em shell separado](../architecture/adr/ADR-0002-apps-ui5-em-shell-separado.md) — a decisão de arquitetura que este documento assume.
 - [cap-backend.md](cap-backend.md) — guard no backend, contrato de serviços consumidos pelas apps.

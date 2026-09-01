@@ -48,6 +48,10 @@ Formato de linha (exemplo fictício em [`DT_GUIDE.md §6.4`](../../process/DT_GU
 | [§18](#18--fechamento-avulso-vínculo-token-listagem-de-destinations-2026-08-21) | Fechamento avulso: vínculo token-listagem de destinations | 1 |
 | [§19](#19--m-exa--contagem-exactly-once-do-motor-de-agregação-prompt_ctx_motor_contagem_exata) | M-EXA / Contagem exactly-once do motor de agregação (PROMPT_CTX_MOTOR_CONTAGEM_EXATA) | 1 |
 | [§20](#20--m5--porte-do-corpus-de-audit-log-prompt_ctx_motor_porte_regras) | M5 / Porte do corpus de Audit Log (PROMPT_CTX_MOTOR_PORTE_REGRAS) | 1 |
+| [§21](#21--manutenção-de-sistemas-e-fontes-no-ctx-sources-prompt_ctx_sources_manutencao) | Manutenção de sistemas e fontes no `ctx-sources` (PROMPT_CTX_SOURCES_MANUTENCAO) | 1 |
+| [§22](#22--acesso-pelo-work-zone-prompt_ctx_workzone_serving) | Acesso pelo Work Zone: serving do componente pela forma federada (PROMPT_CTX_WORKZONE_SERVING) | 1 |
+| [§23](#23--guards-do-serviço-congelamento-por-cadência-e-corte-do-dry-run) | Guards do serviço: congelamento por cadência e corte do dry-run | 2 |
+| [§24](#24--m-exa-os-elos-f10-e-f11-observados-contra-o-hana-real) | M-EXA: os elos F10 e F11 observados contra o HANA real | 1 |
 
 ## §1 — Pós-F0 / decisões operacionais
 
@@ -368,6 +372,25 @@ A fonte push e a credencial foram criadas pelo **service deployado** (`cds.serve
 
 ## §20 — M5 / Porte do corpus de Audit Log (PROMPT_CTX_MOTOR_PORTE_REGRAS)
 
+### DT-CTX-PACK-SNAPSHOT-V1-SHAPE-01 — **Resolvida** em 2026-08-23
+
+- **O que era:** os dois caminhos que publicam snapshot de regra liam fontes diferentes e emitiam formas diferentes para o MESMO conteúdo. `installContentPack` monta do objeto do **catálogo**, onde o `value` de um `IN_LIST` já é array; o `publish` do `pack-sync` monta da **linha do banco**, onde a mesma informação é string (coluna não guarda lista). Resultado medido: `{"value":["a","b"]}` contra `{"value":"[\"a\",\"b\"]"}`.
+- **Por que importava mais do que "trilha poluída":** o `MatrixVersions.snapshotRules` **embute** o snapshot da regra e o `snapshotHash` é o SHA-256 dele — então o hash da matriz passava a depender de **como o tenant chegou àquele conteúdo** (instalando ou sincronizando), não do conteúdo em si. Medido: dois tenants com a mesma regra e o mesmo conteúdo davam `396d68f9…` e `64165ccb…`. E como a v1 é história **imutável**, que nunca é reescrita, a divergência seria função da **data de instalação** — dois tenants na mesma versão do catálogo ficariam permanentemente incomparáveis na versão que todos usam como linha de base.
+- **A decisão (operador, 2026-08-23):** alinhar o **sync ao install** — o array é a forma canônica. Das três alternativas registradas, é a única que **converge**: alinhar o install ao sync congelaria a bifurcação (as v1 já escritas em array nunca são reescritas), e aceitar a divergência empurraria o custo para todo consumidor da trilha.
+- **Guarda (arquivo:linha):** `srv/lib/rule-definition.js` — `valorDoSnapshot(rule)`, chamada de `buildDefinition` no ramo v1. Normaliza **apenas** `IN_LIST` com `value` string; os demais operadores seguem byte a byte o que são desde a F2. Coluna ilegível não vira exceção — quem valida é a escrita.
+- **Call site (arquivo:linha):** o próprio `buildDefinition`, que é o **montador único** dos dois caminhos (`srv/service.js` no install e `srv/lib/pack-sync.js:81` no publish do sync) — por isso a correção num ponto só alcança os dois.
+- **Custo de trilha: nenhum.** Medido que `publish` de regra só é chamado por `plan.toUpdate`/`toCreate` (`srv/lib/pack-sync.js:464` e `:491`), ou seja, a regra só é republicada quando o conteúdo **realmente mudou** — a migração de forma pega carona numa mudança que já alteraria o hash. Raio de alcance no catálogo real: **1 regra em 39** (`btp-audit-baseline / destination-changed`, o único `IN_LIST`); as 32 do corpus são todas de árvore e não passam por este ramo.
+- **Teste discriminador (provado por mutação, revert conferido por hash):** `test/lib/test-rule-dsl.js` — **TC-DSL-12b** monta o snapshot pelos dois caminhos e exige string idêntica, o array como forma canônica, o veredito preservado e a **não-contaminação** dos outros operadores. Mutação **M-DSL-7** (`valorDoSnapshot` devolve `rule.value` cru) → o caso falha nomeando as duas formas. O congelamento do modo v1 continua guardado por `TC-DSL-12`, que passa intacto.
+- **Prova em runtime:** n/a por construção — a mudança é do **montador puro** do snapshot, sem banco, e a prova é a igualdade de `snapshotHash` entre os dois caminhos, medida em unit sobre `matrices.snapshotHash`: `7def68f2be4541b498c580d0` para os dois. Não há comportamento específico de dialeto neste caminho.
+- **Origem:** revisão adversarial da entrega [PROMPT_CTX_MOTOR_PORTE_REGRAS](PROMPT_CTX_MOTOR_PORTE_REGRAS.md), 2026-08-23; decidida e resolvida no mesmo dia.
+
+### DT-CTX-VOCAB-PORTA-UNICA-01 — **Descartada** em 2026-08-23
+
+- **O que era:** o gate de vocabulário confere pertencimento à **união** das portas (30 chaves = 26 do AUDITLOG + 4 exclusivas do PUSH). Como o pack passou a declarar `connectorType`, existiria um alvo mais estreito: uma regra de um pack `AUDITLOG` que endereçasse `ceType` seria aceita e nunca casaria nada. A DT propunha o catálogo de atributos carregar a **porta** de cada chave para o gate poder estreitar.
+- **Decisão do operador (2026-08-23): descartada — não deve existir.** Endurecer o gate para impedir cadastro incorreto é tratar como defeito de motor o que é **entendimento/configuração no momento de criar ou editar a regra**. O risco é **consequência de um motor agnóstico**: o produto avalia o vocabulário que a ingestão publica, sem opinar sobre qual porta o autor pretendia. Um motor que recusasse combinações "improváveis" deixaria de ser agnóstico e passaria a embutir política de conteúdo no núcleo.
+- **O que continua valendo (e por que o risco residual é pequeno):** chave fora do vocabulário INTEIRO segue recusada na escrita — isso é contrato do ADR-0034 e não foi afrouxado. O que fica permitido é a combinação válida-mas-improvável, e ela é visível: `TC-PORT-16` passa 29 payloads reais pelo normalizador e acusa qualquer regra do corpus que não dispare contra o próprio conector. Medido: as 32 do corpus usam 18 chaves, **todas** da porta AUDITLOG.
+- **Origem:** revisão adversarial da entrega [PROMPT_CTX_MOTOR_PORTE_REGRAS](PROMPT_CTX_MOTOR_PORTE_REGRAS.md), 2026-08-23; registrada e descartada no mesmo dia, sem nunca ter sido trabalhada.
+
 ### DT-CTX-REVERT-PACK-GUARD-01 — **Resolvida** em 2026-08-23
 
 - **O que era:** `revertRule` é a TERCEIRA superfície que escreve conteúdo gerenciado (as outras duas — o `PATCH` e a action `UpsertSimpleRule` — foram fechadas pela `DT-CTX-UPSERT-PACK-GUARD-01`). Republicar uma versão anterior de uma regra `origin: 'PACK'` reescrevia `CONTENT_FIELDS` sem passar por guarda nenhuma, porque o `UPDATE(Rules)` do handler é **programático** e não dispara o `before(UPDATE, Rules)` onde `recusaConteudoManaged` vive (`srv/service.js:765`, chamado em `:857`). A DT não podia ser fechada antes de uma decisão: *reverter uma regra de pack a uma versão do próprio pack conta como customização?* — se sim, a mesma recusa serve; se não, a guarda teria de distinguir versão de origem PACK de versão de origem USER, e fechar errado quebraria um caminho legítimo de recuperação.
@@ -396,3 +419,146 @@ A fonte push e a credencial foram criadas pelo **service deployado** (`cds.serve
 > **Nota de 2026-08-23 — duas ondas de revisão adversarial POSTERIORES ao fechamento** acharam 3 defeitos de alta severidade no expurgo, todos reproduzidos e corrigidos: (a) o carimbo `recordedAt` era o relógio congelado no início da execução, e a fronteira de eras cortava o lado errado; (b) a fase 2 iterava a FOTO das chaves mortas e apagava o livro de quem havia sido revivido no intervalo; (c) a varredura de órfãos lia os estados ANTES do livro e apagava a contagem de janela VIVA. As três produziam o mesmo estado proibido — estado vivo com livro vazio, que é falso negativo e recontagem ao mesmo tempo. Corrigidas com casos novos `TC-EXA-7c/7d/7e` e mutações `M-EXA-11/12/13`, todas discriminando com reversão por hash; suíte 52/52. A prova em HANA está pendente e registrada como `DT-VALIDATION-RUNTIME-PENDING-06` (sessão CF expirada).
 
 **Marco de execução (2026-08-22):** `npm test` → **52 suítes, 52 pass, 0 fail**; `npm run lint` → 0 erros; `npm run lint:docs` → exit 0; **9 mutações M-EXA discriminadas** com reversão conferida por hash; build com `[check-build] OK` e as 2 tabelas novas + o índice `idx-aggcontrib-window` confirmados dentro do `resources.tgz`; `cf deploy` com exit status guardado antes de qualquer pipe (pitfalls §4.14) e o binário conferido no droplet antes dos probes.
+
+## §21 — Manutenção de sistemas e fontes no `ctx-sources` (PROMPT_CTX_SOURCES_MANUTENCAO)
+
+**Origem:** [`PROMPT_CTX_SOURCES_MANUTENCAO.md`](./PROMPT_CTX_SOURCES_MANUTENCAO.md) · [`PLAN_CTX_SOURCES_MANUTENCAO.md`](./PLAN_CTX_SOURCES_MANUTENCAO.md) — fecha o resíduo do §9.2 de [`PLAN_CTX_UI_WORKZONE.md`](./PLAN_CTX_UI_WORKZONE.md) e a `DT-CTX-VERBOS-INERTES-01`.
+
+### DT-CTX-VERBOS-INERTES-01 — Resolvida · 2026-08-28
+
+**O defeito:** os 7 verbos de manutenção foram entregues, declarados verdes e **deployados inertes**. Os handlers tratavam o `this` de uma ação custom do Fiori Elements como se fosse a view (`getView()`) ou o próprio módulo (`this._ctxRecarregar`). É a **ExtensionAPI da página**: `sap/fe/core/helpers/FPMHelper-dbg.js:34` faz `loadedModule[method].bind(extensionAPI)(...args)`, e `getView` não existe em `core/ExtensionAPI`, `templates/ListReport/ExtensionAPI` nem `templates/ObjectPage/ExtensionAPI` — a view fica no privado `_view` (`core/ExtensionAPI-dbg.js:55`). `TypeError` no primeiro clique dos 7; os 3 diálogos com Salvar/Cancelar mortos.
+
+**Como três portas verdes deixaram passar:** `check-verbos.js` era **estática** (handler existe, registro no manifest, chave i18n, visibilidade) e `test-write.js` exercitava só a lib de escrita — nenhuma tocava o `this` de runtime. As capturas de laboratório provaram que os botões **renderizam**; nenhuma **clicou**.
+
+**Um segundo defeito, achado só no navegador.** Corrigido o `this`, a suíte ficou verde de novo e a tela ainda escrevia em `Systems(undefined)`. Causa: numa ação da barra de um List Report o FE passa como 1º argumento o contexto do **binding da lista** — `getPath()` → `/Systems`, `getObject()` → `{"@odata.context", value}` — e não a linha marcada, que chega no 2º. O `contextoDe` priorizava o 1º argumento. A correção é `ehDeUmaEntidade()`: aceitar contexto **só quando o caminho tem predicado de chave**, e dar precedência à seleção. Está em `SystemsListExt.js` e `SourcesListExt.js`.
+
+**Guarda executável E call site:**
+- Guarda — `tools/test-verbos-runtime.js`, **101 casos**, que **invoca** cada handler como o FE invoca (`modulo[verbo].bind(dublêEstrito)(arg0, arg1, arg2)`). `tools/fe-extension-api-double.js` é um Proxy que **lança** em qualquer membro fora da superfície real da ExtensionAPI, sondada contra o UI5 1.136.21 (métodos por `_proto.<nome> =` **e** propriedades de instância por `_this.<nome> =` — `routing`, `editFlow` e `intentBasedNavigation` são propriedades públicas, não métodos).
+- Call site — `package.json:12`: `check:front` encadeia `test-verbos-runtime.js`, e `package.json:9` faz `lint` chamar `check:front`. `npm run lint` fecha em exit 0.
+- `check-dist.js` (novo, 6 mutações) cobre a cadeia `webapp/ → dist/ → .mtar`: nasceu do achado de que o `.mtar` publicado ainda continha o código quebrado com todas as guardas verdes.
+- `check-verbos.js` subiu para 10 mutações e passou a exigir registro **no galho da tela** e rótulo **amarrado** ao i18n.
+
+**Testes provados discriminadores (mutação feita, rodada e desfeita com hash conferido):** devolver o `recarregar()` da Object Page após excluir → 4 FAILs; devolver o `[o.name]` cru → 2; devolver as aspas vazias do desvínculo → 2; descartar a promessa de `navigateToRoute` → 4; apagar o `setModel` do i18n de um diálogo → 6; **voltar o `contextoDe` a confiar no 1º argumento → 12**. Contra o código original quebrado a suíte dava **17 vermelhos**.
+
+**Prova em runtime — os 8 passos, no app deployado, em navegador com sessão de usuário Admin (2026-08-28):**
+
+| # | Passo | Observado |
+|---|---|---|
+| 1 | criar sistema | diálogo abre; "Criar" nasce cinza e habilita com nome + tipo; `POST /Systems` **201**; a linha aparece **sem recarregar** (3 → 4) |
+| 2 | criar com o MESMO nome | **409** `system_name_taken`; o diálogo **permanece aberto**; a caixa mostra a mensagem do servidor |
+| 3 | renomear para nome existente | `PATCH /Systems(a74bea35-…)` **409** `system_name_taken`; diálogo aberto; a URL leva a **chave real** |
+| 4 | excluir sistema com fonte anexada | a confirmação **avisa** que será recusada; `DELETE` **409** `entity_has_children` |
+| 5 | cadência 90 | `PATCH /Sources(b59223c1-…)` **200**; `scanEveryMinutes=90` **no banco** |
+| 6 | cadência 5 | **400** `cadence_below_floor` — "abaixo do piso de **60** min permitido pelo plano", número **calculado pelo servidor**; banco intacto em 90 |
+| 7 | Ligar/Desligar | `PATCH` **200**; `enabled` true → false no banco |
+| 8 | Desvincular | `PATCH` **200**; `system_ID` nulo no banco; a confirmação nomeia a fonte, sem aspas vazias |
+
+Zero `TypeError` no console em todos os passos. Estado restaurado ao original ao fim (`enabled=true`, `scanEveryMinutes=120`, vínculo refeito), conferido por leitura.
+
+**Artefato publicado conferido por SHA-256:** o `Component-preload.js` dos 7 apps baixado do html5-apps-repo é byte a byte idêntico ao `dist/` local. Nos 4 módulos dos verbos, `getView=0` e `.routing=0`.
+
+**Marco de execução:** ETAPAs 0-7 · backend `npm test` 55/55 · shell `npm run lint` exit 0 (7 guardas, 101 casos de runtime) · 7 apps construídos · 2 deploys · 8/8 passos em navegador.
+
+**Não entrou, e virou dívida:** [`DT-CTX-PUSH-SOURCE-UI-01`](../../debt/DIVIDA_TECNICA_CONSOLIDADA.md) (fonte push sem tela), [`DT-CTX-SYSTEMS-TYPE-SEM-VALIDACAO-01`](../../debt/DIVIDA_TECNICA_CONSOLIDADA.md) e [`DT-CTX-CADENCE-FLOOR-BLOQUEIA-PATCH-ALHEIO-01`](../../debt/DIVIDA_TECNICA_CONSOLIDADA.md) (backend), [`DT-CTX-409-NOMES-TECNICOS-01`](../../debt/DIVIDA_TECNICA_CONSOLIDADA.md) (nomes de entidade em inglês na recusa 409). A terceira revisão adversarial e as travas T1-T11 **não chegaram a rodar** (limite da conta), então seguem sem tratamento: `write.read` sem `@odata.nextLink`, status line em inglês quando a resposta não tem corpo tipado, e a regra R1 do `check-verbos` frouxa quanto ao caminho do módulo.
+
+## §22 — Acesso pelo Work Zone: serving do componente pela forma federada (PROMPT_CTX_WORKZONE_SERVING)
+
+**Origem:** [`PROMPT_CTX_WORKZONE_SERVING.md`](./PROMPT_CTX_WORKZONE_SERVING.md) · [`PLAN_CTX_WORKZONE_SERVING.md`](./PLAN_CTX_WORKZONE_SERVING.md) — fecha o resíduo real da reabertura de 2026-08-23 registrada no [dossiê do incidente](../../operations/incidents/2026-08-14-workzone-federation.md).
+
+### DT-CTX-WZ-SERVING-01 — Resolvida · 2026-08-28
+
+**O defeito:** no Work Zone os tiles apareciam, o intent resolvia e o `ui5AppInfo.json` da rota `fdcCache_*` carregava, mas `manifest.json`, `Component-preload.js` e `Component.js` davam **404** na forma federada `/<appHostId>.mavctxengine.<app>/~<deployId>~/…` e o `Component.create()` falhava. A DT supunha "nenhum approuter roteia essa forma" e encaminhava uma rota no approuter customizado.
+
+**A causa real (medida, não a suposta):** a forma federada **é** roteável — o app técnico `fdcCache_*` respondia nela (200 = login) enquanto os 7 apps davam `404 Not Found` seco, nos dois launchpads. O que decide é um **portão** do approuter gerenciado, `@sap/approuter` 20.10.0 `lib/utils/html5-repo-utils.js:364-372`: `_addHTML5ApplicationsToCache` só admite o app (e só emite a `uniqueUrl` de 3 segmentos, `:226-227`) se a metadata do repositório trouxer `configuration.HTML5Runtime_enabled` ou credenciais `xsuaa`/`identity` embutidas; o app técnico passa pela exceção `applicationType === 'technical'` (`:367`). A metadata dos nossos apps tinha em `com.sap.service-credentials` apenas `html5-apps-repo`.
+
+**Guarda E call site:** guarda = `mav-context-engine-shell/mta.yaml`, módulo `mav-ctx-app-content`, `parameters.config.HTML5Runtime_enabled: true` (com comentário explicando o portão); call site = o próprio portão `html5-repo-utils.js:364-372`, que lê `configuration['HTML5Runtime_enabled']` da metadata estampada no upload — mecanismo `config.<chave>` → `configuration.<chave>` provado por ida e volta com `config.destinations`.
+
+**Teste discriminador (experimento controlado, não suíte):** (a) flag na **instância** do destination (`cf update-service mav-ctx-destination -c '{"HTML5Runtime_enabled": true}'`, onde a SAP a documenta) → 3-seg **404** por 9 minutos de vigilância minuto a minuto, nos dois launchpads — inerte em setup cross-MTA (instância no engine, apps no shell); revertida e re-vigiada sem regressão. (b) flag no **app-content** + deploy: upload às 19:14:12Z (`changedOn`, `deployId` `70c58472…`) → 3-seg **404 → 200** em ≈1 min nos dois launchpads; metadata dos 7 apps + `fdcCache_*` com `configuration.HTML5Runtime_enabled: true`. Discrimina porque a mesma medição, sem a flag na metadata, permaneceu 404.
+
+**Prova em runtime:** `verifica-pos-deploy.sh` — forma federada com `deployId` fresco → **200** provider e assinante em `ctxonboarding`/`ctxruns`/`ctxsources`; retrocompat do approuter customizado = baseline (`/` 302, `/ctx-launchpad/` 200, `/ctx-runs/` 200, `cf html5-list -d` 7). **Elo final observado pelo operador em 2026-08-28:** tile aberto no site do assinante, app renderizado.
+
+**O que a DT afirmava errado e foi corrigido:** "a rota canônica já serve com 200" — era a página de login (`text/html`, 838 bytes); "dar ao approuter customizado uma rota" — impossível por construção, o iframe do FLP é `<RT>/cp.portal/html5-ui5appruntime.html`, que só o launchpad gerenciado serve.
+
+**Resíduo, distinto e nomeado:** com o app renderizado, `/user-api/currentUser` e `/odata/v4/main/…` batem na raiz do launchpad (404) — caminhos raiz-absolutos no artefato. `DT-CTX-WZ-URLS-ABSOLUTAS-01` (CONSOLIDADA §17), frente `PLAN_CTX_WORKZONE_URLS_RELATIVAS`.
+
+**Marco de execução (2026-08-28):** build do shell exit 0 + `check-dist` 7/7; deploy `Process finished` exit 0; `npm run lint:docs` exit 0; suíte do backend não tocada (entrega sem `srv/`/`test/`). 29 findings e 2 DTs novas no PROMPT.
+
+## §23 — Guards do serviço: congelamento por cadência e corte do dry-run
+
+**Origem:** entrega 1 da ordem recomendada no levantamento de pendências de 2026-08-28. Duas DTs no mesmo arquivo, um só ciclo.
+
+### DT-CTX-CADENCE-FLOOR-BLOQUEIA-PATCH-ALHEIO-01 — Resolvida · 2026-08-30
+
+**O defeito:** o guard de cadência revalida o **estado efetivo** — no `UPDATE` parcial ele lê o valor gravado do campo omitido. A intenção é legítima (impedir que um UPDATE parcial escape da checagem), mas cobrá-la de um pedido que **não mexe na cadência** congelava o registro: numa fonte cuja cadência gravada estivesse abaixo do piso corrente, **todo** `PATCH` era recusado com `cadence_below_floor` falando de um campo que o usuário não abriu — inclusive "Ligar/Desligar", "Vincular" e "Desvincular". E o próprio conserto (baixar a cadência) também é um `PATCH`: não havia saída pela tela.
+
+**O caminho de alcance é mais curto do que a DT registrava** — e foi um comentário mentiroso que o escondeu. Não é preciso rebaixar plano nenhum: com o provider indisponível, `srv/lib/tenant-plan.js:96-100` cai no `catch`, avisa `plano DESCONHECIDO` e devolve `minScanMinutes: 0` (`:141`), de modo que só o piso **absoluto** de 10 min se aplica e a fonte nasce legitimamente com 10-59. Quando o plano volta a resolver (FREE, piso 60), a fonte trava. O comentário em `srv/service.js` afirmava *"Provider indisponível ⇒ `limitsFor` devolve o gratuito"* — devolve piso **0**, não o gratuito. Foi reescrito junto com o conserto.
+
+**O conserto:** o guard passa a pular a checagem quando o pedido é um `UPDATE` que **não toca nenhum** dos campos de cadência. Quem toca **um** deles continua respondendo pelo conjunto — senão o `scanOverlapMinutes` escaparia da checagem contra o intervalo efetivo, que é a razão de o guard ler o valor gravado.
+
+**Guarda executável E call site:** `TC-GTM-14a/b/c/d` em `test/integration/test-cud-guardrails.js`, usando o andaime `comPlano`/`semPlano` que já existia. **Provados discriminadores por duas mutações opostas**, que é o que fixa o comportamento numa faixa e não só num ponto:
+
+- remover o afrouxamento (o guard volta a cobrar quem não toca a cadência) → **14a e 14b falham**;
+- afrouxar demais (pular sempre que o intervalo não vier) → **14d falha**.
+
+### DT-CTX-DRYRUN-SAMPLE-ORDER-01 — Resolvida · 2026-08-30
+
+**O defeito:** `dryRunRule` cortava a base com `.limit()` **sem `ORDER BY`** — fatia arbitrária, o banco devolve o que quiser. Para regra de **agregação** isso subnotifica sempre, porque o grupo só cruza o limiar se estiver **inteiro** na amostra. Medido no DEV: 667 eventos com `maxEvents:500` deram `matched=0`; a base inteira deu `matched=1`.
+
+**O conserto tem duas metades, e a segunda não estava na DT.** Ordenar por `occurredAt desc` troca a fatia arbitrária pela **janela mais recente** — reproduzível, e a que o usuário tem em mente ao simular. Mas ordenar não conserta a **leitura**: `matched: 0` sobre base cortada continua indistinguível de "a regra não casa nada", que é justamente a conclusão errada que o usuário tira. Por isso `DryRunResult` ganhou o campo **`truncated`** (adição compatível ao tipo, nos **dois** ramos de retorno — o de agregação e o simples): quando `true`, `matched` é um **piso**, não um total.
+
+**Guarda executável E call site:** `TC-AGG-14a/b` em `test/integration/test-aggregate-flow.js`. O 14a semeia **dois grupos completos separados no tempo** (minutos 0-2 e 100-102) e corta em `maxEvents: 3` — sem ordem, o gatilho pode vir de qualquer um; com ordem, tem de vir do recente. O 14b confronta base cortada (`truncated: true`) com base inteira (`false`) e exige que ver mais nunca ache menos.
+
+**Provados discriminadores:** tirar o `ORDER BY` → **14a falha**; esconder o `truncated` do ramo de agregação → **14b falha**.
+
+### Achado colateral: `npm test` já estava vermelho, e não por defeito
+
+A suíte `test/lib/test-lint-guard.js` falhava com **5 erros de ESLint** em `docs/work/anexos/PLAN_CTX_WORKZONE_URLS_RELATIVAS/app-url.js` (arquivo de 2026-08-28, anterior a esta entrega). O anexo é trecho de referência que roda no **navegador** e fala `sap` e `document`; lido pela config Node, cada global vira `no-undef`. Nenhum defeito real, e derrubava o portão inteiro — guarda que grita sem defeito treina todo mundo a ignorá-la. `eslint.config.mjs` ganhou escopo declarado para `docs/work/anexos/**` em vez de espalhar `eslint-disable` pelos anexos.
+
+**Marco de execução:** `npx eslint .` **0 erros** (6 warnings pré-existentes) · `npm test` **55 suítes, 55 pass, 0 fail** · `npm run lint:docs` exit 0 · 4 mutações independentes, todas mordendo. **Nenhum deploy feito** — a correção vive no código e ainda não está publicada.
+
+## §24 — M-EXA: os elos F10 e F11 observados contra o HANA real
+
+### DT-VALIDATION-RUNTIME-PENDING-06 — Resolvida · 2026-08-30
+
+**O que faltava:** as correções F10 (carimbo de `recordedAt` no instante da escrita) e F11 (renovação de lease entre lotes) nasceram de revisão adversarial **posterior** ao arquivamento do par e estavam publicadas no droplet desde 2026-08-23, conferidas por `grep`. O que nunca aconteceu foi a **observação em runtime**: os dois elos dependem do dialeto e do comportamento de concorrência do HANA e não são reproduzíveis em SQLite. O bloqueio era instabilidade do DEV após o religamento do HANA free tier, com o probe falhando de forma intermitente em pontos diferentes.
+
+**O instrumento tinha se perdido.** O probe anterior vivia no scratchpad da sessão e sumiu — a DT ficava pedindo uma prova cujo instrumento não existia mais, e cada tentativa recomeçava do zero. Agora ele é entrega versionada: **`scripts/probe-exa-runtime.js`**, com as três armadilhas do ambiente documentadas no cabeçalho e tratadas no código (`cds.model` linkado antes do `connect`; toda leitura e escrita por `cds.tx({ tenant })`; aquecimento do pool com retry progressivo). O probe também **limpa o que cria, inclusive quando falha**, e faz pré-limpeza — execução interrompida não contamina a seguinte.
+
+**Observado (2026-08-30, contra o HANA do tenant `90ea880a-…`, na janela quente do deploy):**
+
+```
+tenant: 90ea880a-45db-4c36-a2c9-59634e2e9715
+(pool aquecido na tentativa 1)
+
+── F10: fronteira de eras do expurgo ──
+revive de job antigo → livro=1, estado=1  (expurgadas da era morta: 1)
+  ok   F10: a era MORTA foi expurgada
+  ok   F10: o revive SOBREVIVEU — livro=1
+  ok   F10: o estado vivo permanece — estado=1
+  ok   F10 (PROIBITIVO): nunca livro=0 com estado=1
+
+── F11: renovação de lease entre lotes ──
+leaseUntil: 2026-08-30T15:20:39.123Z → 2026-08-30T15:21:40.400Z  holder=PROBE-EXA
+  ok   F11: a renovação afetou exatamente 1 linha
+  ok   F11: leaseUntil AVANÇOU
+  ok   F11: o holder permanece o MESMO
+  ok   F11 (PROIBITIVO): holder ALHEIO não renova (fencing)
+
+OK — os elos F10 e F11 foram observados contra o HANA real.
+```
+
+A saída bate **verbatim** com o output que a DT exigia: `revive de job antigo → livro=1, estado=1` e nunca `livro=0`; `leaseUntil` avançando com o **mesmo** `holder`. O caso de fencing (holder alheio não renova) é acréscimo — a DT não o pedia, e ele fecha o outro lado da regra.
+
+**O binário no droplet, conferido pelo comando que a DT nomeia:**
+
+```
+cf ssh mav-ctx-srv -c "grep -c renovarLease /home/vcap/app/srv/lib/classifier.js"  →  2
+```
+
+E, no mesmo deploy, `recordedAt` = 6 ocorrências; `mexeNaCadencia` = 2 e `orderBy('occurredAt desc')` = 1 (as correções da §23, agora publicadas).
+
+**O artefato foi conferido por CONTEÚDO antes de publicar.** Este projeto já teve `.mtar` verde sem o código dentro (o `resources.tgz` sumindo em silêncio no build Windows), então o pacote foi descompactado e medido: `srv/service.js` com 124.725 bytes carregando as três marcas, e `srv/lib/classifier.js` com `renovarLease`=2. Duas armadilhas de medição apareceram e foram corrigidas no instrumento, não no veredito: os quatro módulos do `.mtar` se chamam todos `data.zip` (o módulo é o **diretório pai**), e um `service.js` de 1 KB dentro de `node_modules` foi o primeiro achado — chegou a produzir um "o pacote NÃO confere" falso.
+
+**Três detalhes da execução que não são opcionais, e cada um custou uma tentativa** (estão no cabeçalho do probe): `scripts/` **não viaja** no pacote, então o arquivo é injetado por stdin; `node` **não está no PATH** do `cf ssh` (`/home/vcap/deps/0/bin/node`); e `cf ssh` **não herda** `NODE_ENV`/`CDS_ENV` da app — sem forçar o perfil, o CAP resolve `db` para `@cap-js/sqlite` e o probe mede um banco em memória vazio achando que mediu o HANA. `VCAP_SERVICES` está presente na sessão; o que falta é só o perfil.
+
+**Marco de execução:** `mbt build` exit 0 a partir de `C:\mavctxsrvbuild` (cópia real — `cds build` não atravessa junção, ao contrário do `ui5 build` do shell) · pacote conferido por conteúdo · `cf deploy` exit 0 · `npx eslint .` 0 erros · `npm test` **55/55**.

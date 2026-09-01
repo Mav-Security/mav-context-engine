@@ -1,0 +1,1326 @@
+## 3. Arquitetura — decisoes
+
+Convenções: **PROVADO** = lido na fonte (approuter 20.10.0; UI5 **1.136.21** — os 7 `-dbg.js` citados foram baixados de `ui5.sap.com/1.136.21` e são byte-idênticos aos 1.136.19 do scratchpad, `diff` vazio; código do shell) ou medido por script nesta síntese (artefatos em `scratchpad/audit/final/`, tree consertado em `scratchpad/audit/fixed-full/`); **HIPÓTESE** = coerente com a fonte mas não executado em runtime — vira TC na §5. Caminhos do shell relativos a `mav-context-engine-shell/`; de norma, a `mav-context-engine/`.
+
+### 3.0 Triagem das objeções das três lentes (o que entrou, o que saiu)
+
+| # | Objeção | Decisão | Onde |
+|---|---|---|---|
+| L1-1 / O1 | `session-guard` perde a sessão morta do ODataModel no standalone (`"odata/v4/main/$batch"` sem barra) | **ACEITA — é regressão real no caminho padrão.** Casador por REGEX de segmento `/(^|\/)(odata|user-api)\//` (cobre as 3 formas: sem barra, raiz-absoluta calculada, `../` do WZ). **Medido:** o fixture novo FALHA contra o guard atual (`FAIL … sessão morta no ODataModel do standalone passou despercebida`) e passa com o regex. Descartada a alternativa `new URL(sUrl, document.baseURI)`: o harness não tem `document.baseURI`, exigiria `try/catch` com fallback — um default silencioso a mais. | §4.3, §5.1 TC-08/18 |
+| L1-2 / O2 / C1 | `check-deps.js` reprova `"module"` → `npm run lint` vermelho | **ACEITA.** `EXTERNOS += /^(require\|exports\|module)$/`. **Medido:** OK no tree consertado; dep inventada `"foo/bar"` continua FALHA. | §4.3, TC-12/17 |
+| O3 / C6 | `split("/")[0]` quebra com `sap.app.id` pontuado | **ACEITA.** Namespace = id menos o sufixo `/shared/app-url`; id fora do padrão LANÇA. Caso `br/com/mav/x`. | §4.2, TC-06 |
+| O4.1 / C7 | `pathname` descarta outra origem em silêncio | **ACEITA.** `origin` ≠ `document.baseURI.origin` LANÇA. | §4.2, TC-06 |
+| O4.2 | namespace sem resource root cai em `/resources/<ns>` sem erro | **ACEITA.** **Medido no loader:** `toUrl("")` = `/resources` (`getResourcePath` com nome vazio usa `mUrlPrefixes[""]` e tira a barra final, `ui5loader-dbg.js:690-712`); não registrado ⇒ `toUrl(ns) === toUrl("") + "/" + ns`. Guarda compara e LANÇA. | §4.2, TC-06 |
+| C2 | "37 problemas (R6 ×8)" | **SUPERADA pela re-medição:** com a versão final do check o tree atual dá **79** (R1×10, R2×6, R2b×1, R3×13, R4×1, R6×7, **R7×41**); self-test **32 casos**. | §4.6, TC-02 |
+| C3 | TC-16 contradiz "prosa opcional" | **ACEITA.** Os 12 comentários viram edição obrigatória (lista exata em §4.1 #49). **Medido:** grep de TC-16 = **0 linhas** no tree consertado. | §4.1, TC-16 |
+| C4 | `check-dist` não prova o preload | **ACEITA, sede diferente:** regra **R7** em `check-urls` (mesmo scanner; `dist/` ausente não é vacuidade porque `check-dist` já falha por "nenhum app tem dist/"). **Medido:** hoje os **7** preloads carregam literais (41 ocorrências), não só ctx-runs/ctx-sources. | §4.6, TC-14/19 |
+| C5 | "ui5 serve + proxy" não existe | **ACEITA.** Nenhum `ui5.yaml` tem `server:` (medido nos 7). Parágrafo da norma reescrito; TC-50 vira asserção estática. | §4.9, TC-50 |
+| O5 | Token que chega ao CAP no WZ é o de login do launchpad (fluxo ENV, sem troca) | **ACEITA como risco/observação:** TC-45 passa a esperar **401 provável**; DT "elo 7" com 2 saídas candidatas. Fora do contrato de URL. | §5.3, §6 R1 |
+| O6 / O11 | caches de 300 s; forma do `~token~` | **ACEITA:** pré-condições da §5.3; TC-41 registra token e origin. | §5.3 |
+| O7 / A11 | `currentUser.scopes` no WZ é do launchpad (`bsScopes` nunca preenche) | **ACEITA:** H5 rebaixada a PROVADO por leitura; TC-46 só confirma; UI fail-closed. | §3.5, §6 R2 |
+| O8 | prosa do item 5 (user-api "por substring") | **ACEITA:** corrigido (exige `route.service === 'sap-approuter-userapi'` **e** `includes('currentUser')`). | §3.1-5 |
+| O9 / A5 | no WZ a string do XHR é `../<host>/~tok~/odata/…`, não `/<host>…` | **ACEITA:** fixtures com `../`; tabela do §3.1 separa saída do `Manifest` (relativa ao documento) da do helper (raiz-absoluta). | §3.1, §4.7 |
+| O10 / L1 "D5 torta" | justificativa da inércia do `edmx:Reference` | **ACEITA:** item 7 reescrito (`_addUrlForSchema` só grava `false`; `true` só em `_getOrFetchSchema:833`, que retorna antes em `:820-821`). | §3.1-7 |
+| L1 NavigationHandler | `_constructContextUrl` = `origin + sServiceUrl + "/$metadata"` malforma com uri relativa | **ACEITA como pitfall + risco** (só `constructContextUrl` cross-app com SelectionVariant; `nav.js` não passa por ali). | §4.9, §6 R4 |
+| L1 R6 `/ctxruns/…` | linha congela só o fallback 503 | **ACEITA:** comentário na CORRIDA. | §4.6 |
+| L1 test-verbos-runtime | dep nova em `ext/controller` lança "sem dublê" | **ACEITA:** inventário NÃO toca `SourcesListExt/SystemsListExt`; §6 R6. | §4.1 #38, §6 |
+| A1 | `-dbg` eram 1.136.19 | **RESOLVIDA:** baixados os 7 de 1.136.21, `diff` vazio. | §3 cabeçalho |
+| A2 / A3 / A4 / A6 / A7 / A8 / A9 / A12 | citações e classificações | **ACEITAS** (linha `Component-dbg.js:3066-3067`; H1 vira confirmação; H8 marcada na corrida; plugins prepend; `$1` único grupo; #53 na mesma etapa de #35-36; precedente `localAnnotations`). | §3.1, §3.4, §4.10 |
+| Achado novo desta síntese | `session-guard` roda TAMBÉM no Work Zone (`sap.ui.require(["<ns>/shared/session-guard"])` nos 7 `Component.js`, não só via `index.html`) | A forma `../` do WZ deixa de ser hipotética para o guard: fixture obrigatório. | §4.3, §4.7 |
+
+Nada foi descartado integralmente; duas objeções foram aceitas com **mecanismo diferente** do proposto (O1: regex em vez de `new URL`; C4: R7 em `check-urls` em vez de `check-dist`) pelos motivos acima.
+
+### 3.1 O mecanismo (PROVADO)
+
+1. **Quem resolve o `dataSources.uri` do manifest é o Component, contra a base do COMPONENTE, não do documento.** `Component-dbg.js:1869-1871, 1983-1984` → `Manifest#resolveUri` (`Manifest-dbg.js:688-692`) → `_UrlResolver._resolveUriRelativeTo` (`_UrlResolver-dbg.js:129-136`): URI que começa por `/` ou tem esquema **volta intacta**; URI relativa é ancorada em `_oBaseUri` = `sap.ui.require.toUrl(<sap.app.id com "."→"/">) + "/"` absolutizada contra `document.baseURI` (`Manifest-dbg.js:201-205`) e devolvida **relativa à página** (`:135 relativeTo(oPageBase)`) — no standalone `"odata/v4/main/"` (sem barra inicial), no Work Zone `"../<hostId>.mavctxengine.ctxruns/~tok~/odata/v4/main/"`. O `ODataModel` V4 aceita e só concatena (`ODataModel-dbg.js:299-316`; `_Requestor-dbg.js:2090,2110`); o browser resolve contra o mesmo `document.baseURI`. Vale para Fiori Elements (`_initComponentModels`, `Component-dbg.js:1110-1163`; com `preload:true` os models nascem em `:3495-3504`, depois do registro do path). Precedente vivo no artefato deployado: `localAnnotations.uri = "annotations/annotations.xml"` (ctx-runs/ctx-sources) já é dataSource relativa resolvida por este mesmo caminho.
+2. **Base do componente por superfície.** Work Zone: `AppRuntime` → `Ui5ComponentLoader.createComponent({url})` (`AppRuntime-dbg.js:649-660`; loader `Ui5ComponentLoader.js:632-638`, query removida em `:637`; `~token~` mantido — `sap-ushell-nocb` só tira das URLs de `asyncHints`, `:644-645`) → `Component.create` com `name`+`url` → `registerModulePath(ns, url)` em **`Component-dbg.js:3066-3067`** (ANTES do `Manifest.load`, `:3143`; `:3464` é o ramo manifest-first) → `toUrl("ctx-runs")` = `/<appHostId>.mavctxengine.ctxruns/~<deployId>~` (`ui5loader-dbg.js:647-680` normaliza com barra e `pathOnly`; `:690-712` devolve sem barra final; `:2260-2265`). Standalone: `data-sap-ui-resourceroots='{"ctx-runs":"./"}'` (`index.html`) → `toUrl("ctx-runs")` = `.`, relativo ao documento `/ctx-runs/` (barra final garantida pelo `approuter/url-normalizer.js:13-22,64-79`, só GET/HEAD `:95`).
+3. **A armadilha simétrica está confirmada:** `fetch("user-api/currentUser")` sem base resolve contra `document.baseURI`, que no Work Zone é `/cp.portal/html5-ui5appruntime.html` → `/cp.portal/user-api/currentUser`. Só `toUrl(<namespace>)` (ou `getManifestObject().resolveUri`) chega à pasta do componente — nas DUAS superfícies. `getManifestEntry("sap.app")` devolve a uri CRUA (`ComponentMetadata.js:441`), logo `AppUrl.resolve(uri)` recebe `odata/v4/main/`, não `../…`.
+4. **O approuter gerenciado aplica o `xs-app.json` DO APP** depois de remover prefixo e `~token~` (`dynamic-routing-utils.js:300-310` só remove `^~(.*)~$`; `:321-348, 367, 412-428`; `attach-router-config.js:9-12`). O central só entra com chave nula ou repo 503. No standalone, `ctx-runs` (hífen) reprova no regex `^[a-zA-Z0-9_ ]+$` (`:315,367`) → cai no central; `ctxruns` (compacto) passa → usa o `xs-app.json` do app (mesmo alvo; `approuter.js:107` reaproveita as destinations do central) — **desde que** `getConfigurations` (`:219-276`) ache `<rt>/ctxruns/xs-app.json` (H8 → TC-24).
+5. **Reescrita do central** = `url.replace(new RegExp(source), target)` sobre `req.url` inteira, com query (`path-rewriter.js:23,33,80-82`; `configuration-utils.js:7-10` sem flag `i`); primeira rota que casa vence; `mergePluginsIntoRoutes` PREPENDE rotas de plugin (`:12-13`; zero plugins hoje — a aritmética de índices da §3.4 pressupõe isso, R6 pega se mudar). Nas duas rotas novas `(.*)` é o ÚNICO grupo. O middleware de user-api exige `req.internalUrl.route.service === 'sap-approuter-userapi'` **e** `req.url.includes('currentUser')` sobre a URL original (`user-api-middleware.js:19-29`; `bootstrap.js:154<173`): com a rota central nova, `/ctx-runs/user-api/currentUser` casa. CSRF é por sessão, não por caminho (`xsrf-token-handler.js:72-97`; `path-util.js:18-20` lê `csrfProtection` da rota casada).
+6. **Dois idiomas do código dependem da barra inicial.** `Api.js:142`, `write.js:116` (`sPath.charAt(0) === "/" ? sPath : base + sPath`) e `odata-paging.js:63` (`if (sNext.charAt(0) === "/") return sNext`) distinguem "já resolvido" de "relativo ao serviço" pela barra. `Backend.js:174` entrega a `Paging.readAll` uma URL que **já** contém `BASE`. Consequência decisiva: se a base do helper fosse `./odata/v4/main/` (cru do `toUrl` no standalone), `Api.list`, `Api.callFunction` e `Backend.list` prefixariam DUAS vezes — **quebrando o standalone**. Logo a base tem de ser um **caminho raiz-absoluto calculado** (`/ctx-runs/…` | `/<hostId>.mavctxengine.ctxruns/~tok~/…`), o `pathname` do mesmo `_oBaseUri` que o `Manifest` computa.
+7. **`edmx:Reference Uri` de annotation local é inerte hoje e depois, nas duas superfícies.** O conversor guarda a Uri crua (`_MetadataConverter:603-608`); `ODataMetaModel.validate` a resolve contra `this.sUrl` (URL do `$metadata` do serviço, `:3718-3721`, chamado por annotation em `:884`). A raiz registra `MainService → this.sUrl` com flag `false` (`:874 → :624-630`); `_addUrlForSchema` só lança se a flag já for `true` (`:631-639`), e ela só vira `true` em `_getOrFetchSchema:833` ao BUSCAR um schema — que retorna antes por `sSchema in mScope` (`:820-821`). Mesmo mantendo `"/odata/v4/main/$metadata"` nada estouraria; `Uri="$metadata"` (que `absoluteTo` deixa idêntica a `this.sUrl`, inclusive com `../`) é higiene.
+8. **`session-guard` roda nas DUAS superfícies** (achado desta síntese): além do `<script src="shared/session-guard.js">` dos 7 `index.html`, os 7 `Component.js` fazem `sap.ui.require(["<ns>/shared/session-guard"])`. Ele intercepta `fetch` e `XMLHttpRequest.open` e guarda a URL CRUA (`session-guard.js:303, 320-322`); `_ehPaginaDeLogin` casava `ROTAS_DE_DADOS = ["/odata/", "/user-api/"]` por `indexOf` (`:263, :285-286`) — a forma `"odata/v4/main/$batch"` do item 1 **não casa**. Medido: o fixture `_shouldTrigger(200, html, "odata/v4/main/$batch") === true` falha no guard atual.
+9. **Bundling da dependência `"module"`** (H10 resolvida por leitura): `@ui5/builder` `JSModuleAnalyzer.js:224` `SPECIAL_AMD_DEPENDENCIES = ["require","exports","module"]` são ignoradas em `:739-740`; o loader trata `module.js` por módulo requisitante, inclusive predefinidos (`ui5loader-dbg.js:955` `api().id = name.slice(0,-3)`; `:1934` `case 'module.js'`).
+
+Tabela das três formas, separando quem produz o quê (PROVADO):
+
+| Forma | Standalone (documento `/ctx-runs/`) | Work Zone (documento `/cp.portal/…`, app em `/<hostId>.mavctxengine.ctxruns/~tok~/`) |
+|---|---|---|
+| literal `"/odata/v4/main/"` | funciona (rota #3 do central) | **404** na raiz do launchpad (defeito atual) |
+| `fetch("odata/v4/main/…")` / `"./…"` relativo ao documento | funciona por acidente | **404** em `/cp.portal/odata/…` |
+| **Manifest** com `uri: "odata/v4/main/"` → `ODataModel.sServiceUrl` (relativa à página) | `"odata/v4/main/"` → XHR `odata/v4/main/$batch` → `/ctx-runs/odata/v4/main/$batch` — **exige rota nova no central** | `"../<hostId>…/~tok~/odata/v4/main/"` → `/<hostId>…/~tok~/odata/v4/main/$batch` — casa o `xs-app.json` do app |
+| **Helper** `AppUrl.odata()` (pathname absolutizado) | `/ctx-runs/odata/v4/main/` | `/<hostId>.mavctxengine.ctxruns/~tok~/odata/v4/main/` |
+
+### 3.2 Onde os achados se contradizem — e a escolha
+
+| Ponto | Achados | Decisão e justificativa |
+|---|---|---|
+| Nome/mecanismo do helper | `urls.js` + `["require"]`+`toUrl("../")` × `app-url.js` + `["module"]`+`toUrl(namespace)` | **`apps/shared/app-url.js`, `["module"]`** (o "shared/urls.js" do formato do PLAN é este arquivo). Expõe o namespace, sem depender da normalização de `..` do require contextual. As duas formas exigem a mesma correção no `check-deps`. |
+| Derivação do namespace | `split("/")[0]` × sufixo | **`id.slice(0, -"/shared/app-url".length)`, lança se o sufixo não bate** — id pontuado (`br.com.mav.x`) vira `br/com/mav/x` inteiro. |
+| O que o helper devolve | `"./"`/cru × `resolveUri` do manifest × `pathname` | **`pathname` raiz-absoluto** calculado com `new URL(toUrl(ns)+"/", document.baseURI)` — pela dupla prefixação (§3.1-6). |
+| Defaults silenciosos no helper | nenhum × 3 guardas | **3 guardas que LANÇAM**: id fora do padrão; `toUrl(ns) === toUrl("")+"/"+ns` (sem resource root); origem ≠ documento. Memória: guarda no MOTOR, sem default silencioso. |
+| `resolve()` com barra inicial | lança × remove em silêncio | **Lança.** |
+| `session-guard` | "sem mudança, só teste" (desenho original) × regressão real (L1-1/O1) | **Muda: regex de segmento**; `ROTAS_DE_DADOS` some; `EXCECOES` do check fica vazia (R5 acusaria allowlist órfã). Fixtures das três formas. |
+| Regex das rotas genéricas | `ctx-?[a-z]+` × `ctx[a-z-]*` × `ctx-[a-z]+` | **`^/ctx[a-z-]*/…`**: cobre as duas grafias, `ctx-launchpad`, 2 hífens; NÃO casa `resources`/`user-api`/`odata`/`login`/`do`; `[^/]+` rejeitada (`/foo/odata/…` iria ao backend — mutação R6). `check-apps.js:87` (`^/([a-z-]+)/`) não a lê como app (medido OK). |
+| `edmx:Reference Uri` | `"$metadata"` × `../odata/v4/main/$metadata` | **`Uri="$metadata"`** (§3.1-7). |
+| Guarda do artefato buildado | grep manual × regra em `check-dist` × regra em `check-urls` | **R7 em `check-urls`** (mesmo scanner; `dist/` ausente não é vacuidade — `check-dist` já cobre presença/frescor). |
+| Nome do check | `check-paths`/`check-routes`/`check-urls` | **`tools/check-urls.js`** R0–R7, self-test 32 casos, `+ tools/test-app-url.js` (13 casos). |
+| Onde mora a regra | ADR novo × `standards/` | **`ui5-frontend.md §5.6`** (sede) + `pitfalls.md §5.6` + `## Observações` no ADR-0013. É derivação de "um artefato, sem fork" (Decisão 3 do ADR-0013), não decisão nova — princípio genérico vai em `standards/` (memória). |
+
+### 3.3 Decisões (com opções rejeitadas)
+
+- **D1 — Fonte da base: o componente, via `sap.ui.require.toUrl(<namespace>)`, num helper único (`apps/shared/app-url.js`).** Rejeitadas: (a) literal raiz-absoluto — é o defeito; (b) relativo ao documento — 404 em `/cp.portal/…`; (c) detectar superfície em runtime (`surface.isEmbedded()` → prefixar) — fork implícito, o manifest é estático, dobra a matriz de teste; (d) namespace por parâmetro/hardcode — as 7 cópias são o MESMO arquivo por md5 (`check-shared.js`).
+- **D2 — O helper devolve caminho raiz-absoluto CALCULADO** (`/ctx-runs/`, `/<hostId>.mavctxengine.ctxruns/~tok~/`), nunca `./` nem `../`; invariante executável: começa e termina por `/`. Três guardas lançam (§3.2). Mantém intactos os idiomas de barra inicial em `Api.js`, `write.js`, `odata-paging.js`, `Backend.js`.
+- **D3 — Manifest declara `"uri": "odata/v4/main/"`** nos 6 apps; o Component resolve (§3.1-1). `check-urls` R2 proíbe `/` e esquema; **R2b** exige igualdade com `AppUrl.DATA_SERVICE`. `ctx-onboarding` continua lendo a uri do manifest, mas por `AppUrl.resolve(uri)` fora do `try` que engole.
+- **D4 — Standalone: 2 rotas genéricas no `approuter/xs-app.json`, índice 4** (após `^/odata/v4/main/(.*)$`, antes da 1ª `html5-apps-repo-rt`). Rejeitadas: 14 rotas por app; `[^/]+`. **Rotas raiz #2-#3 FICAM** (kill-switch e links/runbooks antigos); remoção só em PLAN posterior, com as duas superfícies medidas verdes — o standalone MASCARA a regressão para absoluto; a proteção é o check, não a ausência da rota.
+- **D5 — `ctx-runs/annotations.xml:24` → `Uri="$metadata"`** (higiene, inerte). Remover o `Reference` rejeitado: mantém o `Include` explícito.
+- **D6 — `session-guard.js` MUDA (regex de segmento); `odata-paging.js` não muda de código**, só ganha caso prefixado. `_resolve` NÃO ganha re-base especulativo: "CAP emite `@odata.nextLink` relativo ao entity set" é HIPÓTESE medida antes (memória) → TC-29/49.
+- **D7 — Navegação e moldura continuam raiz-absolutas** (`HOME_PATH`, `LOGOUT_PATH`, tiles `url="/ctx-*/"`, `nav.toApp` fallback, `index.html` `/resources/`): só existem no standalone; `check-apps.js` R5 as pina. O check de URL é ESTREITO: prefixos `/odata/` e `/user-api/`.
+- **D8 — Guarda executável = `tools/check-urls.js` (R0–R7, self-test por mutação por delta) + `tools/test-app-url.js`** no `check:front`, logo após `check-shared.js`; `tools/check-deps.js` aceita as 3 deps especiais do AMD; `test-session-guard` com as 3 formas.
+- **D9 — Fora do escopo, observados na cadeia (§5.3, §6):** token encaminhado ao CAP no gerenciado (fluxo ENV, sem troca — 401 provável, elo 7); escopos do `currentUser` no WZ (do login do launchpad — fail-closed em `user-scopes`); destination `mav-ctx-srv` no gerenciado (ramo `html5Destinations` × destination service). Cada um vira DT se medido vermelho; nenhum bloqueia este PLAN.
+
+### 3.4 Tabela de corrida — approuter central, standalone (quem casa ANTES → DEPOIS)
+
+Índices reais do `approuter/xs-app.json` (33 rotas): 0-1 `ui5`, 2 user-api, 3 odata, 4-7 ctx-sources, 8-11 ctx-runs, 12-15 matrices, 16-19 rules, 20-23 onboarding, 24-27 settings, 28-31 launchpad, 32 catch-all `static`. Inserção de 2 rotas no índice 4 → tudo ≥4 desloca +2 (35 rotas). Medido com simulador (`scratchpad/corrida.js`) e congelado em `check-urls` R6 (21 linhas).
+
+| URL | ANTES | DEPOIS | Δ |
+|---|---|---|---|
+| `/` | welcomeFile 302 → `/ctx-launchpad/` (antes do casamento) | idem | = |
+| `/ctx-runs`, `/ctx-runs/index.html`, `/ctx-launchpad` | 302 do `url-normalizer` (slot `first`) | idem | = |
+| `/ctx-launchpad/`, `?sap-ui-language=en` | #28 → `/ctxlaunchpad/index.html$1` | #30 idem | = |
+| `/ctx-runs/`, `/ctx-runs/?sap-ui-language=en` | #8 → `/ctxruns/index.html$1` | #10 idem | = |
+| `/ctx-runs/Component-preload.js`, `manifest.json`, `annotations/…`, `shared/session-guard.js` | #10 → `/ctxruns/$1` | #12 idem | = |
+| `/ctxruns/…` (compacto) | dynamic routing → xs-app do app (**H8**); fallback #9/#11 | fallback #11/#13 | = |
+| `/resources/…`, `/test-resources/…` | #0/#1 ui5 | #0/#1 | = |
+| `/user-api/currentUser` | #2 userapi → `/currentUser` | #2 | = |
+| `/odata/v4/main/$metadata`, `$batch`, `JobRuns?$top=10` | #3 mav-ctx-srv → `/main/…` | #3 | = |
+| `/do/logout` | logoutMiddleware antes do static #32 | #34 | = |
+| `/login/callback?…`, `/favicon.ico`, `/qualquer` | #32 static | #34 static | = |
+| **`/ctx-runs/odata/v4/main/`** (HEAD csrf) | #10 repo → **404** | **#4 mav-ctx-srv → `/main/`** | MUDOU (objetivo) |
+| **`/ctx-runs/odata/v4/main/$metadata`, `$batch`, `JobRuns?$top=10&$skip=0`** | #10 → 404 | **#4 → `/main/…`** (query preservada) | MUDOU |
+| **`/ctx-onboarding/odata/v4/main/listSystemTypes()`** | #22 → 404 | **#4 → `/main/listSystemTypes()`** | MUDOU |
+| **`/ctx-runs/user-api/currentUser`**, `/ctx-launchpad/…`, `/ctx-settings/…` | #10/#30/#26 → 404 | **#5 userapi → `/currentUser`** | MUDOU |
+| `/ctxruns/odata/v4/main/$metadata`, `/ctxruns/user-api/currentUser` | dynamic routing → xs-app do app (mesmo alvo); fallback #11 → 404 | idem; **fallback #4/#5** | = normal; fallback corrigido |
+| `/ctx-runs/odata/v4/main` (sem barra final) | #10 → 404 | #12 → 404 | = (o V4 sempre termina em `/`) |
+| `/ctx-runs/odata/v4/other/x` | #10 repo | #12 repo | = |
+| `/user-api/odata/v4/main/x`, `/resources/odata/…`, `/odata/v4/main/odata/…` | #2 / #0 / #3 | idem | = |
+| `/foo/odata/v4/main/x` | #32 static 404 | #34 static 404 (com `[^/]+` iria ao backend) | = |
+
+Nenhum caminho que funciona hoje muda de alvo nem de path reescrito. Work Zone: `xs-app.json` de cada app inalterado em rotas (só `ctx-runs` ganha `authenticationType` na rota user-api, paridade).
+
+### 3.5 PROVADO × HIPÓTESE
+
+**PROVADO:** itens 1-9 da §3.1; corrida da §3.4; `check-urls` final (self-test 32 casos; 79 problemas no tree atual, 0 no tree consertado sintético); `test-app-url` 13/13; `check-deps` OK com `"module"` e FALHA com dep inventada; `test-session-guard` (fixtures novos: FALHAM no guard atual, passam no regex); `test-write`, `test-odata-paging` (12), `test-nav`, `check-apps` (15 mutações), `check-shared` OK no tree consertado; TC-16 grep = 0 linhas; nenhum `ui5.yaml` com `server:`; os 7 preloads de `dist/` hoje carregam 41 literais; H5 (escopos do WZ vêm do login do launchpad: `user-api-middleware.js:38-49` lê `.scopes`, `service-token-handler.js:72-76` grava `.scope`); H10 (bundling de `"module"`); H11 (R2b/R6/R7 passam no self-test na 1ª execução); H12 (inércia do `edmx:Reference`).
+
+**HIPÓTESE → vira teste:** H1 `toUrl(ns)` no iframe do WZ = prefixo com `~token~` e mesma origem (já indicado pelo elo 5 — `manifest.json`/`Component-preload.js` vieram por `toUrl`; TC-41 confirma caminho-vs-URL-absoluta e origin); H2 gerenciado honra `sap-approuter-userapi` do app (TC-42); H3 `mav-ctx-srv` resolve no gerenciado (TC-43, ramo `html5Destinations` provável — §6 R1); H4 token aceito pelo CAP (TC-45, **provavelmente FALSA** → 401, elo 7); H6 nextLink do CAP relativo (TC-29/49); H7 302 do normalizer (TC-20); H8 rotas genéricas em runtime + dynamic routing do compacto (TC-22/23/24 + `curl -I <shell>/ctxruns/xs-app.json`); H9 `ui5 serve` local inalterado (TC-50, asserção estática); H13 sessão expirada abre diálogo no FE do standalone com a uri relativa (TC-31 — o guard novo é PROVADO offline; o runtime completa).
+
+---
+
+## 4. Implementacao
+
+### 4.1 Inventário completo — antes → depois
+
+Classes: **(a)** dados → helper · **(a-guard)** casador de request · **(a-cfg)** rota de roteador, fica absoluta · **(b)** navegação, fica · **(c)** doc · **(t)** teste/guarda · **(x)** não é URL (visto e descartado).
+
+| # | Arquivo | Linha(s) | Antes | Depois | Classe |
+|---|---|---|---|---|---|
+| 1 | `apps/shared/app-url.js` | novo | — | helper §4.2 | (a) |
+| 2 | `apps/shared/base-controller-core.js` | 30-36 | deps `[…,"./api-error"]` / `(…, ApiError)` | `[…,"./api-error","./app-url"]` / `(…, ApiError, AppUrl)` | (a) |
+| 3 | idem | 63 | `var USER_API = "/user-api/currentUser";` | remover (com o comentário `/** Quem está na tela… */`) | (a) |
+| 4 | idem | 194 | `fetch(USER_API, {credentials:"same-origin"})` | `fetch(AppUrl.userApi(), {credentials:"same-origin"})` | (a) |
+| 5 | idem | 53, 60, 229, 268, 278 | `HOME_PATH`, `LOGOUT_PATH`, `withLanguage`, `onHome`, `onLogout` | inalterado (moldura standalone) | (b) |
+| 6 | idem | 66 | `` Traduz o payload do `/user-api/currentUser` para `` | `` Traduz o payload do `AppUrl.userApi()` (user-api/currentUser, relativo ao componente) para `` | (c) obrigatório |
+| 7 | `apps/shared/user-scopes.js` | 1 | `sap.ui.define([], function () {` | `sap.ui.define(["./app-url"], function (AppUrl) {` | (a) |
+| 8 | idem | 38 | `fetch("/user-api/currentUser", …)` | `fetch(AppUrl.userApi(), …)` | (a) |
+| 9 | idem | 13 | `` A resposta vem do `/user-api/currentUser` do approuter `` | `` A resposta vem do `AppUrl.userApi()` (user-api/currentUser da superfície corrente) `` | (c) obrigatório |
+| 10 | `apps/shared/session-guard.js` | 262-263 | `/** Caminhos que SEMPRE devolvem dados… */ var ROTAS_DE_DADOS = ["/odata/", "/user-api/"];` | `var RE_ROTA_DE_DADOS = /(^\|\/)(odata\|user-api)\//;` + comentário §4.3 | (a-guard) |
+| 11 | idem | 284-288 | laço `for … indexOf(ROTAS_DE_DADOS[i])`; `if (!bRotaDeDados) return false;` | `if (!RE_ROTA_DE_DADOS.test(sUrl)) { return false; }` | (a-guard) |
+| 12 | idem | 202-209 | `_isAuthenticatedUrl` por `indexOf` de `/shared/`, `/resources/`… | inalterado (substring tolera prefixo; `../x/~t~/resources/` continua excluído — fixture) | (a-guard) |
+| 13 | `apps/shared/odata-paging.js` | 61-64, 83 | `_resolve`, `fetch(sHref)` | **inalterado** (base injetada já é raiz-absoluta calculada) | (a) |
+| 14 | idem | 58 | `(ex.: "/odata/v4/main/")` | `` (ex.: `AppUrl.odata()`, "/ctx-rules/odata/v4/main/" no standalone) `` | (c) obrigatório |
+| 15 | `apps/shared/surface.js`, `api-error.js` | — | sem URL | — | (x) |
+| 16 | `apps/ctx-onboarding/webapp/manifest.json` | 21 | `"uri": "/odata/v4/main/"` | `"uri": "odata/v4/main/"` | (a) |
+| 17 | `apps/ctx-matrices/webapp/manifest.json` | 21 | idem | idem | (a) |
+| 18 | `apps/ctx-rules/webapp/manifest.json` | 53 | idem (sem consumidor em runtime) | idem | (a) |
+| 19 | `apps/ctx-runs/webapp/manifest.json` | 42 | idem (model `""`, `preload:true`) | idem | (a) |
+| 20 | `apps/ctx-settings/webapp/manifest.json` | 36 | idem (model `""`) | idem | (a) |
+| 21 | `apps/ctx-sources/webapp/manifest.json` | 36 | idem (model `""`) | idem | (a) |
+| 22 | `apps/ctx-onboarding/webapp/service/Api.js` | 1-4 | deps `["sap/base/i18n/Localization","ctxonboarding/shared/odata-paging"]` | `+ "ctxonboarding/shared/app-url"` / `(Localization, Paging, AppUrl)` | (a) |
+| 23 | idem | 47-48 | `var DEFAULT_BASE = "/odata/v4/main/"; var _sBase = DEFAULT_BASE;` | `var _sBase = AppUrl.odata();` | (a) |
+| 24 | idem | 183-202 | `initFromComponent` copia a uri CRUA; `catch → DEFAULT_BASE` | §4.3 (`AppUrl.resolve(sUri)` fora do try) | (a) |
+| 25 | idem | 218, 244 | `base: DEFAULT_BASE` | `base: _sBase` | (a) |
+| 26 | idem | 126, 142, 156 | `fetch(_sBase…)`, idioma de barra | inalterado | (a) |
+| 27 | idem | 8 | `` fala com `/odata/v4/main`. `` | `` fala com o serviço `odata/v4/main/` (base via shared/app-url). `` | (c) obrigatório |
+| 28 | `apps/ctx-onboarding/webapp/controller/Wizard.controller.js` | 67 (+20 call sites) | `Api.initFromComponent(this.getOwnerComponent())` | inalterado | (a) consumidor |
+| 29 | `apps/ctx-onboarding/webapp/controller/BaseController.js` | 36 | `sap.ui.require.toUrl(this._appNamespace() + "/image/logo.png")` | inalterado (precedente) | (x) |
+| 30 | `apps/ctx-matrices/webapp/service/Backend.js` | 1 | `["ctx-matrices/shared/odata-paging"], function (Paging)` | `["ctx-matrices/shared/odata-paging","ctx-matrices/shared/app-url"], function (Paging, AppUrl)` | (a) |
+| 31 | idem | 29 | `var BASE = "/odata/v4/main/";` | `var BASE = AppUrl.odata();` | (a) |
+| 32 | idem | 5 | `` fala com `/odata/v4/main`. `` | `` fala com o serviço `odata/v4/main/` (base via shared/app-url). `` | (c) obrigatório |
+| 33 | idem | 96…213 | usam `BASE` | inalterado | (a) |
+| 34 | `apps/ctx-rules/webapp/model/backend.js` | 1 | `["ctx-rules/shared/odata-paging"], function (Paging)` | `+ "ctx-rules/shared/app-url"` / `(Paging, AppUrl)` | (a) |
+| 35 | idem | 30 | `var BASE = "/odata/v4/main/";` | `var BASE = AppUrl.odata();` | (a) |
+| 36 | idem | 10 | `` A rota `/odata/v4/main` do approuter `` | `` A rota de `odata/v4/main/` do approuter `` | (c) obrigatório |
+| 37 | `apps/ctx-sources/webapp/ext/lib/write.js` | 1-4 | `["sap/base/i18n/Localization","ctx-sources/shared/api-error"], function (Localization, ApiError)` | `+ "ctx-sources/shared/app-url"` / `(Localization, ApiError, AppUrl)` | (a) |
+| 38 | idem | 41 | `var DEFAULT_BASE = "/odata/v4/main/";` | `var DEFAULT_BASE = AppUrl.odata();` | (a) |
+| 39 | idem | 8 | `` escreve em `/odata/v4/main`. `` | `` escreve no serviço `odata/v4/main/` (base via shared/app-url). `` | (c) obrigatório |
+| 40 | `apps/ctx-sources/webapp/ext/controller/SourcesListExt.js`, `SystemsListExt.js` | — | caminhos relativos ao serviço via `write.js` | **inalterado — NÃO adicionar dep `app-url` aqui** (`test-verbos-runtime.js:207-210` lança "dependência sem dublê") | (a) consumidor |
+| 41 | `ext/lib/nav.js:125-146`, `SourcesListExt.js:245` | — | `nav.toApp(…, "/ctx-onboarding/")` | inalterado (navegação) | (b) |
+| 42 | `apps/ctx-launchpad/webapp/Component.js` | 1-5 | deps `[…,"ctx-launchpad/shared/api-error"]` | `+ "ctx-launchpad/shared/app-url"` / `(UIComponent, JSONModel, ApiError, AppUrl)` | (a) |
+| 43 | idem | 103 | `fetch("/user-api/currentUser", …)` | `fetch(AppUrl.userApi(), …)` | (a) |
+| 44 | idem | 121 | `` Traduz o payload do `/user-api/currentUser` para `` | `` Traduz o payload do `AppUrl.userApi()` para `` | (c) obrigatório |
+| 45 | `apps/ctx-launchpad/webapp/view/Launchpad.view.xml:47…127`, `controller/Launchpad.controller.js:56` | — | `url="/ctx-*/"` | inalterado (pinado por `check-apps` R5) | (b) |
+| 46 | `apps/ctx-runs/webapp/annotations/annotations.xml` | 24 | `<edmx:Reference Uri="/odata/v4/main/$metadata">` | `<edmx:Reference Uri="$metadata">` | (a) |
+| 47 | idem | 6 | `` o serviço `/odata/v4/main` é contrato `` | `` o serviço `odata/v4/main/` é contrato `` | (c) obrigatório |
+| 48 | `apps/ctx-runs/webapp/Component.js` | 23 | `` `/user-api/currentUser` do approuter. `` | `` `AppUrl.userApi()` do approuter. `` | (c) obrigatório |
+| 49 | `apps/ctx-sources/webapp/Component.js:26`; `apps/ctx-sources/webapp/annotations/annotations.xml:11` | — | `` só sobe quando o `/user-api/currentUser` ``; `` no `$metadata` de `/odata/v4/main/`. `` | `` só sobe quando o `AppUrl.userApi()` ``; `` no `$metadata` do serviço `odata/v4/main/` (relativo ao componente). `` | (c) obrigatório |
+| 50 | `apps/ctx-sources/webapp/annotations/annotations.xml:18-26` | — | só vocabulários `https://` | inalterado | (x) |
+| 51 | `apps/ctx-runs/webapp/xs-app.json` | 23-27 | rota user-api sem `authenticationType` | `+ "authenticationType": "xsuaa"` | (a-cfg) |
+| 52 | `apps/{launchpad,onboarding,matrices,rules,settings,sources}/webapp/xs-app.json` | — | `^/odata/v4/main/(.*)$`, `^/user-api/(.*)$` | inalterado (R4 prova) | (a-cfg) |
+| 53 | `apps/ctx-runs/webapp/ext/*`, `ctx-settings/controller/Settings.controller.js:40-41,174-175` | — | caminhos de MODELO/hashes/URL assinada | — | (x) |
+| 54 | `apps/*/webapp/index.html` (×7) | — | `/resources/sap-ui-core.js`; resourceroots `"./"` | inalterado (só standalone) | (b-static) |
+| 55 | `ctx-launchpad/i18n/i18n.properties:61`, `i18n_en.properties:58`; `ctx-onboarding/ui5.yaml:13`, `ctx-settings/ui5.yaml:14` | — | prosa citando `/user-api/currentUser`, `/odata/v4/main` | opcional (fora do escopo do check e do grep TC-16: não são .js/.json/.xml) | (c) |
+| 56 | `approuter/xs-app.json` | inserir no índice 4 | — | 2 rotas §4.5 | (a-cfg) |
+| 57 | `tools/check-urls.js` | novo | — | §4.6 | (t) |
+| 58 | `tools/test-app-url.js` | novo | — | §4.7 | (t) |
+| 59 | `tools/check-deps.js` | 18-19 | `const EXTERNOS = [/^sap\//, /^jquery/];` | `+ /^(require\|exports\|module)$/` com comentário §4.3 | (t) |
+| 60 | `tools/test-write.js` | 62-75, 107 | `factory(Localization, ApiError)`; `assert p.url === "/odata/v4/main/Sources(abc)"` | `AppUrl` stub prefixado; `BASE_STUB + "Sources(abc)"`; TW-9 dep `shared/app-url` — **mesma etapa que #37-38** (sem isto `test-write` estoura em `reading 'odata'`, medido) | (t) |
+| 61 | `tools/test-nav.js` | 116, 130 | `.factory({}, function () {}, {}, {}, {})` | `+ , {}` (6º stub = AppUrl; higiene — passa mesmo sem, medido) | (t) |
+| 62 | `tools/test-session-guard.js` | 157-188 | fixtures só raiz-absolutas | + 3 formas e exclusão prefixada (§4.7) | (t) |
+| 63 | `tools/test-odata-paging.js` | 41, 100 | `BASE` só | + `BASE_WZ` e caso prefixado (§4.7) | (t) |
+| 64 | `package.json` | 12 | `check:front` | `+ node tools/check-urls.js && node tools/test-app-url.js` após `check-shared.js` | (t) |
+| 65 | `mav-context-engine/docs/standards/ui5-frontend.md` | §5.2 `:192`, §5.4 `:223-226`, §6.1 `:233-241`, §6.4 `:258-264`, §7.1 `:268-281`, §9 `:372`, §10 `:384`, §11 `:401`, §12 `:415` + **§5.6 nova** após §5.5 (`:227-232`) | codifica `/user-api/currentUser` absoluto | §4.9 | (c) normativo |
+| 66 | `mav-context-engine/docs/standards/pitfalls.md` | após §5.5 (`:272`) | — | §5.6 nova | (c) |
+| 67 | `mav-context-engine/docs/architecture/adr/ADR-0013-ui-hibrida-work-zone.md` | fim | — | `## Observações` (1 item) | (c) |
+| 68 | shell `README.md:5,34`, `docs/qualidade-ui.md:35-36,115`, `docs/new-app-guide.md:88,94` | — | `/odata/v4/main`, `/user-api/currentUser` | "relativo ao componente via `shared/app-url.js`"; guia ganha passo "uri relativa + check-urls verde" | (c) |
+
+### 4.2 Helper — `apps/shared/app-url.js` (completo; `test-app-url` 13/13 medido)
+
+```js
+/**
+ * app-url.js — a ÚNICA fonte da base de URL de DADOS dos 7 apps.
+ *
+ * O mesmo zip do HTML5 Repo é servido por DUAS superfícies (ADR-0013;
+ * norma ui5-frontend §5.6):
+ *   standalone  https://<tenant>-mav-ctx-shell…/ctx-runs/          (documento = index.html do app)
+ *   Work Zone   https://<launchpad>/<appHostId>.mavctxengine.ctxruns/~<deployId>~/
+ *               (documento = /cp.portal/html5-ui5appruntime.html, NÃO a pasta do app)
+ *
+ * Um literal raiz-absoluto (odata/v4/main/ com barra inicial) resolve na raiz do
+ * HOST — 404 no Work Zone. Um caminho relativo ao DOCUMENTO resolve em /cp.portal/… — 404 também.
+ * Só a base do COMPONENTE chega ao lugar certo nas duas: é o que o UI5 registra
+ * em `sap.ui.require.toUrl(<namespace>)` ("." no standalone via resourceroots;
+ * "/<appHostId>.mavctxengine.<app>/~<deployId>~" no Work Zone via Component.create).
+ *
+ * Esta é a MESMA conta de sap/ui/core/Manifest (_oBaseUri): toUrl(namespace) + "/"
+ * absolutizado contra document.baseURI. Devolvemos o `pathname` — sempre um caminho
+ * raiz-absoluto CALCULADO — porque os gateways (Api.js, write.js, odata-paging)
+ * distinguem "URL já resolvida" de "caminho relativo ao serviço" pela barra inicial;
+ * uma base "./…" seria prefixada duas vezes no standalone.
+ *
+ * O namespace vem do id DESTE módulo (`<namespace>/shared/app-url`): as 7 cópias são
+ * o mesmo arquivo por md5 (tools/check-shared.js) e nenhuma sabe o nome do app.
+ * Fonte única em apps/shared/; cópias em apps/<app>/webapp/shared/ são artefato.
+ *
+ * Três guardas que LANÇAM (nunca default silencioso — o defeito que este módulo
+ * impede é justamente o que "funciona numa superfície e dá 404 na outra"):
+ *   1. id de módulo fora do padrão `<namespace>/shared/app-url`;
+ *   2. namespace SEM resource root registrado — o loader não falha, cai no prefixo
+ *      padrão ("/resources/<ns>", ui5loader getResourcePath) e toda URL de dados
+ *      iria para o servidor de UI5;
+ *   3. raiz do app em OUTRA origem — `pathname` a descartaria em silêncio.
+ */
+sap.ui.define(["module"], function (oModule) {
+  "use strict";
+
+  /** IGUAL ao `sap.app.dataSources.mainService.uri` de todo manifest (tools/check-urls.js R2b cobra). */
+  var DATA_SERVICE = "odata/v4/main/";
+
+  /** Rota do approuter da superfície corrente: central no standalone, do app no Work Zone. */
+  var USER_API = "user-api/currentUser";
+
+  var SUFIXO = "/shared/app-url";
+
+  var sId = String(oModule && oModule.id);
+  if (sId.length <= SUFIXO.length || sId.slice(-SUFIXO.length) !== SUFIXO) {
+    throw new Error("app-url: id de módulo inesperado \"" + sId + "\" — esperado <namespace>" + SUFIXO);
+  }
+
+  /** `ctx-runs/shared/app-url` → `ctx-runs`; `br/com/mav/x/shared/app-url` → `br/com/mav/x` (id pontuado vira barras). */
+  var sNamespace = sId.slice(0, -SUFIXO.length);
+
+  function semBarraFinal(s) { return String(s).replace(/\/+$/, ""); }
+
+  /** @returns {string} raiz do app como caminho raiz-absoluto, sempre com barra final */
+  function base() {
+    var sRegistrada = sap.ui.require.toUrl(sNamespace);
+    var sPadrao = semBarraFinal(sap.ui.require.toUrl("")) + "/" + sNamespace;
+    if (semBarraFinal(sRegistrada) === sPadrao) {
+      throw new Error("app-url: namespace \"" + sNamespace + "\" sem resource root registrado — toUrl caiu no prefixo padrão \"" + sRegistrada + "\"");
+    }
+    var oRaiz = new URL(semBarraFinal(sRegistrada) + "/", document.baseURI);
+    var oDocumento = new URL(document.baseURI);
+    if (oRaiz.origin !== oDocumento.origin) {
+      throw new Error("app-url: raiz do app em outra origem (" + oRaiz.origin + " ≠ " + oDocumento.origin + ") — um caminho raiz-absoluto não a alcançaria");
+    }
+    return oRaiz.pathname;
+  }
+
+  /**
+   * @param {string} sRel caminho RELATIVO à raiz do app (ex.: "odata/v4/main/", "user-api/currentUser")
+   * @throws {Error} barra inicial ou esquema — é exatamente o defeito que este módulo existe para impedir;
+   *   estourar nas DUAS superfícies é melhor do que funcionar numa e dar 404 na outra
+   */
+  function resolve(sRel) {
+    if (typeof sRel !== "string" || sRel.charAt(0) === "/" || /^[a-z][a-z0-9+.-]*:/i.test(sRel)) {
+      throw new Error("app-url: caminho deve ser RELATIVO à raiz do app, sem barra inicial nem esquema: " + sRel);
+    }
+    return base() + sRel;
+  }
+
+  return {
+    namespace: sNamespace,
+    base: base,
+    resolve: resolve,
+    /** raiz do serviço OData, ex.: "/ctx-runs/odata/v4/main/" */
+    odata: function () { return resolve(DATA_SERVICE); },
+    /** ex.: "/ctx-runs/user-api/currentUser" */
+    userApi: function () { return resolve(USER_API); },
+    DATA_SERVICE: DATA_SERVICE,
+    USER_API: USER_API
+  };
+});
+```
+
+Avaliação preguiçosa: nada chama `toUrl` no carregamento do módulo (caso 2 do `test-app-url`). `Api.js`, `Backend.js`, `backend.js` e `write.js` chamam `AppUrl.odata()` na fábrica — seguro porque o path é registrado em `Component-dbg.js:3066-3067`/`:3120`/`:3464` antes de qualquer fábrica do app; se a ordem mudar, a guarda 2 estoura em vez de desviar.
+
+### 4.3 Consumidores — trechos que mudam
+
+`apps/shared/session-guard.js` (`:262-263` e `:284-288`):
+```js
+  /**
+   * Rotas que SEMPRE devolvem dados (JSON) — casadas por SEGMENTO, em qualquer posição,
+   * porque a URL crua do request tem três formas conforme o chamador e a superfície:
+   *   "odata/v4/main/$batch"                            ODataModel V4 no standalone (uri RELATIVA do manifest, sem barra inicial)
+   *   "/ctx-runs/odata/v4/main/…"                       gateways por fetch (base raiz-absoluta calculada por shared/app-url)
+   *   "../<hostId>.mavctxengine.ctxruns/~t~/odata/…"    ODataModel V4 no Work Zone (relativa ao documento /cp.portal/)
+   * O `indexOf` do prefixo COM barra inicial perdia a 1ª forma: sessão morta deixaria de abrir o diálogo
+   * nos apps com ODataModel — exatamente no standalone. HTML aqui só pode ser login.
+   */
+  var RE_ROTA_DE_DADOS = /(^|\/)(odata|user-api)\//;
+  // …
+  function _ehPaginaDeLogin(iStatus, fnGetHeader, sUrl) {
+    if (iStatus !== 200 || typeof fnGetHeader !== "function" || typeof sUrl !== "string") { return false; }
+    if (!RE_ROTA_DE_DADOS.test(sUrl)) { return false; }
+    // … (content-type text/html como hoje)
+```
+
+`apps/shared/base-controller-core.js`:
+```js
+sap.ui.define([
+  "sap/ui/core/Fragment", "sap/ui/model/json/JSONModel", "sap/m/MessageToast", "sap/m/MessageBox",
+  "./api-error", "./app-url"
+], function (Fragment, JSONModel, MessageToast, MessageBox, ApiError, AppUrl) {
+  // … (remover `var USER_API = "/user-api/currentUser";` e seu comentário)
+      fetch(AppUrl.userApi(), { credentials: "same-origin" })
+```
+
+`apps/shared/user-scopes.js`:
+```js
+sap.ui.define(["./app-url"], function (AppUrl) {
+  // …
+      _cache = fetch(AppUrl.userApi(), { credentials: "same-origin" })
+```
+
+`apps/ctx-onboarding/webapp/service/Api.js` (`:47-48`, `:183-202`, `:218`, `:244`):
+```js
+  var _sBase = AppUrl.odata();
+  // …
+    initFromComponent: function (oComponent) {
+      var sUri = null;
+      try {
+        var oApp = oComponent.getMetadata().getManifestEntry("sap.app");
+        sUri = oApp && oApp.dataSources && oApp.dataSources.mainService && oApp.dataSources.mainService.uri;
+      } catch (e) {
+        sUri = null;
+      }
+      // FORA do try: a uri do manifest é RELATIVA ao componente (check-urls R2) e só o
+      // helper sabe a base da superfície corrente. Uma uri raiz-absoluta aqui é defeito
+      // de build, não acidente de runtime — tem de estourar nas duas superfícies.
+      if (sUri && sUri.charAt(sUri.length - 1) !== "/") { sUri += "/"; }
+      _sBase = sUri ? AppUrl.resolve(sUri) : AppUrl.odata();
+      // … (bundle i18n como hoje)
+      return _sBase;
+    },
+    // list/callFunction: `base: DEFAULT_BASE` → `base: _sBase`
+```
+
+`apps/ctx-matrices/webapp/service/Backend.js:1,29`, `apps/ctx-rules/webapp/model/backend.js:1,30`, `apps/ctx-sources/webapp/ext/lib/write.js:1-4,41`: dep `"<ns>/shared/app-url"` (último parâmetro `AppUrl`) e `var BASE = AppUrl.odata();` / `var DEFAULT_BASE = AppUrl.odata();`. `apps/ctx-launchpad/webapp/Component.js:4-5,103`: dep `"ctx-launchpad/shared/app-url"` e `fetch(AppUrl.userApi(), …)`.
+
+`tools/check-deps.js:18-19`:
+```js
+/**
+ * Prefixos de módulo servidos pelo runtime do UI5, não pelo app — e as três dependências
+ * ESPECIAIS do AMD (`require`, `exports`, `module`; ui5loader), que não são arquivos.
+ */
+const EXTERNOS = [/^sap\//, /^jquery/, /^(require|exports|module)$/];
+```
+
+### 4.4 Manifests, annotations, xs-app dos apps
+
+- 6 manifests: `"uri": "/odata/v4/main/"` → `"uri": "odata/v4/main/"` (§4.1 #16-21). Nada mais muda.
+- `apps/ctx-runs/webapp/annotations/annotations.xml:24`: `<edmx:Reference Uri="$metadata">`.
+- `apps/ctx-runs/webapp/xs-app.json:23-27`: `"authenticationType": "xsuaa"` na rota `^/user-api/(.*)$`.
+
+### 4.5 Rotas JSON exatas — `approuter/xs-app.json`, inserir no índice 4 (entre `^/odata/v4/main/(.*)$` e `^/ctx-sources/(|\?.*)$`)
+
+```json
+    {
+      "source": "^/ctx[a-z-]*/odata/v4/main/(.*)$",
+      "target": "/main/$1",
+      "destination": "mav-ctx-srv",
+      "authenticationType": "xsuaa",
+      "csrfProtection": true
+    },
+    {
+      "source": "^/ctx[a-z-]*/user-api/(.*)$",
+      "target": "/$1",
+      "service": "sap-approuter-userapi",
+      "authenticationType": "xsuaa"
+    },
+```
+
+### 4.6 `tools/check-urls.js` (completo — R0-R7; self-test 32 casos; medido: 79 problemas no tree atual, OK no tree consertado)
+
+```js
+/**
+ * Prova que nenhuma URL de DADOS do artefato é raiz-absoluta — e que as duas
+ * superfícies roteiam a forma que sobra quando a base é a do componente.
+ *
+ * ── O DEFEITO ──────────────────────────────────────────────────────────────
+ * O mesmo zip do HTML5 Repo é servido por DUAS superfícies (ADR-0013):
+ *   standalone  https://<tenant>-mav-ctx-shell…/ctx-runs/              (nosso approuter)
+ *   Work Zone   https://<launchpad>/<appHostId>.mavctxengine.ctxruns/~<token>~/
+ *               dentro do documento /cp.portal/html5-ui5appruntime.html
+ * "/odata/v4/main/" resolve na raiz do HOST: no standalone a rota existe; no Work
+ * Zone o host é o launchpad do cliente — 404 com o app renderizado. O UI5 não ajuda:
+ * Manifest#resolveUri devolve INTACTA a URI que começa por "/". Relativo ao DOCUMENTO
+ * também erra (/cp.portal/…). Só a base do COMPONENTE (shared/app-url.js) acerta.
+ *
+ * Regras (todas com mutação no self-test):
+ *   R0  anti-vacuidade
+ *   R1  nenhum literal "/odata/…"/"/user-api/…" em .js/.json/.xml de apps/shared e
+ *       apps/<app>/webapp (comentários NÃO contam; webapp/shared, dist e xs-app.json fora)
+ *   R2  sap.app.dataSources.*.uri do manifest nunca começa por "/" nem tem esquema
+ *   R2b apps/shared/app-url.js expõe DATA_SERVICE === "odata/v4/main/" e todo
+ *       mainService.uri relativo é ESSA string (senão ODataModel e gateways divergem)
+ *   R3  o approuter CENTRAL roteia /<app>/odata/v4/main/… e /<app>/user-api/… para
+ *       backend/user-api ANTES das rotas do repositório (standalone, chave com hífen)
+ *   R4  o xs-app.json DE CADA APP roteia /odata/v4/main/… e /user-api/… (Work Zone),
+ *       com authenticationType "xsuaa" (paridade entre os 7)
+ *   R5  allowlist órfã é FAIL
+ *   R6  corrida CONGELADA do central: o que funciona hoje continua no mesmo alvo com
+ *       o mesmo path reescrito (o standalone é o caminho padrão do produto)
+ *   R7  o ARTEFATO BUILDADO (apps/<app>/dist/Component-preload.js, quando existe) não
+ *       carrega literal raiz-absoluto — é o dist/ que se deploya, e um dist/ velho
+ *       embarca o defeito com todas as guardas de fonte verdes
+ *
+ * Molde: tools/check-apps.js (coletar() faz I/O, verificar() é pura, self-test por
+ * DELTA contra a linha de base) + tools/check-bootstrap.js (parse como o consumidor).
+ * Rode direto (`node tools/check-urls.js [raiz]`) ou pela cadeia do `npm run lint`.
+ */
+"use strict";
+
+const fs = require("fs");
+const path = require("path");
+
+const ROOT = process.argv[2] || path.join(__dirname, "..");
+
+const PREFIXOS_DE_DADOS = Object.freeze(["/odata/", "/user-api/"]);
+const EXTENSOES = Object.freeze([".js", ".json", ".xml"]);
+const EXCLUIR_DIR = Object.freeze(["dist", "node_modules"]);
+const EXCLUIR_ARQ = Object.freeze(["xs-app.json"]);
+const HELPER = "apps/shared/app-url.js";
+const DATA_SERVICE = "odata/v4/main/";
+
+/**
+ * Exceções DELIBERADAS: arquivo → literal EXATO → motivo. Órfã = FAIL (R5).
+ * Vazia hoje: o session-guard casa rota de dados por REGEX de segmento
+ * (`/(^|\/)(odata|user-api)\//`), que o scanner ignora — não há literal a isentar.
+ * Uma entrada aqui só se justifica para casador de substring, nunca para destino.
+ */
+const EXCECOES = Object.freeze({});
+
+/**
+ * Corrida congelada do approuter central: [caminho, alvo, path reescrito | null].
+ * Inclui o que NÃO pode mudar (retrocompat) e o que a base do componente passa a pedir.
+ * A linha "/ctxruns/…" (grafia compacta) congela só o FALLBACK: no runtime esse caminho
+ * passa pelo dynamic routing (xs-app.json do app) e só chega ao central se o repo der 503.
+ */
+const CORRIDA = Object.freeze([
+  ["/resources/sap-ui-core.js", "destination:ui5", "/resources/sap-ui-core.js"],
+  ["/test-resources/x.js", "destination:ui5", "/test-resources/x.js"],
+  ["/user-api/currentUser", "service:sap-approuter-userapi", "/currentUser"],
+  ["/odata/v4/main/$batch", "destination:mav-ctx-srv", "/main/$batch"],
+  ["/odata/v4/main/JobRuns?$top=10", "destination:mav-ctx-srv", "/main/JobRuns?$top=10"],
+  ["/ctx-runs/", "service:html5-apps-repo-rt", "/ctxruns/index.html"],
+  ["/ctx-runs/?sap-ui-language=en", "service:html5-apps-repo-rt", "/ctxruns/index.html?sap-ui-language=en"],
+  ["/ctx-runs/Component-preload.js", "service:html5-apps-repo-rt", "/ctxruns/Component-preload.js"],
+  ["/ctx-runs/shared/session-guard.js", "service:html5-apps-repo-rt", "/ctxruns/shared/session-guard.js"],
+  ["/ctx-launchpad/", "service:html5-apps-repo-rt", "/ctxlaunchpad/index.html"],
+  ["/ctx-runs/odata/v4/main/", "destination:mav-ctx-srv", "/main/"],
+  ["/ctx-runs/odata/v4/main/$metadata", "destination:mav-ctx-srv", "/main/$metadata"],
+  ["/ctx-runs/odata/v4/main/JobRuns?$top=10&$skip=0", "destination:mav-ctx-srv", "/main/JobRuns?$top=10&$skip=0"],
+  ["/ctx-runs/user-api/currentUser", "service:sap-approuter-userapi", "/currentUser"],
+  ["/ctx-launchpad/user-api/currentUser", "service:sap-approuter-userapi", "/currentUser"],
+  ["/ctx-onboarding/odata/v4/main/listSystemTypes()", "destination:mav-ctx-srv", "/main/listSystemTypes()"],
+  ["/ctxruns/odata/v4/main/$metadata", "destination:mav-ctx-srv", "/main/$metadata"], // fallback 503 do compacto
+  ["/ctx-runs/odata/v4/other/x", "service:html5-apps-repo-rt", "/ctxruns/odata/v4/other/x"],
+  ["/foo/odata/v4/main/x", "localDir:static", null],
+  ["/favicon.ico", "localDir:static", null],
+  ["/do/logout", "localDir:static", null]
+]);
+
+// ── Coleta: TODO o I/O vive aqui ────────────────────────────────────────────
+
+function rel(p) { return path.relative(ROOT, p).split(path.sep).join("/"); }
+
+function listar(dir, out) {
+  if (!fs.existsSync(dir)) { return out; }
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) {
+      if (EXCLUIR_DIR.includes(e.name)) { continue; }
+      if (e.name === "shared" && path.basename(dir) === "webapp") { continue; } // cópia; a fonte entra por apps/shared
+      listar(p, out);
+      continue;
+    }
+    const ext = path.extname(e.name).toLowerCase();
+    if (!EXTENSOES.includes(ext) || EXCLUIR_ARQ.includes(e.name)) { continue; }
+    out.push({ rel: rel(p), tipo: ext.slice(1), texto: fs.readFileSync(p, "utf8") });
+  }
+  return out;
+}
+
+function lerRotas(p) {
+  if (!fs.existsSync(p)) { return null; }
+  try {
+    const j = JSON.parse(fs.readFileSync(p, "utf8"));
+    return { rel: rel(p), rotas: Array.isArray(j.routes) ? j.routes : [] };
+  } catch (e) {
+    return { rel: rel(p), rotas: [], erro: e.message };
+  }
+}
+
+function coletar() {
+  const apps = fs.existsSync(path.join(ROOT, "apps"))
+    ? fs.readdirSync(path.join(ROOT, "apps"))
+      .filter((d) => d.startsWith("ctx-"))
+      .filter((d) => fs.existsSync(path.join(ROOT, "apps", d, "webapp")))
+      .sort()
+    : [];
+  const arquivos = listar(path.join(ROOT, "apps", "shared"), []);
+  for (const app of apps) { listar(path.join(ROOT, "apps", app, "webapp"), arquivos); }
+  const central = lerRotas(path.join(ROOT, "approuter", "xs-app.json"));
+  const appRouters = {};
+  const preloads = {};
+  for (const app of apps) {
+    appRouters[app] = lerRotas(path.join(ROOT, "apps", app, "webapp", "xs-app.json"));
+    const p = path.join(ROOT, "apps", app, "dist", "Component-preload.js");
+    if (fs.existsSync(p)) { preloads[app] = { rel: rel(p), texto: fs.readFileSync(p, "utf8") }; }
+  }
+  return { apps, arquivos, central, appRouters, preloads, excecoes: EXCECOES };
+}
+
+// ── Parsing puro ────────────────────────────────────────────────────────────
+
+function linhaDe(s, i) {
+  let n = 1;
+  for (let k = 0; k < i && k < s.length; k++) { if (s[k] === "\n") { n++; } }
+  return n;
+}
+
+function apagar(trecho) { return trecho.replace(/[^\n]/g, " "); }
+
+/** Remove comentários de JS preservando strings, templates e literais de regex. */
+function semComentariosJs(src) {
+  let out = "";
+  let i = 0;
+  let ultimo = "";
+  const n = src.length;
+  const abreRegex = /[(,=:[!&|?{};+\-*%<>~^]/;
+  while (i < n) {
+    const c = src[i];
+    const d = src[i + 1];
+    if (c === "/" && d === "/") {
+      while (i < n && src[i] !== "\n") { out += " "; i++; }
+      continue;
+    }
+    if (c === "/" && d === "*") {
+      const f = src.indexOf("*/", i + 2);
+      const fim = f === -1 ? n : f + 2;
+      out += apagar(src.slice(i, fim));
+      i = fim;
+      continue;
+    }
+    if (c === "\"" || c === "'" || c === "`") {
+      const q = c;
+      out += c; i++;
+      while (i < n && src[i] !== q) {
+        if (src[i] === "\\") { out += src[i]; i++; }
+        if (i < n) { out += src[i]; i++; }
+      }
+      if (i < n) { out += src[i]; i++; }
+      ultimo = q;
+      continue;
+    }
+    if (c === "/" && (ultimo === "" || abreRegex.test(ultimo))) {
+      out += c; i++;
+      let classe = false;
+      while (i < n && src[i] !== "\n") {
+        if (src[i] === "\\") { out += src[i]; i++; if (i < n) { out += src[i]; i++; } continue; }
+        if (src[i] === "[") { classe = true; } else if (src[i] === "]") { classe = false; } else if (src[i] === "/" && !classe) { break; }
+        out += src[i]; i++;
+      }
+      if (i < n && src[i] === "/") { out += "/"; i++; }
+      ultimo = "/";
+      continue;
+    }
+    out += c;
+    if (!/\s/.test(c)) { ultimo = c; }
+    i++;
+  }
+  return out;
+}
+
+function semComentariosXml(src) { return src.replace(/<!--[\s\S]*?-->/g, apagar); }
+
+/** Literais de string que COMEÇAM por um prefixo de dados, num texto já sem comentários. */
+function literais(texto) {
+  const achados = [];
+  const alt = PREFIXOS_DE_DADOS.map((p) => p.replace(/[/]/g, "\\/")).join("|");
+  const re = new RegExp("[\"'`](" + "(?:" + alt + ")" + "[^\"'`\\r\\n]*)", "g");
+  let m;
+  while ((m = re.exec(texto)) !== null) { achados.push({ linha: linhaDe(texto, m.index), literal: m[1] }); }
+  return achados;
+}
+
+/** Valores de string de um JSON que começam por prefixo de dados; `_comment*` é prosa; `pular` cede subárvore a outra regra. */
+function valoresJson(texto, pular) {
+  const achados = [];
+  const raiz = JSON.parse(texto);
+  const visitar = (v, caminho) => {
+    if (typeof v === "string") {
+      if (PREFIXOS_DE_DADOS.some((p) => v.startsWith(p))) {
+        const idx = texto.indexOf(JSON.stringify(v));
+        achados.push({ linha: idx === -1 ? 0 : linhaDe(texto, idx), literal: v, caminho });
+      }
+      return;
+    }
+    if (Array.isArray(v)) { v.forEach((x, i) => visitar(x, caminho + "[" + i + "]")); return; }
+    if (v && typeof v === "object") {
+      for (const k of Object.keys(v)) {
+        if (k.startsWith("_comment")) { continue; }
+        const c = caminho ? caminho + "." + k : k;
+        if (pular && pular(c)) { continue; }
+        visitar(v[k], c);
+      }
+    }
+  };
+  visitar(raiz, "");
+  return achados;
+}
+
+function ocorrencias(a) {
+  if (a.tipo === "js") { return literais(semComentariosJs(a.texto)); }
+  if (a.tipo === "xml") { return literais(semComentariosXml(a.texto)); }
+  const ehManifest = a.rel.endsWith("/webapp/manifest.json");
+  return valoresJson(a.texto, (c) => ehManifest && c.startsWith("sap.app.dataSources"));
+}
+
+/** Primeira rota cujo `source` casa o caminho — a mesma decisão do approuter. */
+function rotear(rotas, caminho) {
+  for (let i = 0; i < rotas.length; i++) {
+    let re;
+    try { re = new RegExp(String(rotas[i].source || "")); } catch (e) { continue; }
+    if (re.test(caminho)) { return { indice: i, rota: rotas[i] }; }
+  }
+  return null;
+}
+
+function alvoDe(r) {
+  if (!r) { return "NENHUMA"; }
+  const x = r.rota;
+  return x.destination ? "destination:" + x.destination
+    : x.service ? "service:" + x.service
+      : x.localDir ? "localDir:" + x.localDir : "?";
+}
+
+function descreve(r) {
+  if (!r) { return "NENHUMA rota"; }
+  return "rota #" + r.indice + " \"" + r.rota.source + "\" → " + alvoDe(r).replace(":", " ");
+}
+
+const ehRotaDeBackend = (r) => !!(r && r.rota.destination && r.rota.service !== "html5-apps-repo-rt");
+const ehRotaDeUserApi = (r) => !!(r && r.rota.service === "sap-approuter-userapi");
+
+// ── Verificação: função PURA sobre o modelo ─────────────────────────────────
+
+function verificar(m) {
+  const problemas = [];
+  const ex = m.excecoes || {};
+
+  // R0 — anti-vacuidade
+  if (!m.apps.length) { problemas.push("apps/: nenhum app ctx-* com webapp/ — o extrator está lendo o diretório errado"); }
+  if (!m.arquivos.length) { problemas.push("apps/: nenhum .js/.json/.xml varrido — extração vazia, o guard não provaria nada"); }
+  if (!m.arquivos.some((a) => a.rel.endsWith("/webapp/manifest.json"))) { problemas.push("apps/*/webapp/manifest.json: nenhum manifest varrido — atualize o extrator em coletar()"); }
+  if (!m.central || !m.central.rotas.length) { problemas.push("approuter/xs-app.json: nenhuma rota lida — âncora não encontrada" + (m.central && m.central.erro ? " (" + m.central.erro + ")" : "")); }
+  if (problemas.length) { return problemas; }
+
+  const manifests = {};
+  for (const app of m.apps) {
+    const a = m.arquivos.find((x) => x.rel === "apps/" + app + "/webapp/manifest.json");
+    if (!a) { problemas.push(app + ": webapp/manifest.json — ausente"); continue; }
+    try { manifests[app] = JSON.parse(a.texto); } catch (e) { problemas.push(a.rel + " — JSON inválido: " + e.message); }
+  }
+  const dataSources = (app) => ((manifests[app] || {})["sap.app"] || {}).dataSources || {};
+  const pedeOData = (app) => Object.values(dataSources(app)).some((d) => d && d.type === "OData");
+  const ehAbsoluta = (uri) => uri.startsWith("/") || /^[a-z][a-z0-9+.-]*:\/\//i.test(uri);
+
+  // R1 — literal raiz-absoluta fora da allowlist
+  const vistas = {};
+  for (const a of m.arquivos) {
+    let lista;
+    try { lista = ocorrencias(a); } catch (e) { problemas.push(a.rel + " — JSON inválido: " + e.message); continue; }
+    vistas[a.rel] = new Set(lista.map((o) => o.literal));
+    for (const o of lista) {
+      if (ex[a.rel] && Object.prototype.hasOwnProperty.call(ex[a.rel], o.literal)) { continue; }
+      problemas.push(a.rel + ":" + o.linha + " — URL raiz-absoluta \"" + o.literal + "\"" + (o.caminho ? " (em " + o.caminho + ")" : "") +
+        " — resolve na raiz do HOST, não do componente: no Work Zone vira 404 na raiz do launchpad. " +
+        "Use shared/app-url.js; se for casador de substring, declare em EXCECOES com motivo");
+    }
+  }
+
+  // R2 — dataSources.uri relativa, sempre
+  for (const app of Object.keys(manifests)) {
+    for (const [nome, ds] of Object.entries(dataSources(app))) {
+      const uri = ds && ds.uri;
+      if (typeof uri !== "string") { continue; }
+      if (ehAbsoluta(uri)) {
+        problemas.push("apps/" + app + "/webapp/manifest.json — sap.app.dataSources." + nome + ".uri \"" + uri + "\" é raiz-absoluta — " +
+          "Manifest#resolveUri devolve intacta a URI que começa por \"/\"; só a relativa é resolvida contra a base do componente (ex.: \"" + DATA_SERVICE + "\")");
+      }
+    }
+  }
+
+  // R2b — helper e manifests falam da MESMA raiz de serviço
+  const helper = m.arquivos.find((a) => a.rel === HELPER);
+  const mConst = helper && /\bDATA_SERVICE\s*=\s*"([^"]*)"/.exec(semComentariosJs(helper.texto));
+  const sLido = mConst ? mConst[1] : null;
+  if (sLido !== DATA_SERVICE) {
+    problemas.push(HELPER + " — DATA_SERVICE lido: " + (sLido === null ? "AUSENTE" : "\"" + sLido + "\"") + "; esperado \"" + DATA_SERVICE + "\" — é a fonte única da base de dados (ui5-frontend §5.6)");
+  }
+  for (const app of Object.keys(manifests)) {
+    const ds = dataSources(app).mainService;
+    const uri = ds && ds.uri;
+    if (typeof uri === "string" && !ehAbsoluta(uri) && uri !== DATA_SERVICE) {
+      problemas.push("apps/" + app + "/webapp/manifest.json — sap.app.dataSources.mainService.uri \"" + uri + "\" difere de DATA_SERVICE \"" + DATA_SERVICE + "\" do helper — o ODataModel do manifest e os gateways por fetch iriam a serviços diferentes");
+    }
+  }
+
+  // R3 — o CENTRAL roteia a forma do standalone (/<app>/odata/…, /<app>/user-api/…)
+  for (const app of m.apps) {
+    const casos = [["/" + app + "/user-api/currentUser", ehRotaDeUserApi, "user-api"]];
+    if (pedeOData(app)) { casos.unshift(["/" + app + "/odata/v4/main/$metadata", ehRotaDeBackend, "backend"]); }
+    for (const [caminho, ok, alvo] of casos) {
+      const r = rotear(m.central.rotas, caminho);
+      if (!ok(r)) {
+        problemas.push(app + ": " + m.central.rel + " — \"" + caminho + "\" cai em " + descreve(r) + ", não numa rota de " + alvo +
+          " — no standalone a URL relativa ao componente vira /" + app + "/…; a rota de dados precisa existir ANTES das rotas do repositório");
+      }
+    }
+  }
+
+  // R4 — o xs-app.json DO APP roteia a forma do Work Zone (sem prefixo), com xsuaa explícito
+  for (const app of m.apps) {
+    const ar = m.appRouters[app];
+    if (!ar) { problemas.push(app + ": webapp/xs-app.json — ausente (é o roteador que o approuter gerenciado do Work Zone aplica)"); continue; }
+    if (ar.erro) { problemas.push(app + ": " + ar.rel + " — JSON inválido: " + ar.erro); continue; }
+    const casos = [["/user-api/currentUser", ehRotaDeUserApi, "user-api"]];
+    if (pedeOData(app)) { casos.unshift(["/odata/v4/main/$metadata", ehRotaDeBackend, "backend"]); }
+    for (const [caminho, ok, alvo] of casos) {
+      const r = rotear(ar.rotas, caminho);
+      if (!ok(r)) {
+        problemas.push(app + ": " + ar.rel + " — \"" + caminho + "\" cai em " + descreve(r) + ", não numa rota de " + alvo +
+          " — no Work Zone o approuter gerenciado aplica ESTE arquivo depois de remover o prefixo e o ~token~");
+        continue;
+      }
+      if (r.rota.authenticationType !== "xsuaa") {
+        problemas.push(app + ": " + ar.rel + " — rota " + alvo + " \"" + r.rota.source + "\" sem authenticationType \"xsuaa\" — paridade entre os 7 apps (no gerenciado o zoneInfo prevalece; no standalone é o fallback de path-util)");
+      }
+    }
+  }
+
+  // R5 — allowlist órfã
+  for (const [arq, mapa] of Object.entries(ex)) {
+    if (!vistas[arq]) { problemas.push(arq + ": EXCECOES — allowlist órfã, o arquivo não foi varrido (não existe ou está excluído); remova a exceção"); continue; }
+    for (const lit of Object.keys(mapa)) {
+      if (!vistas[arq].has(lit)) { problemas.push(arq + ": EXCECOES — allowlist órfã, o literal \"" + lit + "\" não ocorre mais no arquivo; remova a exceção"); }
+    }
+  }
+
+  // R6 — corrida congelada do central
+  for (const [caminho, alvo, sPath] of CORRIDA) {
+    const r = rotear(m.central.rotas, caminho);
+    if (alvoDe(r) !== alvo) {
+      problemas.push("corrida: \"" + caminho + "\" → " + descreve(r) + ", esperado " + alvo + " — algo que funciona hoje mudou de alvo (ordem ou source de rota no approuter central)");
+      continue;
+    }
+    if (sPath !== null && typeof r.rota.target === "string") {
+      const p = caminho.replace(new RegExp(r.rota.source), r.rota.target);
+      if (p !== sPath) { problemas.push("corrida: \"" + caminho + "\" reescrita como \"" + p + "\", esperado \"" + sPath + "\" — target da " + descreve(r)); }
+    }
+  }
+
+  // R7 — o artefato buildado (o que se deploya) não carrega o literal
+  for (const app of Object.keys(m.preloads || {})) {
+    const pre = m.preloads[app];
+    for (const o of literais(semComentariosJs(pre.texto))) {
+      problemas.push(pre.rel + ":" + o.linha + " — URL raiz-absoluta \"" + o.literal + "\" no ARTEFATO BUILDADO — dist/ velho ou fonte não corrigida; " +
+        "os apps são servidos de dist/, rode 'npm run build' no app e confira a fonte");
+    }
+  }
+
+  return problemas;
+}
+
+// ── Self-test por mutação (delta contra a linha de base) ────────────────────
+
+function clonar(m) {
+  return {
+    apps: [...m.apps],
+    arquivos: m.arquivos.map((a) => ({ ...a })),
+    central: m.central ? { rel: m.central.rel, rotas: m.central.rotas.map((r) => ({ ...r })), erro: m.central.erro } : null,
+    appRouters: Object.fromEntries(Object.entries(m.appRouters).map(([k, v]) => [k, v ? { rel: v.rel, rotas: v.rotas.map((r) => ({ ...r })), erro: v.erro } : null])),
+    preloads: Object.fromEntries(Object.entries(m.preloads || {}).map(([k, v]) => [k, { ...v }])),
+    excecoes: Object.fromEntries(Object.entries(m.excecoes).map(([k, v]) => [k, { ...v }]))
+  };
+}
+
+/** App sintético com dataSource OData e roteador clonado do 1º app real com rotas. */
+function plantarApp(c, nome) {
+  const manifest = { "sap.app": { id: nome, dataSources: { mainService: { uri: DATA_SERVICE, type: "OData" } } } };
+  c.apps.push(nome);
+  c.arquivos.push({ rel: "apps/" + nome + "/webapp/manifest.json", tipo: "json", texto: JSON.stringify(manifest) });
+  const doador = c.apps.map((a) => c.appRouters[a]).find((r) => r && r.rotas.length);
+  c.appRouters[nome] = { rel: "apps/" + nome + "/webapp/xs-app.json", rotas: doador ? doador.rotas.map((r) => ({ ...r })) : [] };
+}
+
+const SINTETICO_JS = "apps/shared/__mutacao__.js";
+const SINTETICO_JSON = "apps/shared/__mutacao__.json";
+const SINTETICO_XML = "apps/shared/__mutacao__.xml";
+const SINTETICO_PRELOAD = "apps/ctx-mutacao/dist/Component-preload.js";
+const manifestComDs = (c) => c.arquivos.find((x) => x.rel.endsWith("/webapp/manifest.json") && /"mainService"/.test(x.texto));
+
+const MUTACOES = [
+  { nome: "R1 fetch raiz-absoluto em JS (o defeito original)",
+    mutar: (c) => { c.arquivos.push({ rel: SINTETICO_JS, tipo: "js", texto: "var x = 1;\nfetch(\"/user-api/currentUser\", {});\n" }); },
+    espera: SINTETICO_JS + ":2 — URL raiz-absoluta \"/user-api/currentUser\"" },
+  { nome: "R1 literal com aspas simples e concatenação",
+    mutar: (c) => { c.arquivos.push({ rel: SINTETICO_JS, tipo: "js", texto: "var BASE = '/odata/v4/main/' + x;\n" }); },
+    espera: SINTETICO_JS + ":1 — URL raiz-absoluta \"/odata/v4/main/\"" },
+  { nome: "R1 divisão e regex não enganam o removedor de comentários",
+    mutar: (c) => { c.arquivos.push({ rel: SINTETICO_JS, tipo: "js", texto: "var a = 4 / 2, re = /\\/x\\//;\nvar u = `/odata/v4/main/Regex`;\n" }); },
+    espera: SINTETICO_JS + ":2 — URL raiz-absoluta \"/odata/v4/main/Regex\"" },
+  { nome: "R1 a lista antiga do session-guard (ROTAS_DE_DADOS com literais) volta a ser acusada",
+    mutar: (c) => { c.arquivos.push({ rel: SINTETICO_JS, tipo: "js", texto: "var ROTAS_DE_DADOS = [\"/odata/\", \"/user-api/\"];\n" }); },
+    espera: SINTETICO_JS + ":1 — URL raiz-absoluta \"/odata/\"" },
+  { nome: "R1 valor de JSON",
+    mutar: (c) => { c.arquivos.push({ rel: SINTETICO_JSON, tipo: "json", texto: "{\n  \"api\": { \"url\": \"/user-api/currentUser\" }\n}\n" }); },
+    espera: SINTETICO_JSON + ":2 — URL raiz-absoluta \"/user-api/currentUser\" (em api.url)" },
+  { nome: "R1 atributo de XML",
+    mutar: (c) => { c.arquivos.push({ rel: SINTETICO_XML, tipo: "xml", texto: "<edmx:Edmx>\n  <edmx:Reference Uri=\"/odata/v4/main/$metadata\"/>\n</edmx:Edmx>\n" }); },
+    espera: SINTETICO_XML + ":2 — URL raiz-absoluta \"/odata/v4/main/$metadata\"" },
+  { nome: "R2 dataSources.uri raiz-absoluta no manifest",
+    mutar: (c) => { const a = manifestComDs(c); const j = JSON.parse(a.texto); j["sap.app"].dataSources.__mutacao__ = { uri: "/api/plantada/", type: "OData" }; a.texto = JSON.stringify(j); },
+    espera: "sap.app.dataSources.__mutacao__.uri \"/api/plantada/\" é raiz-absoluta" },
+  { nome: "R2 dataSources.uri com esquema",
+    mutar: (c) => { const a = manifestComDs(c); const j = JSON.parse(a.texto); j["sap.app"].dataSources.__mutacao__ = { uri: "https://outro.host/odata/", type: "OData" }; a.texto = JSON.stringify(j); },
+    espera: "sap.app.dataSources.__mutacao__.uri \"https://outro.host/odata/\" é raiz-absoluta" },
+  { nome: "R2b helper com DATA_SERVICE divergente",
+    mutar: (c) => { c.arquivos = c.arquivos.filter((a) => a.rel !== HELPER); c.arquivos.push({ rel: HELPER, tipo: "js", texto: "sap.ui.define([\"module\"], function () {\n  var DATA_SERVICE = \"odata/v4/other/\";\n  return { DATA_SERVICE: DATA_SERVICE };\n});\n" }); },
+    espera: HELPER + " — DATA_SERVICE lido: \"odata/v4/other/\"; esperado \"" + DATA_SERVICE + "\"" },
+  { nome: "R2b manifest relativo mas diferente do helper",
+    mutar: (c) => { const a = manifestComDs(c); const j = JSON.parse(a.texto); j["sap.app"].dataSources.mainService.uri = "odata/v4/other/"; a.texto = JSON.stringify(j); },
+    espera: "sap.app.dataSources.mainService.uri \"odata/v4/other/\" difere de DATA_SERVICE" },
+  { nome: "R3 catch-all na frente engole a rota de dados do standalone",
+    mutar: (c) => { plantarApp(c, "ctx-mutacao"); const i = c.central.rotas.findIndex((r) => r.source === "^/(.*)$"); const [catchAll] = c.central.rotas.splice(i, 1); c.central.rotas.unshift(catchAll); },
+    espera: "ctx-mutacao: approuter/xs-app.json — \"/ctx-mutacao/odata/v4/main/$metadata\" cai em rota #0 \"^/(.*)$\" → localDir" },
+  { nome: "R3 rota do repositório ANTES da rota de dados (ordem importa)",
+    mutar: (c) => { plantarApp(c, "ctx-mutacao"); c.central.rotas.unshift({ source: "^/ctx-mutacao/(.*)$", target: "/ctxmutacao/$1", service: "html5-apps-repo-rt", authenticationType: "xsuaa" }); },
+    espera: "ctx-mutacao: approuter/xs-app.json — \"/ctx-mutacao/odata/v4/main/$metadata\" cai em rota #0 \"^/ctx-mutacao/(.*)$\" → service html5-apps-repo-rt" },
+  { nome: "R3 sem rota de user-api para o app",
+    mutar: (c) => { plantarApp(c, "ctx-mutacao"); c.central.rotas = c.central.rotas.filter((r) => r.service !== "sap-approuter-userapi"); },
+    espera: "ctx-mutacao: approuter/xs-app.json — \"/ctx-mutacao/user-api/currentUser\" cai em" },
+  { nome: "R4 xs-app.json do app sem rota de user-api",
+    mutar: (c) => { plantarApp(c, "ctx-mutacao"); c.appRouters["ctx-mutacao"].rotas = c.appRouters["ctx-mutacao"].rotas.filter((r) => r.service !== "sap-approuter-userapi"); },
+    espera: "ctx-mutacao: apps/ctx-mutacao/webapp/xs-app.json — \"/user-api/currentUser\" cai em" },
+  { nome: "R4 xs-app.json do app sem rota de backend",
+    mutar: (c) => { plantarApp(c, "ctx-mutacao"); c.appRouters["ctx-mutacao"].rotas = c.appRouters["ctx-mutacao"].rotas.filter((r) => !r.destination); },
+    espera: "ctx-mutacao: apps/ctx-mutacao/webapp/xs-app.json — \"/odata/v4/main/$metadata\" cai em" },
+  { nome: "R4 xs-app.json do app ausente",
+    mutar: (c) => { plantarApp(c, "ctx-mutacao"); c.appRouters["ctx-mutacao"] = null; },
+    espera: "ctx-mutacao: webapp/xs-app.json — ausente" },
+  { nome: "R4 rota user-api do app sem authenticationType",
+    mutar: (c) => { plantarApp(c, "ctx-mutacao"); const r = c.appRouters["ctx-mutacao"].rotas.find((x) => x.service === "sap-approuter-userapi"); delete r.authenticationType; },
+    espera: "ctx-mutacao: apps/ctx-mutacao/webapp/xs-app.json — rota user-api \"^/user-api/(.*)$\" sem authenticationType" },
+  { nome: "R5 allowlist órfã (arquivo)",
+    mutar: (c) => { c.excecoes["apps/shared/nao-existe.js"] = { "/odata/": "motivo qualquer" }; },
+    espera: "apps/shared/nao-existe.js: EXCECOES — allowlist órfã, o arquivo não foi varrido" },
+  { nome: "R5 allowlist órfã (literal)",
+    mutar: (c) => { c.excecoes["apps/shared/session-guard.js"] = { ...(c.excecoes["apps/shared/session-guard.js"] || {}), "/odata/nunca/": "motivo qualquer" }; },
+    espera: "apps/shared/session-guard.js: EXCECOES — allowlist órfã, o literal \"/odata/nunca/\" não ocorre mais" },
+  { nome: "R6 target da rota raiz de odata reescrito errado",
+    mutar: (c) => { const r = c.central.rotas.find((x) => x.source === "^/odata/v4/main/(.*)$"); r.target = "/$1"; },
+    espera: "corrida: \"/odata/v4/main/$batch\" reescrita como \"/$batch\", esperado \"/main/$batch\"" },
+  { nome: "R6 rota genérica larga ([^/]+) manda /foo/odata/… ao backend",
+    mutar: (c) => { c.central.rotas.unshift({ source: "^/[^/]+/odata/v4/main/(.*)$", target: "/main/$1", destination: "mav-ctx-srv", authenticationType: "xsuaa", csrfProtection: true }); },
+    espera: "corrida: \"/foo/odata/v4/main/x\" → rota #0 \"^/[^/]+/odata/v4/main/(.*)$\" → destination mav-ctx-srv, esperado localDir:static" },
+  { nome: "R6 localDir na frente engole /resources",
+    mutar: (c) => { c.central.rotas.unshift({ source: "^/resources/(.*)$", localDir: "static", authenticationType: "none" }); },
+    espera: "corrida: \"/resources/sap-ui-core.js\" → rota #0 \"^/resources/(.*)$\" → localDir static, esperado destination:ui5" },
+  { nome: "R7 preload buildado com o literal (dist/ velho)",
+    mutar: (c) => { c.preloads["ctx-mutacao"] = { rel: SINTETICO_PRELOAD, texto: "sap.ui.predefine(\"ctx-mutacao/x\",[],function(){\"use strict\";var u=\"/odata/v4/main/\";return u;});\n" }; },
+    espera: SINTETICO_PRELOAD + ":1 — URL raiz-absoluta \"/odata/v4/main/\" no ARTEFATO BUILDADO" },
+  { nome: "R0 anti-vacuidade (nenhum arquivo)",
+    mutar: (c) => { c.arquivos = []; },
+    espera: "nenhum .js/.json/.xml varrido" },
+  { nome: "R0 anti-vacuidade (approuter sem rotas)",
+    mutar: (c) => { c.central.rotas = []; },
+    espera: "approuter/xs-app.json: nenhuma rota lida" }
+];
+
+/** Casos NEGATIVOS: a mutação NÃO pode acrescentar problema (prosa não é URL; a forma certa passa). */
+const NAO_ACUSA = [
+  { nome: "comentário de JS citando a rota (linha, bloco, crase de markdown)",
+    mutar: (c) => { c.arquivos.push({ rel: SINTETICO_JS, tipo: "js", texto:
+      "// fala com /odata/v4/main e lê o `/user-api/currentUser`\n/* base: \"/odata/v4/main/\" */\nvar url = \"http://x/y\"; // '/user-api/' aqui também é prosa\nvar re = /^\\/odata\\//;\n" }); } },
+  { nome: "regex de segmento do session-guard (o casador atual) não é literal",
+    mutar: (c) => { c.arquivos.push({ rel: SINTETICO_JS, tipo: "js", texto: "var RE_ROTA_DE_DADOS = /(^|\\/)(odata|user-api)\\//;\nif (!RE_ROTA_DE_DADOS.test(sUrl)) { return false; }\n" }); } },
+  { nome: "chave _comment de JSON",
+    mutar: (c) => { c.arquivos.push({ rel: SINTETICO_JSON, tipo: "json", texto: "{ \"_comment\": [\"fala com /odata/v4/main/\"], \"_commentX\": \"/user-api/x\" }" }); } },
+  { nome: "comentário de XML",
+    mutar: (c) => { c.arquivos.push({ rel: SINTETICO_XML, tipo: "xml", texto: "<a>\n<!-- o serviço /odata/v4/main/ publica -->\n</a>" }); } },
+  { nome: "URL relativa ao componente (a forma certa)",
+    mutar: (c) => { c.arquivos.push({ rel: SINTETICO_JS, tipo: "js", texto: "var u = AppUrl.base() + \"odata/v4/main/\"; fetch(AppUrl.userApi());\n" }); } },
+  { nome: "literal COBERTO por exceção declarada não é acusado (a allowlist segura)",
+    mutar: (c) => { c.arquivos.push({ rel: SINTETICO_JS, tipo: "js", texto: "var CASADOR = \"/odata/\";\n" }); c.excecoes[SINTETICO_JS] = { "/odata/": "casador de substring sintético" }; } },
+  { nome: "preload buildado só com comentário citando a rota",
+    mutar: (c) => { c.preloads["ctx-mutacao"] = { rel: SINTETICO_PRELOAD, texto: "/* fala de \"/odata/v4/main/\" */\nsap.ui.predefine(\"ctx-mutacao/x\",[],function(){return 1;});\n" }; } }
+];
+
+function selfTest(m) {
+  const falhas = [];
+  const base = verificar(m);
+  for (const mut of MUTACOES) {
+    const clone = clonar(m);
+    mut.mutar(clone);
+    const problemas = verificar(clone);
+    const apareceu = problemas.some((p) => p.includes(mut.espera));
+    const jaEstava = base.some((p) => p.includes(mut.espera));
+    if (!apareceu) {
+      falhas.push(mut.nome + ": esperava mensagem contendo \"" + mut.espera + "\", veio [" + (problemas.filter((p) => !base.includes(p)).join(" | ") || "nenhum problema novo") + "]");
+    } else if (jaEstava) {
+      falhas.push(mut.nome + ": a mensagem \"" + mut.espera + "\" já existia ANTES da mutação — este caso não discrimina no tree atual");
+    }
+  }
+  for (const neg of NAO_ACUSA) {
+    const clone = clonar(m);
+    neg.mutar(clone);
+    const novos = verificar(clone).filter((p) => !base.includes(p));
+    if (novos.length) { falhas.push("falso positivo — " + neg.nome + ": " + novos.length + " problema(s) novo(s) [" + novos.join(" | ") + "]"); }
+  }
+  // A allowlist tem de SEGURAR: sem cada exceção, o literal dela é acusado.
+  for (const [arq, mapa] of Object.entries(m.excecoes)) {
+    for (const lit of Object.keys(mapa)) {
+      const clone = clonar(m);
+      delete clone.excecoes[arq][lit];
+      const acusou = verificar(clone).some((p) => p.startsWith(arq + ":") && p.includes("URL raiz-absoluta \"" + lit + "\""));
+      if (!acusou) { falhas.push("exceção " + arq + " \"" + lit + "\": sem a allowlist o literal deveria ser acusado — a exceção cobre o que não precisa"); }
+    }
+  }
+  const total = MUTACOES.length + NAO_ACUSA.length + Object.values(m.excecoes).reduce((n, v) => n + Object.keys(v).length, 0);
+  return { ok: falhas.length === 0, falhas, total };
+}
+
+// ── Execução ────────────────────────────────────────────────────────────────
+
+const modelo = coletar();
+const st = selfTest(modelo);
+if (!st.ok) {
+  console.log("[check-urls] self-test FALHOU — o guard não prova o que promete:");
+  for (const f of st.falhas) { console.log("    " + f); }
+  process.exit(1);
+}
+console.log("[check-urls] self-test OK — " + st.total + " casos (mutações detectadas, falsos positivos ausentes, allowlist cobrindo)");
+
+const problemas = verificar(modelo);
+console.log("[check-urls] " + modelo.arquivos.length + " arquivo(s) em apps/shared + " + modelo.apps.length + " app(s) · " +
+  (modelo.central ? modelo.central.rotas.length : 0) + " rota(s) no approuter central · " + CORRIDA.length + " linha(s) de corrida congelada · " +
+  Object.keys(modelo.preloads).length + " preload(s) em dist/ · " +
+  Object.values(modelo.excecoes).reduce((n, v) => n + Object.keys(v).length, 0) + " exceção(ões)");
+if (problemas.length) {
+  console.log("[check-urls] FALHA — " + problemas.length + " problema(s):");
+  for (const p of problemas) { console.log("    " + p); }
+  process.exit(1);
+}
+console.log("[check-urls] OK — nenhuma URL de dados raiz-absoluta (fonte e dist/); as duas superfícies roteiam a forma relativa; corrida do standalone inalterada");
+```
+
+**Saída MEDIDA no tree ATUAL** (é o inventário): `self-test OK — 32 casos`; `FALHA — 79 problema(s)`: R1 ×10 (`base-controller-core.js:63`, `session-guard.js:263` ×2, `user-scopes.js:38`, `ctx-launchpad/Component.js:103`, `Backend.js:29`, `Api.js:47`, `backend.js:30`, `annotations.xml:24`, `write.js:41`), R2 ×6, R2b ×1 (`AUSENTE`), R3 ×13, R4 ×1, R6 ×7, **R7 ×41** (os 7 preloads de `dist/`: launchpad 7, matrices 6, onboarding 6, rules 6, runs 5, settings 5, sources 6). **No tree consertado:** `OK`.
+
+### 4.7 `tools/test-app-url.js` (completo — 13 casos medidos) e edições nos testes existentes
+
+```js
+/**
+ * Prova o contrato de `apps/shared/app-url.js` sem browser: a base é a do COMPONENTE
+ * (toUrl do namespace), nunca literal, nunca o documento; é caminho raiz-absoluto com
+ * barra final (invariante dos idiomas `charAt(0) === "/"` em Api.js/write.js/odata-paging);
+ * o namespace vem do id do módulo (inclusive multi-segmento); as três guardas LANÇAM
+ * (id fora do padrão, namespace sem resource root, outra origem); `resolve` com barra
+ * inicial ou esquema LANÇA.
+ * Molde: tools/test-nav.js (carregarAmd com `sap`, `document` injetados).
+ */
+"use strict";
+const fs = require("fs");
+const path = require("path");
+const assert = require("assert");
+
+const ROOT = process.argv[2] || path.join(__dirname, "..");
+const HELPER = path.join(ROOT, "apps", "shared", "app-url.js");
+
+let falhas = 0;
+function caso(nome, fn) {
+  try { fn(); console.log("    ok  " + nome); }
+  catch (e) { falhas++; console.log("  FAIL  " + nome + ": " + e.message); }
+}
+
+/**
+ * @param {string} sModuleId id que o loader entregaria em `module.id`
+ * @param {string|function} vToUrl valor de `toUrl(<namespace>)`, ou função (nome → url).
+ *   Como string, `toUrl("")` (prefixo padrão do UI5) devolve "/resources".
+ * @param {string} sBaseURI `document.baseURI`
+ * @returns {{deps: string[], mod: object, chamadas: string[]}}
+ */
+function carregar(sModuleId, vToUrl, sBaseURI) {
+  const src = fs.readFileSync(HELPER, "utf8");
+  const chamadas = [];
+  const fnToUrl = typeof vToUrl === "function" ? vToUrl : (s) => (s === "" ? "/resources" : vToUrl);
+  let capturado = null;
+  const sap = { ui: {
+    define: function (deps, factory) { capturado = { deps, factory }; },
+    require: { toUrl: function (s) { chamadas.push(s); return fnToUrl(s); } }
+  } };
+  const document = { baseURI: sBaseURI };
+  new Function("sap", "document", "URL", src)(sap, document, URL);
+  if (!capturado) { throw new Error("app-url.js não chamou sap.ui.define"); }
+  const mod = capturado.factory({ id: sModuleId });
+  return { deps: capturado.deps, mod, chamadas };
+}
+
+const STANDALONE = "https://t-mav-ctx-shell.cfapps.example/ctx-runs/?sap-ui-language=en";
+const WORKZONE = "https://cust.launchpad.cfapps.example/cp.portal/html5-ui5appruntime.html?fdcInfo=x";
+const PREFIXO = "/1234abcd.mavctxengine.ctxruns/~20260828~";
+
+console.log("\n── test-app-url ──");
+
+caso("declara a dependência especial \"module\" e nada mais", function () {
+  assert.deepStrictEqual(carregar("ctx-runs/shared/app-url", ".", STANDALONE).deps, ["module"]);
+});
+
+caso("não chama toUrl no carregamento (avaliação preguiçosa)", function () {
+  assert.strictEqual(carregar("ctx-runs/shared/app-url", ".", STANDALONE).chamadas.length, 0);
+});
+
+caso("standalone: toUrl(ns) = \".\" → base /ctx-runs/ (sem a query do documento)", function () {
+  const { mod } = carregar("ctx-runs/shared/app-url", ".", STANDALONE);
+  assert.strictEqual(mod.base(), "/ctx-runs/");
+  assert.strictEqual(mod.odata(), "/ctx-runs/odata/v4/main/");
+  assert.strictEqual(mod.userApi(), "/ctx-runs/user-api/currentUser");
+});
+
+caso("Work Zone: toUrl(ns) = prefixo com ~token~ → o documento /cp.portal/ NÃO aparece", function () {
+  const { mod } = carregar("ctx-runs/shared/app-url", PREFIXO, WORKZONE);
+  assert.strictEqual(mod.base(), PREFIXO + "/");
+  assert.strictEqual(mod.odata(), PREFIXO + "/odata/v4/main/");
+  assert.strictEqual(mod.userApi(), PREFIXO + "/user-api/currentUser");
+  assert.ok(mod.base().indexOf("cp.portal") === -1, "vazou o documento");
+});
+
+caso("toUrl com barra final ou como URL absoluta de MESMA origem → mesmo pathname", function () {
+  assert.strictEqual(carregar("ctx-runs/shared/app-url", "./", STANDALONE).mod.base(), "/ctx-runs/");
+  assert.strictEqual(carregar("ctx-runs/shared/app-url", "https://cust.launchpad.cfapps.example" + PREFIXO + "/", WORKZONE).mod.base(), PREFIXO + "/");
+});
+
+caso("namespace sai do id do módulo — inclusive o sem hífen (ctxonboarding)", function () {
+  const r = carregar("ctxonboarding/shared/app-url", ".", "https://h/ctx-onboarding/");
+  assert.strictEqual(r.mod.namespace, "ctxonboarding");
+  r.mod.base();
+  assert.deepStrictEqual(r.chamadas.filter((s) => s !== ""), ["ctxonboarding"], "toUrl deve receber exatamente o namespace");
+  assert.strictEqual(r.mod.odata(), "/ctx-onboarding/odata/v4/main/");
+});
+
+caso("id pontuado (br.com.mav.x → br/com/mav/x/shared/app-url): namespace multi-segmento INTEIRO", function () {
+  const r = carregar("br/com/mav/x/shared/app-url", "/apps/x/~t~", "https://h/cp.portal/html5-ui5appruntime.html");
+  assert.strictEqual(r.mod.namespace, "br/com/mav/x");
+  assert.strictEqual(r.mod.base(), "/apps/x/~t~/");
+  assert.ok(r.chamadas.includes("br/com/mav/x"), "toUrl recebeu " + JSON.stringify(r.chamadas) + " — cortou o namespace no 1º segmento");
+});
+
+caso("GUARDA 1: id de módulo fora de <namespace>/shared/app-url LANÇA no carregamento", function () {
+  assert.throws(() => carregar("ctx-runs/util/app-url", ".", STANDALONE), /id de módulo inesperado/);
+  assert.throws(() => carregar("shared/app-url", ".", STANDALONE), /id de módulo inesperado/);
+});
+
+caso("GUARDA 2: namespace sem resource root (toUrl cai em /resources/<ns>) LANÇA em base()", function () {
+  const semRegistro = (s) => (s === "" ? "/resources" : "/resources/" + s);
+  const { mod } = carregar("br/com/mav/x/shared/app-url", semRegistro, STANDALONE);
+  assert.throws(() => mod.base(), /sem resource root/);
+  // prefixo padrão em CDN (Work Zone) — mesma detecção
+  const cdn = (s) => (s === "" ? "https://ui5.sap.com/1.136.21/resources" : "https://ui5.sap.com/1.136.21/resources/" + s);
+  assert.throws(() => carregar("ctx-runs/shared/app-url", cdn, WORKZONE).mod.base(), /sem resource root/);
+});
+
+caso("GUARDA 3: raiz do app em OUTRA origem LANÇA (pathname a descartaria em silêncio)", function () {
+  const { mod } = carregar("ctx-runs/shared/app-url", "https://outra-origem.example" + PREFIXO, WORKZONE);
+  assert.throws(() => mod.base(), /outra origem/);
+});
+
+caso("invariante: base começa e termina por \"/\" nas duas superfícies", function () {
+  for (const [t, d] of [[".", STANDALONE], [PREFIXO, WORKZONE]]) {
+    const b = carregar("ctx-rules/shared/app-url", t, d).mod.base();
+    assert.ok(/^\/.*\/$/.test(b), "base inválida: " + b);
+  }
+});
+
+caso("resolve(): relativo concatena; barra inicial e esquema LANÇAM", function () {
+  const { mod } = carregar("ctx-runs/shared/app-url", ".", STANDALONE);
+  assert.strictEqual(mod.resolve("odata/v4/main/"), "/ctx-runs/odata/v4/main/");
+  assert.throws(() => mod.resolve("/odata/v4/main/"), /RELATIVO/);
+  assert.throws(() => mod.resolve("https://x/odata/"), /RELATIVO/);
+  assert.throws(() => mod.resolve(undefined), /RELATIVO/);
+});
+
+caso("DATA_SERVICE é a string que os manifests declaram (check-urls R2b lê a mesma constante)", function () {
+  const { mod } = carregar("ctx-runs/shared/app-url", ".", STANDALONE);
+  assert.strictEqual(mod.DATA_SERVICE, "odata/v4/main/");
+  assert.strictEqual(mod.USER_API, "user-api/currentUser");
+});
+
+console.log(falhas ? "[test-app-url] FALHA — " + falhas + " caso(s)" : "[test-app-url] OK — 13 casos");
+process.exit(falhas ? 1 : 0);
+```
+
+Edições nos testes existentes (todas medidas verdes no tree consertado):
+
+- **`tools/test-session-guard.js`** — após `:158` (bloco "infraestrutura"): `_shouldTrigger(401, fnDesafio, "/h.mavctxengine.ctxruns/~t~/resources/sap-ui-core.js") === false`. Após `:165`: `_shouldTrigger(401, null, "odata/v4/main/$batch") === true` (mensagem "URL relativa do ODataModel (standalone) ficou fora do escopo"), `"/h.mavctxengine.ctxruns/~t~/odata/v4/main/Rules"`, `"/h.mavctxengine.ctxruns/~t~/user-api/currentUser"`, `"../h.mavctxengine.ctxruns/~t~/odata/v4/main/$batch"` — todos `true`. Após `:181` (bloco "HTML com 200"): `_shouldTrigger(200, html, "odata/v4/main/$batch") === true` (mensagem "sessão morta no ODataModel do standalone passou despercebida"), `"odata/v4/main/"` (HEAD do CSRF) `true`, `"../h.mavctxengine.ctxruns/~t~/odata/v4/main/$batch"` `true`, `"/h.mavctxengine.ctxruns/~t~/user-api/currentUser"` `true`, **`"/foodata/x"` `false`** (segmento, não substring). **Medido:** contra o guard ATUAL do repo esses fixtures FALHAM; com o regex, passam.
+- **`tools/test-write.js`** — antes de `carregar`: `const PREFIXO_STUB = "/h.mavctxengine.ctxsources/~t~"; const BASE_STUB = PREFIXO_STUB + "/odata/v4/main/";`; dentro: `const AppUrl = { odata: () => BASE_STUB, base: () => PREFIXO_STUB + "/", userApi: () => PREFIXO_STUB + "/user-api/currentUser", resolve: (s) => PREFIXO_STUB + "/" + s };` e `capturado.factory(Localization, ApiError, AppUrl)`; `:107` → `assert.strictEqual(p.url, BASE_STUB + "Sources(abc)", …)`; caso novo TW-9: `assert.ok(deps.some((d) => /shared\/app-url$/.test(d)), "write.js tem de depender de shared/app-url")`.
+- **`tools/test-odata-paging.js`** — `const BASE_WZ = "/h.mavctxengine.ctxrules/~t~/odata/v4/main/";` + caso "base prefixada": `_resolve("Rules?$skiptoken=1000", BASE_WZ) === BASE_WZ + "Rules?$skiptoken=1000"` e `readAll("Rules", {base: BASE_WZ, fetch: fakeFetch([{value:[1],"@odata.nextLink":"Rules?$skiptoken=1"},{value:[2]}], pedidas)})` → `pedidas` = `[BASE_WZ + "Rules", BASE_WZ + "Rules?$skiptoken=1"]`.
+- **`tools/test-nav.js:116,130`** — 6º argumento `{}` (higiene).
+
+### 4.8 `package.json`
+
+```
+"check:front": "node tools/check-bootstrap.js && node tools/check-verbos.js && node tools/check-shared.js && node tools/check-urls.js && node tools/test-app-url.js && node tools/check-i18n.js && node tools/check-dist.js && node tools/test-session-guard.js && node tools/test-odata-paging.js && node tools/test-api-error.js && node tools/test-models-onboarding.js && node tools/test-nav.js && node tools/test-write.js && node tools/test-verbos-runtime.js"
+```
+(`check:deps` roda antes, em `lint`; por isso #59 é pré-requisito de qualquer verde.)
+
+### 4.9 Norma e docs — onde a decisão fica registrada
+
+**Sede da regra: `docs/standards/ui5-frontend.md` — nova §5.6** (após §5.5, linha 232). Não é ADR novo: é derivação executável da Decisão 3 do ADR-0013 ("um artefato, sem fork"); princípio genérico vai em `standards/`, e o que previne regressão é o CHECK.
+
+```markdown
+### 5.6 Contrato de URL entre as duas superfícies — URL de dados sai da base do componente
+
+O mesmo artefato do HTML5 Application Repository é servido por duas superfícies ([ADR-0013](../architecture/adr/ADR-0013-ui-hibrida-work-zone.md)). No **standalone**, o app vive em `https://<tenant>-<shell>/<nome_app>/` e o documento é o `index.html` dele. No **Work Zone**, o app vive em `https://<launchpad>/<appHostId>.<sap.cloud.service>.<app>/~<token>~/` e o documento é o runtime do launchpad (`/cp.portal/html5-ui5appruntime.html`). O artefato **não conhece a raiz de nenhuma das duas** — nenhuma URL que ele monta pode partir da raiz do host, e nenhuma pode partir do documento.
+
+**Regra 1 — URL de DADOS deriva da base do COMPONENTE.** "Dados" é tudo que o app pede por `fetch`, XHR ou `ODataModel` (`odata/v4/main/…`, `user-api/currentUser`). Das três formas, só uma funciona nas duas superfícies:
+
+| Forma | Standalone | Work Zone |
+|---|---|---|
+| literal raiz-absoluto `"/odata/v4/main/"` | funciona | **404** na raiz do launchpad |
+| `fetch("odata/v4/main/")` relativo ao documento | funciona por acidente | **404** em `/cp.portal/odata/…` |
+| base do componente: `sap.ui.require.toUrl(<namespace>)` absolutizado contra o documento | `/<nome_app>/odata/…` | `/<prefixo>.<app>/~token~/odata/…` |
+
+O UI5 não corrige a forma errada: `Manifest#resolveUri` devolve **intacta** a URI que começa por `/` e só resolve contra a base do componente a URI relativa — e a devolve **relativa à página** (`odata/v4/main/` sem barra no standalone; `../<prefixo>/~token~/odata/v4/main/` no Work Zone), que o browser resolve. O helper faz a mesma conta e devolve o **caminho raiz-absoluto calculado** (`/ctx-runs/`, `/<prefixo>/~token~/`), nunca `./` — os gateways distinguem "URL já resolvida" de "caminho relativo ao serviço" pela barra inicial, e uma base `./` seria prefixada duas vezes.
+
+**Regra 2 — o manifest declara a URI relativa.** `sap.app.dataSources.<x>.uri = "odata/v4/main/"`, nunca `"/odata/…"` nem `https://…`; o Component a resolve. A string é a MESMA que o helper expõe em `DATA_SERVICE` (o guard cobra a igualdade). Num arquivo de annotation local, `<edmx:Reference Uri>` que aponta para o `$metadata` do próprio serviço é **relativo à URL do `$metadata`** (o V4 MetaModel resolve contra `sServiceUrl + "$metadata"`), logo `Uri="$metadata"` — nunca `/odata/…` nem `../odata/…`.
+
+**Regra 3 — um helper, `shared/app-url.js`, é o ÚNICO lugar que sabe a base.** Ele deriva o namespace do próprio id de módulo (dependência especial `"module"`; em cada cópia o id é `<namespace>/shared/app-url`, e um id pontuado vira `a/b/c`), chama `sap.ui.require.toUrl(namespace)` e absolutiza contra o documento; expõe `base()`, `odata()`, `userApi()` e `resolve(<relativo>)`. **Lança** — nunca devolve default — em quatro situações: `resolve` com barra inicial ou esquema; id de módulo fora do padrão; namespace sem resource root registrado (o loader cairia em `/resources/<ns>` sem erro); raiz do app em outra origem. Consumidores obrigatórios: `setupUserModel` do BaseController e `user-scopes` (`AppUrl.userApi()`); todo módulo de acesso ao serviço (`AppUrl.odata()`, ou `AppUrl.resolve(<uri do manifest>)` quando a base vem do `dataSource` — **nunca** a `uri` crua num `fetch`, que seria relativa ao documento). Ninguém mais concatena base. Quem CASA a URL de um request (o `session-guard`) casa por **segmento** (`odata/`, `user-api/` precedidos de início ou `/`), porque a URL crua tem as três formas acima.
+
+**Regra 4 — cada superfície roteia o prefixo que ela própria impõe.**
+- Standalone: o `xs-app.json` **central** tem, ANTES da primeira rota de app, `^/<prefixo-de-app>/odata/v4/main/(.*)$ → /main/$1` (destination do backend, `csrfProtection`) e `^/<prefixo-de-app>/user-api/(.*)$ → /$1` (`sap-approuter-userapi`). O hífen do nome do app reprova no regex de chave do dynamic routing e o request cai no central; sem essas rotas ele bate na rota do repositório e vira "arquivo inexistente". O 302 que normaliza `/<nome_app>` → `/<nome_app>/` deixa de ser cosmético: é pré-condição da base.
+- Work Zone: o `xs-app.json` **do app** (§5.2) tem `^/odata/v4/main/(.*)$` e `^/user-api/(.*)$` — é o roteador que o approuter gerenciado aplica depois de remover prefixo e `~token~`.
+
+**Exceções legítimas** — raiz-absolutas de propósito, porque só existem no standalone: home `/ctx-launchpad/`, logout `/do/logout`, links e tiles entre apps `/<nome_app>/` (§6.1), `/resources/` no `index.html`. Prosa de comentário não cita a forma raiz-absoluta entre aspas (o guard da fonte ignora comentários, mas o do artefato buildado varre o preload).
+
+**Limite conhecido:** `sap.fe.navigation.NavigationHandler.constructContextUrl` monta `origin + sServiceUrl + "/$metadata"` — com `sServiceUrl` relativa a URL sai malformada. Só afeta navegação cross-app com SelectionVariant via FLP; o `nav.js` do shell não passa por ali. Se um dia for usado, a base tem de vir de `AppUrl.odata()`.
+
+**Desenvolvimento local** (`ui5 serve`, sem proxy — nenhum `ui5.yaml` do shell declara `server:`): o documento está na raiz, `toUrl(<ns>)` é `.`, a base do componente é `/` e as URLs de dados viram `/odata/v4/main/…` — que continuam sem backend local, exatamente como hoje. Contra o backend usa-se o approuter do shell.
+
+**Como se verifica:** `node tools/check-urls.js` e `node tools/test-app-url.js` (cadeia `npm run check:front`) — R1 nenhum literal `"/odata/…"`/`"/user-api/…"` em `.js/.json/.xml` de `apps/shared` e `apps/*/webapp` (comentários não contam; `webapp/shared`, `dist` e `xs-app.json` ficam fora); R2/R2b `dataSources.uri` relativa e igual à constante do helper; R3 o central roteia `/<app>/odata/…` e `/<app>/user-api/…` antes do repositório; R4 o `xs-app.json` do app roteia `/odata/…` e `/user-api/…`; R5 allowlist órfã é falha; R6 corrida congelada do central; R7 o `Component-preload.js` de `dist/` (o que se deploya) não carrega o literal. O guard se prova por mutação a cada execução. `tools/check-deps.js` aceita as dependências especiais do AMD (`require`, `exports`, `module`). `tools/test-session-guard.js` prova o casador nas três formas.
+```
+
+**Edições cirúrgicas** (mesmo arquivo): §5.2 (após o JSON, `:192`): "Estas rotas são as que o approuter **gerenciado** do Work Zone aplica ao app (§5.6, Regra 4); a forma raiz-absoluta é correta AQUI porque ele casa o caminho já sem prefixo — única família de arquivos em que `/odata/…` continua absoluto." · §5.4 (`:225`): "Endpoint: `AppUrl.userApi()` (relativo ao componente, §5.6), servido pelo AppRouter da superfície corrente via `sap-approuter-userapi`." · §6.1 (`:237-240`): "Vale para NAVEGAÇÃO da moldura standalone. URL de **dados** segue §5.6 — nunca raiz-absoluta." · §6.4 (`:260-262`): "Home `/ctx-launchpad/` e Logout `/do/logout` — raiz-absolutas, só standalone (§5.6, exceções). User API: `AppUrl.userApi()`." · §7.1 (`:275`): "Carrega `AppUrl.userApi()` no model `user`" + linha `AppUrl` (`shared/app-url.js`) — "única fonte da base do componente; nenhum controller monta URL de dados fora dele". · §9: item "8. Nenhuma URL de dados raiz-absoluta; `dataSources.uri` relativa; `node tools/check-urls.js` verde (§5.6)". · §10: `| URL de dados raiz-absoluta ou relativa ao documento | Funciona numa superfície e dá 404 na outra — fork implícito do artefato único | Base do componente via shared/app-url.js; manifest com uri relativa; rotas nas duas superfícies (§5.6) |`. · §11: `- [ ] Nenhuma URL de dados raiz-absoluta; dataSources.uri relativa; check-urls e test-app-url verdes (§5.6).` · §12: `[ADR-0013](…) — duas superfícies, um artefato; o contrato de URL de §5.6 deriva dele.`
+
+**`docs/standards/pitfalls.md` — nova §5.6 (após §5.5, `:272`):**
+```markdown
+### 5.6 URL raiz-absoluta funciona numa superfície e dá 404 na outra
+
+- **Sintoma:** o app renderiza dentro do launchpad do cliente, mas as chamadas de dados vão para a raiz do host do launchpad (`https://<launchpad>/user-api/…`, `/odata/…`) e respondem 404; no approuter próprio tudo funciona — ou o inverso. Variante silenciosa: com a uri relativa no manifest, o `ODataModel` pede `odata/v4/main/$batch` (sem barra) e um casador de sessão por `indexOf("/odata/")` deixa de reconhecer a página de login — sessão morta sem diálogo, só no standalone.
+- **Causa:** o mesmo artefato é servido sob prefixos diferentes por superfície. URL que começa por `/` resolve na raiz do host e o `Manifest#resolveUri` não a toca; URL relativa num `fetch` resolve contra o DOCUMENTO, que no launchpad é o runtime (`/cp.portal/…`), não a pasta do app. E uma base `./` é prefixada DUAS vezes por gateways que distinguem "já resolvido" pela barra inicial.
+- **Regra prática:** base = `sap.ui.require.toUrl(<namespace>)` absolutizada, num helper único que devolve caminho raiz-absoluto calculado e LANÇA em vez de adivinhar; `dataSources.uri` relativa no manifest; casador de request por segmento; cada roteador (standalone e do app) roteia o prefixo que ele mesmo impõe; guard executável que varre literais como o motor os lê (comentários fora), simula os roteadores e olha o `dist/` — ver [ui5-frontend.md §5.6](ui5-frontend.md).
+```
+
+**ADR-0013 — apendar (`lint-adr-principle` isenta `## Observações`; corpo intacto):**
+```markdown
+## Observações
+
+- **2026-08-28** — Esclarecimento de leitura (README §4, item 3): "a mesma aplicação, sem fork" (Decisão 3) implica que o artefato não conhece a raiz de nenhuma superfície — toda URL de dados que ele monta deriva da base do componente, e cada superfície roteia o prefixo que ela própria impõe. Uma URL raiz-absoluta é um fork implícito: funciona numa superfície e quebra na outra. A sede da regra e da verificação executável é [ui5-frontend.md §5.6](../../standards/ui5-frontend.md).
+```
+
+**Shell:** `README.md:5,34`, `docs/qualidade-ui.md:35-36,115` → "`AppUrl.odata()`/`AppUrl.userApi()` (relativo ao componente; `docs/standards/ui5-frontend.md §5.6`)"; `docs/new-app-guide.md` → passo novo "manifest `uri: "odata/v4/main/"`; gateways por `shared/app-url`; `sap.app.id` pontuado é suportado (namespace multi-segmento); `node tools/check-urls.js` verde".
+
+### 4.10 Ordem de execução e build
+
+1. `tools/check-deps.js` (#59) — pré-requisito de todo verde. 2. Helper `apps/shared/app-url.js` + `node tools/sync-shared.js` (7 cópias). 3. Fonte única (#2-14, incluindo `session-guard`), gateways (#22-39) **junto com** `test-write.js` (#60), launchpad (#42-44), manifests (#16-21), annotations (#46-47), prosa (#6, 9, 14, 27, 32, 36, 39, 44, 47, 48, 49), `ctx-runs/xs-app.json` (#51). 4. `approuter/xs-app.json` (#56). 5. Testes (#58, 61-63), `check-urls.js` (#57), `package.json` (#64). 6. `npm run lint` verde (`eslint`, `check-deps`, `check-apps`, `check:front`). 7. Norma/docs (#65-68) + `npm run lint:docs` no engine. 8. Build: `npm run build` nos 7 apps (`prebuild` re-sincroniza; `check-dist` prova `dist/` fresco; **`check-urls` R7 prova o preload sem literal**), `mbt build` pela junção ASCII (`C:\mavctxbuild`, memória), deploy dos 7 html5 + `cf push` do approuter (operador). Nada de git nas ETAPAs.
+
+---
+
+## 5. Testes
+
+IDs estáveis `TC-URL-nn`. Tipo: **G** guarda (offline, `node`), **H** happy, **F** fallback, **R** retrocompat, **O** observação (elo seguinte, não bloqueia). Superfície: SA = standalone, WZ = Work Zone, L = local, — = offline. Runtime não medido = DT completa (metodologia 1.1.0), nunca "smoke pendente".
+
+### 5.1 Guardas e unidade (offline — todos em `npm run lint`)
+
+| ID | Tipo | Setup / ação | Esperado | Hip. |
+|---|---|---|---|---|
+| TC-URL-01 | G | `node tools/check-urls.js` no tree corrigido e buildado | `self-test OK — 32 casos`; `7 preload(s) em dist/`; `OK — nenhuma URL…`; exit 0 | H11 |
+| TC-URL-02 | G | idem no tree ANTES da correção (medido nesta síntese) | `FALHA — 79 problema(s)`: R1×10, R2×6, R2b×1, R3×13, R4×1, R6×7, R7×41; self-test OK | — |
+| TC-URL-03 | G | mutação manual: remover a rota genérica de odata do central | R3 acusa 6 apps + R6 acusa `/ctx-runs/odata/v4/main/…` → repo; exit 1. Restaurar | — |
+| TC-URL-04 | G | mutação manual: mover as 2 genéricas para depois de `^/ctx-sources/(.*)$` | R3 acusa `ctx-sources` (odata e user-api caem no repo); os outros passam. Restaurar | — |
+| TC-URL-05 | G | mutação manual: `"uri": "/odata/v4/main/"` em 1 manifest; `var USER_API = "/user-api/x"` no core | R2 + R1 acusam arquivo:linha; exit 1. Restaurar | — |
+| TC-URL-06 | G | `node tools/test-app-url.js` | `OK — 13 casos`: base SA/WZ, sem `cp.portal`, `ctxonboarding`, id pontuado → `toUrl("br/com/mav/x")`, GUARDA 1/2/3 lançam, invariante `/…/`, `resolve` lança, `DATA_SERVICE` | — |
+| TC-URL-07 | G | `node tools/test-write.js` | TW-1..8 + TW-9; URL da escrita = `BASE_STUB + "Sources(abc)"` (base injetada) | — |
+| TC-URL-08 | G | `node tools/test-session-guard.js` | as 3 formas (`odata/v4/main/$batch`, `/h…/~t~/odata/…`, `../h…/~t~/odata/…`) disparam com 401 e com 200+html; `/foodata/x` e `…/~t~/resources/…` não | — |
+| TC-URL-09 | G | `node tools/test-odata-paging.js` | 12 casos; nextLink relativo sob `BASE_WZ` continua sob o prefixo | — |
+| TC-URL-10 | G | `node tools/test-nav.js` | inalterado verde | — |
+| TC-URL-11 | G | `node tools/sync-shared.js && node tools/check-shared.js` | 7 cópias de `app-url.js` e `session-guard.js` por md5 | — |
+| TC-URL-12 | G | `node tools/check-deps.js` | verde com `"module"` nas 7 cópias (medido) | — |
+| TC-URL-13 | G | `node tools/check-apps.js` com as rotas genéricas | `self-test OK — 15 mutações`; OK; nenhum app fantasma `ctx[a-z-]*` (medido) | — |
+| TC-URL-14 | G | `npm run build` nos 7 apps; `node tools/check-dist.js`; `node tools/check-urls.js` | check-dist OK; R7 = 0 achados nos 7 preloads; `grep -c '"module"' apps/ctx-runs/dist/Component-preload.js` ≥ 1 | H10 |
+| TC-URL-15 | G | engine: `npm run lint:docs` após §5.6/pitfalls/ADR Observações | verde (corpo do ADR intacto) | — |
+| TC-URL-16 | G | `grep -rnE "[\"'\`]/(odata\|user-api)/" apps/shared apps/*/webapp --include=*.js --include=*.json --include=*.xml \| grep -v /webapp/shared/ \| grep -v /dist/` | **0 linhas** (medido no tree consertado) | — |
+| TC-URL-17 | G | mutação manual: arquivo `apps/ctx-runs/webapp/__mut__.js` com `sap.ui.define(["foo/bar","module"], …)`; `node tools/check-deps.js` | FALHA só por `"foo/bar"` (medido); remover o arquivo | — |
+| TC-URL-18 | G | prova de mordida (uma vez, na implementação): rodar o `test-session-guard.js` NOVO contra o `session-guard.js` ANTIGO | `FAIL … sessão morta no ODataModel do standalone passou despercebida` (medido) | — |
+| TC-URL-19 | G | mutação manual: restaurar `var ROTAS_DE_DADOS = ["/odata/", "/user-api/"]` + `indexOf` no guard; rodar `check-urls` e `test-session-guard` | R1 acusa `session-guard.js` ×2 E o teste falha nas formas sem barra. Restaurar | — |
+
+### 5.2 Mutações do check (M-URL-n, todas no self-test de `check-urls`; 25 detectadas + 7 negativas)
+
+| M-URL | Mutação | Regra que morde |
+|---|---|---|
+| 01 | `fetch("/user-api/currentUser")` em JS sintético | R1 |
+| 02 | `'/odata/v4/main/' + x` (aspas simples) | R1 |
+| 03 | divisão e regex antes de template com literal | R1 (removedor de comentários não desincroniza) |
+| 04 | `ROTAS_DE_DADOS = ["/odata/", "/user-api/"]` (a lista antiga) | R1 |
+| 05 | valor `"/user-api/currentUser"` em JSON | R1 |
+| 06 | `Uri="/odata/v4/main/$metadata"` em XML | R1 |
+| 07 | `dataSources.__mutacao__.uri = "/api/plantada/"` | R2 |
+| 08 | `uri = "https://outro.host/odata/"` | R2 |
+| 09 | helper com `DATA_SERVICE = "odata/v4/other/"` | R2b |
+| 10 | manifest com `uri = "odata/v4/other/"` | R2b |
+| 11 | catch-all `^/(.*)$` movido para o índice 0 | R3 |
+| 12 | rota de repositório do app ANTES da rota de dados | R3 |
+| 13 | central sem rota `sap-approuter-userapi` | R3 |
+| 14 | xs-app do app sem rota user-api | R4 |
+| 15 | xs-app do app sem rota de backend | R4 |
+| 16 | xs-app do app ausente | R4 |
+| 17 | rota user-api do app sem `authenticationType` | R4 |
+| 18 | allowlist para arquivo inexistente | R5 |
+| 19 | allowlist para literal inexistente | R5 |
+| 20 | `target` da rota raiz de odata reescrito para `/$1` | R6 |
+| 21 | rota genérica `[^/]+` manda `/foo/odata/…` ao backend | R6 |
+| 22 | `localDir` na frente engole `/resources` | R6 |
+| 23 | preload buildado com `"/odata/v4/main/"` | R7 |
+| 24 | zero arquivos varridos | R0 |
+| 25 | central sem rotas | R0 |
+| N1-N7 | comentário JS (linha/bloco/crase) · regex de segmento do guard · `_comment` JSON · comentário XML · `AppUrl.base() + "odata/v4/main/"` · literal COBERTO por exceção · preload só com comentário | nenhuma (falso positivo = falha do self-test) |
+
+### 5.3 Standalone — caminho padrão (runtime, após deploy dos 7 apps + approuter)
+
+| ID | Tipo | Setup / ação | Esperado | Hip. |
+|---|---|---|---|---|
+| TC-URL-20 | F/R | `GET /ctx-runs` e `GET /ctx-runs/index.html` sem barra | 302 → `/ctx-runs/` (base do componente = `/ctx-runs/`) | H7 |
+| TC-URL-21 | H | abrir cada um dos 7 apps pelo tile do launchpad; DevTools → Network | app renderiza; ≥1 chamada de dados por app com URL `/ctx-<app>/odata/v4/main/…` ou `/ctx-<app>/user-api/currentUser` → 200; zero request a `/ctx-<app>/…` com 404; nos FE (ctx-runs/sources/settings) o `$batch` aparece como `odata/v4/main/$batch` no código e `/ctx-<app>/odata/v4/main/$batch` na rede | H8, H10 |
+| TC-URL-22 | H | `HEAD /ctx-runs/odata/v4/main/` com `x-csrf-token: fetch`; depois `POST /ctx-runs/odata/v4/main/$batch` com o token | HEAD 200 com token; `$batch` 200 (multipart) | H8 |
+| TC-URL-23 | H | `GET /ctx-runs/user-api/currentUser` e `GET /ctx-launchpad/user-api/currentUser` | 200 JSON, mesmo payload de `GET /user-api/currentUser`; avatar/nome na barra | H8 |
+| TC-URL-24 | F | `curl -I <shell>/ctxruns/xs-app.json` (pré-cheque, A6); abrir `/ctxruns/` e `/ctxonboarding/`; Network | xs-app 200; app abre; dados vão a `/ctxruns/odata/v4/main/…` → 200 (dynamic routing → xs-app do app). Se `xs-app.json` der 404: o fallback #4/#5 do central cobre (medir) | H8 |
+| TC-URL-25 | R | `GET /odata/v4/main/$metadata`, `GET /user-api/currentUser`, `GET /resources/sap-ui-core.js` | 200 / 200 / 200 (kill-switch #2-#3 intacto) | — |
+| TC-URL-26 | R | `GET /foo/odata/v4/main/x` | 404 do `static` (não bate no backend) | — |
+| TC-URL-27 | R | home (logo), logout, 6 tiles, `nav.toApp` do ctx-sources | navegam por `/ctx-launchpad/`, `/do/logout`, `/ctx-*/` com `sap-ui-language` | — |
+| TC-URL-28 | R | trocar idioma no menu do avatar (`?sap-ui-language=en`) e recarregar | dados continuam sob `/ctx-<app>/odata/…` (a query do documento não vaza para a base) | — |
+| TC-URL-29 | H | ctx-rules (ou ctx-onboarding `listContentPacks`) com > 1000 itens, ou `$top` pequeno via DevTools | `@odata.nextLink` relativo ao entity set; 2ª página sob `/ctx-<app>/odata/v4/main/…` → 200 | H6 |
+| TC-URL-30 | H | ctx-runs e ctx-sources: Console + Network ao abrir a lista | nenhum "A schema cannot span more than one document"; UM `GET …/odata/v4/main/$metadata`; `annotations/annotations.xml` 200 | H12 |
+| TC-URL-31 | H | ctx-runs (FE) aberto; apagar cookies de sessão do shell; clicar em "Atualizar" na lista | o `$batch` volta 200+`text/html` e o diálogo "Sessão expirada" ABRE (guard novo casando `odata/v4/main/$batch`); repetir em ctx-rules (gateway por fetch) | H13 |
+
+### 5.4 Work Zone — cadeia de observação (elo 6; ordem obrigatória para não concluir errado)
+
+Pré-condições: deploy novo; `configCache` do `xs-app.json` tem TTL 300 s com chave sem `~token~` — `?skipXSAppJsonCache=true` limpa SÓ esse cache; `html5AppsCache`/`enrichedHTML5AppsCache` (metadata do app-host, inclusive destinations) têm TTL 300 s e só se contornam com `x-approuter-authorization` (indisponível) — **mudou app-host, espere 5 min**; TC-40 usa a URL que o FLP de fato resolveu (Network), nunca digitada.
+
+| ID | Tipo | Setup / ação | Esperado / classificação | Hip. |
+|---|---|---|---|---|
+| TC-URL-40 | H | `GET …/~<deployId>~/manifest.json` na sessão do WZ | `"uri": "odata/v4/main/"` — se ainda `"/odata/…"`, é deploy/token velho, NÃO roteamento; parar aqui | — |
+| TC-URL-41 | H | no iframe (Console): `sap.ui.require.toUrl("ctx-runs")`, `sap.ui.require("ctx-runs/shared/app-url").base()`, `location.origin` vs `new URL(sap.ui.require.toUrl("ctx-runs"), document.baseURI).origin` | `/<appHostId>.mavctxengine.ctxruns/~<deployId>~` (registrar a forma exata do token) e o mesmo com `/` final; sem `cp.portal`; origens iguais (sem exceção "outra origem") | H1 |
+| TC-URL-42 | H | `GET …/~<deployId>~/user-api/currentUser?skipXSAppJsonCache=true` | 200 JSON. 404 → xs-app do app não aplicado (DT roteamento) | H2 |
+| TC-URL-43 | H | `GET …/~<deployId>~/odata/v4/main/$metadata?skipXSAppJsonCache=true` | 200 EDMX **ou** 401/403 do CAP = destination resolveu (elo 6 fechado, próximo é elo 7). 500 "Cannot get destination configuration for destination mav-ctx-srv" = destination nem em `html5Destinations` nem no assinante (DT) | H3 |
+| TC-URL-44 | H | abrir ctx-runs pelo tile; Network | `HEAD …/~tok~/odata/v4/main/` (csrf) e `POST …/~tok~/odata/v4/main/$batch` sob o prefixo; `GET …/~tok~/user-api/currentUser`; **zero** requests a `launchpad…/odata/…`, `…/user-api/…` na raiz ou `/cp.portal/odata/…` | H1, H2 |
+| TC-URL-45 | O | status do `$batch`/`listSystemTypes()` de TC-44/47 | 200 = dados na tela. **401 é o resultado ESPERADO pelo código** (fluxo ENV: `html5Destinations` sem troca de token; `backend-request/headers.js:40-46` encaminha `req.session.user.token.accessToken` = login do launchpad; xssec rejeita a audiência) → **elo 7**, DT própria com 2 saídas candidatas (§6 R1) — não regressão desta frente | H4 |
+| TC-URL-46 | O | payload de TC-42: `scopes` | PROVADO por leitura que NÃO contém escopos do `mav-ctx-auth` (`bsScopes` nunca preenche) → `user-scopes` fail-closed, botões Admin somem; registrar e abrir DT "escopos no WZ" | H5 |
+| TC-URL-47 | H | ctx-onboarding pelo tile (gateway `Api.js`, `listSystemTypes()`) | request sob o prefixo (`AppUrl.resolve(uri do manifest)`), sem `/cp.portal/` | H1 |
+| TC-URL-48 | H | ctx-sources: salvar um Source (gateway `write.js`) | `GET …/~tok~/odata/v4/main/` com `X-CSRF-Token: Fetch` → token; `POST` sob o prefixo; sem laço 403 | H1 |
+| TC-URL-49 | O | lista > 1000 no WZ (ou `$top` pequeno) | 2ª página sob o prefixo (nextLink relativo) | H6 |
+| TC-URL-50 | O | sessão do launchpad expirada com o app aberto (ou cookies apagados) | o guard (carregado pelo `Component.js`) casa `../<host>/~tok~/odata/…`; registrar o que o gerenciado devolve (200+html / 401 / redirect) — comportamento a documentar, não critério de aceite | — |
+
+**Leitura da cadeia (elo final no navegador):** 40 falha → deploy; 41 falha → loader/namespace (não roteamento; se lançar "outra origem"/"sem resource root", a mensagem nomeia a causa); 42 falha → xs-app do app; 43 = 500 → destination; 44 ok + 45 ≠ 200 → elo 7. **Elo 6 fecha com TC-40/41/42/44 verdes e TC-43 ∈ {200, 401, 403}.** O elo 7 (dados na tela) é o TC-45 = 200 — provável só depois da DT do token.
+
+### 5.5 Local e complementares
+
+| ID | Tipo | Setup / ação | Esperado | Hip. |
+|---|---|---|---|---|
+| TC-URL-51 | R | `grep -l "^\s*server:" apps/*/ui5.yaml` | vazio (não há proxy local; nada a migrar — medido) | H9 |
+| TC-URL-52 | R | `apps/ctx-runs/webapp/xs-app.json` diff vs os outros 6 | única diferença: ordem; `authenticationType: "xsuaa"` presente na rota user-api (R4) | — |
+
+DoD das três portas: (código) §4.1 completo, `npm run lint` verde no shell e `npm run lint:docs` verde no engine; (testes) TC-URL-01..19 verdes, TC-20..31 medidos no standalone, TC-40..44 medidos no WZ; (docs) §5.6 + pitfalls + ADR Observações + README/qualidade-ui/new-app-guide. TC-45/46/49/50 são observações: resultado registrado no RELATÓRIO FINAL e, se vermelho, DT própria (elo 7 / escopos / nextLink / sessão no WZ), sem bloquear o fechamento desta frente.
+
+---
+
+## 6. Riscos
+
+| # | Risco | Probabilidade / evidência | Mitigação |
+|---|---|---|---|
+| R1 | **Elo 7: o CAP responde 401 no Work Zone** — o gerenciado encaminha o token de login do launchpad (fluxo ENV via `html5Destinations`, sem `OAuth2UserTokenExchange`; `destination-token-handler.js:69-79`, `headers.js:40-46,155-156`) | Alta (PROVADO por leitura; runtime pendente) | Não é regressão deste PLAN (o standalone não muda de token). TC-45 classifica; DT "elo 7" com 2 saídas candidatas, nenhuma toca o contrato de URL: (a) `granted-apps` no `xs-security.json` do `mav-ctx-auth` para o xsapp do launchpad (hipótese, resolveria R2 junto); (b) tirar `mav-ctx-srv` do `configuration.destinations` do app-host para o placeholder cair no destination service do assinante com troca de token. |
+| R2 | **`currentUser.scopes` no WZ não traz os escopos do app** → `user-scopes` fail-closed, UI somente-leitura | Certa (PROVADO por leitura: `.scopes` × `.scope`) | Comportamento previsto (fail-closed). TC-46 registra; DT própria; ligada a R1(a). |
+| R3 | **Caches do gerenciado enganam a medição** (300 s; `skipXSAppJsonCache` só limpa o cache do `xs-app.json`) | Alta durante o teste | Pré-condições da §5.4; esperar 5 min após mudar app-host; TC-40 pela URL real do Network. |
+| R4 | **`sap.fe.navigation.NavigationHandler.constructContextUrl`** monta `origin + sServiceUrl + "/$metadata"` — com uri relativa fica malformado | Baixa (só cross-app com SelectionVariant via FLP; `nav.js` não usa) | Registrado na norma §5.6 e em pitfalls; se algum dia for usado, base via `AppUrl.odata()`. |
+| R5 | **`dist/` velho embarca o defeito com fonte verde** (hoje os 7 preloads carregam 41 literais) | Alta sem guarda | `check-urls` R7 (preload sem literal) + `check-dist` (frescor por mtime), ambos no `check:front`; `prebuild` re-sincroniza. |
+| R6 | **`test-verbos-runtime.js:207-210` lança "dependência sem dublê"** se alguém rotear `SourcesListExt/SystemsListExt` por `AppUrl` | Média (tentação natural) | Inventário #40 proíbe: os controllers usam `write.js` (dublê no teste); só `write.js` depende do helper. |
+| R7 | **Plugins do approuter PREPENDEM rotas** (`mergePluginsIntoRoutes`) e desfazem a aritmética de índices | Baixa (zero plugins hoje) | R6 (corrida congelada) acusa qualquer mudança de alvo/path. |
+| R8 | **Grafia compacta `/ctxruns/` depende do dynamic routing achar `xs-app.json`** (H8) | Média | TC-24 com `curl -I <shell>/ctxruns/xs-app.json`; fallback #4/#5 do central cobre o 503 (linha de corrida comentada). |
+| R9 | **Guarda "sem resource root" acusa falso positivo** se algum deployment servir o app sob `/resources/<ns>` | Muito baixa (nunca no produto: HTML5 Repo ou `./`) | Mensagem nomeia a causa e o caminho; ajustar a guarda seria decisão explícita, não default. |
+| R10 | **CAP emitir `@odata.nextLink` ABSOLUTO com origem** (`https://host/odata/…`) | Baixa (memória: relativo ao entity set) | `_resolve` preserva URL absoluta (retrocompat); no WZ daria 404 na raiz do launchpad → TC-29/49 medem; se vermelho, DT com re-base explícito, nunca especulativo. |
+| R11 | **Rotas raiz #2-#3 mascaram regressão para absoluto no standalone** | Certa por desenho (kill-switch) | A proteção é o check (R1/R2/R7), não a ausência da rota; remoção só em PLAN posterior com as duas superfícies verdes. |
+| R12 | **Regex de segmento do guard casar infraestrutura** (`/x/odata/…` de terceiros) | Muito baixa | `_isAuthenticatedUrl` já exclui `/sap/bc/`, `/sap/opu/`, `/resources/`…; fixture `/foodata/x` e `…/~t~/resources/…` provam os limites. |
+| R13 | **Standalone aberto por `/ctx-runs/index.html` ou sem barra** produz base errada | Baixa | `url-normalizer` redireciona ambos para `/ctx-runs/` (TC-20); base calculada sobre `document.baseURI` já normalizado. |
+| R14 | **UI5 mudar `Manifest#resolveUri`/`toUrl` em versão futura** | Baixa (1.136.19 ≡ 1.136.21 nos 7 arquivos) | `test-app-url` e `test-session-guard` fixam o contrato; ao subir a versão do `mta.yaml`, repetir TC-21/41/44. |
+| R15 | **Desconhecido: forma exata do `~token~` e do `appHostId`** no assinante | — | TC-41 registra; o approuter só remove `^~(.*)~$` e o loader mantém o token — o helper não depende da forma. |
+
+Arquivos medidos nesta síntese (todos em `C:\Users\Vinicius\AppData\Local\Temp\claude\c--Users-Vinicius-OneDrive---MAV-Solu--es-Projetos-GIT---MAV\86185b12-a3c8-4b40-8e0d-9a61385f3dd7\scratchpad\audit\`): `final/app-url.js`, `final/check-urls.js`, `final/test-app-url.js`, `final/apply-final.js` (patches sobre `fixed-full/`), `final/medir.js`; fontes UI5 1.136.21 em `scratchpad/ui5-21/`. Nada no repositório foi tocado.

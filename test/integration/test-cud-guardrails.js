@@ -570,6 +570,62 @@ const codeOf = (e) => String(e?.code ?? e?.error?.code ?? e?.reason?.code);
     await asT((tx) => tx.run(INSERT.into(Sources).entries({ destinationName: 'tc-gtm-5-ok', scanEveryMinutes: 10 })));
   });
 
+  // ── TC-GTM-14: o guard cobra o que o PEDIDO toca, não o que está gravado ───
+  //
+  // O guard revalida o ESTADO EFETIVO: no UPDATE parcial ele lê o valor gravado
+  // do campo omitido. Isso é correto — e cobrá-lo de um pedido que NÃO mexe na
+  // cadência CONGELA a fonte: numa fonte cuja cadência gravada esteja abaixo do
+  // piso corrente, todo PATCH era recusado com `cadence_below_floor` falando de
+  // um campo que o usuário não abriu, e o próprio conserto também é um PATCH.
+  //
+  // O estado é alcançável sem rebaixar plano nenhum: sem plano resolvido
+  // (provider fora), o piso do tier é 0 e só o ABSOLUTO de 10 vale — a fonte
+  // nasce legitimamente com 30. Quando o plano resolve FREE, o piso vira 60.
+  await check('TC-GTM-14a: fonte abaixo do piso do tier NÃO congela — ligar/desligar passa', async () => {
+    await limparFontes();
+    semPlano();
+    const src = cds.utils.uuid();
+    // 30 é legítimo sem plano (piso absoluto 10) e ilegítimo no FREE (piso 60).
+    await asT((tx) => tx.run(INSERT.into(Sources).entries({ ID: src, destinationName: 'tc-gtm-14', scanEveryMinutes: 30 })));
+    comPlano('FREE');
+    // O pedido não fala de cadência: tem de passar.
+    await asT((tx) => tx.run(UPDATE(Sources).set({ enabled: false }).where({ ID: src })));
+    const depois = await asT((tx) => tx.run(SELECT.one.from(Sources).columns('ID', 'enabled', 'scanEveryMinutes').where({ ID: src })));
+    assert.strictEqual(depois.enabled, false, 'o desligamento não foi gravado');
+    assert.strictEqual(depois.scanEveryMinutes, 30, 'a cadência gravada não podia ser tocada por este pedido');
+  });
+
+  await check('TC-GTM-14b: desvincular do sistema também passa (PATCH que não fala de cadência)', async () => {
+    const src = (await asT((tx) => tx.run(SELECT.one.from(Sources).columns('ID').where({ destinationName: 'tc-gtm-14' })))).ID;
+    comPlano('FREE');
+    await asT((tx) => tx.run(UPDATE(Sources).set({ system_ID: null }).where({ ID: src })));
+    const depois = await asT((tx) => tx.run(SELECT.one.from(Sources).columns('ID', 'system_ID').where({ ID: src })));
+    assert.strictEqual(depois.system_ID ?? null, null, 'o desvínculo não foi gravado');
+  });
+
+  await check('TC-GTM-14c (PROIBITIVO): quem MEXE na cadência continua sendo cobrado', async () => {
+    const src = (await asT((tx) => tx.run(SELECT.one.from(Sources).columns('ID').where({ destinationName: 'tc-gtm-14' })))).ID;
+    comPlano('FREE');
+    const e = await rejects(
+      asT((tx) => tx.run(UPDATE(Sources).set({ scanEveryMinutes: 30 }).where({ ID: src }))),
+      'cadência 30 no FREE'
+    );
+    assert.strictEqual(codeOf(e), 'cadence_below_floor', `veio '${codeOf(e)}' (${e.message})`);
+  });
+
+  await check('TC-GTM-14d (PROIBITIVO): tocar SÓ o overlap ainda revalida contra a cadência GRAVADA', async () => {
+    // O afrouxamento vale só para quem não fala do trio. Quem toca UM dos campos
+    // continua respondendo pelo conjunto — senão o overlap escaparia da checagem
+    // contra o intervalo efetivo, que é a razão de o guard ler o valor gravado.
+    const src = (await asT((tx) => tx.run(SELECT.one.from(Sources).columns('ID').where({ destinationName: 'tc-gtm-14' })))).ID;
+    comPlano('FREE');
+    const e = await rejects(
+      asT((tx) => tx.run(UPDATE(Sources).set({ scanOverlapMinutes: 5 }).where({ ID: src }))),
+      'overlap com cadência gravada abaixo do piso'
+    );
+    assert.strictEqual(codeOf(e), 'cadence_below_floor', `veio '${codeOf(e)}' (${e.message})`);
+  });
+
   await check('TC-GTM-11: upgrade vale sem reprovisionar — mesma requisição, outra resposta', async () => {
     await limparFontes();
     comPlano('FREE');

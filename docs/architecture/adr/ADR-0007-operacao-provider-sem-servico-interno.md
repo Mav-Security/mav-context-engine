@@ -4,7 +4,9 @@ Não existe serviço/shell "/internal": provisionamento é automático (mtxs + h
 
 ## Contexto
 
-O produto de referência (Sentinel) mantém um plano de controle `/internal` cross-tenant — uma superfície inteira sem escopo automático de tenant, que a própria equipe documentou como fonte de risco de vazamento e que exige um segundo XSUAA, um segundo shell e onboarding manual. Num produto vendido na SAP Store, o onboarding precisa ser 100% self-service e a superfície de ataque, mínima.
+Operar um SaaS multi-tenant exige alcançar qualquer tenant para diagnosticar e ajustar. O caminho intuitivo é um plano de controle cross-tenant — um serviço e um shell próprios do provedor —, e ele carrega um defeito estrutural: é uma superfície inteira **sem escopo automático de tenant**, onde cada consulta depende de disciplina de código para não vazar dado de um cliente para a visão de outro. Some-se o custo de existir: identidade própria, shell próprio e apps próprios, todos a manter e a proteger.
+
+Contra isso pesa a natureza do canal: produto vendido em marketplace precisa de onboarding sem intervenção humana e de superfície de ataque mínima. Se o provisionamento é automático por construção, a operação manual se reduz a exceções — e exceção rara não justifica uma superfície permanente.
 
 ## Decisão
 
@@ -15,12 +17,12 @@ O produto de referência (Sentinel) mantém um plano de controle `/internal` cro
 
 ## Alternativas rejeitadas
 
-### Serviço `/internal` cross-tenant (padrão da referência)
+### Serviço `/internal` cross-tenant
 
-- **Descrição:** replicar o plano de controle interno do Sentinel.
+- **Descrição:** construir um plano de controle interno que alcança todos os tenants.
 - **Motivo da rejeição:** superfície sem escopo estrutural de tenant — exatamente a classe de risco que o isolamento por container elimina; e o custo (XSUAA + shell + apps internos) não se justifica com provisionamento automático.
 
-### Console de administração do provider desde o MVP
+### Console de administração do provider desde o início
 
 - **Descrição:** UI dedicada de operação antes de existir demanda comprovada.
 - **Motivo da rejeição:** custo antecipado sem evidência de necessidade; o mtxs reduz a operação manual a exceções, e exceção se opera por runbook.
@@ -34,9 +36,11 @@ O produto de referência (Sentinel) mantém um plano de controle `/internal` cro
 
 ### Negativas e custos aceitos
 
-- Diagnóstico do provider depende de disciplina de runbook/script e do `ProvisioningLog` — sem UI de conveniência (risco R6 do PLAN master, mitigado pela trilha por passo).
+- Diagnóstico do provider depende de disciplina de runbook/script e do `ProvisioningLog`, sem UI de conveniência — mitigado por a trilha ser gravada passo a passo.
 - Ações administrativas raras (ex.: ajustar knob de um tenant) exigem operador com acesso técnico, não usuário de negócio.
 
 ## Status
 
 Aceita — 2026-08-06. *(Proveniência: PLAN master P7/R6 e lição estrutural da referência; materializada pela frente F0.)*
+
+- **2026-08-24** — Normalização editorial para a forma "ADR é princípio" (AGENTS.md 12c), autorizada pelo operador: o Contexto deixou de descrever o estado de um produto vizinho e passou a enunciar as forças (superfície sem escopo de tenant × custo de existir × onboarding sem intervenção); saíram a âncora de risco de PLAN e a linguagem de fase de projeto nos títulos de alternativa. **Nenhuma definição funcional mudou**: as quatro regras da Decisão, as alternativas e as consequências permanecem as mesmas.

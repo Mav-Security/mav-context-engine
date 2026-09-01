@@ -356,7 +356,7 @@ docs/
 
 **Regras de ouro:**
 
-- **Não existe DT resolvida em `docs/debt/`** — o histórico vive **só** na RESOLVIDA (em `docs/work/done/`), em seção dedicada por PROMPT de origem.
+- **Não existe DT resolvida em `docs/debt/`** — a regra e o histórico são do [DT_GUIDE.md](DT_GUIDE.md); o que esta etapa acrescenta é a forma: a entrada na RESOLVIDA fica em seção dedicada por PROMPT de origem.
 - DT nasce sempre **nos dois registries ativos no mesmo ato**: linha na PENDENTES (prioridade correta) + entrada na CONSOLIDADA (ver [DT_GUIDE.md](DT_GUIDE.md) §4.1).
 - Dívida (ou seção) 100% resolvida é **REMOVIDA** da CONSOLIDADA, da PENDENTES e — se lá estiver — da REPRESADAS (removida, não tachada).
 - PROMPT/PLAN vivem em **uma** das duas pastas, nunca em ambas: em execução ou parcial → `docs/work/`; DoD atendido → `docs/work/done/`.

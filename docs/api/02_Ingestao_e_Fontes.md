@@ -105,6 +105,28 @@ Notas de medição: service keys aparecem no Audit Log como **service_bindings**
 | Fonte parou de trazer eventos e ninguém avisou | A regra `source-silent` do pack `connectivity-baseline` não está ativa numa matriz que alcance a fonte (§8) | Instalar o pack e ativar a regra na matriz — o EVENTO sintético nasce de qualquer forma e fica visível em `Events` |
 | `source.silent` toda janela numa fonte de sandbox | Silêncio esperado no ambiente | Desativar a regra na matriz (o registro factual continua) ou desabilitar a fonte |
 
+## 7.1 Manutenção de sistemas e fontes (pela tela)
+
+A manutenção do dia a dia é **CRUD direto guardado** — não há action de ciclo de vida para `Systems`/`Sources`, e não é esquecimento: a regra que decide se uma escrita é aceitável vive no `before` da entidade, onde vale igual para a tela, para o assistente e para qualquer integração ([cap-backend.md §1 item 8](../standards/cap-backend.md)). Um `PATCH` vindo da tela atravessa exatamente os mesmos interceptadores que o assistente atravessa.
+
+Papel exigido: **Admin** (`grant: '*'`). Viewer lê e não vê os botões — o esconder é ornamento; quem recusa é o serviço.
+
+| Ato | Requisição | Campos enviados |
+|---|---|---|
+| Criar sistema | `POST Systems` | `name`, `type` (do catálogo `listSystemTypes()`), `description` |
+| Renomear sistema | `PATCH Systems(<id>)` | `name`, `description` — **`type` não se edita** depois de criado |
+| Excluir sistema | `DELETE Systems(<id>)` | — |
+| Vincular fonte a sistema | `PATCH Sources(<id>)` | `system_ID` |
+| Desvincular fonte | `PATCH Sources(<id>)` | `system_ID: null` — fonte sem sistema é estado legítimo e permanente ([ADR-0027](../architecture/adr/ADR-0027-sistemas-como-ancora-de-fontes.md)) |
+| Ligar/desligar fonte | `PATCH Sources(<id>)` | `enabled` — desligar impede a **próxima** janela; a varredura em curso termina |
+| Alterar cadência | `PATCH Sources(<id>)` | `scanEveryMinutes`, `scanOverlapMinutes`, `scanLookbackMinutes` |
+
+Cada `PATCH` envia **só** os campos daquele ato. Campo que a tela não editou fica de fora de propósito: os guards leem `req.data.<campo>` direto, e mandar valor que ninguém mudou faria a guarda avaliar o que não é a intenção. Pelo mesmo motivo, **uma linha por requisição** — não há escrita em lote.
+
+Fora deste conjunto, e por decisão: **criar e excluir FONTE** não existem aqui. A fonte nasce no assistente, que é onde a destination é escolhida e a conexão sondada (`listSourceCandidates` + `checkSourceDestination`); e parar de coletar é `enabled = false`, não exclusão — o histórico da fonte é preservado. **Conexão** (endereço, credencial) não tem tela em lugar nenhum do produto: vive na destination da subaccount do assinante ([ADR-0023](../architecture/adr/ADR-0023-destinations-de-fonte-na-subaccount-do-tenant.md)).
+
+Recusas que a tela mostra como vieram do servidor: `system_name_taken` (409, vale em criar **e** em renomear), `cadence_below_floor` (400, com o piso que o servidor calculou para o plano do tenant — §10) e `entity_has_children` (409, com os bloqueadores). Os três estão na tabela do §7.
+
 ## 8. Porta PUSH — S/4HANA via SAP Event Mesh (F4b)
 
 **A postura, primeiro** ([ADR-0029](../architecture/adr/ADR-0029-escopo-multitenant-only-sem-cloud-connector.md)): esta é a **única** integração S/4 do produto, e nela o CTX **não conecta em lugar nenhum**. O S/4 do cliente publica eventos de negócio no Event Mesh **da subaccount do cliente**, e o Event Mesh os entrega ao CTX por webhook. Consequências que valem como promessa comercial: sem túnel de rede, sem componente instalado na rede do cliente, **nenhuma credencial do ERP custodiada pelo provedor**, e é o cliente quem escolhe quais eventos saem.

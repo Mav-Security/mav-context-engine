@@ -357,6 +357,52 @@ async function check(name, fn) {
     assert.strictEqual((await db.run(SELECT.from(FINDINGS).where({ rule_ID: regra.ID }))).length, 0);
   });
 
+  // ── TC-AGG-14: o corte da base é REPRODUZÍVEL e VISÍVEL ───────────────────
+  //
+  // `.limit()` sem ordem entrega fatia arbitrária: o banco devolve o que quiser.
+  // Para regra de AGREGAÇÃO isso subnotifica, porque o grupo só cruza o limiar
+  // se estiver INTEIRO na amostra — medido no DEV, 667 eventos com
+  // `maxEvents:500` deram `matched=0` e a base inteira deu `matched=1`.
+  //
+  // Duas propriedades, uma por caso: a ordem torna o corte REPRODUZÍVEL (e o faz
+  // cair sobre os eventos mais antigos, não sobre quaisquer); e `truncated` o
+  // torna VISÍVEL — sem ele, `matched: 0` sobre base cortada é indistinguível de
+  // "a regra não casa nada", que é a leitura errada que o usuário faz.
+  await check('TC-AGG-14a: o corte fica com os MAIS RECENTES — grupo antigo sai, grupo novo cruza', async () => {
+    const SO = {
+      when: { field: 'eventType', op: 'eq', value: 'corte.only' },
+      aggregate: { window: '10m', groupBy: ['principalRef'], metric: 'count', threshold: { op: 'gte', value: 3 } },
+    };
+    const ev = (principal, minuto) => ({ minuto, normalized: { eventType: 'corte.only', principalRef: principal } });
+    const { fonte } = await cenario('corte', SO);
+    // Dois grupos completos e separados no tempo: o ANTIGO nos minutos 0-2, o
+    // RECENTE nos minutos 100-102. Com `maxEvents: 3` só um deles cabe.
+    await semear(fonte.ID, [ev('velho', 0), ev('velho', 1), ev('velho', 2)]);
+    await semear(fonte.ID, [ev('novo', 100), ev('novo', 101), ev('novo', 102)]);
+
+    const r = await call('dryRunRule', { definition: JSON.stringify(SO), maxEvents: 3 });
+    assert.strictEqual(r.evaluated, 3, `a amostra devia ter exatamente 3 eventos (veio ${r.evaluated})`);
+    assert.strictEqual(r.matched, 1, `o grupo RECENTE devia cruzar (veio matched=${r.matched})`);
+    const gatilho = await db.run(SELECT.one.from(EVENTOS).where({ ID: r.sample[0].event }));
+    assert.ok(/"principalRef":"novo"/.test(gatilho.normalized),
+      `o corte trouxe o grupo errado — sem ORDER BY a fatia é arbitrária: ${gatilho.normalized}`);
+  });
+
+  await check('TC-AGG-14b: `truncated` distingue "não casa nada" de "não vi a base inteira"', async () => {
+    const SO = {
+      when: { field: 'eventType', op: 'eq', value: 'corte.only' },
+      aggregate: { window: '10m', groupBy: ['principalRef'], metric: 'count', threshold: { op: 'gte', value: 3 } },
+    };
+    const cortado = await call('dryRunRule', { definition: JSON.stringify(SO), maxEvents: 2 });
+    assert.strictEqual(cortado.truncated, true,
+      'base cortada precisa vir marcada — senão `matched` é lido como total');
+    const inteiro = await call('dryRunRule', { definition: JSON.stringify(SO), maxEvents: 5000 });
+    assert.strictEqual(inteiro.truncated, false,
+      'base inteira NÃO pode vir marcada como cortada — o aviso perderia o valor');
+    assert.ok(inteiro.matched >= cortado.matched,
+      `ver a base inteira não pode achar MENOS (inteiro=${inteiro.matched}, cortado=${cortado.matched})`);
+  });
+
   // ═════════════════════════════════════════════════════════════════════════
   // Casos nascidos da REVISÃO ADVERSARIAL da entrega — cada um reproduz um
   // defeito real que os guards originais deixavam passar.

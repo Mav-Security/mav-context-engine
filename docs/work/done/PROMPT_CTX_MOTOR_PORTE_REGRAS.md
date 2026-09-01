@@ -327,9 +327,12 @@ Registrar o baseline do HEAD antes de atribuir falhas a esta entrega.
 
 ### Dívida Técnica
 
-| # | Etapa | Descrição | Prioridade | Justificativa |
+| # | Etapa | Descrição | Prioridade | Desfecho |
 |---|---|---|---|---|
-| — | — | *(preencher durante a execução)* | — | — |
+| DT-CTX-REVERT-PACK-GUARD-01 | 3b | Pré-existente: `revertRule` era a terceira superfície de escrita de conteúdo gerenciado, sem guarda | 🟠 Média | **FECHADA** nesta entrega — a decisão que ela esperava (reverter regra de pack conta como customização) chegou do operador em 2026-08-23. [RESOLVIDA §20](DIVIDA_TECNICA_RESOLVIDA.md) |
+| DT-CTX-PACK-SNAPSHOT-V1-SHAPE-01 | 3 | Install e sync publicavam `value` de `IN_LIST` em formas diferentes (array × string), e o `snapshotHash` da matriz passava a depender de COMO o tenant chegou ao conteúdo | 🟢 Baixa | **FECHADA** no mesmo dia — o operador decidiu alinhar o sync ao install (array é a forma canônica), única alternativa que converge; a forma é imutável na v1, então as outras congelariam a bifurcação por data de instalação. [RESOLVIDA §20](DIVIDA_TECNICA_RESOLVIDA.md) |
+| DT-CTX-VOCAB-PORTA-UNICA-01 | 2 | O gate de vocabulário confere pertencimento à união das portas, não à porta declarada pelo pack | 🟢 Baixa | **DESCARTADA** por decisão do operador — endurecer o gate trataria como defeito de motor o que é entendimento de configuração na autoria da regra; o risco é consequência de um motor **agnóstico**, e recusar combinações improváveis embutiria política de conteúdo no núcleo. [RESOLVIDA §20](DIVIDA_TECNICA_RESOLVIDA.md) |
+| `DT-VALIDATION-RUNTIME-PENDING-06` | — | Não é desta entrega (M-EXA): os elos F10/F11 seguem sem observação em HANA | 🟠 Média | **INTOCADA.** Tentada de novo em 2026-08-23 no ambiente recém-deployado — o caminho que a própria DT recomendava — e o probe travou 10 min pela terceira vez. Não foi declarada provada |
 
 ---
 

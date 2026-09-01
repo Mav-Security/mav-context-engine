@@ -301,6 +301,47 @@ async function rejects(promise, expectedCode) {
     assert.ok(semLocale.every((t) => typeof t.name === 'string' && t.name.length > 0), 'tipo sem nome');
   });
 
+  // ── TC-F7-16: "nenhum campo é obrigatório" é decisão, não descuido ─────────
+  //
+  // O ADR-0027 decide `Systems` como entidade de **zero campo obrigatório**, e
+  // rejeita explicitamente o sistema como pai obrigatório citando a diretriz do
+  // operador. A regra 2.3 completa: o catálogo **sugere, não limita**.
+  //
+  // Isto já foi proposto como "defeito" uma vez (DT-CTX-SYSTEMS-TYPE-SEM-VALIDACAO-01,
+  // descartada por decisão do operador em 2026-08-30): um guard validando `type`
+  // contra o catálogo parece higiene e é reversão silenciosa de decisão aceita.
+  // Estes casos existem para que a próxima tentativa fique VERMELHA em vez de
+  // passar por revisão como melhoria — prosa não impede regressão, teste impede.
+  say('\n── TC-F7-16: zero campo obrigatório em Systems (ADR-0027 §1 e §2.3) ──');
+
+  await check('TC-F7-16a: `type` VAZIO é aceito — a tela oferece o catálogo, o contrato não exige', async () => {
+    await as((tx) => tx.run(INSERT.into(Systems).entries({ type: '', name: 'Sistema sem tipo' })));
+    const s = await as((tx) => tx.run(SELECT.one.from(Systems).columns('ID', 'type').where({ name: 'Sistema sem tipo' })));
+    assert.ok(s, 'sistema com type vazio deveria ter sido criado');
+    assert.strictEqual(s.type, '', 'o valor deveria ser gravado como veio, sem normalização');
+  });
+
+  await check('TC-F7-16b: `type` só com ESPAÇOS é aceito e gravado como veio', async () => {
+    await as((tx) => tx.run(INSERT.into(Systems).entries({ type: '   ', name: 'Sistema tipo em branco' })));
+    const s = await as((tx) => tx.run(SELECT.one.from(Systems).columns('ID', 'type').where({ name: 'Sistema tipo em branco' })));
+    assert.ok(s, 'sistema com type em branco deveria ter sido criado');
+    assert.strictEqual(s.type, '   ', 'nenhum caminho pode aparar nem substituir o valor');
+  });
+
+  await check('TC-F7-16c: tipo FORA do catálogo é aceito — o catálogo sugere, não limita', async () => {
+    await as((tx) => tx.run(INSERT.into(Systems).entries({ type: 'MAINFRAME_DO_CLIENTE', name: 'Sistema de tipo próprio' })));
+    const s = await as((tx) => tx.run(SELECT.one.from(Systems).columns('ID', 'type').where({ name: 'Sistema de tipo próprio' })));
+    assert.ok(s, 'tipo fora do catálogo deveria ter sido criado');
+    assert.strictEqual(s.type, 'MAINFRAME_DO_CLIENTE', 'o tipo NÃO pode ser normalizado para OTHER nem para nada');
+  });
+
+  await check('TC-F7-16d: UPDATE pode ESVAZIAR o tipo de um sistema que já tinha um', async () => {
+    await as((tx) => tx.run(UPDATE(Systems).set({ type: '' }).where({ ID: sysBtpId })));
+    const s = await as((tx) => tx.run(SELECT.one.from(Systems).columns('ID', 'type').where({ ID: sysBtpId })));
+    assert.strictEqual(s.type, '', 'nenhum guard pode impedir o cliente de tirar o tipo depois');
+    await as((tx) => tx.run(UPDATE(Systems).set({ type: 'BTP_SUBACCOUNT' }).where({ ID: sysBtpId })));
+  });
+
   await check('fronteira ADR-0023: Systems não tem campo de conexão nem credencial', async () => {
     const def = cds.model.definitions['mav.context.Systems'];
     const campos = Object.keys(def.elements);

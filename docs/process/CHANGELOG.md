@@ -6,6 +6,38 @@ Registro versionado da evolução da metodologia PLAN/PROMPT/DT deste template; 
 
 Mudança de metodologia (regra nova, formato alterado, correção de processo) entra aqui como nova entrada **no topo**, no formato `## X.Y.Z (AAAA-MM-DD)`, dizendo o que mudou e por quê. Na mesma mudança: o arquivo [`TEMPLATE_VERSION`](../../TEMPLATE_VERSION) é atualizado para o mesmo valor e os guias/templates afetados são atualizados junto — o CHANGELOG registra a evolução, não substitui os guias. Projetos instanciados absorvem mudanças comparando o seu `TEMPLATE_VERSION` com o do template.
 
+## 1.5.0 (2026-08-26)
+
+**Leitura por tarefa, invariante como ponteiro, invariante 8 executável** — mecanismo ORIGINADO neste
+repositório e retropropagado ao `mav-cap-template` na mesma data. O que passou a valer:
+
+1. [docs/ONBOARDING.md](../ONBOARDING.md) §1 lê **conforme a tarefa**: executar PROMPT não lê contexto de
+   produto (o PLAN já traz as premissas); escrever PLAN lê `PLAN_CTX_MASTER §0` + a entrada da frente no
+   ROTEIRO; decidir arquitetura lê `OVERVIEW §7`. Os quatro documentos fundadores ficam como leitura de
+   primeira vez do humano. Armadilhas se listam por `grep -n "^### "`, não lendo `pitfalls.md` inteiro.
+2. [AGENTS.md](../../AGENTS.md): cada invariante é a regra em uma linha + link para a **sede** do texto
+   integral (runbook, standard, ADR README, ADR); a numeração 1–12c é estável porque outros documentos a
+   citam por número. A sede manda; o AGENTS não a repete.
+3. Invariante 8 (`orgunit` em 0) deixou de ser prosa: `test/lib/test-invariante-orgunit.js` roda em
+   `npm test` e no CI e nomeia arquivo:linha.
+4. `docs/standards/cap-backend.md` §1 ganhou o item 8 — escrita é CRUD guardado; action só com semântica
+   própria — a única regra que ainda não tinha sede.
+5. **"Uma regra tem UMA sede" virou gate executável**: [scripts/lint-regra-uma-sede.js](../../scripts/lint-regra-uma-sede.js)
+   (tag `[lint:regra-uma-sede]`, dentro de `npm run lint:docs`) acusa regra com lead em negrito copiada ou
+   quase-copiada (Jaccard ≥ 0,75) entre dois documentos normativos vivos **sem que um referencie o outro**
+   — link, nome-base do documento ou `invariante N`. Referenciar isenta, porque é o que a regra pede.
+   Fora do corpus: `work/`, `done/`, `archived/`, templates, CHANGELOG, INDEX. Calibrado no acervo real
+   antes de ligar: os dois falsos positivos encontrados (adendo datado em `## Observações`; rótulo
+   "Escopo — onde a decisão NÃO vale:") são casos negativos permanentes de
+   `test/lib/test-lint-regra-uma-sede.js`, e as duas duplicatas reais que ele achou na primeira rodada
+   foram corrigidas por referência à sede. O lint não julga paráfrase — isso continua sendo o `grep` de revisão.
+
+Motivação: um agente sem memória entre sessões lia ~82k tokens de documentação antes de tocar código
+(54k só nos fundadores, 17k no `pitfalls.md`), a maior parte sem relação com a tarefa. Contexto gasto
+em leitura que a tarefa não usa é contexto que falta para o código. A regra geral: **uma regra tem
+uma sede** ([ADR README §6.1](../architecture/adr/README.md), regra 4) — e princípio genérico de
+engenharia mora em `standards/`, nunca em ADR.
+
 ## 1.3.0 (2026-08-10)
 
 **ADR substituída sai do diretório ativo (`archived/`), com lint como call site** — mecanismo ORIGINADO

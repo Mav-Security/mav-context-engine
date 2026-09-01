@@ -40,14 +40,15 @@ Quando uma DT é **resolvida**:
 | Seção | Origem | Status | DTs ativas |
 |---|---|---|---|
 | [§2](#2--f1--saas-multitenant-prompt_ctx_saas_mtxs) | F1 / SaaS multitenant (PROMPT_CTX_SAAS_MTXS) | ativa | 1 (represada) |
-| [§8](#8--f7--ui-e-work-zone-prompt_ctx_ui_workzone) | F7 / UI e Work Zone (PROMPT_CTX_UI_WORKZONE) | ativa | 4 (1 represada) |
+| [§8](#8--f7--ui-e-work-zone-prompt_ctx_ui_workzone) | F7 / UI e Work Zone (PROMPT_CTX_UI_WORKZONE) | ativa | 3 |
 | [§10](#10--consolidação-do-front-end-do-shell-prompt_ctx_consolidacao_front) | Consolidação do front-end do shell (PROMPT_CTX_CONSOLIDACAO_FRONT) | ativa | 2 |
 | [§11](#11--porta-push-event-mesh-prompt_ctx_ingestao_s4_push) | Porta push Event Mesh (PROMPT_CTX_INGESTAO_S4_PUSH) | ativa | 1 |
 | [§12](#12--f6b--arquivamento-contínuo-prompt_ctx_arquivo_retencao) | F6b / Arquivamento contínuo (PROMPT_CTX_ARQUIVO_RETENCAO) | ativa | 1 |
 | [§13](#13--m1--motor-dsl-prompt_ctx_motor_dsl) | M1 / Motor DSL (PROMPT_CTX_MOTOR_DSL) | ativa | 1 |
 | [§14](#14--m3--motor-agregação-prompt_ctx_motor_agregacao) | M3 / Motor Agregação (PROMPT_CTX_MOTOR_AGREGACAO) | ativa | 1 |
 | [§15](#15--correções-pós-revisão-da-m-exa-contagem-exactly-once) | Correções pós-revisão da M-EXA (contagem exactly-once) | ativa | 1 |
-| [§16](#16--m5--porte-do-corpus-de-audit-log-prompt_ctx_motor_porte_regras) | M5 / Porte do corpus de Audit Log (PROMPT_CTX_MOTOR_PORTE_REGRAS) | ativa | 2 |
+| [§16](#16--manutenção-de-sistemas-e-fontes-prompt_ctx_sources_manutencao) | Manutenção de sistemas e fontes (PROMPT_CTX_SOURCES_MANUTENCAO) | ativa | 4 |
+| [§17](#17--acesso-pelo-work-zone-prompt_ctx_workzone_serving) | Acesso pelo Work Zone (PROMPT_CTX_WORKZONE_SERVING) | ativa | 2 |
 
 ## §2 — F1 / SaaS multitenant (PROMPT_CTX_SAAS_MTXS)
 
@@ -67,6 +68,27 @@ Quando uma DT é **resolvida**:
 
 ## §8 — F7 / UI e Work Zone (PROMPT_CTX_UI_WORKZONE)
 
+### [F7] DT-CTX-SHELL-ACCEPT-LANGUAGE-01 — dois dos quatro clientes do shell nunca mandam `Accept-Language`
+
+- **ID:** DT-CTX-SHELL-ACCEPT-LANGUAGE-01
+- **Tipo:** Guarda de um lado só — o backend responde ao header, o cliente não o envia
+- **Severidade:** 🟠 Média
+- **O defeito, medido:** desde 2026-08-16 o backend resolve erros de API e texto de regra/matriz/pack pelo `Accept-Language`. Mas dos quatro clientes HTTP do shell, **dois nunca carimbam o header**:
+
+  | Cliente | `Accept-Language` |
+  |---|---|
+  | `ctx-onboarding/webapp/service/Api.js` | 3 ocorrências |
+  | `ctx-sources/webapp/ext/lib/write.js` | 2 ocorrências |
+  | **`ctx-rules/webapp/model/backend.js`** | **0** |
+  | **`ctx-matrices/webapp/service/Backend.js`** | **0** |
+
+- **Por que o `ctx-rules` é o caso grave:** o `manifest.json` dele **não declara nenhum modelo OData** (zero ocorrências de `sap.ui.model.odata`). Todo o tráfego do app passa por esse cliente — então **100%** das mensagens que ele mostra vêm em inglês, mesmo com o usuário tendo escolhido português.
+- **A causa-raiz é duplicação, não esquecimento:** o helper que resolve o idioma corrente existe **copiado** em `ctx-onboarding/service/Api.js` e em `ctx-sources/ext/lib/write.js`, em vez de morar em `apps/shared/` e ser distribuído por `sync-shared`. Enquanto for cópia local, **o próximo app nasce sem o header de novo** — e nenhum dos 12 guards executáveis do shell cobre isto.
+- **O registro também engana:** a linha da [`DT-CTX-I18N-BACKEND-01`](#8--f7--ui-e-work-zone-prompt_ctx_ui_workzone) diz que "erros de API e texto de regra/matriz/pack **já respondem** ao `Accept-Language`". É verdade **do backend** — e falso do que o usuário vê em dois dos quatro apps. Corrigir esse texto faz parte desta DT: registro que engana custa mais que registro incompleto, porque quem chega age com base nele.
+- **Onde consertar:** promover o helper para `apps/shared/`, distribuí-lo por `sync-shared`, carimbar o header nos dois clientes que faltam, e fechar com **guard executável** em `tools/` (self-test por mutação, como as demais) — senão o padrão se repete no próximo app.
+- **Gatilho:** nenhum. É alcançável hoje por qualquer usuário que escolha português.
+- **Origem:** varredura de pendências de 2026-08-28; não estava registrada em lugar nenhum.
+
 ### [F7] DT-CTX-I18N-BACKEND-01 ⚠️ PARCIAL — resíduo de i18n do backend (notificação, trilha, detalhes dinâmicos)
 
 - **Tipo:** Cobertura incompleta de idioma (o grosso foi entregue)
@@ -75,16 +97,6 @@ Quando uma DT é **resolvida**:
 - **Impacto / Risco:** menor que o original — a superfície que o cliente vê na tela (erros de API e texto de regra/matriz/pack) já responde ao `Accept-Language`. O resíduo aparece em e-mail e em trilha, não no fluxo interativo.
 - **O que precisa ser feito:** derivar `PLAN_CTX_I18N_NOTIFY` **depois** da decisão de produto sobre idioma do destinatário; os itens (b)–(e) entram junto, por serem do mesmo eixo (texto que nasce fora de request).
 - **Origem:** [PROMPT_CTX_UI_WORKZONE](../work/done/PROMPT_CTX_UI_WORKZONE.md) F18 (2026-08-10); reduzida ao resíduo por [PROMPT_CTX_I18N_BACKEND](../work/done/PROMPT_CTX_I18N_BACKEND.md) em 2026-08-16
-
-### [F7] DT-CTX-WZ-SERVING-01 — serving da federação Work Zone bloqueado no managed approuter [⏸️ represada]
-
-- **Tipo:** Dependência de terceiro (SAP) — configuração nossa completa e conforme os guias.
-- **Sintoma:** no Work Zone do assinante os tiles aparecem, o intent resolve e o iframe autentica via IAS, mas o carregamento dos arquivos do app falha — `404` em `/<app-host-guid>.mavctxengine.<app>/~<deployId>~/Component.js` (rota inexistente no managed approuter) e `500 Invalid VCAP credentials for business service: html5-apps-repo part is missing` na rota `/<solução>.<app>/` (Error Log do Site Manager).
-- **O que está comprovadamente correto** (matriz completa no [dossiê do incidente](../operations/incidents/2026-08-14-workzone-federation.md)): apps publicados no app-host com `sap.cloud.service`/`public`; CDM íntegro (endpoint 200, 12 entidades); assinatura com as 3 dependências e clones provados por token no tenant do assinante; canal validando 7/7; trust OIDC com Domain nas duas subaccounts; trusted domains no BTP e no IAS; instance destinations e CSP conforme o cenário de referência (partner-reference-application). Experimentos controlados descartaram id com hífen (rename com grupo de controle) e `sap.cloud` fora do root.
-- **Hipóteses em aberto:** defeito/limitação no elo canal→serving do Work Zone para business solutions, instabilidade da plataforma, ou restrição da global account tipo BUILD.
-- **Caminho:** chamado SAP ou tópico no SAP Community (texto pronto no fecho do dossiê); reteste barato: `curl https://mav-context-engine-dev.launchpad.cfapps.us10.hana.ondemand.com/mavctxengine.ctxonboarding/manifest.json` — deixar de responder 404/500 é o gatilho.
-- **Não impeditiva:** o acesso oficial ao produto é o approuter customizado (fallback standalone do ADR-0013, runbook §8.2), funcionando de ponta a ponta. O ambiente de federação (canais, destinations, sites nas duas subaccounts) fica montado para reteste.
-- **Origem:** decisão do operador em 2026-08-14 ao fechar a DT-VALIDATION-RUNTIME-PENDING-02 (registro na [RESOLVIDA §5](../work/done/DIVIDA_TECNICA_RESOLVIDA.md)).
 
 ### [F7] DT-CTX-CHECKDEST-RUNTIME-01 — três camadas de checkSourceDestination sem observação em runtime
 
@@ -165,53 +177,54 @@ Quando uma DT é **resolvida**:
 
 ## §14 — M3 / Motor Agregação (PROMPT_CTX_MOTOR_AGREGACAO)
 
-### [M3] DT-CTX-DRYRUN-SAMPLE-ORDER-01 — a simulação amostra uma fatia arbitrária da base, e para agregação isso subnotifica
-
-- **ID:** DT-CTX-DRYRUN-SAMPLE-ORDER-01
-- **Tipo:** Defeito de contrato de simulação (amostragem sem ordem definida)
-- **Severidade:** 🟠 Média
-- **Arquivos afetados:** `srv/service.js:1031` (`SELECT.from(Events).columns(…).limit(limit)` — sem `ORDER BY`), teto em `srv/service.js:104` (`DRY_RUN_MAX_EVENTS = 5000`)
-- **Sintoma:** quando a base do tenant tem mais eventos que `maxEvents`, o `limit` sem `ORDER BY` devolve uma fatia **arbitrária** — não "os mais recentes", como o nome do parâmetro sugere. **Medido no DEV em 2026-08-21:** base com 667 eventos; `dryRunRule` com `maxEvents: 500` sobre uma regra de agregação (janela 10m, `gte 3`) devolveu `matched=0`; a mesma regra com `maxEvents: 5000` (`evaluated=667`) devolveu `matched=1`. O grupo existia nas duas vezes — a fatia de 500 o partiu.
-- **Impacto / Risco:** para regra de **agregação** o erro é sistemático e sempre para menos: o grupo precisa estar **inteiro** na amostra para cruzar o limiar, e uma fatia arbitrária o fragmenta. O operador simula a regra que acabou de escrever, vê `matched=0` e conclui que a regra está errada — quando o que falhou foi a amostra. Para regra de evento o efeito é diluído (a taxa de casamento na amostra ainda é indicativa). Mitigação existente: `windowFrom`/`windowTo` estreitam o conjunto e tornam a simulação exata (provado no mesmo probe: `evaluated=5, matched=1`), e a limitação está declarada na doc de API.
-- **O que precisa ser feito:** decidir a ordenação da amostra (`.orderBy('occurredAt desc')` é o candidato óbvio) **medindo o custo do sort em HANA**: não há índice declarado por `occurredAt` em `Events` (`db/schema.cds:436` — a única anotação é a UNIQUE de idempotência em `:449`), então ordenar a base inteira antes de cortar pode ser caro no tenant grande. Alternativa mais barata: derivar `windowFrom` padrão a partir da maior janela da definição quando o total excede o teto. Discriminador exigido: caso que semeia um grupo além do teto e exige `matched=1`.
-- **Bloqueador:** nenhum técnico — é decisão de escopo com custo a medir. Herdeira natural é a frente **M4** (autoria/simulação na UI), dona da experiência de quem lê o resultado do dry-run.
-- **Origem:** ETAPA 8 do [PROMPT_CTX_MOTOR_AGREGACAO](../work/done/PROMPT_CTX_MOTOR_AGREGACAO.md), 2026-08-21 (ELO6 da cadeia §5.2 — o elo inconclusivo foi o que revelou a amostragem).
-
 ## §15 — Correções pós-revisão da M-EXA (contagem exactly-once)
 
-### [M-EXA] DT-VALIDATION-RUNTIME-PENDING-06 — correções F10/F11 sem observação em runtime (sessão CF expirada)
+## §16 — Manutenção de sistemas e fontes (PROMPT_CTX_SOURCES_MANUTENCAO)
 
-- **ID:** DT-VALIDATION-RUNTIME-PENDING-06
-- **Tipo:** Validação de runtime pendente (DT_GUIDE §6.5)
+### [MS] DT-CTX-PUSH-SOURCE-UI-01 — fonte no regime PUSH não é criável por tela nenhuma
+
+- **ID:** DT-CTX-PUSH-SOURCE-UI-01
+- **Tipo:** Lacuna de superfície (anunciado no catálogo, sem caminho de tela)
 - **Severidade:** 🟠 Média
-- **Arquivos afetados:** `srv/lib/classifier.js` — `registrarContribuicao` (carimbo `recordedAt` medido no instante da ESCRITA — correção do F10) e `renovarLease` + a chamada por lote (correção do F11)
-- **Sintoma:** as duas correções nasceram de revisão adversarial **posterior** ao arquivamento do par. O F10 foi reproduzido por script do cético — a fronteira de eras do expurgo cortava o lado errado e deixava **estado vivo com livro vazio**, produzindo falso negativo e recontagem ao mesmo tempo. Estão provadas localmente (suíte 52/52, caso novo `TC-EXA-7c`, mutação `M-EXA-11` derrubando-o com reversão por hash), mas **não observadas em HANA**: o DEV segue com o binário anterior. O F10 é **exclusivo do caminho HANA** — a sobreposição entre execuções não é executável em SQLite —, então é exatamente lá que a prova falta.
-- **Impacto / Risco:** o DEV mantém o comportamento defeituoso até o redeploy; medição feita nele sobre a fronteira de eras mede o código antigo. O `.mtar` novo **já está construído** (`MBT exit=0`, artefato conferido carregando as duas correções) — falta só publicar.
-- **(1) Comando exato:** `cf login` (ato do operador); depois, do caminho sem acento, `mbt build > /tmp/mbt.log 2>&1; MBT=$?` e `[ "$MBT" -eq 0 ] && cf deploy mta_archives/mav-context-engine_1.0.0.mtar -f`; conferir o binário no droplet com `cf ssh mav-ctx-srv -c "grep -c renovarLease /home/vcap/app/srv/lib/classifier.js"`; então rodar o probe dos elos F10/F11 (preparado em `scratchpad/probe-exa-f10.js`).
-- **(2) Output esperado concreto:** o `grep` no droplet devolve **2**; o elo F10 devolve `revive de job antigo → livro=1, estado=1` (a contribuição sobreviveu) e **nunca** `livro=0`; o elo F11 mostra `leaseUntil` avançando entre lotes com o **mesmo** `holder`.
-- **(3) Bloqueador (atualizado em 2026-08-23, tarde):** o bloqueio original (sessão CF expirada) foi resolvido pelo operador e **as 6 correções estão publicadas no droplet** — conferidas por `grep` uma a uma, incluindo F14/F15/F16/F17 da segunda rodada de revisão. O que impede a prova agora é **instabilidade do ambiente DEV após o religamento do HANA free tier**: o probe falha de forma intermitente em pontos diferentes (`Pool resource could not be acquired within 1s`, `Pool failed connecting to 'undefined'`, `could not get valid credentials from Service Manager`) e, na última tentativa, travou 10 minutos sem erro. O produto em si está saudável (worker processando o tenant normalmente). Mitigações já entregues: **pool configurado** nos dois `package.json` (raiz e sidecar, pitfall §2.2 — vale a partir do próximo deploy) e o probe (`scratchpad/probe-exa-f10.js`) ganhou warm-up com retry, pré-limpeza própria e wrappers corrigidos para tx de tenant (`db.run` cru resolvia tenant `undefined` em HANA — bug do instrumento, corrigido). **Caminho recomendado:** rodar os elos desta DT logo após o deploy da ETAPA 9 da M5, na mesma sessão — ambiente recém-deployado e aquecido, já com o pool novo valendo.
-- **Origem:** revisão adversarial pós-execução do par [PROMPT_CTX_MOTOR_CONTAGEM_EXATA](../work/done/PROMPT_CTX_MOTOR_CONTAGEM_EXATA.md), findings F10–F13, 2026-08-23.
-## §16 — M5 / Porte do corpus de Audit Log (PROMPT_CTX_MOTOR_PORTE_REGRAS)
+- **O defeito:** o catálogo de tipos anuncia `S4HANA` com o conector `S4_EVENTS` como **disponível**, e o backend está pronto (`srv/connectors/push.js`, guard XOR pull×push em `srv/service.js`, action `regeneratePushCredential` em `srv/service.cds:271`). Mas **nenhum app do shell chama `regeneratePushCredential`**, e o passo 1 do assistente oferece apenas destinations via `listSourceCandidates` — que fonte push, por definição, não tem. Um cliente que habilite eventos no S/4 vê o tipo anunciado e não consegue criar a fonte por tela nenhuma.
+- **Por que não entrou neste par:** o [PLAN_CTX_SOURCES_MANUTENCAO](../work/done/PLAN_CTX_SOURCES_MANUTENCAO.md) §9.2 declara criar fonte fora de escopo — a fonte nasce no assistente, e o assistente é de outra frente. Corrigir aqui seria mudar o fluxo de nascimento por dentro de um PLAN de manutenção.
+- **Arquivo afetado:** `mav-context-engine-shell/apps/ctx-onboarding/webapp/controller/Wizard.controller.js` (passo 1) e o catálogo `srv/catalog/system-types.v1.json`.
+- **Gatilho para reabrir:** primeiro cliente com eventos S/4 habilitados, ou a decisão de tirar `S4HANA` de `available` no catálogo enquanto não houver tela.
+- **Origem:** [PROMPT_CTX_SOURCES_MANUTENCAO](../work/done/PROMPT_CTX_SOURCES_MANUTENCAO.md), ETAPA 7 (2026-08-26); levantada na revisão de arquitetura que originou o PLAN.
 
-### [M5] DT-CTX-PACK-SNAPSHOT-V1-SHAPE-01 — install e sync publicam `value` de `IN_LIST` em formas diferentes
+### [MS] DT-CTX-409-NOMES-TECNICOS-01 — a recusa por dependentes mostra nomes internos de entidade, em inglês
 
-- **ID:** DT-CTX-PACK-SNAPSHOT-V1-SHAPE-01
-- **Tipo:** Divergência de forma entre dois caminhos que deveriam convergir
+- **ID:** DT-CTX-409-NOMES-TECNICOS-01
+- **Tipo:** Texto ao usuário — mistura de idioma e vocabulário interno
 - **Severidade:** 🟢 Baixa
-- **Arquivos afetados:** `srv/service.js` (`installContentPack`, montagem do snapshot v1) e `srv/lib/pack-sync.js` (`publish`)
-- **Contexto:** os dois usam o MESMO `buildDefinition` (`srv/lib/rule-definition.js`), e é ele que faz a árvore da ADR-0033 viajar nos dois caminhos. No modo **v1 discreto**, porém, o install monta do objeto do CATÁLOGO — onde `value` de `IN_LIST` é **array** — e o sync monta da LINHA do banco, onde a mesma informação já é **string JSON**. Medido: `{"value":["a","b"]}` no install contra `{"value":"[\"a\",\"b\"]"}` no sync, para a mesma regra.
-- **Impacto / Risco:** **nenhum no veredito** — medido que `compile` aceita as duas formas e produz o mesmo resultado (`casa evento? true` nas duas). O custo é de trilha: a mesma regra publicada pelo install e depois republicada pelo sync gera `snapshotHash` diferente sem nenhuma mudança de conteúdo, e uma comparação byte a byte entre versões acusaria diferença falsa.
-- **Por que não foi corrigida aqui:** uniformizar exige mudar a string publicada de **um dos dois lados**, e o snapshot v1 é congelado byte a byte desde a F2 — `TC-DSL-12` e a mutação `M-DSL-5` guardam exatamente isso. Mexer nele sem decisão poluiria a trilha de toda matriz republicada, que é o dano que a regra do congelamento existe para evitar.
-- **O que precisa ser decidido:** qual lado passa a mandar. Alternativas: (a) o sync desserializa `value` antes de montar (alinha ao install, muda a trilha das republicações existentes); (b) o install serializa (alinha ao sync, muda a trilha das instalações novas); (c) aceitar a divergência e comparar versões pelo conteúdo compilado, nunca pela string.
-- **Origem:** revisão adversarial da entrega [PROMPT_CTX_MOTOR_PORTE_REGRAS](../work/done/PROMPT_CTX_MOTOR_PORTE_REGRAS.md), 2026-08-23.
+- **O que o usuário lê hoje** (observado no app deployado, em 2026-08-28, ao tentar excluir um sistema com fonte anexada):
+  > Não é possível excluir **Systems**: 1 **Sources** (1 registro(s) no total). Exclua ou desvincule os dependentes primeiro — ou desative em vez de excluir.
+- **Os dois defeitos na mesma frase:** (a) `Systems` e `Sources` são os nomes **técnicos das entidades**, não os rótulos do produto ("sistema", "fontes") — o cliente não tem por que conhecê-los; (b) estão em **inglês** dentro de uma frase em português, numa sessão com `sap-language=pt`. A tela mostra a mensagem verbatim, e está certa em fazê-lo (`<shell>/docs/qualidade-ui.md` §7) — quem precisa mudar é quem **redige** a mensagem.
+- **Onde nasce:** `srv/lib/referential-integrity.js` monta o texto a partir do `label` declarado no mapa de arestas (hoje `label: 'Sources'`) e do nome da entidade pai recebido por parâmetro (`'Systems'`, de `srv/service.js:432`).
+- **Onde consertar:** dar às arestas um rótulo **traduzível** em vez de literal — o mesmo caminho que o resto do serviço já usa para responder ao `Accept-Language`. É a mesma **família** da [`DT-CTX-I18N-BACKEND-01`](#8--f7--ui-e-work-zone-prompt_ctx_ui_workzone) (texto que nasce fora de request), mas **não deve sair junto com ela**: a I18N está travada por uma decisão de produto (de quem é o idioma do destinatário do digest) e esta aqui não depende de nada. Casar as duas seria herdar um bloqueio que esta não tem.
+- **Por que é baixa:** a mensagem é compreensível e a ação a tomar está correta e em português; o que vaza é vocabulário interno, não a orientação.
+- **Origem:** validação em navegador do [PROMPT_CTX_SOURCES_MANUTENCAO](../work/done/PROMPT_CTX_SOURCES_MANUTENCAO.md), passo 4 dos 8 (2026-08-28).
 
-### [M5] DT-CTX-VOCAB-PORTA-UNICA-01 — o gate de vocabulário valida contra a UNIÃO das portas, não contra a porta do pack
+## §17 — Acesso pelo Work Zone (PROMPT_CTX_WORKZONE_SERVING)
 
-- **ID:** DT-CTX-VOCAB-PORTA-UNICA-01
-- **Tipo:** Gate largo demais (aceita o que nunca vai casar)
-- **Severidade:** 🟢 Baixa
-- **Arquivos afetados:** `srv/lib/rule-attributes.js` (`catalogFields`), consumido por `srv/lib/content-packs.js` (`assertValid`) e pelos call sites de escrita do service
-- **Contexto:** `catalogFields()` devolve as **30** chaves do produto, que são a união da porta AUDITLOG (26) com as 4 exclusivas da porta PUSH (`ceType`, `ceSource`, `ceSubject`, `objectKey`). O gate confere pertencimento a essa união. Desde que o pack passou a declarar `connectorType` (esta entrega), existe um alvo mais estreito que o gate não usa: uma regra de um pack `AUDITLOG` que enderece `ceType` é **aceita** e nunca casa evento nenhum.
-- **Impacto / Risco:** baixo hoje — nenhuma regra do catálogo real cai nesse caso (medido: as 32 do corpus usam 18 chaves, todas da porta AUDITLOG), e o `TC-PORT-16` pegaria o sintoma em qualquer regra que tenha payload de referência. O risco é de conteúdo futuro escrito à mão.
-- **O que precisa ser feito:** o catálogo de atributos precisa **carregar a porta** de cada chave — hoje a informação existe só na prosa da doc e no nome do campo. Com ela, `assertValid` filtra o vocabulário pelo `connectorType` do pack antes de compilar. É mudança no catálogo (território da M2), não no caminho do pack.
-- **Origem:** revisão adversarial da entrega [PROMPT_CTX_MOTOR_PORTE_REGRAS](../work/done/PROMPT_CTX_MOTOR_PORTE_REGRAS.md), 2026-08-23.
+Resíduos da execução de [PROMPT_CTX_WORKZONE_SERVING](../work/done/PROMPT_CTX_WORKZONE_SERVING.md) (2026-08-28), que resolveu a dívida do serving do componente pela forma federada do Work Zone (fechada na [RESOLVIDA §22](../work/done/DIVIDA_TECNICA_RESOLVIDA.md)).
+
+### [F28] DT-CTX-WZ-URLS-ABSOLUTAS-01 — chamadas de dados raiz-absolutas batem na raiz do launchpad
+
+- **Tipo:** Contrato de URL entre as duas superfícies (ADR-0013 "duas superfícies, um artefato") indefinido.
+- **Sintoma:** com o app renderizado pelo tile do Work Zone, `GET https://<assinante>.launchpad…/user-api/currentUser` e `…/odata/v4/main/listSystemTypes()` respondem **404** — nos dois sites. No approuter customizado as mesmas chamadas funcionam.
+- **Causa (medida):** o artefato usa caminhos **raiz-absolutos**: 6 manifests com `dataSources.mainService.uri = "/odata/v4/main/"`; a fonte única `apps/shared/` (`base-controller-core.js:63`, `user-scopes.js:38`, `session-guard.js:263`, `odata-paging.js`) e 1–2 arquivos próprios por app (`Component.js`, `model/backend.js`, `service/Api.js`/`Backend.js`, `ext/lib/write.js`, `annotations.xml`). No standalone eles casam as rotas 2–3 do `xs-app.json` central; no Work Zone o app vive sob `/<appHostId>.mavctxengine.<app>/~token~/` e o approuter gerenciado só aplica o `xs-app.json` **do app** (que já roteia `odata/v4/main` e `user-api`) a caminhos **sob esse prefixo**. A norma `ui5-frontend.md` §6.4/§7.1 codifica o absoluto.
+- **Por que nenhuma superfície pode ser escolhida:** absoluto serve o standalone e quebra o Work Zone; relativo serve o Work Zone e, no standalone, `/ctx-runs/odata/…` cai na rota 10 (`^/ctx-runs/(.*)$ → repositório`) e vira "arquivo inexistente". E "relativo" tem de ser relativo ao **componente**, não ao documento — no Work Zone o documento é o `html5-ui5appruntime.html` do Portal.
+- **O que precisa ser feito:** frente própria `PLAN_CTX_WORKZONE_URLS_RELATIVAS` — URLs relativas ao componente (manifest + helper único no `shared/` + arquivos próprios), rotas genéricas no `xs-app.json` central antes das rotas por app, tabela de corrida do standalone, norma atualizada e check executável que proíba raiz-absoluto em `webapp/`.
+- **Prioridade Alta:** é o que separa "o app abre no Work Zone" de "o app funciona no Work Zone". Não bloqueia o caminho padrão.
+- **Origem:** [PROMPT_CTX_WORKZONE_SERVING](../work/done/PROMPT_CTX_WORKZONE_SERVING.md) F28/F29 (2026-08-28).
+
+### [F7] DT-CTX-SHELL-ROTA-ORFA-01 — rota sem prefixo de tenant viva no runtime, removida do `mta.yaml`
+
+- **Tipo:** Deriva entre descriptor e runtime.
+- **Sintoma:** `cf app mav-ctx-shell` lista a rota `mav-ctx-shell.cfapps.us10-001.hana.ondemand.com` (sem prefixo de tenant), embora o `mta.yaml` do shell declare só a curinga `*-mav-ctx-shell.<domínio>` e documente em `:85-93` que a rota sem prefixo foi **removida de propósito** em 2026-08-10 (o `TENANT_HOST_PATTERN` captura tenant vazio e o OAuth quebra de forma indecifrável).
+- **Causa:** `keep-existing-routes: true` (`mta.yaml:81`) — o deploy não converge o estado de rotas para o declarado.
+- **O que precisa ser feito:** decidir entre `cf unmap-route` da rota órfã (com o cuidado de que ela responde 302 → `/ctx-launchpad/` hoje e alguém pode estar usando) ou documentá-la como intencional; em qualquer caso, alinhar o `mta.yaml`. Não foi tocada na entrega porque mexe no roteamento do caminho padrão, que está saudável.
+- **Gatilho para reabrir:** qualquer trabalho que toque roteamento ou onboarding de tenant no shell.
+- **Prioridade Média.**
+- **Origem:** [PROMPT_CTX_WORKZONE_SERVING](../work/done/PROMPT_CTX_WORKZONE_SERVING.md) F7 (2026-08-24).

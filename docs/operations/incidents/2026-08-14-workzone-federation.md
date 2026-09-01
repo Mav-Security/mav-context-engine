@@ -1,6 +1,61 @@
 # Incidente — federação Work Zone do MAV Context Engine (DEV, 2026-08-12→14)
 
-Dossiê completo da investigação da federação no SAP Build Work Zone: causas encontradas e corrigidas, matriz de conformidade com os guias SAP, experimentos controlados e o defeito remanescente de serving que aguarda resposta da SAP.
+Dossiê completo da investigação da federação no SAP Build Work Zone: causas encontradas e corrigidas, matriz de conformidade com os guias SAP, experimentos controlados e o resíduo de serving — reaberto e reduzido pela metade em 2026-08-23.
+
+## Reabertura em 2026-08-23 — metade era configuração nossa
+
+O incidente foi fechado em 2026-08-14 com o veredito "configuração nossa completa; escalar para a SAP". **Esse veredito estava errado pela metade.** Ao retomar o sintoma, foi encontrada uma lacuna própria:
+
+**Faltava a destination de RUNTIME da business solution.** A integração exige DUAS destinations de subaccount — a design-time, de onde o canal lê o `cdm.json` (a `mav-ctx-cdm`, que existia), e a runtime, por onde o approuter serve os arquivos do app (que **não existia**). Medido por três ângulos independentes: `cf html5-list -d` devolvia tabela vazia, `cf html5-list -di` idem, e a leitura direta das 4 destinations da subaccount não achava nenhuma com `sap.cloud.service` + `html5-apps-repo.app_host_id`.
+
+Criada a destination com `sap.cloud.service: mavctxengine`, as 7 aplicações passaram a ser listadas e a rota canônica passou a servir:
+
+| URL | Antes | Depois |
+|---|---|---|
+| `/mavctxengine.ctxonboarding/manifest.json` | 404 | **200** |
+| `/mavctxengine.ctxonboarding/~<deploy>~/Component-preload.js` | 404 | **200** |
+
+As duas destinations passaram a ser declaradas no `mta.yaml` do shell: o sumiço silencioso de uma delas foi a causa, e configuração de cockpit não deixa rastro.
+
+**O que era medição errada no dossiê original:** o `500 Invalid VCAP credentials for business service: html5-apps-repo part is missing` não era defeito da plataforma — era a mensagem literal do approuter dizendo que a credencial de business service não trazia a parte `html5-apps-repo`. A rota `<solução>.<app>` existia e falhava por dentro justamente por isso.
+
+**O que sobrou, e é o resíduo real:** o FLP monta a forma **federada** `/<appHostId>.<solução>.fdcCache_<appHostId>/~<ts>~/apps/<app>/<recurso>` — consequência de o canal ser do tipo *HTML5 Content Provider* — e nenhum approuter da conta roteia essa forma. Medido em 2026-08-23:
+
+| Forma da URL | Approuter gerenciado |
+|---|---|
+| `/<solução>.<app>/…` | **200** |
+| `/<appHostId>.<solução>.<app>/…` | 404 |
+| `/<appHostId>.<app>/…` | 404 |
+| `/<app>/…` | 404 |
+
+Apontar a runtime destination do canal direto para o `html5-apps-repo-rt` troca o 404 por **401 `Authorization header missing`**: o navegador chama o repositório sem token. O approuter **customizado** também não serve a forma federada — suas rotas são explícitas por app e o catch-all `^/(.*)$ → static` absorve o resto (medido: caminho inexistente e caminho válido devolvem a mesma página de 692 bytes).
+
+**Encaminhamento:** dar ao approuter customizado uma rota que atenda a forma federada e apontar a runtime destination para ele — frente própria, com PLAN. Prioridade baixa por decisão do operador: o approuter customizado é o caminho **padrão** do produto (ADR-0013) e o Work Zone é conveniência.
+
+**Consequência para o chamado SAP:** não abrir com as evidências de 2026-08-14 como estavam. Metade do sintoma tinha causa nossa, e o que sobra é uma lacuna de rota no nosso approuter, não um defeito da plataforma.
+
+## Resolução em 2026-08-28 — a causa era um portão do approuter gerenciado, não uma rota
+
+O encaminhamento de 2026-08-23 ("rota no approuter customizado") **também estava errado**, e a execução do `PLAN_CTX_WORKZONE_SERVING` o derrubou antes de gastar o experimento: o iframe que o FLP abre é `<RuntimeDestination>/cp.portal/html5-ui5appruntime.html`, um artefato do Portal que **só o launchpad gerenciado serve** — o approuter customizado nunca poderia ser a runtime destination.
+
+**Três correções de leitura, todas por medição:**
+
+1. **O "200 da rota canônica" nunca foi o manifest.** Era a página de login (`text/html`, 838 bytes, `fragmentAfterLogin`). Sem sessão, toda rota que resolve termina em gate `xsuaa`; o par 200×404 discrimina *resolução de rota*, não entrega de conteúdo. A afirmação "serving da canônica funciona" (reabertura de 23/08, acima) deve ser lida como "a rota resolve".
+2. **O 404 era por app, não por rota nem por host.** A forma federada de 3 segmentos **é** roteável: o app técnico `fdcCache_*` respondia nela (200/login) enquanto os 7 apps davam `404 Not Found` seco — nos dois launchpads (provider e assinante). O launchpad do próprio assinante dava o mesmo 404: trocar a URL da Runtime Destination nunca resolveria.
+3. **O portão está no código do approuter gerenciado** (`@sap/approuter` 20.10.0, `lib/utils/html5-repo-utils.js:364-372`): um app só entra no cache de runtime — e só ganha a URL federada — se a metadata do repositório trouxer `configuration.HTML5Runtime_enabled` ou credenciais `xsuaa`/`identity` embutidas; o app técnico passa pela exceção `applicationType === 'technical'`. Os nossos tinham em `com.sap.service-credentials` apenas `html5-apps-repo`.
+
+**A correção:** uma linha no `mta.yaml` do shell — `HTML5Runtime_enabled: true` em `mav-ctx-app-content.parameters.config` (tudo em `config` vira `configuration.<chave>` na metadata, provado por ida e volta com `destinations`). A SAP documenta a flag na instância do destination service; aqui isso foi testado primeiro (`cf update-service … HTML5Runtime_enabled=true`) e ficou **inerte por 9 min** — a instância é do engine, o deployer só estampa o `config` do próprio módulo (cross-MTA, ADR-0002); revertido. Com a flag no app-content, o upload do conteúdo às 19:14:12Z abriu o portão **em 1 min**: forma federada 404 → 200 nos dois launchpads, e **o operador abriu o tile no site do assinante e o app renderizou**. Retrocompatibilidade do approuter customizado idêntica ao baseline (302 / 200 / 200 / 7 apps).
+
+**O que a investigação também fechou:**
+
+- O Channel Manager do assinante lê destinations da **própria** subaccount (cópias importadas). A cópia de `mav-ctx-runtime-local` apontava para o launchpad do provider (corrigida pelo operador para o subdomínio do assinante) e a de `mavctxengine` está sem `html5-apps-repo.app_host_id` — é o 500 da forma canônica no assinante, pendente no cockpit.
+- Tipo de canal **não era a causa**: o operador criou um canal Local/Subscribed (`mavctxengine_sub`) além do Remote existente e o 404 foi idêntico nos dois antes da flag. Com a flag, ambos servem. **Correção de registro:** a "Reabertura em 2026-08-23" e o fecho de 14/08 afirmam que um canal Local/Subscribed foi criado em 14/08 (relatório 7/7); o operador afirma em 2026-08-28 que sempre usou Remote e nunca o havia criado — fica registrado que o canal Subscribed com prova de funcionamento é o de 28/08.
+- 6 de 7 apps no Content Manager é intencional: `ctx-launchpad` é o launchpad standalone e não é referenciado por catálogo/grupo/papel.
+- A rota sem prefixo `mav-ctx-shell.cfapps…` sobrevive no runtime por `keep-existing-routes` apesar de removida do `mta.yaml` (`DT-CTX-SHELL-ROTA-ORFA-01`).
+
+**Resíduo real, agora nomeado:** com o app renderizado, as chamadas de dados (`/user-api/currentUser`, `/odata/v4/main/…`) batem na **raiz do launchpad** e dão 404 — os apps usam caminhos raiz-absolutos, que servem o standalone e não o Work Zone. É o contrato de URL entre as duas superfícies (ADR-0013), frente própria: `DT-CTX-WZ-URLS-ABSOLUTAS-01` / `PLAN_CTX_WORKZONE_URLS_RELATIVAS`.
+
+**Consequência para o chamado SAP:** não há chamado a abrir. Nenhuma das causas era da plataforma.
 
 ## Experimentos controlados de ID (2026-08-14)
 

@@ -82,12 +82,42 @@ function buildDefinition(rule, sourceIds = []) {
   return {
     field: rule.field,
     operator: rule.operator,
-    value: rule.value,
+    value: valorDoSnapshot(rule),
     criticality: rule.criticality,
     cooldownMinutes: rule.cooldownMinutes,
     notify: rule.notify,
     sources: sourceIds,
   };
+}
+
+/**
+ * `value` do snapshot v1, na forma SEMÂNTICA — lista de `IN_LIST` sai como
+ * ARRAY, venha ela do catálogo (onde já é array) ou da linha do banco (onde é
+ * string, porque coluna não guarda lista).
+ *
+ * Existe porque os dois caminhos que publicam snapshot liam fontes diferentes e
+ * emitiam formas diferentes para o MESMO conteúdo: o install monta do objeto do
+ * catálogo, o `publish` do pack-sync monta da linha. O resultado era um
+ * `snapshotHash` de matriz que dependia de COMO o tenant chegou àquele conteúdo
+ * — instalando ou sincronizando —, e não do conteúdo em si: dois tenants com a
+ * mesma regra ficavam incomparáveis, e a diferença era função da data de
+ * instalação, porque a v1 é história imutável e nunca é reescrita.
+ *
+ * A forma canônica é o array: o `value` de um `IN_LIST` É uma lista, e a string
+ * é artefato de armazenamento — JSON escapado dentro de JSON no contrato
+ * publicado. Os demais operadores não são tocados: o snapshot v1 deles segue
+ * byte a byte o que é desde a F2 (TC-DSL-12).
+ */
+function valorDoSnapshot(rule) {
+  if (rule.operator !== 'IN_LIST' || typeof rule.value !== 'string') return rule.value;
+  try {
+    const lista = JSON.parse(rule.value);
+    return Array.isArray(lista) ? lista : rule.value;
+  } catch {
+    // Coluna ilegível não vira exceção aqui: quem valida é a escrita. Emitir o
+    // que está lá preserva o comportamento anterior no caso degenerado.
+    return rule.value;
+  }
 }
 
 module.exports = { buildDefinition, parseWhen, parseAggregate };

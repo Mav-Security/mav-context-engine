@@ -14,7 +14,7 @@ Há ainda uma propriedade do canal que condiciona o modelo de estado: em SMTP, a
 
 ## Decisão
 
-1. **Default do produto:** Mail Destination **central do provider** — remetente fixo do domínio do provider, sem `from` customizável; destinatários por tenant no modelo de dados (destinos **tipados**).
+1. **Default do produto:** Mail Destination **central do provider** — remetente fixo do domínio do provider, sem `from` customizável. Esta decisão trata do **canal de saída**; a quem o resumo é endereçado é escopo do [ADR-0024](ADR-0024-matrizes-de-regras-como-unidade-de-ativacao.md).
 2. **Modos avançados por tenant:** destination de e-mail própria do tenant e ANS do próprio tenant — mesma implementação de publishers, resolução por configuração.
 3. **Contrato anti-falso-SENT:** `SENT` só com identificador **real** de entrega do canal; aceito-sem-identificador vira estado próprio com motivo tipado; identificador interno nunca ocupa o campo de correlação.
 4. **Nenhum artefato de extração é anexado** a e-mail — o resumo leva link autenticado (dado sensível não trafega em anexo).

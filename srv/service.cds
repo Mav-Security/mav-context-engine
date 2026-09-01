@@ -50,6 +50,20 @@ service MainService {
    * legível nem escrevível pela API — nasce e rotaciona só pela action
    * `regeneratePushCredential`, que o devolve em claro UMA vez.
    */
+  /*
+   * A busca livre da tela precisa alcançar o NOME DO SISTEMA.
+   *
+   * Sem `@cds.search` o CAP pesquisa só as Strings PRÓPRIAS da entidade —
+   * e o "Sistema" que o usuário vê na lista de Fontes é `system.name`, que
+   * mora em OUTRA tabela (a coluna daqui é a chave estrangeira `system_ID`,
+   * renderizada como texto por `Common.Text`). Resultado: digitar o nome do
+   * sistema no campo Procurar devolvia LISTA VAZIA.
+   *
+   * A lista é EXPLÍCITA e tem de continuar completa: anotar qualquer
+   * elemento DESLIGA o conjunto default do CAP, então um `@cds.search` com
+   * um campo só encolheria a busca que hoje funciona em vez de ampliá-la.
+   */
+  @cds.search: { destinationName, connectorType, system.name }
   @(restrict: [{ grant: 'READ', to: 'Viewer' }, { grant: '*', to: 'Admin' }])
   entity Sources as projection on db.Sources excluding { pushCredentialHash };
 
@@ -425,6 +439,14 @@ service MainService {
   type DryRunResult {
     evaluated : Integer;
     matched   : Integer;
+    /**
+     * A base de eventos bateu no teto de `maxEvents`? Quando `true`, a
+     * simulação NÃO viu a base inteira e `matched` é um piso, não um total —
+     * sem este sinal, `matched: 0` sobre base cortada é indistinguível de
+     * "a regra não casa nada". Vale sobretudo para regra de agregação, em que
+     * o grupo precisa estar inteiro na amostra para cruzar o limiar.
+     */
+    truncated : Boolean;
     sample    : many DryRunSample;
   }
 

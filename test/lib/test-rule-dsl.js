@@ -377,6 +377,40 @@ check('TC-DSL-12: buildDefinition de regra simples — string idêntica; árvore
 });
 
 // ═══════════════════════════════════════════════════════════════════════════
+// TC-DSL-12b — o snapshot v1 é função do CONTEÚDO, não do caminho que o escreveu
+// ═══════════════════════════════════════════════════════════════════════════
+check('TC-DSL-12b: IN_LIST sai como ARRAY venha do catálogo ou da linha — mesmo hash', () => {
+  const lista = ['destination.created', 'destination.updated', 'destination.deleted'];
+  // Os dois caminhos que publicam snapshot leem fontes diferentes para o MESMO
+  // conteúdo: `installContentPack` monta do objeto do CATÁLOGO (onde `value` já
+  // é array) e o `publish` do pack-sync monta da LINHA do banco (onde é string,
+  // porque coluna não guarda lista). Enquanto emitiam formas diferentes, o
+  // `snapshotHash` da matriz dependia de COMO o tenant chegou àquele conteúdo —
+  // instalando ou sincronizando — e não do conteúdo: dois tenants com a mesma
+  // regra ficavam incomparáveis, e a diferença era função da data de instalação,
+  // porque a v1 é história imutável e nunca é reescrita.
+  const doCatalogo = { field: 'eventType', operator: 'IN_LIST', value: lista, criticality: 'MEDIUM', cooldownMinutes: 60, notify: true };
+  const daLinha = { ...doCatalogo, value: JSON.stringify(lista) };
+
+  const snapCatalogo = JSON.stringify(buildDefinition(doCatalogo, []));
+  const snapLinha = JSON.stringify(buildDefinition(daLinha, []));
+  assert.strictEqual(snapLinha, snapCatalogo,
+    `install e sync publicam formas diferentes para o mesmo conteúdo:\n  catálogo: ${snapCatalogo}\n  linha:    ${snapLinha}`);
+  assert.deepStrictEqual(JSON.parse(snapLinha).value, lista,
+    'a forma canônica do `value` de IN_LIST é o ARRAY — a string é artefato de armazenamento');
+
+  // O veredito não muda em nenhuma das formas (o avaliador aceita as duas).
+  assert.strictEqual(compile(buildDefinition(daLinha, [])).test({ eventType: 'destination.updated' }), true);
+
+  // E o congelamento dos DEMAIS operadores segue de pé: só IN_LIST normaliza.
+  assert.strictEqual(
+    JSON.stringify(buildDefinition({ field: 'eventType', operator: 'EQ', value: '["a","b"]', criticality: 'LOW', cooldownMinutes: 30, notify: true }, [])),
+    '{"field":"eventType","operator":"EQ","value":"[\\"a\\",\\"b\\"]","criticality":"LOW","cooldownMinutes":30,"notify":true,"sources":[]}',
+    'a normalização vazou para um operador que não é IN_LIST',
+  );
+});
+
+// ═══════════════════════════════════════════════════════════════════════════
 // TC-DSL-13 — guard de modo no snapshot (o guard de LINHA é integração)
 // ═══════════════════════════════════════════════════════════════════════════
 check('TC-DSL-13: when+field/operator no mesmo snapshot → rejeição; um modo só → passa', () => {

@@ -4,7 +4,7 @@
 
 ## O que é este repositório
 
-O backend CAP do **MAV Context Engine** (os apps UI5 vivem em repo shell separado — [ADR-0002](docs/architecture/adr/ADR-0002-apps-ui5-em-shell-separado.md)). O produto lê dados de diversas fontes SAP — sistemas BTP e S/4HANA —, converte para um modelo comum, adiciona contexto, aplica regras de classificação e entrega o que importa por notificação periódica e evidência sob demanda; recursos de IA ampliam a análise e um copiloto permite explorar por conversa. Cinco pilares: **Connect · Normalize · Classify · Analyze · Copilot**.
+O backend CAP do **MAV Context Engine** (os apps UI5 vivem em repo shell separado — [ADR-0002](docs/architecture/adr/ADR-0002-apps-ui5-em-shell-separado.md)). O produto lê dados de diversas fontes SAP — sistemas BTP e S/4HANA —, converte para um modelo comum, adiciona contexto, aplica regras de classificação e entrega o que importa por notificação periódica e evidência sob demanda; recursos de IA ampliam a análise — com **motor embarcado** operado pela MAV, rodando continuamente em segundo plano — e um copiloto permite explorar por conversa, na UI do produto ou por canal de agente (A2A/MCP — fases IA-F7/IA-F8 do [roteiro](docs/ROTEIRO_IMPLEMENTACAO.md)). Cinco pilares: **Connect · Normalize · Classify · Analyze · Copilot**.
 
 Os quatro documentos fundadores (leia nesta ordem):
 
@@ -21,7 +21,8 @@ Agentes de IA começam por [AGENTS.md](AGENTS.md); pessoas novas, por [docs/ONBO
 - **Matrizes de regras** — a matriz é a unidade de ativação/publicação (regra é definição de catálogo; `Rules` + `RuleVersions` mantêm histórico, simulação e reversão de conteúdo), sem hierarquias nem discriminadores ([ADR-0024](docs/architecture/adr/ADR-0024-matrizes-de-regras-como-unidade-de-ativacao.md)).
 - **Job Orchestration única** — uma lib de fila para varredura, notificação, extração e ingestão ([ADR-0016](docs/architecture/adr/ADR-0016-job-orchestration-unica.md)).
 - **IA governada** — agência só dentro do produto, consumo só via Orchestration do AI Core ([ADR-0010](docs/architecture/adr/ADR-0010-fronteira-de-acao-da-ia.md), [ADR-0011](docs/architecture/adr/ADR-0011-consumo-de-ia-via-orchestration.md)).
-- Decisões completas no [índice de ADRs](docs/architecture/adr/README.md) (0001–0018).
+- **Motor de IA embarcado é o produto** — a inteligência é da MAV e roda contínua em segundo plano; Joule, catálogo de agentes da SAP e agentes do cliente são **canal** sobre esse motor (A2A/BYOA e MCP), com paridade de capacidade e sem exigir licenciamento de terceiro do assinante ([ADR-0037](docs/architecture/adr/ADR-0037-motor-de-ia-embarcado-e-canal-de-agente.md)).
+- Decisões completas no [índice de ADRs](docs/architecture/adr/README.md).
 
 ## Como rodar
 

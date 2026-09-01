@@ -4,7 +4,7 @@ Apps UI5/Fiori vivem em repositórios shell próprios, com approuter e deploy in
 
 ## Contexto
 
-Um produto CAP/BTP raramente tem um único app de interface: a experiência da MAV em produção é de shells que hospedam vários apps Fiori (tipicamente 6–10) sob um launchpad comum, com approuter próprio. As duas frentes têm toolchains e ciclos diferentes: o backend builda com `cds build` e roda de `gen/srv`; os apps buildam com UI5 Tooling e são servidos do `dist/` de cada app via HTML5 Application Repository — editar `webapp/` sem rebuild não tem efeito.
+Um produto CAP/BTP raramente tem um único app de interface: o arranjo natural é um conjunto de apps Fiori sob um launchpad comum, servidos por um approuter próprio. As duas frentes têm toolchains e ciclos diferentes: o backend builda com `cds build` e roda do diretório gerado; os apps buildam com UI5 Tooling e são servidos do build de cada app via HTML5 Application Repository — editar a fonte sem rebuild não tem efeito.
 
 Além disso, produtos com persona administrativa/provider exigem uma segunda frente de UI com modelo de autenticação e roteamento distinto: um shell interno cujo approuter reescreve as rotas de API para o serviço interno do backend (ex.: `"target": "/internal/$1"`), com apps que não fazem detecção de papel e habilitam todas as features. Misturar essas frentes no repositório do backend acopla ciclos de deploy (uma correção de CSS forçaria redeploy do backend), infla o MTA e mistura modelos de rota/autorização que precisam permanecer distintos. Cada shell ainda carrega convenções próprias de deploy por ambiente (extensões `.mtaext` com parâmetros como tenant host pattern) que não dizem respeito ao backend.
 
@@ -52,3 +52,9 @@ Adotamos a separação por repositórios:
 ## Status
 
 Aceita — 2026-08-04.
+
+- **2026-08-24** — Normalização editorial para a forma "ADR é princípio" (AGENTS.md 12c), autorizada pelo operador: no primeiro parágrafo do Contexto saíram a apelação a experiência de produção com contagem de apps e as âncoras de caminho de build. **Nenhuma definição funcional mudou**: decisão, regras numeradas, alternativas e consequências permanecem as mesmas.
+
+## Observações
+
+- **2026-08-24** — Adendo de regra ([ADR-0007](ADR-0007-operacao-provider-sem-servico-interno.md)): a segunda metade condicional da regra 2 — `<PROJETO>-internal-shell` para persona administrativa/provider — **não se aplica ao MAV Context Engine**, porque o ADR-0007 decidiu que este produto não tem serviço nem shell interno: a operação do provider é feita por runbook e script versionados. O condicional permanece no corpo como princípio válido para qualquer produto derivado do mesmo template; neste repositório ele simplesmente não dispara, e a norma de frontend registra o efeito prático ([ui5-frontend.md §1](../../standards/ui5-frontend.md)).

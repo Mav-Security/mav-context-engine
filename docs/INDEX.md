@@ -6,7 +6,7 @@ Mapa de toda a pasta `docs/`, agrupado por subpasta, com título e resumo extra�
 
 ## docs/
 
-- [Onboarding — os 5 minutos antes de editar qualquer coisa](ONBOARDING.md) — Roteiro mínimo para humanos e agentes antes da primeira edição: ordem de leitura, como rodar testes e lints e o ciclo PLAN→PROMPT→DT resumido.
+- [Onboarding — os 5 minutos antes de editar qualquer coisa](ONBOARDING.md) — Roteiro mínimo para humanos e agentes antes da primeira edição: o que ler conforme a tarefa, como rodar testes e lints e o ciclo PLAN→PROMPT→DT resumido.
 - [Roteiro de Implementação — MAV Context Engine](ROTEIRO_IMPLEMENTACAO.md) — Roteiro operacional do portfólio F0–F8 e do trilho IA-F\*: o ciclo por frente, papéis, pré-requisitos, passos concretos e o gate final de validação.
 
 ## docs/api/
@@ -56,6 +56,7 @@ Mapa de toda a pasta `docs/`, agrupado por subpasta, com título e resumo extra�
 - [ADR-0034 — Superfície de avaliação: vocabulário normalizado e catalogado; payload cru nunca é superfície de regra](architecture/adr/ADR-0034-vocabulario-de-avaliacao-normalizado-x-payload-cru.md) — Regras avaliam exclusivamente chaves normalizadas derivadas na ingestão e catalogadas; o registro cru jamais é endereçável por regra.
 - [ADR-0035 — Agregação de eventos: janela fixa ancorada na época e estado persistido com disparo único por corrida](architecture/adr/ADR-0035-agregacao-janela-tumbling-e-estado-persistido.md) — Regra de agregação conta eventos casados numa janela fixa ancorada na época; o estado vive em entidade do tenant e o disparo é decidido por escrita condicional.
 - [ADR-0036 — Contagem exactly-once por livro de contribuições](architecture/adr/ADR-0036-contagem-exactly-once-livro-de-contribuicoes.md) — Efeito de contagem é exactly-once por evento: contribuição com unicidade natural, atômica com o efeito; exclusão mútua é otimização, nunca correção.
+- [ADR-0037 — Motor de IA embarcado é o produto; canal de agente é distribuição](architecture/adr/ADR-0037-motor-de-ia-embarcado-e-canal-de-agente.md) — A inteligência é motor próprio, embarcado e de execução contínua; copiloto, catálogo e agente de terceiro são canais de distribuição sobre esse mesmo motor.
 - [ADRs — Registro de Decisões de Arquitetura](architecture/adr/README.md) — Regras do registro de decisões: numeração sequencial, formato fixo, corpo inalterável após aceite (adendos só na seção Observações) e substituição por ADR novo.
 - [TEMPLATE_ADR — Esqueleto copiável de ADR](architecture/adr/TEMPLATE_ADR.md) — Esqueleto copiável de ADR: copie tudo abaixo da linha horizontal para `ADR-NNNN-<slug>.md` neste diretório e preencha os marcadores.
 
@@ -90,7 +91,7 @@ Mapa de toda a pasta `docs/`, agrupado por subpasta, com título e resumo extra�
 
 ## docs/operations/incidents/
 
-- [Incidente — federação Work Zone do MAV Context Engine (DEV, 2026-08-12→14)](operations/incidents/2026-08-14-workzone-federation.md) — Dossiê completo da investigação da federação no SAP Build Work Zone: causas encontradas e corrigidas, matriz de conformidade com os guias SAP, experimentos controlados e o defeito remanescente de serving que aguarda resposta da SAP.
+- [Incidente — federação Work Zone do MAV Context Engine (DEV, 2026-08-12→14)](operations/incidents/2026-08-14-workzone-federation.md) — Dossiê completo da investigação da federação no SAP Build Work Zone: causas encontradas e corrigidas, matriz de conformidade com os guias SAP, experimentos controlados e o resíduo de serving — reaberto e reduzido pela metade em 2026-08-23.
 
 ## docs/operations/runbooks/
 
@@ -128,11 +129,13 @@ Mapa de toda a pasta `docs/`, agrupado por subpasta, com título e resumo extra�
 
 - [PLAN — Porta push Event Mesh (F4b): a única integração S/4HANA do produto](work/PLAN_CTX_INGESTAO_S4_PUSH.md) — **TL;DR:** Materializa a porta **push** do ADR-0017 — S/4HANA (privado ou cloud) emite eventos de negócio **outbound** para o Event Mesh na subaccount do assinante, e o Event Mesh entrega por **webhook CloudEvents** num endpoint do CTX que valida origem/assinatura, enfileira **`INGEST`** (fila única, executor novo) e converge no MESMO pipeline do pull (Normalize → Classify → digest), com dedupe pela UNIQUE de `Events`. É a **única porta S/4 do produto** (ADR-0029 — sem Cloud Connector, sem credencial de ERP custodiada pelo provider, cliente escolhe o que emite) e a **prova prática** da promessa de extensibilidade do master §3.3: fonte push nova = registro + mapper, zero edição em scan/digest. Resultado observável: CloudEvent válido → `Events` + `Findings`; origem inválida → recusa tipada; replay → dedupe silencioso (TC-CTX-18) e nenhuma escrita a sistema conectado em nenhum fluxo (TC-CTX-23).
 - [PLAN — MAV Context Engine: produto greenfield SAP-first (master do portfólio)](work/PLAN_CTX_MASTER.md) — **Produto:** **MAV Context Engine** — *AI-powered contextualization, classification and analysis for SAP data.* Os cinco pilares (Connect · **Normalize** · Classify · Analyze · **Copilot**) e a arquitetura estão em `docs/architecture/OVERVIEW.md`; o posicionamento de mercado e a dor resolvida, em `docs/business/POSICIONAMENTO_MERCADO.md`; este PLAN é a decisão de engenharia que os realiza.
+- [PLAN — Contrato de URL das duas superfícies: o mesmo artefato funciona no approuter standalone E no Work Zone](work/PLAN_CTX_WORKZONE_URLS_RELATIVAS.md) — **TL;DR:** Desde 2026-08-28 o tile do Work Zone abre o app — e o app **não carrega dados**: `user-api/currentUser` e `odata/v4/main/…` vão para a **raiz do launchpad** e dão 404, porque o artefato usa caminhos **raiz-absolutos** (`/odata/…`, `/user-api/…`). Absoluto serve o approuter standalone e quebra o Work Zone; relativo serve o Work Zone e quebra o standalone. Nenhuma superfície pode ser escolhida: o que falta é o **contrato de URL** entre elas, que o ADR-0013 ("duas superfícies, um artefato") exige e ninguém definiu. Esta frente o define e o executa — URLs relativas ao **componente** nos 7 apps (manifests + helper único no `shared/` + arquivos próprios), rotas genéricas no `xs-app.json` central do standalone, norma atualizada e **check executável** que proíbe a regressão. Resultado: o **mesmo `.mtar`** carrega dados nas duas superfícies.
 - [PROMPT — Porta push Event Mesh (F4b): webhook CloudEvents, executor `INGEST` e o tipo `S4HANA` no catálogo](work/PROMPT_CTX_INGESTAO_S4_PUSH.md) — **Ref:** PLAN_CTX_INGESTAO_S4_PUSH.md (fonte da verdade das decisões — este PROMPT executa, não re-decide); implementação de referência do pipeline pull: `srv/connectors/scan.js` (executor + dedupe por UNIQUE em `:187-200`), `srv/connectors/normalize.js` (registry `MAPPERS` em `:219`), `srv/connectors/check.js` (registry `PROBES` em `:107`), `srv/lib/classifier.js:248` (`classifyPending`), `srv/lib/job-queue.js` (enqueue/claim); ADR-0017, ADR-0029, ADR-0023; docs/api/02_Ingestao_e_Fontes.md; docs/api/00_Contrato_de_Erro.md.
+- [PROMPT — Contrato de URL das duas superfícies: URLs relativas ao componente, rotas genéricas no standalone, check executável](work/PROMPT_CTX_WORKZONE_URLS_RELATIVAS.md) — **Ref:** PLAN_CTX_WORKZONE_URLS_RELATIVAS.md (fonte da verdade das decisões — este PROMPT executa, não re-decide); artefatos **verificados** em `anexos/PLAN_CTX_WORKZONE_URLS_RELATIVAS/` (`app-url.js`, `check-urls.js`, `test-app-url.js` — copiar verbatim; `desenho-verificado.txt` — o desenho completo, com os textos integrais da norma); PROMPT_CTX_WORKZONE_SERVING (a frente anterior — abriu o portão `HTML5Runtime_enabled`; esta começa no elo 6); norma ui5-frontend.md (será alterada); runbook §8.3.
 - [Trabalho em execução — pares PLAN/PROMPT](work/README.md) — Onde vivem os pares PLAN/PROMPT em andamento, como nomeá-los e quando (e como) eles são arquivados em `done/`.
 
 ## docs/work/done/
 
-- [work/done/](work/done/) — 61 arquivo(s) concluído(s): pares PLAN/PROMPT arquivados e DTs resolvidas (histórico, não indexado individualmente).
+- [work/done/](work/done/) — 65 arquivo(s) concluído(s): pares PLAN/PROMPT arquivados e DTs resolvidas (histórico, não indexado individualmente).
 
-_82 documento(s) indexado(s) + 61 arquivado(s) em docs/work/done/._
+_85 documento(s) indexado(s) + 65 arquivado(s) em docs/work/done/._

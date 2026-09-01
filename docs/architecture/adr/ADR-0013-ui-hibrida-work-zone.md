@@ -4,7 +4,9 @@ Apps Fiori Elements + freestyle no HTML5 App Repository, expostos como content p
 
 ## Contexto
 
-O produto precisa de: telas canônicas (listas/objetos de regras, execuções, extrações), UX própria (wizard de onboarding, painel do copiloto), presença no launchpad do cliente e **navegação por intenção** — que é pré-requisito verificado da navegação do Joule (*"content exposure through Work Zone navigation service is essential for navigational scenarios"*). Nem todo cliente terá Work Zone assinado, e clientes MSSP/SOC podem não ter identidade SAP (P14). No baseline greenfield, não há shell herdado a preservar — a decisão é livre.
+A interface de um produto assim precisa conciliar quatro exigências que puxam para lados diferentes. Há telas **canônicas** (listas e objetos de regras, execuções, extrações), que um framework declarativo entrega prontas com tema, acessibilidade e i18n por construção; há telas de **UX própria** (assistente de onboarding, painel do copiloto), que nenhum framework declarativo cobre bem; há a exigência de **presença no launchpad do cliente**, porque produto que vive fora do lugar onde o usuário já trabalha perde a rotina de uso; e há a **navegação por intenção**, que é o pré-requisito para o copiloto da plataforma conseguir levar o usuário ao ponto certo do produto.
+
+Contra a quarta exigência pesa uma quinta: exigir do cliente a assinatura do serviço de launchpad da plataforma criaria pré-requisito de entitlement para o produto sequer abrir — e há clientes, como operações de segurança terceirizadas, que sequer usam a identidade da plataforma. A entrada principal, portanto, não pode ser a única.
 
 ## Decisão
 
@@ -17,8 +19,8 @@ O produto precisa de: telas canônicas (listas/objetos de regras, execuções, e
 
 ### Shell freestyle próprio como entrada principal (launchpad caseiro)
 
-- **Descrição:** portal próprio com tiles, fora do Work Zone (padrão da referência Sentinel).
-- **Motivo da rejeição:** deixa o produto fora do launchpad do cliente, quebra a navegação por intenção e **bloqueia a navegação do Joule** — além de reconstruir por conta (tiles, roles, tema) o que o Work Zone entrega; era a maior distância entre a referência e o padrão SAP.
+- **Descrição:** portal próprio com tiles, fora do Work Zone.
+- **Motivo da rejeição:** deixa o produto fora do launchpad do cliente, quebra a navegação por intenção e **bloqueia a navegação do Joule** — além de reconstruir por conta (tiles, roles, tema) o que o Work Zone entrega pronto.
 
 ### Work Zone como única entrada (sem standalone)
 
@@ -39,10 +41,12 @@ O produto precisa de: telas canônicas (listas/objetos de regras, execuções, e
 
 ### Negativas e custos aceitos
 
-- Dependência externa: federação content provider pressupõe Work Zone assinado no cliente — por isso o fallback standalone não é opcional (risco R8 do master).
+- Dependência externa: a federação como content provider pressupõe Work Zone assinado no cliente — por isso o fallback standalone não é opcional.
 - Duas superfícies de entrada para testar (federada e standalone), ainda que sobre o mesmo artefato.
 - Freestyle e FE convivendo exigem disciplina de padrões de UX para não divergirem visualmente.
 
 ## Status
 
 Aceita — 2026-08-06. *(Proveniência: PLAN master P16/§3.5, Revisão 5 — supersede a formulação de shell próprio como linha de base da Revisão 4; materializada pela frente F0.)*
+
+- **2026-08-24** — Normalização editorial para a forma "ADR é princípio" (AGENTS.md 12c), autorizada pelo operador: o Contexto passou a enunciar as exigências em tensão em vez de citar estado de projeto e premissa de PLAN; saíram a citação datada de documentação de terceiro, a comparação com o produto de referência e as âncoras de risco. **Nenhuma definição funcional mudou**: as quatro regras da Decisão, as três alternativas e as consequências permanecem as mesmas.

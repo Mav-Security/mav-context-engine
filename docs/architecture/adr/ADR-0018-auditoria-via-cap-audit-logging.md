@@ -15,7 +15,7 @@ Um produto que custodia evidência e processa dados de auditoria (potencial PII)
 
 ## Alternativas rejeitadas
 
-### Integração manual com a API do Audit Log Service (padrão da referência)
+### Integração manual com a API do Audit Log Service
 
 - **Descrição:** cliente HTTP próprio escrevendo no ALS.
 - **Motivo da rejeição:** reconstrói à mão o que o plugin oficial entrega anotado no modelo e ainda assume por conta própria o risco de incompatibilidade regional do serviço — risco sem contrapartida.
@@ -25,7 +25,7 @@ Um produto que custodia evidência e processa dados de auditoria (potencial PII)
 - **Descrição:** toda auditoria em tabelas do produto.
 - **Motivo da rejeição:** com o change log no container do tenant, a trilha ficaria integralmente ao alcance do contexto do tenant — o pilar "cópia intocável" do ADR-0010 cai; e o cliente perde a visão unificada no cockpit de auditoria do BTP.
 
-### Adiar para depois do MVP
+### Adiar a trilha oficial para depois do lançamento
 
 - **Descrição:** lançar sem ALS e integrar quando houver demanda.
 - **Motivo da rejeição:** `@PersonalData` anotado desde o modelo inicial custa minutos; retrofitar anotação e trilha sobre um modelo já em uso custa uma frente inteira — e o assessment da Store pergunta por isso.
@@ -48,3 +48,7 @@ Um produto que custodia evidência e processa dados de auditoria (potencial PII)
 Aceita — 2026-08-06. *(Proveniência: PLAN master P15/§4.5, Revisões 4–5 — itens 4/Q6 do operador; materializada pela frente F0.)*
 
 - **2026-08-21** — Normalização editorial para a forma "ADR é princípio" (AGENTS.md 12c): estado de projeto, datas, medições, âncoras de código e referências a artefatos de processo saíram do corpo — passam a viver nos PLANs que materializam a decisão. **Nenhuma definição funcional mudou**: decisão, alternativas e consequências permanecem as mesmas.
+
+## Observações
+
+- **2026-08-24** — Normalização editorial (AGENTS.md 12c), autorizada pelo operador na mesma rodada das ADRs pré-norma: o título da terceira alternativa deixou de nomear uma fase de projeto. **Nenhuma definição funcional mudou**: decisão, alternativas e consequências permanecem as mesmas.

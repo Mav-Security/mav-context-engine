@@ -244,7 +244,7 @@ Erros tipados e causas: [02_Ingestao_e_Fontes.md](../../api/02_Ingestao_e_Fontes
 
 1. **Mail Destination `SMTP_MAIL`** no cockpit do provider — **criada em 2026-08-08**: Type `MAIL`, `mail.smtp.host=live.smtp.mailtrap.io`, `mail.smtp.port=587`, `mail.user=api`, `mail.smtp.auth=true`, `mail.smtp.starttls.required=true`, `BasicAuthentication`.
 2. **Remetente**: a destination NÃO carrega `mail.smtp.from` — quem define é o env `NOTIFY_MAIL_FROM`, default **`no-reply@mavhub.com`** (único domínio verificado no servidor; medido).
-3. **Destinatário** no tenant: `POST /main/NotificationTargets {"address": "..."}` — sem target habilitado, o digest não envia (e devolve os achados a `NEW`).
+3. **Destinatário** no tenant, **por matriz**: `POST /main/MatrixNotificationTargets {"matrix_ID": "<id da matriz>", "address": "..."}` — o digest envia um e-mail por matriz, à lista dela; matriz sem target habilitado não envia (e devolve os achados a `NEW`).
 
 > **Pegadinha medida (2026-08-08):** o `sendMail` **resolve normalmente quando o SMTP recusa a mensagem**. Remetente de domínio não verificado → `550 5.7.1 Sending from domain … is not allowed`; domínio demo → `554 … Demo domains can only be used to send emails to account owner` — nos dois casos **sem exceção** e sem `messageId`. Por isso o produto exige três sinais para gravar `SENT` (id real + nada rejeitado + resposta 2xx). Diagnóstico rápido: `Notifications.status`/`reason` contam o que o servidor respondeu.
 
@@ -637,12 +637,17 @@ O shell vive em repositório próprio (`mav-context-engine-shell`, [ADR-0002](..
 
 ### 8.1 Deploy do shell
 
+O repositório vive sob um caminho **com acento** (`…\OneDrive - MAV Soluções\…`), e o `make` que o `mbt` invoca não o abre. A build só funciona pela **junção ASCII** `C:\mavctxbuild` (aponta para o repo do shell; criar uma vez com `New-Item -ItemType Junction -Path C:\mavctxbuild -Target "<caminho do shell>"`) e chamando o **`mbt` global diretamente** — `npm run build` e `npx mbt` **não** resolvem, porque o Node expande a junção de volta para o caminho real e o `Makefile` nasce com o acento dentro ([pitfalls §4.15](../../standards/pitfalls.md)).
+
 ```bash
-cd ../mav-context-engine-shell
-npm install            # só na primeira vez (mbt + ui5-cli)
-mbt build              # gera mta_archives/mav-ctx-shell_1.0.0.mtar
-cf deploy mta_archives/mav-ctx-shell_1.0.0.mtar
+cd /c/mavctxbuild                       # a junção, nunca o caminho real
+mbt build -p=cf > build.log 2>&1; MBT=$?   # exit ANTES de qualquer pipe (pitfalls §4.14)
+node tools/check-dist.js; CHK=$?
+unzip -p mta_archives/mav-ctx-shell_1.0.0.mtar META-INF/mtad.yaml | grep -c "HTML5Runtime_enabled:"   # ≥1
+[ "$MBT" = 0 ] && [ "$CHK" = 0 ] && cf deploy C:/mavctxbuild/mta_archives/mav-ctx-shell_1.0.0.mtar -f
 ```
+
+O `.mtar` é persistente: build quebrada deixa o anterior no disco e o `cf deploy` o aceita — confira o timestamp do arquivo **e** o `grep` do descritor antes de deployar.
 
 O build roda `tools/sync-shared.js` antes de tudo: `apps/shared/` é a fonte única dos módulos compartilhados e é copiada para dentro de cada app, porque o `ui5 build` só empacota `webapp/` e os apps ficam isolados no HTML5 Application Repository. As cópias em `apps/*/webapp/shared/` são artefato — não se editam.
 
@@ -668,9 +673,69 @@ curl -s -o /dev/null -w '%{http_code}\n' \
 
 ### 8.3 Federação no Work Zone do assinante
 
-> **Estado (2026-08-14):** a federação está **configurada e validada até o serving** — canal 7/7, tiles no launchpad do assinante, iframe autenticando — mas o carregamento dos arquivos do app pelo managed approuter está bloqueado do lado SAP (`DT-CTX-WZ-SERVING-01`, ⏸️ represada; dossiê completo em [incidents/2026-08-14-workzone-federation.md](../incidents/2026-08-14-workzone-federation.md)). **A entrada oficial do produto é o approuter customizado (§8.2)** até a SAP responder. O ambiente de federação (canais, destinations, sites) fica montado para o reteste do gatilho registrado em [DIVIDAS_REPRESADAS](../../debt/DIVIDAS_REPRESADAS.md).
+> **Estado (2026-08-28):** o serving pelo Work Zone **funciona** — o tile abre e o app renderiza no site do assinante. A causa do 404 na forma federada era o **portão `HTML5Runtime_enabled`** do approuter gerenciado (subseção abaixo), fechado com uma linha no `mta.yaml` do shell. O que resta é outro defeito: as chamadas de **dados** dos apps usam caminhos raiz-absolutos (`/odata/…`, `/user-api/…`) e batem na raiz do launchpad — `DT-CTX-WZ-URLS-ABSOLUTAS-01`, frente própria. Dossiê em [incidents/2026-08-14-workzone-federation.md](../incidents/2026-08-14-workzone-federation.md). **A entrada oficial do produto é o approuter customizado (§8.2)**; o Work Zone é conveniência.
 
-O produto chega ao Work Zone do assinante como **business solution assinada**: o Channel Manager cria um content provider **Local** com *Fetching Type* **Subscribed**, auto-detecta a assinatura e resolve conteúdo e runtime por ela — sem destination, sem export/import e sem Work Zone no provider. Fonte: [HTML5 Business Solutions as Content Providers](https://help.sap.com/docs/cloud-portal-service/sap-cloud-portal-service-on-cloud-foundry/developing-html5-apps-for-cross-subaccount-consumption). O fluxo *Remote* (destinations DT/RT importadas do provider) é o desenho para consumo **sem** assinatura e não se aplica a este produto.
+#### Destinations de subaccount — duas são geradas, uma é manual
+
+A integração exige **três** destinations, e só duas nascem do deploy:
+
+| Destination | Papel | Origem |
+|---|---|---|
+| `mav-ctx-cdm` | design-time — de onde o canal lê o `cdm.json` | `mta.yaml` do shell |
+| `mavctxengine` (`${solution-id}`) | business service — é o que faz a rota `/<solução>.<app>/…` existir **e** resolver o conteúdo | `mta.yaml` do shell |
+| `mav-ctx-runtime-local` | runtime que o Channel Manager referencia | **manual, no cockpit** |
+
+A terceira é manual porque o módulo `com.sap.application.content` só gerencia destination ligada a uma instância de serviço: declará-la ali faz o deploy falhar com `Missing destination property [ServiceInstanceName]`. Criar pelo cockpit (*Connectivity* → *Destinations*):
+
+```
+Name             mav-ctx-runtime-local
+Type             HTTP
+URL              https://<subdomínio-da-subaccount>.launchpad.cfapps.<região>.hana.ondemand.com
+ProxyType        Internet
+Authentication   NoAuthentication
+Additional Properties:
+  CEP.HTML5ContentProvider   true
+  HTML5.DynamicDestination   true
+  HTML5.ForwardAuthToken     true
+```
+
+A business service exige **as duas** propriedades, e cada uma falha de um jeito distinto — a diferença é o que identifica o defeito:
+
+| Falta | Sintoma |
+|---|---|
+| `sap.cloud.service` | **404** — a rota nem existe (o valor é a chave de registro dela) |
+| `html5-apps-repo.app_host_id` | **500** `Invalid VCAP credentials for business service: html5-apps-repo part is missing` — a rota existe e falha ao resolver o conteúdo |
+
+**Conferir que o serving está de pé:**
+
+```bash
+cf html5-list -d            # tem de listar os 7 apps; tabela vazia = falta uma das duas propriedades
+L=https://<subdomínio>.launchpad.cfapps.<região>.hana.ondemand.com
+curl -s -o /dev/null -w '%{http_code}\n' $L/mavctxengine.ctxonboarding/manifest.json                          # forma canônica
+curl -s -o /dev/null -w '%{http_code}\n' $L/280457e6-869d-4192-9d1c-3b0fb3b26aeb.mavctxengine.ctxonboarding/manifest.json   # forma FEDERADA (a que o FLP usa)
+# 200 = a rota RESOLVE (sem sessão o corpo é a página de login, ~840 bytes text/html — não é o manifest)
+# 404 na federada = portão HTML5Runtime_enabled fechado (subseção abaixo) · 500 = ver a tabela acima
+```
+
+**`curl` sem sessão nunca prova entrega de conteúdo** — toda rota que resolve termina em gate `xsuaa`. O 200 é discriminador de *resolução de rota*; o app abrindo só se prova no navegador (pitfalls §7.0: em 2026-08-23 esse 200 foi lido como "serving ok" e a conclusão saiu invertida).
+
+Mudança em destination leva **minutos** para valer no caminho de resolução de conteúdo (a invalidação da rota é bem mais rápida): medir 500 logo após um deploy não é conclusivo — repetir depois de alguns minutos antes de investigar.
+
+O produto chega ao Work Zone do assinante como **business solution assinada**: o Channel Manager cria um content provider **Local** com *Fetching Type* **Subscribed**, auto-detecta a assinatura e resolve conteúdo e runtime por ela — sem destination, sem export/import e sem Work Zone no provider. Fonte: [HTML5 Business Solutions as Content Providers](https://help.sap.com/docs/cloud-portal-service/sap-cloud-portal-service-on-cloud-foundry/developing-html5-apps-for-cross-subaccount-consumption). O fluxo *Remote* (destinations DT/RT **copiadas** para a subaccount do assinante) é o desenho da SAP para consumo **sem** assinatura; **medido em 2026-08-28: também funciona aqui**, desde que as cópias no assinante estejam certas — a `mav-ctx-runtime-local` com a URL do launchpad **do assinante** (com o subdomínio do provider o iframe cai no XSUAA errado: "refused to connect") e a `mavctxengine` com **as duas** propriedades de business service (só `sap.cloud.service` → 500 na forma canônica). O Channel Manager lê as destinations da **própria** subaccount do assinante, nunca as do provider. Nos dois fluxos o serving do componente depende do portão abaixo.
+
+#### O portão do approuter gerenciado — `HTML5Runtime_enabled`
+
+O FLP carrega o componente pela forma **federada** `/<appHostId>.<solução>.<app>/~<deployId>~/…`. O approuter gerenciado só emite e resolve essa forma para apps que passam num portão (`@sap/approuter`, `lib/utils/html5-repo-utils.js:364-372`): a metadata do app no repositório precisa trazer **`configuration.HTML5Runtime_enabled: true`** ou credenciais `xsuaa`/`identity` embutidas. Sem isso os 7 apps davam **404** nessa forma enquanto o app técnico `fdcCache_*` (isento por `applicationType: technical`) resolvia — o par 404×200 que confundiu a investigação por duas semanas.
+
+A flag vive no **`config` do módulo `mav-ctx-app-content`** do `mta.yaml` do shell (tudo em `config` vira `configuration.<chave>` na metadata). A SAP a documenta na instância do destination service ([sample oficial](https://github.com/SAP-samples/multi-cloud-html5-apps-samples/blob/main/managed-html5-runtime-basic-mta/mta.yaml)) — lá funciona porque instância e apps estão no **mesmo MTA**; aqui a instância é do engine (ADR-0002) e o deployer só estampa o `config` do próprio módulo. Medido: `cf update-service mav-ctx-destination -c '{"HTML5Runtime_enabled": true}'` ficou **inerte** por 9 min (revertido); a flag no app-content abriu o portão **1 min** após o upload, nos dois launchpads.
+
+Conferir depois de qualquer redeploy do conteúdo (a metadata é estampada no upload):
+
+```bash
+# com token client_credentials da service key do app-runtime (credentials.uaa) — nunca gravar em disco
+GET https://html5-apps-repo-rt.cfapps.<região>.hana.ondemand.com/applications/metadata/?sapCloudService=mavctxengine
+# cada app: "configuration": {"HTML5Runtime_enabled": true, …}   · ausente = o build descartou o config
+```
 
 #### Pré-requisitos
 
@@ -741,7 +806,8 @@ Mudança de canal e de dependência leva até ~1 h para refletir no runtime — 
 | Mensagem no log | Causa |
 |---|---|
 | `Invalid VCAP credentials for business service: html5-apps-repo` | Assinatura sem a dependência **app-runtime** (Passo 1). Corrigida a dependência, o approuter ainda serve o erro do **cache** por um período — validar em janela nova |
-| `Cannot GET /<appHostId>.<solução>.<app>/…` | O approuter só roteia `/<alias>.<app>/` (alias default = `sap.cloud.service`); a rota com prefixo de app-host não existe |
+| `Cannot GET /<appHostId>.<solução>.<app>/…` ou 404 em `manifest.json`/`Component-preload.js` com o app técnico `fdcCache_*` respondendo | **Portão `HTML5Runtime_enabled` fechado** (subseção acima): a metadata dos apps não traz a flag. Não é rota ausente — a forma é roteável, o app é que não passa no portão. Conferir na metadata do repositório após o deploy |
+| App renderiza e `…launchpad…/user-api/currentUser` e `…launchpad…/odata/v4/main/…` dão **404** | Caminhos **raiz-absolutos** no artefato batem na raiz do launchpad; no Work Zone o app vive sob `/<appHostId>.<solução>.<app>/~token~/` e só caminhos sob esse prefixo passam pelo `xs-app.json` do app. Contrato de URL entre as duas superfícies — `DT-CTX-WZ-URLS-ABSOLUTAS-01` |
 
 O iframe do app é `<RT>/cp.portal/html5-ui5appruntime.html?fdcInfo=…`. Se o Runtime Destination do canal resolver para o **serviço** `html5-apps-repo-rt`, o iframe morre em **401** (o serviço é só-Bearer; browser não envia token). O RT precisa resolver para um host com **sessão de browser** — na prática, uma destination `NoAuthentication` apontando para `https://<subdomain-do-consumer>.launchpad.cfapps.us10.hana.ondemand.com`.
 

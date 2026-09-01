@@ -141,9 +141,16 @@ type PackArea : String(20) enum {
  *     sempre, e todo filtro por sistema simplesmente não a inclui.
  *
  * `type` referencia o catálogo built-in (`srv/catalog/system-types.v1.json`)
- * — que SUGERE, não limita: tipo fora do catálogo é aceito como `OTHER`.
+ * — que SUGERE, não limita. NENHUM caminho valida, normaliza ou apara o valor:
+ * tipo fora do catálogo, vazio e só-espaços são todos aceitos e gravados como
+ * vieram. A tela oferece o catálogo por conveniência; o contrato não o exige,
+ * porque criar fonte e matriz sem cadastrar sistema é uso previsto do produto.
+ * Guardado por TC-F7-16 em `test/integration/test-systems.js` — um guard novo
+ * aqui deixa a suíte vermelha, de propósito.
  */
 entity Systems : cuid, managed {
+  // `not null` é do SQL: barra NULL, e string vazia satisfaz. É o pretendido —
+  // ver o bloco acima. Não trocar por `@mandatory` nem por guard de serviço.
   type        : String(30) not null;   // BTP_SUBACCOUNT | BTP_GLOBAL_ACCOUNT | IAS | CPI | OTHER…
   // Rótulo do cliente ("IAS Produção"). Único no tenant, comparado sem caixa
   // nem espaços de borda — guard `system_name_taken` em srv/service.js (a

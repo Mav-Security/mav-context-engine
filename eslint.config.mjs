@@ -35,4 +35,18 @@ export default [
     files: ['scripts/**/*.js', 'test/**/*.js'],
     rules: { 'no-console': 'off' },
   },
+  // Anexos de PLAN não são runtime deste serviço: são trechos de referência que
+  // rodam no NAVEGADOR (UI5), e por isso falam `sap` e `document`. Lidos pela
+  // config Node, cada um vira um punhado de `no-undef` — 5 erros que derrubavam
+  // `npm test` inteiro sem apontar defeito nenhum. Guarda que grita sem defeito
+  // treina todo mundo a ignorá-la, então o escopo é declarado aqui em vez de
+  // espalhar `eslint-disable` pelos anexos (invariante 11: nada de disable
+  // preventivo no código).
+  {
+    files: ['docs/work/anexos/**/*.js'],
+    languageOptions: {
+      globals: { sap: 'readonly', window: 'readonly', document: 'readonly', location: 'readonly' },
+    },
+    rules: { 'no-console': 'off' },
+  },
 ];

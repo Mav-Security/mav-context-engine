@@ -18,6 +18,8 @@ Regra-mãe da metodologia: **PLAN referencia ADR, nunca contém a decisão estru
 2. Nome do arquivo: `ADR-NNNN-<slug-em-kebab-case>.md`, neste diretório.
 3. `NNNN` tem 4 dígitos, começa em `0001` e é sempre **o próximo número livre** da sequência — a varredura inclui `archived/`, porque número de ADR arquivada continua ocupado para sempre (a skill `/new-adr` já varre os dois diretórios). Um número nunca é reutilizado — nem mesmo o de um ADR substituído. O número identifica a decisão para sempre: PLANs, código e docs referenciam "ADR-NNNN" e essa referência não pode mudar de significado — nem quando o arquivo vai para `archived/` (§4).
 4. Adicione a linha correspondente no índice da §5 abaixo.
+5. Adicione a linha no **mapa de roteamento** ([OVERVIEW.md §7](../OVERVIEW.md)), no domínio da decisão, com a **pergunta que a ADR responde**. O índice da §5 diz o que cada ADR é; o mapa diz quando abri-la — é ele que evita que o leitor abra o acervo inteiro para achar uma decisão. `npm run lint:docs` reprova ADR ativa ausente do mapa (`[lint:adr-mapa]`).
+6. Se a decisão nova **restringe ou revoga parte** de uma ADR aceita sem substituí-la, apende a Observação recíproca nela **no mesmo ato** (§4.1).
 
 ## 4. Estados, imutabilidade e arquivamento
 
@@ -82,6 +84,7 @@ Só o que vigora. As substituídas estão logo abaixo, em **Arquivadas**.
 | [0034](ADR-0034-vocabulario-de-avaliacao-normalizado-x-payload-cru.md) | Superfície de avaliação: vocabulário normalizado por categoria, catalogado; payload cru nunca é superfície de regra | Aceita |
 | [0035](ADR-0035-agregacao-janela-tumbling-e-estado-persistido.md) | Agregação: janela fixa ancorada na época, estado persistido por (matriz, regra, janela, grupo), disparo único por escrita condicional | Aceita |
 | [0036](ADR-0036-contagem-exactly-once-livro-de-contribuicoes.md) | Contagem exactly-once por livro de contribuições: unicidade (matriz, regra, evento), decisão por travessia derivada do livro; exclusão mútua é só otimização | Aceita |
+| [0037](ADR-0037-motor-de-ia-embarcado-e-canal-de-agente.md) | Motor de IA embarcado é o produto; copiloto, catálogo e agente de terceiro são canal de distribuição (A2A/MCP) sobre o mesmo motor | Aceita |
 
 ### Arquivadas (`archived/`)
 
@@ -108,7 +111,28 @@ Decisões que deixaram de vigorar. Ficam fora do índice principal e fora do dir
 - [ ] Linha adicionada ao índice da §5.
 - [ ] PLANs relacionados referenciam o ADR em vez de repetir a decisão.
 - [ ] O documento pode ser lido isoladamente por uma IA.
+- [ ] Linha acrescentada ao **mapa de roteamento** ([OVERVIEW.md §7](../OVERVIEW.md)), no domínio certo, com a pergunta que a ADR responde (`npm run lint:docs` reprova ADR ativa fora do mapa).
+- [ ] **Observação recíproca** apendada na ADR aceita que esta restringe ou revoga em parte, no mesmo ato (§4.1).
 - [ ] **A ADR inteira é princípio — "cravada na pedra"** (AGENTS.md invariante 12c): NENHUMA seção (Contexto incluso) menciona evento temporal, estado atual do projeto, medição datada, infraestrutura viva, arquivo:linha ou artefato de processo (PLAN/levantamento). O Contexto descreve as forças como princípios; a Decisão declara regras autossuficientes; Alternativas se rejeitam por argumento lógico; Consequências são propriedades. Medições e estado vivem no PLAN que materializa a ADR. Permitido: referenciar outra ADR e a data do Status. Teste: o documento inteiro continua verdadeiro daqui a 5 anos sem editar uma linha. **Executável**: `npm run lint:docs` reprova violação (`scripts/lint-adr-principle.js` — detectores de data, âncora arquivo:linha, artefato de processo, linguagem temporal e ambiente; allowlist congelada nos números pré-norma).
+
+## 6.1 Economia de contexto — cinco regras de redação
+
+O acervo é lido por agentes que pagam contexto por linha, e ele só cresce. Estas cinco regras não mudam o que uma ADR decide: mudam quanto ela custa para ser lida. Cada uma tem um **teste objetivo** — se o teste falha, o texto sai.
+
+1. **Consequência é propriedade emergente, nunca a Decisão reescrita.**
+   *Teste:* se o bullet pode ser deduzido lendo **apenas** a seção Decisão, ele é eco — corte. Uma consequência boa nomeia algo observável que a Decisão não diz (um custo que só aparece na operação, um efeito de segunda ordem, uma porta que fecha). Máximo sugerido: 5 bullets no total das duas subseções.
+
+2. **O veredito mora na alternativa; o Contexto enuncia a força.**
+   *Teste:* se uma frase do Contexto pode ser colada como "Motivo da rejeição" **sem edição**, ela está no lugar errado. O Contexto descreve a tensão; a rejeição é onde ela se resolve. Quando a alternativa depende de um argumento já feito no Contexto, **referencie-o** em vez de reescrevê-lo ("pela assimetria de custo do Contexto").
+
+3. **Restrição herdada se referencia, não se resume.**
+   Uma ADR anterior que condiciona esta entra como **uma linha com link**, sem repetir os parâmetros dela. Transcrever regra de outra ADR cria duas cópias que divergem no dia em que uma mudar.
+
+4. **Uma regra tem UMA sede.**
+   Antes de escrever regra numerada, `grep` no acervo. Se a regra já existe em outra ADR, **referencie a sede** — não a reenuncie. Duas ADRs vigentes com a mesma regra normativa não é redundância inofensiva: é ambiguidade sobre qual manda, e nenhum lint pega isso.
+
+5. **Declare o que NÃO entra na tensão.**
+   Uma frase dizendo quais assuntos vizinhos são de outras ADRs elimina a suspeita de sobreposição **e** serve de navegação. Padrão a copiar (ADR-0025): *"O armazenamento não entra na tensão: a segregação por tenant é propriedade do ADR-0014, e a distribuição automática é mecanismo do ADR-0022."*
 
 ## Anti-padrões (não faça)
 
@@ -116,6 +140,9 @@ Decisões que deixaram de vigorar. Ficam fora do índice principal e fora do dir
 - Usar uma Observação para **reverter ou reescrever** a Decisão — observação registra efeito de decisão posterior, correção factual ou esclarecimento; nunca decide.
 - Decisão estrutural enterrada dentro de um PLAN, sem ADR.
 - ADR sem alternativas rejeitadas — vira descrição, não decisão.
+- **Consequência positiva que repete a Decisão com outras palavras** — é a gordura mais comum do acervo (§6.1, regra 1).
+- **Reenunciar em duas ADRs a mesma regra normativa** em vez de declarar uma sede (§6.1, regra 4).
+- **Ancorar o corpo em item numerado de outro documento** (`P14`, `risco R5`, `lição L7`) — escreva a condição que o item representa; o lint reprova.
 - ADR guarda-chuva com várias decisões independentes — um ADR por decisão.
 - Reutilizar ou renumerar um número de ADR.
 - **Manter ADR substituída no diretório ativo** — quem lê `adr/` tem de poder confiar em tudo que está lá sem conferir Status arquivo por arquivo.

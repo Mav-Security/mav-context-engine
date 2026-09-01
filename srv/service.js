@@ -589,6 +589,24 @@ module.exports = cds.service.impl(function () {
         return req.reject(fieldRequired(campoNaEntrada('destinationName', i, entradas.length)));
       }
 
+    // O pedido MEXE na cadência? Se não mexe, não é ele que responde por um
+    // valor gravado que hoje está fora da faixa.
+    //
+    // A checagem de estado efetivo abaixo continua correta e necessária — o que
+    // não pode é cobrá-la de um UPDATE que só liga/desliga a fonte ou troca o
+    // sistema. Cobrando, o registro CONGELA: numa fonte cuja cadência gravada
+    // esteja abaixo do piso corrente, todo PATCH passa a ser recusado com
+    // `cadence_below_floor` falando de um campo que o usuário não abriu — e o
+    // próprio conserto (baixar a cadência) também é um PATCH, então não sobra
+    // saída pela tela.
+    //
+    // O estado que dispara isso NÃO exige rebaixamento de plano: com o provider
+    // indisponível, `limitsFor` devolve `minScanMinutes: 0` (só o piso ABSOLUTO
+    // do produto se aplica) e a fonte nasce legitimamente com 10-59; quando o
+    // plano volta a resolver, o piso sobe e a fonte trava.
+    const mexeNaCadencia = scanEveryMinutes !== undefined || scanOverlapMinutes !== undefined;
+    if (req.event === 'UPDATE' && !mexeNaCadencia) { continue; }
+
     // Estado efetivo: no UPDATE parcial, o campo omitido mantém o valor gravado.
     // `req.subject` resolve as linhas-alvo qualquer que seja a forma de endereçá-las
     // (chave na URL, where-clause, lote) — extrair ID de req.data/req.params
@@ -608,8 +626,12 @@ module.exports = cds.service.impl(function () {
     // F8a — piso por TIER. O piso ABSOLUTO do produto continua sendo o limite
     // inferior de QUALQUER plano: o tier pode ser mais restritivo, nunca mais
     // permissivo (um override de `MIN_SCAN_MINUTES` abaixo de 10 não afrouxa
-    // nada — TC-GTM-5). Provider indisponível ⇒ `limitsFor` devolve o gratuito
-    // com WARN e a escrita segue: quem recusa é a regra, não a infra.
+    // nada — TC-GTM-5). Provider indisponível ⇒ `limitsFor` devolve
+    // `minScanMinutes: 0` com WARN — ou seja, NÃO o gratuito: só o piso
+    // ABSOLUTO do produto se aplica, e a escrita segue. Quem recusa é a regra,
+    // não a infra. Essa diferença importa: enquanto este comentário dizia
+    // "o gratuito", ela escondia o caminho pelo qual uma fonte nasce com
+    // cadência 10-59 e depois trava quando o plano volta a resolver.
     const { minScanMinutes } = await limitsFor(req.tenant, { logger: LOG });
     const floor = Math.max(SCAN_FLOOR_MINUTES, minScanMinutes);
 
@@ -1080,7 +1102,17 @@ module.exports = cds.service.impl(function () {
     }
 
     const limit = Math.min(Number(maxEvents) > 0 ? Number(maxEvents) : DRY_RUN_MAX_EVENTS, DRY_RUN_MAX_EVENTS);
-    let query = SELECT.from(Events).columns('ID', 'occurredAt', 'actorId', 'normalized').limit(limit);
+    // `.limit()` SEM ordem entrega uma fatia arbitrária — o banco devolve o que
+    // quiser. Para regra de AGREGAÇÃO isso subnotifica: o grupo precisa estar
+    // inteiro na amostra para cruzar o limiar, e uma fatia aleatória o parte.
+    // Medido no DEV: 667 eventos com `maxEvents:500` deram `matched=0`; a base
+    // inteira deu `matched=1`. Ordenar por `occurredAt desc` troca a fatia
+    // arbitrária pela JANELA MAIS RECENTE, que é reproduzível e é a que o
+    // usuário tem em mente ao simular.
+    let query = SELECT.from(Events)
+      .columns('ID', 'occurredAt', 'actorId', 'normalized')
+      .orderBy('occurredAt desc')
+      .limit(limit);
     // `.where()` encadeado JÁ emite o `and` que junta as condições: o wrapper
     // `{ and: … }` por cima produzia `WHERE … and and …` e derrubava a action
     // com erro de sintaxe do banco sempre que as DUAS pontas da janela vinham
@@ -1124,6 +1156,12 @@ module.exports = cds.service.impl(function () {
       return {
         evaluated: parsed.length,
         matched: [...estados.values()].filter((e) => e.fired).length,
+        // A base BATEU no teto? É AQUI que o sinal mais importa: um grupo só
+        // cruza o limiar se estiver INTEIRO na amostra, então sobre base
+        // cortada `matched: 0` é indistinguível de "a regra não casa nada" —
+        // e é essa a leitura errada que o usuário faz. Ordenar tornou o corte
+        // reproduzível; este campo o torna VISÍVEL.
+        truncated: rows.length >= limit,
         sample: gatilhos.map((r) => ({ event: r.ID, occurredAt: r.occurredAt, actorId: r.actorId })),
       };
     }
@@ -1138,6 +1176,7 @@ module.exports = cds.service.impl(function () {
     return {
       evaluated: result.evaluated,
       matched: result.matched,
+      truncated: rows.length >= limit,   // mesmo sinal do ramo de agregação
       sample: matchedRows.map((r) => ({ event: r.ID, occurredAt: r.occurredAt, actorId: r.actorId })),
     };
   });
@@ -1345,15 +1384,13 @@ module.exports = cds.service.impl(function () {
         rule_ID: ruleId,
         versionNo: 1,
         // MESMO `buildDefinition` do `publish` do pack-sync — o montador é um só,
-        // e é ele que faz a ÁRVORE viajar nos dois caminhos.
-        //
-        // O que NÃO é idêntico, e é deliberado: no modo v1 o install monta o
-        // snapshot do objeto do CATÁLOGO (onde `value` de `IN_LIST` é array) e o
-        // sync monta da LINHA (onde já é string). Uniformizar mudaria a string
-        // publicada de um dos dois lados e, com ela, o `snapshotHash` de toda
-        // matriz republicada — poluição de trilha sem mudança real. A diferença
-        // é invisível para o avaliador (`compile` aceita as duas formas) e está
-        // registrada como `DT-CTX-PACK-SNAPSHOT-V1-SHAPE-01`.
+        // e é ele que garante que install e sync publiquem a MESMA string para o
+        // mesmo conteúdo, seja a árvore da ADR-0033 ou a lista de um `IN_LIST`
+        // (que sai sempre como array, venha do catálogo ou da linha). O snapshot
+        // é função do CONTEÚDO, nunca do caminho que o escreveu: o
+        // `snapshotHash` da matriz embute esta string, e um hash que dependesse
+        // de "instalou ou sincronizou" tornaria dois tenants com a mesma regra
+        // incomparáveis para sempre — a v1 é história imutável.
         definition: JSON.stringify(buildDefinition(conteudo)),
         publishedAt: installedAt,
         publishedBy: installedBy,

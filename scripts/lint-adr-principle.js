@@ -89,9 +89,19 @@ const DETECTORES = [
     dica: 'referência a artefato de processo (PLAN/PROMPT/DT/TC/levantamento) — ADR não conhece o processo que a materializa',
   },
   {
+    // Forma ABREVIADA do mesmo defeito: o corpo aponta para um item numerado que
+    // vive fora da ADR (premissa/risco/lição/pergunta de PLAN ou de documento de
+    // negócio). A ADR fica dependente de uma numeração que ela não controla e que
+    // pode ser renumerada sem que ninguém perceba. O remédio é escrever a
+    // CONDIÇÃO que o item representa, não o rótulo dele.
+    id: 'ancora-numerada-externa',
+    re: /\bPLAN master\b|\brisco[s]? R\d+|\(P\d+[a-z]?\)|\(L\d+\)|\bliç[ãa]o L\d+|\bEnquanto P\d+\b|\bSe P\d+\b/i,
+    dica: 'âncora a item numerado de outro documento (P/R/L/pergunta) — escreva a condição que o item representa, não o rótulo',
+  },
+  {
     id: 'linguagem-temporal',
-    re: /\bhoje\b|\batualmente\b|\bestado atual\b|\bna data d[ae]\b|\bpassa(?:m)? a ser\b|\bdeixa(?:m)? de ser\b|\bantes\b.{0,50}\bagora\b|\bmedi[çc][ãa]o\b|\bmedi[çc]ões\b|\bfoi medid|\bmedid[oa] (?:em|no|na)\b|\bmedimos\b|\bcorpus\b|\bvalidad[oa]s? em produção\b/i,
-    dica: 'linguagem temporal/medição — a ADR declara o princípio; a foto do momento vive no PLAN',
+    re: /\bhoje\b|\batualmente\b|\bestado atual\b|\bna data d[ae]\b|\bpassa(?:m)? a ser\b|\bdeixa(?:m)? de ser\b|\bantes\b.{0,50}\bagora\b|\bmedi[çc][ãa]o\b|\bmedi[çc]ões\b|\bfoi medid|\bmedid[oa] (?:em|no|na)\b|\bmedimos\b|\bcorpus\b|\bvalidad[oa]s? em produção\b|\bMVP\b/i,
+    dica: 'linguagem temporal/medição/fase de projeto — a ADR declara o princípio; a foto do momento vive no PLAN',
   },
   {
     id: 'ambiente-vivo',

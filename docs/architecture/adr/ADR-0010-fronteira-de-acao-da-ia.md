@@ -50,3 +50,7 @@ O produto é camada de **detecção e evidência**: lê sistemas do cliente, cla
 Aceita — 2026-08-06. *(Proveniência: PLAN master P12/§11.4, Revisões 3–4; materializada pela frente F0.)*
 
 - **2026-08-21** — Normalização editorial para a forma "ADR é princípio" (AGENTS.md 12c): estado de projeto, datas, medições, âncoras de código e referências a artefatos de processo saíram do corpo — passam a viver nos PLANs que materializam a decisão. **Nenhuma definição funcional mudou**: decisão, alternativas e consequências permanecem as mesmas.
+
+## Observações
+
+- **2026-08-24** — Adendo de regra ([ADR-0037](ADR-0037-motor-de-ia-embarcado-e-canal-de-agente.md)): a lista de origens da regra 5 ("UI, chat, Joule, MCP") é **aberta e exemplificativa**, não exaustiva. Origem por protocolo de interoperabilidade entre agentes (A2A/BYOA), na qual um copiloto ou agente de terceiro orquestra as capacidades do produto de fora, é origem como qualquer outra: atravessa o mesmo Change Gate, no escopo do usuário do turno, sem identidade nem privilégio próprio de canal, e o conteúdo que chega por ela é dado, nunca instrução. O ADR-0037 declara esse ponto como regra 7 e proíbe que canal novo reabra a fronteira desta decisão.

@@ -50,7 +50,8 @@ Projeção das capacidades e da frente que entrega cada uma (roadmap em [ROTEIRO
 | `04_Notificacao_e_Digest.md` | O que o digest agrega, cadência, prova de entrega, cooldown | F5 |
 | `05_Extracao_de_Evidencia.md` | Pedido → planilha + NDJSON → download auditado; quotas e retenção por tier | F6 |
 | `06_Ciclo_de_Vida_do_Tenant.md` | Assinatura, onboarding com primeira varredura, tiers, encerramento e expurgo | F1/F7 |
-| `07_Copiloto_e_Agentes.md` | O que a IA explica e o que ela pode fazer, sob quais guardas | IA-F1+ |
+| `07_Motor_de_IA_Embarcado.md` | O **motor de IA embarcado**: o que a IA explica, o que ela pode fazer e sob quais guardas — capacidade que existe para todo assinante, sem depender de canal de terceiro ([ADR-0037](../architecture/adr/ADR-0037-motor-de-ia-embarcado-e-canal-de-agente.md)) | IA-F1+ |
+| `08_Canais_de_Agente.md` | Como o Joule, o catálogo de agentes da SAP e os agentes do próprio cliente alcançam o motor: endpoint A2A/BYOA, servidor MCP, o recorte de capacidade exposto por canal e as guardas que valem igual para toda origem | IA-F7/IA-F8 |
 
 Regras do mapa:
 

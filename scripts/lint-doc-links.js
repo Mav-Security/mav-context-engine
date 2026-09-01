@@ -119,6 +119,25 @@ function checkArchivedAdrs() {
   return offenders;
 }
 
+const MAPA_ADR = path.join(ROOT, 'docs', 'architecture', 'OVERVIEW.md');
+
+/**
+ * O §7 do OVERVIEW é o mapa de roteamento por domínio: quem procura uma decisão
+ * entra por ele e abre UMA ADR em vez do acervo inteiro. Mapa incompleto empurra
+ * o leitor de volta para a leitura em bloco — que é o custo que o mapa existe
+ * para evitar. Devolve as ADRs ativas ausentes do mapa.
+ */
+function adrsAtivas() {
+  if (!fs.existsSync(ADR_DIR)) return [];
+  return fs.readdirSync(ADR_DIR).filter((n) => /^ADR-\d{4}-.*\.md$/.test(n)).sort();
+}
+
+function checkAdrRoutingMap() {
+  if (!fs.existsSync(MAPA_ADR)) return [];
+  const mapa = fs.readFileSync(MAPA_ADR, 'utf8');
+  return adrsAtivas().filter((n) => !mapa.includes(`](adr/${n})`));
+}
+
 function main() {
   const files = listMarkdown(ROOT).sort((a, b) => (relRoot(a) < relRoot(b) ? -1 : 1));
   const broken = [];
@@ -180,8 +199,17 @@ function main() {
     process.exit(1);
   }
 
+  const foraDoMapa = checkAdrRoutingMap();
+  if (foraDoMapa.length > 0) {
+    console.error(`[lint:adr-mapa] FAIL — ${foraDoMapa.length} ADR ativa(s) ausente(s) do mapa de roteamento (docs/architecture/OVERVIEW.md §7):`);
+    for (const n of foraDoMapa) console.error(`    ${n}`);
+    console.error('[lint:adr-mapa] acrescente a linha no §7 com a PERGUNTA que a ADR responde, no domínio dela — mapa incompleto devolve o leitor à leitura em bloco.');
+    process.exit(1);
+  }
+
   console.log(`[lint:doc-links] OK — ${checked} link(s) relativo(s) válidos em ${files.length} arquivo(s) .md (${ignored} ignorado(s): esquema/âncora).`);
   console.log('[lint:adr-archived] OK — nenhuma ADR substituída no diretório ativo (invariante 12).');
+  console.log(`[lint:adr-mapa] OK — as ${adrsAtivas().length} ADR(s) ativas estão no mapa de roteamento do OVERVIEW §7.`);
 }
 
 main();
