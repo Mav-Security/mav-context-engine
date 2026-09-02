@@ -228,6 +228,37 @@ Endpoint: `/user-api/currentUser`, servido pelo AppRouter via `sap-approuter-use
 
 Toda app nova adiciona um `GenericTile` na view do launchpad, na seção correta, com `header` vindo de chave i18n (`tile<Nome>` nos arquivos pt e en do flp) e URL pública da app como alvo, e registra o alvo no handler de navegação do controller do launchpad.
 
+### 5.6 Contrato de URL entre as duas superfícies — URL de dados sai da base do componente
+
+O mesmo artefato do HTML5 Application Repository é servido por duas superfícies ([ADR-0013](../architecture/adr/ADR-0013-ui-hibrida-work-zone.md)). No **standalone**, a app vive em `https://<tenant>-<shell>/<nome_app>/` e o documento é o `index.html` dela. No **Work Zone**, a app vive em `https://<launchpad>/<appHostId>.<sap.cloud.service>.<app>/~<token>~/` e o documento é o runtime do launchpad (`/cp.portal/html5-ui5appruntime.html`). O artefato **não conhece a raiz de nenhuma das duas** — nenhuma URL que ele monta pode partir da raiz do host, e nenhuma pode partir do documento.
+
+**Regra 1 — URL de DADOS deriva da base do COMPONENTE.** "Dados" é tudo que a app pede por `fetch`, XHR ou `ODataModel` (`odata/v4/main/…`, `user-api/currentUser`). Das três formas, só uma funciona nas duas superfícies:
+
+| Forma | Standalone | Work Zone |
+|---|---|---|
+| literal raiz-absoluto (`"/odata/v4/main/"`) | funciona | **404** na raiz do launchpad |
+| relativo ao DOCUMENTO (`fetch("odata/v4/main/")`) | funciona por acidente | **404** em `/cp.portal/odata/…` |
+| base do componente: `sap.ui.require.toUrl(<namespace>)` absolutizado contra o documento | `/<nome_app>/odata/…` | `/<prefixo>.<app>/~token~/odata/…` |
+
+O UI5 não corrige a forma errada: `Manifest#resolveUri` devolve **intacta** a URI que começa por `/`, e só resolve contra a base do componente a URI relativa — devolvendo-a **relativa à página** (`odata/v4/main/` sem barra no standalone; `../<prefixo>/~token~/odata/v4/main/` no Work Zone), que o browser resolve. O helper faz a mesma conta e devolve o **caminho raiz-absoluto calculado** (`/ctx-runs/`, `/<prefixo>/~token~/`), nunca `./` — os gateways distinguem "URL já resolvida" de "caminho relativo ao serviço" pela barra inicial, e uma base `./` seria prefixada duas vezes.
+
+**Regra 2 — o manifest declara a URI relativa.** `sap.app.dataSources.<x>.uri = "odata/v4/main/"`, nunca `"/odata/…"` nem `https://…`; o Component a resolve. A string é a MESMA que o helper expõe em `DATA_SERVICE` (o guard cobra a igualdade). Num arquivo de annotation local, `<edmx:Reference Uri>` que aponta para o `$metadata` do próprio serviço é resolvido contra a URL do `$metadata`, logo `Uri="$metadata"` — nunca `/odata/…` nem `../odata/…`.
+
+**Regra 3 — um helper, `shared/app-url.js`, é o ÚNICO lugar que sabe a base.** Ele deriva o namespace do próprio id de módulo (dependência especial `"module"`; em cada cópia o id é `<namespace>/shared/app-url`, e um id pontuado vira `a/b/c`), chama `sap.ui.require.toUrl(namespace)` e absolutiza contra o documento; expõe `base()`, `odata()`, `userApi()` e `resolve(<relativo>)`. **Lança** — nunca devolve default — em quatro situações: `resolve` com barra inicial ou esquema; id de módulo fora do padrão; namespace sem resource root registrado (o loader cairia em `/resources/<ns>` sem erro); raiz da app em outra origem. Consumidores obrigatórios: `setupUserModel` do BaseController e `user-scopes` (`AppUrl.userApi()`); todo módulo de acesso ao serviço (`AppUrl.odata()`, ou `AppUrl.resolve(<uri do manifest>)` quando a base vem do `dataSource` — **nunca** a `uri` crua num `fetch`, que seria relativa ao documento). Ninguém mais concatena base. Quem CASA a URL de um request (o `session-guard`) casa por **segmento** (`odata/`, `user-api/` precedidos de início ou `/`), porque a URL crua tem as três formas acima.
+
+**Regra 4 — cada superfície roteia o prefixo que ela própria impõe.**
+
+- Standalone: o `xs-app.json` **central** tem, ANTES da primeira rota de app, `^/<prefixo-de-app>/odata/v4/main/(.*)$ → /main/$1` (destination do backend, `csrfProtection`) e `^/<prefixo-de-app>/user-api/(.*)$ → /$1` (`sap-approuter-userapi`). O hífen do nome da app reprova no regex de chave do dynamic routing e o request cai no central; sem essas rotas ele bate na rota do repositório e vira "arquivo inexistente". O 302 que normaliza `/<nome_app>` → `/<nome_app>/` deixa de ser cosmético: é pré-condição da base.
+- Work Zone: o `xs-app.json` **da app** (§5.2) tem `^/odata/v4/main/(.*)$` e `^/user-api/(.*)$` — é o roteador que o approuter gerenciado aplica depois de remover prefixo e `~token~`.
+
+**Exceções legítimas** — raiz-absolutas de propósito, porque só existem no standalone: home `/ctx-launchpad/`, logout `/do/logout`, links e tiles entre apps `/<nome_app>/` (§6.1), `/resources/` no `index.html`.
+
+**Limite conhecido:** `sap.fe.navigation.NavigationHandler.constructContextUrl` monta `origin + sServiceUrl + "/$metadata"` — com `sServiceUrl` relativa a URL sai malformada. Só afeta navegação cross-app com SelectionVariant via FLP; o `nav.js` do shell não passa por ali. Se um dia for usado, a base tem de vir de `AppUrl.odata()`.
+
+**Desenvolvimento local** (`ui5 serve`, sem proxy — nenhum `ui5.yaml` do shell declara `server:`): o documento está na raiz, `toUrl(<ns>)` é `.`, a base do componente é `/` e as URLs de dados viram `/odata/v4/main/…` — que continuam sem backend local, exatamente como antes. Contra o backend usa-se o approuter do shell.
+
+**Como se verifica:** `node tools/check-urls.js` e `node tools/test-app-url.js` (cadeia `npm run check:front`) — R1 nenhum literal `"/odata/…"`/`"/user-api/…"` em `.js/.json/.xml` de `apps/shared` e `apps/*/webapp` (comentários não contam; `webapp/shared`, `dist` e `xs-app.json` ficam fora); R2/R2b `dataSources.uri` relativa e igual à constante do helper; R3 o central roteia `/<app>/odata/…` e `/<app>/user-api/…` antes do repositório; R4 o `xs-app.json` da app roteia `/odata/…` e `/user-api/…`; R5 allowlist órfã é falha; R6 corrida congelada do central; R7 o `Component-preload.js` de `dist/` (o que se deploya) não carrega o literal. O guard se prova por mutação a cada execução. `tools/check-deps.js` aceita as dependências especiais do AMD (`require`, `exports`, `module`). `tools/test-session-guard.js` prova o casador nas três formas.
+
 ---
 
 ## 6. Navegação e estado compartilhado
@@ -257,9 +288,8 @@ Padronizar as chaves com prefixo do produto e nunca inventar chaves novas por ap
 
 ### 6.4 Rotas padrão do shell
 
-- Home: `/flp/home`
-- Logout: `/do/logout`
-- User API: `/user-api/currentUser`
+- Home: `/flp/home` e Logout: `/do/logout` — raiz-absolutas, só existem no standalone (§5.6, exceções legítimas)
+- User API: `AppUrl.userApi()` (relativo ao componente, §5.6) — nunca o literal raiz-absoluto
 
 ---
 
@@ -272,7 +302,7 @@ Cada app tem um `BaseController.ts` copiado da app de referência do repositóri
 | Método | Função |
 |--------|--------|
 | `_getAppNamespace()` | Resolve o namespace via manifest — nenhum hardcode de namespace em código |
-| `setupUserModel()` | Carrega `/user-api/currentUser` no model `user` |
+| `setupUserModel()` | Carrega `AppUrl.userApi()` no model `user` (§5.6 — nunca URL raiz-absoluta) |
 | `trackNavigation()` | Registra a URL na pilha de navegação e sincroniza idioma |
 | `onBack()` / `onHome()` | Navegação de shell |
 | `onUserPress()` | Abre o popover de perfil (fragment carregado sob demanda) |
@@ -378,6 +408,7 @@ O `.mtaext` carrega configuração específica do ambiente (ex.: padrões de hos
 5. Registrar o módulo e o artifact no `mta.yaml` (§8.2).
 6. Tile no launchpad + chaves `tile<Nome>` nos i18n do flp + alvo no controller do launchpad (§5.5).
 7. Build local (`npm run build:cf`) verde antes de subir.
+8. Nenhuma URL de dados raiz-absoluta; `dataSources.uri` relativa; `node tools/check-urls.js` e `node tools/test-app-url.js` verdes (§5.6).
 
 ---
 
@@ -396,6 +427,8 @@ O `.mtaext` carrega configuração específica do ambiente (ex.: padrões de hos
 | Deploy sem o `.mtaext` do ambiente | Login quebra — falta configuração específica do ambiente | Sempre `cf deploy ... -e deploy/<ambiente>.mtaext` (§8.3) |
 | App nova sem tile/registro no launchpad e no `mta.yaml` | App existe mas é inalcançável ou fica fora do build | Checklist de nova app completo (§9) |
 
+| URL de dados raiz-absoluta (`/odata/…`, `/user-api/…`) ou relativa ao documento | Funciona numa superfície e dá 404 na outra — é um fork implícito do artefato único | Base do componente via `shared/app-url.js`; manifest com `uri` relativa; rotas nas duas superfícies (§5.6) |
+
 ---
 
 ## 11. Checklist de conformidade (PR de frontend)
@@ -410,11 +443,14 @@ O `.mtaext` carrega configuração específica do ambiente (ex.: padrões de hos
 - [ ] `npm run build:cf` verde; se a mudança toca app já deployada, a entrega inclui rebuild de `dist/` (§8).
 - [ ] O documento pode ser lido isoladamente por uma IA.
 
+- [ ] Nenhuma URL de dados raiz-absoluta; `dataSources.uri` relativa; `check-urls` e `test-app-url` verdes (§5.6).
+
 ---
 
 ## 12. Fontes normativas
 
 - [ADR-0002 — Apps UI5 em shell separado](../architecture/adr/ADR-0002-apps-ui5-em-shell-separado.md) — a decisão de arquitetura que este documento assume.
+- [ADR-0013 — UI híbrida no Work Zone](../architecture/adr/ADR-0013-ui-hibrida-work-zone.md) — duas superfícies, um artefato; o contrato de URL de §5.6 deriva dele.
 - [cap-backend.md](cap-backend.md) — guard no backend, contrato de serviços consumidos pelas apps.
 - [pitfalls.md](pitfalls.md) — armadilhas conhecidas de UI5/BTP/CF (expression binding, build, deploy).
 - [testing.md](testing.md) — contrato de suítes e validação em runtime exigida pelo processo.

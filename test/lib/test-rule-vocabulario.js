@@ -27,7 +27,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 const {
-  MAPPERS, NORMALIZED_FIELDS, S4_FIELDS, CANONICAL_TABLE,
+  MAPPERS, NORMALIZED_FIELDS, S4_FIELDS, FIELD_LISTS, CANONICAL_TABLE,
 } = require('../../srv/connectors/normalize.js');
 const { listAttributes, catalogFields } = require('../../srv/lib/rule-attributes.js');
 const { evaluateWhen } = require('../../srv/lib/rule-evaluator.js');
@@ -215,7 +215,10 @@ check('TC-VOC-7: catálogo cobre todo mapper, sem ponto, sem metadado divergente
 
   // Chave compartilhada entre portas: uma entrada só, sem metadado divergente.
   const porChave = new Map();
-  for (const f of [...NORMALIZED_FIELDS, ...S4_FIELDS]) {
+  // A união DERIVA do registry FIELD_LISTS (F4d): porta de ingestão nova
+  // entra lá e esta suíte não muda — a paridade FIELD_LISTS x MAPPERS é
+  // cobrada em test-cf-events.js (TC-CFE-15).
+  for (const f of Object.values(FIELD_LISTS).flat()) {
     if (!porChave.has(f.key)) { porChave.set(f.key, f); continue; }
     const primeira = porChave.get(f.key);
     // TODO metadado publicável, não só o rótulo: o catálogo deduplica ficando
@@ -285,11 +288,11 @@ check('TC-VOC-9: mapS4Event produz ⊆ S4_FIELDS e mantém o contrato de ausênc
 // ═══════════════════════════════════════════════════════════════════════════
 // TC-VOC-10 — a superfície publicada pela API: projeção, idioma e domínios
 // ═══════════════════════════════════════════════════════════════════════════
-check('TC-VOC-10: listAttributes projeta 30 entradas, bilíngues, sem vazar a flag', () => {
+check('TC-VOC-10: listAttributes projeta 40 entradas, bilíngues, sem vazar a flag', () => {
   const pt = listAttributes('pt-BR');
   const en = listAttributes('en');
-  assert.strictEqual(pt.length, 30, `esperava 30 atributos, veio ${pt.length}`);
-  assert.strictEqual(en.length, 30);
+  assert.strictEqual(pt.length, 40, `esperava 40 atributos, veio ${pt.length}`);
+  assert.strictEqual(en.length, 40);
   for (const a of pt) {
     assert.deepStrictEqual(Object.keys(a).sort(), ['description', 'example', 'key', 'label', 'values'],
       `a projeção de '${a.key}' mudou de shape (personalData não pode vazar para a API)`);

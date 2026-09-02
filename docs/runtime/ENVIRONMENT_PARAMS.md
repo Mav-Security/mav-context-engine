@@ -19,6 +19,7 @@ Ou seja: linha nova aqui sem código, ou env nova sem linha aqui, quebram a suí
 
 | Env | Default | Unidade | Consumidor | Doc de domínio |
 |---|---|---|---|---|
+| `AI_HTTP_TIMEOUT_MS` | `60000` | ms | `srv/lib/ai/orchestration.js` — teto POR REQUISIÇÃO das chamadas via Orchestration (IA-F0); chamada de LLM é mais lenta que conector, daí a env própria. `timeout: 0` do SDK significaria SEM teto — todo request de IA passa este valor explícito | [06_Credito_e_Consumo.md](../api/06_Credito_e_Consumo.md) |
 | `CONNECTOR_HTTP_TIMEOUT_MS` | `120000` | ms | `srv/lib/destinations.js:77` — teto de toda chamada HTTP a sistema de origem | [02_Ingestao_e_Fontes.md](../api/02_Ingestao_e_Fontes.md) |
 | `CONNECTOR_DESTINATION_TIMEOUT_MS` | `min(30000, CONNECTOR_HTTP_TIMEOUT_MS)` | ms | `srv/lib/destinations.js:80` — teto do lookup de destination (menor que o HTTP: resolver destination é metadado, não leitura de dado) | [02_Ingestao_e_Fontes.md](../api/02_Ingestao_e_Fontes.md) |
 | `SOURCE_CHECK_TIMEOUT_MS` | `15000` | ms | `srv/connectors/check.js:61` — teto da leitura mínima do `checkSourceDestination`; estourar vira `source_check_timeout` | [05_Autorizacao_e_Onboarding.md](../api/05_Autorizacao_e_Onboarding.md) §4 |

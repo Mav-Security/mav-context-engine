@@ -109,6 +109,16 @@ Quando há 2+ abordagens viáveis, listar e justificar a escolhida:
 - Spec ambígua com `(a definir)` ou `(ou)` deixada para o PROMPT resolver é proibida: **a decisão fica no PLAN**.
 - A decisão central do PLAN (a que muda tudo se estiver errada) merece subseção própria marcada como tal — ela não pode ser empurrada para a execução.
 
+#### 3.5.1 Custo único × custo recorrente — o critério de desempate em costura de extensão
+
+**Quando a decisão toca um ponto onde trabalho futuro da MESMA CLASSE vai se repetir** (registry de conectores/canais, lista por tipo, união de vocabulários, despacho por tipo, allowlist que cresce por entrega), as opções são avaliadas nos dois eixos — o que custa UMA vez agora e o que custa em CADA entrega futura da classe — e a escolha é sempre **maior esforço único + menor esforço recorrente**: pague uma vez para que a próxima entrega da classe não pague nenhuma *(decisão do operador, 2026-09-01)*. Três condições disciplinam a regra:
+
+1. **O custo recorrente tem de ser REAL, não imaginado**: a recorrência é certa ("toda fonte nova reescreve estas 3 linhas"), não hipotética ("talvez um dia alguém precise"). Sem recorrência certa, a "limpeza" é custo único disfarçado de investimento — gold-plating, exatamente o que o invariante 11 do `AGENTS.md` barra. O momento ideal de pagar é quando a entrega atual **já toca as linhas da costura**: o custo marginal da conversão tende a zero.
+2. **A escolha se protege com CHECK executável, nunca com prosa**: converter lista literal em derivação de registry E acrescentar o teste estrutural de paridade que acusa nominalmente a próxima entrega que esquecer a sua entrada (molde: `deepStrictEqual` de chaves ordenadas entre registries irmãos). Observação anotada "para depois" não previne a reincidência — o teste previne.
+3. **A fronteira é deliberada e fica escrita no PLAN**: costura de custo ÚNICO (ninguém edita nada por entrega futura) **não** entra na limpeza, por mais feia que pareça — refatorá-la é escopo sem retorno. O PLAN nomeia o que fecha, o que deixa em paz e por quê.
+
+Caso-referência: a frente F4d (`PLAN_CTX_INGESTAO_CF_EVENTS` §3.3-10) fechou a união literal de vocabulários de `rule-attributes.js` (custo recorrente certo: toda porta de ingestão) convertendo-a em derivação do registry `FIELD_LISTS` + paridade estrutural — e deixou intacta a costura homóloga do `check.js` (`defaultDeps.readWindow`), cujo custo é único.
+
 ### 3.6 Implementação
 
 Por componente, com código:
@@ -337,6 +347,8 @@ Estados do campo **Status**:
 2. **Planejado** — aprovado pelo revisor humano; PROMPT pode ser derivado.
 3. **Executado** — PROMPT executado e validado em runtime (DoD de três portas do [PROMPT_GUIDE.md](PROMPT_GUIDE.md)).
 
+**Ajuste de PLAN em revisão: REMOVER, nunca justificar** *(diretriz do operador, 2026-09-03 — correção reincidente)*. Quando algo sai do escopo durante a revisão (um app, uma entidade, uma abordagem), as menções a ele **saem do texto**: o PLAN é reescrito como se o desenho atual sempre tivesse sido o desenho. Trilha "era X, agora é Y" é arqueologia — polui a leitura do executor e a derivação do PROMPT, que pagam por cada menção sem ganhar instrução. A história vive na conversa de aprovação, não no PLAN. Invariante de fronteira se expressa em forma **positiva e genérica** ("entrega aditiva: o diff contém somente `<novo>` + superfícies de integração"), nunca nomeando o excluído ("app X fica intocado"). Exceção única: **decisão deliberadamente ADIADA** com gatilho e sede registrados — isso é conteúdo do desenho, não história. (Mesmo princípio da CONSOLIDADA: o resolvido é removido, não tachado.)
+
 Ao marcar **Executado**, acrescente logo após o cabeçalho uma **nota de fecho** em blockquote — os findings da execução voltam ao PLAN:
 
 ```markdown
@@ -381,6 +393,7 @@ A nota de fecho é o que transforma o PLAN arquivado em material de aprendizado:
 | Sobre-decompor em PLANs triviais / portfólio heterogêneo | §6 — agrupar por região + risco + tamanho |
 | Abstração prematura (helper compartilhado com 1 consumidor) | Implementar quando houver 2+ consumidores reais |
 | PLAN sem testes ou checklist | Sem critério de aceite = sem PLAN |
+| Trilha "era X, agora é Y" após ajuste de escopo | §7 — o que saiu do escopo SAI do texto; o PLAN descreve o desenho atual como se sempre tivesse sido; justificativa vive na conversa, não no documento |
 
 ---
 
@@ -397,6 +410,7 @@ Antes de aprovar (Status → Planejado) e derivar o PROMPT:
 - [ ] Testes em tabela com IDs estáveis e cobertura mínima (happy/guard/fallback/retrocompat)
 - [ ] Efeito visível → cadeia de observação com ≥1 elo SQL bruto (quando há persistência)
 - [ ] Caminho concorrente novo → tabela de corrida preenchida com números
+- [ ] Decisão toca costura de extensão → custo único × recorrente avaliado (§3.5.1): recorrência certa paga o custo único com check executável; costura de custo único nomeada e deixada em paz
 - [ ] Riscos com mitigação; checklist grepável; ordem de execução sem operações git
 - [ ] Mudança inclui app UI5 → seções do §4 presentes (posicionamento, integração, UX com ASCII, roles, shell)
 - [ ] Tamanho dentro do alvo (300–700 linhas de código) ou decisão de portfólio documentada

@@ -566,6 +566,11 @@ module.exports = cds.service.impl(function () {
       // "virou pull sem destination" e recusado sem motivo.
       let tipo = entrada.connectorType;
       let destino = destinationName;
+      const preencheu = (v) => v !== undefined && v !== null && String(v).trim() !== '';
+      // O que o CLIENTE mandou, guardado ANTES da fusão com o estado efetivo:
+      // é o payload que diz se ele está DECLARANDO um tipo, e é só isso que a
+      // recusa de "os dois juntos" pode olhar (F4d — ver abaixo).
+      const tipoNoPayload = preencheu(entrada.connectorType);
       if (req.event === 'UPDATE' && (tipo === undefined || destino === undefined)) {
         const [atual] = await targetsOf(req, ['connectorType', 'destinationName']);
         if (atual) {
@@ -573,19 +578,31 @@ module.exports = cds.service.impl(function () {
           if (destino === undefined) destino = atual.destinationName;
         }
       }
-      const ehPush = tipo !== undefined && tipo !== null && String(tipo).trim() !== '';
-      const temDestino = destino !== undefined && destino !== null && String(destino).trim() !== '';
+      const temTipo = preencheu(tipo);
+      const temDestino = preencheu(destino);
+      // REGIME pelo DESTINO, não pela presença do tipo (F4d, 2026-09-01): desde
+      // a guarda R4, o executor SCAN grava `connectorType` também em fonte PULL
+      // — como VÍNCULO do tipo que resolveu da destination, não como declaração
+      // do cliente. Ler a presença da coluna como "é push" passou a recusar todo
+      // PATCH de fonte pull já varrida (`connector_not_available`), porque o
+      // tipo pinado não está — nem deve estar — no `PUSH_TYPES`. O
+      // discriminador certo é o mesmo que `scan.recovery` já usa: quem tem
+      // destination é PULL.
+      const ehPush = temTipo && !temDestino;
 
-      if (ehPush) {
-        if (!PUSH_TYPES[String(tipo).trim()]) {
-          return req.reject(connectorNotAvailable(String(tipo).trim()));
-        }
-        if (temDestino) {
-          return req.reject(fieldInvalidValue(
-            campoNaEntrada('destinationName', i, entradas.length), String(destino), 'vazio em fonte push'
-          ));
-        }
-      } else if (req.event === 'CREATE' && !temDestino) {
+      if (ehPush && !PUSH_TYPES[String(tipo).trim()]) {
+        return req.reject(connectorNotAvailable(String(tipo).trim()));
+      }
+      // As duas identidades continuam se excluindo NA ENTRADA: o cliente nunca
+      // declara tipo para uma fonte com destination (lá o tipo vem da própria
+      // destination — ADR-0023). Olha o PAYLOAD, não o estado: senão o vínculo
+      // gravado pelo executor seria lido como declaração do cliente.
+      if (tipoNoPayload && temDestino) {
+        return req.reject(fieldInvalidValue(
+          campoNaEntrada('destinationName', i, entradas.length), String(destino), 'vazio em fonte push'
+        ));
+      }
+      if (!temTipo && req.event === 'CREATE' && !temDestino) {
         return req.reject(fieldRequired(campoNaEntrada('destinationName', i, entradas.length)));
       }
 
@@ -1273,6 +1290,107 @@ module.exports = cds.service.impl(function () {
         SELECT.from('mav.context.ConsumptionCounters').columns('period', 'metric', 'value')
       ),
     }, { tenant: req.tenant, logger: LOG });
+  });
+
+  // ── ADMIN_CONSUMO: parâmetros do tenant (registry fechado — lição L9) ─────
+  // Leitor/escritor da plataforma: singleton preguiçoso (molde de credit.js) —
+  // um cliente hdb por processo, nunca um por requisição.
+  let _settingsReader = null;
+  const settingsReader = () => {
+    if (!_settingsReader) {
+      const { createPlatformReader } = require('./lib/platform-reader');
+      _settingsReader = createPlatformReader({ logger: LOG });
+    }
+    return _settingsReader;
+  };
+
+  /** Visão `TenantParameter` de UMA chave: registry + tier + override. */
+  const tenantParameterOf = (name, plan, overrides) => {
+    const { REGISTRY, TIER_DEFAULTS, clampSetting, isClientWritable } = require('./lib/tenant-settings-registry');
+    const spec = REGISTRY[name];
+    const raw = overrides.find((r) => r.paramName === name)?.paramValue ?? null;
+    // Mesma normalização de tier do clampSetting: tier desconhecido = FREE.
+    const tier = Object.prototype.hasOwnProperty.call(TIER_DEFAULTS, plan) ? plan : 'FREE';
+    const source = raw !== null ? 'OVERRIDE'
+      : Object.prototype.hasOwnProperty.call(TIER_DEFAULTS[tier], name) ? 'TIER' : 'DEFAULT';
+    return {
+      name, value: raw,
+      effective: clampSetting(name, raw, tier, LOG),
+      source, min: spec.min, max: spec.max,
+      clientWritable: isClientWritable(name),
+    };
+  };
+
+  this.on('listTenantParameters', async (req) => {
+    const { REGISTRY } = require('./lib/tenant-settings-registry');
+    const { plan } = await limitsFor(req.tenant, { logger: LOG });
+    // Fail-open DE VERDADE (achado da revisão adversarial): o reader só é
+    // fail-open para binding AUSENTE — conexão viva que falha (HANA pausada)
+    // lançaria e viraria 500 na leitura. Leitura nunca é barrada por infra:
+    // erro ⇒ defaults do tier com WARN, como a promessa do registro diz.
+    let overrides = [];
+    try {
+      overrides = await settingsReader().listTenantSettings(req.tenant);
+    } catch (e) {
+      LOG.warn(`[settings] overrides indisponíveis (${e.message}) — listando defaults do tier`);
+    }
+    return Object.keys(REGISTRY).map((name) => tenantParameterOf(name, plan ?? 'FREE', overrides));
+  });
+
+  this.on('setTenantParameter', async (req) => {
+    const registry = require('./lib/tenant-settings-registry');
+    const { unknownSetting, settingNotClientWritable, settingOutOfRange, platformUnavailable } = require('./lib/errors');
+    const name = req.data.name;
+    const value = req.data.value;
+
+    // Ordem FIXA de guarda (PROMPT §3.2) — cada recusa nomeia a guarda exata.
+    if (!registry.isKnownParam(name)) return req.reject(unknownSetting(String(name)));
+    if (!registry.isClientWritable(name)) return req.reject(settingNotClientWritable(name));
+    let normalizado;
+    try {
+      normalizado = registry.validateSetting(name, value);
+    } catch {
+      const spec = registry.REGISTRY[name];
+      return req.reject(settingOutOfRange(name, String(value), spec.min, spec.max));
+    }
+
+    // O tenant vem SEMPRE do contexto (ADR-0007/P4) — payload não tem tenant,
+    // e se um dia tiver, este handler o ignora por construção (TC-ADM-6/M4).
+    try {
+      await settingsReader().writeTenantSetting(req.tenant, name, normalizado);
+    } catch (e) {
+      if (e.code === 'platform_unavailable') return req.reject(platformUnavailable());
+      throw e;
+    }
+
+    // Trilha (P15): evento de MODIFICAÇÃO DE CONFIGURAÇÃO no canal de
+    // auditoria — evento nativo do plugin (`ConfigurationModified`, medido em
+    // node_modules/@cap-js/audit-logging/srv/log2restv2.js:34). Outboxed: a
+    // emissão só sobrevive com a transação; falha de conexão loga e não
+    // derruba a escrita já aceita.
+    try {
+      const audit = await cds.connect.to('audit-log');
+      await audit.log('ConfigurationModified', {
+        dataObject: { type: 'mav.context.TenantSettings', id: [{ keyName: 'paramName', value: name }] },
+        attributes: [{ name, new: normalizado }],
+      });
+    } catch (e) {
+      LOG.warn('[settings] auditoria da escrita de knob não emitida:', e.message);
+    }
+
+    // Resposta = a linha RE-LIDA (nunca o eco do payload): prova que gravou.
+    // Pós-commit é best-effort (achado da revisão adversarial): o UPSERT já
+    // aconteceu no client hdb, FORA da transação CAP — um erro AQUI viraria
+    // 500 com o override JÁ ATIVO e derrubaria junto a auditoria outboxed.
+    // Falha de re-leitura ⇒ resposta com o valor validado + WARN.
+    try {
+      const { plan } = await limitsFor(req.tenant, { logger: LOG });
+      const overrides = await settingsReader().listTenantSettings(req.tenant);
+      return tenantParameterOf(name, plan ?? 'FREE', overrides);
+    } catch (e) {
+      LOG.warn(`[settings] re-leitura pós-escrita falhou (${e.message}) — respondendo com o valor gravado`);
+      return tenantParameterOf(name, 'FREE', [{ paramName: name, paramValue: normalizado }]);
+    }
   });
 
   /** Instala um content pack do catálogo. Idempotente por `packId`. */
@@ -2361,6 +2479,18 @@ module.exports = cds.service.impl(function () {
    * contrato de erro.
    */
   this.on('listSystemTypes', (req) => systemTypes.listTypes(req.locale));
+
+  /**
+   * Papéis do produto no token que ESTE serviço recebeu (ADR-0013; norma
+   * `ui5-frontend.md` §5.6). A lista é o espelho exato dos `role-templates` do
+   * `xs-security.json` — papel novo lá entra aqui, senão a UI nunca o enxerga.
+   *
+   * Deriva do token, nunca de consulta a banco ou a serviço de plataforma: é o
+   * que garante que a resposta reflita a autorização REAL da chamada seguinte,
+   * na superfície em que ela está sendo feita.
+   */
+  const PAPEIS_DO_PRODUTO = ['Viewer', 'Admin', 'TenantAdmin'];
+  this.on('myScopes', (req) => PAPEIS_DO_PRODUTO.filter((papel) => req.user.is(papel)));
 
   /**
    * Catálogo de atributos avaliáveis pela DSL (ADR-0033) — derivado do

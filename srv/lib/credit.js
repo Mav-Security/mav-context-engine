@@ -180,15 +180,17 @@ async function statement(deps, ctx) {
   });
 
   // FREE opera sob COTA (P8): extrato transparente, sem saldo nem degradação.
+  // `status`/`degradeFactor` nulos por CONTRATO (ADMIN_CONSUMO §3.2): em QUOTA
+  // não existe degradação por crédito, e a UI mostra o cartão de cota.
   if (!conhecido || plan === 'FREE') {
-    return { weightsVersion: WEIGHTS_VERSION, mode: 'QUOTA', plan: plan ?? null, balance: null, monthlyCap: 0, monthDebit: null, burn30d: null, projectionDays: null, lines };
+    return { weightsVersion: WEIGHTS_VERSION, mode: 'QUOTA', plan: plan ?? null, balance: null, monthlyCap: 0, monthDebit: null, burn30d: null, projectionDays: null, lines, status: null, degradeFactor: null };
   }
 
   const grants = await platformOrDeps(deps).readCreditGrants(ctx.tenant);
   if (grants === null) {
     // "Não sei" ≠ "não tem": plataforma indisponível ⇒ extrato honesto, nada bloqueia.
     logger.warn?.(`[credit] concessões indisponíveis para ${ctx.tenant} — extrato sem saldo (fail-open)`);
-    return { weightsVersion: WEIGHTS_VERSION, mode: 'CREDIT', plan, balance: null, monthlyCap: await capOf(deps, ctx, plan, logger), monthDebit: null, burn30d: null, projectionDays: null, lines };
+    return { weightsVersion: WEIGHTS_VERSION, mode: 'CREDIT', plan, balance: null, monthlyCap: await capOf(deps, ctx, plan, logger), monthDebit: null, burn30d: null, projectionDays: null, lines, status: null, degradeFactor: null };
   }
 
   const debitosMensais = monthlyDebitsFrom(counters, logger);
@@ -205,11 +207,17 @@ async function statement(deps, ctx) {
   const burnDiario = burn30d / 30;
   const projectionDays = balance > 0 && burnDiario > 0 ? Math.round(balance / burnDiario) : null;
 
+  const monthlyCap = await capOf(deps, ctx, plan, logger);
+  // MESMA regra do worker (deriveStatus — TC-ADM-8): a tela nunca pode
+  // divergir do comportamento real da cadência.
+  const st = deriveStatus({ balance, monthDebit, cap: monthlyCap });
   return {
     weightsVersion: WEIGHTS_VERSION, mode: 'CREDIT', plan,
     balance, expired, uncovered,
-    monthlyCap: await capOf(deps, ctx, plan, logger),
+    monthlyCap,
     monthDebit, burn30d, projectionDays, lines,
+    status: st.status,
+    degradeFactor: st.status === 'EXHAUSTED' ? st.factor : null,
   };
 }
 
@@ -228,6 +236,30 @@ async function capOf(deps, ctx, plan, logger) {
 
 function platformOrDeps(deps) {
   return deps.reader || platformReader();
+}
+
+/**
+ * REGRA ÚNICA de status de crédito (ADMIN_CONSUMO §3.2): a MESMA função roda
+ * no worker (`watch`, cadência) e no extrato (`statement`, tela) — derivada na
+ * leitura, NUNCA persistida (persistir derivação é estado duplicado). PURA em
+ * relação às entradas; `warnPct`/`degradeFactor` só têm default de env para os
+ * dois call sites não divergirem — teste TC-ADM-8 falha se um deles
+ * reimplementar a regra em vez de referenciar ESTE export.
+ *
+ * @returns {{status: 'OK'|'WARN'|'EXHAUSTED'|null, factor: number}}
+ *   `status: null` ⇔ balance desconhecido (plataforma indisponível) — a UI
+ *   mostra "indisponível", nunca inventa OK (promessa da F8b).
+ */
+function deriveStatus({ balance, monthDebit, cap, warnPct = WARN_PCT(), degradeFactor = DEGRADE_FACTOR() }) {
+  if (balance === null || balance === undefined) return { status: null, factor: 1 };
+  const debito = monthDebit ?? 0;
+  const concedidoVigente = balance + debito;   // aproximação p/ WARN%
+  const exhausted = balance <= 0 || (cap > 0 && debito >= cap);
+  const warn = !exhausted && concedidoVigente > 0 && balance / concedidoVigente < warnPct / 100;
+  return {
+    status: exhausted ? 'EXHAUSTED' : warn ? 'WARN' : 'OK',
+    factor: exhausted ? degradeFactor : 1,
+  };
 }
 
 /**
@@ -255,16 +287,13 @@ async function watch(db, ctx, overrides = {}) {
     if (s.mode === 'QUOTA') { statusCache.delete(tenant); return { skipped: 'FREE opera sob cota' }; }
     if (s.balance === null) { statusCache.delete(tenant); return { skipped: 'plataforma indisponível — fator 1' }; }
 
-    const concedidoVigente = s.balance + (s.monthDebit ?? 0);   // aproximação p/ WARN%
-    const exhausted = s.balance <= 0 || (s.monthlyCap > 0 && (s.monthDebit ?? 0) >= s.monthlyCap);
-    const warn = !exhausted && concedidoVigente > 0 && s.balance / concedidoVigente < WARN_PCT() / 100;
-
-    const status = exhausted ? 'EXHAUSTED' : warn ? 'WARN' : 'OK';
-    const factor = exhausted ? DEGRADE_FACTOR() : 1;
+    // Regra EXTRAÍDA para deriveStatus (ADMIN_CONSUMO §3.2) — o extrato usa a
+    // MESMA função; reimplementar aqui quebra TC-ADM-8.
+    const { status, factor } = deriveStatus({ balance: s.balance, monthDebit: s.monthDebit, cap: s.monthlyCap });
     statusCache.set(tenant, { factor, status, expiresAt: nowMs + STATUS_TTL_TICKS() * POLICY_INTERVAL_MS() });
 
     if (status !== 'OK') {
-      logger.warn?.(`[credit] tenant=${tenant} status=${status} balance=${s.balance} monthDebit=${s.monthDebit} cap=${s.monthlyCap}${exhausted ? ` — cadência degradada (fator ${factor}); coleta e notificação SEGUEM` : ''}`);
+      logger.warn?.(`[credit] tenant=${tenant} status=${status} balance=${s.balance} monthDebit=${s.monthDebit} cap=${s.monthlyCap}${status === 'EXHAUSTED' ? ` — cadência degradada (fator ${factor}); coleta e notificação SEGUEM` : ''}`);
     }
     return { status, factor, balance: s.balance };
   } catch (e) {
@@ -286,5 +315,6 @@ function degradeFactorFor(tenant, nowMs = Date.now()) {
 
 module.exports = {
   computeBalance, monthlyDebitsFrom, statement, watch, degradeFactorFor,
+  deriveStatus,
   _setPlatformReader, _clearCache,
 };

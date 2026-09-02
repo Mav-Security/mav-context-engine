@@ -727,7 +727,12 @@ const codeOf = (e) => String(e?.code ?? e?.error?.code ?? e?.reason?.code);
     // (a) O SCAN real fecha, agenda ESPAÇADO — e a fonte segue enabled.
     const srcId = cds.utils.uuid();
     await db.run(cds.ql.INSERT.into('mav.context.Sources').entries({
-      ID: srcId, destinationName: 'tc-crd-9', connectorType: 'AUDITLOG', enabled: true, scanEveryMinutes: 60,
+      // Fonte PULL (tem destination): a coluna `connectorType` nasce NULL — o
+      // executor a PINA na 1ª varredura com o tipo que resolveu da destination
+      // (guarda R4). Deixá-la preenchida com um tipo diferente do que o
+      // `resolve` deste caso devolve seria exatamente a troca de tipo que a
+      // guarda recusa, e o caso morreria antes de exercitar a degradação.
+      ID: srcId, destinationName: 'tc-crd-9', enabled: true, scanEveryMinutes: 60,
     }));
     const jobId = cds.utils.uuid();
     await db.run(cds.ql.INSERT.into('mav.context.Jobs').entries({
@@ -800,20 +805,41 @@ const codeOf = (e) => String(e?.code ?? e?.error?.code ?? e?.reason?.code);
     });
     tenantPlan._setPlatformReader({ readTenant: async () => ({ plan: 'STANDARD' }) });
     await db.run(cds.ql.DELETE.from('mav.context.ConsumptionCounters'));
+
+    // O período é do RELÓGIO, não literal: `monthDebit` é o débito do mês
+    // corrente (`periodOf(now)` em srv/lib/credit.js) e o handler da action não
+    // recebe relógio injetado. Um literal aqui passa no mês em que foi escrito
+    // e apodrece na virada — foi o que aconteceu com '2026-08' em 2026-09-01
+    // (DT-CTX-CREDIT-STATEMENT-01, fechada por esta correção).
+    const mesCorrente = new Date().toISOString().slice(0, 7);
+    // Mês ANTERIOR semeado de propósito: ele não pode entrar no `monthDebit`.
+    // Sem esta linha o caso voltaria a passar sem provar o filtro de período —
+    // que é exatamente o mecanismo que a rotação de mês quebrou.
+    const mesAnterior = new Date(Date.UTC(
+      new Date().getUTCFullYear(), new Date().getUTCMonth() - 1, 15
+    )).toISOString().slice(0, 7);
+
     await db.tx({ tenant: TEN }, (tx) => tx.run(cds.ql.INSERT.into('mav.context.ConsumptionCounters').entries([
-      { period: '2026-08', metric: 'scanRuns', value: 10 },        // 10 créditos
-      { period: '2026-08', metric: 'ingestedEvents', value: 500 }, // 5
-      { period: '2026-08', metric: 'exportRuns', value: 2 },       // 10
+      { period: mesCorrente, metric: 'scanRuns', value: 10 },        // 10 créditos
+      { period: mesCorrente, metric: 'ingestedEvents', value: 500 }, // 5
+      { period: mesCorrente, metric: 'exportRuns', value: 2 },       // 10
+      { period: mesAnterior, metric: 'scanRuns', value: 40 },        // 40 créditos — NÃO entram no mês
     ])));
 
     const s = await srv.tx({ tenant: TEN, user: new cds.User.Privileged() }, (tx) => tx.send('getCreditStatement', {}));
     assert.strictEqual(s.mode, 'CREDIT');
     assert.ok(/^\d+\.\d+\.\d+$/.test(s.weightsVersion), 'weightsVersion ausente do extrato');
-    assert.strictEqual(s.monthDebit, 25, `débito do mês deveria ser 25 (10+5+10) — veio ${s.monthDebit}`);
-    assert.strictEqual(s.balance, 475, `saldo deveria ser 500−25 — veio ${s.balance}`);
+    assert.strictEqual(s.monthDebit, 25,
+      `débito do MÊS CORRENTE deveria ser 25 (10+5+10), sem os 40 do mês anterior — veio ${s.monthDebit}`);
+    assert.strictEqual(s.balance, 435, `saldo deveria ser 500−(25+40) — veio ${s.balance}`);
     assert.strictEqual(s.monthlyCap, 400, 'o teto do cliente não chegou ao extrato');
     const grupos = new Set((s.lines || []).map((l) => l.group));
     assert.ok(grupos.has('PLATFORM') && grupos.has('AI'), `decomposição incompleta: ${[...grupos]}`);
+    // A decomposição é ACUMULADA (todos os períodos), ao contrário do
+    // `monthDebit`: os 40 do mês anterior aparecem aqui e não lá.
+    const scan = s.lines.find((l) => l.metric === 'scanRuns');
+    assert.strictEqual(Number(scan.units), 50,
+      `a decomposição acumula todos os períodos (10+40) — veio ${scan && scan.units}`);
     const ai = s.lines.find((l) => l.metric === 'aiTokens');
     assert.strictEqual(Number(ai.units), 0, 'a linha de IA deveria sair zerada até a IA-F0');
 

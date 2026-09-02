@@ -186,10 +186,14 @@ entity Sources : cuid, managed {
   // não sumiu: mudou de camada, para o guard XOR de `srv/service.js`, que
   // recusa pull sem destination e push COM destination.
   destinationName    : String(200);
-  // Regime PUSH apenas. No PULL o tipo do conector vive na property
-  // `MAV.connectorType` da destination (ADR-0023) e esta coluna fica NULL —
-  // duas fontes de verdade para o mesmo dado seria o defeito que o ADR evita.
-  // Valores pela allowlist `PUSH_TYPES` (srv/connectors/push.js).
+  // Tipo de conector VINCULADO à fonte. A fonte de verdade continua sendo a
+  // destination no PULL (`MAV.connectorType` — ADR-0023): esta coluna nasce
+  // NULL e é PINADA pelo executor SCAN na 1ª varredura, como vínculo — não
+  // como cadastro. Serve à guarda R4: o tipo que escreveu o watermark é o
+  // único que pode continuar escrevendo (srv/connectors/scan.js).
+  // No PUSH ela é gravada no CREATE, pela allowlist `PUSH_TYPES`
+  // (srv/connectors/push.js). Em nenhum dos dois regimes o cliente a escreve
+  // em fonte pull — o guard XOR do service recusa.
   connectorType      : String(30);
   // Segredo do webhook em repouso, no formato `salt$sha256(salt+segredo)`. O
   // segredo em claro NUNCA é persistido, logado ou devolvido num READ: ele
@@ -886,7 +890,27 @@ entity ConsumptionCounters {
   //   'scanRuns'       (F8a) · varreduras concluídas
   //   'ingestedEvents' (F8a) · eventos NOVOS (dedupe do overlap não conta)
   //   'auditRecords'   (F8a) · registros emitidos ao Audit Log (repasse — P15)
+  //   'aiTokens'       (IA-F0) · espelho mensal de AiConsumptionCounters (abaixo)
   // Quantidade FÍSICA, sempre: peso e conversão em crédito são da F8b (ADR-0021).
   key metric : String(30);
       value  : Integer64 not null default 0;
+}
+
+/**
+ * Consumo de IA por tenant — a linha RICA (ADR-0011 r.4: contador próprio,
+ * separado do consumo de plataforma). O espelho mensal para o CRÉDITO é a
+ * linha `aiTokens` em ConsumptionCounters (peso já armado na F8b em
+ * `credit-weights.js`) — o extrato não muda. Chave composta = unicidade de
+ * agregação, mesmo molde da entidade acima; upsert com retry otimista
+ * (`srv/lib/ai/metering.js`).
+ */
+entity AiConsumptionCounters {
+  key period          : String(7);    // 'YYYY-MM' (UTC, como na F8a)
+  key operation       : String(40);   // chave do registry de política (ex.: 'ai.ping')
+  key model           : String(60);   // model_name EFETIVO da chamada
+      operationGroup  : String(12) not null;  // GENERATION | INTERACTIVE (ADR-0011 r.4)
+      calls           : Integer64 not null default 0;
+      promptTokens    : Integer64 not null default 0;
+      completionTokens: Integer64 not null default 0;
+      totalTokens     : Integer64 not null default 0;
 }

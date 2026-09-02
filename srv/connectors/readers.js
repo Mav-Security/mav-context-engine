@@ -18,9 +18,11 @@
  */
 
 const auditlogClient = require('./auditlog');
+const cfEventsClient = require('./cf-events');
 
 const READERS = Object.freeze({
   AUDITLOG: Object.freeze({ readWindow: (opts) => auditlogClient.readWindow(opts) }),
+  CF_EVENTS: Object.freeze({ readWindow: (opts) => cfEventsClient.readWindow(opts) }),
 });
 
 module.exports = { READERS };

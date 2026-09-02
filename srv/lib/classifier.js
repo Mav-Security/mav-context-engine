@@ -28,6 +28,7 @@
 
 const { compile } = require('./rule-evaluator');
 const { isUniqueViolation } = require('./errors');
+const { affectedRows } = require('./job-queue');
 const {
   parseSnapshot,
   compareBindings,
@@ -77,11 +78,13 @@ const AGGREGATE_PURGE_SLACK_MS = 60 * 60_000;
 const DISTINCT_CAS_RETRIES = 5;
 
 /** Linhas afetadas por um DML — o adapter devolve `{changes}` ou `{rowCount}`,
- *  nunca rows (RETURNING é descartado). É o veredito do disparo único. */
-function linhasAfetadas(r) {
-  if (typeof r === 'number') return r;
-  return r?.changes ?? r?.rowCount ?? 0;
-}
+ *  nunca rows (RETURNING é descartado). É o veredito do disparo único, e por
+ *  isso usa o normalizador CANÔNICO da lição L5 (`affectedRows` da lib de fila,
+ *  mesmo import que `srv/connectors/scan.js` faz) em vez de uma redução local:
+ *  a cópia que vivia aqui não tinha o guard de `Number.isFinite` nem o ramo de
+ *  array, e um shape inesperado virava veredito silencioso na contagem
+ *  exactly-once (ADR-0036). Consolidado em 2026-09-02 pela suíte TC-CTX-11/L5. */
+const linhasAfetadas = (r) => affectedRows(r);
 
 /**
  * Duração do lease por fonte e folga de renovação (ADR-0036 r.3). Curto de

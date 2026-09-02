@@ -563,6 +563,13 @@ O extrato (`POST /main/getCreditStatement`, ou probe §4.1 — **sempre** `.with
 
 ### Degradação (e o que ela nunca faz)
 
+> **Paridade srv × worker é por ENV, não por código** (achado da revisão
+> adversarial de 2026-09-02): a regra é a MESMA função (`deriveStatus`), mas
+> `CREDIT_WARN_PCT`/`CREDIT_DEGRADE_FACTOR` são lidas do ambiente de CADA app
+> CF. Hoje nenhuma delas está no `mta.yaml` (defaults compilados valem nos
+> dois). **Se um dia forem setadas, setar nos DOIS módulos com o MESMO valor**
+> — senão o banner do extrato mente sobre a cadência real.
+
 Saldo ≤ 0 ou `CREDIT_MONTHLY_CAP` do mês atingido ⇒ no tick seguinte do `credit-watch` a **próxima** varredura sai com `scanEveryMinutes × CREDIT_DEGRADE_FACTOR`:
 
 ```sql
@@ -585,6 +592,38 @@ SELECT ID, KIND, STATUS, SCHEDULEDAT FROM "<schema>".MAV_CONTEXT_JOBS
 - **Conferência definitiva (ato do operador, 1 min):** cockpit → Entitlements → procurar
   "Audit Log" (plano `premium`) e "SAP AI Core" (plano `extended`) na lista de planos
   atribuíveis ao subaccount us10-001; registrar o print na virada da IA-F0.
+- **A virada da IA-F0 aconteceu em 2026-09-02** — registro melhor que print, tudo medido
+  no CLI: o operador atribuiu o entitlement e `cf marketplace` passou a listar `aicore`
+  plano `extended` ("features from Generative AI Hub"); instância **`mav-ctx-aicore`** e
+  key **`mav-ctx-aicore-key`** criadas (provisionamento em ~40 s; `AI_API_URL =
+  https://api.ai.prod.us-east-1.aws.ml.hana.ondemand.com`, auth pela XSUAA da
+  subaccount). Probe ponta a ponta na sequência: RG `default` `PROVISIONED`; cenários
+  `foundation-models, orchestration, genai-evaluations, genai-optimizations,
+  agent-evaluation`; **um deployment de `orchestration` já nasce `RUNNING`** no RG
+  default (não foi criado por nós — veio com o plano); `POST {deploymentUrl}/completion`
+  com `gpt-4o-mini` → **200, resposta "OK", `usage {prompt 16, completion 2, total 18}`**
+  — o shape que o `AiConsumptionCounters` da IA-F0 vai medir. Catálogo com **62 modelos**
+  (Anthropic Claude 4.x, GPT-5.x, Gemini 3.x). Charter e desenho:
+  [PLAN_CTX_IA_FUNDACAO](../../work/done/PLAN_CTX_IA_FUNDACAO.md).
+- **Operação da fundação (IA-F0 entregue):**
+  - **Destination `mav-ctx-aicore`** (subaccount do provider, OAuth2ClientCredentials
+    com a key `mav-ctx-aicore-key`; URL e tokenServiceURL saem da MESMA key —
+    a armadilha de landscape do pitfalls §4.16 é impossível por construção).
+    Rotação de credencial: recriar a service key e atualizar a destination —
+    sem redeploy.
+  - **Resource group por tenant** `ctx-<tenantId>`: nasce best-effort no
+    subscribe (log `[ai-rg]` no sidecar) e com garantia na 1ª chamada de IA
+    (`[ai] resource group … garantido` no srv); sai no purge do unsubscribe.
+    **Marco de cota (ADR-0011 r.3): no tenant nº 35, abrir pedido de aumento
+    à SAP (teto padrão 50 RGs)** — conferir com `GET /v2/admin/resourceGroups`.
+    RG órfão (purge falhou): remover manualmente pelo mesmo endpoint.
+  - **Teto por tenant**: knob `AI_MONTHLY_TOKEN_CAP` (0 = sem teto); estourado
+    → `ai_budget_exhausted` 429 sem nenhuma chamada paga. Diagnóstico de
+    chamada: `ai_call_failed` carrega o corpo do Orchestration truncado; toda
+    chamada boa loga `[ai] operation=… model=… tokens=…`.
+  - **E2E opt-in**: `AI_E2E=1 AICORE_KEY="$(cf service-key … )" node
+    test/integration/test-ai-e2e.js` — 1 chamada real de ~18 tokens
+    (`ai.ping`, gpt-4o-mini) pela cadeia do produto.
 
 ## 7. Segurança operacional
 
@@ -807,10 +846,29 @@ Mudança de canal e de dependência leva até ~1 h para refletir no runtime — 
 |---|---|
 | `Invalid VCAP credentials for business service: html5-apps-repo` | Assinatura sem a dependência **app-runtime** (Passo 1). Corrigida a dependência, o approuter ainda serve o erro do **cache** por um período — validar em janela nova |
 | `Cannot GET /<appHostId>.<solução>.<app>/…` ou 404 em `manifest.json`/`Component-preload.js` com o app técnico `fdcCache_*` respondendo | **Portão `HTML5Runtime_enabled` fechado** (subseção acima): a metadata dos apps não traz a flag. Não é rota ausente — a forma é roteável, o app é que não passa no portão. Conferir na metadata do repositório após o deploy |
-| App renderiza e `…launchpad…/user-api/currentUser` e `…launchpad…/odata/v4/main/…` dão **404** | Caminhos **raiz-absolutos** no artefato batem na raiz do launchpad; no Work Zone o app vive sob `/<appHostId>.<solução>.<app>/~token~/` e só caminhos sob esse prefixo passam pelo `xs-app.json` do app. Contrato de URL entre as duas superfícies — `DT-CTX-WZ-URLS-ABSOLUTAS-01` |
+| App renderiza e `…launchpad…/user-api/currentUser` e `…launchpad…/odata/v4/main/…` dão **404** | Caminhos **raiz-absolutos** no artefato batem na raiz do launchpad; no Work Zone o app vive sob `/<appHostId>.<solução>.<app>/~token~/` e só caminhos sob esse prefixo passam pelo `xs-app.json` do app. A regra e a verificação executável estão em [ui5-frontend.md §5.6](../../standards/ui5-frontend.md): base do componente via `shared/app-url.js`, `dataSources.uri` relativa e rotas genéricas no `xs-app.json` central; `node tools/check-urls.js` acusa a regressão |
 
 O iframe do app é `<RT>/cp.portal/html5-ui5appruntime.html?fdcInfo=…`. Se o Runtime Destination do canal resolver para o **serviço** `html5-apps-repo-rt`, o iframe morre em **401** (o serviço é só-Bearer; browser não envia token). O RT precisa resolver para um host com **sessão de browser** — na prática, uma destination `NoAuthentication` apontando para `https://<subdomain-do-consumer>.launchpad.cfapps.us10.hana.ondemand.com`.
 
+
+#### A troca de token do Work Zone — por que o CAP aceita o usuário do assinante
+
+O approuter **gerenciado** não fala com o CAP com o token de login do launchpad: esse token tem a audiência do xsapp do *launchpad* e o `xssec` do backend o recusa (**401**, e o `session-guard` traduz isso em *"Sessão expirada"* — mensagem enganosa: a sessão está viva). O que faz o CAP aceitar é uma **troca de token** (grant jwt-bearer), e ela só acontece quando **três** coisas valem ao mesmo tempo:
+
+1. **`mav-ctx-srv` NÃO pode estar em `config.destinations` do `mav-ctx-app-content`.** A resolução do nome tem 4 níveis (`@sap/approuter lib/middleware/path-rewriter.js:106-109`): env do approuter → endpoints de app-host → `configuration.destinations` da metadata → *placeholder*. **Só o 4º dispara o fluxo SVC**, que é o único que consulta o destination service e troca o token; os três primeiros caem em `ENV_DESTINATION_FLOW` e repassam o token cru.
+2. **A metadata do app precisa carregar as service keys** do `mav-ctx-destination` e do `mav-ctx-auth` — elas entram por `mav-ctx-app-content.requires` e viram `configuration['com.sap.service-credentials']`. Sem elas, o lookup do nível 4 é assinado por `getDestinationServiceCredentials()` (`destination-token-handler.js:175-192`), que é a instância de destination **da própria SAP** — e ela nunca enxerga a nossa. Sintoma: 401 que não muda com nenhum tempo de espera.
+3. **A destination `mav-ctx-srv` de instância**, declarada em `mav-ctx-destination-content.content.instance`, com `Authentication: OAuth2UserTokenExchange`. Ela viaja para todo assinante pela dependência `destinations` da assinatura.
+
+**Armadilhas do deployer** (medidas em 2026-09-01, uma por deploy): ele recusa `ProxyType`, `Type` e `tokenServiceURLType` com `Property [X] is not editable` — o schema dele é mais estreito que o do destination service (a API aceita os três). Declare só `Name`, `Description`, `URL`, `Authentication`, `ServiceInstanceName`, `ServiceKeyName`. **Nunca** acrescente `HTML5.ForwardAuthToken` junto com autenticação ≠ `NoAuthentication`: `lib/configuration/validators.js:212-215` lança e derruba o request. A `URL` é a **raiz** do srv, sem sufixo — o approuter concatena e a rota já reescreve `/odata/v4/main/X` → `/main/X`.
+
+**A prova de que a role collection é a do CONSUMER** (exigência do produto) não é declarativa — `tokenServiceURLType` sequer é declarável. A troca usa o `ext_attr.zdn`/`app_tid` do token de login (`token-utils.js:201-207`), e isso se **mede**:
+
+```bash
+cf logs mav-ctx-srv --recent   # durante uma chamada pelo Work Zone
+# esperado: "tenant_subdomain":"<subdomínio do ASSINANTE>"  — nunca o do provider
+```
+
+Complemento: o `/user-api/currentUser` **continua** devolvendo os escopos da sessão do launchpad (sem os papéis do produto). Por isso a UI lê papéis do backend, pela function `myScopes()` — o mesmo caminho nas duas superfícies. Conferir: `GET <base>/odata/v4/main/myScopes()` → `{"value":["Viewer","Admin",…]}`.
 
 ### 8.4 Diagnóstico rápido
 
@@ -818,7 +876,8 @@ O iframe do app é `<RT>/cp.portal/html5-ui5appruntime.html?fdcInfo=…`. Se o R
 |---|---|
 | 404 na URL do assinante | Rota não mapeada — §8.2 |
 | App abre em branco | Bootstrap do UI5: o `index.html` usa caminho absoluto `/resources/…`; relativo cairia em `/ctx-*/resources/…` e daria 404 |
-| App abre sem dados, 401 no console | Rota `/odata/v4/main` do `xs-app.json` ou XSUAA não compartilhado com o backend |
+| App abre sem dados, 401 no console | No **standalone**: rota `/odata/v4/main` do `xs-app.json` ou XSUAA não compartilhado. No **Work Zone**, 401 com o app já renderizado é o *elo 7* — ver a subseção abaixo |
+| Work Zone: app renderiza, dados dão 401 e a tela mostra **"Sessão expirada"** | A sessão está viva; o que falha é a **audiência do token**. Ver *A troca de token do Work Zone*, abaixo |
 | Tiles não aparecem no Work Zone | Canal não criado, papel não atribuído, ou cache de propagação (~1 h) — §8.3 passos 2 e 3 e *Propagação* |
 | App federado dá 403/404 ao abrir | `"public": true` ausente em algum `manifest.json`, ou `sap.cloud.service` divergente entre apps |
 | 404/500 em `manifest.json`/`Component.js` ao abrir o app | Baixar o **Error Log** (§8.3 *Diagnóstico*) e mapear a mensagem — dependência `app-runtime` ausente ou canal *Remote* órfão |

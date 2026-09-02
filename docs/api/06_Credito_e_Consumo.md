@@ -23,6 +23,7 @@ Contrato da camada comercial da [ADR-0021](../architecture/adr/ADR-0021-unidade-
 | **Concessões** | `CreditGrants` (container do provider) | Append-only por prática; `SUBSCRIPTION` (ciclo), `PACKAGE` (12 meses — d.6), `BONUS`; `credits > 0` sempre |
 | **Saldo** | **Não vive em lugar nenhum** | Derivado a cada leitura: concessões vigentes − Σ(counters × pesos), FIFO por expiração. Zero estado duplicado ⇒ zero reconciliação |
 | **Teto do cliente** | Knob `CREDIT_MONTHLY_CAP` (`TenantSettings`) | Escolha do **cliente** (instrumento de alçada — D6a); `0` = sem teto adicional; atingiu ⇒ mesmo efeito de saldo esgotado |
+| **Teto de IA** | Knob `AI_MONTHLY_TOKEN_CAP` (`TenantSettings`, grupo AI — IA-F0) | Alçada ADICIONAL do cliente sobre tokens de IA (`0` = sem teto, default); estourou ⇒ `ai_budget_exhausted` 429 **antes** de qualquer chamada — detecção/coleta/notificação seguem intactas (ADR-0011 r.4) |
 | **Degradação** | Cache em memória do worker → agendamento do `SCAN` | Espaça a **próxima** varredura por `CREDIT_DEGRADE_FACTOR`; **nunca** para nada (§4) |
 
 ## 2. Pesos v1 (versão `1.0.0`)
@@ -34,7 +35,7 @@ Contrato da camada comercial da [ADR-0021](../architecture/adr/ADR-0021-unidade-
 | `exportRuns` | PLATFORM | 5 | por extração |
 | `storageBytes` | PLATFORM | 1 | por GB gravado |
 | `auditRecords` | PLATFORM | 1 | por 1000 registros de auditoria |
-| `aiTokens` | AI | 1 | por 1000 tokens — **sem emissor até a IA-F0** (a linha sai zerada no extrato) |
+| `aiTokens` | AI | 1 | por 1000 tokens — **emissor: IA-F0** (`srv/lib/ai/metering.js`): cada chamada via Orchestration grava a linha RICA em `AiConsumptionCounters` (período+operação+modelo, 3 contadores de token) e soma o espelho mensal `aiTokens` em `ConsumptionCounters` — o extrato lê o espelho pelo peso desta tabela, sem nenhuma mudança na F8b |
 
 O débito de um período é `round(Σ unidades/denominador × peso)` — arredondado **no total, uma vez** (por métrica acumularia erro sistemático). Números redondos de partida: a calibração real é ato de pricing (D14) e entra por release.
 
@@ -54,6 +55,8 @@ O débito de um período é `round(Σ unidades/denominador × peso)` — arredon
 | `monthlyCap` / `monthDebit` | Teto do cliente e débito do mês corrente |
 | `burn30d` / `projectionDays` | Consumo aproximado dos últimos 30 dias (pelos períodos) e dias até o esgotamento (`null` sem burn) |
 | `lines[]` | Uma linha por métrica: `{metric, group, units, credits}` — a conta é conferível à mão contra `ConsumptionCounters` |
+| `status` | `OK` \| `WARN` \| `EXHAUSTED` — derivado NA LEITURA pela **mesma** função pura do worker (`deriveStatus`, ADMIN_CONSUMO §3.2): a tela nunca diverge do comportamento real da cadência. `null` em `QUOTA` e em plataforma indisponível (a UI mostra "indisponível", nunca inventa OK) |
+| `degradeFactor` | Fator aplicado à cadência quando `EXHAUSTED` (`CREDIT_DEGRADE_FACTOR`, default 4); `null` fora disso |
 
 A atribuição débito→concessão é **FIFO por expiração**: consome primeiro o que expira primeiro, e um débito só consome concessão **vigente naquele período**. Determinística e re-calculada a cada leitura.
 

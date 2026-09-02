@@ -277,20 +277,25 @@ service MainService {
    * do assinante, monta cliente S3 EFÊMERO e grava+lê+apaga um objeto-sonda no
    * bucket DO CLIENTE. Diagnóstico em 3 camadas (destination → cliente →
    * sonda), no molde do `checkSourceDestination`. Nenhuma credencial persiste.
+   *
+   * `TenantAdmin` (era `Admin` até ADMIN_CONSUMO §3.5): modo de arquivamento é
+   * configuração do TENANT inteiro (custódia de evidência) — o mesmo charter
+   * do kill-switch de notificação; a assimetria antiga não tinha racional.
    */
-  @(requires: ['Admin'])
+  @(requires: ['TenantAdmin'])
   action checkArchiveDestination(destinationName : String(200)) returns ArchiveCheckResult;
 
-  /** Muda o destino do arquivo — SÓ com a sonda verde na mesma chamada. */
-  @(requires: ['Admin'])
+  /** Muda o destino do arquivo — SÓ com a sonda verde na mesma chamada. `TenantAdmin` (§3.5, idem acima). */
+  @(requires: ['TenantAdmin'])
   action setArchiveMode(mode : String(20), destinationName : String(200)) returns ArchiveSettings;
 
   /**
    * Replay/backfill: re-ingere as janelas arquivadas [windowFrom, windowTo)
    * da fonte a partir do NDJSON no Object Store — 1 job por objeto coberto;
    * o dedupe é a UNIQUE de `Events` (reentrada é no-op contado).
+   * `TenantAdmin` (§3.5, idem acima).
    */
-  @(requires: ['Admin'])
+  @(requires: ['TenantAdmin'])
   action replayArchive(source : UUID, windowFrom : Timestamp, windowTo : Timestamp) returns ReplayResult;
 
   /**
@@ -302,6 +307,26 @@ service MainService {
    */
   @(requires: ['Viewer'])
   action getCreditStatement() returns CreditStatement;
+
+  /**
+   * Parâmetros do tenant (ADMIN_CONSUMO): valor efetivo, origem e faixa de
+   * cada knob do registry fechado — para a tela explicar o EFEITO de cada um.
+   * `source`: OVERRIDE (linha do tenant) > TIER (default do plano) > DEFAULT.
+   */
+  @(requires: ['TenantAdmin'])
+  function listTenantParameters() returns many TenantParameter;
+
+  /**
+   * Escreve UM parâmetro do PRÓPRIO tenant (o tenant vem SEMPRE do contexto da
+   * requisição — não existe parâmetro de tenant, ADR-0007/P4). Ordem de guarda
+   * no handler: chave fora do registry → 400 `unknown_setting`; chave sem
+   * `clientWritable` → 403 `setting_not_client_writable`; valor fora da faixa
+   * → 400 `setting_out_of_range`; plataforma sem binding → 503
+   * `platform_unavailable`. Escrita aceita emite evento de configuração no
+   * canal de auditoria (P15).
+   */
+  @(requires: ['TenantAdmin'])
+  action setTenantParameter(name : String(40), value : String(40)) returns TenantParameter;
 
   /** Copia UMA regra (de pack ou não) como regra do cliente. */
   @(requires: ['Admin'])
@@ -383,6 +408,27 @@ service MainService {
    */
   @(requires: ['Viewer'])
   function listSystemTypes() returns many SystemTypeEntry;
+
+  /**
+   * Papéis do produto que o usuário corrente carrega NO TOKEN QUE ESTE SERVIÇO
+   * RECEBEU — a fonte dos escopos da UI nas duas superfícies (ADR-0013 "um
+   * artefato"; norma `ui5-frontend.md` §5.6).
+   *
+   * Por que não o `user-api/currentUser` do approuter: ele devolve os escopos
+   * da SESSÃO daquela superfície. No approuter standalone a sessão já é do
+   * `mav-ctx-auth` e isso coincide; no Work Zone a sessão é do launchpad e o
+   * usuário aparece sem papel nenhum do produto (medido em 2026-09-01: 4
+   * escopos no standalone, 3 sem nenhum do produto no Work Zone). A UI ficava
+   * somente-leitura para um Admin de verdade.
+   *
+   * Quem responde aqui é o token que o CAP validou — a MESMA autorização que
+   * barra a chamada seguinte. Isto é ORNAMENTO (esconder botão); quem barra
+   * continua sendo o `@requires` de cada endpoint. Usuário sem papel nenhum não
+   * chega até aqui: o serviço inteiro exige `Viewer` e o 403 cai no
+   * fail-closed do `shared/user-scopes.js`.
+   */
+  @(requires: ['Viewer'])
+  function myScopes() returns many String;
 
   /**
    * Catálogo de atributos avaliáveis pela DSL — GERADO do vocabulário canônico
@@ -508,6 +554,24 @@ service MainService {
     burn30d        : Integer;
     projectionDays : Integer;      // saldo / burn diário; nulo sem burn
     lines          : array of CreditLine;
+    status         : String(10);   // 'OK'|'WARN'|'EXHAUSTED' — MESMA regra do worker (deriveStatus); nulo em QUOTA/indisponível
+    degradeFactor  : Integer;      // fator aplicado à cadência quando EXHAUSTED; nulo fora disso
+  }
+
+  /**
+   * Um knob do registry fechado como a tela o vê (ADMIN_CONSUMO): valor cru do
+   * override (ou nulo), valor EFETIVO (clampado), origem e faixa. `clientWritable`
+   * diz se `setTenantParameter` aceita a chave — a UI só mostra botão nelas
+   * (o backend barra de qualquer forma — lição L10).
+   */
+  type TenantParameter {
+    name           : String(40);
+    value          : String(40);   // override cru do tenant; nulo sem linha
+    effective      : Integer;      // clampSetting(name, value, plan)
+    source         : String(10);   // 'DEFAULT' | 'TIER' | 'OVERRIDE'
+    min            : Integer;
+    max            : Integer;
+    clientWritable : Boolean;
   }
 
   /**

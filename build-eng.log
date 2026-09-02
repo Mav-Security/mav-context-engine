@@ -1,0 +1,180 @@
+[2026-09-01 17:47:06]  INFO Cloud MTA Build Tool version 1.2.47
+[2026-09-01 17:47:06]  INFO generating the "Makefile_20260901174706.mta" file...
+[2026-09-01 17:47:06]  INFO done
+[2026-09-01 17:47:06]  INFO executing the "make -f Makefile_20260901174706.mta p=cf mtar= strict=true mode=" command...
+[2026-09-01 17:47:07]  INFO validating the MTA project
+[2026-09-01 17:47:07]  INFO running the "before-all" build...
+[2026-09-01 17:47:07]  INFO executing the "npm ci" command...
+npm warn EBADENGINE Unsupported engine {
+npm warn EBADENGINE   package: '@sap/xsenv@5.6.1',
+npm warn EBADENGINE   required: { node: '^18.0.0 || ^20.0.0  || ^22.0.0' },
+npm warn EBADENGINE   current: { node: 'v24.14.1', npm: '11.11.0' }
+npm warn EBADENGINE }
+........................npm warn deprecated inflight@1.0.6: This module is not supported, and leaks memory. Do not use it. Check out lru-cache if you want a good and tested way to coalesce async requests by a key value, which is much more comprehensive and powerful.
+npm warn deprecated lodash.isequal@4.5.0: This package is deprecated. Use require('node:util').isDeepStrictEqual instead.
+npm warn deprecated rimraf@2.7.1: Rimraf versions prior to v4 are no longer supported
+npm warn deprecated glob@7.2.3: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
+..npm warn deprecated @sap-cloud-sdk/mail-client@3.24.0: Package no longer supported. Contact Support at https://www.npmjs.com/support for more info.
+npm warn deprecated fstream@1.0.12: This package is no longer supported.
+...npm warn deprecated uuid@8.3.2: uuid@10 and below is no longer supported.  For ESM codebases, update to uuid@latest.  For CommonJS codebases, use uuid@11 (but be aware this version will likely be deprecated in 2028).
+npm warn deprecated glob@10.5.0: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
+.........
+added 445 packages, and audited 556 packages in 39s
+
+72 packages are looking for funding
+  run `npm fund` for details
+
+6 vulnerabilities (4 moderate, 2 high)
+
+To address all issues possible (including breaking changes), run:
+  npm audit fix --force
+
+Some issues need review, and may require choosing
+a different dependency.
+
+Run `npm audit` for details.
+.[2026-09-01 17:47:46]  INFO executing the "npm run build" command...
+
+> mav-context-engine@1.0.0 build
+> cds build --production && node scripts/check-build-resources.js
+
+.building project with {
+  versions: { cds: '10.0.5', compiler: '7.0.3', dk: '10.0.6' },
+  target: 'gen',
+  tasks: [
+    { src: 'db', for: 'hana', options: { model: [ 'db', 'srv', 'app', 'app/*', '@sap/cds/srv/outbox' ] } },
+    { src: 'db-platform', for: 'hana', dest: 'db-platform', options: { model: [ 'db-platform', '@sap/cds/srv/outbox' ] } },
+    { src: 'mtx/sidecar', for: 'mtx-sidecar', options: { model: [ 'db', 'srv', 'app', 'app/*', '@sap/cds/srv/outbox', 'mtx/sidecar' ] } },
+    { src: 'srv', for: 'nodejs', options: { model: [ 'db', 'srv', 'app', 'app/*', '@sap/cds/srv/outbox', '@sap/cds-mtxs/srv/bootstrap' ] } }
+  ]
+}
+......done > wrote output to:
+   gen\db-platform\package.json
+   gen\db-platform\src\gen\.hdiconfig
+   gen\db-platform\src\gen\.hdinamespace
+   gen\db-platform\src\gen\cds.outbox.Messages.hdbtable
+   gen\db-platform\src\gen\mav.context.platform.CreditGrants.hdbtable
+   gen\db-platform\src\gen\mav.context.platform.ProvisioningLog.hdbtable
+   gen\db-platform\src\gen\mav.context.platform.TenantSettings.hdbtable
+   gen\db-platform\src\gen\mav.context.platform.Tenants.hdbtable
+   gen\db-platform\undeploy.json
+   gen\db\package.json
+   gen\db\src\.hdiconfig
+   gen\db\src\gen\.hdiconfig
+   gen\db\src\gen\.hdinamespace
+   gen\db\src\gen\MainService.ArchiveSettings.hdbview
+   gen\db\src\gen\MainService.ConsumptionCounters.hdbview
+   gen\db\src\gen\MainService.ContentPacks.hdbview
+   gen\db\src\gen\MainService.Events.hdbview
+   gen\db\src\gen\MainService.Extractions.hdbview
+   gen\db\src\gen\MainService.Findings.hdbview
+   gen\db\src\gen\MainService.JobRuns.hdbview
+   gen\db\src\gen\MainService.JobStatusSummary.hdbview
+   gen\db\src\gen\MainService.MatrixNotificationTargets.hdbview
+   gen\db\src\gen\MainService.MatrixRules.hdbview
+   gen\db\src\gen\MainService.MatrixSources.hdbview
+   gen\db\src\gen\MainService.MatrixVersions.hdbview
+   gen\db\src\gen\MainService.NotificationSettings.hdbview
+   gen\db\src\gen\MainService.NotificationTemplates.hdbview
+   gen\db\src\gen\MainService.Notifications.hdbview
+   gen\db\src\gen\MainService.ObjectAccessLog.hdbview
+   gen\db\src\gen\MainService.ObjectRegistry.hdbview
+   ... 192 more. Run with DEBUG=build to show all files.
+
+build completed in 5936 ms
+[check-build] OK — 2 artefato(s) de migração presentes (resources.tgz: 6855 bytes)
+[2026-09-01 17:47:54]  INFO validating the MTA project
+[2026-09-01 17:47:54]  INFO building the "mav-ctx-srv" module...
+[2026-09-01 17:47:54]  INFO executing the "npm clean-install --production" command...
+npm warn config production Use `--omit=dev` instead.
+.npm warn EBADENGINE Unsupported engine {
+npm warn EBADENGINE   package: '@sap/xsenv@5.6.1',
+npm warn EBADENGINE   required: { node: '^18.0.0 || ^20.0.0  || ^22.0.0' },
+npm warn EBADENGINE   current: { node: 'v24.14.1', npm: '11.11.0' }
+npm warn EBADENGINE }
+...npm warn deprecated inflight@1.0.6: This module is not supported, and leaks memory. Do not use it. Check out lru-cache if you want a good and tested way to coalesce async requests by a key value, which is much more comprehensive and powerful.
+npm warn deprecated lodash.isequal@4.5.0: This package is deprecated. Use require('node:util').isDeepStrictEqual instead.
+npm warn deprecated rimraf@2.7.1: Rimraf versions prior to v4 are no longer supported
+.npm warn deprecated glob@7.2.3: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
+.npm warn deprecated @sap-cloud-sdk/mail-client@3.24.0: Package no longer supported. Contact Support at https://www.npmjs.com/support for more info.
+npm warn deprecated fstream@1.0.12: This package is no longer supported.
+..npm warn deprecated uuid@8.3.2: uuid@10 and below is no longer supported.  For ESM codebases, update to uuid@latest.  For CommonJS codebases, use uuid@11 (but be aware this version will likely be deprecated in 2028).
+..........
+added 385 packages, and audited 386 packages in 18s
+
+45 packages are looking for funding
+  run `npm fund` for details
+
+6 vulnerabilities (4 moderate, 2 high)
+
+To address all issues possible (including breaking changes), run:
+  npm audit fix --force
+
+Some issues need review, and may require choosing
+a different dependency.
+
+Run `npm audit` for details.
+[2026-09-01 17:48:12]  INFO the build results of the "mav-ctx-srv" module will be packaged and saved in the "C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\.mav-context-engine_mta_build_tmp\mav-ctx-srv" folder
+[2026-09-01 17:48:20]  INFO finished building the "mav-ctx-srv" module
+[2026-09-01 17:48:20]  INFO building the "mav-ctx-worker" module...
+[2026-09-01 17:48:20]  INFO executing the "npm clean-install --production" command...
+npm warn config production Use `--omit=dev` instead.
+.npm warn EBADENGINE Unsupported engine {
+npm warn EBADENGINE   package: '@sap/xsenv@5.6.1',
+npm warn EBADENGINE   required: { node: '^18.0.0 || ^20.0.0  || ^22.0.0' },
+npm warn EBADENGINE   current: { node: 'v24.14.1', npm: '11.11.0' }
+npm warn EBADENGINE }
+.....npm warn deprecated inflight@1.0.6: This module is not supported, and leaks memory. Do not use it. Check out lru-cache if you want a good and tested way to coalesce async requests by a key value, which is much more comprehensive and powerful.
+npm warn deprecated lodash.isequal@4.5.0: This package is deprecated. Use require('node:util').isDeepStrictEqual instead.
+npm warn deprecated rimraf@2.7.1: Rimraf versions prior to v4 are no longer supported
+npm warn deprecated glob@7.2.3: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
+.npm warn deprecated @sap-cloud-sdk/mail-client@3.24.0: Package no longer supported. Contact Support at https://www.npmjs.com/support for more info.
+npm warn deprecated fstream@1.0.12: This package is no longer supported.
+..npm warn deprecated uuid@8.3.2: uuid@10 and below is no longer supported.  For ESM codebases, update to uuid@latest.  For CommonJS codebases, use uuid@11 (but be aware this version will likely be deprecated in 2028).
+.......
+added 385 packages, and audited 386 packages in 16s
+
+45 packages are looking for funding
+  run `npm fund` for details
+
+6 vulnerabilities (4 moderate, 2 high)
+
+To address all issues possible (including breaking changes), run:
+  npm audit fix --force
+
+Some issues need review, and may require choosing
+a different dependency.
+
+Run `npm audit` for details.
+.[2026-09-01 17:48:37]  INFO the build results of the "mav-ctx-worker" module will be packaged and saved in the "C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\.mav-context-engine_mta_build_tmp\mav-ctx-worker" folder
+[2026-09-01 17:48:45]  INFO finished building the "mav-ctx-worker" module
+[2026-09-01 17:48:45]  INFO building the "mav-ctx-db-platform-deployer" module...
+[2026-09-01 17:48:45]  INFO executing the "npm install --production" command...
+npm warn config production Use `--omit=dev` instead.
+...
+added 29 packages, and audited 30 packages in 3s
+
+4 packages are looking for funding
+  run `npm fund` for details
+
+found 0 vulnerabilities
+[2026-09-01 17:48:49]  INFO the build results of the "mav-ctx-db-platform-deployer" module will be packaged and saved in the "C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\.mav-context-engine_mta_build_tmp\mav-ctx-db-platform-deployer" folder
+[2026-09-01 17:48:50]  INFO finished building the "mav-ctx-db-platform-deployer" module
+[2026-09-01 17:48:50]  INFO building the "mav-ctx-mtx" module...
+[2026-09-01 17:48:50]  INFO executing the "npm clean-install --production" command...
+npm warn config production Use `--omit=dev` instead.
+.....
+added 103 packages, and audited 104 packages in 5s
+
+32 packages are looking for funding
+  run `npm fund` for details
+
+found 0 vulnerabilities
+[2026-09-01 17:48:55]  INFO the build results of the "mav-ctx-mtx" module will be packaged and saved in the "C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\.mav-context-engine_mta_build_tmp\mav-ctx-mtx" folder
+[2026-09-01 17:48:57]  INFO finished building the "mav-ctx-mtx" module
+[2026-09-01 17:48:58]  INFO running the "after-all" build...
+[2026-09-01 17:48:58]  INFO generating the metadata...
+[2026-09-01 17:48:58]  INFO generating the "C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\.mav-context-engine_mta_build_tmp\META-INF\mtad.yaml" file...
+[2026-09-01 17:48:58]  INFO generating the MTA archive...
+[2026-09-01 17:49:00]  INFO the MTA archive generated at: C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\mta_archives\mav-context-engine_1.0.0.mtar
+[2026-09-01 17:49:00]  INFO cleaning temporary files...

@@ -16,6 +16,7 @@
 // ══════════════════════════════════════════════════════════════════
 
 const platform = require('./platform');
+const aiRg = require('./ai-rg');
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
@@ -108,6 +109,10 @@ function registerHooks({ provisioning, deployment, db, cds, logger = console, ca
           'container já presente no ato do subscribe (fluxo síncrono ou grace)', now);
       }
     }, 'subscription-received');
+    // IA-F0 (ADR-0011 r.3): RG por tenant no AI Core, best-effort no ato da
+    // assinatura — annotate próprio: falha loga e NUNCA derruba a assinatura.
+    // A GARANTIA é o ensureResourceGroup da 1ª chamada de IA (srv/lib/ai/).
+    await annotate(() => aiRg.ensure(tenant, logger), 'ai-resource-group');
   });
 
   // Container do tenant efetivamente deployado → ACTIVE.
@@ -167,12 +172,16 @@ async function purgeSweep({ deployment, db, cds, nowMs = Date.now(), logger = co
       await deployment.tx({ user }, (tx) => tx.unsubscribe(r.tenantId));
       await platform.markPurged(db, r.tenantId, now);
       await platform.log(db, r.tenantId, 'container-purged', 'OK', null, now);
+      // IA-F0: o RG do tenant sai com o pacote de encerramento (best-effort —
+      // ai-rg.remove nunca lança; órfão fica para o runbook §6).
+      await aiRg.remove(r.tenantId, logger);
       purged++;
     } catch (e) {
       if (e?.statusCode === 404 || e?.status === 404) {
         // Container já não existe: só falta a plataforma reconhecer.
         await platform.markPurged(db, r.tenantId, now);
         await platform.log(db, r.tenantId, 'container-purged', 'OK', 'container já ausente (404)', now);
+        await aiRg.remove(r.tenantId, logger);   // IA-F0: idem ao caminho normal
         purged++;
       } else {
         logger.warn(`[lifecycle] purge de ${r.tenantId} falhou (retry na próxima varredura):`, e.message);

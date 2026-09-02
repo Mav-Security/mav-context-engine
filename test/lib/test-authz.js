@@ -440,6 +440,31 @@ async function rejectsForbidden(promise, what) {
     // A verificação faz uma chamada REAL ao sistema do cliente com a
     // credencial dele: o papel que a autoriza é o mesmo que autoriza listar
     // as conexões, nunca o de quem só acompanha.
+    // ── TC-TOK: myScopes — a fonte dos papéis da UI nas DUAS superfícies ────
+    //
+    // A UI não pode derivar papel do $metadata (`@requires` não aparece lá) e
+    // não pode confiar no `user-api` do approuter: no Work Zone ele devolve os
+    // escopos da sessão do LAUNCHPAD, e um Admin de verdade aparecia sem papel
+    // nenhum (medido em 2026-09-01). Quem responde tem de ser o token que ESTE
+    // serviço validou — é a mesma autorização que barra a chamada seguinte.
+    await check('TC-TOK-a: myScopes devolve só os papéis do usuário (Viewer)', async () => {
+      const papeis = await asUser(viewer, (tx) => tx.send('myScopes'));
+      assert.deepStrictEqual(papeis, ['Viewer'],
+        `Viewer recebeu ${JSON.stringify(papeis)} — a lista tem de espelhar o token, não a constante`);
+    });
+
+    await check('TC-TOK-b: acumula na ordem de PAPEIS_DO_PRODUTO, sem inventar papel', async () => {
+      assert.deepStrictEqual(await asUser(admin, (tx) => tx.send('myScopes')), ['Viewer', 'Admin']);
+      assert.deepStrictEqual(await asUser(tenantAdmin, (tx) => tx.send('myScopes')),
+        ['Viewer', 'Admin', 'TenantAdmin']);
+    });
+
+    await check('TC-TOK-c: quem não tem Viewer não chega ao handler (403 do serviço)', () =>
+      rejectsForbidden(
+        asUser(new cds.User({ id: 'u-sem-papel', roles: [] }), (tx) => tx.send('myScopes')),
+        'myScopes sem nenhum papel'
+      ));
+
     await check('TC-F7-13q: checkSourceDestination exige Admin (Viewer não sonda conexão)', () =>
       rejectsForbidden(
         asUser(viewer, (tx) => tx.send('checkSourceDestination', { destinationName: 'Central_Audit_Log_Service' })),

@@ -48,7 +48,8 @@ Quando uma DT é **resolvida**:
 | [§14](#14--m3--motor-agregação-prompt_ctx_motor_agregacao) | M3 / Motor Agregação (PROMPT_CTX_MOTOR_AGREGACAO) | ativa | 1 |
 | [§15](#15--correções-pós-revisão-da-m-exa-contagem-exactly-once) | Correções pós-revisão da M-EXA (contagem exactly-once) | ativa | 1 |
 | [§16](#16--manutenção-de-sistemas-e-fontes-prompt_ctx_sources_manutencao) | Manutenção de sistemas e fontes (PROMPT_CTX_SOURCES_MANUTENCAO) | ativa | 4 |
-| [§17](#17--acesso-pelo-work-zone-prompt_ctx_workzone_serving) | Acesso pelo Work Zone (PROMPT_CTX_WORKZONE_SERVING) | ativa | 2 |
+| [§17](#17--acesso-pelo-work-zone-prompt_ctx_workzone_serving) | Acesso pelo Work Zone (PROMPT_CTX_WORKZONE_SERVING) | ativa | 1 |
+| [§18](#18--administração-do-tenant-prompt_ctx_admin_consumo) | Administração do tenant (PROMPT_CTX_ADMIN_CONSUMO) | ativa | 1 |
 
 ## §2 — F1 / SaaS multitenant (PROMPT_CTX_SAAS_MTXS)
 
@@ -68,27 +69,6 @@ Quando uma DT é **resolvida**:
 
 ## §8 — F7 / UI e Work Zone (PROMPT_CTX_UI_WORKZONE)
 
-### [F7] DT-CTX-SHELL-ACCEPT-LANGUAGE-01 — dois dos quatro clientes do shell nunca mandam `Accept-Language`
-
-- **ID:** DT-CTX-SHELL-ACCEPT-LANGUAGE-01
-- **Tipo:** Guarda de um lado só — o backend responde ao header, o cliente não o envia
-- **Severidade:** 🟠 Média
-- **O defeito, medido:** desde 2026-08-16 o backend resolve erros de API e texto de regra/matriz/pack pelo `Accept-Language`. Mas dos quatro clientes HTTP do shell, **dois nunca carimbam o header**:
-
-  | Cliente | `Accept-Language` |
-  |---|---|
-  | `ctx-onboarding/webapp/service/Api.js` | 3 ocorrências |
-  | `ctx-sources/webapp/ext/lib/write.js` | 2 ocorrências |
-  | **`ctx-rules/webapp/model/backend.js`** | **0** |
-  | **`ctx-matrices/webapp/service/Backend.js`** | **0** |
-
-- **Por que o `ctx-rules` é o caso grave:** o `manifest.json` dele **não declara nenhum modelo OData** (zero ocorrências de `sap.ui.model.odata`). Todo o tráfego do app passa por esse cliente — então **100%** das mensagens que ele mostra vêm em inglês, mesmo com o usuário tendo escolhido português.
-- **A causa-raiz é duplicação, não esquecimento:** o helper que resolve o idioma corrente existe **copiado** em `ctx-onboarding/service/Api.js` e em `ctx-sources/ext/lib/write.js`, em vez de morar em `apps/shared/` e ser distribuído por `sync-shared`. Enquanto for cópia local, **o próximo app nasce sem o header de novo** — e nenhum dos 12 guards executáveis do shell cobre isto.
-- **O registro também engana:** a linha da [`DT-CTX-I18N-BACKEND-01`](#8--f7--ui-e-work-zone-prompt_ctx_ui_workzone) diz que "erros de API e texto de regra/matriz/pack **já respondem** ao `Accept-Language`". É verdade **do backend** — e falso do que o usuário vê em dois dos quatro apps. Corrigir esse texto faz parte desta DT: registro que engana custa mais que registro incompleto, porque quem chega age com base nele.
-- **Onde consertar:** promover o helper para `apps/shared/`, distribuí-lo por `sync-shared`, carimbar o header nos dois clientes que faltam, e fechar com **guard executável** em `tools/` (self-test por mutação, como as demais) — senão o padrão se repete no próximo app.
-- **Gatilho:** nenhum. É alcançável hoje por qualquer usuário que escolha português.
-- **Origem:** varredura de pendências de 2026-08-28; não estava registrada em lugar nenhum.
-
 ### [F7] DT-CTX-I18N-BACKEND-01 ⚠️ PARCIAL — resíduo de i18n do backend (notificação, trilha, detalhes dinâmicos)
 
 - **Tipo:** Cobertura incompleta de idioma (o grosso foi entregue)
@@ -98,38 +78,19 @@ Quando uma DT é **resolvida**:
 - **O que precisa ser feito:** derivar `PLAN_CTX_I18N_NOTIFY` **depois** da decisão de produto sobre idioma do destinatário; os itens (b)–(e) entram junto, por serem do mesmo eixo (texto que nasce fora de request).
 - **Origem:** [PROMPT_CTX_UI_WORKZONE](../work/done/PROMPT_CTX_UI_WORKZONE.md) F18 (2026-08-10); reduzida ao resíduo por [PROMPT_CTX_I18N_BACKEND](../work/done/PROMPT_CTX_I18N_BACKEND.md) em 2026-08-16
 
-### [F7] DT-CTX-CHECKDEST-RUNTIME-01 — três camadas de checkSourceDestination sem observação em runtime
+- **Resíduo MEDIDO ao vivo (2026-09-01, app deployado, mesma ação nos dois idiomas):** a mesma recusa `rule_definition_invalid` devolveu `"Definição de regra inválida: when.any: array vazio"` em pt e `"Invalid rule definition: when.any: array vazio"` em en — o **prefixo traduz e o `detail` NÃO**. É exatamente a metade que esta DT registra como pendente, agora com evidência de tela em vez de leitura de código. O `Accept-Language` chega ao servidor (as 3 requisições do `ctx-rules` levam `pt`), então o que falta é do lado de quem REDIGE o detalhe, não de quem o transporta.
+### [F7] DT-CTX-CHECKDEST-RUNTIME-01 ⚠️ PARCIAL — camada 3 observada na ponta SADIA; falta a credencial adulterada
 
 - **Tipo:** Validação de runtime pendente (herdada da DT-VALIDATION-RUNTIME-PENDING-02; ato do operador).
 - **O que falta observar:** `POST /main/checkSourceDestination` com `{"destinationName":"Central_Audit_Log_Service"}` e token do assinante — uma vez com a destination sadia (`{"ok":true,"stage":"CREDENTIAL","connectorType":"AUDITLOG"}`) e outra com o `clientSecret` adulterado no cockpit do consumer (`{"ok":false,"stage":"CREDENTIAL","code":"source_check_read_failed"}` com `HTTP 401` na message), exibida inline no passo Fonte do wizard com "testar de novo". A camada 3 é uma chamada de rede que nenhuma suíte executa — é ela que dá valor à ação.
-- **Bloqueador:** exige sessão de usuário no navegador (o approuter recusa `client_credentials`) e uma destination de teste que possa ser quebrada e restaurada de propósito — atos do operador.
+- **METADE OBSERVADA (2026-09-01, navegador com sessão real do usuário de teste):** o bloqueio "exige sessão de usuário no navegador" **caiu** — há harness de navegador. `POST /odata/v4/main/checkSourceDestination {"destinationName":"Central_Audit_Log_Service"}` devolveu **HTTP 200** com `{"ok":true,"stage":"CREDENTIAL","connectorType":"AUDITLOG"}` e a mensagem *"Conexão verificada: a destination ... respondeu e o produto sabe ler o tipo AUDITLOG."* — **a camada 3 fez a chamada de rede real**, que era o que nenhuma suíte executava. A outra ponta do contrato também foi vista: destination inexistente devolve **404** `destination_not_found` com mensagem tipada.
+- **Resíduo (é só isto):** a ponta da credencial ADULTERADA — `{"ok":false,"stage":"CREDENTIAL","code":"source_check_read_failed"}` com `HTTP 401` na message. Exige uma destination que se possa quebrar; quebrar a `Central_Audit_Log_Service` do cliente não é caminho — o certo é **criar uma destination de teste com segredo errado** e apagá-la depois.
+- **Bloqueador — agora MEDIDO, não suposto (2026-09-01):** a resolução de destination do `checkSourceDestination` é **escopada ao ASSINANTE**, não agregada com o provider. Prova: uma destination de teste `CTX_CHECKDEST_BROKEN` foi criada na subaccount do PROVIDER (`POST /destination-configuration/v1/subaccountDestinations` → **201**) e a action seguiu devolvendo **404 `destination_not_found`**, inclusive após 45 s de espera para descartar cache; a `Central_Audit_Log_Service`, que a action resolve, **não** aparece na listagem do provider — ela vive na subaccount do consumer. A destination de teste foi apagada e a listagem do provider voltou às 5 originais.
+- **Consequência prática:** a ponta adulterada exige criar a destination **na subaccount do assinante** — o agente tem `cf` no espaço do provider, não acesso ao cockpit do consumer. **Ato do operador.** O caminho recomendado é criar uma destination de TESTE com segredo errado (nome sugerido `CTX_CHECKDEST_BROKEN`, `Type=HTTP`, `OAuth2ClientCredentials`, `MAV.connectorType=AUDITLOG`) e apagá-la depois — nunca quebrar a `Central_Audit_Log_Service`, que é a fonte viva do cliente.
+- **Nota de arquitetura (achado colateral):** o escopo estrito ao assinante é **isolamento correto**, e contrasta com a armadilha conhecida do `getDestination` agregador, cujo default `subscriberFirst` cai no provider. Vale registrar que ESTE caminho não cai.
 - **Origem:** resíduo da DT-VALIDATION-RUNTIME-PENDING-02, decisão do operador em 2026-08-14.
 
 ## §10 — Consolidação do front-end do shell (PROMPT_CTX_CONSOLIDACAO_FRONT)
-
-### [CF] DT-VALIDATION-RUNTIME-PENDING-04 ⚠️ PARCIAL — falta só o discriminador do 403 de negócio (exige usuário Viewer)
-
-- **ID:** DT-VALIDATION-RUNTIME-PENDING-04
-- **Tipo:** Validação de runtime pendente, **reduzida ao resíduo** ([DT_GUIDE §4.3](../process/DT_GUIDE.md))
-- **Severidade:** 🟠 Média
-- **O que JÁ foi observado (2026-08-19, Chromium headless com sessão real, em 3 rodadas de correção + deploy):** a cadeia §5.2 do PLAN foi percorrida em navegador nos 7 apps. **Elo 2** — `window["ctx-session-guard"]` definido nos 7. **Elo 3** — cookies de sessão apagados e leitura disparada → overlay com título "Sessão expirada" e botão "Atualizar aplicação". **Elo 6** — nenhum MessageBox de negócio por trás do diálogo (contagem 0). **Elo 7** — banner "Conexão de rede perdida…" aparece ao ficar offline e some ao voltar. **Elo 8** — com `ctxUserLang=pt` o diálogo sai em português; com `en`, "Session expired" / "Reload application". Estado final por app: `ctx-launchpad`, `ctx-matrices` e `ctx-rules` sem nenhum erro; `ctx-sources` e `ctx-runs` só com ruído de infraestrutura do launchpad (`/sap/bc/lrep/*` 404 e telemetria do FLP 403 — pré-existentes, e o próprio UI5 registra "Application startup continues without data from this storage"); `ctx-settings` com o 403 do handshake de CSRF, que é o fluxo normal do `ODataModel` V4 e conclui com dados (`200 $metadata` → `403 $batch` → `200 HEAD` → `200 $batch`).
-- **Resíduo (é só isto):** **elo 5 — o discriminador do 403 de NEGÓCIO.** Com um usuário só-`Viewer`, disparar uma mutação e confirmar MessageBox "Sem permissão" **sem** diálogo de sessão por cima.
-- **Passos exatos:** criar (ou receber) um usuário com apenas a role collection de `Viewer` no tenant `customer-consumer-subaccount`; abrir `https://customer-consumer-subaccount-mav-ctx-shell.cfapps.us10-001.hana.ondemand.com/ctx-matrices/?sap-ui-language=pt` com ele; tentar publicar ou alterar uma matriz.
-- **Output esperado concreto:** `MessageBox` com título "Sem permissão" trazendo a mensagem do backend; `document.getElementById("ctx-session-expired-overlay")` → `null`; `window["ctx-session-guard"].isExpired()` → `false`.
-- **Bloqueador:** não existe usuário sem permissão de escrita no tenant de teste — com `admin@test.com` toda mutação é autorizada e o 403 de negócio não chega a acontecer. **Gatilho:** existir esse usuário.
-- **Por que não bloqueou o arquivamento do par (decisão do operador, 2026-08-19):** o lado do CÓDIGO está provado por teste discriminador — `tools/test-session-guard.js` prova que 403 **nunca** dispara o diálogo (em nenhuma forma, nem com desafio de CSRF) e `tools/test-api-error.js` prova que o 403 mostra "Sem permissão" com e sem o guard carregado. O que falta é a confirmação em tela de um caminho já coberto por mecanismo.
-- **Origem:** [PROMPT_CTX_CONSOLIDACAO_FRONT](../work/done/PROMPT_CTX_CONSOLIDACAO_FRONT.md), ETAPA 7 (2026-08-18); reduzida ao resíduo em 2026-08-19, após a varredura de navegador.
-
-### [CF] DT-CTX-UI5-TEMPLATE-SHAREABLE-01 — `[FUTURE FATAL]` de `templateShareable` no ctx-onboarding
-
-- **ID:** DT-CTX-UI5-TEMPLATE-SHAREABLE-01
-- **Tipo:** Dívida de compatibilidade com versão futura do framework
-- **Severidade:** 🟡 Baixa
-- **Sintoma:** no boot do `ctx-onboarding`, o UI5 loga `[FUTURE FATAL] During a clone operation, a template was found that neither was marked with 'templateShareable' (true or false) nor has a parent's aggregation name`. É um binding de agregação numa view usando template sem a marcação explícita.
-- **Impacto / Risco:** nenhum hoje — a tela funciona e o wizard opera. Mas o próprio UI5 classifica como `FUTURE FATAL`: numa versão futura deixa de ser aviso e passa a derrubar o app.
-- **O que precisa ser feito:** localizar o `template` da agregação nas views do `ctx-onboarding` e marcar `templateShareable="false"` (ou `"true"`, se o template for reaproveitado entre clones — a escolha errada troca um defeito por outro).
-- **Fora do escopo de onde foi achada:** o [PROMPT_CTX_CONSOLIDACAO_FRONT](../work/done/PROMPT_CTX_CONSOLIDACAO_FRONT.md) não tocou nenhuma view — o aviso é pré-existente e só ficou visível porque a varredura de navegador passou a ler o console do browser.
-- **Origem:** varredura de navegador do [PROMPT_CTX_CONSOLIDACAO_FRONT](../work/done/PROMPT_CTX_CONSOLIDACAO_FRONT.md), 2026-08-19.
 
 ## §11 — Porta push Event Mesh (PROMPT_CTX_INGESTAO_S4_PUSH)
 
@@ -162,18 +123,6 @@ Quando uma DT é **resolvida**:
 - **Origem:** ETAPA 8 do [PROMPT_CTX_ARQUIVO_RETENCAO](../work/done/PROMPT_CTX_ARQUIVO_RETENCAO.md), 2026-08-19.
 
 ## §13 — M1 / Motor DSL (PROMPT_CTX_MOTOR_DSL)
-
-### [M1] DT-CTX-RULES-DOTPATH-HELP-01 — texto de ajuda do `ctx-rules` ensina dot-path que o motor não executa
-
-- **ID:** DT-CTX-RULES-DOTPATH-HELP-01
-- **Tipo:** Defeito de conteúdo de UI (texto), com o mecanismo do fecho já entregue
-- **Severidade:** 🟠 Média
-- **Arquivos afetados:** `mav-context-engine-shell/apps/ctx-rules/webapp/i18n/i18n.properties:127` (`ttFieldExample=Exemplo: usuario.email`) e `:242` (`help_field=… Escreva o caminho do dado usando pontos, como em usuario.email …`), mais os equivalentes no bundle `i18n_en.properties`
-- **Sintoma:** a ajuda do formulário de regra ensina o operador a escrever `usuario.email` (dot-path). O avaliador — nos DOIS modos (ADR-0033) — resolve `field` por **lookup plano** no evento normalizado: não existe dot-path, e o campo real é `actorId`. Quem segue a ajuda escreve uma regra sintaticamente aceita que **nunca casa nada**.
-- **Impacto / Risco:** regra silenciosamente inerte criada de boa-fé — exatamente a classe de falha silenciosa que o produto caça. Mitigação existente: o dry-run mostra 0 matches, e desde o M1 o vocabulário REAL é servido por `GET /main/listRuleAttributes()` (30 chaves sem ponto, com rótulo/descrição/exemplo em pt/en, geradas do normalizador — `srv/lib/rule-attributes.js`).
-- **O que precisa ser feito:** reescrever `help_field`/`ttFieldExample` (pt e en) para chaves planas com exemplos do catálogo real (ex.: `actorId`, `eventType`), preferencialmente consumindo `listRuleAttributes` no próprio formulário (ComboBox de campo em vez de Input livre). É entrega de UI da frente **M4** (`PLAN_CTX_MOTOR_UI_AUTORIA` — construtor de regra), que já vai reescrever esse formulário; corrigir só o texto antes disso é aceitável como quick-fix se o M4 atrasar.
-- **Bloqueador:** nenhum técnico — aguarda a frente M4 (dona do formulário) para não editar duas vezes o mesmo texto.
-- **Origem:** ETAPA 10 do [PROMPT_CTX_MOTOR_DSL](../work/done/PROMPT_CTX_MOTOR_DSL.md), 2026-08-21 (finding do PLAN §0.1, medido no levantamento de paridade).
 
 ## §14 — M3 / Motor Agregação (PROMPT_CTX_MOTOR_AGREGACAO)
 
@@ -209,22 +158,27 @@ Quando uma DT é **resolvida**:
 
 Resíduos da execução de [PROMPT_CTX_WORKZONE_SERVING](../work/done/PROMPT_CTX_WORKZONE_SERVING.md) (2026-08-28), que resolveu a dívida do serving do componente pela forma federada do Work Zone (fechada na [RESOLVIDA §22](../work/done/DIVIDA_TECNICA_RESOLVIDA.md)).
 
-### [F28] DT-CTX-WZ-URLS-ABSOLUTAS-01 — chamadas de dados raiz-absolutas batem na raiz do launchpad
+### [F23] DT-CTX-WZ-403-SEM-PAPEL-01 — o 403 do usuário sem role collection não foi observado na tela
 
-- **Tipo:** Contrato de URL entre as duas superfícies (ADR-0013 "duas superfícies, um artefato") indefinido.
-- **Sintoma:** com o app renderizado pelo tile do Work Zone, `GET https://<assinante>.launchpad…/user-api/currentUser` e `…/odata/v4/main/listSystemTypes()` respondem **404** — nos dois sites. No approuter customizado as mesmas chamadas funcionam.
-- **Causa (medida):** o artefato usa caminhos **raiz-absolutos**: 6 manifests com `dataSources.mainService.uri = "/odata/v4/main/"`; a fonte única `apps/shared/` (`base-controller-core.js:63`, `user-scopes.js:38`, `session-guard.js:263`, `odata-paging.js`) e 1–2 arquivos próprios por app (`Component.js`, `model/backend.js`, `service/Api.js`/`Backend.js`, `ext/lib/write.js`, `annotations.xml`). No standalone eles casam as rotas 2–3 do `xs-app.json` central; no Work Zone o app vive sob `/<appHostId>.mavctxengine.<app>/~token~/` e o approuter gerenciado só aplica o `xs-app.json` **do app** (que já roteia `odata/v4/main` e `user-api`) a caminhos **sob esse prefixo**. A norma `ui5-frontend.md` §6.4/§7.1 codifica o absoluto.
-- **Por que nenhuma superfície pode ser escolhida:** absoluto serve o standalone e quebra o Work Zone; relativo serve o Work Zone e, no standalone, `/ctx-runs/odata/…` cai na rota 10 (`^/ctx-runs/(.*)$ → repositório`) e vira "arquivo inexistente". E "relativo" tem de ser relativo ao **componente**, não ao documento — no Work Zone o documento é o `html5-ui5appruntime.html` do Portal.
-- **O que precisa ser feito:** frente própria `PLAN_CTX_WORKZONE_URLS_RELATIVAS` — URLs relativas ao componente (manifest + helper único no `shared/` + arquivos próprios), rotas genéricas no `xs-app.json` central antes das rotas por app, tabela de corrida do standalone, norma atualizada e check executável que proíba raiz-absoluto em `webapp/`.
-- **Prioridade Alta:** é o que separa "o app abre no Work Zone" de "o app funciona no Work Zone". Não bloqueia o caminho padrão.
-- **Origem:** [PROMPT_CTX_WORKZONE_SERVING](../work/done/PROMPT_CTX_WORKZONE_SERVING.md) F28/F29 (2026-08-28).
+- **Tipo:** Cobertura de teste — o mecanismo está provado por leitura e por teste; falta a confirmação na superfície.
+- **Contexto:** a troca de token do Work Zone foi entregue em 2026-09-01 (fechada na [RESOLVIDA §28](../work/done/DIVIDA_TECNICA_RESOLVIDA.md)). Todo o material medido usou o **mesmo** usuário de teste, que tem as três role collections do produto no consumer.
+- **O que falta observar:** um usuário **sem** role collection do produto abrindo um app pelo tile do Work Zone. Esperado: dados respondem **403** (não 401), a UI fica somente-leitura pelo fail-closed do `apps/shared/user-scopes.js`, e o diálogo *"Sessão expirada"* **não** aparece — o `session-guard` dispara em 401, não em 403.
+- **Por que não foi medido:** não existe 2º usuário de teste no ambiente DEV, e criar/alterar atribuição de role collection no assinante é ato do operador.
+- **O que já cobre o mecanismo:** `@requires: ['Viewer']` no serviço (`srv/service.cds:29`) barra qualquer endpoint antes do handler; o caso `TC-TOK-c` de `test/lib/test-authz.js` prova o 403 para usuário sem papel; o caso `TUS-3` de `tools/test-user-scopes.js` (shell) prova que a UI cai em fail-closed mesmo quando o `user-api` da superfície devolve `Admin`.
+- **Gatilho:** existir um 2º usuário de teste sem role collection do produto no consumer. Reteste barato: abrir um app pelo tile e conferir 403 no Network + ausência do diálogo.
+- **Prioridade Baixa.**
+- **Origem:** [PROMPT_CTX_WORKZONE_TOKEN_EXCHANGE](../work/done/PROMPT_CTX_WORKZONE_TOKEN_EXCHANGE.md) F23 (2026-09-01).
 
-### [F7] DT-CTX-SHELL-ROTA-ORFA-01 — rota sem prefixo de tenant viva no runtime, removida do `mta.yaml`
+## §18 — Administração do tenant (PROMPT_CTX_ADMIN_CONSUMO)
 
-- **Tipo:** Deriva entre descriptor e runtime.
-- **Sintoma:** `cf app mav-ctx-shell` lista a rota `mav-ctx-shell.cfapps.us10-001.hana.ondemand.com` (sem prefixo de tenant), embora o `mta.yaml` do shell declare só a curinga `*-mav-ctx-shell.<domínio>` e documente em `:85-93` que a rota sem prefixo foi **removida de propósito** em 2026-08-10 (o `TENANT_HOST_PATTERN` captura tenant vazio e o OAuth quebra de forma indecifrável).
-- **Causa:** `keep-existing-routes: true` (`mta.yaml:81`) — o deploy não converge o estado de rotas para o declarado.
-- **O que precisa ser feito:** decidir entre `cf unmap-route` da rota órfã (com o cuidado de que ela responde 302 → `/ctx-launchpad/` hoje e alguém pode estar usando) ou documentá-la como intencional; em qualquer caso, alinhar o `mta.yaml`. Não foi tocada na entrega porque mexe no roteamento do caminho padrão, que está saudável.
-- **Gatilho para reabrir:** qualquer trabalho que toque roteamento ou onboarding de tenant no shell.
-- **Prioridade Média.**
-- **Origem:** [PROMPT_CTX_WORKZONE_SERVING](../work/done/PROMPT_CTX_WORKZONE_SERVING.md) F7 (2026-08-24).
+Resíduos da execução de [PROMPT_CTX_ADMIN_CONSUMO](../work/done/PROMPT_CTX_ADMIN_CONSUMO.md) (2026-09-02) — split `ctx-settings` → `ctx-notify`/`ctx-admin`, extrato/parametrização na tela.
+
+### [F1] DT-GIT-PREREQ-ADMIN_CONSUMO — entregas na working tree sem registro em git
+
+- **Tipo:** Processo — pré-requisito de integração.
+- **Sintoma:** a ETAPA 0.1 mediu working tree com dezenas de arquivos modificados/não commitados (entregas de 2026-09-01/02, incluindo o `myScopes` do token exchange); a onda IA-F0 + ADMIN_CONSUMO executou por cima.
+- **O que precisa ser feito:** o operador registrar em git as entregas acumuladas (commit/branch/PR são atos exclusivos dele) — os pares em `done/` descrevem cada onda.
+- **Gatilho:** próximo ato de git do operador. **Bloqueia** a leitura de `git blame`/histórico como fonte de verdade até lá.
+- **Prioridade Alta.**
+- **Origem:** [PROMPT_CTX_ADMIN_CONSUMO](../work/done/PROMPT_CTX_ADMIN_CONSUMO.md) ETAPA 0.1 (2026-09-02).
+

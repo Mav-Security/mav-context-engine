@@ -49,4 +49,7 @@ Contra a quarta exigência pesa uma quinta: exigir do cliente a assinatura do se
 
 Aceita — 2026-08-06. *(Proveniência: PLAN master P16/§3.5, Revisão 5 — supersede a formulação de shell próprio como linha de base da Revisão 4; materializada pela frente F0.)*
 
+## Observações
+
 - **2026-08-24** — Normalização editorial para a forma "ADR é princípio" (AGENTS.md 12c), autorizada pelo operador: o Contexto passou a enunciar as exigências em tensão em vez de citar estado de projeto e premissa de PLAN; saíram a citação datada de documentação de terceiro, a comparação com o produto de referência e as âncoras de risco. **Nenhuma definição funcional mudou**: as quatro regras da Decisão, as três alternativas e as consequências permanecem as mesmas.
+- **2026-08-28** — Esclarecimento de leitura: "a mesma aplicação, sem fork" implica que o artefato não conhece a raiz de nenhuma superfície — toda URL de dados que ele monta deriva da base do componente, e cada superfície roteia o prefixo que ela própria impõe. Uma URL raiz-absoluta é um fork implícito: funciona numa superfície e quebra na outra. A sede da regra e da verificação executável é [ui5-frontend.md §5.6](../../standards/ui5-frontend.md).

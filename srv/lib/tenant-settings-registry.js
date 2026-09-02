@@ -35,7 +35,21 @@ const REGISTRY = Object.freeze({
   // teto é o instrumento de alçada do comprador (base + teto é o valor que ele
   // leva à aprovação), e o produto não decide isso por ele. `0` = sem teto
   // adicional (no pré-pago o saldo já é o teto natural). Unidade: créditos/mês.
-  CREDIT_MONTHLY_CAP:           { type: 'int', min: 0, max: 1000000, default: 0, zeroDisables: true },
+  // `clientWritable` (ADMIN_CONSUMO §3.3): a action `setTenantParameter` do
+  // MainService aceita SÓ chaves com esta flag — decisão de PRODUTO por chave
+  // (v1: apenas esta; retenções/arquivo/cotas são do operador ou do tier).
+  CREDIT_MONTHLY_CAP:           { type: 'int', min: 0, max: 1000000, default: 0, zeroDisables: true, clientWritable: true },
+
+  // ── IA-F0: teto mensal de TOKENS de IA por tenant (ADR-0011 r.4) ─────────
+  // 0 = sem teto, e é o default deliberado: o teto de custo real já é o
+  // CRÉDITO (aiTokens tem peso desde a F8b) — este knob é a alçada ADICIONAL
+  // do cliente sobre o grupo de IA. Estourou → `ai_budget_exhausted` (429)
+  // ANTES de qualquer chamada; detecção/coleta/notificação nunca são afetadas.
+  // `clientWritable` pela MESMA razão do CREDIT_MONTHLY_CAP (alçada é do
+  // cliente) — e por coerência medida na revisão adversarial de 2026-09-02: a
+  // mensagem do 429 manda o cliente ajustar ESTA chave; recusá-la com 403 na
+  // única superfície de escrita seria um beco sem saída.
+  AI_MONTHLY_TOKEN_CAP:         { type: 'int', min: 0, max: 100000000, default: 0, zeroDisables: true, clientWritable: true },
 });
 
 /** Tiers de produto → overrides de default por knob. */
@@ -49,6 +63,11 @@ const TIER_DEFAULTS = Object.freeze({
 
 function isKnownParam(name) {
   return Object.prototype.hasOwnProperty.call(REGISTRY, name);
+}
+
+/** A chave pode ser escrita pelo PRÓPRIO cliente via `setTenantParameter`? */
+function isClientWritable(name) {
+  return !!(REGISTRY[name] && REGISTRY[name].clientWritable);
 }
 
 /** Valida (nome, valor) contra o registry; retorna o valor normalizado (string). */
@@ -131,4 +150,4 @@ function clampSetting(name, raw, tier = 'FREE', logger) {
   return Math.trunc(n);
 }
 
-module.exports = { REGISTRY, TIER_DEFAULTS, isKnownParam, validateSetting, defaultsForTier, clampSetting };
+module.exports = { REGISTRY, TIER_DEFAULTS, isKnownParam, isClientWritable, validateSetting, defaultsForTier, clampSetting };

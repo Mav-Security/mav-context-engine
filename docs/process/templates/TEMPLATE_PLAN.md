@@ -74,7 +74,11 @@ Regras completas de cada seção: docs/process/PLAN_GUIDE.md (caminho a partir d
 
 <!-- A decisão que muda tudo se estiver errada. 2+ opções viáveis → tabela; opção
      que viola princípio do projeto → descartar em 1 frase. Decisão estrutural
-     duradoura → registrar como ADR e referenciá-lo aqui. -->
+     duradoura → registrar como ADR e referenciá-lo aqui. Decisão que toca
+     costura de extensão (registry, lista por tipo, união que cresce por
+     entrega) → avaliar custo único × custo recorrente (PLAN_GUIDE §3.5.1):
+     maior esforço único + menor esforço recorrente, protegido por check
+     executável; custo único disfarçado de limpeza fica de fora. -->
 
 | Critério | **A — <escolhida>** | B — <rejeitada> |
 |---|---|---|

@@ -216,8 +216,26 @@ Famílias de **sistemas, catálogo de tipos e onboarding** (F7 — ADR-0027/0023
 |---|---|---|---|
 | `system_name_taken` | Outro `Systems` do tenant já usa o nome (comparação **sem caixa e sem espaços de borda**). Vale em CREATE e em UPDATE que renomeia. É política de service — o nome é rótulo do cliente, a chave continua sendo o `ID` | 409 | `{name}` |
 | `connector_not_available` | O catálogo marca o `connectorType` como `planned`: o conector ainda não existe no produto e a fonte **não** pode ser criada | 422 | `{connectorType}` |
+| `destination_missing_property` | Falta na destination uma Additional Property `MAV.*` que **não** é o `MAV.connectorType` — hoje, o `MAV.cfOrgGuid` que dá escopo à fonte `CF_EVENTS`. Existe separada de `destination_missing_contract` porque aquela nomeia o `MAV.connectorType` no texto e mandaria o cliente conferir o campo que está certo | 422 | `{name}`, `{property}`, `{hint}` |
+| `connector_type_changed` | A destination da fonte passou a declarar um `MAV.connectorType` diferente daquele com que a fonte já ingeriu. A varredura é recusada **antes de ler qualquer página**: o cursor (watermark) de uma API aplicado a outra pularia eventos sem aviso. Saída para o cliente: restaurar o tipo original na destination, ou criar uma fonte nova para ela. Erro de caminho de **worker** — chega ao usuário como falha do job em `JobRuns`, não como resposta de request | 422 | `{sourceId}`, `{pinned}`, `{resolved}` |
 | `destination_listing_tenant_unresolved` | Não se provou o contexto do assinante antes de listar destinations — recusar em vez de devolver as do provedor (ADR-0023) | 403 | — |
 | `source_destination_taken` | Outra `Sources` do tenant já aponta para a mesma destination. Duas fontes para a mesma origem fariam o produto ler o sistema duas vezes — e o cliente receberia cada alerta em dobro. Vale em CREATE, em UPDATE que reaponta e **dentro do mesmo lote** (a colisão intra-batch não é vista por `SELECT`) | 409 | `{destinationName}` |
+
+Família da **fundação de IA** (IA-F0 — ADR-0011; emissor: `srv/lib/ai/`):
+
+| Chave | Uso | Status | Placeholders |
+|---|---|---|---|
+| `ai_budget_exhausted` | O teto mensal de tokens de IA do tenant (`AI_MONTHLY_TOKEN_CAP`, 0 = sem teto) esgotou. O gate roda **antes** de qualquer chamada ao Orchestration; só o grupo de IA recusa — detecção, coleta e notificação seguem intactas (ADR-0011 r.4) | 429 | `{group}`, `{cap}`, `{used}` |
+| `ai_call_failed` | A chamada via Orchestration falhou (operação fora do registry de política, deployment ausente, transporte, shape inesperado). `{detail}` chega truncado em ~300 chars; a falha nunca derruba nada além da própria operação de IA | 502 | `{operation}`, `{detail}` |
+
+Família da **parametrização governada** (ADMIN_CONSUMO — `setTenantParameter`; consumidor: [05_Autorizacao_e_Onboarding.md](05_Autorizacao_e_Onboarding.md)):
+
+| Chave | Uso | Status | Placeholders |
+|---|---|---|---|
+| `unknown_setting` | A chave pedida não está no registry fechado de knobs (`tenant-settings-registry.js`) — erro de chamada, não de estado | 400 | `{name}` |
+| `setting_not_client_writable` | A chave existe mas não carrega `clientWritable` (allowlist: os dois tetos do cliente, `CREDIT_MONTHLY_CAP` e `AI_MONTHLY_TOKEN_CAP` — coerência com o 429 de teto, que manda ajustar a chave). Retenções/arquivo/cotas são do operador ou do tier — abrir uma chave é decisão de produto no registry | 403 | `{name}` |
+| `setting_out_of_range` | Valor fora da faixa `min–max` do registry; a mensagem carrega a faixa para a tela exibir verbatim | 400 | `{name}`, `{value}`, `{min}`, `{max}` |
+| `platform_unavailable` | Binding do banco da plataforma indisponível na ESCRITA — fail-closed deliberado (a leitura é fail-open; aceitar sem gravar mentiria para o cliente). Nada foi escrito | 503 | — |
 
 Duas chaves de **diagnóstico**, não de rejeição (F7 — `checkSourceDestination`; consumidor: [05_Autorizacao_e_Onboarding.md §4](05_Autorizacao_e_Onboarding.md)):
 

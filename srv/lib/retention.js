@@ -125,6 +125,17 @@ const RETENTION_OWNED = Object.freeze({
     env: 'RETENTION_COUNTERS_MONTHS',
     bulk: true,
   },
+
+  // IA-F0 — mesma classe da ConsumptionCounters: histórico de consumo (insumo
+  // de billing), não evidência. Compartilha deliberadamente a MESMA janela
+  // (RETENTION_COUNTERS_MONTHS): os dois contadores envelhecem juntos. PK
+  // composta (period, operation, model) ⇒ `bulk`, como acima.
+  'mav.context.AiConsumptionCounters': {
+    key: 'period',
+    unit: 'months',
+    env: 'RETENTION_COUNTERS_MONTHS',
+    bulk: true,
+  },
 });
 
 /**

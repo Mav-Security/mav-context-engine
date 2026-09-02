@@ -6,10 +6,11 @@
  *
  * GERADO, nunca mantido à mão: cada entrada vem de uma fonte que já é única —
  *
- *   • `NORMALIZED_FIELDS` (srv/connectors/normalize.js) — as chaves que o
- *     mapper PRODUZ, com rótulo/descrição/exemplo. Como o próprio mapAuditlog
- *     itera essa lista, chave avaliável fora do catálogo é estruturalmente
- *     impossível (TC-DSL-14).
+ *   • `FIELD_LISTS` (srv/connectors/normalize.js) — o registry das listas de
+ *     campos POR PORTA de ingestão: as chaves que cada mapper PRODUZ, com
+ *     rótulo/descrição/exemplo. Como cada mapper itera a SUA lista, chave
+ *     avaliável fora do catálogo é estruturalmente impossível (TC-DSL-14); e
+ *     como a união deriva do registry, porta nova não edita este arquivo.
  *   • `CANONICAL_TABLE` + `SYNTHETIC_EVENT_TYPES` (idem) — o domínio fechado
  *     de `eventType` (tipos por categoria + fallbacks + sintéticos) e o de
  *     `category` (as categorias registradas, sem o curinga `*`).
@@ -23,7 +24,7 @@
  * Sem `@sap/cds`, de propósito: carregável por `require` direto em unit.
  */
 
-const { NORMALIZED_FIELDS, S4_FIELDS, CANONICAL_TABLE, SYNTHETIC_EVENT_TYPES } = require('../connectors/normalize');
+const { FIELD_LISTS, CANONICAL_TABLE, SYNTHETIC_EVENT_TYPES } = require('../connectors/normalize');
 const { resolveLocale, pickText } = require('./i18n-content');
 
 /**
@@ -33,6 +34,10 @@ const { resolveLocale, pickText } = require('./i18n-content');
  * descreve a mesma coisa vista por portas diferentes, nunca significados
  * diferentes (TC-VOC-7 acusa metadado divergente).
  *
+ * A união DERIVA do registry `FIELD_LISTS` (`srv/connectors/normalize.js`) —
+ * porta de ingestão nova entra lá e este arquivo não muda. A ordem é a de
+ * inserção do registry, que é o que define a ordem do catálogo servido.
+ *
  * Devolve as entradas CRUAS (com `pick` e `personalData`): é o insumo do teste
  * de drift de dado pessoal. O que sai pela API é a projeção de
  * `listAttributes` — a flag não entra no shape OData.
@@ -40,7 +45,7 @@ const { resolveLocale, pickText } = require('./i18n-content');
 function catalogFields() {
   const out = [];
   const vistos = new Set();
-  for (const f of [...NORMALIZED_FIELDS, ...S4_FIELDS]) {
+  for (const f of Object.values(FIELD_LISTS).flat()) {
     if (vistos.has(f.key)) continue;
     vistos.add(f.key);
     out.push(f);

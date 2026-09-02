@@ -1,9 +1,17 @@
 'use strict';
 
 /**
- * platform-reader.js — leitura do container da PLATAFORMA (provider) a partir
- * do `srv`/worker. Consumidor: o worker precisa saber **quais tenants existem**
- * para percorrer as filas (a fila é por tenant — ADR-0014).
+ * platform-reader.js — leitura e **escrita governada** do container da
+ * PLATAFORMA (provider) a partir do `srv`/worker. Consumidores: o worker
+ * precisa saber **quais tenants existem** para percorrer as filas (a fila é
+ * por tenant — ADR-0014), e a action `setTenantParameter` (ADMIN_CONSUMO)
+ * grava o override de knob do próprio tenant por aqui.
+ *
+ * LEITURA é fail-open/safe (WARN + default do tier — janela padrão nunca é
+ * "sem retenção"); a ESCRITA (`writeTenantSetting`) é **fail-closed** com erro
+ * tipado `platform_unavailable`: aceitar um teto e não gravá-lo seria mentir
+ * para o cliente — divergência DELIBERADA em relação aos readers (PLAN
+ * ADMIN_CONSUMO §4.1).
  *
  * Por que SQL cru aqui (segundo e último ponto único autorizado — PLAN P3/L5):
  * o modelo da plataforma (`db-platform/`) **não está no CSN do srv** — ele é
@@ -201,6 +209,43 @@ function createPlatformReader(opts = {}) {
         [tenantId]
       );
       return rows || [];
+    },
+
+    /**
+     * ESCREVE um override de `TenantSettings` do tenant (UPSERT pela PK
+     * composta `TENANT_TENANTID, PARAMNAME` — mesma coluna do DELETE do
+     * sidecar, `mtx/sidecar/lib/platform.js`). Único caminho de escrita de
+     * knob do produto; quem valida chave/faixa/allowlist é o HANDLER contra o
+     * registry fechado — aqui só a mecânica (L5: SQL cru no ponto único).
+     *
+     * FAIL-CLOSED sem binding (cabeçalho): escrita não tem fallback.
+     * Contrato do `UPSERT … WITH PRIMARY KEY` medido pela probe
+     * `scripts/probe-admin-upsert.js` (ETAPA 8 do PROMPT); fallback decidido
+     * se o dialeto recusar: UPDATE-então-INSERT neste mesmo ponto.
+     */
+    async writeTenantSetting(tenantId, name, value) {
+      if (!available) {
+        const e = new Error('platform database binding is not available — the setting was NOT written');
+        e.code = 'platform_unavailable';
+        e.status = 503;
+        throw e;
+      }
+      if (!tenantId || !name) throw new Error('writeTenantSetting: tenantId e name obrigatórios');
+      try {
+        await db.run(
+          `UPSERT ${T_TENANT_SETTINGS} (TENANT_TENANTID, PARAMNAME, PARAMVALUE)
+           VALUES (?, ?, ?) WITH PRIMARY KEY`,
+          [tenantId, name, String(value)]
+        );
+      } catch (err) {
+        // Achado da revisão adversarial: fail-closed COM CÓDIGO também para
+        // conexão viva que falha (HANA pausada, rede) — sem isto o handler
+        // devolvia 500 cru em vez do 503 tipado que o contrato promete.
+        const e = new Error(`platform database write failed (${err.message}) — the setting was NOT written`);
+        e.code = 'platform_unavailable';
+        e.status = 503;
+        throw e;
+      }
     },
 
     close() { db?.close(); },

@@ -98,6 +98,8 @@ const MESSAGES = {
 
   // ── Sistemas e catálogo de tipos (ADR-0027) ──────────────────────
   connector_not_available: "Connector '{connectorType}' is not available in this product yet — the source cannot be created. Check the system type catalog to see what is already supported.",
+  connector_type_changed: "Source '{sourceId}' is bound to connector '{pinned}', but its destination now declares '{resolved}'. Reading on would apply the cursor of one API to another and skip events without warning. Create a new source for the changed destination, or restore MAV.connectorType to '{pinned}'.",
+  destination_missing_property: "Destination '{name}' does not have the Additional Property '{property}' ({hint}).",
   system_name_taken: "A system named '{name}' already exists. Choose a name that tells it apart from the other one (e.g. 'IAS Production' and 'IAS Sandbox') — the comparison ignores case and leading/trailing spaces.",
   source_destination_taken: "Destination '{destinationName}' is already registered as a source. Two sources for the same destination would make the product read the same system twice — and you would get every alert twice.",
   destination_listing_tenant_unresolved: "Could not obtain the subscriber context to list the destinations. The listing was refused instead of returning the provider's destinations (ADR-0023).",
@@ -140,6 +142,22 @@ const MESSAGES = {
   // separou `source_check_timeout` de `source_check_read_failed`: o que muda é
   // a REAÇÃO do cliente (aqui: remover algo, ou mudar de plano).
   tier_limit_exceeded: "Your {plan} plan allows up to {limit} {resource}. Remove one, or upgrade the plan to add more.",
+
+  // ── Fundação de IA (IA-F0, ADR-0011) ─────────────────────────────────────
+  // A frase de `ai_budget_exhausted` REPETE a promessa do r.4: a aplicação
+  // nunca falha por inteiro — só o grupo de IA recusa. `ai_call_failed` carrega
+  // o detalhe truncado do Orchestration (nunca o corpo inteiro).
+  ai_budget_exhausted: "The monthly AI token cap of this tenant is exhausted ({used} of {cap} tokens, group {group}). Detection, collection and notification are NOT affected — raise or clear the AI_MONTHLY_TOKEN_CAP parameter to resume AI features this month.",
+  ai_call_failed: "The AI call for operation '{operation}' failed ({detail}). Detection keeps running — AI is never on the critical path.",
+
+  // ── Parametrização governada (ADMIN_CONSUMO) ─────────────────────────────
+  // A escrita de knob é a ÚNICA superfície em que o cliente altera a própria
+  // plataforma: cada recusa diz exatamente qual guarda barrou (registry,
+  // allowlist, faixa, binding) — nunca um 400 genérico.
+  unknown_setting: "Unknown parameter '{name}' — it is not in the product's settings registry.",
+  setting_not_client_writable: "Parameter '{name}' cannot be changed by the tenant. It is governed by the operator or by the plan tier.",
+  setting_out_of_range: "Value '{value}' for parameter '{name}' is out of range ({min}–{max}).",
+  platform_unavailable: "The platform database is unavailable right now — the setting was NOT written. Try again in a few minutes.",
 };
 
 /**
@@ -497,6 +515,83 @@ function connectorNotAvailable(connectorType) {
 }
 
 /**
+ * 422 — a destination da fonte mudou de `MAV.connectorType` depois que a fonte
+ * já ingeriu por outro tipo.
+ *
+ * O tipo que escreveu o watermark é o único que pode continuar escrevendo:
+ * aplicar o cursor de uma API à outra leria a janela errada em silêncio. Com
+ * um leitor só a troca já caía em `connector_not_available`; com dois, ela
+ * passaria a despachar outro leitor sem avisar ninguém — por isso esta guarda
+ * é pré-condição registrada do 2º leitor (ROTEIRO §4.5c).
+ */
+function connectorTypeChanged(sourceId, pinned, resolved) {
+  return buildError('connector_type_changed', 422, { sourceId, pinned, resolved });
+}
+
+/**
+ * 422 — falta na destination uma Additional Property `MAV.*` que NÃO é o
+ * `MAV.connectorType`.
+ *
+ * Existe separada de `destinationMissingContract` porque aquela nomeia o
+ * `MAV.connectorType` no texto: usá-la para outra property produzia uma
+ * mensagem que acusa a property ERRADA e manda o cliente conferir o campo que
+ * está certo (achado da revisão adversarial da F4d).
+ */
+function destinationMissingProperty(name, property, hint) {
+  return buildError('destination_missing_property', 422, { name, property, hint });
+}
+
+/**
+ * 429 — o teto mensal de tokens de IA do tenant (`AI_MONTHLY_TOKEN_CAP`)
+ * esgotou. O gate roda ANTES de qualquer chamada ao Orchestration (contagem
+ * de chamadas HTTP = 0 quando recusa — M-IAF-2). Recusa TIPADA por grupo:
+ * na IA-F0 os dois grupos recusam igual; a degradação diferenciada do r.4
+ * (GENERATION → cache) chega com a IA-F1, que é quem tem cache.
+ */
+function aiBudgetExhausted(group, cap, used) {
+  return buildError('ai_budget_exhausted', 429, { group, cap, used });
+}
+
+/**
+ * 502 — a chamada via Orchestration falhou (transporte, deployment ausente,
+ * shape inesperado, content filter). `detail` chega truncado em ~300 chars.
+ * Nunca derruba nada além da própria operação de IA (P5: caminho crítico de
+ * detecção não conhece IA).
+ */
+function aiCallFailed(operation, detail) {
+  return buildError('ai_call_failed', 502, { operation, detail });
+}
+
+/** 400 — chave fora do registry fechado de knobs (`setTenantParameter`). */
+function unknownSetting(name) {
+  return buildError('unknown_setting', 400, { name });
+}
+
+/**
+ * 403 — a chave existe mas não é `clientWritable` (allowlist: os dois tetos
+ * do cliente — CREDIT_MONTHLY_CAP e AI_MONTHLY_TOKEN_CAP; coerência A×B da
+ * revisão adversarial de 2026-09-02). Abrir uma chave é decisão de PRODUTO no
+ * registry, nunca mudança de mecânica.
+ */
+function settingNotClientWritable(name) {
+  return buildError('setting_not_client_writable', 403, { name });
+}
+
+/** 400 — valor fora da faixa do registry; a mensagem carrega a faixa. */
+function settingOutOfRange(name, value, min, max) {
+  return buildError('setting_out_of_range', 400, { name, value, min, max });
+}
+
+/**
+ * 503 — binding da plataforma indisponível na ESCRITA de knob. Fail-closed
+ * deliberado (divergência dos readers, que são fail-open): aceitar um teto e
+ * não gravá-lo seria mentir para o cliente.
+ */
+function platformUnavailable() {
+  return buildError('platform_unavailable', 503, {});
+}
+
+/**
  * 422 — a Notification pede um canal que não está no registry de canais.
  *
  * Acontece com linha anterior ao guard de escrita (G6) ou corrompida. Recusar é
@@ -705,6 +800,14 @@ module.exports = {
   sourceBudgetExhausted,
   ingestUnknownConnector,
   connectorNotAvailable,
+  connectorTypeChanged,
+  destinationMissingProperty,
+  aiBudgetExhausted,
+  aiCallFailed,
+  unknownSetting,
+  settingNotClientWritable,
+  settingOutOfRange,
+  platformUnavailable,
   notifyUnknownChannel,
   systemNameTaken,
   sourceDestinationTaken,

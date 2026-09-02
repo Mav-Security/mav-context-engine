@@ -120,6 +120,43 @@ const CANONICAL_TABLE = {
     types: [],
     fallback: 's4.event',
   },
+  // Porta PULL do Cloud Foundry (F4d): o tipo vem do `type` do audit event, e
+  // o CF tem dezenas deles e acrescenta mais a cada versão — lista ABERTA,
+  // como a do push. O fallback é o que garante que nada entre sem tipo
+  // canônico; a lista abaixo alimenta o domínio publicado pelo construtor de
+  // regras (sugestão, não restrição — regra que queira outro tipo o declara).
+  //
+  // Os tipos são MEDIDOS, não supostos: saíram de uma janela real de 24 h da
+  // org do DEV em 2026-09-02 (450 eventos, 28 tipos distintos), colhidos pelo
+  // próprio mapper. Os quatro marcados abaixo não apareceram naquela janela e
+  // entram por serem o que um cliente mais procura numa regra de CF.
+  'cf.audit': {
+    derive: '`type` do audit event → `cf.<tipo sem o prefixo audit.>`',
+    types: [
+      // ciclo de vida de app (medidos)
+      'cf.app.create', 'cf.app.update', 'cf.app.start', 'cf.app.stop',
+      'cf.app.restage', 'cf.app.process.update', 'cf.app.process.ready',
+      'cf.app.package.create', 'cf.app.package.upload',
+      'cf.app.build.create', 'cf.app.build.staged',
+      'cf.app.droplet.create', 'cf.app.droplet.mapped',
+      'cf.app.revision.create', 'cf.app.task.create',
+      // acesso e exposição de segredo (medidos) — o que a Audit Log API NÃO cobre
+      'cf.app.ssh-authorized', 'cf.app.ssh-unauthorized',
+      'cf.app.environment_variables.show', 'cf.app.environment.show',
+      'cf.service_key.show', 'cf.service_binding.show',
+      // serviços (medidos)
+      'cf.service_binding.create', 'cf.service_binding.delete',
+      'cf.service_key.create', 'cf.service_key.delete',
+      'cf.service_instance.update', 'cf.service_instance.start_update',
+      // papéis (medidos)
+      'cf.user.organization_user_add', 'cf.user.organization_auditor_add',
+      'cf.user.space_auditor_add',
+      // não observados na janela, mas de alto valor para regra
+      'cf.app.crash', 'cf.app.delete-request',
+      'cf.service_instance.create', 'cf.service_instance.delete',
+    ],
+    fallback: 'cf.event',   // === CF_FALLBACK; a paridade é cobrada por TC-CFE-17
+  },
 };
 
 // ── Helpers ─────────────────────────────────────────────────────────
@@ -736,9 +773,209 @@ function mapS4Event(ce) {
  */
 const SYNTHETIC_EVENT_TYPES = Object.freeze(['source.silent']);
 
+// ── Porta PULL: audit events do Cloud Foundry (F4d) ─────────────────
+//
+// O `type` do CF tem forma `audit.<objeto>.<ação>` (e alguns sem o prefixo,
+// como `app.crash`). A derivação é DETERMINÍSTICA: `cf.` + tipo sem o prefixo
+// `audit.`; o que não casa cai num fallback distinguível — nunca um tipo
+// inventado (mesma regra do pull do AUDITLOG e da porta push).
+//
+// O bloco `data` do evento NÃO é achatado (o conector do Sentinel achatava em
+// chaves dinâmicas `data.*`): sob a ADR-0034 uma chave fora da lista fechada é
+// estruturalmente impossível, então o bloco inteiro vira `cfData` — texto
+// filtrável por "contém"/regex, molde exato do `secData`.
+
+/** Fallback determinístico da porta CF — nunca um tipo inventado. */
+const CF_FALLBACK = 'cf.event';
+
+/** `type` do CF → canônico `cf.<tipo sem prefixo audit.>`, ou o fallback. */
+function deriveCfEventType(cfType) {
+  const s = String(cfType ?? '').trim();
+  if (!s) return CF_FALLBACK;
+  return `cf.${s.replace(/^audit\./, '')}`;
+}
+
+/**
+ * VOCABULÁRIO da porta CF — mesmo regime de lista do `NORMALIZED_FIELDS`
+ * (ADR-0034 r.1: nenhum conector é privilegiado).
+ *
+ * Desenhado contra o estoque MEDIDO de regras `_CF_EVENTS` do corpus de
+ * referência (13 regras; casam por `category`, `cfEventType`, `actor.guid`,
+ * `target.guid` e `target.name`) e contra o shape REAL de um audit event v3
+ * medido no DEV em 2026-09-01: chaves de topo `guid, created_at, updated_at,
+ * type, actor{guid,type,name}, target{guid,type,name}, data{}, space{guid},
+ * organization{guid}, links{}`. `updated_at` e `links` ficam de fora por não
+ * carregarem sinal.
+ *
+ * `eventType`, `category` e `actorId` também existem no vocabulário das outras
+ * portas: o catálogo (rule-attributes) deduplica por chave e mantém os
+ * metadados da PRIMEIRA ocorrência — as entradas daqui descrevem a MESMA coisa
+ * vista pela porta CF, nunca um significado diferente.
+ */
+const CF_FIELDS = [
+  { ...CAMPO_EVENT_TYPE, pick: ({ eventType }) => eventType },
+  { ...CAMPO_CATEGORY, pick: () => 'cf.audit' },
+  {
+    key: 'cfEventType',
+    label: { pt: 'Tipo do evento CF', en: 'CF event type' },
+    description: {
+      pt: 'Tipo do audit event exatamente como o Cloud Foundry o declara.',
+      en: 'Audit event type exactly as Cloud Foundry declares it.',
+    },
+    example: 'audit.app.update',
+    pick: ({ raw }) => (raw?.type ? String(raw.type) : undefined),
+  },
+  { ...CAMPO_ACTOR_ID, pick: ({ raw }) => raw?.actor?.name || raw?.actor?.guid || undefined },
+  {
+    key: 'actorGuid',
+    label: { pt: 'GUID do ator', en: 'Actor GUID' },
+    description: {
+      pt: 'Identificador estável de quem executou a ação.',
+      en: 'Stable identifier of who performed the action.',
+    },
+    example: '5a4c25e7-4c9d-4b64-9f2b-3a1e8f0f2f11',
+    pick: ({ raw }) => (raw?.actor?.guid ? String(raw.actor.guid) : undefined),
+  },
+  {
+    key: 'actorType',
+    label: { pt: 'Tipo do ator', en: 'Actor type' },
+    description: {
+      pt: 'Classe do ator — valor diferente de "user" indica ação de plataforma ou credencial de sistema.',
+      en: 'Actor class — a value other than "user" indicates a platform action or system credential.',
+    },
+    example: 'user',
+    pick: ({ raw }) => (raw?.actor?.type ? String(raw.actor.type) : undefined),
+  },
+  {
+    key: 'actorName',
+    label: { pt: 'Nome do ator', en: 'Actor name' },
+    description: {
+      pt: 'Nome ou e-mail de quem executou a ação.',
+      en: 'Name or e-mail of who performed the action.',
+    },
+    example: 'admin@empresa.com',
+    personalData: true,
+    pick: ({ raw }) => (raw?.actor?.name ? String(raw.actor.name) : undefined),
+  },
+  {
+    key: 'targetGuid',
+    label: { pt: 'GUID do alvo', en: 'Target GUID' },
+    description: {
+      pt: 'Identificador do objeto afetado pela ação.',
+      en: 'Identifier of the object affected by the action.',
+    },
+    example: '7f0d9b12-88a3-4d2c-9e51-0c6b1a2d3e4f',
+    pick: ({ raw }) => (raw?.target?.guid ? String(raw.target.guid) : undefined),
+  },
+  {
+    key: 'targetType',
+    label: { pt: 'Tipo do alvo', en: 'Target type' },
+    description: {
+      pt: 'Classe do objeto afetado (app, service_instance, route e demais objetos do Cloud Foundry).',
+      en: 'Class of the affected object (app, service_instance, route and other Cloud Foundry objects).',
+    },
+    example: 'app',
+    pick: ({ raw }) => (raw?.target?.type ? String(raw.target.type) : undefined),
+  },
+  {
+    key: 'targetName',
+    label: { pt: 'Nome do alvo', en: 'Target name' },
+    description: {
+      pt: 'Nome do objeto afetado pela ação.',
+      en: 'Name of the object affected by the action.',
+    },
+    example: 'meu-app-produtivo',
+    pick: ({ raw }) => (raw?.target?.name ? String(raw.target.name) : undefined),
+  },
+  {
+    key: 'spaceGuid',
+    label: { pt: 'GUID do space', en: 'Space GUID' },
+    description: {
+      pt: 'Space do Cloud Foundry onde o evento ocorreu.',
+      en: 'Cloud Foundry space where the event happened.',
+    },
+    example: '2b8f1c44-6a1e-4f3d-8c22-9d0e7a5b6c1d',
+    pick: ({ raw }) => (raw?.space?.guid ? String(raw.space.guid) : undefined),
+  },
+  {
+    key: 'orgGuid',
+    label: { pt: 'GUID da org', en: 'Org GUID' },
+    description: {
+      pt: 'Org do Cloud Foundry — coincide com o escopo configurado na conexão.',
+      en: 'Cloud Foundry org — matches the scope configured on the connection.',
+    },
+    example: 'abc7a55d-7708-48b5-b1d1-4d8d9435cbce',
+    pick: ({ raw }) => (raw?.organization?.guid ? String(raw.organization.guid) : undefined),
+  },
+  {
+    key: 'cfData',
+    label: { pt: 'Detalhe do evento CF', en: 'CF event detail' },
+    description: {
+      pt: 'Bloco de detalhe do evento, como texto — filtre com "contém" ou expressão regular.',
+      en: 'Event detail block, as text — filter it with "contains" or a regular expression.',
+    },
+    example: '{"request":{"state":"STARTED"}}',
+    personalData: true,
+    pick: ({ raw }) => (raw?.data && typeof raw.data === 'object' ? JSON.stringify(raw.data) : undefined),
+  },
+];
+
+/**
+ * Mapper CF_EVENTS: audit event v3 do Cloud Foundry → linha pronta para
+ * `Events`. A identidade vem da ORIGEM (`guid`), como no AUDITLOG vem do
+ * `message_uuid`: é ela que faz a re-leitura da janela de overlap cair na
+ * UNIQUE em vez de duplicar.
+ */
+function mapCfEvent(raw) {
+  const eventType = deriveCfEventType(raw?.type);
+
+  // Mesmo laço dos outros mappers (ADR-0034 r.1): chave produzida fora da
+  // lista do mapper é estruturalmente impossível.
+  const normalized = {};
+  const ctx = { raw, eventType };
+  for (const f of CF_FIELDS) {
+    const v = f.pick(ctx);
+    if (v !== undefined) normalized[f.key] = v;
+  }
+
+  return {
+    eventType,
+    actorId: normalized.actorId ?? null,
+    // Sem `created_at` o instante do fato é desconhecido e vale a mesma
+    // convenção das outras portas (época), nunca o relógio de agora — que
+    // faria o mesmo evento re-lido ter payload diferente.
+    occurredAt: raw?.created_at ? new Date(raw.created_at).toISOString() : new Date(0).toISOString(),
+    nativeEventId: String(raw?.guid ?? ''),
+    payloadHash: sha256(stableStringify(raw)),
+    normalized: JSON.stringify(normalized),
+  };
+}
+
 // ── Registry FECHADO ────────────────────────────────────────────────
 
-const MAPPERS = { AUDITLOG: mapAuditlog, S4_EVENTS: mapS4Event };
+const MAPPERS = { AUDITLOG: mapAuditlog, S4_EVENTS: mapS4Event, CF_EVENTS: mapCfEvent };
+
+/**
+ * Registry FECHADO das listas de campos POR PORTA — espelho do `MAPPERS`.
+ *
+ * A união do catálogo de atributos (`srv/lib/rule-attributes.js`) e a suíte
+ * DERIVAM daqui: porta de ingestão nova = entrada aqui, e NENHUMA edição lá.
+ * Antes deste registry as duas replicavam a lista literalmente, e toda porta
+ * nova reescrevia as mesmas linhas — custo recorrente fechado pela F4d
+ * (PLAN_GUIDE §3.5.1).
+ *
+ * A ORDEM das entradas É a ordem do catálogo servido: chave compartilhada
+ * entra UMA vez, com os metadados da PRIMEIRA ocorrência (TC-VOC-7). Mudar a
+ * ordem muda o catálogo — não reordene sem medir.
+ *
+ * Paridade com o `MAPPERS` é estrutural na suíte (TC-CFE-15): porta com mapper
+ * e sem vocabulário — ou o contrário — é acusada nominalmente.
+ */
+const FIELD_LISTS = Object.freeze({
+  AUDITLOG: NORMALIZED_FIELDS,
+  S4_EVENTS: S4_FIELDS,
+  CF_EVENTS: CF_FIELDS,
+});
 
 /**
  * Normaliza um registro cru do conector para o shape de `Events`.
@@ -759,9 +996,14 @@ module.exports = {
   CANONICAL_TABLE,
   NORMALIZED_FIELDS,
   S4_FIELDS,
+  CF_FIELDS,
+  FIELD_LISTS,
   SYNTHETIC_EVENT_TYPES,
   deriveS4EventType,
   S4_FALLBACK,
+  deriveCfEventType,
+  CF_FALLBACK,
+  mapCfEvent,
   CONFIG_OBJECT_SLUGS,
   SECURITY_EVENT_MAP,
   stableStringify,

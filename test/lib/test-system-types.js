@@ -112,7 +112,8 @@ check('toda fonte `available` tem guia e a receita do SEU regime (o que torna o 
 
 check('isAvailable discrimina available de planned', () => {
   assert.strictEqual(st.isAvailable('AUDITLOG'), true);
-  assert.strictEqual(st.isAvailable('CF_EVENTS'), false, 'CF_EVENTS ainda não tem conector');
+  assert.strictEqual(st.isAvailable('CF_EVENTS'), true,
+    'CF_EVENTS foi entregue pela F4d — entrada available com leitor no registry');
   assert.strictEqual(st.isAvailable('S4_PRIVATE'), false, 'S4_PRIVATE saiu do portfólio (ADR-0029)');
   assert.strictEqual(st.isAvailable('INEXISTENTE'), false);
 });

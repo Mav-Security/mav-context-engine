@@ -16,7 +16,7 @@ Três papéis, **cumulativos** (os role templates do `xs-security.json` já se r
 |---|---|---|
 | `Viewer` | Quem acompanha | Leitura de tudo: fontes, sistemas, regras, matrizes, achados, execuções, extrações, catálogos |
 | `Admin` | Quem opera | Criar/editar conteúdo (sistemas, fontes, regras, matrizes, vínculos, destinatários), publicar, ativar, pedir extração e baixar evidência |
-| `TenantAdmin` | Quem responde pela assinatura | Configuração do tenant: template de e-mail e interruptor geral de notificação |
+| `TenantAdmin` | Quem responde pela assinatura | Configuração do tenant: template de e-mail e interruptor geral de notificação; parâmetros do tenant (teto de crédito — ADMIN_CONSUMO); modo de arquivamento, sonda e replay (custódia de evidência — era `Admin` até 2026-09-02, assimetria sem racional corrigida no PLAN §3.5) |
 
 **A separação `Admin` × `TenantAdmin` é deliberada:** operar o produto (o dia a dia) é diferente de configurar a assinatura (o que vale para o tenant inteiro). Um analista pode publicar matriz sem poder desligar todos os e-mails da empresa.
 
@@ -34,6 +34,9 @@ Três papéis, **cumulativos** (os role templates do `xs-security.json` já se r
 | `listSourceCandidates`, `checkSourceDestination` | `Admin` |
 | `PATCH` em `NotificationSettings` / `NotificationTemplates` | `TenantAdmin` |
 | `uploadNotificationTemplate`, `setTemplateMode` | `TenantAdmin` |
+| `listTenantParameters`, `setTenantParameter` | `TenantAdmin` |
+| `checkArchiveDestination`, `setArchiveMode`, `replayArchive` | `TenantAdmin` *(era `Admin`; §3.5 do PLAN ADMIN_CONSUMO)* |
+| `getCreditStatement` | `Viewer` |
 
 Entidades `@readonly` (`Events`, `Findings`, `Notifications`, `Extractions`, `ObjectRegistry`, `ObjectAccessLog`, `ConsumptionCounters`, `RuleVersions`, `MatrixVersions`, `ContentPacks`, `JobRuns`) aceitam **só** leitura, para qualquer papel: escrever nelas é do pipeline, não do cliente.
 
@@ -60,7 +63,10 @@ Conteúdo **do produto** (não do tenant): que fontes cada tipo de sistema ofere
         "captures": "Autenticação, emissão de token, mudanças de role collection…",
         "guide": "https://help.sap.com/docs/btp/…",
         "destinationRecipe": "{\"Type\":\"HTTP\",\"Authentication\":\"OAuth2ClientCredentials\",…}" },
-      { "connectorType": "CF_EVENTS", "availability": "planned", "name": "Cloud Foundry — Eventos", … }
+      { "connectorType": "CF_EVENTS", "availability": "available", "name": "CF Events",
+        "captures": "Ciclo de vida de apps e serviços: deploy, restart, bind/unbind, escala…",
+        "guide": "https://v3-apidocs.cloudfoundry.org/…",
+        "destinationRecipe": "{\"Type\":\"HTTP\",\"Authentication\":\"OAuth2Password\",\"clientId\":\"cf\",…}" }
     ] } ] }
 ```
 
@@ -233,6 +239,30 @@ O predicado anti-duplicação é o mesmo dos outros dois caminhos que criam job 
 
 ---
 
-## 7. Coleção de requests
+## 7. Parametrização do tenant — `listTenantParameters` / `setTenantParameter`
+
+O primeiro caminho de **escrita governada** de `TenantSettings` (ADMIN_CONSUMO; consumidor de UI: `ctx-admin`, painel Parâmetros). O validador é o **registry fechado** (`srv/lib/tenant-settings-registry.js`) — chave, faixa e a allowlist `clientWritable` vivem lá; abrir uma chave nova ao cliente é decisão de produto no registry, nunca mudança de mecânica.
+
+**`listTenantParameters()`** (function, `TenantAdmin`) → `many TenantParameter`:
+
+```json
+{ "name": "CREDIT_MONTHLY_CAP", "value": "500", "effective": 500,
+  "source": "OVERRIDE", "min": 0, "max": 1000000, "clientWritable": true }
+```
+
+`source`: `OVERRIDE` (linha do tenant no provider) > `TIER` (default do plano) > `DEFAULT` (registry). `value` é o override cru (nulo sem linha); `effective` é o clampado que o produto realmente usa.
+
+**`setTenantParameter(name, value)`** (action, `TenantAdmin`) — o tenant vem **sempre do contexto** da requisição (ADR-0007): não existe parâmetro de tenant. Ordem de guarda e erros ([00_Contrato_de_Erro.md](00_Contrato_de_Erro.md)):
+
+| Guarda | Erro | Status |
+|---|---|---|
+| chave fora do registry | `unknown_setting` | 400 |
+| chave sem `clientWritable` (allowlist: os dois tetos do cliente — `CREDIT_MONTHLY_CAP` e `AI_MONTHLY_TOKEN_CAP`) | `setting_not_client_writable` | 403 |
+| valor fora da faixa | `setting_out_of_range` (a faixa vem na mensagem) | 400 |
+| binding da plataforma indisponível | `platform_unavailable` — **fail-closed**: nada foi escrito | 503 |
+
+Escrita aceita: UPSERT no container do provider (`platform-reader.js`, ponto único de SQL cru), **evento `ConfigurationModified` no canal de auditoria** (P15 — e o `auditRecords` do mês conta o repasse) e resposta = a linha **re-lida** (nunca eco do payload). Exemplos executáveis: [`requests/credito.http`](requests/credito.http).
+
+## 8. Coleção de requests
 
 Exemplos executáveis: [`requests/onboarding.http`](requests/onboarding.http).

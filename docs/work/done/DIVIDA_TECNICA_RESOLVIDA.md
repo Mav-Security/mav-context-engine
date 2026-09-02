@@ -50,8 +50,15 @@ Formato de linha (exemplo fictício em [`DT_GUIDE.md §6.4`](../../process/DT_GU
 | [§20](#20--m5--porte-do-corpus-de-audit-log-prompt_ctx_motor_porte_regras) | M5 / Porte do corpus de Audit Log (PROMPT_CTX_MOTOR_PORTE_REGRAS) | 1 |
 | [§21](#21--manutenção-de-sistemas-e-fontes-no-ctx-sources-prompt_ctx_sources_manutencao) | Manutenção de sistemas e fontes no `ctx-sources` (PROMPT_CTX_SOURCES_MANUTENCAO) | 1 |
 | [§22](#22--acesso-pelo-work-zone-prompt_ctx_workzone_serving) | Acesso pelo Work Zone: serving do componente pela forma federada (PROMPT_CTX_WORKZONE_SERVING) | 1 |
+| [§27](#27--contrato-de-url-das-duas-superfícies-prompt_ctx_workzone_urls_relativas) | Contrato de URL das duas superfícies (PROMPT_CTX_WORKZONE_URLS_RELATIVAS) | 1 |
+| [§28](#28--troca-de-token-no-work-zone-prompt_ctx_workzone_token_exchange) | Troca de token no Work Zone (PROMPT_CTX_WORKZONE_TOKEN_EXCHANGE) | 1 |
+| [§29](#29--conector-cf_events-o-2º-leitor-pull-prompt_ctx_ingestao_cf_events) | Conector CF_EVENTS: o 2º leitor pull (PROMPT_CTX_INGESTAO_CF_EVENTS) | 1 |
+| [§30](#30--saneamento-pré-gate-rodada-final-do-plan-8) | Saneamento pré-gate (rodada Final do PLAN §8) | 1 |
+| [§31](#31--administração-do-tenant-prompt_ctx_admin_consumo) | Administração do tenant (PROMPT_CTX_ADMIN_CONSUMO) | ativa | 1 |
 | [§23](#23--guards-do-serviço-congelamento-por-cadência-e-corte-do-dry-run) | Guards do serviço: congelamento por cadência e corte do dry-run | 2 |
 | [§24](#24--m-exa-os-elos-f10-e-f11-observados-contra-o-hana-real) | M-EXA: os elos F10 e F11 observados contra o HANA real | 1 |
+| [§25](#25--higiene-do-shell-idioma-ajuda-inalcançável-e-as-guardas-que-faltavam) | Higiene do shell: idioma, ajuda inalcançável e as guardas que faltavam | 3 |
+| [§26](#26--elo-5-o-discriminador-do-403-de-negócio) | Elo 5: o discriminador do 403 de negócio | 1 |
 
 ## §1 — Pós-F0 / decisões operacionais
 
@@ -562,3 +569,193 @@ E, no mesmo deploy, `recordedAt` = 6 ocorrências; `mexeNaCadencia` = 2 e `order
 **Três detalhes da execução que não são opcionais, e cada um custou uma tentativa** (estão no cabeçalho do probe): `scripts/` **não viaja** no pacote, então o arquivo é injetado por stdin; `node` **não está no PATH** do `cf ssh` (`/home/vcap/deps/0/bin/node`); e `cf ssh` **não herda** `NODE_ENV`/`CDS_ENV` da app — sem forçar o perfil, o CAP resolve `db` para `@cap-js/sqlite` e o probe mede um banco em memória vazio achando que mediu o HANA. `VCAP_SERVICES` está presente na sessão; o que falta é só o perfil.
 
 **Marco de execução:** `mbt build` exit 0 a partir de `C:\mavctxsrvbuild` (cópia real — `cds build` não atravessa junção, ao contrário do `ui5 build` do shell) · pacote conferido por conteúdo · `cf deploy` exit 0 · `npx eslint .` 0 erros · `npm test` **55/55**.
+
+## §25 — Higiene do shell: idioma, ajuda inalcançável e as guardas que faltavam
+
+**Origem:** entrega 3 da ordem recomendada no levantamento de 2026-08-28.
+
+### DT-CTX-SHELL-ACCEPT-LANGUAGE-01 — Resolvida · 2026-09-01
+
+**O defeito:** dos quatro clientes HTTP artesanais do shell, **dois nunca carimbavam `Accept-Language`** — `ctx-rules/webapp/model/backend.js` e `ctx-matrices/webapp/service/Backend.js`. O backend responde ao header desde 2026-08-16, então era guarda de um lado só. O `ctx-rules` era o caso grave: o `manifest.json` dele não declara modelo OData, e **100% do tráfego** passa pelo cliente artesanal — o usuário que escolhia português lia tudo em inglês.
+
+**A causa-raiz era duplicação, não esquecimento:** `currentLanguage()` existia **copiado** em dois apps em vez de morar em `apps/shared/`. Enquanto fosse cópia local, o próximo app nasceria sem o header de novo.
+
+**O conserto:** `apps/shared/http-lang.js` (novo, distribuído por `sync-shared` para os 7 apps) exporta `currentLanguage()` e `comIdioma(mHeaders)`. As duas cópias locais saíram; os quatro clientes passaram a usar o módulo. O inventário achou **10 sítios de header** em 4 clientes — e dois deles estavam **nos apps que já pareciam corretos**: os `fetchToken()` de `ctx-onboarding` e `ctx-sources` não carimbavam. No `ctx-rules` eram quatro sítios, três dos quais **não passam** pelo `send()` — carimbar só o `send` teria deixado o defeito vivo em `read()` e na paginação.
+
+**Guarda executável E call site:** `tools/check-http-lang.js`, encadeada em `check:front`. Sete regras, com **23 mutações detectadas e 4 formas corretas não acusadas** (controle negativo — regra que reprova refatoração legítima é regra defeituosa). A descoberta de clientes é **por código**, não por lista: uma das mutações cria um cliente novo num arquivo que nenhuma lista conhece, e a guarda o encontra.
+
+**Brinde:** a regra **R3** fecha um pareamento que um comentário do `session-guard.js` prometia desde sempre — *"tools/ cobra os dois por grep"* — e que **nunca havia sido escrito**: `SESSION_TIMEOUT` de `mta.yaml` (minutos) × o do módulo (ms), comparados com aritmética avaliada sem `eval`.
+
+### Ajuda do `ctx-rules`: dez popovers mostrando a CHAVE CRUA — Resolvida · 2026-09-01
+
+**Achado pela revisão adversarial, e é o mais visível da entrega.** O `BaseController.onHelp` compartilhado monta a chave em runtime — `help.<tópico>.title` e `help.<tópico>.text`. O bundle do `ctx-rules` seguia **outra convenção**, `help_<tópico>`, e o app **não tem `onHelp` próprio**. Resultado: os **dez** botões de ajuda do app exibiam a string `help.field.text` no lugar do texto. E o comentário do `HelpPopover.fragment.xml` **documentava a convenção errada**, que foi o que manteve o defeito invisível.
+
+Isto também tornava **inerte** a correção do texto da ajuda (a DT do dot-path): o texto novo foi escrito numa chave que ninguém lê.
+
+**O conserto:** as 10 chaves migradas para `help.<tópico>.title` + `.text` nos dois bundles (com título próprio por tópico, no lugar do `helpTitle` genérico); o `title` do popover religado a `{help>/title}`, como nos outros dois apps que já faziam certo; e o comentário reescrito para o contrato real.
+
+**Por que a paridade pt/en não pegou:** ela compara os dois bundles **entre si**, e os dois tinham `help_field` — paridade impecável, os dois lados igualmente inalcançáveis. O que decide não é os lados combinarem: é o bundle **responder à chave que o código monta**.
+
+**Guarda:** `tools/check-i18n.js` ganhou a regra do tópico de ajuda — para cada `CustomData key="help"` nas telas, `help.<tópico>.title` e `.text` têm de existir nos dois bundles. Escopada a quem usa o `onHelp` compartilhado, e essa distinção é **descoberta no código**: o `ctx-settings` tem `onHelp` próprio que lê o `CustomData` como o texto já resolvido, e cobrar dele a chave montada seria alarme falso — mas a isenção sai de uma leitura, não de uma lista de nomes que envelhece calada. Provada por 3 mutações: devolver o formato antigo, apagar a chave de um só bundle, e acrescentar um tópico novo na tela sem chave nenhuma.
+
+### DT-CTX-RULES-DOTPATH-HELP-01 — Resolvida · 2026-09-01
+
+A ajuda ensinava `usuario.email` (dot-path) e o avaliador resolve `field` por lookup **plano** — regra criada pela ajuda era aceita e **nunca casava nada**, sem erro para o cliente. Antes de tocar o texto, o lookup plano foi provado por leitura nas **duas** formas do motor (`srv/lib/rule-evaluator.js`): o modo v1 resolve `event[key]` e o modo árvore resolve `flat[field]` — nenhum percorre caminho pontuado. O texto novo cita chaves que `listRuleAttributes` realmente serve, e diz **por quê**, para a próxima pessoa não "consertar" de volta.
+
+### DT-CTX-UI5-TEMPLATE-SHAREABLE-01 — Resolvida (código) · 2026-09-01
+
+O `[FUTURE FATAL]` do `ctx-onboarding`. O `ctx-sources` havia resolvido com `templateShareable: false` em dois `Select` de fragmento, mas o shape do `ctx-onboarding` é outro — a correção foi localizada, não copiada (`view/fragments/DestinationRecipe.fragment.xml`). **Limite honesto:** provado por leitura de código; o desaparecimento do aviso no console não foi observado em navegador.
+
+**OBSERVADO EM RUNTIME (2026-09-01, app deployado, navegador com sessão real):** as 3 requisições do `ctx-rules` ao backend saem **todas** com `Accept-Language: pt`; o texto do SERVIDOR muda com o idioma (`"Definição de regra inválida…"` × `"Invalid rule definition…"`) — que é a razão de o header existir; as ajudas resolvem TEXTO e não a chave crua (`help.field.title` → *"O dado que a regra examina"*); e o `[FUTURE FATAL]` de `templateShareable` **sumiu** do console do `ctx-onboarding` (0 avisos). Os 7 apps publicados conferem por **SHA-256** com o `dist/` local.
+
+**Marco de execução:** `npx eslint .` 0 erros · `npm run check:front` verde nos 13 elos · `npm run lint` **exit 0** · 7 apps reconstruídos e `.mtar` regerado · `check-dist` confirma a cadeia `webapp/ → dist/ → .mtar` em ordem · correção conferida **por conteúdo** no `dist/`: `Accept-Language`=2 e `http-lang`=2 em `ctx-rules` e `ctx-matrices`, `help.field.text`=2 em `ctx-rules`. **Nada foi deployado.**
+
+## §26 — Elo 5: o discriminador do 403 de negócio
+
+### DT-VALIDATION-RUNTIME-PENDING-04 — Resolvida · 2026-09-01
+
+**O resíduo era só este:** com um usuário só-`Viewer`, disparar uma mutação e confirmar a caixa **"Sem permissão"** sem o diálogo de sessão por cima. Os dois casos chegam como 4xx, e confundi-los faz o produto pedir novo login a quem está logado.
+
+**O bloqueador caiu em duas etapas.** Primeiro o usuário: o `viewer@test.com` carregava **três** escopos (`Viewer`, `Admin`, `TenantAdmin`) — uma atribuição de grupo `ctx workzone` no IAS estava amarrada ao perfil admin da subaccount do consumer. Com isso toda escrita era autorizada (`201`) e o 403 de negócio não acontecia. Corrigido pelo operador, os escopos passaram a ser `["…Viewer","openid"]`.
+
+**Um achado do caminho, e é o produto acertando:** com o Viewer correto, a tela do `ctx-matrices` mostra **apenas "Abrir"** — toda ação de escrita está escondida por papel (`qualidade-ui.md` §6, "a UI esconde, o backend barra"). O caminho do CLIQUE é, **por desenho**, inalcançável para quem não pode escrever. O elo 5 não é sobre o botão: é sobre a cadeia de erro do CLIENTE — o módulo de rede do app produz o erro tipado e `shared/api-error.handle` decide qual caixa aparece. Foi essa cadeia que se exercitou, com o cliente do próprio app e o `handle` do próprio app.
+
+**Observado (2026-09-01, navegador com sessão real do Viewer):**
+
+```
+escopos: ["mav-context-engine-dev!t692087.Viewer","openid"]
+botões visíveis: ["Abrir"]
+rede: 403 POST /odata/v4/main/RuleMatrices
+caixas: [{"titulo":"Sem permissão","texto":"Sem permissão Forbidden OK"}]
+overlay de sessão: null   isExpired(): false
+```
+
+Os quatro pontos que a DT exigia, todos verdes: caixa **"Sem permissão"**; `ctx-session-expired-overlay` → **null**; `isExpired()` → **false**; e a caixa **não fala de sessão**.
+
+**Provado discriminador:** com um Admin o mesmo probe FALHA na asserção do 403 — quem escreve não é recusado — e a matriz criada é apagada pela limpeza.
+
+**Duas correções no INSTRUMENTO, ambas achadas por controle:** a 1ª versão disparava por `fetch` cru, o que **contorna** a cadeia de erro (o 403 chegava e nenhuma caixa aparecia — media o servidor, não o cliente); e o 1º alvo devolvia `matrix_managed_composition`, recusa por composição gerenciada e não por permissão, que teria dado verde pelo motivo errado. Uma terceira: o listener de rede de `lib.js` faz `await r.text()` dentro do handler e **perdeu o POST recusado**, fazendo o probe afirmar "nenhuma escrita saiu" enquanto ela saíra e voltara 403.
+
+## §27 — Contrato de URL das duas superfícies (PROMPT_CTX_WORKZONE_URLS_RELATIVAS)
+
+**Origem:** [`PROMPT_CTX_WORKZONE_URLS_RELATIVAS.md`](./PROMPT_CTX_WORKZONE_URLS_RELATIVAS.md) · [`PLAN_CTX_WORKZONE_URLS_RELATIVAS.md`](./PLAN_CTX_WORKZONE_URLS_RELATIVAS.md) — fecha o resíduo que [§22](#22--acesso-pelo-work-zone-prompt_ctx_workzone_serving) deixou ao resolver o serving do componente.
+
+### DT-CTX-WZ-URLS-ABSOLUTAS-01 — Resolvida · 2026-09-01
+
+**O defeito:** com o app já renderizando no Work Zone, as chamadas de dados (`/user-api/currentUser`, `/odata/v4/main/…`) batiam na **raiz do launchpad** e davam 404. O artefato usava caminhos raiz-absolutos: 6 manifests (`dataSources.mainService.uri = "/odata/v4/main/"`), a fonte única `apps/shared/` (`base-controller-core.js:63`, `user-scopes.js:38`, `session-guard.js:263`) e 1–2 arquivos próprios por app. Absoluto serve o standalone e quebra o Work Zone; relativo ao **documento** quebra os dois (no Work Zone o documento é `/cp.portal/html5-ui5appruntime.html`).
+
+**O que mudou:** URL de dados passou a derivar da base do **componente**. Guarda e call sites:
+
+- **Helper (fonte da base):** `apps/shared/app-url.js` — `sap.ui.require.toUrl(<namespace>)` absolutizado contra `document.baseURI`, devolvendo caminho raiz-absoluto **calculado**; namespace vindo do id do próprio módulo (dep AMD `"module"`); **lança** em 4 situações (id fora do padrão, namespace sem resource root, outra origem, `resolve` com barra/esquema). Sincronizado nas 7 cópias por `tools/sync-shared.js` (md5 provado por `check-shared`).
+- **Call sites:** `apps/shared/base-controller-core.js:193` e `apps/shared/user-scopes.js:38` (`AppUrl.userApi()`); `apps/ctx-launchpad/webapp/Component.js:103`; `apps/ctx-onboarding/webapp/service/Api.js:53,179` (`AppUrl.odata()` e `AppUrl.resolve(<uri do manifest>)` **fora** do `try`); `apps/ctx-matrices/webapp/service/Backend.js:40`; `apps/ctx-rules/webapp/model/backend.js:47`; `apps/ctx-sources/webapp/ext/lib/write.js:45`; 6 manifests com `"uri": "odata/v4/main/"`; `apps/ctx-runs/webapp/annotations/annotations.xml:24` (`Uri="$metadata"`).
+- **Roteamento do standalone:** `approuter/xs-app.json` índices **4 e 5** — `^/ctx[a-z-]*/odata/v4/main/(.*)$ → /main/$1` (destination `mav-ctx-srv`, `csrfProtection`) e `^/ctx[a-z-]*/user-api/(.*)$ → /$1` (`sap-approuter-userapi`), **antes** da primeira rota de repositório. As rotas raiz 2–3 permanecem (kill-switch).
+- **Casador de request:** `apps/shared/session-guard.js` passou a casar rota de dados por **segmento** (`/(^|/)(odata|user-api)//`) — o `indexOf("/odata/")` perdia a forma `odata/v4/main/$batch` do ODataModel no standalone.
+- **Guarda de outra família, ajustada junto:** `tools/check-http-lang.js` — predicado único `ehUserApiDoHelper()` usado pela regra **e** pela escolha da mutação do self-test; sem ele a dispensa por literal morria em `AppUrl.userApi()` e o self-test passava a mutar arquivo dispensado (a guarda se provava contra o vazio).
+
+**Teste discriminador (provado discriminador):** `tools/check-urls.js` (R0–R7, self-test de **32 casos**) — **79 problemas** no tree antes da correção, **0** depois; mutações verificadas uma a uma: remover a rota genérica → R3 acusa 6 apps + R6; movê-la para depois das rotas de app → R3 acusa `ctx-sources`; manifest absoluto + literal no shared → R2 + R1 com `arquivo:linha`; guard de volta ao `indexOf` → R1 acusa `session-guard.js:273 ×2` **e** `test-session-guard` falha. `tools/test-app-url.js` **13/13**, e a mutação `pathname → "./"` derruba 7 casos. **Prova de mordida (TC-URL-18):** os fixtures novos rodados contra o `session-guard` **antigo** falham com `sessão morta no ODataModel do standalone passou despercebida`. **R7** (artefato buildado) pegou 41 literais nos `Component-preload.js` e, depois, a prosa do i18n inlinada — que o PLAN havia classificado como fora do escopo.
+
+**Prova em runtime (sessão real do usuário de teste, fluxo OAuth simulado por HTTP; ambiente DEV):**
+
+- **Standalone** — `/ctx-runs/odata/v4/main/$metadata` → **200 EDMX 97.961 B com `EntityContainer`**; `/ctx-onboarding/…/listSystemTypes()` e `/ctx-rules/…/Rules?$top=1` → **200 JSON**; `/ctx-runs/user-api/currentUser` e `/ctx-launchpad/…` → **200 JSON**; rotas raiz → **200** (kill-switch intacto); **`/foo/odata/v4/main/x` → 404 (9 B)** — a rota genérica não vazou; forma compacta `/ctxruns/…` → **200**; `HEAD /ctx-runs/odata/v4/main/` com `x-csrf-token: Fetch` → **token recebido**. O operador confirmou os apps abrindo e carregando dados.
+- **Work Zone (assinante)** — sob `/<appHostId>.mavctxengine.<app>/~8ed2338c-81ff-4a30-b198-9dc9639aee33~/`: `manifest.json` **200** com `uri = "odata/v4/main/"` **relativa**, `user-api/currentUser` **200 JSON**, `Component-preload.js` **200 (116.826 B)**. **Zero** requests à raiz do launchpad — antes desta entrega a mesma chamada ia para `…launchpad…/odata/v4/main/…` e dava 404.
+- **Artefato publicado** (lido do próprio HTML5 App Repository, não do `dist/` local): `manifest.json` com `uri` relativa e `Component-preload.js` com **0** literais raiz-absolutos.
+
+**Resíduo, distinto e nomeado:** no Work Zone o `$metadata`/`listSystemTypes()` responde **401** — o approuter gerenciado repassa o token de login do *launchpad* ao CAP (fluxo ENV, sem troca de token). Provado por contraste: o mesmo usuário tem **4** escopos no standalone (com `.Viewer`/`.Admin`/`.TenantAdmin`) e **3 sem nenhum do produto** no Work Zone. É a `DT-CTX-WZ-TOKEN-ELO7-01` (CONSOLIDADA §17), prevista como risco R1 do PLAN antes de medir — **não é regressão desta frente**: o contrato de URL entrega a chamada no lugar certo; quem recusa é a autenticação.
+
+**Marco de execução (2026-09-01):** `npm run lint` do shell **exit 0** (23 linhas OK: eslint, `check-deps` 137 refs, `check-apps` 15 mutações, `check-bootstrap` 10, `check-verbos` 10, `check-shared`, `check-urls` 32, `test-app-url` 13, `check-http-lang` 23+4, `check-i18n` 1064 chaves, `check-dist` 6, e as suítes de `test-*`); `npm run lint:docs` do engine **exit 0**; `mbt build` exit 0 e `cf deploy` `Process finished`. **18 findings** registrados no PROMPT, incluindo três correções do próprio PLAN.
+
+## §28 — Troca de token no Work Zone (PROMPT_CTX_WORKZONE_TOKEN_EXCHANGE)
+
+**Origem:** [`PROMPT_CTX_WORKZONE_TOKEN_EXCHANGE.md`](./PROMPT_CTX_WORKZONE_TOKEN_EXCHANGE.md) · [`PLAN_CTX_WORKZONE_TOKEN_EXCHANGE.md`](./PLAN_CTX_WORKZONE_TOKEN_EXCHANGE.md) — fecha o "elo 7" que [§27](#27--contrato-de-url-das-duas-superfícies-prompt_ctx_workzone_urls_relativas) deixou ao entregar o contrato de URL.
+
+### DT-CTX-WZ-TOKEN-ELO7-01 — Resolvida · 2026-09-01
+
+**O defeito:** no Work Zone o app renderizava, a chamada de dados chegava no lugar certo (`/<appHostId>.mavctxengine.<app>/~<deployId>~/odata/v4/main/…`) e o CAP respondia **401**; o `session-guard` traduzia o 401 em *"Sessão expirada"* a cada abertura de app — mensagem enganosa, a sessão do launchpad estava viva. Em paralelo, os botões de Admin nunca apareciam no Work Zone. Uma causa: o approuter gerenciado repassava o token de login do *launchpad* **cru** (fluxo ENV), e o `xssec` do CAP recusava a audiência.
+
+**Duas correções, e a segunda é a que não estava no PLAN:**
+
+1. **Tirar `mav-ctx-srv` de `mav-ctx-app-content.parameters.config.destinations`** (`mta.yaml` do shell). A resolução do nome tem 4 níveis (`@sap/approuter lib/middleware/path-rewriter.js:106-109`) e **só o 4º (placeholder) dispara o `SVC_DESTINATION_FLOW`**, o único que consulta o destination service e troca o token; os níveis 1–3 caem em `ENV_DESTINATION_FLOW` (`destination-token-middleware.js:32-35`), que repassa o token sem tocar em nada. Necessário — mas **não suficiente**.
+2. **Levar as service keys do `mav-ctx-destination` e do `mav-ctx-auth` para `mav-ctx-app-content.requires`.** Sem elas a metadata do app trazia só `["html5-apps-repo"]`, e o lookup do nível 4 era assinado por `getDestinationServiceCredentials()` (`destination-token-handler.js:175-192`) — a instância de destination **da própria SAP**, que nunca enxergaria a nossa. Medido: com as chaves, a metadata passou a trazer `["html5-apps-repo","destination","xsuaa"]` e o 401 virou 200. **Sem esse passo o defeito persistiria indefinidamente com o desenho "certo" no papel.**
+
+**Guarda E call site:** guarda = `mav-ctx-destination-content.content.instance.destinations` com `Name: mav-ctx-srv` + `Authentication: OAuth2UserTokenExchange` + `ServiceInstanceName/ServiceKeyName: mav-ctx-auth` (`mta.yaml` do shell), propagada a todo assinante pela dependência `destinations` da assinatura; call site = o próprio `path-rewriter.js:106-109` caindo no nível 4 e `destination-token-handler.js:13-21` executando `replaceUserToken` + `findDestination`. Do lado da UI: `function myScopes()` (`srv/service.cds`, `@requires: ['Viewer']`; handler em `srv/service.js`, `PAPEIS_DO_PRODUTO.filter(p => req.user.is(p))`) e `apps/shared/user-scopes.js` lendo papéis de `AppUrl.odata() + "myScopes()"`.
+
+**Testes discriminadores (provados discriminadores):** `tools/test-user-scopes.js` (**8 casos**) rodado contra o `user-scopes.js` **antigo** falha em `TUS-1` (*"nunca chamou myScopes() — os papéis ainda saem da sessão da superfície"*) e em `TUS-3`, que expôs algo pior que o previsto: **o `Admin` da sessão do launchpad vazava para a UI mesmo com o backend recusando** (403). No engine, `test/lib/test-authz.js` ganhou 3 casos (32 no total) e as mutações mordem: **M-TOK-3** (comentar o handler) → `Service "MainService" has no handler for "myScopes"`; **M-TOK-5** (papel fixo) → `Viewer recebeu ["Viewer","Admin"] — a lista tem de espelhar o token, não a constante`. `service.js` restaurado byte-idêntico (`cmp`) após cada mutação.
+
+**Prova em runtime (sessão real do usuário de teste; ambiente DEV):**
+
+- **Work Zone**, sob `/<appHostId>.mavctxengine.<app>/~c11c3d06-…~/`: `$metadata` → **200 EDMX**, `listSystemTypes()` → **200 JSON**, `myScopes()` → **200 `{"value":["Viewer","Admin","TenantAdmin"]}`** (antes: 401 em todos).
+- **Role collection do CONSUMER, medida no destino** (`cf logs mav-ctx-srv` durante a chamada): `"tenant_subdomain":"customer-consumer-subaccount"`, `"tenant_id":"90ea880a-45db-4c36-a2c9-59634e2e9715"` — diferente de `bb8e6a70-…`, o subaccountId do provider. É a prova da exigência inviolável, e ela é **medição**, não declaração: o campo `tokenServiceURLType` **não é declarável** pelo deployer do MTA (ver armadilhas), e a garantia real é `token-utils.js:201-207` usar o `ext_attr.zdn` do token de login.
+- **Standalone (retrocompat bloqueante), idêntico ao baseline:** `$metadata` 200 EDMX 98.191 B, `listSystemTypes()`/`Rules?$top=1` 200, `user-api` 200 (duas formas), rotas raiz 200, **`/foo/odata/…` 404**, forma compacta 200, `HEAD` com `x-csrf-token: Fetch` → token recebido, e `myScopes()` 200 com os mesmos três papéis.
+- **Elo final, observado pelo operador:** *"ambos apps funcionaram tanto no workzone quanto no approuter custom"* — sem o diálogo "Sessão expirada".
+
+**Armadilhas do deployer, medidas uma por deploy (~6 min cada):** `Property [ProxyType] is not editable` → `Property [Type] is not editable` → `Property [tokenServiceURLType] is not editable`. O schema do **deployer** é mais estreito que o do **destination service** (a mesma destination criada por API aceitou os três, `POST → 201`). Declarar só `Name`, `Description`, `URL`, `Authentication`, `ServiceInstanceName`, `ServiceKeyName`. **Nunca** `HTML5.ForwardAuthToken` com autenticação ≠ `NoAuthentication` (`lib/configuration/validators.js:212-215` lança). E o 1º deploy falho **desbindou o `mav-ctx-destination` do `mav-ctx-shell`** antes de parar — conferir `cf service <instância>` antes de concluir que "só o deploy falhou".
+
+**Resíduo:** `DT-CTX-WZ-403-SEM-PAPEL-01` (Baixa) — o caso do usuário **sem** role collection (esperado 403, não 401, e sem diálogo de sessão) não foi medido por não haver 2º usuário de teste; está coberto por leitura (`@requires: ['Viewer']` no serviço + caso `TC-TOK-c` + fail-closed do `TUS-3`).
+
+**Marco de execução (2026-09-01):** `npm run lint` do shell **exit 0** (24 guardas, incluindo o `test-user-scopes` novo); `npm run lint:docs` do engine **exit 0**; `npm test` do engine **54 pass / 1 fail**, com a falha (`TC-CRD-12 getCreditStatement`) **provada pré-existente** — removidas temporariamente as duas edições desta entrega, ela falha idêntica. **23 findings** no PROMPT, incluindo quatro correções do próprio PLAN.
+
+## §29 — Conector CF_EVENTS: o 2º leitor pull (PROMPT_CTX_INGESTAO_CF_EVENTS)
+
+**Origem:** [`PROMPT_CTX_INGESTAO_CF_EVENTS.md`](./PROMPT_CTX_INGESTAO_CF_EVENTS.md) · [`PLAN_CTX_INGESTAO_CF_EVENTS.md`](./PLAN_CTX_INGESTAO_CF_EVENTS.md) — a F4d, que entregou o conector e serviu de prova da arquitetura aditiva.
+
+### DT-VALIDATION-RUNTIME-PENDING-01 — Resolvida · 2026-09-02
+
+**O que faltava:** observar evento **real** do Cloud Foundry chegando em `Events`. Tudo o mais da entrega já estava provado (57 suítes / 56 pass, 6/6 mutações, prova aditiva medida, conexão e leitor exercitados contra a API real pelo artefato deployado), mas a ingestão em si não fechava: a credencial da destination via `200` com **zero** eventos onde um token de admin via centenas.
+
+**A causa — e ela não era o que eu havia diagnosticado.** Registrei primeiro como "registro obsoleto no Cloud Controller / identidade fantasma", com ação de reconciliação pela SAP. **Errado.** Foi o operador que apontou o caminho certo ("no Sentinel funcionava; deve ter algo no cadastro") e mandou o export da destination, onde estava a inconsistência: `URL = https://api.cf.us10-001.hana.ondemand.com` e `tokenServiceURL = https://uaa.cf.us10.hana.ondemand.com/oauth/token` — **sem o `-001`**. São landscapes distintos, com issuers distintos (medido em `/.well-known/openid-configuration` de cada um). O token era emitido no `us10` e apresentado à API do `us10-001`, que o **aceita** (daí o 200, nunca um 401) mas onde o mesmo e-mail tem **outra identidade** e nenhum papel. Os sintomas colaterais caem todos daqui: os papéis "sumirem" e `GET /v3/users?guids=<user_id do token>` devolver 0. A prova estava numa medição feita horas antes e mal lida — o `iss` do token era `uaa.cf.us10…`.
+
+**A correção — um campo,** feita pelo operador em 2026-09-02: `tokenServiceURL` → `https://uaa.cf.us10-001.hana.ondemand.com/oauth/token`. Imediatamente o token passou a trazer `iss: https://uaa.cf.us10-001.hana.ondemand.com/oauth/token` e `user_id: eac31782-…` — a identidade que tem os papéis.
+
+**Correção de PRODUTO no mesmo ato (a receita induzia o erro):** a `destinationRecipe` das 3 entradas `CF_EVENTS` do catálogo dava o exemplo do `tokenServiceURL` com sufixo de região diferente do exemplo da `URL`. Reescrita para exigir o **mesmo sufixo**, nomear o sintoma ("o token sai de um landscape e é apresentado a outro… a fonte nunca traz nada") e trazer o comando de verificação. Norma em [pitfalls §4.16](../../standards/pitfalls.md) (a causa "landscape" passou a ser a **nº 1**, antes da de papel) e no [runbook da fonte CF](../../operations/runbooks/RUNBOOK_FONTE_CF_EVENTS.md) §5.2, com o discriminador de um comando: `GET /v3/organizations?guids=<org>` — vendo a org mas sem eventos é papel; não vendo nem a org é landscape/identidade.
+
+**Segundo bloqueador, resolvido no mesmo dia:** o `POST Sources` recusava com `tier_limit_exceeded` (plano **FREE**, `MAX_SOURCES: 1`, com a fonte `AUDITLOG` na única vaga). Não era defeito — é a cota de tier da F8a. Pelo "caminho do operador" que o próprio `mtx/sidecar/lib/lifecycle.js:53` prevê, o tier do tenant de teste foi elevado a `STANDARD` na tabela `MAV_CONTEXT_PLATFORM_TENANTS` do container do provider (`UPDATE … SET PLAN='STANDARD' WHERE TENANTID='90ea880a-…'` → 1 linha; releitura confirmou), e a criação passou sem redeploy nem re-assinatura — como a F8a prometia.
+
+**Prova em runtime (DEV, 2026-09-02, artefato deployado; a fonte foi criada pela API do produto, com sessão real do usuário de teste):**
+
+- **Conexão:** `checkSourceDestination('CFEvents_CTX_Provider')` → `{"ok":true,"stage":"CREDENTIAL","connectorType":"CF_EVENTS"}`.
+- **Leitura paginada real:** `[cf-events] janela [2026-09-01T02:46:08Z → 2026-09-02T02:46:08Z] org=abc7a55d-…: 450 registro(s) em 3 página(s)` — o caminho **multi-página** exercitado de verdade, que a F4 nunca conseguira observar no volume do DEV.
+- **Ingestão:** `[scan] source=6df96655-… connector=CF_EVENTS pages=3 records=450 inserted=450 deduped=0 budget=117 classified=0` — orçamento caiu de 120 para 117, exatamente as 3 páginas pagas.
+- **Em `Events` (450 linhas, 28 tipos distintos):** `{"eventType":"cf.app.ssh-authorized","category":"cf.audit","cfEventType":"audit.app.ssh-authorized","actorId":"vinicius.asada@mavhub.com","actorGuid":"e2e473de-…","actorType":"user","actorName":"…","targetGuid":"00f19799-…","targetType":"app","targetName":"mav-ctx-srv","spaceGuid":"028c2d0c-…","orgGuid":"abc7a55d-…","cfData":"{\"index\":\"0\"}"}` — o vocabulário `CF_FIELDS` inteiro, e **nenhuma chave fora dele**.
+- **Guarda R4 (pin) em produção:** `Sources.connectorType = CF_EVENTS` na fonte nova, e — antes dela — a fonte `Central_Audit_Log_Service`, que estava com a coluna NULL, foi pinada para `AUDITLOG` pelo **worker real** no primeiro ciclo natural com o código novo (2026-09-02T01:05:53Z), sem nenhuma escrita manual.
+- **As DUAS fontes ativas no mesmo ciclo** — a pendência que o ROTEIRO §4.5c reservou ao 2º leitor: `CFEvents_CTX_Provider [CF_EVENTS] wm=02:46:08` e `Central_Audit_Log_Service [AUDITLOG] wm=01:05:53`, cada uma lida pelo seu leitor, com watermarks independentes.
+- **Classificação ADIADA, por desenho:** `[classifier] … nenhuma matriz ativa no tenant — classificação ADIADA (eventos seguem pendentes até a primeira ativação)`. É a decisão registrada na `DT-CTX-ATIVACAO-CLASSIFICACAO-01` (`srv/lib/classifier.js:533-566`), não defeito: os 450 eventos ficam preservados para a primeira ativação de matriz. A avaliação de regra **sobre** dado CF depende do pack de conteúdo CF, deliberadamente fora do escopo desta frente (PLAN §3.3-8).
+
+**Ganho colateral da medição:** os tipos enumerados da entrada `cf.audit` da `CANONICAL_TABLE` — que alimentam o domínio publicado pelo construtor de regras — deixaram de ser suposição e passaram a ser os **28 medidos** na janela real (mais quatro de alto valor que não apareceram nela), levando o domínio de `eventType` a 70 valores, 35 deles do CF.
+
+**Marco de execução:** `npm test` **57 suítes, 56 pass / 1 fail** — a única falha é o `TC-CRD-12`, provado pré-existente (`DT-CTX-CREDIT-STATEMENT-01`); `npm run lint` e `npm run lint:docs` exit 0; 6/6 mutações discriminadas com restauração byte-idêntica.
+
+## §30 — Saneamento pré-gate (rodada Final do PLAN §8)
+
+**Origem:** trabalho avulso de 2026-09-02, preparando o gate final ([ROTEIRO §7](../../ROTEIRO_IMPLEMENTACAO.md)) — itens 2 e 4 do gate.
+
+### DT-CTX-CREDIT-STATEMENT-01 — Resolvida · 2026-09-02
+
+**O defeito:** `TC-CRD-12` semeava `ConsumptionCounters` com `period: '2026-08'` **literal** (`test/integration/test-cud-guardrails.js:809-811`) enquanto `getCreditStatement` calcula o débito do **mês corrente** — `const mesCorrente = periodOf(nowMs)` e `debitosMensais.find((d) => d.period === mesCorrente)` (`srv/lib/credit.js:197-198`), com `nowMs = ctx.now ?? Date.now()` e o handler da action **não** injetando relógio (`srv/service.js:1286-1293`). O caso passou agosto inteiro e apodreceu em **2026-09-01**, deixando `npm test` vermelho — e, pelo item 2 do gate ("regressão é bloqueio" contra o baseline da F0, que era `2 pass, 0 fail`), bloqueando o fecho do portfólio.
+
+**Por que não é defeito de produção:** o extrato está correto. `monthDebit` é do mês corrente por desenho; `lines` acumula todos os períodos, também por desenho (comentário em `credit.js:171-172`). Quem estava errado era a fixture, presa a um literal.
+
+**A correção — e ela deixa o caso MAIS forte, não só verde:** o período passou a vir do relógio (`new Date().toISOString().slice(0, 7)`), e o caso ganhou uma linha de **mês anterior** (40 créditos) que **não pode** entrar no `monthDebit`. Antes, o caso não provava o filtro de período; agora prova. Duas asserções novas: `monthDebit === 25` (sem os 40) e `lines.scanRuns.units === 50` (a decomposição acumula os dois períodos — o contraste que documenta a diferença entre os dois campos).
+
+**Teste discriminador (provado por mutação):** trocar `debitosMensais.find((d) => d.period === mesCorrente)` por `debitosMensais.reduce((a, d) => a + d.debit, 0)` em `srv/lib/credit.js:198` — o filtro de período morre — faz `TC-CRD-12` falhar com *"débito do MÊS CORRENTE deveria ser 25 (10+5+10), sem os 40 do mês anterior — veio 65"*. Arquivo restaurado byte-idêntico (`sha256sum` conferido antes e depois). **Com a fixture antiga essa mutação passaria calada.**
+
+**Prova em runtime:** `node test/integration/test-cud-guardrails.js` → `OK — 33 caso(s), nenhum falhou.`, exit 0. E a suíte do repositório volta ao verde integral pela primeira vez desde 2026-09-01: `npm test` → **57 suítes, 57 pass, 0 fail**.
+
+**Armadilha registrada:** a classe do defeito — *fixture com período/data literal contra código que lê o relógio* — vale para qualquer teste de janela temporal, e já mordeu duas vezes neste repositório. Vive em [pitfalls §6.13](../../standards/pitfalls.md).
+
+## §31 — Administração do tenant (PROMPT_CTX_ADMIN_CONSUMO)
+
+### DT-CTX-SHELL-ROTA-ORFA-01 — rota sem prefixo de tenant viva no runtime
+
+- **Status:** Resolvida — 2026-09-02.
+- **Origem:** [PROMPT_CTX_WORKZONE_SERVING](PROMPT_CTX_WORKZONE_SERVING.md) (F7); gatilho disparado pelo trabalho de roteamento do split `ctx-settings` → `ctx-notify`/`ctx-admin` ([PROMPT_CTX_ADMIN_CONSUMO](PROMPT_CTX_ADMIN_CONSUMO.md) ETAPA 5.3/8.2).
+- **Resolução:** decisão do PROMPT executada — a rota sem prefixo é **intencionalmente removida**: `cf unmap-route mav-ctx-shell cfapps.us10-001.hana.ondemand.com --hostname mav-ctx-shell` → OK; `cf app mav-ctx-shell` agora lista SÓ `customer-consumer-subaccount-mav-ctx-shell.cfapps.us10-001.hana.ondemand.com`. O descriptor JÁ estava alinhado (o `mta.yaml` declara só a curinga com prefixo e documenta a remoção em `:85-93` — tenant vazio quebra o OAuth); a deriva era só runtime (`keep-existing-routes: true`), e convergiu.
+- **Prova em runtime:** output do `cf app` acima (rota única com prefixo), colado em 2026-09-02; deploy do shell do mesmo dia com `ctxadmin`/`ctxnotify` no repo HTML5 e `ctxsettings` ausente (`cf html5-list`, 8 apps).
+- **Marco:** suíte do shell verde (`npm run lint` exit 0, `test-verbos-runtime` 108 casos) e backend `61 suíte(s): 60 pass, 0 fail, 1 skip`.
+
+### DT-VALIDATION-RUNTIME-PENDING-01 — tiles do Work Zone após o split (re-import do CDM)
+
+- **Status:** Resolvida — 2026-09-03.
+- **Origem:** [PROMPT_CTX_ADMIN_CONSUMO](PROMPT_CTX_ADMIN_CONSUMO.md) ETAPA 8.2 (2026-09-02) — o elo Work Zone da cadeia exigia re-import do CDM, ato de cockpit do operador.
+- **Resolução (executada pelo OPERADOR, 2026-09-03):** content channel atualizado + **site novo criado** (`siteId=32e1644c-83a9-4fde-8242-a95f4e382a68`, mesmo subdomínio `customer-consumer-subaccount`) + role collection reaplicada ao site — o operador reporta: *"nova aplicação abriu"*, funcionamento confirmado no Work Zone.
+- **Prova em runtime:** relato do operador com o link do site novo (`…launchpad.cfapps.us10.hana.ondemand.com/site?siteId=32e1644c-…#CtxOnboarding-start`) e navegação por intenção funcionando; o lado servidor já estava provado no deploy de 2026-09-02 (`cf html5-list`: 8 apps com `ctxadmin`/`ctxnotify`, `ctxsettings` ausente).
+- **Nota operacional:** o site anterior foi substituído por um NOVO site — receita do runbook continua válida (URLs por placeholder); role collection precisa ser (re)atribuída ao criar site novo, exatamente como o operador fez.

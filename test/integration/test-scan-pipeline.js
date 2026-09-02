@@ -407,9 +407,18 @@ const silent = { info: () => {}, warn: () => {}, error: () => {} };
     const job = await claimedScanJob(sourceId);
 
     let optsRecebidas = null;
+    let colunaNoClassify;
     await scan.executor(job, { db, logger: silent }, {
       ...deps([[rawRecord(1)]]),
-      classify: async (_db, opts) => { optsRecebidas = opts; return { scanned: 0, matched: 0 }; },
+      classify: async (_db, opts) => {
+        optsRecebidas = opts;
+        // A coluna medida NO INSTANTE do repasse (não depois): é aqui que ela
+        // precisa estar vazia para o caso provar alguma coisa. A guarda R4
+        // pina o tipo no FECHO, junto do watermark — depois desta chamada.
+        const durante = await readSource(sourceId);
+        colunaNoClassify = durante.connectorType ?? null;
+        return { scanned: 0, matched: 0 };
+      },
     });
 
     assert.ok(optsRecebidas, 'o executor não chamou a classificação');
@@ -417,10 +426,15 @@ const silent = { info: () => {}, warn: () => {}, error: () => {} };
     // sem o repasse ele chega `undefined` e o filtro cai no ramo "desconhecido".
     assert.strictEqual(optsRecebidas.connectorType, 'AUDITLOG',
       `a classificação recebeu connectorType=${JSON.stringify(optsRecebidas.connectorType)} — sem ele a afinidade por conector é inerte no PULL`);
-    // A fonte continua com a coluna NULL: é isso que torna o repasse necessário.
+    // A coluna estava VAZIA quando o valor foi repassado: é isso que torna o
+    // repasse necessário, e é o que impede alguém de religar a classificação
+    // para ler da coluna sem que este caso perceba.
+    assert.strictEqual(colunaNoClassify, null,
+      'fixture inválida: a coluna já tinha connectorType durante a classificação, e aí o caso não prova o repasse');
+    // E, no fecho, a guarda R4 pinou o tipo que escreveu o watermark.
     const fonte = await readSource(sourceId);
-    assert.strictEqual(fonte.connectorType ?? null, null,
-      'fixture inválida: a fonte tem connectorType na coluna, e aí o caso não prova o repasse');
+    assert.strictEqual(fonte.connectorType, 'AUDITLOG',
+      'a guarda R4 não pinou o connectorType após a varredura que gravou o watermark');
   });
 
   // O valor do registry não é a indireção — é poder ESTENDER sem editar o

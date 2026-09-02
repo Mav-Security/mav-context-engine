@@ -201,7 +201,8 @@ Duas regras de leitura valem para todo o vocabulário:
 | `message.object.id.{loggedBy, operationType, entity, onBehalfOf, user_id, type}` | `loggedBy`, `operationType`, `objectEntity`, `onBehalfOf`, `targetUserId`, `objectIdType` | detalhe do identificador composto |
 | `message.status`, `message.attributes`, `message.data` | `objectStatus`, `attributes`, `secData` | as duas últimas como string JSON |
 | `secEvent.{eventType, principalRef}`, `data.level`, `data.origin` | `eventName`, `principalRef`, `secLevel`, `secOrigin` | — |
-| `resourceType`, `action`, `attributeName`, `attributeValue`, `userId`, `cfEventType`, `actor.guid`, `target.*`, `integrationFlowName` | *(sem equivalente)* | pertencem a conectores que este produto não tem; entram com o conector dono, nunca por adaptação silenciosa da regra |
+| `cfEventType`, `actor.guid`, `actor.type`, `actor.name`, `target.*`, `space.guid`, `organization.guid`, `data.*` | `cfEventType`, `actorGuid`, `actorType`, `actorName`, `targetGuid`/`targetType`/`targetName`, `spaceGuid`, `orgGuid`, `cfData` | porta **CF_EVENTS** (F4d, 2026-09-01) — o bloco `data` inteiro vira `cfData` (texto JSON) em vez de virar chave dinâmica, que a lista fechada da [ADR-0034](../architecture/adr/ADR-0034-vocabulario-de-avaliacao-normalizado-x-payload-cru.md) proíbe |
+| `resourceType`, `action`, `attributeName`, `attributeValue`, `userId`, `integrationFlowName` | *(sem equivalente)* | pertencem a conectores que este produto ainda não tem; entram com o conector dono, nunca por adaptação silenciosa da regra |
 
 **Divergência declarada** em relação ao motor de origem: lá, campos de evento de segurança são materializados como `""` quando ausentes; aqui a chave é omitida. O veredito de `exists` é o mesmo nos dois — a diferença não muda o resultado de nenhuma regra portada.
 

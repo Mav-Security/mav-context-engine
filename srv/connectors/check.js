@@ -42,6 +42,7 @@
 
 const destinations = require('../lib/destinations');
 const auditlogClient = require('./auditlog');
+const cfEventsClient = require('./cf-events');
 const {
   interpolate, destinationMissingContract, connectorNotAvailable,
   sourceCheckReadFailed, sourceCheckTimeout,
@@ -151,6 +152,44 @@ const PROBES = Object.freeze({
    * único momento em que ela pode ser verificada de verdade: a entrega.
    */
   S4_EVENTS: async () => { /* no-op deliberado — ver o comentário acima */ },
+
+  /**
+   * CF_EVENTS — uma página, janela de minutos, orçamento de 1.
+   *
+   * Fecha sobre o PRÓPRIO leitor e IGNORA o `readWindow` injetado: aquele
+   * parâmetro é a costura do tempo em que havia um leitor só (`defaultDeps`
+   * abaixo aponta para o do AUDITLOG). Custo de mantê-la: nenhum — probe nova
+   * não a edita.
+   *
+   * ZERO REGISTRO É SUCESSO, como no AUDITLOG: o que prova a credencial é a
+   * API ter respondido. E há uma consequência honesta, específica do CF: a
+   * falha de PERMISSÃO dele é silenciosa — sem o papel `Org Auditor` na org, a
+   * API responde **200 com zero eventos** em vez de 403 (MEDIDO em 2026-09-01:
+   * o mesmo intervalo devolvia 0 para a credencial da fonte e 696 para um
+   * token com o papel). Esta camada não tem como distinguir isso de uma org
+   * quieta; quem alarma é o watchdog de silêncio, e quem previne é o `_hint`
+   * da receita no catálogo.
+   */
+  CF_EVENTS: async ({ destination, timeoutMs, now, logger }) => {
+    const windowTo = now();
+    const windowFrom = new Date(windowTo.getTime() - SOURCE_CHECK_WINDOW_MINUTES * 60_000);
+    try {
+      await cfEventsClient.readWindow({
+        destination,
+        windowFrom,
+        windowTo,
+        budget: oneCallBudget(),
+        maxPages: 1,
+        timeoutMs,
+        logger,
+      });
+    } catch (e) {
+      // Teto de páginas atingido COM página pendente significa que a origem
+      // respondeu 200 e ainda havia página: a credencial FUNCIONA.
+      if (e && e.code === 'CONNECTOR_MAX_PAGES') return;
+      throw e;
+    }
+  },
 });
 
 /**

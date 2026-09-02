@@ -33,6 +33,9 @@ const { bumpCounter } = require('../lib/extract/exporter');
 const {
   isUniqueViolation, sourceBudgetExhausted, asError, entityNotFoundById, connectorNotAvailable,
 } = require('../lib/errors');
+// Guarda R4 (ROTEIRO §4.5c): require próprio para manter a inserção PURA — a
+// linha de destructuring acima não é reescrita (prova aditiva da F4d).
+const { connectorTypeChanged } = require('../lib/errors');
 
 const { SELECT, UPDATE, INSERT } = cds.ql;
 
@@ -165,6 +168,22 @@ async function executor(job, ctx, overrides) {
   const reader = deps.readers[connectorType];
   if (!reader) throw asError(connectorNotAvailable(connectorType));
 
+  // GUARDA R4 (ROTEIRO §4.5c — pré-condição registrada do 2º leitor): o tipo
+  // que escreveu o watermark é o único que pode continuar escrevendo. Trocar
+  // `MAV.connectorType` na destination sob fonte em uso aplicaria o cursor de
+  // uma API à outra e pularia eventos sem avisar. Com UM leitor a troca já
+  // caía em `connector_not_available`; com dois, ela despacharia outro leitor
+  // em silêncio — por isso a guarda entra junto do 2º leitor, não antes.
+  // Recusa ANTES de qualquer página: nada é lido nem gravado.
+  if (source.connectorType && source.connectorType !== connectorType) {
+    throw asError(connectorTypeChanged(source.ID, source.connectorType, connectorType));
+  }
+  // A ESCRITA do pin não mora aqui: ela vai junto do watermark, no fecho —
+  // ver o bloco de fecho. Pinar antes de ler daria vínculo a uma varredura que
+  // ainda pode falhar sem gravar nada, e encheria a coluna no exato momento em
+  // que o TC-PORT-15 precisa dela vazia para provar que a classificação recebe
+  // o tipo da DESTINATION, não da coluna.
+
   const { windowFrom, windowTo } = computeWindow(source, nowMs);
   // Janela na LINHA do job (telemetria/reprocesso) — escrita com fencing: a
   // linha é nossa só enquanto lockedBy/status disserem isso (disciplina F3).
@@ -242,6 +261,17 @@ async function executor(job, ctx, overrides) {
     UPDATE(SOURCES).set({ scanWatermarkTo: windowTo })
       .where`ID = ${source.ID} and ( scanWatermarkTo < ${windowTo} or scanWatermarkTo is null )`
   );
+
+  // GUARDA R4 — a ESCRITA do pin, ao lado do watermark que ela protege: "o
+  // tipo que escreveu o watermark é o único que pode continuar escrevendo".
+  // Só depois de uma varredura que de fato gravou: varredura que falhou no
+  // meio (orçamento, HTTP) não vincula a fonte a nada. O predicado
+  // `connectorType: null` torna o UPDATE idempotente e à prova de corrida —
+  // dois workers na mesma fonte, um só grava, e a comparação lá em cima é
+  // quem recusa a divergência antes de qualquer leitura.
+  if (!source.connectorType) {
+    await db.run(UPDATE(SOURCES).set({ connectorType }).where({ ID: source.ID, connectorType: null }));
+  }
 
   // F8b — degradação por crédito SÓ neste call site (o do fecho): recovery e
   // primeira-varredura agendam imediato e ficam intactos. Fator 1 sem

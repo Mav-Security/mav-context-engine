@@ -5,6 +5,11 @@
 // perdido, arredondamento no total, projeção, teto, FREE=QUOTA, TTL do fator,
 // fail-open e o sincronismo peso×métrica. (contrato 0/42/FAIL; node puro.)
 //
+// + TC-ADM-7/7b/8 (ADMIN_CONSUMO §5.1): a regra ÚNICA de status
+// (`deriveStatus`), o extrato devolvendo status/degradeFactor e a PARIDADE por
+// referência entre `statement()` e `watch()` — TC-ADM-8 lê o SOURCE e reprova
+// reimplementação inline (mutação M3), com autoprova de discriminação.
+//
 // Os casos 9 (nunca-para, proibitivo) e 12 (action real) vivem na suíte de
 // integração — exigem o servidor bootado, e provar "nada parou" contra stub
 // não provaria nada.
@@ -190,6 +195,130 @@ const iso = (y, m, d) => new Date(Date.UTC(y, m - 1, d)).toISOString();
     assert.strictEqual(r.byGrant.length, 1, 'inválidas apareceram no byGrant');
   });
 
+  // ── ADMIN_CONSUMO: regra única de status (deriveStatus) ────────────────────
+
+  await check('TC-ADM-7: deriveStatus — OK, WARN abaixo de warnPct, EXHAUSTED por saldo E por teto, nulo honesto', async () => {
+    // warnPct/degradeFactor EXPLÍCITOS: o caso não pode depender do env da máquina.
+    const d = (args) => credit.deriveStatus({ warnPct: 20, degradeFactor: 7, ...args });
+    // OK: folga de sobra, sem teto adicional.
+    assert.deepStrictEqual(d({ balance: 100, monthDebit: 10, cap: 0 }), { status: 'OK', factor: 1 });
+    // WARN: balance/(balance+monthDebit) < warnPct/100  →  10/100 = 0.10 < 0.20.
+    assert.deepStrictEqual(d({ balance: 10, monthDebit: 90, cap: 0 }), { status: 'WARN', factor: 1 });
+    // Fronteira: exatamente warnPct (20/100 = 0.20) NÃO é WARN (estrito <).
+    assert.deepStrictEqual(d({ balance: 20, monthDebit: 80, cap: 0 }), { status: 'OK', factor: 1 });
+    // EXHAUSTED por saldo (<= 0), com o fator INJETADO — prova que o parâmetro chega.
+    assert.deepStrictEqual(d({ balance: 0, monthDebit: 0, cap: 0 }), { status: 'EXHAUSTED', factor: 7 });
+    assert.deepStrictEqual(d({ balance: -5, monthDebit: 10, cap: 0 }), { status: 'EXHAUSTED', factor: 7 });
+    // EXHAUSTED por teto do cliente mesmo com saldo positivo; fronteira debit == cap CONTA.
+    assert.deepStrictEqual(d({ balance: 100, monthDebit: 40, cap: 40 }), { status: 'EXHAUSTED', factor: 7 });
+    assert.deepStrictEqual(d({ balance: 100, monthDebit: 39, cap: 40 }), { status: 'OK', factor: 1 });
+    // cap 0 = SEM teto adicional (zeroDisables): nunca esgota por teto.
+    assert.deepStrictEqual(d({ balance: 1000, monthDebit: 999, cap: 0 }), { status: 'OK', factor: 1 });
+    // balance desconhecido → status null, fator 1 (fail-open; a UI diz "indisponível").
+    assert.deepStrictEqual(d({ balance: null, monthDebit: 10, cap: 40 }), { status: null, factor: 1 });
+    assert.deepStrictEqual(d({ balance: undefined }), { status: null, factor: 1 });
+  });
+
+  await check('TC-ADM-7b: statement() devolve status/degradeFactor — EXHAUSTED com o fator do env; QUOTA e indisponível com null/null', async () => {
+    const envAntes = process.env.CREDIT_DEGRADE_FACTOR;
+    process.env.CREDIT_DEGRADE_FACTOR = '6';   // ≠ default 4: prova que o fator vem do env, não de constante
+    try {
+      // Deps dubladas como nos casos existentes: reader (grants + settings),
+      // counters e limitsFor devolvendo plan STANDARD.
+      const base = {
+        limitsFor: async () => ({ plan: 'STANDARD', conhecido: true }),
+        readCounters: async () => [{ period: '2026-08', metric: 'scanRuns', value: 60 }],   // débito 60 no mês
+        reader: {
+          readCreditGrants: async () => [{ ID: 'G', credits: 10, grantedAt: iso(2026, 8, 1), expiresAt: iso(2027, 8, 1) }],
+          listTenantSettings: async () => [],
+        },
+      };
+      // Saldo 10 − 60 = −50 ⇒ EXHAUSTED; degradeFactor = env (6).
+      const s1 = await credit.statement(base, { tenant: 't-adm7b', logger: silent, now: NOW });
+      assert.strictEqual(s1.status, 'EXHAUSTED', `esperava EXHAUSTED — veio ${s1.status} (balance ${s1.balance})`);
+      assert.strictEqual(s1.degradeFactor, 6, `degradeFactor deveria vir do env (6) — veio ${s1.degradeFactor}`);
+      // Saldo folgado ⇒ OK e degradeFactor NULO (o fator só existe esgotado).
+      const s2 = await credit.statement({
+        ...base,
+        reader: { ...base.reader, readCreditGrants: async () => [{ ID: 'G', credits: 10000, grantedAt: iso(2026, 8, 1), expiresAt: iso(2027, 8, 1) }] },
+      }, { tenant: 't-adm7b', logger: silent, now: NOW });
+      assert.strictEqual(s2.status, 'OK');
+      assert.strictEqual(s2.degradeFactor, null, `fora de EXHAUSTED o fator é null — veio ${s2.degradeFactor}`);
+      // FREE ⇒ mode QUOTA e null/null POR CONTRATO (ADMIN_CONSUMO §3.2).
+      const s3 = await credit.statement({ ...base, limitsFor: async () => ({ plan: 'FREE', conhecido: true }) },
+        { tenant: 't-adm7b', logger: silent, now: NOW });
+      assert.strictEqual(s3.mode, 'QUOTA');
+      assert.strictEqual(s3.status, null, `QUOTA nunca inventa status — veio ${s3.status}`);
+      assert.strictEqual(s3.degradeFactor, null);
+      // Plataforma indisponível (grants null) ⇒ balance null e null/null.
+      const s4 = await credit.statement({ ...base, reader: { ...base.reader, readCreditGrants: async () => null } },
+        { tenant: 't-adm7b', logger: silent, now: NOW });
+      assert.strictEqual(s4.balance, null);
+      assert.strictEqual(s4.status, null, `"não sei" nunca vira OK — veio ${s4.status}`);
+      assert.strictEqual(s4.degradeFactor, null);
+    } finally {
+      if (envAntes === undefined) delete process.env.CREDIT_DEGRADE_FACTOR;
+      else process.env.CREDIT_DEGRADE_FACTOR = envAntes;
+    }
+  });
+
+  await check('TC-ADM-8 [M3]: paridade POR REFERÊNCIA — statement() e watch() chamam deriveStatus; cópia inline reprova', async () => {
+    assert.strictEqual(typeof credit.deriveStatus, 'function', 'deriveStatus precisa ser export do módulo');
+
+    const src = fs.readFileSync(path.join(ROOT, 'srv/lib/credit.js'), 'utf8');
+
+    /** Fatia o source entre duas declarações de função (âncoras obrigatórias). */
+    const fatia = (texto, de, ate) => {
+      const i = texto.indexOf(de);
+      assert.ok(i >= 0, `âncora '${de}' não encontrada em srv/lib/credit.js — o refactor mudou o shape, re-ancorar o caso`);
+      const j = texto.indexOf(ate, i + de.length);
+      assert.ok(j > i, `âncora '${ate}' não encontrada depois de '${de}'`);
+      return texto.slice(i, j);
+    };
+
+    /** As asserções de paridade sobre UM source — reusadas na autoprova abaixo. */
+    const assertParidade = (texto) => {
+      const stmt = fatia(texto, 'async function statement', 'async function capOf');
+      const wtch = fatia(texto, 'async function watch', 'function degradeFactorFor');
+      // 1) os DOIS call sites invocam o símbolo `deriveStatus(` literalmente.
+      assert.ok(/deriveStatus\(\{/.test(stmt), 'statement() não chama deriveStatus( — a paridade worker×extrato quebrou');
+      assert.ok(/deriveStatus\(\{/.test(wtch), 'watch() não chama deriveStatus( — a paridade worker×extrato quebrou');
+      // 2) NENHUM dos dois PRODUZ um status por conta própria. Comparar
+      //    (`=== 'EXHAUSTED'`) é permitido; produzir (`? 'EXHAUSTED'`,
+      //    `: 'EXHAUSTED'`, `status = 'EXHAUSTED'`) é reimplementação.
+      const produz = /[?:]\s*['"](?:OK|WARN|EXHAUSTED)['"]|status\s*[:=]\s*['"](?:OK|WARN|EXHAUSTED)['"]/;
+      assert.ok(!produz.test(stmt), `statement() PRODUZ status inline (${JSON.stringify((stmt.match(produz) || [])[0])}) — regra copiada, M3`);
+      assert.ok(!produz.test(wtch), `watch() PRODUZ status inline (${JSON.stringify((wtch.match(produz) || [])[0])}) — regra copiada, M3`);
+      // 3) o padrão GERADOR `? 'EXHAUSTED'` existe exatamente 1× no arquivo
+      //    inteiro: dentro da própria deriveStatus. 2+ = a regra vazou.
+      const geradores = (texto.match(/\?\s*['"]EXHAUSTED['"]/g) || []).length;
+      assert.strictEqual(geradores, 1, `padrão gerador "? 'EXHAUSTED'" aparece ${geradores}× no arquivo — a regra existe fora de deriveStatus`);
+    };
+
+    assertParidade(src);
+
+    // AUTOPROVA de discriminação (roda em toda execução): aplicar a mutação M3
+    // — trocar a chamada por uma cópia inline da regra — TEM de reprovar nas
+    // asserções acima. Se um dia a cópia passar, o caso falha AQUI.
+    const mutStatement = src.replace(/const st = deriveStatus\(\{[^)]*\}\);/,
+      "const st = { status: balance <= 0 ? 'EXHAUSTED' : 'OK', factor: 4 };");
+    assert.notStrictEqual(mutStatement, src, 'fixture: a mutação M3 de statement() não casou com o source — re-ancorar');
+    assert.throws(() => assertParidade(mutStatement), /statement\(\)/,
+      'a cópia inline da regra em statement() PASSOU na paridade — TC-ADM-8 não discrimina M3');
+    const mutWatch = src.replace(/const \{ status, factor \} = deriveStatus\(\{[^)]*\}\);/,
+      "const { status, factor } = { status: s.balance <= 0 ? 'EXHAUSTED' : 'OK', factor: 4 };");
+    assert.notStrictEqual(mutWatch, src, 'fixture: a mutação M3 de watch() não casou com o source — re-ancorar');
+    assert.throws(() => assertParidade(mutWatch), /watch\(\)/,
+      'a cópia inline da regra em watch() PASSOU na paridade — TC-ADM-8 não discrimina M3');
+  });
+
+  // Anti-vacuidade da suíte: caso removido/engolido tem de derrubar o exit code.
+  const CASOS_ESPERADOS = 13;
+  const executados = passed + failures;
+  if (executados !== CASOS_ESPERADOS) {
+    failures++;
+    console.error(`FAIL  anti-vacuidade: ${executados} caso(s) executados, esperados ${CASOS_ESPERADOS}`);
+  }
   console.log(failures === 0 ? `\nOK — ${passed} caso(s), nenhum falhou.\n` : `\n${failures} caso(s) falharam.\n`);
   process.exit(failures === 0 ? 0 : 1);
 })().catch((e) => { console.error('ERRO FATAL:', e.stack || e.message); process.exit(1); });

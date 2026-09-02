@@ -321,6 +321,14 @@ Na redação do PROMPT:
 - Etapa que **traz o call site** de um item pendente descomenta na mesma etapa e o cita na validação: guarda **e** call site com `arquivo:linha`, como qualquer gap fechado (§6.7).
 - Ao ler o repo antes de executar (Diretiva 3), tratar bloco `PENDENTE-CONSUMIDOR` como **desenho**, nunca como código existente: ele não roda, não tem coluna no banco e não está testado.
 
+### 6.11 Costura de custo recorrente descoberta na execução — finding, nunca expansão de escopo
+
+O critério custo único × custo recorrente é decisão de PLAN ([PLAN_GUIDE §3.5.1](PLAN_GUIDE.md)) — o PROMPT executa o que foi decidido. Quando a execução **descobre** uma costura que o PLAN não viu (uma lista literal que toda entrega da mesma classe reescreveria, uma união replicada em código E suíte):
+
+- **Decidida no PLAN** (a entrega fecha a costura): a etapa entrega a conversão COM o teste estrutural de paridade junto — derivação sem o teste é a mesma promessa de antes com outra roupa, e a validação da etapa exige os dois (`grep` do registry + do consumidor derivando, caso de paridade na suíte).
+- **NÃO decidida no PLAN**: registrar na tabela de FINDINGS com o enquadramento dos dois eixos (o que custaria uma vez agora × o que cada entrega futura paga, com as linhas exatas da costura) — e **seguir o escopo**. Expandir por conta própria é re-decidir, e a hora certa de fechar é a frente que já toca aquelas linhas; o finding é o que garante que essa frente saberá.
+- O que **não** é costura de custo recorrente não vira finding desse tipo: código feio que nenhuma entrega futura edita é opinião, não custo — o registro sem os dois eixos preenchidos é ruído.
+
 ---
 
 ## 7. Definition of Done — as 3 portas, ciclo de vida e arquivamento

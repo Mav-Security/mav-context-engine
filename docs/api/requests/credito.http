@@ -43,3 +43,28 @@ Content-Type: application/json
 # PRÓXIMA varredura é agendada com scanEveryMinutes × CREDIT_DEGRADE_FACTOR.
 # Fonte segue enabled, push segue aceito, digest segue saindo (TC-CRD-9 é
 # proibitivo). Conferência do espaçamento: SQL da fila no runbook §5.7.
+
+### 5. Parâmetros do tenant — listagem (TenantAdmin)
+# Todas as chaves do registry com valor efetivo, origem e faixa; botão de
+# edição na UI só nas `clientWritable` (v1: CREDIT_MONTHLY_CAP).
+GET {{main}}/listTenantParameters()
+
+### 6. Teto pela tela — happy path (TenantAdmin)
+# Resposta = a linha RE-LIDA: {source: "OVERRIDE", effective: 500}.
+POST {{main}}/setTenantParameter
+Content-Type: application/json
+
+{ "name": "CREDIT_MONTHLY_CAP", "value": "500" }
+
+### 6b. Chave não-writable → 403 setting_not_client_writable
+# Retenções/arquivo/cotas são do operador ou do tier — nada é escrito.
+POST {{main}}/setTenantParameter
+Content-Type: application/json
+
+{ "name": "RETENTION_EVENTS_DAYS", "value": "90" }
+
+### 6c. Fora da faixa → 400 setting_out_of_range (faixa na mensagem)
+POST {{main}}/setTenantParameter
+Content-Type: application/json
+
+{ "name": "CREDIT_MONTHLY_CAP", "value": "-1" }
