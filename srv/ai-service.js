@@ -1,0 +1,1125 @@
+'use strict';
+
+/**
+ * ai-service.js — handler do `AiAssistService` (IA-F1 `explainFinding` +
+ * IA-F1c `chat`/`conversationStats`).
+ *
+ * ── `explainFinding` — a ordem das etapas é o desenho, não estilo ───────────
+ *
+ *   1. achado existe?           → 404 tipado antes de qualquer trabalho
+ *   2. contexto + contextHash   → determinístico, allowlist do vocabulário
+ *   3. CACHE (trace)            → hit devolve o texto sem chamar o modelo
+ *   4. redação                  → pseudonimiza DEPOIS do hash (o cache é da
+ *                                 evidência, não do salt do tenant)
+ *   5. prompt do registry       → system separado do dado de terceiro
+ *   6. orchestrate              → gate de teto e metering são da IA-F0
+ *   7. classificação do filtro  → vira `outcome: FILTERED` no RESULTADO (com
+ *                                 code/message tipados), nunca envelope de erro
+ *   8. trace                    → a UNIQUE arbitra dois cliques simultâneos
+ *
+ * ── `chat` — a ordem é o desenho, e cada posição fecha um defeito ───────────
+ *
+ *   tx0  FAST-PATH DE IDEMPOTÊNCIA — `clientTurnId` já persistido devolve o
+ *        turno pronto (`replayed: true`, custo ZERO). Está ANTES de tudo,
+ *        inclusive das validações, por um motivo medível: rodando depois do
+ *        planner, o retry de uma resposta HTTP perdida pagaria uma geração de
+ *        plano em SILÊNCIO, sob um contrato que promete custo zero. A busca é
+ *        POR `clientTurnId`, sem exigir `conversation` — o retry do PRIMEIRO
+ *        turno chega sem `conversationId`, porque a resposta que o informaria
+ *        foi exatamente a que se perdeu (ADR-0038; PLAN §3.4).
+ *   ---  validações tipadas — entrada (`message`/`clientTurnId`/teto) e ESTADO
+ *        (conversa existe? é do dono? o escopo existe no tenant?). Todas ANTES
+ *        de qualquer chamada paga: recusar depois de gerar cobra o cliente por
+ *        uma resposta que ele não vai receber.
+ *   ---  redação da pergunta E DOS NOMES DO ESCOPO, guardando o DICIONÁRIO DO
+ *        TURNO — é ele, e só ele, que permite des-pseudonimizar valores de
+ *        filtro do plano dentro do mesmo turno (§3.5-d); fora dele o HMAC
+ *        continua one-way. Os dois textos passam pela MESMA varredura porque os
+ *        dois saem no MESMO prompt do planner (ADR-0038 r.6).
+ *   ---  planner FORA de transação (chamada HTTP paga); validação do plano em
+ *        tx curta PRÓPRIA — é ela que decide a RETENTATIVA única do planner
+ *        (ADR-0038 r.6: plano inválido nunca vira consulta), e a nova chamada
+ *        HTTP não pode acontecer com transação aberta.
+ *   tx1  evidência determinística · janela de histórico. Curta: fecha antes da
+ *        geração. A conversa NOVA existe só em memória aqui (id pré-gerado):
+ *        ela é gravada junto com o turno que a justifica, nunca antes.
+ *   ---  redação da evidência e do histórico, fora de transação.
+ *   ---  geração `copilot.chat` FORA de transação — a invariante do PLAN §3.1:
+ *        nenhuma transação aberta atravessa a chamada HTTP ao modelo.
+ *   ---  parse COM DEGRADAÇÃO + filtro de âncoras contra `CITABLE_IDS`.
+ *   tx2  persiste o turno inteiro numa transação atômica: a conversa (quando é
+ *        nova) + 2 mensagens + 1 trace + `turns+1` + `lastAt`. Perder o token
+ *        otimista LANÇA — é a exceção que reverte o que já foi escrito e faz da
+ *        promessa "nada meio-gravado" um fato, não uma intenção.
+ *
+ * O `plan` que o trace grava e o `ChatResult` devolve é o bloco `analysis` que
+ * o EXECUTOR publica — o recorte que virou CQN —, nunca o spec que o planner
+ * propôs: tela e auditoria falam do que rodou, e divergir deixa de ser possível.
+ *
+ * A escrita de `AiTraces`/`AiConversations`/`AiMessages` acontece SÓ aqui (o
+ * serviço é @readonly): são registro de auditoria da geração, não dado editável.
+ *
+ * TRANSAÇÕES CURTAS E DESANEXADAS — sempre `cds.tx({ tenant })`, nunca a
+ * transação emprestada do request: fecha DT-CTX-AI-TX-ABERTA-01, e o zero do
+ * grep que vigia a regra é a prova de que ninguém a reintroduziu num caminho
+ * novo. Segurar a transação do request durante os 2–8 s
+ * da geração prendia uma conexão do pool do tenant POR CONVERSA em voo — com N
+ * usuários conversando, o `pool.max` esgotava e o produto inteiro parava por
+ * causa da IA. O padrão sequencial-desanexado foi MEDIDO sob `cds.test`/SQLite
+ * em 2026-09-03 e não trava (o deadlock da IA-F1 era com transação ANINHADA).
+ */
+
+const cds = require('@sap/cds');
+const LOG = cds.log('ai-service');
+
+const { buildContext } = require('./lib/ai/context-builder');
+const { buildScopedContext, resolveScopeNames, CITABLE_KEY } = require('./lib/ai/context-builder-scoped');
+const {
+  planAnalysis, validateSpec, makeRefLookup, ANALYSIS_OUTCOMES, PLAN_OPERATION,
+} = require('./lib/ai/analysis-planner');
+const {
+  redact, redigirTexto, redigirTextoComDicionario, chavesPessoais, pseudonimo, MASKING_PROFILE,
+} = require('./lib/ai/redactor');
+const promptRegistry = require('./lib/ai/prompt-registry');
+const { orchestrate } = require('./lib/ai/orchestration');
+const { policyOf } = require('./lib/ai/model-policy');
+const { readPositiveIntEnv } = require('./lib/destinations');
+const { affectedRows } = require('./lib/job-queue');
+const { resolveLocale } = require('./lib/i18n-content');
+const {
+  asError, entityNotFoundById, isUniqueViolation, fieldRequired, msg,
+  aiScopeNotFound, aiConversationNotFound, aiConversationForbidden,
+  aiConversationBusy, aiClientTurnIdInUse, aiInputTooLong,
+} = require('./lib/errors');
+
+/** Operação no registry de política (modelo, params e filtro vivem lá). */
+const OPERATION = 'finding.explain';
+const PROMPT_ID = 'explain-finding';
+const PROMPT_VERSION = 'v1';
+
+/** Idem para o turno de conversa (IA-F1c) — o plano tem operação PRÓPRIA. */
+const CHAT_OPERATION = 'copilot.chat';
+const CHAT_PROMPT_ID = 'chat-scoped';
+const CHAT_PROMPT_VERSION = 'v1';
+
+const ENT_TRACES = 'mav.context.AiTraces';
+const ENT_CONVERSATIONS = 'mav.context.AiConversations';
+const ENT_MESSAGES = 'mav.context.AiMessages';
+
+/** Knobs da conversa (PLAN §4.9; registrados em ENVIRONMENT_PARAMS.md). */
+const CHAT_INPUT_MAX_CHARS = readPositiveIntEnv('AI_CHAT_INPUT_MAX_CHARS', 4000);
+const CHAT_HISTORY_MAX_TURNS = readPositiveIntEnv('AI_CHAT_HISTORY_MAX_TURNS', 8);
+
+/**
+ * Tetos CONGELADOS (não são env): entram na forma do prompt e, por tabela, no
+ * que o modelo lê. Virando env, dois ambientes responderiam diferente para a
+ * mesma conversa — o mesmo raciocínio que congela as constantes do
+ * `context-builder`.
+ */
+const HISTORY_MSG_MAX_CHARS = 2000;   // por mensagem reapresentada
+const TITLE_MAX_CHARS = 120;          // = `AiConversations.title : String(120)`
+const FOLLOW_UPS_MAX = 3;             // §3.5-f
+const FOLLOW_UP_MAX_CHARS = 80;       // §3.5-f
+
+/** Papéis que LEEM tudo para auditoria (continuar conversa segue sendo do dono). */
+const PAPEIS_DE_AUDITORIA = Object.freeze(['Admin', 'TenantAdmin']);
+
+/**
+ * Sentinela do `in` vazio na guarda de visibilidade de `AiMessages`.
+ *
+ * `{ in: [] }` é traduzido de forma diferente por cada dialeto (e em alguns
+ * vira predicado sempre-verdadeiro) — um usuário sem nenhuma conversa passaria
+ * a enxergar TODAS as mensagens do tenant. Com um UUID que nenhuma linha tem, o
+ * predicado é sempre falso nos dois dialetos, por construção.
+ */
+const NENHUMA_CONVERSA = '00000000-0000-0000-0000-000000000000';
+
+/**
+ * Marcadores do bloqueio por content filter — MEDIDOS contra o Orchestration
+ * em 2026-09-03: violação responde **HTTP 400** com
+ *   "location": "Filtering Module - Input Filter"
+ *   "message": "400 - Filtering Module - Input Filter: Filtering module blocked
+ *               content: content violated a configured category."
+ * O cliente da IA-F0 embrulha isso em `ai_call_failed` com o corpo truncado em
+ * ~300 chars — e os dois marcadores aparecem MUITO antes disso. Reconhecer é
+ * obrigação desta camada: filtro é desfecho previsto (ADR-0011 r.5), não falha.
+ */
+const CONTENT_FILTER_MARKERS = Object.freeze(['Filtering Module', 'blocked content']);
+
+/**
+ * Sentinela do turno que PERDEU a disputa do token otimista.
+ *
+ * É lançada DENTRO da transação de persistência e traduzida em
+ * `ai_conversation_busy` FORA dela. A exceção não é estilo: é o único mecanismo
+ * que DESFAZ o que a transação já escreveu. O `UPDATE` de `turns` é a última
+ * operação do bloco, então uma contagem de linhas afetadas igual a 0 chega com
+ * o trace e as DUAS mensagens do turno já inseridos — sinalizar a derrota por
+ * valor de retorno commitaria tudo isso e o cliente receberia "nada deste turno
+ * foi gravado" com o turno gravado. A promessa publicada no contrato de erro só
+ * é verdade porque este caminho reverte.
+ */
+class TurnoPerdido extends Error {
+  constructor(conversationId) {
+    super(`turno perdido na disputa do token otimista (conversa ${conversationId})`);
+    this.name = 'TurnoPerdido';
+    this.conversationId = conversationId;
+  }
+}
+
+function foiFiltrado(err) {
+  const m = String((err && err.message) || '');
+  return CONTENT_FILTER_MARKERS.some((marker) => m.includes(marker));
+}
+
+/**
+ * Separa o corpo da explicação da linha final `ANCHORS: [...]` que o template
+ * pede. Sem a linha (ou com JSON inválido) devolve `[]` e o texto inteiro — a
+ * ausência de âncora nunca derruba a resposta.
+ */
+function separarAncoras(bruto) {
+  const texto = String(bruto || '');
+  // A linha do protocolo é sempre a ÚLTIMA (`$`) — um "ANCHORS:" citado no
+  // meio da explicação não corta o texto. E ela sai do corpo mesmo quando o
+  // JSON não parseia (truncagem no teto de saída, formato divergente): o
+  // marcador é contrato entre nós e o modelo, nunca texto para o usuário ler.
+  const linha = texto.match(/\n?[ \t]*ANCHORS:[^\n]*$/);
+  if (!linha) return { content: texto.trim(), anchors: [] };
+  const content = texto.slice(0, linha.index).trim();
+  const json = linha[0].match(/(\[[\s\S]*\])/);
+  let anchors = [];
+  if (json) {
+    try {
+      const parsed = JSON.parse(json[1]);
+      if (Array.isArray(parsed)) anchors = parsed.filter((a) => typeof a === 'string');
+    } catch { /* âncora malformada é ausência de âncora, não erro */ }
+  }
+  return { content, anchors };
+}
+
+/**
+ * Trace → payload da action (a mesma forma vinda do cache ou da geração).
+ *
+ * Bloqueio do content filter viaja AQUI, no resultado (`outcome: 'FILTERED'`
+ * + `code`/`message` tipados), e não como envelope de erro HTTP — mesmo
+ * regime das sondas do produto (`SourceCheckResult`/`ArchiveCheckResult`,
+ * contrato de erro §"diagnóstico, não rejeição"). Duas razões, e a segunda é
+ * a que fecha a questão:
+ *   • semântica: a operação COMPLETOU; o desfecho é "não pude explicar" —
+ *     recusa prevista pelo ADR-0011 r.5, não falha de sistema;
+ *   • integridade: `req.reject` desfaz a transação, e com ela o registro do
+ *     bloqueio no Trace Store que o MESMO r.5 exige. Erro e registro seriam
+ *     mutuamente exclusivos (medido: com `reject`, TC-IAC-8b via 0 traces).
+ */
+function respostaDe(trace, { cached }) {
+  const filtrado = trace.outcome === 'FILTERED';
+  return {
+    content: trace.output ?? null,
+    anchors: trace.anchors ?? '[]',
+    cached,
+    traceId: trace.ID,
+    model: trace.model,
+    outcome: trace.outcome,
+    locale: trace.locale,
+    durationMs: cached ? 0 : (trace.durationMs ?? 0),
+    truncated: !!trace.truncated,
+    promptTokens: trace.promptTokens ?? 0,
+    completionTokens: trace.completionTokens ?? 0,
+    code: filtrado ? 'ai_content_filtered' : null,
+    message: filtrado ? msg('ai_content_filtered', { finding: trace.finding_ID }) : null,
+  };
+}
+
+// ─────────────────────────── conversa: funções puras ────────────────────────
+
+/**
+ * Escopo declarado → só as chaves realmente preenchidas.
+ *
+ * Serve às DUAS origens (o `scope` do request na criação e as FKs da conversa
+ * ao continuar), porque o escopo tem de ser a MESMA coisa nos dois caminhos:
+ * uma normalização por origem faria a conversa continuada consultar um teto
+ * ligeiramente diferente daquele com que ela foi criada.
+ */
+function escopoNormalizado(bruto) {
+  const out = {};
+  for (const k of ['system', 'source', 'matrix']) {
+    const v = bruto && bruto[k];
+    if (v) out[k] = String(v);
+  }
+  return out;
+}
+
+/**
+ * Nomes do escopo → nomes SEGUROS para o bloco `SCOPE:` do prompt do planner.
+ *
+ * `Systems.name`, `Sources.destinationName` e `RuleMatrices.name` são TEXTO
+ * ESCRITO PELO CLIENTE — o mesmo regime de `rule.name`/`matrix.name` que o
+ * redactor já varre na evidência —, e a revisão adversarial MEDIU o vazamento:
+ * um sistema batizado "S4 PRD (resp. joao.silva@cliente.com)" mandava o e-mail
+ * inteiro ao provedor de LLM. Pior que o vazamento isolado é a CORRELAÇÃO: o
+ * mesmo provedor recebia, no MESMO turno, o valor CRU (planner) e o PSEUDÔNIMO
+ * (resposta) — entregando de graça exatamente a ligação que a pseudonimização
+ * existe para impedir. ADR-0038 r.6: "o planner é chamada de modelo como
+ * qualquer outra: recebe a pergunta já pseudonimizada, nunca o dado cru", e o
+ * escopo viaja no mesmo prompt, pela mesma porta.
+ *
+ * O `id` continua CRU, no mesmo regime da IA-F1 e dos `CITABLE_IDS`: é chave
+ * NOSSA, não dado do cliente. Pseudonimizá-lo faria o filtro que o modelo
+ * ecoasse voltar como pseudônimo onde o executor espera UUID, e o teto do
+ * escopo passaria a comparar coisas diferentes.
+ *
+ * O dicionário é o DO TURNO, e é isso que fecha o ciclo: um filtro que o modelo
+ * escreva a partir do nome pseudonimizado volta des-pseudonimizável em
+ * `validateSpec`, que então resolve nome → ID pelo lookup determinístico.
+ */
+function redigirNomesDoEscopo(nomes, { tenant, dicionario }) {
+  if (!tenant) throw new Error('redigirNomesDoEscopo: tenant é obrigatório (a chave do HMAC deriva dele)');
+  const out = {};
+  for (const dim of ['system', 'source', 'matrix']) {
+    const n = nomes && nomes[dim];
+    if (!n) { out[dim] = null; continue; }
+    // Nome nulo (coluna vazia no cadastro) segue nulo: pseudonimizar string
+    // vazia produziria um rótulo que não descreve nada e ainda pareceria dado.
+    if (n.name == null) { out[dim] = { id: n.id, name: null }; continue; }
+    const cru = String(n.name);
+    const { texto } = redigirTextoComDicionario(cru, tenant, dicionario);
+    // O NOME INTEIRO entra no dicionário do turno, e não só os trechos que a
+    // varredura substituiu. Motivo MEDIDO: a reversão de `validateSpec` é por
+    // igualdade EXATA, e o modelo ecoa o nome como um todo — "Matriz do
+    // email_49feff1d28". Sem este par, o pseudônimo embutido no meio do rótulo
+    // não casa nenhuma chave, o lookup nome → ID não acha nada e um filtro
+    // legítimo por matriz/sistema vira nota `filter_ref_not_found`. Só quando o
+    // texto MUDOU: nome sem dado pessoal não precisa de volta, e um par
+    // identidade só encheria o dicionário.
+    if (texto !== cru) dicionario.set(cru, texto);
+    out[dim] = { id: n.id, name: texto };
+  }
+  return out;
+}
+
+/**
+ * Título da conversa = 1ª mensagem truncada (ADR-0038): título gerado por IA
+ * custaria uma chamada paga por conversa para valor puramente cosmético. O
+ * `\s+ → ' '` existe porque a pergunta chega com quebras de linha e a lista de
+ * conversas é uma linha só — sem ele o título carregaria `\n` para a UI.
+ */
+function tituloDe(texto) {
+  const limpo = String(texto ?? '').replace(/\s+/g, ' ').trim();
+  return limpo.slice(0, TITLE_MAX_CHARS) || '…';
+}
+
+/**
+ * Envelope da resposta do turno → `{answer, anchorIds, followUps}`, COM
+ * DEGRADAÇÃO (PLAN §3.5-f).
+ *
+ * A regra é a mesma lição da linha `ANCHORS` malformada da IA-F1: **a resposta
+ * nunca se perde por causa do envelope**. JSON cortado no teto de saída,
+ * formato divergente, prosa em volta do objeto — tudo degrada para
+ * `answer = texto bruto` com âncoras e sugestões vazias. Bloquear a resposta
+ * porque a embalagem quebrou seria trocar um defeito cosmético (sem chips) por
+ * um defeito grave (turno perdido, e pago).
+ *
+ * @returns {{answer: string, anchorIds: string[], followUps: string[], degraded: boolean}}
+ */
+function parseRespostaChat(bruto) {
+  const texto = String(bruto ?? '').trim();
+  const degradado = { answer: texto, anchorIds: [], followUps: [], degraded: true };
+  if (!texto) return { ...degradado, answer: '' };
+
+  // Cerca de markdown é o desvio mais comum do `response_format` (o modelo
+  // "explica" o JSON): tirá-la é recuperação, não tolerância a lixo.
+  const semCerca = texto.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '').trim();
+  const i = semCerca.indexOf('{');
+  const j = semCerca.lastIndexOf('}');
+  const alvo = semCerca.startsWith('{') ? semCerca : (i >= 0 && j > i ? semCerca.slice(i, j + 1) : null);
+  if (!alvo) return degradado;
+
+  let o;
+  try {
+    o = JSON.parse(alvo);
+  } catch {
+    return degradado;
+  }
+  if (!o || typeof o !== 'object' || Array.isArray(o) || typeof o.answer !== 'string') return degradado;
+  return {
+    answer: o.answer,
+    anchorIds: Array.isArray(o.anchorIds) ? o.anchorIds.filter((a) => typeof a === 'string') : [],
+    followUps: Array.isArray(o.followUps) ? o.followUps.filter((f) => typeof f === 'string') : [],
+    degraded: false,
+  };
+}
+
+/**
+ * Âncoras do modelo ∩ `CITABLE_IDS` do contexto — o perímetro CONFERE o que o
+ * modelo escolheu (§3.5-f).
+ *
+ * GUARDA: impede que um chip "Fontes citadas" aponte para um elemento que não
+ * existe na evidência daquele turno. Sem ela, uma âncora inventada vira citação
+ * clicável para o vácuo — e o usuário lê o chip como prova de que o número saiu
+ * dali. Descarte SILENCIOSO de propósito: âncora inválida é ausência de âncora,
+ * nunca erro que derrube a resposta (a lição do `ANCHORS` malformado da IA-F1).
+ */
+function filtrarAncoras(anchorIds, citaveis) {
+  const permitidos = new Set(Array.isArray(citaveis) ? citaveis : []);
+  const out = [];
+  for (const a of Array.isArray(anchorIds) ? anchorIds : []) {
+    if (typeof a === 'string' && permitidos.has(a) && !out.includes(a)) out.push(a);
+  }
+  return out;
+}
+
+/**
+ * Sugestões de próxima pergunta: no máximo `FOLLOW_UPS_MAX`, cada uma com no
+ * máximo `FOLLOW_UP_MAX_CHARS` (§3.5-f). O corte é do PERÍMETRO e não do
+ * prompt: o teto do prompt é pedido, o daqui é garantia — a UI dimensiona os
+ * chips por ele e uma sugestão de 400 chars quebraria o layout.
+ */
+function caparFollowUps(lista) {
+  const out = [];
+  for (const f of Array.isArray(lista) ? lista : []) {
+    if (typeof f !== 'string') continue;
+    const limpo = f.replace(/\s+/g, ' ').trim();
+    if (!limpo) continue;
+    out.push(limpo.slice(0, FOLLOW_UP_MAX_CHARS));
+    if (out.length >= FOLLOW_UPS_MAX) break;
+  }
+  return out;
+}
+
+/**
+ * Campos do contexto de recorte que carregam TEXTO ESCRITO POR GENTE e, por
+ * isso, passam pela varredura de padrão do redactor.
+ *
+ * A lista é uma ALLOWLIST, e não o inverso, por causa de um efeito colateral
+ * que só aparece em runtime: varrer o contexto inteiro pseudonimizaria os UUIDs
+ * de `CITABLE_IDS` (`finding:<uuid>`, `agg:rule:<uuid>`) e das chaves de faixa.
+ * O modelo copiaria os ids pseudonimizados, o perímetro os compararia com a
+ * lista ORIGINAL e descartaria TODAS as âncoras — os chips sumiriam sem um
+ * único erro, e ninguém saberia por quê. Identificador interno segue o mesmo
+ * regime da IA-F1 (vai cru; não é dado do cliente, é chave nossa).
+ */
+const CAMPOS_DE_TEXTO_LIVRE = Object.freeze(new Set([
+  'name', 'label', 'labels', 'title', 'description', 'lastError', 'value', 'values',
+]));
+
+/** Chave sob a qual vive o payload normalizado dos exemplos. */
+const CHAVE_DE_ATRIBUTOS = 'attributes';
+
+/**
+ * Redige o contexto do RECORTE antes da inferência.
+ *
+ * Existe aqui, e não em `redactor.js`, porque `redact()` é do contexto de UM
+ * ACHADO: ele varre `rule`/`matrix` e pseudonimiza `event.attributes` — chaves
+ * que o contexto de recorte não tem. Aplicá-lo a este contexto passaria em todo
+ * teste e mandaria `examples[].attributes` CRUS ao provedor de LLM (actorId, ip),
+ * porque simplesmente não há caminho de código que os alcance lá.
+ *
+ * As duas camadas do PLAN §4.4, aplicadas à forma deste contexto:
+ *   1. `attributes` dos exemplos → chaves que o CATÁLOGO declara `personalData`
+ *      viram pseudônimo exato; as demais ainda passam pela varredura de padrão
+ *      (valor livre do sistema de origem pode carregar e-mail/IP);
+ *   2. texto livre escrito pelo cliente (nome de regra/matriz/fonte, rótulos de
+ *      faixa, `lastError` de job, notas) → varredura por padrão.
+ *
+ * O dicionário do turno NÃO é alimentado aqui de propósito: ele existe para
+ * des-pseudonimizar valores de FILTRO, que vêm da pergunta do usuário e já
+ * foram resolvidos por `validateSpec` antes desta redação. Misturar valores
+ * vindos do banco daria ao dicionário um conteúdo sem consumidor.
+ *
+ * @returns {{context: object, maskingProfile: string, redactedKeys: string[]}}
+ */
+function redigirEvidencia(contexto, { tenant }) {
+  if (!tenant) throw new Error('redigirEvidencia: tenant é obrigatório (a chave do HMAC deriva dele)');
+  const pessoais = chavesPessoais();
+  const redigidas = [];
+
+  const atributos = (valor) => {
+    const out = {};
+    for (const [k, v] of Object.entries(valor)) {
+      if (pessoais.has(k) && v != null) {
+        const bruto = (typeof v === 'object') ? JSON.stringify(v) : v;
+        out[k] = pseudonimo(k, bruto, tenant);
+        redigidas.push(k);
+      } else if (typeof v === 'string') {
+        out[k] = redigirTexto(v, tenant, redigidas);
+      } else {
+        out[k] = v;
+      }
+    }
+    return out;
+  };
+
+  const anda = (valor, chave) => {
+    if (typeof valor === 'string') {
+      return CAMPOS_DE_TEXTO_LIVRE.has(chave) ? redigirTexto(valor, tenant, redigidas) : valor;
+    }
+    if (Array.isArray(valor)) return valor.map((v) => anda(v, chave));
+    if (valor && typeof valor === 'object') {
+      const out = {};
+      for (const [k, v] of Object.entries(valor)) {
+        out[k] = (k === CHAVE_DE_ATRIBUTOS && v && typeof v === 'object' && !Array.isArray(v))
+          ? atributos(v) : anda(v, k);
+      }
+      return out;
+    }
+    return valor;
+  };
+
+  return {
+    context: anda(contexto, null),
+    maskingProfile: MASKING_PROFILE,
+    redactedKeys: [...new Set(redigidas)].sort(),
+  };
+}
+
+/**
+ * Mensagens da conversa → turnos prontos para o prompt (PLAN §4.4).
+ *
+ * Duas decisões medidas:
+ *   • REDIGE ANTES DE CORTAR. Cortar primeiro pode partir um e-mail ao meio
+ *     ("fulano@clien"), e o pedaço não casa mais o padrão do redactor: o
+ *     fragmento cru viajaria ao provedor. Cortar um PSEUDÔNIMO ao meio não
+ *     vaza nada — a ordem inversa é a única segura.
+ *   • `content` nulo é PULADO. A mensagem `assistant` de um turno FILTERED é
+ *     persistida com conteúdo nulo (a recusa é história, ADR-0038); reapresentá-la
+ *     mandaria a string "null" como se o assistente a tivesse dito.
+ */
+function historicoParaPrompt(linhas, { tenant, dicionario, maxChars = HISTORY_MSG_MAX_CHARS }) {
+  const out = [];
+  for (const l of Array.isArray(linhas) ? linhas : []) {
+    const role = (l && (l.role === 'user' || l.role === 'assistant')) ? l.role : null;
+    if (!role) continue;
+    if (typeof l.content !== 'string' || !l.content) continue;
+    const { texto } = redigirTextoComDicionario(l.content, tenant, dicionario);
+    out.push({ role, content: texto.slice(0, maxChars) });
+  }
+  return out;
+}
+
+/**
+ * Turno persistido → `ChatResult`. A MESMA forma serve o turno recém-gravado e
+ * o replay do retry — duas montagens divergiriam justamente no caminho que o
+ * cliente usa para comparar as duas respostas.
+ *
+ * `followUps` volta VAZIO no replay porque não há coluna para ele: sugestão de
+ * próxima pergunta é afordância da bolha viva, não trilha de auditoria, e a UI
+ * de um turno replayed não redesenha a bolha (o turno já está na tela — PLAN
+ * §9.4). Persistir sugestão cosmética no trace inflaria a auditoria sem leitor.
+ */
+function chatResultDe({ conversa, mensagem, trace, followUps = [], replayed = false }) {
+  const t = trace || {};
+  const filtrado = t.outcome === 'FILTERED';
+  return {
+    conversationId: (conversa && conversa.ID) || null,
+    seq: Number((mensagem && mensagem.seq) ?? 0),
+    content: (mensagem && mensagem.content) ?? null,
+    anchors: t.anchors ?? '[]',
+    plan: t.plan ?? null,
+    plannerOutcome: t.plannerOutcome ?? null,
+    followUps: JSON.stringify(Array.isArray(followUps) ? followUps : []),
+    replayed: !!replayed,
+    outcome: t.outcome ?? 'OK',
+    code: filtrado ? 'ai_chat_content_filtered' : null,
+    message: filtrado ? msg('ai_chat_content_filtered', { conversation: (conversa && conversa.ID) || '' }) : null,
+    truncated: !!t.truncated,
+    model: t.model ?? null,
+    locale: t.locale ?? null,
+    // `durationMs` é do TURNO (planner + resposta), medido aqui; no replay é 0
+    // porque nada foi executado — cobrar latência de um turno não executado
+    // faria a aba Desempenho medir o retry como se fosse trabalho novo.
+    durationMs: replayed ? 0 : Number(t.durationMs ?? 0),
+    promptTokens: replayed ? 0 : Number(t.promptTokens ?? 0),
+    completionTokens: replayed ? 0 : Number(t.completionTokens ?? 0),
+  };
+}
+
+/**
+ * Agregado da conversa para a aba Desempenho.
+ *
+ * Puro de propósito: quem lê o banco é o handler (com as COLUNAS nomeadas, sem
+ * `output`), e a conta fica testável sem CAP.
+ */
+function estatisticasDe(conversa, traces) {
+  const lista = Array.isArray(traces) ? traces : [];
+  const soma = (campo) => lista.reduce((s, t) => s + (Number(t[campo]) || 0), 0);
+  const duracoes = lista.map((t) => Number(t.durationMs)).filter((n) => Number.isFinite(n));
+  return {
+    turns: Number((conversa && conversa.turns) ?? 0) || 0,
+    promptTokens: soma('promptTokens'),
+    completionTokens: soma('completionTokens'),
+    avgDurationMs: duracoes.length ? Math.round(duracoes.reduce((s, n) => s + n, 0) / duracoes.length) : 0,
+    filtered: lista.filter((t) => t.outcome === 'FILTERED').length,
+    truncated: lista.filter((t) => !!t.truncated).length,
+  };
+}
+
+/**
+ * Internos expostos para teste DIRETO — a classificação do content filter, a
+ * separação/validação das âncoras, o parse com degradação, a redação da
+ * evidência e a montagem do resultado são regras próprias desta camada, e teste
+ * por grep de source prova só que o código existe, nunca que ele decide certo.
+ */
+const _testables = Object.freeze({
+  foiFiltrado, separarAncoras, CONTENT_FILTER_MARKERS, respostaDe,
+  parseRespostaChat, filtrarAncoras, caparFollowUps, tituloDe, escopoNormalizado,
+  redigirEvidencia, redigirNomesDoEscopo, historicoParaPrompt, chatResultDe, estatisticasDe,
+  CAMPOS_DE_TEXTO_LIVRE, NENHUMA_CONVERSA, PAPEIS_DE_AUDITORIA,
+  CHAT_INPUT_MAX_CHARS, CHAT_HISTORY_MAX_TURNS, HISTORY_MSG_MAX_CHARS,
+  TITLE_MAX_CHARS, FOLLOW_UPS_MAX, FOLLOW_UP_MAX_CHARS,
+});
+
+module.exports = cds.service.impl(function () {
+  const { SELECT, INSERT, UPDATE } = cds.ql;
+
+  /** Identidade do turno — a mesma que grava `createdBy` e a que a guarda compara. */
+  const idDe = (req) => (req.user && req.user.id) || 'anonymous';
+
+  /** `Admin`/`TenantAdmin` LEEM tudo (auditoria); continuar segue sendo do dono. */
+  const podeAuditar = (req) => PAPEIS_DE_AUDITORIA.some(
+    (papel) => !!(req.user && typeof req.user.is === 'function' && req.user.is(papel)));
+
+  /**
+   * Veredito sobre o `clientTurnId` recebido — UMA leitura, QUATRO desfechos, e
+   * cada um tem reação própria. A função existe porque as quatro perguntas
+   * ("já usaram esta chave?", "é do dono?", "o turno está completo?") se
+   * respondem com as MESMAS linhas: separá-las em consultas independentes leria
+   * duas vezes o mesmo estado e abriria janela para os dois degraus (fast-path e
+   * colisão da UNIQUE) discordarem entre si.
+   *
+   *   `novo`   — ninguém usou esta chave, ou a conversa dela já foi expurgada
+   *              pela retenção: segue como turno novo.
+   *   `replay` — o turno é DESTE dono e está completo: devolve-se o resultado
+   *              pronto, custo ZERO (o contrato de idempotência).
+   *   `em_voo` — é do dono, mas a resposta ainda não existe: o turno original
+   *              está sendo produzido AGORA. Devolver "pronto" entregaria meio
+   *              turno; deixar seguir faz o retry disputar a UNIQUE `turno`, que
+   *              é o árbitro desse caso.
+   *   `alheio` — a chave já pertence à conversa de OUTRA pessoa. Não é replay
+   *              (entregaria conversa alheia a quem não pode nem lê-la) e não é
+   *              turno novo: é BECO SEM SAÍDA, e por isso tem erro próprio —
+   *              seguir adiante pagaria duas gerações para morrer na mesma
+   *              UNIQUE, a cada tentativa, para sempre.
+   */
+  async function arbitrarClientTurnId(db, { clientTurnId, dono }) {
+    const daUi = await db.run(SELECT.one.from(ENT_MESSAGES).where({ clientTurnId }));
+    if (!daUi) return { estado: 'novo' };
+    const conversa = await db.run(SELECT.one.from(ENT_CONVERSATIONS).where({ ID: daUi.conversation_ID }));
+    if (!conversa) return { estado: 'novo' };
+    if (conversa.createdBy !== dono) return { estado: 'alheio' };
+    const resposta = await db.run(SELECT.one.from(ENT_MESSAGES)
+      .where({ conversation_ID: daUi.conversation_ID, seq: Number(daUi.seq) + 1 }));
+    if (!resposta) return { estado: 'em_voo' };
+    const trace = resposta.trace_ID
+      ? await db.run(SELECT.one.from(ENT_TRACES).where({ ID: resposta.trace_ID })) : null;
+    return {
+      estado: 'replay',
+      resultado: chatResultDe({ conversa, mensagem: resposta, trace, replayed: true }),
+    };
+  }
+
+  // ══ VISIBILIDADE POR DONO (PLAN §3.6) — guarda E call site ═════════════════
+  //
+  // GUARDA: sem estes três handlers, qualquer usuário com `AI.Read` leria as
+  // conversas, as mensagens e os traces de TODOS os colegas do tenant — texto
+  // livre que pode citar pessoas, incidentes e nomes. A UI esconder não conta:
+  // a projeção é OData e responde a qualquer `$filter` que o cliente montar.
+  //
+  // O call site correspondente vive no handler de `chat`, que recusa continuar
+  // conversa de outro dono com `ai_conversation_forbidden` — ler e continuar são
+  // duas portas, e fechar só uma deixa a outra aberta.
+
+  this.before('READ', 'AiConversations', (req) => {
+    if (podeAuditar(req)) return;
+    req.query.where({ createdBy: idDe(req) });
+  });
+
+  this.before('READ', 'AiTraces', (req) => {
+    if (podeAuditar(req)) return;
+    req.query.where({ createdBy: idDe(req) });
+  });
+
+  this.before('READ', 'AiMessages', async (req) => {
+    if (podeAuditar(req)) return;
+    // `AiMessages` não tem `createdBy`: o dono da mensagem é o dono da CONVERSA
+    // (uma coluna repetida divergiria no dia em que alguém gravasse só uma das
+    // duas). E a associação `conversation` está EXCLUÍDA da projeção — de
+    // propósito, para o serviço de IA não virar porta de navegação —, então o
+    // predicado não pode ser um caminho: é a lista dos ids visíveis.
+    const minhas = await SELECT.from(ENT_CONVERSATIONS).columns('ID').where({ createdBy: idDe(req) });
+    const ids = (minhas || []).map((c) => c.ID);
+    req.query.where({ conversationId: { in: ids.length ? ids : [NENHUMA_CONVERSA] } });
+  });
+
+  // ══ explainFinding (IA-F1) ════════════════════════════════════════════════
+
+  this.on('explainFinding', async (req) => {
+    const findingId = req.data.finding;
+    const tenant = req.tenant;
+    const locale = resolveLocale(req.locale);
+
+    // 1+2. achado + contexto + cache, numa tx CURTA e DESANEXADA que FECHA
+    // antes da geração (o achado é do tenant do request — a tx é tenant-scoped).
+    const { montado, chave, emCache } = await cds.tx({ tenant }, async (db) => {
+      const encontrado = await buildContext(db, cds, { findingId });
+      if (!encontrado) return {};
+      // 2. cache: o trace É o cache (ADR-0011 r.6)
+      const chave = {
+        finding_ID: findingId, promptId: PROMPT_ID, promptVersion: PROMPT_VERSION,
+        contextHash: encontrado.contextHash, locale,
+      };
+      // O cache serve QUALQUER desfecho persistido, não só o feliz. Aceitar só
+      // `OK` parecia conservador e era o oposto: a linha FILTERED já ocupa a
+      // chave única, então cada clique seguinte pagava uma geração inteira ao
+      // modelo, colidia na UNIQUE e devolvia a recusa velha — descartando o
+      // texto recém-gerado e reportando `cached: true, 0 tokens` para uma
+      // chamada que custou (achado CRÍTICO da revisão adversarial, reproduzido).
+      // Servir a recusa do cache é correto E barato: o bloqueio de ENTRADA é
+      // determinístico (mesmo contexto ⇒ mesmo veredito), e o caminho de volta
+      // para uma explicação é mudar a evidência ou publicar o prompt `v2` —
+      // ambos mudam a chave.
+      const emCache = await db.run(SELECT.one.from(ENT_TRACES).where(chave));
+      return { montado: encontrado, chave, emCache };
+    });
+    if (!montado) return req.reject(asError(entityNotFoundById('Finding', String(findingId))));
+    if (emCache) return respostaDe(emCache, { cached: true });
+    const { context, contextHash } = montado;
+
+    // 3. redação (DEPOIS do hash) + prompt versionado
+    const { context: seguro, maskingProfile } = redact(context, { tenant });
+    const tpl = promptRegistry.load(PROMPT_ID, PROMPT_VERSION);
+    const system = promptRegistry.render(tpl.system, { locale });
+    const input = promptRegistry.render(tpl.user, { context: JSON.stringify(seguro, null, 1) });
+
+    // 4. geração FORA de transação — teto, metering e RG são da IA-F0, e cada
+    // um deles abre a própria tx curta lá dentro (PLAN §4.2).
+    const t0 = Date.now();
+    let r;
+    let outcome = 'OK';
+    try {
+      r = await orchestrate({ tenant, operation: OPERATION, input, system, cds, logger: LOG });
+    } catch (e) {
+      if (!foiFiltrado(e)) throw e;   // budget/transporte sobem intactos
+      outcome = 'FILTERED';
+    }
+    const durationMs = Date.now() - t0;
+
+    const { content, anchors } = outcome === 'OK' ? separarAncoras(r.content) : { content: null, anchors: [] };
+    const trace = {
+      finding_ID: findingId, operation: OPERATION,
+      promptId: PROMPT_ID, promptVersion: PROMPT_VERSION,
+      model: outcome === 'OK' ? r.model : policyOf(OPERATION).model_name,
+      contextHash, maskingProfile, locale, outcome,
+      output: content,
+      anchors: JSON.stringify(anchors),
+      promptTokens: outcome === 'OK' ? r.usage.promptTokens : 0,
+      completionTokens: outcome === 'OK' ? r.usage.completionTokens : 0,
+      durationMs,
+      truncated: outcome === 'OK' ? !!r.truncated : false,
+      createdBy: idDe(req),
+      createdAt: new Date().toISOString(),
+    };
+
+    // 5. persistência do trace em tx CURTA própria — inclusive no bloqueio.
+    // Dois cliques simultâneos no mesmo achado colidem na UNIQUE: o perdedor
+    // RELÊ e devolve a resposta do vencedor — as duas respostas idênticas, um
+    // trace só.
+    let gravado;
+    try {
+      gravado = await cds.tx({ tenant }, async (db) => {
+        const res = await db.run(INSERT.into(ENT_TRACES).entries(trace));
+        const comId = { ...trace, ID: (res && res.ID) || (Array.isArray(res) && res[0] && res[0].ID) || undefined };
+        if (comId.ID) return comId;
+        return await db.run(SELECT.one.from(ENT_TRACES).where(chave)) || comId;
+      });
+    } catch (e) {
+      if (!isUniqueViolation(e)) throw e;
+      const vencedor = await cds.tx({ tenant }, (db) => db.run(SELECT.one.from(ENT_TRACES).where(chave)));
+      if (vencedor) return respostaDe(vencedor, { cached: true });
+      throw e;
+    }
+    return respostaDe(gravado, { cached: false });
+  });
+
+  // ══ chat (IA-F1c) ═════════════════════════════════════════════════════════
+
+  this.on('chat', async (req) => {
+    const tenant = req.tenant;
+    const locale = resolveLocale(req.locale);
+    const dono = idDe(req);
+    const clientTurnId = req.data.clientTurnId;
+    const pergunta = req.data.message;
+    const conversationId = req.data.conversation || null;
+
+    // ── tx0 · FAST-PATH DE IDEMPOTÊNCIA (antes de QUALQUER chamada paga) ────
+    // GUARDA: impede que o reenvio de um turno cuja resposta HTTP se perdeu
+    // vire uma segunda geração paga e um turno duplicado. Rodando depois do
+    // planner, o retry pagaria o plano em silêncio sob um contrato de custo zero.
+    if (clientTurnId) {
+      const veredito = await cds.tx({ tenant }, (db) => arbitrarClientTurnId(db, { clientTurnId, dono }));
+      if (veredito.estado === 'replay') return veredito.resultado;
+      // GUARDA: a chave já é de OUTRO dono — recusa TERMINAL, e aqui, antes de
+      // gastar. Deixar seguir custava duas gerações por tentativa, uma conversa
+      // nova a cada clique e terminava em `ai_conversation_busy`, que a UI
+      // traduz como "aguarde e tente de novo" — instrução que transforma um
+      // beco sem saída em reenvio infinito. O erro próprio diz a única coisa
+      // que resolve: gerar um id de turno novo.
+      if (veredito.estado === 'alheio') {
+        return req.reject(asError(aiClientTurnIdInUse(String(clientTurnId))));
+      }
+    }
+
+    // ── validações de ENTRADA ───────────────────────────────────────────────
+    if (typeof pergunta !== 'string' || !pergunta.trim()) return req.reject(asError(fieldRequired('message')));
+    // `clientTurnId` é OBRIGATÓRIO, e não opcional-com-default: gerá-lo aqui
+    // daria um id novo a cada reenvio e a idempotência inteira viraria decorativa.
+    if (!clientTurnId) return req.reject(asError(fieldRequired('clientTurnId')));
+    if (pergunta.length > CHAT_INPUT_MAX_CHARS) {
+      return req.reject(asError(aiInputTooLong(pergunta.length, CHAT_INPUT_MAX_CHARS)));
+    }
+
+    // ── validações de ESTADO (tx curta) — tudo ANTES de qualquer geração ────
+    const estado = await cds.tx({ tenant }, async (db) => {
+      let conversa = null;
+      if (conversationId) {
+        conversa = await db.run(SELECT.one.from(ENT_CONVERSATIONS).where({ ID: conversationId }));
+        if (!conversa) return { erro: aiConversationNotFound(String(conversationId)) };
+        // CALL SITE da visibilidade (§3.6): ler é do dono e dos auditores;
+        // CONTINUAR é só do dono — nem Admin escreve na conversa de outro.
+        if (conversa.createdBy !== dono) return { erro: aiConversationForbidden(String(conversationId)) };
+      }
+      // O escopo CONGELA na criação (ADR-0038 r.1): ao continuar, o `scope` do
+      // request é ignorado e o teto vem das FKs gravadas — aceitar o do request
+      // deixaria um turno novo enxergar fora do recorte que a conversa declara.
+      const escopo = conversa
+        ? escopoNormalizado({ system: conversa.system_ID, source: conversa.source_ID, matrix: conversa.matrix_ID })
+        : escopoNormalizado(req.data.scope);
+      const { names, missing } = await resolveScopeNames(db, cds, escopo);
+      // A PRIMEIRA dimensão ausente, e o id DELA: `{dimension}` e `{id}` têm de
+      // descrever a mesma coisa. Listar as três e mostrar um id só produziria
+      // uma frase que manda o usuário procurar o id errado no seletor errado.
+      if (missing.length) {
+        const dim = missing[0];
+        return { erro: aiScopeNotFound(dim, String(escopo[dim])) };
+      }
+      return { conversa, escopo, scopeNames: names };
+    });
+    if (estado.erro) return req.reject(asError(estado.erro));
+
+    // ── redação da pergunta, guardando o DICIONÁRIO DO TURNO ───────────────
+    // P7: texto livre do usuário é DADO e passa pela MESMA varredura do
+    // grounding — é o que faz a pergunta que cita um e-mail e a evidência que
+    // contém o e-mail convergirem no mesmo pseudônimo.
+    const dicionario = new Map();
+    const { texto: perguntaSegura } = redigirTextoComDicionario(pergunta, tenant, dicionario);
+    // O ESCOPO passa pela mesma varredura, e pelo MESMO dicionário: nome de
+    // sistema/conector/matriz é texto do cliente e pode carregar pessoa
+    // ("S4 PRD (resp. joao.silva@cliente.com)"). Redigir a pergunta e mandar o
+    // escopo cru no mesmo prompt não é meia proteção — é nenhuma: os dois textos
+    // se correlacionam no provedor.
+    const escopoSeguro = redigirNomesDoEscopo(estado.scopeNames, { tenant, dicionario });
+
+    // O relógio começa aqui: `durationMs` do turno inclui o planner, porque é
+    // isso que o usuário espera olhando a tela (PLAN §6-R8 mede o custo do
+    // plano por este número).
+    const t0 = Date.now();
+
+    // ── planner FORA de transação (chamada HTTP paga) ──────────────────────
+    // Nunca propaga exceção nem bloqueia a resposta: plano imprestável degrada
+    // para o retrato padrão com `plannerOutcome: 'FALLBACK'` (PLAN §3.5-b).
+    // O turno paga DUAS gerações (plano + resposta) e a régua não pode esconder
+    // isso: `usoDoPlano` traz o consumo do planner para somar no trace e no
+    // `ChatResult` (contrato publicado: "totais do turno"). Medir só a resposta
+    // deixaria o custo do plano invisível exatamente na tela criada para
+    // vigiá-lo (PLAN §6-R8) — o metering por operação segue separando as duas.
+    const usoDoPlano = { promptTokens: 0, completionTokens: 0 };
+    const planejar = async () => {
+      const uso = { promptTokens: 0, completionTokens: 0 };
+      const bruto = await planAnalysis({
+        tenant, question: perguntaSegura, scopeNames: escopoSeguro, cds, usageOut: uso, logger: LOG,
+      });
+      usoDoPlano.promptTokens += uso.promptTokens;
+      usoDoPlano.completionTokens += uso.completionTokens;
+      // Validação em tx curta PRÓPRIA (o lookup nome→ID lê o banco), separada
+      // da tx1 de propósito: é o veredito dela que decide a retentativa, e a
+      // nova chamada HTTP do planner não pode acontecer com transação aberta.
+      return cds.tx({ tenant }, (db) => validateSpec(bruto, {
+        scope: estado.escopo, turnDict: dicionario, lookupRef: makeRefLookup(db, cds),
+      }));
+    };
+    let plano = await planejar();
+    if (plano.outcome === ANALYSIS_OUTCOMES.FALLBACK) {
+      // UMA única retentativa (ADR-0038 r.6). Plano inválido nunca vira
+      // consulta — e responder "compare as janelas" com o retrato padrão SEM
+      // dizer isso seria responder a outra pergunta com convicção. Persistindo
+      // inválido, a degradação segue adiante DECLARADA: o marcador
+      // `analysisFallback` entra no contexto e a regra de prompt obriga a
+      // resposta a abrir avisando. O custo da retentativa soma nos totais do
+      // turno como qualquer geração (usoDoPlano acumula as duas).
+      plano = await planejar();
+    }
+    const { applied, outcome: plannerOutcome } = plano;
+
+    // ── identidade da conversa: id PRÉ-GERADO, gravação só na tx2 ──────────
+    //
+    // A conversa nova nasce em MEMÓRIA e só vira linha na transação que
+    // persiste o turno inteiro — a conversa e o seu primeiro turno são gravados
+    // JUNTOS ou não são gravados. O id não precisa do banco para existir, e é
+    // ele que dá identidade ao trace, às duas mensagens e ao `conversationId`
+    // devolvido; o 1º turno responde este id.
+    //
+    // GUARDA: um INSERT antecipado deixaria uma conversa `turns = 0` sem
+    // mensagem nenhuma a cada turno que MORRESSE depois dele — teto mensal de
+    // tokens esgotado, falha de transporte, recusa por concorrência. E o retry
+    // com o MESMO `clientTurnId` não replayaria (nada teria sido persistido):
+    // criaria mais uma. Com o teto esgotado, cada clique depositaria lixo novo
+    // na lista do usuário, indefinidamente.
+    const conversaNova = !estado.conversa;
+    const conversa = estado.conversa || {
+      ID: cds.utils.uuid(),
+      title: tituloDe(pergunta),
+      system_ID: estado.escopo.system || null,
+      source_ID: estado.escopo.source || null,
+      matrix_ID: estado.escopo.matrix || null,
+      turns: 0,
+    };
+
+    // ── tx1 · evidência + histórico ────────────────────────────────────────
+    const preparo = await cds.tx({ tenant }, async (db) => {
+      // `validateSpec` (já resolvido acima, em tx própria) é a ÚNICA porta
+      // pela qual um plano do modelo vira consulta; aqui o spec APLICADO só é
+      // executado. `nowMs: t0` ancora as janelas no MESMO instante que o
+      // `asOf` persistido no trace — dois relógios contariam duas histórias.
+      const { context, contextHash } = await buildScopedContext(db, cds, {
+        scope: estado.escopo, spec: applied, nowMs: t0,
+        analysisFallback: plannerOutcome === ANALYSIS_OUTCOMES.FALLBACK,
+      });
+      // Janela de histórico: os últimos N TURNOS = 2N mensagens. Lidas em ordem
+      // decrescente (é o fim da conversa que importa) e reinvertidas para o
+      // prompt, que precisa delas em ordem cronológica. Conversa que ainda não
+      // existe no banco não tem histórico a consultar — a consulta é pulada, e
+      // não "feita e vazia", porque perguntar por linhas de uma conversa que
+      // nasce nesta requisição é gastar ida ao banco para confirmar o óbvio.
+      const recentes = conversaNova ? [] : await db.run(SELECT.from(ENT_MESSAGES)
+        .columns('seq', 'role', 'content')
+        .where({ conversation_ID: conversa.ID })
+        .orderBy('seq desc').limit(CHAT_HISTORY_MAX_TURNS * 2));
+      return { context, contextHash, historico: (recentes || []).slice().reverse() };
+    });
+
+    // ── redação da evidência e do histórico, FORA de transação ─────────────
+    const { context: evidencia, maskingProfile } = redigirEvidencia(preparo.context, { tenant });
+    const historicoSeguro = historicoParaPrompt(preparo.historico, { tenant, dicionario });
+
+    // ── geração FORA de transação ─────────────────────────────────────────
+    const tpl = promptRegistry.load(CHAT_PROMPT_ID, CHAT_PROMPT_VERSION);
+    const system = promptRegistry.render(tpl.system, { locale });
+    const input = promptRegistry.render(tpl.user, {
+      context: JSON.stringify(evidencia, null, 1), question: perguntaSegura,
+    });
+
+    let r;
+    let outcome = 'OK';
+    try {
+      r = await orchestrate({
+        tenant, operation: CHAT_OPERATION, input, system, history: historicoSeguro, cds, logger: LOG,
+      });
+    } catch (e) {
+      // Mesmo regime da IA-F1: budget/transporte sobem intactos; filtro é
+      // DESFECHO e viaja no resultado. Cobre também o bloqueio que tenha
+      // ocorrido no planner: `planAnalysis` nunca propaga, mas a mesma pergunta
+      // reprovada lá reprova aqui, e é aqui que o desfecho vira `FILTERED`.
+      if (!foiFiltrado(e)) throw e;
+      outcome = 'FILTERED';
+    }
+    const durationMs = Date.now() - t0;
+
+    // ── parse com degradação + conferência das âncoras ────────────────────
+    const bruta = outcome === 'OK'
+      ? parseRespostaChat(r.content)
+      : { answer: null, anchorIds: [], followUps: [], degraded: false };
+    if (bruta.degraded) {
+      LOG.warn?.(`[ai] ${CHAT_OPERATION} devolveu envelope não-JSON — resposta entregue como texto bruto`);
+    }
+    // Confere contra os ids que o MODELO VIU (o contexto redigido): é essa a
+    // lista de onde ele podia copiar. Ela é idêntica à do contexto cru porque
+    // `CITABLE_IDS` está fora da varredura de redação — e é por isso que está.
+    const ancoras = filtrarAncoras(bruta.anchorIds, evidencia[CITABLE_KEY]);
+    const followUps = caparFollowUps(bruta.followUps);
+
+    // ── tx2 · persistência ATÔMICA do turno ───────────────────────────────
+    const agora = new Date().toISOString();
+    const traceId = cds.utils.uuid();
+
+    // O QUE FOI ANALISADO É O QUE O EXECUTOR RODOU. `context.analysis` é o
+    // bloco que o `buildScopedContext` publica descrevendo o recorte que DE FATO
+    // virou CQN: a janela já resolvida em `from`/`to`, os filtros que
+    // sobreviveram à allowlist do executor, as dimensões realmente agregáveis, o
+    // limite de exemplos que valeu. O spec do planner descreve o que foi PEDIDO
+    // — e as duas coisas divergem por construção, porque o executor descarta o
+    // que não sabe executar.
+    //
+    // Persistir o pedido fazia a trilha de auditoria E os chips da tela (que
+    // leem este mesmo objeto pelo `ChatResult.plan`) AFIRMAREM um recorte que
+    // nunca virou consulta — responder com convicção a uma pergunta diferente da
+    // que foi feita, que é o defeito que este produto inteiro existe para
+    // evitar. ADR-0038 r.6: "a auditoria mostra o que FOI analisado, não o que o
+    // modelo quis". Tela e trace passam a falar do mesmo objeto: divergir deixa
+    // de ser possível.
+    const analiseExecutada = preparo.context && preparo.context.analysis;
+    const traceDoTurno = {
+      ID: traceId,
+      conversation_ID: conversa.ID,
+      operation: CHAT_OPERATION,
+      promptId: CHAT_PROMPT_ID, promptVersion: CHAT_PROMPT_VERSION,
+      model: outcome === 'OK' ? r.model : policyOf(CHAT_OPERATION).model_name,
+      contextHash: preparo.contextHash, maskingProfile, locale, outcome,
+      output: outcome === 'OK' ? bruta.answer : null,
+      anchors: JSON.stringify(ancoras),
+      plan: JSON.stringify({
+        // Sem o bloco do executor não há recorte a afirmar, e o que se grava é
+        // só a reprodutibilidade — NUNCA o spec do planner de volta: um plano
+        // que ninguém executou é pior que plano nenhum, porque parece uma
+        // medição.
+        ...(analiseExecutada && typeof analiseExecutada === 'object' ? analiseExecutada : {}),
+        // Plano persistido sozinho não reproduz análise nenhuma (os dados
+        // evoluem entre turnos): o trio plano + instante + `contextHash` (a
+        // impressão digital da evidência RESULTANTE) é o que a auditoria precisa
+        // (ADR-0038, consequências). `asOf` é o MESMO `t0` que ancorou as
+        // janelas — dois relógios contariam duas histórias.
+        asOf: new Date(t0).toISOString(),
+        plannerModel: policyOf(PLAN_OPERATION).model_name,
+      }),
+      plannerOutcome,
+      // TOTAIS DO TURNO: plano + resposta. `durationMs` já mede o turno inteiro
+      // desde `t0`; medir tokens só da resposta deixaria as duas réguas do mesmo
+      // trace falando de janelas diferentes, e o custo do planner ficaria fora
+      // do extrato por conversa que a aba Desempenho publica.
+      promptTokens: (outcome === 'OK' ? r.usage.promptTokens : 0) + usoDoPlano.promptTokens,
+      completionTokens: (outcome === 'OK' ? r.usage.completionTokens : 0) + usoDoPlano.completionTokens,
+      durationMs,
+      truncated: outcome === 'OK' ? !!r.truncated : false,
+      createdBy: dono, createdAt: agora,
+    };
+
+    const turnsEsperado = Number(conversa.turns) || 0;
+    const seqDaPergunta = turnsEsperado * 2 + 1;
+    const mensagemDoAssistente = {
+      ID: cds.utils.uuid(), conversation_ID: conversa.ID,
+      seq: seqDaPergunta + 1, role: 'assistant',
+      // FILTERED persiste com `content` NULO: a recusa é parte da história da
+      // conversa e sumiria se a linha não fosse gravada (ADR-0038).
+      content: outcome === 'OK' ? bruta.answer : null,
+      trace_ID: traceId, createdAt: agora,
+    };
+
+    // Sem inicializador: os TRÊS caminhos abaixo (sucesso, derrota do token e
+    // colisão de UNIQUE) atribuem antes de qualquer leitura — um `false` inicial
+    // só esconderia o dia em que um quarto caminho esquecesse de atribuir, e o
+    // turno perdido passaria por gravado.
+    let ocupada;
+    try {
+      await cds.tx({ tenant }, async (db) => {
+        if (conversaNova) {
+          // A conversa e o seu primeiro turno entram na MESMA transação: ou os
+          // dois existem, ou nenhum. `turns` já nasce 1 — a linha e o turno que
+          // a justifica são gravados juntos, então não há instante em que ela
+          // exista vazia.
+          await db.run(INSERT.into(ENT_CONVERSATIONS).entries({
+            ...conversa, turns: 1, lastAt: agora, createdBy: dono, createdAt: agora,
+          }));
+        } else {
+          // Token otimista: outro turno concluiu entre as fases? Então a posição
+          // de sequência deste já não é a que foi calculada.
+          const atual = await db.run(SELECT.one.from(ENT_CONVERSATIONS)
+            .columns('ID', 'turns').where({ ID: conversa.ID }));
+          if (!atual || Number(atual.turns) !== turnsEsperado) throw new TurnoPerdido(conversa.ID);
+        }
+        await db.run(INSERT.into(ENT_TRACES).entries(traceDoTurno));
+        await db.run(INSERT.into(ENT_MESSAGES).entries({
+          ID: cds.utils.uuid(), conversation_ID: conversa.ID,
+          seq: seqDaPergunta, role: 'user',
+          // A pergunta é persistida CRUA: o transcript é o dado do cliente, no
+          // banco do cliente. A pseudonimização protege o que SAI para o
+          // provedor de LLM — gravar o pseudônimo faria o usuário reler a
+          // própria pergunta desfigurada.
+          content: pergunta, clientTurnId, createdAt: agora,
+        }));
+        await db.run(INSERT.into(ENT_MESSAGES).entries(mensagemDoAssistente));
+        if (conversaNova) return;
+        const res = await db.run(UPDATE(ENT_CONVERSATIONS)
+          .set({ turns: turnsEsperado + 1, lastAt: agora })
+          .where({ ID: conversa.ID, turns: turnsEsperado }));
+        // Janela residual entre o re-check e este UPDATE: quem perde aqui já
+        // tem o trace e as DUAS mensagens inseridos nesta transação, e só a
+        // exceção os desfaz — devolver "não gravei" com eles no banco tornaria
+        // falsa a promessa que a própria recusa publica.
+        if (affectedRows(res, LOG) !== 1) throw new TurnoPerdido(conversa.ID);
+      });
+      ocupada = false;
+    } catch (e) {
+      if (e instanceof TurnoPerdido) {
+        // A transação reverteu: nada deste turno ficou no banco, que é
+        // exatamente o que `ai_conversation_busy` afirma ao cliente.
+        ocupada = true;
+      } else if (isUniqueViolation(e)) {
+        // DUAS chaves podem ter colidido, e a reação é oposta em cada caso. Quem
+        // discrimina é o BANCO, não o texto do erro (nome de constraint difere
+        // entre SQLite e HANA, e classificar por string quebraria num só
+        // dialeto): o veredito do `clientTurnId` separa os casos relendo o
+        // estado real.
+        //   • UNIQUE `turno` [clientTurnId], MESMO dono → um retry do MESMO
+        //     turno venceu a corrida; o turno dele está persistido e é o que se
+        //     devolve (`replay`);
+        //   • UNIQUE `turno`, dono DIFERENTE → a chave é de outra pessoa: recusa
+        //     terminal com erro próprio, porque repetir o envio nunca vai gravar
+        //     e cada volta custa duas gerações (`alheio`);
+        //   • UNIQUE `ordem` [conversation, seq] → outro turno tomou a posição:
+        //     nada foi gravado (a tx é atômica) e a resposta é
+        //     `ai_conversation_busy`.
+        const veredito = await cds.tx({ tenant }, (db) => arbitrarClientTurnId(db, { clientTurnId, dono }));
+        if (veredito.estado === 'replay') return veredito.resultado;
+        if (veredito.estado === 'alheio') {
+          return req.reject(asError(aiClientTurnIdInUse(String(clientTurnId))));
+        }
+        ocupada = true;
+      } else {
+        throw e;
+      }
+    }
+    if (ocupada) return req.reject(asError(aiConversationBusy(String(conversa.ID))));
+
+    return chatResultDe({
+      conversa, mensagem: mensagemDoAssistente,
+      trace: traceDoTurno, followUps, replayed: false,
+    });
+  });
+
+  // ══ conversationStats (IA-F1c) ════════════════════════════════════════════
+
+  this.on('conversationStats', async (req) => {
+    const conversationId = req.data.conversation;
+    if (!conversationId) return req.reject(asError(fieldRequired('conversation')));
+    const tenant = req.tenant;
+    const dono = idDe(req);
+    const auditor = podeAuditar(req);
+
+    const lido = await cds.tx({ tenant }, async (db) => {
+      const conversa = await db.run(SELECT.one.from(ENT_CONVERSATIONS)
+        .columns('ID', 'turns', 'createdBy').where({ ID: conversationId }));
+      if (!conversa) return { erro: aiConversationNotFound(String(conversationId)) };
+      if (!auditor && conversa.createdBy !== dono) {
+        return { erro: aiConversationForbidden(String(conversationId)) };
+      }
+      // COLUNAS NOMEADAS, nunca `*`: `output` é LargeString e somar tokens não
+      // pode arrastar o texto de cada turno para o cliente
+      // (DT-CTX-AI-LEITURA-SEM-TETO-01 — a aba Desempenho é agregado, não lista).
+      const traces = await db.run(SELECT.from(ENT_TRACES)
+        .columns('promptTokens', 'completionTokens', 'durationMs', 'outcome', 'truncated')
+        .where({ conversation_ID: conversationId }));
+      return { conversa, traces: traces || [] };
+    });
+    if (lido.erro) return req.reject(asError(lido.erro));
+    return estatisticasDe(lido.conversa, lido.traces);
+  });
+});
+
+module.exports._testables = _testables;

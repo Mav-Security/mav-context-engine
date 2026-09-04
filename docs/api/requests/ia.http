@@ -1,0 +1,138 @@
+### Copiloto de IA (IA-F1) — /ai
+# Escopo AI.Read (os 3 role templates o carregam).
+@ai = {{host}}/ai
+
+### 1. Explicar um achado (primeira vez — gera)
+# Devolve content + anchors + a régua: durationMs, tokens, cached=false.
+POST {{ai}}/explainFinding
+Content-Type: application/json
+Accept-Language: pt-BR
+
+{ "finding": "<uuid-de-um-achado>" }
+
+### 2. Repetir a MESMA pergunta (cache — sem custo)
+# Mesma evidência + mesmo prompt + mesmo idioma => cached: true, durationMs: 0,
+# ZERO tokens novos. O extrato de crédito não se move.
+POST {{ai}}/explainFinding
+Content-Type: application/json
+Accept-Language: pt-BR
+
+{ "finding": "<uuid-de-um-achado>" }
+
+### 3. O MESMO achado em outro idioma (outra chave de cache)
+# Gera de novo: o locale faz parte da chave — pt e en coexistem.
+POST {{ai}}/explainFinding
+Content-Type: application/json
+Accept-Language: en-US
+
+{ "finding": "<uuid-de-um-achado>" }
+
+### 4. Achado inexistente => 404 entity_not_found_by_id
+POST {{ai}}/explainFinding
+Content-Type: application/json
+
+{ "finding": "ffffffff-0000-4000-8000-000000000000" }
+
+### 5. Trace Store — auditoria e performance agregada
+# Uma linha por geração; durationMs/tokens alimentam a leitura de desempenho.
+GET {{ai}}/AiTraces?$orderby=createdAt desc&$top=20
+
+### 6. Traces de um achado específico
+GET {{ai}}/AiTraces?$filter=findingId eq <uuid-de-um-achado>
+
+### ─── Conversa por escopo (IA-F1c) — /ai/chat ───────────────────────────────
+# O idioma NÃO é opção do chat: vem da sessão (Accept-Language, que o shell
+# propaga como sap-locale). O turno registra em qual língua respondeu.
+# `clientTurnId` é OBRIGATÓRIO — UUID gerado por ENVIO e REUSADO no retry.
+
+### 7. Criar conversa com escopo (1º turno — sem `conversation`)
+# O escopo é o TETO do que esta conversa pode enxergar, e congela aqui: os 3
+# campos são opcionais e independentes (nenhum = tenant inteiro). O título da
+# conversa é a 1ª mensagem truncada em 120 chars — sem geração extra.
+# Resposta: conversationId (guarde-o), seq, content, plannerOutcome='DEFAULT'
+# (pergunta sem recorte analítico), replayed=false.
+POST {{ai}}/chat
+Content-Type: application/json
+Accept-Language: pt-BR
+
+{ "message": "Como está a postura de conformidade deste sistema?",
+  "scope": { "system": "<uuid-de-um-system>" },
+  "clientTurnId": "11111111-1111-4111-8111-111111111111" }
+
+### 8. Continuar a conversa (2º turno — histórico entra no prompt)
+# `conversation` presente => `scope` é IGNORADO (o teto é imutável; trocar de
+# recorte é abrir outra conversa). O histórico dos últimos
+# AI_CHAT_HISTORY_MAX_TURNS turnos é reapresentado ao modelo, pseudonimizado.
+# clientTurnId NOVO: é outro turno, não um retry.
+POST {{ai}}/chat
+Content-Type: application/json
+Accept-Language: pt-BR
+
+{ "conversation": "<uuid-da-conversa-do-request-7>",
+  "message": "E os críticos das últimas 48 horas?",
+  "clientTurnId": "22222222-2222-4222-8222-222222222222" }
+
+### 9. Pergunta analítica com comparação de períodos
+# O planner traduz a pergunta num AnalysisSpec (period + comparisonPeriod +
+# filters), o perímetro valida contra a allowlist de vistas e executa as
+# consultas — o modelo NUNCA gera SQL. Esperado: plannerOutcome='PLANNED',
+# `plan` com as duas janelas, `content` citando números das DUAS séries
+# (agregadas no banco) e `anchors` incluindo series:current / series:previous.
+POST {{ai}}/chat
+Content-Type: application/json
+Accept-Language: pt-BR
+
+{ "conversation": "<uuid-da-conversa-do-request-7>",
+  "message": "Compare os achados críticos desta semana com a semana anterior.",
+  "clientTurnId": "33333333-3333-4333-8333-333333333333" }
+
+### 10. RETRY do request 9 — MESMO clientTurnId (idempotente, custo ZERO)
+# Corpo byte a byte igual ao do request 9. Esperado: replayed=true, o MESMO
+# conversationId/seq/content do turno já produzido, e NENHUMA geração nova —
+# o fast-path roda ANTES do planner, então nem o plano é pago. `AiMessages`
+# não ganha linha, `AiTraces` não ganha trace e o metering não se move.
+# A mesma chamada SEM `conversation` também casa (a chave do turno é global):
+# é assim que o retry do 1º turno descobre o conversationId que se perdeu.
+POST {{ai}}/chat
+Content-Type: application/json
+Accept-Language: pt-BR
+
+{ "conversation": "<uuid-da-conversa-do-request-7>",
+  "message": "Compare os achados críticos desta semana com a semana anterior.",
+  "clientTurnId": "33333333-3333-4333-8333-333333333333" }
+
+### 11. Desempenho da conversa — agregado em SQL, sem arrastar texto
+# turns, promptTokens, completionTokens, avgDurationMs, filtered, truncated.
+# É `function` (leitura pura): GET com o parâmetro entre parênteses, UUID sem
+# aspas. Existe para a tela de Desempenho NUNCA paginar o `output`/`content`
+# só para somar tokens.
+GET {{ai}}/conversationStats(conversation=<uuid-da-conversa-do-request-7>)
+
+### 12. Lista de CONVERSAS (uma linha por conversa, não por prompt)
+# Sem campo de texto pesado no $select — a lista é índice, não transcript.
+# Dono vê as suas; Admin/TenantAdmin veem todas do tenant (auditoria), mas
+# continuar a conversa segue sendo só das próprias (403 ai_conversation_forbidden).
+GET {{ai}}/AiConversations?$select=title,turns,lastAt,createdBy,systemName,sourceName,matrixName&$orderby=lastAt desc&$top=50
+
+### 13. Transcript de UMA conversa (mensagens em ordem total)
+# role alterna user/assistant; content nulo no assistant quando o turno foi
+# FILTERED (a recusa é parte da história da conversa).
+GET {{ai}}/AiMessages?$filter=conversationId eq <uuid-da-conversa-do-request-7>&$orderby=seq&$top=100
+
+# NOTA — desfecho FILTERED: quando o content filter do Orchestration bloqueia,
+# a resposta é 200 com outcome='FILTERED', content=null e code/message
+# preenchidos (ai_content_filtered). Não é erro HTTP: a operação completou e o
+# bloqueio fica registrado no Trace Store. Vale para explainFinding E para o
+# chat — no chat, tanto o bloqueio no planner quanto o na resposta.
+#
+# NOTA — plannerOutcome: PLANNED (recorte aplicado) | DEFAULT (pergunta sem
+# recorte analítico) | FALLBACK (plano inválido — a resposta sai com o retrato
+# padrão do escopo e a degradação fica no trace; a UI NÃO mostra chips de
+# análise nesse caso, para não fingir um recorte que não houve).
+#
+# NOTA — erros tipados do chat (envelope padrão, ../00_Contrato_de_Erro.md):
+#   ai_input_too_long (400)          message acima de AI_CHAT_INPUT_MAX_CHARS
+#   ai_conversation_forbidden (403)  continuar conversa de outro dono
+#   ai_scope_not_found (404)         system/source/matrix inexistente no tenant
+#   ai_conversation_not_found (404)  conversation inexistente no tenant
+#   ai_conversation_busy (409)       outro turno concluiu entre as fases deste

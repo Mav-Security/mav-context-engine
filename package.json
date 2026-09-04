@@ -36,9 +36,10 @@
     "test": "node scripts/run-all-tests.js",
     "test:coverage": "c8 --include \"srv/**\" --reporter=text --reporter=text-summary node scripts/run-all-tests.js",
     "lint": "eslint .",
-    "lint:docs": "node scripts/lint-doc-links.js && node scripts/lint-adr-principle.js && node scripts/lint-regra-uma-sede.js && node scripts/gen-index.js --check",
+    "lint:docs": "node scripts/lint-doc-links.js && node scripts/lint-adr-principle.js && node scripts/lint-regra-uma-sede.js && node scripts/gen-index.js --check && node scripts/gen-openapi.js --check",
     "gen:index": "node scripts/gen-index.js",
-    "init": "node scripts/init-project.js"
+    "init": "node scripts/init-project.js",
+    "gen:openapi": "node scripts/gen-openapi.js"
   },
   "cds": {
     "requires": {

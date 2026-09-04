@@ -16,12 +16,14 @@ Severidades: `🔴 Alta` · `🟠 Média` · `🟢 Baixa` · `⚪ n/d`. Áreas e
 
 ---
 
-## 1. ✅ Acionável agora — 6 DTs
+## 1. ✅ Acionável agora — 8 DTs
 
 > Estas são de quem chega: nenhuma depende de decisão de terceiro nem de evento futuro. Ordenar da mais crítica para a menos.
 
 | DT | Sev | § | Área | Descrição |
 |---|---|---|---|---|
+| DT-CTX-AI-STREAMING-01 | 🟠 Média | [§20](DIVIDA_TECNICA_CONSOLIDADA.md#20--copiloto-conversacional-prompt_ctx_ia_conversa) | IA / UX | Resposta do chat não é transmitida em fluxo; action CAP não fala SSE. Gatilho: feedback de latência da validação, ou média de turno > 6-8 s (a aba Desempenho já mede) |
+| DT-CTX-AI-OUTCOME-FAILED-01 | 🟢 Baixa | [§19](DIVIDA_TECNICA_CONSOLIDADA.md#19--copiloto-de-ia-prompt_ctx_ia_copiloto) | IA / contrato | outcome FAILED documentado sem emissor: falha de geração não deixa trace e some da régua |
 | DT-GIT-PREREQ-ADMIN_CONSUMO | 🔴 Alta | [§18](DIVIDA_TECNICA_CONSOLIDADA.md#18--administração-do-tenant-prompt_ctx_admin_consumo) | Processo / git | Working tree com as entregas de 2026-09-01/02 sem registro em git; a onda IA-F0+ADMIN executou por cima. Ato do operador: commit/branch/PR |
 | DT-CTX-WZ-403-SEM-PAPEL-01 | 🟢 Baixa | [§17](DIVIDA_TECNICA_CONSOLIDADA.md#17--acesso-pelo-work-zone-prompt_ctx_workzone_serving) | Work Zone / autorização | Falta observar na tela o usuário **sem** role collection do produto: esperado **403** (não 401), UI somente-leitura e **sem** diálogo "Sessão expirada". Mecanismo já coberto por `@requires` do serviço, `TC-TOK-c` e `TUS-3`; falta um 2º usuário de teste no DEV |
 | DT-CTX-409-NOMES-TECNICOS-01 | 🟢 Baixa | [§16](DIVIDA_TECNICA_CONSOLIDADA.md#16--manutenção-de-sistemas-e-fontes-prompt_ctx_sources_manutencao) | Backend / Texto | A recusa por dependentes mostra **nomes internos de entidade, em inglês**, dentro de frase em português: *"Não é possível excluir **Systems**: 1 **Sources** (1 registro(s) no total)…"*. Observado no app deployado em 2026-08-28. A tela exibe verbatim e está certa nisso — quem redige é `srv/lib/referential-integrity.js`, que usa `label: 'Sources'` literal e o nome da entidade pai recebido em `srv/service.js:432`. Mesma família da `DT-CTX-I18N-BACKEND-01` (texto que nasce fora de request) |

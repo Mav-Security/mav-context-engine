@@ -317,13 +317,33 @@ Receita das 5 superfícies do `new-app-guide.md`; molde estrutural `ctx-admin`. 
 
 | # | Etapa | Severidade | Descrição | Impacto | Correção |
 |---|---|---|---|---|---|
-| — | — | — | *(preencher durante a execução)* | — | — |
+| F1 | 0.1 | Info | Working tree LIMPA — o operador commitou as ondas anteriores (`4e0b418`) | `DT-GIT-PREREQ-ADMIN_CONSUMO` resolvida; `git` volta a ser fonte de verdade | Registrada na ETAPA 11 |
+| F2 | 0.2 | Média | O catálogo tem **10** campos `personalData` (o PLAN dizia 6) e o export real é `catalogFields()` | Corpus do redactor maior que o previsto | Bateria usa o catálogo real, sem número fixo |
+| F3 | 0.3 | **Alta** | **O content filter é OPT-IN**: sem `filtering_module_config` NÃO existe filtro — o provedor responde 200 e o modelo apenas recusa educadamente, indistinguível de resposta boa | ADR-0011 r.5 seria letra morta | Filtro declarado por operação no `model-policy`; marcadores do bloqueio (`Filtering Module`, `blocked content`) medidos com o corpo real |
+| F4 | 0.4 | Info | `cds.compile.to.openapi` não existe no runtime; `@sap/cds` local não publica bin `cds`; `.bin/cds` é shell script; `npx.cmd` falha no Windows | Geração do contrato quebrada de 3 formas | `gen-openapi.js` resolve o entry JS do cds-dk dinamicamente |
+| F5 | 4/6 | **Alta** | A projeção ingênua de `AiTraces` **expunha `/Findings`** pelo serviço de IA (medido no OpenAPI gerado) | Segunda porta de leitura de achados, sob outro escopo | Associação trocada por `findingId` cru + `excluding` |
+| F6 | 3/7 | Média | O teto `CONTEXT_MAX_ATTRIBUTES` (40) é do MESMO tamanho do catálogo: nunca cortava | Guarda inerte, teste vácuo | `maxAttributes` injetável; TC-IAC-3 prova o mecanismo |
+| F7 | 4/7 | **Alta** | `req.reject` desfaz a transação e levava junto o trace do bloqueio — erro e registro eram mutuamente exclusivos (ADR-0011 r.5 exige os dois) | Bloqueio sem rastro | FILTERED virou desfecho no RESULTADO (`outcome`+`code`+`message`), precedente das sondas do produto |
+| F8 | 7 | Média | Dublê de HTTP roteava por substring: a URL do completion CONTÉM "deployments" | Falso defeito ("resposta sem o shape esperado") | Caminho mais específico primeiro; comentado no dublê |
+| F9 | rev | **CRÍTICA** | `myScopes()` não devolvia `AI.Read` — **o copiloto nasceria inerte em produção** (backend liberando, UI escondendo) | Feature invisível ao cliente | `AI.Read` em `PAPEIS_DO_PRODUTO` + nota normativa |
+| F10 | rev | **CRÍTICA** | Cache só aceitava hit `OK`: com a linha FILTERED ocupando a chave única, cada clique PAGAVA uma geração, colidia na UNIQUE e devolvia a recusa velha como `cached: true` — descartando o texto novo e mentindo na régua | Custo repetido + achado inexplicável + medição falsa | Cache serve QUALQUER desfecho persistido (TC-IAC-17) |
+| F11 | rev | **CRÍTICA** | `contextHash` embutia `history.sameRuleFindings` calculado com o relógio: achado novo da regra E a passagem do tempo invalidavam o cache de todos os achados dela | Cache nunca acertaria em tenant ativo | Frequência virou FAIXA + janela ancorada no DIA + `COUNT` no banco (TC-IAC-18) |
+| F12 | rev | **CRÍTICA** | Redactor cobria só `event.attributes`: `rule.name/description/definition` e `matrix.name` iam CRUS — e o `value` da definição pode ter e-mail, anulando a pseudonimização por correlação | Dado pessoal ao provedor de LLM | Redação profunda por padrão (e-mail/IP/UUID) nos ramos de texto livre (TC-IAC-19) |
+| F13 | rev | **Alta** | Tokens de chamada REPROVADA (filtro de saída) nunca chegavam ao metering | Teto e extrato cegos ao caminho que mais se repete quando algo falha | `usageDeErro()` + `metering.record` no catch (TC-IAC-21) |
+| F14 | rev | **Alta** | `finish_reason` nunca lido: resposta cortada no teto virava cache eterno indistinguível de completa | Texto truncado servido como bom | Classificado e devolvido (`truncated`), com WARN (TC-IAC-20) |
+| F15 | rev | Média | `separarAncoras` deixava a linha de protocolo no texto quando o JSON não casava | Lixo na tela | Linha sai sempre; menção no meio não corta (TC-IAC-22) |
+| F16 | rev | **Alta** | `actorGuid`/`targetGuid`/`targetName` não eram `personalData` — o GUID estável da pessoa ia cru enquanto o `actorId` ia pseudonimizado | Correlação anulava a pseudonimização | 3 campos marcados no catálogo (13 no total) |
+| F17 | rev | Média | App lia `finding_ID` do histórico; a projeção publica `findingId` (e o dublê reproduzia o nome errado) | Coluna vazia na tela, teste verde | Repassado ao executor do shell |
+| F18 | rev | Info | **Falso positivo do filtro REFUTADO por medição**: severidade 0 passa com texto típico de auditoria ("brute force attack", "credential stuffing", "blocked") | — | Perfil estrito mantido, agora com evidência |
 
 ### Dívida Técnica
 
 | # | Etapa | Descrição | Prioridade | Justificativa |
 |---|---|---|---|---|
-| — | — | *(preencher durante a execução)* | — | — |
+| DT-CTX-AI-TX-ABERTA-01 | rev | A transação do banco fica aberta durante a geração inteira (2-8 s): N cliques simultâneos ocupam N conexões do pool do tenant. Gatilho: primeiro tenant com uso concorrente real do copiloto, ou a IA-F2 (que gera em lote) | Média | Correção certa é gerar FORA da tx e abrir uma curta só para o trace — mexe no fluxo inteiro do handler e merece medição de pool antes |
+| DT-CTX-AI-LEITURA-SEM-TETO-01 | rev | A aba Histórico do `ctx-copilot` pagina até 20×1000 traces trazendo o `output` (LargeString) inteiro. Gatilho: primeiro tenant com centenas de gerações | Média | `$select` sem `output` + teto de páginas; a tela agregada da decisão §3.5 não precisa do texto |
+| DT-CTX-AI-OPENAPI-META-01 | rev | O contrato publicado tem título/descrição de fábrica do compilador e `version` vazia — é o artefato que a IA-F7 vai consumir | Baixa | Anotações `@title`/`@Core.Description` no CDS + versão; cosmético hoje, contratual quando houver canal |
+| DT-CTX-AI-OUTCOME-FAILED-01 | rev | `outcome: 'FAILED'` está no contrato mas nenhum caminho o grava: falha de geração não deixa trace, e a régua perde as chamadas que falharam | Baixa | Ou passa a gravar, ou sai do contrato — decidir com dado de uso |
 
 ---
 

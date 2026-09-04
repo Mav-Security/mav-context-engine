@@ -55,6 +55,7 @@ Formato de linha (exemplo fictício em [`DT_GUIDE.md §6.4`](../../process/DT_GU
 | [§29](#29--conector-cf_events-o-2º-leitor-pull-prompt_ctx_ingestao_cf_events) | Conector CF_EVENTS: o 2º leitor pull (PROMPT_CTX_INGESTAO_CF_EVENTS) | 1 |
 | [§30](#30--saneamento-pré-gate-rodada-final-do-plan-8) | Saneamento pré-gate (rodada Final do PLAN §8) | 1 |
 | [§31](#31--administração-do-tenant-prompt_ctx_admin_consumo) | Administração do tenant (PROMPT_CTX_ADMIN_CONSUMO) | ativa | 1 |
+| [§32](#32--copiloto-conversacional-prompt_ctx_ia_conversa) | Copiloto conversacional (PROMPT_CTX_IA_CONVERSA) | 3 |
 | [§23](#23--guards-do-serviço-congelamento-por-cadência-e-corte-do-dry-run) | Guards do serviço: congelamento por cadência e corte do dry-run | 2 |
 | [§24](#24--m-exa-os-elos-f10-e-f11-observados-contra-o-hana-real) | M-EXA: os elos F10 e F11 observados contra o HANA real | 1 |
 | [§25](#25--higiene-do-shell-idioma-ajuda-inalcançável-e-as-guardas-que-faltavam) | Higiene do shell: idioma, ajuda inalcançável e as guardas que faltavam | 3 |
@@ -759,3 +760,35 @@ Os quatro pontos que a DT exigia, todos verdes: caixa **"Sem permissão"**; `ctx
 - **Resolução (executada pelo OPERADOR, 2026-09-03):** content channel atualizado + **site novo criado** (`siteId=32e1644c-83a9-4fde-8242-a95f4e382a68`, mesmo subdomínio `customer-consumer-subaccount`) + role collection reaplicada ao site — o operador reporta: *"nova aplicação abriu"*, funcionamento confirmado no Work Zone.
 - **Prova em runtime:** relato do operador com o link do site novo (`…launchpad.cfapps.us10.hana.ondemand.com/site?siteId=32e1644c-…#CtxOnboarding-start`) e navegação por intenção funcionando; o lado servidor já estava provado no deploy de 2026-09-02 (`cf html5-list`: 8 apps com `ctxadmin`/`ctxnotify`, `ctxsettings` ausente).
 - **Nota operacional:** o site anterior foi substituído por um NOVO site — receita do runbook continua válida (URLs por placeholder); role collection precisa ser (re)atribuída ao criar site novo, exatamente como o operador fez.
+
+## §32 — Copiloto conversacional (PROMPT_CTX_IA_CONVERSA)
+
+### DT-CTX-AI-TX-ABERTA-01 — a transação do tenant ficava aberta durante a geração inteira
+
+- **Status:** Resolvida — 2026-09-03.
+- **Origem:** revisão adversarial da IA-F1 ([PROMPT_CTX_IA_COPILOTO](PROMPT_CTX_IA_COPILOTO.md), §19 da CONSOLIDADA, 2026-09-03). O gatilho registrado era "primeiro tenant com uso concorrente real, **ou** a IA-F2" — a conversa antecipou o segundo, porque cada turno multiplica gerações em voo.
+- **Resolução:** o turno passou a rodar em transações CURTAS e desanexadas. `orchestrate` (`srv/lib/ai/orchestration.js:207`) **perdeu o parâmetro `db`**: o gate de budget e os dois `metering.record` (fecho e `usageDeErro`) abrem `cds.tx({tenant})` própria, e a chamada HTTP roda SEM transação. O handler (`srv/ai-service.js`) não usa mais `cds.tx(req)` em nenhum caminho (`grep -c 'cds.tx(req)'` → **0**), incluindo o `explainFinding`, migrado ao mesmo padrão. A validação do plano ganhou tx própria justamente para que a retentativa do planner — que é chamada HTTP — não acontecesse com transação aberta.
+- **Medição que destravou (ETAPA 0.3, bloqueadora):** a IA-F1 tinha medido *deadlock* com tx **aninhada**, e a dúvida era se o padrão sequencial-desanexado sofreria do mesmo. Espiga sob SQLite com pool: `ok 1 ciclo tx-curta → gap sem transação → tx-curta: antes=0 depois=1` e `ok 2 ciclos CONCORRENTES sem deadlock: antes=1 depois=2 | antes=1 depois=3`. O deadlock era exclusivo do aninhamento.
+- **Teste discriminador:** `TC-IAC2-15` em `test/integration/test-ai-chat-surface.js` — instrumenta `cds.tx` com relógio LÓGICO e prova que nenhum span de transação atravessa o span da chamada HTTP, para `chat` E `explainFinding`. Tem três defesas contra medir o vácuo: (1) contador de `cds.tx(ctx)` sem callback, cuja presença faz o caso **falhar dizendo que a medição não vale** em vez de reportar "zero spans"; (2) controle do detector (dentro de um `cds.tx` explícito ele TEM de ver ≥1 span); (3) exigência de ORDEM (≥1 tx fechou antes da 1ª chamada, ≥1 abriu depois da última) — ausência sozinha não bastaria. Mutação provada: envolver o POST de completion em `emTxCurta` no `orchestration.js` faz o caso falhar.
+- **Prova em runtime:** `timeout 300 node test/integration/test-ai-chat-surface.js` → `OK — 8 caso(s), nenhum falhou.` (exit 0).
+
+### DT-CTX-AI-LEITURA-SEM-TETO-01 — a aba Histórico arrastava o texto gerado inteiro
+
+- **Status:** Resolvida — 2026-09-03.
+- **Origem:** revisão adversarial da IA-F1 (§19 da CONSOLIDADA). Gatilho: "primeiro tenant com centenas de gerações" — resolvido antes por redesenho da superfície.
+- **Resolução:** a régua deixou de ser paginação de `AiTraces` linha a linha. Nasceu a function `conversationStats(conversation)` (`srv/ai-service.cds:160`), agregado calculado no servidor que devolve seis números (turnos, tokens de entrada e saída, latência média, recusas, cortes) **nomeando as colunas** — o `output` (LargeString) nunca sai do banco. A UI do `ctx-copilot` consome só isso no painel Desempenho, e a listagem de conversas pede apenas metadados.
+- **Teste discriminador:** `TC-IAC2-16` (`test/integration/test-ai-chat-surface.js`) — assere os seis números **e** que o campo `output` não é tocado; com a leitura antiga (paginar traces) o caso falha.
+- **Prova em runtime:** suíte de integração verde (8 casos); no DEV, a chamada é `GET /ai/conversationStats(conversation=<uuid>)` (function CAP, não POST — divergência corrigida durante a execução, ver F7 do PROMPT).
+
+### DT-CTX-AI-OPENAPI-META-01 — o contrato publicado tinha metadados de fábrica
+
+- **Status:** Resolvida — 2026-09-03.
+- **Origem:** revisão adversarial da IA-F1 (§19 da CONSOLIDADA). Gatilho: "IA-F7, ou qualquer publicação externa do contrato".
+- **Resolução:** `@title: 'MAV Context Engine — AI Assist'` e `@Core.Description` anotados no serviço (`srv/ai-service.cds:24-25`), com o comentário explicando que a descrição diz também o que o serviço **não** faz (geração sem efeito de estado) — a informação que mais importa para quem integra. `npm run gen:openapi` regenerado.
+- **Prova (artefato):** `docs/api/openapi/ai-assist.v1.json` traz `info.title` = `MAV Context Engine — AI Assist` e a descrição; paths publicados: `/$batch`, `/ai`, `/chat`, `/conversationStats`, `/explainFinding`, `/AiConversations(+{ID})`, `/AiMessages(+{ID})`, `/AiTraces(+{ID})`. Portas laterais medidas por grep: `"/Findings"`=0, `"/Systems"`=0, `"/Sources"`=0, `"/RuleMatrices"`=0 — as associações saem das projeções de propósito, e a regra vale inclusive para `conversation`, cujo alvo é publicado logo ao lado (exceção pontual é o primeiro passo para a próxima entrar sem ninguém reparar).
+- **Guarda contra regressão:** `npm run lint:docs` roda `gen-openapi --check` e reprova se o CDS e o artefato divergirem.
+
+### Marco de execução (PROMPT_CTX_IA_CONVERSA, 2026-09-03)
+
+- Suíte completa: `65 suíte(s): 64 pass, 0 fail, 1 skip`; baterias da entrega: `test/lib/test-ia-conversa.js` **40 casos** e `test/integration/test-ai-chat-surface.js` **8 casos**; regressão da IA-F1 intacta (`test-ia-copiloto.js` 22, `test-ai-surface.js` 6). `npm run lint` e `npm run lint:docs` exit 0.
+- **Revisão adversarial** (5 dimensões × 3 céticos por achado): 22 confirmados, 4 refutados — todos os 7 críticos corrigidos ANTES do deploy, com destaque para a causa-raiz "duas allowlists divergentes" (o planner aceitava recorte que o executor descartava em silêncio, e o trace afirmava a consulta que nunca rodou). Fechada por um teste de **paridade** que itera as próprias allowlists, em vez de enumerar casos.

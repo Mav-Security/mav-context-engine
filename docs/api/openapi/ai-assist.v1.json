@@ -1,0 +1,1343 @@
+{
+  "components": {
+    "parameters": {
+      "count": {
+        "description": "Include count of items, see [Count](http://docs.oasis-open.org/odata/odata/v4.01/odata-v4.01-part1-protocol.html#sec_SystemQueryOptioncount)",
+        "in": "query",
+        "name": "$count",
+        "schema": {
+          "type": "boolean"
+        }
+      },
+      "search": {
+        "description": "Search items by search phrases, see [Searching](http://docs.oasis-open.org/odata/odata/v4.01/odata-v4.01-part1-protocol.html#sec_SystemQueryOptionsearch)",
+        "in": "query",
+        "name": "$search",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "skip": {
+        "description": "Skip the first n items, see [Paging - Skip](http://docs.oasis-open.org/odata/odata/v4.01/odata-v4.01-part1-protocol.html#sec_SystemQueryOptionskip)",
+        "in": "query",
+        "name": "$skip",
+        "schema": {
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "top": {
+        "description": "Show only the first n items, see [Paging - Top](http://docs.oasis-open.org/odata/odata/v4.01/odata-v4.01-part1-protocol.html#sec_SystemQueryOptiontop)",
+        "example": 50,
+        "in": "query",
+        "name": "$top",
+        "schema": {
+          "minimum": 0,
+          "type": "integer"
+        }
+      }
+    },
+    "responses": {
+      "error": {
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/error"
+            }
+          }
+        },
+        "description": "Error"
+      }
+    },
+    "schemas": {
+      "AiAssistService.AiConversations": {
+        "properties": {
+          "ID": {
+            "example": "01234567-89ab-cdef-0123-456789abcdef",
+            "format": "uuid",
+            "type": "string"
+          },
+          "createdAt": {
+            "example": "2017-04-13T15:51:04.0000000Z",
+            "format": "date-time",
+            "type": "string"
+          },
+          "createdBy": {
+            "maxLength": 255,
+            "type": "string"
+          },
+          "lastAt": {
+            "example": "2017-04-13T15:51:04.0000000Z",
+            "format": "date-time",
+            "type": "string"
+          },
+          "matrixId": {
+            "example": "01234567-89ab-cdef-0123-456789abcdef",
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "matrixName": {
+            "maxLength": 200,
+            "nullable": true,
+            "type": "string"
+          },
+          "sourceId": {
+            "example": "01234567-89ab-cdef-0123-456789abcdef",
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "sourceName": {
+            "maxLength": 200,
+            "nullable": true,
+            "type": "string"
+          },
+          "systemId": {
+            "example": "01234567-89ab-cdef-0123-456789abcdef",
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "systemName": {
+            "maxLength": 120,
+            "nullable": true,
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 120,
+            "type": "string"
+          },
+          "turns": {
+            "default": 0,
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "title": "AiConversations",
+        "type": "object"
+      },
+      "AiAssistService.AiMessages": {
+        "properties": {
+          "ID": {
+            "example": "01234567-89ab-cdef-0123-456789abcdef",
+            "format": "uuid",
+            "type": "string"
+          },
+          "clientTurnId": {
+            "example": "01234567-89ab-cdef-0123-456789abcdef",
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "content": {
+            "nullable": true,
+            "type": "string"
+          },
+          "conversationId": {
+            "example": "01234567-89ab-cdef-0123-456789abcdef",
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "createdAt": {
+            "example": "2017-04-13T15:51:04.0000000Z",
+            "format": "date-time",
+            "type": "string"
+          },
+          "role": {
+            "maxLength": 10,
+            "type": "string"
+          },
+          "seq": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "traceId": {
+            "example": "01234567-89ab-cdef-0123-456789abcdef",
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "title": "AiMessages",
+        "type": "object"
+      },
+      "AiAssistService.AiTraces": {
+        "properties": {
+          "ID": {
+            "example": "01234567-89ab-cdef-0123-456789abcdef",
+            "format": "uuid",
+            "type": "string"
+          },
+          "anchors": {
+            "nullable": true,
+            "type": "string"
+          },
+          "completionTokens": {
+            "format": "int32",
+            "nullable": true,
+            "type": "integer"
+          },
+          "contextHash": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "conversationId": {
+            "example": "01234567-89ab-cdef-0123-456789abcdef",
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "createdAt": {
+            "example": "2017-04-13T15:51:04.0000000Z",
+            "format": "date-time",
+            "type": "string"
+          },
+          "createdBy": {
+            "maxLength": 255,
+            "type": "string"
+          },
+          "durationMs": {
+            "format": "int32",
+            "nullable": true,
+            "type": "integer"
+          },
+          "findingId": {
+            "example": "01234567-89ab-cdef-0123-456789abcdef",
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "locale": {
+            "maxLength": 5,
+            "type": "string"
+          },
+          "maskingProfile": {
+            "maxLength": 20,
+            "type": "string"
+          },
+          "model": {
+            "maxLength": 60,
+            "type": "string"
+          },
+          "operation": {
+            "maxLength": 40,
+            "type": "string"
+          },
+          "outcome": {
+            "maxLength": 12,
+            "type": "string"
+          },
+          "output": {
+            "nullable": true,
+            "type": "string"
+          },
+          "plan": {
+            "nullable": true,
+            "type": "string"
+          },
+          "plannerOutcome": {
+            "maxLength": 12,
+            "nullable": true,
+            "type": "string"
+          },
+          "promptId": {
+            "maxLength": 60,
+            "type": "string"
+          },
+          "promptTokens": {
+            "format": "int32",
+            "nullable": true,
+            "type": "integer"
+          },
+          "promptVersion": {
+            "maxLength": 10,
+            "type": "string"
+          },
+          "truncated": {
+            "default": false,
+            "nullable": true,
+            "type": "boolean"
+          }
+        },
+        "title": "AiTraces",
+        "type": "object"
+      },
+      "AiAssistService.ChatResult": {
+        "properties": {
+          "anchors": {
+            "nullable": true,
+            "type": "string"
+          },
+          "code": {
+            "maxLength": 40,
+            "nullable": true,
+            "type": "string"
+          },
+          "completionTokens": {
+            "format": "int32",
+            "nullable": true,
+            "type": "integer"
+          },
+          "content": {
+            "nullable": true,
+            "type": "string"
+          },
+          "conversationId": {
+            "example": "01234567-89ab-cdef-0123-456789abcdef",
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "durationMs": {
+            "format": "int32",
+            "nullable": true,
+            "type": "integer"
+          },
+          "followUps": {
+            "nullable": true,
+            "type": "string"
+          },
+          "locale": {
+            "maxLength": 5,
+            "nullable": true,
+            "type": "string"
+          },
+          "message": {
+            "nullable": true,
+            "type": "string"
+          },
+          "model": {
+            "maxLength": 60,
+            "nullable": true,
+            "type": "string"
+          },
+          "outcome": {
+            "maxLength": 12,
+            "nullable": true,
+            "type": "string"
+          },
+          "plan": {
+            "nullable": true,
+            "type": "string"
+          },
+          "plannerOutcome": {
+            "maxLength": 12,
+            "nullable": true,
+            "type": "string"
+          },
+          "promptTokens": {
+            "format": "int32",
+            "nullable": true,
+            "type": "integer"
+          },
+          "replayed": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "seq": {
+            "format": "int32",
+            "nullable": true,
+            "type": "integer"
+          },
+          "truncated": {
+            "nullable": true,
+            "type": "boolean"
+          }
+        },
+        "title": "ChatResult",
+        "type": "object"
+      },
+      "AiAssistService.ConversationStats": {
+        "properties": {
+          "avgDurationMs": {
+            "format": "int32",
+            "nullable": true,
+            "type": "integer"
+          },
+          "completionTokens": {
+            "format": "int32",
+            "nullable": true,
+            "type": "integer"
+          },
+          "filtered": {
+            "format": "int32",
+            "nullable": true,
+            "type": "integer"
+          },
+          "promptTokens": {
+            "format": "int32",
+            "nullable": true,
+            "type": "integer"
+          },
+          "truncated": {
+            "format": "int32",
+            "nullable": true,
+            "type": "integer"
+          },
+          "turns": {
+            "format": "int32",
+            "nullable": true,
+            "type": "integer"
+          }
+        },
+        "title": "ConversationStats",
+        "type": "object"
+      },
+      "AiAssistService.ExplainResult": {
+        "properties": {
+          "anchors": {
+            "nullable": true,
+            "type": "string"
+          },
+          "cached": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "code": {
+            "maxLength": 40,
+            "nullable": true,
+            "type": "string"
+          },
+          "completionTokens": {
+            "format": "int32",
+            "nullable": true,
+            "type": "integer"
+          },
+          "content": {
+            "nullable": true,
+            "type": "string"
+          },
+          "durationMs": {
+            "format": "int32",
+            "nullable": true,
+            "type": "integer"
+          },
+          "locale": {
+            "maxLength": 5,
+            "nullable": true,
+            "type": "string"
+          },
+          "message": {
+            "nullable": true,
+            "type": "string"
+          },
+          "model": {
+            "maxLength": 60,
+            "nullable": true,
+            "type": "string"
+          },
+          "outcome": {
+            "maxLength": 12,
+            "nullable": true,
+            "type": "string"
+          },
+          "promptTokens": {
+            "format": "int32",
+            "nullable": true,
+            "type": "integer"
+          },
+          "traceId": {
+            "example": "01234567-89ab-cdef-0123-456789abcdef",
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "truncated": {
+            "nullable": true,
+            "type": "boolean"
+          }
+        },
+        "title": "ExplainResult",
+        "type": "object"
+      },
+      "AiAssistService.ScopeInput": {
+        "properties": {
+          "matrix": {
+            "example": "01234567-89ab-cdef-0123-456789abcdef",
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "source": {
+            "example": "01234567-89ab-cdef-0123-456789abcdef",
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "system": {
+            "example": "01234567-89ab-cdef-0123-456789abcdef",
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "title": "ScopeInput",
+        "type": "object"
+      },
+      "count": {
+        "anyOf": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "string"
+          }
+        ],
+        "description": "The number of entities in the collection. Available when using the [$count](http://docs.oasis-open.org/odata/odata/v4.01/odata-v4.01-part1-protocol.html#sec_SystemQueryOptioncount) query option."
+      },
+      "error": {
+        "properties": {
+          "error": {
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "details": {
+                "items": {
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "target": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "innererror": {
+                "description": "The structure of this object is service-specific",
+                "type": "object"
+              },
+              "message": {
+                "type": "string"
+              },
+              "target": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ],
+            "type": "object"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "type": "object"
+      }
+    }
+  },
+  "info": {
+    "description": "Explicação e conversa fundamentadas na evidência do tenant; geração sem efeito de estado.",
+    "title": "MAV Context Engine — AI Assist",
+    "version": ""
+  },
+  "openapi": "3.0.2",
+  "paths": {
+    "/$batch": {
+      "post": {
+        "description": "Group multiple requests into a single request payload, see [Batch Requests](http://docs.oasis-open.org/odata/odata/v4.01/odata-v4.01-part1-protocol.html#sec_BatchRequests).\n\n*Please note that \"Try it out\" is not supported for this request.*",
+        "requestBody": {
+          "content": {
+            "multipart/mixed;boundary=request-separator": {
+              "example": "--request-separator\nContent-Type: application/http\nContent-Transfer-Encoding: binary\n\nGET AiTraces HTTP/1.1\nAccept: application/json\n\n\n--request-separator--",
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "description": "Batch request",
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "multipart/mixed": {
+                "example": "--response-separator\nContent-Type: application/http\n\nHTTP/1.1 200 OK\nContent-Type: application/json\n\n{...}\n--response-separator--",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Batch response"
+          },
+          "4XX": {
+            "$ref": "#/components/responses/error"
+          }
+        },
+        "summary": "Sends a group of requests",
+        "tags": [
+          "Batch Requests"
+        ]
+      }
+    },
+    "/AiConversations": {
+      "get": {
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/top"
+          },
+          {
+            "$ref": "#/components/parameters/skip"
+          },
+          {
+            "$ref": "#/components/parameters/search"
+          },
+          {
+            "description": "Filter items by property values, see [Filtering](http://docs.oasis-open.org/odata/odata/v4.01/odata-v4.01-part1-protocol.html#sec_SystemQueryOptionfilter)",
+            "in": "query",
+            "name": "$filter",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/count"
+          },
+          {
+            "description": "Order items by property values, see [Sorting](http://docs.oasis-open.org/odata/odata/v4.01/odata-v4.01-part1-protocol.html#sec_SystemQueryOptionorderby)",
+            "explode": false,
+            "in": "query",
+            "name": "$orderby",
+            "schema": {
+              "items": {
+                "enum": [
+                  "ID",
+                  "ID desc",
+                  "title",
+                  "title desc",
+                  "turns",
+                  "turns desc",
+                  "lastAt",
+                  "lastAt desc",
+                  "createdBy",
+                  "createdBy desc",
+                  "createdAt",
+                  "createdAt desc",
+                  "systemId",
+                  "systemId desc",
+                  "systemName",
+                  "systemName desc",
+                  "sourceId",
+                  "sourceId desc",
+                  "sourceName",
+                  "sourceName desc",
+                  "matrixId",
+                  "matrixId desc",
+                  "matrixName",
+                  "matrixName desc"
+                ],
+                "type": "string"
+              },
+              "type": "array",
+              "uniqueItems": true
+            }
+          },
+          {
+            "description": "Select properties to be returned, see [Select](http://docs.oasis-open.org/odata/odata/v4.01/odata-v4.01-part1-protocol.html#sec_SystemQueryOptionselect)",
+            "explode": false,
+            "in": "query",
+            "name": "$select",
+            "schema": {
+              "items": {
+                "enum": [
+                  "ID",
+                  "title",
+                  "turns",
+                  "lastAt",
+                  "createdBy",
+                  "createdAt",
+                  "systemId",
+                  "systemName",
+                  "sourceId",
+                  "sourceName",
+                  "matrixId",
+                  "matrixName"
+                ],
+                "type": "string"
+              },
+              "type": "array",
+              "uniqueItems": true
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "@count": {
+                      "$ref": "#/components/schemas/count"
+                    },
+                    "value": {
+                      "items": {
+                        "$ref": "#/components/schemas/AiAssistService.AiConversations"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "title": "Collection of AiConversations",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Retrieved ai conversations"
+          },
+          "4XX": {
+            "$ref": "#/components/responses/error"
+          }
+        },
+        "summary": "Retrieves a list of ai conversations.",
+        "tags": [
+          "Ai Conversations"
+        ]
+      }
+    },
+    "/AiConversations({ID})": {
+      "get": {
+        "parameters": [
+          {
+            "description": "Select properties to be returned, see [Select](http://docs.oasis-open.org/odata/odata/v4.01/odata-v4.01-part1-protocol.html#sec_SystemQueryOptionselect)",
+            "explode": false,
+            "in": "query",
+            "name": "$select",
+            "schema": {
+              "items": {
+                "enum": [
+                  "ID",
+                  "title",
+                  "turns",
+                  "lastAt",
+                  "createdBy",
+                  "createdAt",
+                  "systemId",
+                  "systemName",
+                  "sourceId",
+                  "sourceName",
+                  "matrixId",
+                  "matrixName"
+                ],
+                "type": "string"
+              },
+              "type": "array",
+              "uniqueItems": true
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiAssistService.AiConversations"
+                }
+              }
+            },
+            "description": "Retrieved ai conversation"
+          },
+          "4XX": {
+            "$ref": "#/components/responses/error"
+          }
+        },
+        "summary": "Retrieves a single ai conversation.",
+        "tags": [
+          "Ai Conversations"
+        ]
+      },
+      "parameters": [
+        {
+          "description": "key: ID",
+          "in": "path",
+          "name": "ID",
+          "required": true,
+          "schema": {
+            "example": "01234567-89ab-cdef-0123-456789abcdef",
+            "format": "uuid",
+            "type": "string"
+          }
+        }
+      ]
+    },
+    "/AiMessages": {
+      "get": {
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/top"
+          },
+          {
+            "$ref": "#/components/parameters/skip"
+          },
+          {
+            "$ref": "#/components/parameters/search"
+          },
+          {
+            "description": "Filter items by property values, see [Filtering](http://docs.oasis-open.org/odata/odata/v4.01/odata-v4.01-part1-protocol.html#sec_SystemQueryOptionfilter)",
+            "in": "query",
+            "name": "$filter",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/count"
+          },
+          {
+            "description": "Order items by property values, see [Sorting](http://docs.oasis-open.org/odata/odata/v4.01/odata-v4.01-part1-protocol.html#sec_SystemQueryOptionorderby)",
+            "explode": false,
+            "in": "query",
+            "name": "$orderby",
+            "schema": {
+              "items": {
+                "enum": [
+                  "ID",
+                  "ID desc",
+                  "seq",
+                  "seq desc",
+                  "role",
+                  "role desc",
+                  "content",
+                  "content desc",
+                  "clientTurnId",
+                  "clientTurnId desc",
+                  "createdAt",
+                  "createdAt desc",
+                  "conversationId",
+                  "conversationId desc",
+                  "traceId",
+                  "traceId desc"
+                ],
+                "type": "string"
+              },
+              "type": "array",
+              "uniqueItems": true
+            }
+          },
+          {
+            "description": "Select properties to be returned, see [Select](http://docs.oasis-open.org/odata/odata/v4.01/odata-v4.01-part1-protocol.html#sec_SystemQueryOptionselect)",
+            "explode": false,
+            "in": "query",
+            "name": "$select",
+            "schema": {
+              "items": {
+                "enum": [
+                  "ID",
+                  "seq",
+                  "role",
+                  "content",
+                  "clientTurnId",
+                  "createdAt",
+                  "conversationId",
+                  "traceId"
+                ],
+                "type": "string"
+              },
+              "type": "array",
+              "uniqueItems": true
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "@count": {
+                      "$ref": "#/components/schemas/count"
+                    },
+                    "value": {
+                      "items": {
+                        "$ref": "#/components/schemas/AiAssistService.AiMessages"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "title": "Collection of AiMessages",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Retrieved ai messages"
+          },
+          "4XX": {
+            "$ref": "#/components/responses/error"
+          }
+        },
+        "summary": "Retrieves a list of ai messages.",
+        "tags": [
+          "Ai Messages"
+        ]
+      }
+    },
+    "/AiMessages({ID})": {
+      "get": {
+        "parameters": [
+          {
+            "description": "Select properties to be returned, see [Select](http://docs.oasis-open.org/odata/odata/v4.01/odata-v4.01-part1-protocol.html#sec_SystemQueryOptionselect)",
+            "explode": false,
+            "in": "query",
+            "name": "$select",
+            "schema": {
+              "items": {
+                "enum": [
+                  "ID",
+                  "seq",
+                  "role",
+                  "content",
+                  "clientTurnId",
+                  "createdAt",
+                  "conversationId",
+                  "traceId"
+                ],
+                "type": "string"
+              },
+              "type": "array",
+              "uniqueItems": true
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiAssistService.AiMessages"
+                }
+              }
+            },
+            "description": "Retrieved ai message"
+          },
+          "4XX": {
+            "$ref": "#/components/responses/error"
+          }
+        },
+        "summary": "Retrieves a single ai message.",
+        "tags": [
+          "Ai Messages"
+        ]
+      },
+      "parameters": [
+        {
+          "description": "key: ID",
+          "in": "path",
+          "name": "ID",
+          "required": true,
+          "schema": {
+            "example": "01234567-89ab-cdef-0123-456789abcdef",
+            "format": "uuid",
+            "type": "string"
+          }
+        }
+      ]
+    },
+    "/AiTraces": {
+      "get": {
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/top"
+          },
+          {
+            "$ref": "#/components/parameters/skip"
+          },
+          {
+            "$ref": "#/components/parameters/search"
+          },
+          {
+            "description": "Filter items by property values, see [Filtering](http://docs.oasis-open.org/odata/odata/v4.01/odata-v4.01-part1-protocol.html#sec_SystemQueryOptionfilter)",
+            "in": "query",
+            "name": "$filter",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/count"
+          },
+          {
+            "description": "Order items by property values, see [Sorting](http://docs.oasis-open.org/odata/odata/v4.01/odata-v4.01-part1-protocol.html#sec_SystemQueryOptionorderby)",
+            "explode": false,
+            "in": "query",
+            "name": "$orderby",
+            "schema": {
+              "items": {
+                "enum": [
+                  "ID",
+                  "ID desc",
+                  "operation",
+                  "operation desc",
+                  "promptId",
+                  "promptId desc",
+                  "promptVersion",
+                  "promptVersion desc",
+                  "model",
+                  "model desc",
+                  "contextHash",
+                  "contextHash desc",
+                  "maskingProfile",
+                  "maskingProfile desc",
+                  "locale",
+                  "locale desc",
+                  "outcome",
+                  "outcome desc",
+                  "output",
+                  "output desc",
+                  "anchors",
+                  "anchors desc",
+                  "plan",
+                  "plan desc",
+                  "plannerOutcome",
+                  "plannerOutcome desc",
+                  "promptTokens",
+                  "promptTokens desc",
+                  "completionTokens",
+                  "completionTokens desc",
+                  "durationMs",
+                  "durationMs desc",
+                  "truncated",
+                  "truncated desc",
+                  "createdBy",
+                  "createdBy desc",
+                  "createdAt",
+                  "createdAt desc",
+                  "findingId",
+                  "findingId desc",
+                  "conversationId",
+                  "conversationId desc"
+                ],
+                "type": "string"
+              },
+              "type": "array",
+              "uniqueItems": true
+            }
+          },
+          {
+            "description": "Select properties to be returned, see [Select](http://docs.oasis-open.org/odata/odata/v4.01/odata-v4.01-part1-protocol.html#sec_SystemQueryOptionselect)",
+            "explode": false,
+            "in": "query",
+            "name": "$select",
+            "schema": {
+              "items": {
+                "enum": [
+                  "ID",
+                  "operation",
+                  "promptId",
+                  "promptVersion",
+                  "model",
+                  "contextHash",
+                  "maskingProfile",
+                  "locale",
+                  "outcome",
+                  "output",
+                  "anchors",
+                  "plan",
+                  "plannerOutcome",
+                  "promptTokens",
+                  "completionTokens",
+                  "durationMs",
+                  "truncated",
+                  "createdBy",
+                  "createdAt",
+                  "findingId",
+                  "conversationId"
+                ],
+                "type": "string"
+              },
+              "type": "array",
+              "uniqueItems": true
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "@count": {
+                      "$ref": "#/components/schemas/count"
+                    },
+                    "value": {
+                      "items": {
+                        "$ref": "#/components/schemas/AiAssistService.AiTraces"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "title": "Collection of AiTraces",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Retrieved ai traces"
+          },
+          "4XX": {
+            "$ref": "#/components/responses/error"
+          }
+        },
+        "summary": "Retrieves a list of ai traces.",
+        "tags": [
+          "Ai Traces"
+        ]
+      }
+    },
+    "/AiTraces({ID})": {
+      "get": {
+        "parameters": [
+          {
+            "description": "Select properties to be returned, see [Select](http://docs.oasis-open.org/odata/odata/v4.01/odata-v4.01-part1-protocol.html#sec_SystemQueryOptionselect)",
+            "explode": false,
+            "in": "query",
+            "name": "$select",
+            "schema": {
+              "items": {
+                "enum": [
+                  "ID",
+                  "operation",
+                  "promptId",
+                  "promptVersion",
+                  "model",
+                  "contextHash",
+                  "maskingProfile",
+                  "locale",
+                  "outcome",
+                  "output",
+                  "anchors",
+                  "plan",
+                  "plannerOutcome",
+                  "promptTokens",
+                  "completionTokens",
+                  "durationMs",
+                  "truncated",
+                  "createdBy",
+                  "createdAt",
+                  "findingId",
+                  "conversationId"
+                ],
+                "type": "string"
+              },
+              "type": "array",
+              "uniqueItems": true
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiAssistService.AiTraces"
+                }
+              }
+            },
+            "description": "Retrieved ai trace"
+          },
+          "4XX": {
+            "$ref": "#/components/responses/error"
+          }
+        },
+        "summary": "Retrieves a single ai trace.",
+        "tags": [
+          "Ai Traces"
+        ]
+      },
+      "parameters": [
+        {
+          "description": "key: ID",
+          "in": "path",
+          "name": "ID",
+          "required": true,
+          "schema": {
+            "example": "01234567-89ab-cdef-0123-456789abcdef",
+            "format": "uuid",
+            "type": "string"
+          }
+        }
+      ]
+    },
+    "/chat": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "clientTurnId": {
+                    "example": "01234567-89ab-cdef-0123-456789abcdef",
+                    "format": "uuid",
+                    "nullable": true,
+                    "type": "string"
+                  },
+                  "conversation": {
+                    "example": "01234567-89ab-cdef-0123-456789abcdef",
+                    "format": "uuid",
+                    "nullable": true,
+                    "type": "string"
+                  },
+                  "message": {
+                    "nullable": true,
+                    "type": "string"
+                  },
+                  "scope": {
+                    "allOf": [
+                      {
+                        "$ref": "#/components/schemas/AiAssistService.ScopeInput"
+                      }
+                    ],
+                    "nullable": true
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "description": "Action parameters"
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/AiAssistService.ChatResult"
+                    }
+                  ],
+                  "nullable": true
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "$ref": "#/components/responses/error"
+          }
+        },
+        "summary": "Invokes action chat",
+        "tags": [
+          "Service Operations"
+        ]
+      }
+    },
+    "/conversationStats": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "conversation",
+            "required": false,
+            "schema": {
+              "default": "null",
+              "example": "01234567-89ab-cdef-0123-456789abcdef ",
+              "format": "uuid",
+              "nullable": true,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/AiAssistService.ConversationStats"
+                    }
+                  ],
+                  "nullable": true
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "$ref": "#/components/responses/error"
+          }
+        },
+        "summary": "Invokes function conversationStats",
+        "tags": [
+          "Service Operations"
+        ]
+      }
+    },
+    "/explainFinding": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "finding": {
+                    "example": "01234567-89ab-cdef-0123-456789abcdef",
+                    "format": "uuid",
+                    "nullable": true,
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "description": "Action parameters"
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/AiAssistService.ExplainResult"
+                    }
+                  ],
+                  "nullable": true
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "$ref": "#/components/responses/error"
+          }
+        },
+        "summary": "Invokes action explainFinding",
+        "tags": [
+          "Service Operations"
+        ]
+      }
+    }
+  },
+  "servers": [
+    {
+      "url": "/ai"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Ai Conversations"
+    },
+    {
+      "name": "Ai Messages"
+    },
+    {
+      "name": "Ai Traces"
+    }
+  ],
+  "x-odata-version": "4.01",
+  "x-sap-api-type": "ODATAV4",
+  "x-sap-shortText": "Explicação e conversa fundamentadas na evidência do tenant; geração sem efeito de estado."
+}

@@ -21,7 +21,17 @@
  *    executor, sob posse.
  *
  * ══ A ORDEM DE DECLARAÇÃO É A ORDEM DE EXPURGO (não reordenar sem ler) ═════
- * `Findings` → `Notifications` → `Events` → `Jobs` → `ConsumptionCounters`.
+ * `AiMessages` → `AiTraces` → `AiConversations` → `Findings` → `Notifications`
+ * → `Events` → `Jobs` → contadores.
+ *   • A cadeia da IA sai de fora para dentro: a mensagem referencia o trace e a
+ *     conversa; o trace referencia o achado e a conversa. Assim cada DELETE
+ *     encontra vazio o conjunto que o referenciava, e a conversa — que é o que
+ *     dá sentido às outras duas — é a última a sair.
+ *     Esta ordem é também o que dá SENTIDO ao anti-join de `AiConversations`:
+ *     quando ele roda, as mensagens vencidas já saíram no passe anterior — então
+ *     "a conversa ainda tem mensagem" significa "ainda tem mensagem VIVA". Com a
+ *     ordem invertida o anti-join reteria toda conversa que um dia teve mensagem,
+ *     e o expurgo da entidade viraria código morto.
  *   • `Notifications.findings` é **Composition**: apagar uma notification faz
  *     deep-delete dos findings dela. Como todo finding é mais VELHO que sua
  *     notification, varrer Findings ANTES (com janela `Wn >= Wf`, garantida no
@@ -74,6 +84,87 @@ const monthsEnv = (v, d) => (Number.isFinite(Number(v)) && String(v).trim() !== 
  *   `unit`/`env`  janela em meses, vinda de env de plataforma (não do tenant)
  */
 const RETENTION_OWNED = Object.freeze({
+  // ── Camada de IA: mensagem → trace → conversa, TODAS antes de `Findings` ────
+  // A ordem é a cadeia de referências lida de fora para dentro. `AiMessages`
+  // aponta para o trace e para a conversa; `AiTraces` aponta para o achado e
+  // para a conversa; `AiConversations` não aponta para nenhuma delas. Sair nesta
+  // ordem faz cada DELETE encontrar o conjunto que o referencia já vazio — o
+  // inverso deixaria mensagem citando trace inexistente e trace citando conversa
+  // inexistente, que é uma trilha de auditoria pior do que trilha nenhuma
+  // (parece completa e mente). A conversa é a ÚLTIMA porque é ela que dá sentido
+  // às outras duas na leitura.
+  // Janela: a MESMA do achado (`RETENTION_FINDINGS_DAYS`) nas três. A conversa é
+  // derivada da evidência — sobreviver ao dado que explicou não a torna
+  // auditável, torna-a órfã.
+  // A CHAVE TEMPORAL, porém, NÃO é a mesma nas três: `createdAt` nas filhas
+  // (mensagem e trace são imutáveis — nascem no turno e o carimbo de criação É a
+  // idade delas) e `lastAt` na conversa, pelo motivo denso na entrada dela.
+
+  // Mensagem sai primeiro: nenhuma mensagem pode sobreviver ao próprio trace.
+  'mav.context.AiMessages': {
+    key: 'createdAt',
+    knob: 'RETENTION_FINDINGS_DAYS',
+  },
+
+  // ANTES de `Findings` DE PROPÓSITO (a ordem de declaração é a ordem de
+  // expurgo): o trace é acessório do achado e sai primeiro. Mesma janela —
+  // trace de achado expurgado não explica nada a ninguém, e o efeito de perder
+  // um trace é um cache miss, nunca um dado errado. `createdAt` é o carimbo da
+  // geração (o trace é sempre mais novo que o achado que ele explica).
+  'mav.context.AiTraces': {
+    key: 'createdAt',
+    knob: 'RETENTION_FINDINGS_DAYS',
+  },
+
+  // A conversa é o último elo da cadeia da IA: sai depois das mensagens e dos
+  // traces que a referenciam, e ainda assim antes de `Findings`.
+  //
+  // ── POR QUE A CHAVE TEMPORAL DESTA ENTIDADE NÃO PODE SER `createdAt` ───────
+  // É a única das três em que o carimbo de nascimento não mede a idade. Mensagem
+  // e trace são IMUTÁVEIS: nascem no turno e nunca mais mudam, então `createdAt`
+  // é literalmente há quanto tempo aquele dado existe. A conversa é o oposto —
+  // um CONTINENTE que envelhece pelo USO, não pelo nascimento.
+  // Cortar por `createdAt` apagaria uma conversa aberta há 91 dias e usada
+  // ONTEM, enquanto as mensagens e os traces do turno de ontem SOBREVIVERIAM por
+  // direito próprio (cada uma dessas entidades tem o seu próprio corte, aplicado
+  // nos passes anteriores). O estrago é duplo e nenhum dos lados é reparável:
+  //   • a conversa some da lista do usuário NO MEIO DO USO — o dono abre o
+  //     copiloto e o diálogo que ele estava tendo não existe mais;
+  //   • a trilha de auditoria fica PENDURADA: mensagens e traces apontando um
+  //     `conversation_ID` que não existe. Isso é pior do que trilha nenhuma,
+  //     porque parece completa e mente sobre o recorte da resposta — o ESCOPO da
+  //     geração (system/source/matrix) mora na conversa (ADR-0038 r.1) e some com
+  //     ela; sem a conversa ninguém reconstrói sob que teto aquele texto foi
+  //     produzido, que é exatamente o que este produto existe para não perder.
+  //
+  // `lastAt` é o carimbo certo, e não por conveniência: ele é escrito na MESMA
+  // transação atômica (`cds.tx`, srv/ai-service.js) que insere as duas mensagens
+  // e o trace do turno, com o MESMO instante. Logo `lastAt >= max(createdAt das
+  // filhas)` por construção, e "conversa vencida por lastAt" é sempre "conversa
+  // cujas filhas já saíram no passe anterior deste mesmo sweep" — a ordem de
+  // expurgo continua fechando exatamente como fechava.
+  // `not null` no CSN; e se um dia chegar nula, o predicado `<` não casa e a
+  // linha FICA — a falha é fechada, do lado de NÃO apagar.
+  //
+  // O anti-join é o SEGUNDO cadeado, redundante hoje DE PROPÓSITO: enquanto
+  // sobrar uma mensagem viva da conversa, a conversa não sai, diga `lastAt` o que
+  // disser. `lastAt` é um número que alguém precisa lembrar de escrever; o
+  // anti-join é um fato do banco. O dia em que um caminho novo gravar mensagem
+  // sem tocar `lastAt`, o carimbo mente e só o anti-join impede a órfã — a guarda
+  // tem de viver no MOTOR, não na disciplina de quem escreve. O trace vem de
+  // carona no mesmo movimento: trace de conversa só existe pareado com a mensagem
+  // `assistant` do turno, mesmo `createdAt` e mesma janela, então some junto com
+  // ela e nunca antes dela.
+  // `cursor` é OBRIGATÓRIO junto com anti-join (ver o cabeçalho do mapa): um lote
+  // inteiro pode ser de conversas ativas e retido por completo, e sem cursor o
+  // laço releria eternamente o mesmo lote sem apagar nada.
+  'mav.context.AiConversations': {
+    key: 'lastAt',
+    knob: 'RETENTION_FINDINGS_DAYS',
+    antiJoin: { entity: 'mav.context.AiMessages', fk: 'conversation_ID' },
+    cursor: true,
+  },
+
   // `NEW` fica: é trabalho pendente que o digest ainda vai entregar.
   'mav.context.Findings': {
     key: 'detectedAt',

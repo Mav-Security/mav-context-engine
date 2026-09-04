@@ -174,6 +174,7 @@ Esta seção é o **mapa de roteamento**: ache a linha cuja pergunta é a sua e 
 | | Por onde a inferência passa e quem paga por ela? | [0011](adr/ADR-0011-consumo-de-ia-via-orchestration.md) |
 | | O que é vetorizado e o que nunca pode ser? | [0012](adr/ADR-0012-grounding-gerenciado-vs-corpus.md) |
 | | A inteligência é nossa ou do copiloto do cliente? | [0037](adr/ADR-0037-motor-de-ia-embarcado-e-canal-de-agente.md) |
+| | Quem guarda o diálogo do copiloto e o que cada turno registra? | [0038](adr/ADR-0038-conversa-persistida-turno-deterministico.md) |
 | **UI** | Onde os apps de interface vivem e como são entregues? | [0002](adr/ADR-0002-apps-ui5-em-shell-separado.md) |
 | | Por onde o usuário entra no produto? | [0013](adr/ADR-0013-ui-hibrida-work-zone.md) |
 | **Comercial e conteúdo** | Em que unidade o cliente compra e o que ela cobre? | [0021](adr/ADR-0021-unidade-comercial-credito-unico.md) |

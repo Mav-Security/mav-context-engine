@@ -344,9 +344,10 @@ O trilho tem duas metades, e a fronteira entre elas é a premissa **P17** do PLA
 | Fase | Entrega | Destravada por |
 |---|---|---|
 | IA-F0 | AI Core (MAV, Extended), RG por tenant nos hooks, destination, `AiConsumptionCounters`, chamada ponta a ponta via Orchestration — **EXECUTADA em 2026-09-02** (cadeia real no DEV: `ai.ping` → 18 tokens → linha rica+espelho por SQL → extrato OData a 0.02 créditos; RG `ctx-<tenant>` real; par em [done/](work/done/PLAN_CTX_IA_FUNDACAO.md)) | F1 |
-| IA-F1 | `AiAssistService` + Context Builder + Redactor + Trace Store + explicação de achado no copiloto embutido; OpenAPI com granularidade de skill — **PLAN derivado 2026-09-03**: [PLAN_CTX_IA_COPILOTO](work/PLAN_CTX_IA_COPILOTO.md) | F5 + F7 + **IA-F0** |
+| IA-F1 | `AiAssistService` + Context Builder + Redactor + Trace Store + explicação de achado no copiloto; OpenAPI com granularidade de skill — **EXECUTADA em 2026-09-03** (cadeia real no DEV: explicação em pt e en do mesmo achado, cache com 0 ms e 0 token, trace completo por SQL, extrato a 1,77 créditos; app dedicado `ctx-copilot` com régua de performance; par em [done/](work/done/PLAN_CTX_IA_COPILOTO.md)) | F5 + F7 + **IA-F0** |
 | IA-F1a | Conteúdo do produto no Work Zone validado para navegação do Joule | F7 |
 | IA-F1b | Cadeia IAS OIDC + IPS validada/documentada (P14) | F1 |
+| IA-F1c | **Copiloto conversacional**: conversas persistidas com escopo declarado (sistema/conector/matriz), planner de análise (pergunta → `AnalysisSpec` validado por allowlist → consultas determinísticas), resposta estruturada com âncoras conferidas, idempotência por `clientTurnId` e auditoria por conversa — **EXECUTADA em 2026-09-03** ([done/PLAN_CTX_IA_CONVERSA](work/done/PLAN_CTX_IA_CONVERSA.md)) | IA-F1 |
 | IA-F2 | Sumarização, narrativa de evidência, grounding da biblioteca regulatória, ficha técnica de IA; **relatório formatado (xlsx/csv) gerado por agente** entregue pelos trilhos de evidência (Object Store + URL assinada + trilha — F6/F8a), classe aditiva *(Revisão 11 do master)* | IA-F1 |
 | IA-F3 | Consulta NL validada + **motor de simulação** contra janela histórica | IA-F1; F5/F6 (dados) |
 | IA-F4 | **Change Gate completo** + `AiRuleChangeLog` (trigger) + baseline protegida + escopos + feed ALS | IA-F3 |

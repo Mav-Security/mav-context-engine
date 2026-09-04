@@ -85,6 +85,7 @@ Só o que vigora. As substituídas estão logo abaixo, em **Arquivadas**.
 | [0035](ADR-0035-agregacao-janela-tumbling-e-estado-persistido.md) | Agregação: janela fixa ancorada na época, estado persistido por (matriz, regra, janela, grupo), disparo único por escrita condicional | Aceita |
 | [0036](ADR-0036-contagem-exactly-once-livro-de-contribuicoes.md) | Contagem exactly-once por livro de contribuições: unicidade (matriz, regra, evento), decisão por travessia derivada do livro; exclusão mútua é só otimização | Aceita |
 | [0037](ADR-0037-motor-de-ia-embarcado-e-canal-de-agente.md) | Motor de IA embarcado é o produto; copiloto, catálogo e agente de terceiro são canal de distribuição (A2A/MCP) sobre o mesmo motor | Aceita |
+| [0038](ADR-0038-conversa-persistida-turno-deterministico.md) | Diálogo de IA vive no servidor como conversa auditável de escopo declarado; cada turno remonta o contexto por código e trata texto do usuário como dado | Aceita |
 
 ### Arquivadas (`archived/`)
 

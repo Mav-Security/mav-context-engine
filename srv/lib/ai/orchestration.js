@@ -26,6 +26,10 @@
  *     falha alto, sem HTTP);
  *   - gate de teto ANTES de qualquer chamada; metering no FECHO, nunca no
  *     caminho da resposta (falha de contador loga e não derruba);
+ *   - as DUAS fases que tocam banco (gate e metering) abrem transação CURTA
+ *     PRÓPRIA (`emTxCurta`) — este módulo NÃO recebe mais um `db` emprestado
+ *     pelo chamador (PLAN_CTX_IA_CONVERSA §4.2). Invariante: nenhuma transação
+ *     aberta atravessa a chamada HTTP ao modelo;
  *   - `@sap-cloud-sdk/http-client` delega ao axios: status >= 400 REJEITA com
  *     `err.response.{status,data}` e `timeout: 0` default significa SEM
  *     timeout — por isso todo request daqui passa `timeout` explícito.
@@ -65,6 +69,61 @@ function _clearDeploymentCache() { deploymentCache = null; }
 
 function truncate(v, n = 300) {
   try { return JSON.stringify(v).slice(0, n); } catch { return String(v).slice(0, n); }
+}
+
+/**
+ * Template de mensagens do Orchestration. `system` é opcional: operações de
+ * smoke mandam só a fala do usuário; operações de produto (IA-F1+) trazem o
+ * papel do assistente do Prompt Registry, e ele vem SEMPRE como mensagem
+ * `system` — nunca concatenado no texto do usuário, que é onde entra conteúdo
+ * de terceiro (evento de log): instrução e dado não se misturam.
+ *
+ * `history` (IA-F1c, PLAN §4.2) são os turnos ANTERIORES da conversa, já
+ * pseudonimizados por quem chama (Diretiva 8: o dado cru não atravessa esta
+ * camada). Entram ENTRE o `system` e a pergunta atual, que é a ordem que o
+ * modelo lê como diálogo — histórico depois da pergunta viraria contexto de
+ * rodapé, e histórico no lugar do `system` misturaria instrução com dado.
+ *
+ * A janela é decidida por quem chama; aqui só se garante a FORMA. As duas
+ * guardas abaixo impedem, cada uma, um defeito concreto:
+ *   • papel fora de {user, assistant} — uma linha `role: 'system'` vinda do
+ *     histórico seria INSTRUÇÃO nova no meio do diálogo, que é o vetor de
+ *     injeção que a separação de papéis existe para fechar (PLAN §6-R1);
+ *   • `content` que não é string não-vazia — a mensagem `assistant` de um turno
+ *     FILTERED tem `content` NULO por desenho (a recusa é história, ADR-0038), e
+ *     sem esta guarda ela viajaria como a string "null" e o modelo a leria como
+ *     uma resposta que ele mesmo teria dado.
+ */
+function mensagens(input, system, history = []) {
+  const out = [];
+  if (system) out.push({ role: 'system', content: String(system) });
+  for (const m of Array.isArray(history) ? history : []) {
+    if (!m || (m.role !== 'user' && m.role !== 'assistant')) continue;
+    if (typeof m.content !== 'string' || !m.content) continue;
+    out.push({ role: m.role, content: m.content });
+  }
+  out.push({ role: 'user', content: String(input ?? '') });
+  return out;
+}
+
+/**
+ * Usage que veio JUNTO com um erro (o filtro de saída reprova DEPOIS de o
+ * modelo gerar, e o Orchestration devolve o consumo no corpo). Sem os 3
+ * contadores finitos, devolve null — medir pela metade é pior que não medir.
+ */
+function usageDeErro(err) {
+  const d = err && err.response && err.response.data;
+  const u = d && (d.usage
+    || (d.module_results && d.module_results.llm && d.module_results.llm.usage)
+    || (d.orchestration_result && d.orchestration_result.usage));
+  if (!u) return null;
+  const usage = {
+    promptTokens: Number(u.prompt_tokens),
+    completionTokens: Number(u.completion_tokens),
+    totalTokens: Number(u.total_tokens),
+  };
+  return [usage.promptTokens, usage.completionTokens, usage.totalTokens].every(Number.isFinite)
+    && usage.totalTokens > 0 ? usage : null;
 }
 
 /** Corpo/status de um erro axios → detalhe legível para `ai_call_failed`. */
@@ -109,20 +168,50 @@ async function resolveDeploymentPath(destination, { operation, timeoutMs }) {
 }
 
 /**
+ * Executa `fn` numa transação CURTA e PRÓPRIA do tenant.
+ *
+ * É o coração do PLAN §3.1/§4.2: NENHUMA transação aberta atravessa a chamada
+ * HTTP ao modelo. Antes, o handler emprestava a `cds.tx(req)` e ela ficava
+ * presa os 2–8 s da geração — com N usuários conversando ao mesmo tempo, o
+ * `pool.max` do tenant esgotava e o produto INTEIRO parava por causa da IA
+ * (DT-CTX-AI-TX-ABERTA-01). Aqui cada fase abre a sua, faz uma consulta curta e
+ * fecha; entre elas o pool fica livre.
+ *
+ * Desanexada de propósito (`cds.tx({tenant})`, nunca `cds.tx(req)`): o padrão
+ * sequencial-desanexado foi MEDIDO sob `cds.test`/SQLite em 2026-09-03 e NÃO
+ * trava (1 ciclo + 2 concorrentes verdes) — o deadlock que a IA-F1 mediu era
+ * exclusivo de transação ANINHADA, que é o que este helper nunca faz.
+ */
+function emTxCurta(cds, tenant, fn) {
+  return cds.tx({ tenant }, (tx) => fn(tx));
+}
+
+/**
  * Chamada ponta a ponta via Orchestration.
  *
  * @param {object} opts
  *   - tenant     tenant do turno (metering + RG; obrigatório)
  *   - operation  chave do registry de política (obrigatória; desconhecida falha alto)
- *   - input      texto do usuário/consumidor — vira o template da chamada
- *   - db, cds    handles do CONTAINER DO TENANT (gate de teto + metering)
+ *   - input      texto do usuário/consumidor — vira a mensagem `user`
+ *   - system     (opcional) papel do assistente, do Prompt Registry — vira a
+ *                mensagem `system`, separada do dado de terceiro que vai no input
+ *   - history    (opcional) turnos anteriores JÁ pseudonimizados — ver `mensagens`
+ *   - cds        handle do CONTAINER DO TENANT. Note que NÃO existe mais um
+ *                parâmetro `db`: gate de teto e metering abrem as PRÓPRIAS
+ *                transações curtas (PLAN §4.2), justamente para que nenhuma
+ *                fique aberta durante o POST de completion
  *   - timeoutMs  teto POR REQUISIÇÃO (default AI_HTTP_TIMEOUT_MS)
  *   - logger
  * @returns {Promise<{content: string, usage: {promptTokens, completionTokens, totalTokens}, model: string}>}
  */
-async function orchestrate({ tenant, operation, input, db, cds, timeoutMs = AI_HTTP_TIMEOUT_MS, logger = console }) {
+async function orchestrate({ tenant, operation, input, system, history, cds, timeoutMs = AI_HTTP_TIMEOUT_MS, logger = console }) {
   if (!tenant) throw new Error('orchestrate: tenant é obrigatório');
-  if (!db || !cds) throw new Error('orchestrate: db e cds do container do tenant são obrigatórios (gate + metering)');
+  // `cds.tx` explicitamente na guarda: sem ele o gate de teto e o metering não
+  // teriam onde rodar, e a chamada seguiria SEM teto — falha alta é o único
+  // desfecho aceitável (um handle incompleto viraria consumo não medido).
+  if (!cds || typeof cds.tx !== 'function') {
+    throw new Error('orchestrate: cds do container do tenant é obrigatório (gate + metering em txs próprias)');
+  }
   if (!Number.isInteger(timeoutMs) || timeoutMs <= 0) {
     // `timeout: 0` em axios significa SEM TIMEOUT — o socket pendurado que o
     // cabeçalho deste módulo existe para evitar.
@@ -133,8 +222,10 @@ async function orchestrate({ tenant, operation, input, db, cds, timeoutMs = AI_H
   const policy = policyOf(operation);
   if (!policy) throw asError(aiCallFailed(operation, 'operação fora do registry de política (model-policy.js)'));
 
-  // 2. gate de teto — ANTES de qualquer chamada (M-IAF-2 vigia a ordem)
-  const budget = await metering.checkBudget(db, cds, { tenant, logger });
+  // 2. gate de teto — ANTES de qualquer chamada (M-IAF-2 vigia a ordem), em tx
+  // curta PRÓPRIA que FECHA aqui: a leitura do teto não pode segurar conexão
+  // durante os 2–8 s do POST logo abaixo.
+  const budget = await emTxCurta(cds, tenant, (tx) => metering.checkBudget(tx, cds, { tenant, logger }));
   if (budget.exhausted) {
     throw asError(aiBudgetExhausted(policy.group, budget.cap, budget.used));
   }
@@ -149,7 +240,9 @@ async function orchestrate({ tenant, operation, input, db, cds, timeoutMs = AI_H
   // 4. deployment RUNNING no RG default (cacheado)
   const deploymentPath = await resolveDeploymentPath(destination, { operation, timeoutMs });
 
-  // 5. completion — shape MEDIDO (cabeçalho)
+  // 5. completion — shape MEDIDO (cabeçalho). A partir daqui NENHUMA transação
+  // está aberta (§3.1): as duas fases que tocam banco (gate acima, metering
+  // abaixo) abriram e fecharam as suas.
   let resp;
   try {
     resp = await http(destination, {
@@ -161,12 +254,35 @@ async function orchestrate({ tenant, operation, input, db, cds, timeoutMs = AI_H
         orchestration_config: {
           module_configurations: {
             llm_module_config: { model_name: policy.model_name, model_params: policy.model_params },
-            templating_module_config: { template: [{ role: 'user', content: String(input ?? '') }] },
+            templating_module_config: { template: mensagens(input, system, history) },
+            // Content filtering é MÓDULO OPT-IN do Orchestration (medido
+            // 2026-09-03) e a política de quais categorias filtrar é POR
+            // OPERAÇÃO — vem do registry, nunca daqui (ADR-0011 r.1).
+            ...(policy.filtering ? { filtering_module_config: policy.filtering } : {}),
           },
         },
       },
     });
   } catch (err) {
+    // Chamada REPROVADA ainda pode ter CUSTADO: o filtro de SAÍDA roda depois
+    // da geração, e o corpo do erro traz o usage do que já foi consumido. Sem
+    // medir isto, tokens pagos ficam fora do teto e fora do extrato — o gate
+    // do tenant vira cego para exatamente o caminho que mais se repete quando
+    // algo está errado (achado da revisão adversarial da IA-F1).
+    const gasto = usageDeErro(err);
+    if (gasto) {
+      try {
+        // Tx curta PRÓPRIA também aqui: o caminho de erro é o que mais se
+        // repete quando algo está errado, e medi-lo dentro da transação do
+        // chamador é o que prendia o pool no pior momento possível.
+        await emTxCurta(cds, tenant, (tx) => metering.record(tx, cds, {
+          operation, group: policy.group, model: policy.model_name, usage: gasto, logger,
+        }));
+        logger.warn?.(`[ai] operation=${operation} FALHOU consumindo ${gasto.totalTokens} token(s) — medido mesmo assim`);
+      } catch (e) {
+        logger.warn?.(`[ai] metering da chamada falha não registrado (${e.message})`);
+      }
+    }
     throw asError(aiCallFailed(operation, detailOf(err)));
   }
 
@@ -191,21 +307,39 @@ async function orchestrate({ tenant, operation, input, db, cds, timeoutMs = AI_H
     throw asError(aiCallFailed(operation, `usage sem os 3 contadores: ${truncate(rawUsage)}`));
   }
 
-  // 7. metering no FECHO — falha loga e NÃO derruba a resposta (M-IAF-4 vigia)
+  // 7. metering no FECHO — falha loga e NÃO derruba a resposta (M-IAF-4 vigia),
+  // em tx curta própria: a chamada HTTP já terminou, o pool voltou a ficar
+  // livre, e é só agora que o banco é tocado de novo.
   try {
-    await metering.record(db, cds, {
+    await emTxCurta(cds, tenant, (tx) => metering.record(tx, cds, {
       operation, group: policy.group, model: policy.model_name, usage, logger,
-    });
+    }));
   } catch (e) {
     logger.warn?.(`[ai] metering falhou para ${operation} (${e.message}) — resposta entregue mesmo assim`);
   }
 
-  logger.info?.(`[ai] operation=${operation} model=${policy.model_name} tokens=${usage.totalTokens}`);
-  return { content, usage, model: policy.model_name };
+  // `finish_reason` distingue resposta COMPLETA de resposta CORTADA no teto de
+  // saída. Sem lê-lo, uma explicação truncada no meio da frase é gravada como
+  // boa e servida do cache para sempre — indistinguível de uma completa
+  // (achado da revisão adversarial). Quem chama decide o que fazer; aqui o
+  // fato é registrado e devolvido.
+  const finishReason = (result.choices[0] && result.choices[0].finish_reason) || null;
+  const truncated = finishReason === 'length';
+  if (truncated) {
+    logger.warn?.(`[ai] operation=${operation} resposta TRUNCADA no teto de saída `
+      + `(max_tokens=${policy.model_params && policy.model_params.max_tokens}) — texto incompleto`);
+  }
+
+  logger.info?.(`[ai] operation=${operation} model=${policy.model_name} tokens=${usage.totalTokens}${truncated ? ' TRUNCADA' : ''}`);
+  return { content, usage, model: policy.model_name, finishReason, truncated };
 }
 
 module.exports = {
   orchestrate,
+  // Exportada para teste DIRETO: a montagem do diálogo (system → histórico →
+  // pergunta) é decisão desta camada, e grep de source prova que o código
+  // existe, nunca que ele monta a ordem certa.
+  mensagens,
   AI_DESTINATION,
   CALL_RESOURCE_GROUP,
   AI_HTTP_TIMEOUT_MS,

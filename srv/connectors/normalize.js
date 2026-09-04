@@ -834,6 +834,12 @@ const CF_FIELDS = [
       en: 'Stable identifier of who performed the action.',
     },
     example: '5a4c25e7-4c9d-4b64-9f2b-3a1e8f0f2f11',
+    // Dado pessoal: o GUID do ator É o identificador estável da PESSOA no CF
+    // (`actor.type: 'user'`). Sem esta marca, ele viajava cru enquanto o
+    // `actorId` ia pseudonimizado — e os dois no mesmo payload permitem
+    // correlacionar o pseudônimo de volta ao usuário (achado da revisão
+    // adversarial da IA-F1).
+    personalData: true,
     pick: ({ raw }) => (raw?.actor?.guid ? String(raw.actor.guid) : undefined),
   },
   {
@@ -865,6 +871,9 @@ const CF_FIELDS = [
       en: 'Identifier of the object affected by the action.',
     },
     example: '7f0d9b12-88a3-4d2c-9e51-0c6b1a2d3e4f',
+    // Dado pessoal pela MESMA razão do `actorGuid`: em evento de usuário
+    // (`target.type: 'user'`) este é o identificador estável do titular.
+    personalData: true,
     pick: ({ raw }) => (raw?.target?.guid ? String(raw.target.guid) : undefined),
   },
   {
@@ -885,6 +894,11 @@ const CF_FIELDS = [
       en: 'Name of the object affected by the action.',
     },
     example: 'meu-app-produtivo',
+    // Dado pessoal CONDICIONAL, marcado por precaução: o alvo costuma ser um
+    // app (`meu-app-produtivo`), mas em evento de usuário é o nome/login da
+    // pessoa. A marca custa um pseudônimo num nome de app; não marcar custa o
+    // nome de uma pessoa saindo cru para o provedor de LLM.
+    personalData: true,
     pick: ({ raw }) => (raw?.target?.name ? String(raw.target.name) : undefined),
   },
   {

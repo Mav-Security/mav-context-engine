@@ -47,6 +47,16 @@ const CHILD_EDGES = [
     edges: [
       // Âncora do wizard: desanexar é ato explícito do admin (PATCH system=null).
       { entity: 'mav.context.Sources', fk: 'system_ID', mode: BLOQUEIA, label: 'Sources' },
+      // Escopo de conversa do copiloto (IA-F1c) — LIMPA, e a escolha é o
+      // oposto da regra do resto do mapa DE PROPÓSITO. Nas outras arestas o
+      // filho é evidência que exige o pai vivo para significar alguma coisa;
+      // aqui o filho é o DIÁLOGO, cujo valor de auditoria (quem perguntou o
+      // quê, o que o assistente respondeu, quanto custou) não depende do
+      // cadastro continuar existindo. BLOQUEIA transformaria "conversei sobre
+      // este sistema uma vez" em impedimento permanente de excluí-lo — o
+      // copiloto viraria uma trava no cadastro. A conversa fica com o escopo
+      // nulo e a tela mostra "(escopo removido)" (PLAN §6-R5).
+      { entity: 'mav.context.AiConversations', fk: 'system_ID', mode: LIMPA, label: 'AiConversations' },
     ],
   },
   {
@@ -79,6 +89,9 @@ const CHILD_EDGES = [
       { entity: 'mav.context.RawStaging', fk: 'source_ID', mode: BLOQUEIA, label: 'RawStaging' },
       // Estado operacional puro: a janela se refaz sozinha na próxima varredura.
       { entity: 'mav.context.CooldownStates', fk: 'source_ID', mode: LIMPA, label: 'CooldownStates' },
+      // Escopo de conversa (IA-F1c): diálogo sobrevive ao cadastro — ver a
+      // justificativa completa na aresta homônima de `Systems`.
+      { entity: 'mav.context.AiConversations', fk: 'source_ID', mode: LIMPA, label: 'AiConversations' },
     ],
   },
   {
@@ -110,6 +123,12 @@ const CHILD_EDGES = [
       // Reforço: o guard de composição managed já barra antes, mas um pack
       // apontando para matriz inexistente quebraria o sync seguinte.
       { entity: 'mav.context.ContentPacks', fk: 'matrix_ID', mode: BLOQUEIA, label: 'ContentPacks' },
+      // Escopo de conversa (IA-F1c): LIMPA mesmo aqui, onde a matriz é a
+      // entidade mais protegida do mapa. O motivo é o mesmo — conversa é
+      // registro de diálogo, não evidência de classificação — e a matriz já
+      // está protegida por `Findings`/`Notifications`/`Extractions`: nenhuma
+      // exclusão real passa a depender desta linha.
+      { entity: 'mav.context.AiConversations', fk: 'matrix_ID', mode: LIMPA, label: 'AiConversations' },
       { entity: 'mav.context.Jobs', fk: 'matrix_ID', mode: BLOQUEIA_ATIVOS_ANULA_TERMINAIS, label: 'Jobs', activeWhere: JOB_ATIVO },
       { entity: 'mav.context.CooldownStates', fk: 'matrix_ID', mode: LIMPA, label: 'CooldownStates' },
       { entity: 'mav.context.AggregateStates', fk: 'matrix_ID', mode: LIMPA, label: 'AggregateStates' },

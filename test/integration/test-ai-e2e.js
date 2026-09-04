@@ -66,9 +66,14 @@ function say(m) { console.log(m); }
   const dbCapturador = { async run(q) { if (q === null) return null; return (q && q.op) ? null : 1; } };
   void db; void dbCapturador;
 
+  // `orchestrate` não recebe mais `db` (PLAN_CTX_IA_CONVERSA §4.2): ele abre as
+  // PRÓPRIAS transações curtas para o gate de teto e o metering. O dublê de
+  // `cds` resolve `tx` no db falso — é por ele que as gravações do metering
+  // continuam sendo capturadas em `gravadas`.
+  const dbFalso = { async run() { return null; } };
   const r = await orchestration.orchestrate({
     tenant: 't-e2e', operation: 'ai.ping', input: 'Responda com uma única palavra: OK',
-    db: { async run() { return null; } }, cds: { ql }, logger: console,
+    cds: { ql, tx: async (_ctx, fn) => fn(dbFalso) }, logger: console,
   });
 
   assert.ok(typeof r.content === 'string' && r.content.trim().length > 0, 'content vazio');

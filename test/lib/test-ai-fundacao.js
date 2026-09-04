@@ -74,6 +74,17 @@ const ql = {
 };
 const cdsFake = { ql };
 
+/**
+ * `cds` do container COM transação curta.
+ *
+ * `orchestrate` não recebe mais um `db` emprestado (PLAN_CTX_IA_CONVERSA §4.2):
+ * o gate de teto e o metering abrem as PRÓPRIAS `cds.tx({tenant})`, justamente
+ * para nenhuma transação ficar aberta durante o POST de completion. O dublê
+ * resolve a tx no db do caso — explícito, e não num slot global, para o caso
+ * declarar em qual banco ele mede.
+ */
+const cdsCom = (db) => ({ ql, tx: async (_ctx, fn) => fn(db) });
+
 /** db falso scriptável: handlers por op+entity; registra tudo em `calls`. */
 function fakeDb(script = {}) {
   const calls = [];
@@ -156,7 +167,7 @@ function fontes(sub) {
     const ch = transporte(roteador());
     const db = fakeDb();
     const r = await orchestration.orchestrate({
-      tenant: 't1', operation: 'ai.ping', input: 'diga OK', db, cds: cdsFake, logger: { info() {}, warn() {} },
+      tenant: 't1', operation: 'ai.ping', input: 'diga OK', cds: cdsCom(db), logger: { info() {}, warn() {} },
     });
     assert.strictEqual(r.content, 'OK');
     assert.deepStrictEqual(r.usage, { promptTokens: 16, completionTokens: 2, totalTokens: 18 });
@@ -176,7 +187,7 @@ function fontes(sub) {
     reset();
     const ch = transporte(roteador());
     await assert.rejects(
-      orchestration.orchestrate({ tenant: 't1', operation: 'ai.inexistente', db: fakeDb(), cds: cdsFake }),
+      orchestration.orchestrate({ tenant: 't1', operation: 'ai.inexistente', cds: cdsCom(fakeDb()) }),
       (e) => e.code === 'ai_call_failed'
     );
     assert.strictEqual(ch.length, 0, `esperado 0 chamadas HTTP, houve ${ch.length}`);
@@ -248,7 +259,7 @@ function fontes(sub) {
     const ch = transporte(roteador());
     const db = fakeDb({ [`SELECT:${metering.AI_COUNTERS}`]: tabelaTokens([{ period: mesCorrente, totalTokens: 18 }]) });
     await assert.rejects(
-      orchestration.orchestrate({ tenant: 't1', operation: 'ai.ping', db, cds: cdsFake, logger: { warn() {} } }),
+      orchestration.orchestrate({ tenant: 't1', operation: 'ai.ping', cds: cdsCom(db), logger: { warn() {} } }),
       (e) => e.code === 'ai_budget_exhausted' && e.status === 429
     );
     assert.strictEqual(ch.length, 0,
@@ -264,7 +275,7 @@ function fontes(sub) {
       { period: mesCorrente, totalTokens: 18 },
     ]) });
     const r = await orchestration.orchestrate({
-      tenant: 't1', operation: 'ai.ping', db, cds: cdsFake, logger: { info() {}, warn() {} },
+      tenant: 't1', operation: 'ai.ping', cds: cdsCom(db), logger: { info() {}, warn() {} },
     });
     assert.strictEqual(r.content, 'OK',
       'com 18/1000 no mês a chamada tem de passar — se recusou, usedThisMonth somou a história inteira (predicado de período ignorado)');
@@ -278,7 +289,7 @@ function fontes(sub) {
     const avisos = [];
     const db = fakeDb({ INSERT: () => { throw new Error('banco caiu no fecho'); } });
     const r = await orchestration.orchestrate({
-      tenant: 't1', operation: 'ai.ping', db, cds: cdsFake,
+      tenant: 't1', operation: 'ai.ping', cds: cdsCom(db),
       logger: { info() {}, warn: (m) => avisos.push(m) },
     });
     assert.strictEqual(r.content, 'OK', 'a resposta tem de sobreviver ao contador');

@@ -1,0 +1,270 @@
+# 07 — Copiloto de IA
+
+O `AiAssistService`: explicação de achado em linguagem natural, o Trace Store que registra como cada texto foi produzido e o contrato de skill publicado para canais de agente.
+
+**Base:** `/ai` · **Autenticação:** XSUAA (token do assinante) · **Escopo:** `AI.Read` · **Frentes:** IA-F1 (explicação de achado) e IA-F1c (conversa por escopo, [ADR-0038](../architecture/adr/ADR-0038-conversa-persistida-turno-deterministico.md)).
+
+> **Serviço apartado de propósito.** Geração NÃO mora no `MainService`: o `AiAssistService` não tem nenhuma entidade gravável nem action que mude configuração, e o apartamento é verificável em revisão (master §11.1). Quando a agência chegar (IA-F4+), ela nasce no `RuleOpsService`, com Change Gate próprio. Conversa lê e explica — persistir a própria conversa é registro interno do serviço, não caminho de escrita para o cliente.
+
+> **Caminho absoluto.** `@path: '/ai'` responde em `/ai`, não em `/odata/v4/ai` — mesma convenção do `/main`. Pelo shell, a URL é a convencional e o approuter reescreve.
+
+---
+
+## 1. Duas superfícies de geração, dois regimes
+
+| Operação | Unidade | Grounding | Cacheável? |
+|---|---|---|---|
+| `explainFinding` (§2) | 1 achado → 1 explicação | o achado, a versão publicada da regra e o evento normalizado | **Sim** — o trace É o cache (§6) |
+| `chat` (§3) | 1 turno de uma conversa persistida | o **escopo** da conversa, refinado pelo plano de análise validado do turno, mais a janela de histórico | **Não** — a janela de histórico muda a cada turno, então cache viraria mecanismo morto ([ADR-0038](../architecture/adr/ADR-0038-conversa-persistida-turno-deterministico.md)) |
+
+As duas compartilham tudo que é determinístico: montagem do contexto por código (§5), pseudonimização antes da inferência, política de modelo/filtro por operação no registry e registro no Trace Store (§8). O que muda é a unidade de auditoria — chamada avulsa contra conversa inteira.
+
+## 2. `explainFinding` — explicar um achado
+
+`POST /ai/explainFinding` · corpo `{ "finding": "<uuid>" }` · escopo `AI.Read`
+
+Devolve a explicação do achado em linguagem natural, ancorada nos fatos do próprio achado.
+
+```json
+{ "content": "A regra 'Role collection criada' disparou porque…",
+  "anchors": "[\"Role collection criada\", \"rolecollection.created\"]",
+  "cached": false, "traceId": "…", "model": "gpt-4o-mini",
+  "outcome": "OK", "code": null, "message": null, "locale": "pt",
+  "durationMs": 3412, "promptTokens": 700, "completionTokens": 120 }
+```
+
+*(exemplo ilustrativo)*
+
+| Campo | Significado |
+|---|---|
+| `content` | O texto gerado. **Nulo** quando `outcome != 'OK'` |
+| `anchors` | JSON array (serializado) dos fatos do contexto que a geração citou — o cliente faz `JSON.parse` |
+| `cached` | `true` = veio do Trace Store, **sem chamada ao modelo e sem custo** (§6) |
+| `outcome` | `OK` \| `FILTERED` (§7) |
+| `code` / `message` | Preenchidos só em `FILTERED`: `ai_content_filtered` + texto pronto para exibir |
+| `locale` | Idioma em que a explicação foi gerada — vem do request e é **parte da chave do cache** |
+| `durationMs` / `promptTokens` / `completionTokens` | Régua de performance da chamada; `durationMs` é 0 em resposta cacheada |
+
+Erros (envelope padrão — [00_Contrato_de_Erro.md](00_Contrato_de_Erro.md)): `entity_not_found_by_id` (404, achado inexistente ou de outro tenant), `ai_budget_exhausted` (429, teto de tokens do tenant — herdado da IA-F0), `ai_call_failed` (502).
+
+**Assimetria declarada de âncoras.** As `anchors` desta operação seguem o protocolo v1 — o modelo devolve uma linha `ANCHORS` e o produto a lê como rótulos, sem conferir contra uma lista de ids citáveis. O `chat` usa o regime mais forte da §3.4. A assimetria é aceita e conhecida: `explainFinding` continua no contrato publicado (a IA-F7 o consome), e migra para o regime novo junto com a superfície de UI que voltar a exibi-lo.
+
+## 3. `chat` — conversar sobre um recorte
+
+`POST /ai/chat` · escopo `AI.Read`
+
+```json
+{ "conversation": null,
+  "message": "Compare os achados críticos desta semana com a semana anterior.",
+  "scope": { "system": "<uuid>", "source": null, "matrix": "<uuid>" },
+  "clientTurnId": "11111111-1111-4111-8111-111111111111" }
+```
+
+*(exemplo ilustrativo — 1º turno: sem `conversation`, com `scope`)*
+
+| Parâmetro | Obrigatório | Uso |
+|---|---|---|
+| `conversation` | não | Ausente = **cria** a conversa com o `scope` informado. Presente = continua a conversa existente |
+| `message` | **sim** | A pergunta, texto livre. Acima de `AI_CHAT_INPUT_MAX_CHARS` → `ai_input_too_long` (400) antes de qualquer geração |
+| `scope` | não | `{ system, source, matrix }`, todos opcionais e independentes; nenhum = tenant inteiro. **Ignorado quando `conversation` vem** — o escopo é imutável depois da criação (§3.1) |
+| `clientTurnId` | **sim** | UUID gerado pelo cliente **por envio** e reusado no retry — é a chave de idempotência do turno (§3.5) |
+
+O idioma da resposta vem da sessão do usuário (`Accept-Language`, propagado pelo shell), nunca de opção dentro do chat: conversa é diálogo na língua de trabalho de quem pergunta, e o turno registra em qual respondeu ([ADR-0038](../architecture/adr/ADR-0038-conversa-persistida-turno-deterministico.md) r.5).
+
+### 3.0 `ChatResult`, campo a campo
+
+```json
+{ "conversationId": "…", "seq": 4,
+  "content": "Nos últimos 7 dias houve 312 achados críticos, 37% acima…",
+  "anchors": "[\"agg:criticality:CRITICAL\",\"series:current\",\"series:previous\"]",
+  "outcome": "OK", "code": null, "message": null,
+  "truncated": false, "model": "gpt-4o-mini", "locale": "pt",
+  "plan": "{\"view\":\"findings\",\"period\":{\"days\":7},\"comparisonPeriod\":…}",
+  "plannerOutcome": "PLANNED",
+  "followUps": "[\"Qual conector concentra os críticos?\"]",
+  "replayed": false,
+  "durationMs": 5120, "promptTokens": 1430, "completionTokens": 260 }
+```
+
+*(exemplo ilustrativo)*
+
+| Campo | Significado |
+|---|---|
+| `conversationId` | A conversa — **devolvido inclusive no replay** do 1º turno, que é o único jeito de o cliente descobri-lo quando a primeira resposta se perdeu (§3.5) |
+| `seq` | Posição na ordem total da conversa. Cada turno ocupa duas posições consecutivas em `AiMessages`: a pergunta do usuário e a resposta do assistente |
+| `content` | O texto da resposta. **Nulo** quando `outcome != 'OK'` |
+| `anchors` | JSON array (serializado) dos ids citáveis que a resposta usou — **já filtrados** contra a evidência do turno (§3.4) |
+| `outcome` | `OK` \| `FILTERED` (§3.6) |
+| `code` / `message` | Preenchidos só em `FILTERED`: `ai_content_filtered` + texto pronto para exibir |
+| `truncated` | `true` = o modelo bateu no teto de saída e o texto está **incompleto**. É ressalva sobre a resposta, não medida de custo: quem exibe mostra junto do texto |
+| `model` / `locale` | Modelo efetivo (do registry de política, nunca do request) e idioma em que respondeu |
+| `plan` | O `AnalysisSpec` **aplicado** (JSON), depois da validação e da interseção com o escopo — é o que alimenta os chips "Análise aplicada". Nunca o que o modelo pediu: o que o produto executou (§3.2) |
+| `plannerOutcome` | `PLANNED` \| `DEFAULT` \| `FALLBACK` (§3.2) |
+| `followUps` | JSON array com até 3 sugestões de pergunta seguinte (≤80 chars cada), tratadas como texto |
+| `replayed` | `true` = retry idempotente; este turno já existia e **nada foi gerado nem cobrado** (§3.5) |
+| `durationMs` / `promptTokens` / `completionTokens` | Totais **do turno**: plano + resposta somados. Um turno analítico paga duas gerações, e a régua não esconde isso |
+
+Um turno bem-sucedido persiste, atomicamente, duas `AiMessages` (usuário e assistente), um `AiTraces` atribuído à conversa e o incremento de `turns`/`lastAt` na conversa.
+
+### 3.1 Os dois níveis de recorte — teto e lente
+
+O **escopo da conversa** (`scope` na criação) é o TETO do que aquela conversa pode enxergar, e é **imutável** dali em diante ([ADR-0038](../architecture/adr/ADR-0038-conversa-persistida-turno-deterministico.md) r.1): trocar de recorte é abrir outra conversa, não reescrever o passado da atual — é isso que faz uma conversa ser uma unidade de auditoria em vez de um fio solto.
+
+Os **filtros do turno** — derivados da pergunta pelo planner (§3.2) — são a lente dentro desse teto: eles **estreitam, nunca alargam**. O spec validado é ANDado com o escopo antes de qualquer consulta, então uma pergunta que aponta para fora do teto ("e o sistema X?" numa conversa escopada no sistema Y) não vaza: aquela faceta da evidência sai **vazia**, com uma nota estruturada, e o assistente responde honestamente que o recorte está fora do escopo desta conversa e sugere abrir outra. A garantia é da consulta, não da boa vontade do prompt.
+
+> Escopo apagado depois (a `Source` ou a `RuleMatrix` foi removida) deixa a associação nula: a conversa continua legível e auditável, exibida como "(escopo removido)". Auditoria não pode quebrar porque um cadastro mudou.
+
+### 3.2 O planner — a pergunta vira plano, o plano vira consulta
+
+```text
+pergunta (pseudonimizada) ─► copilot.plan ─► AnalysisSpec (JSON) ─► validação por allowlist
+                                                                    ∧ interseção com o escopo
+                                                                    ▼
+                                          consultas determinísticas ─► evidência ─► copilot.chat
+```
+
+**O modelo nunca gera SQL nem CQN.** Ele devolve um plano declarativo — `{ view, period, comparisonPeriod?, filters[], groupBy[], metrics[], orderBy?, limit? }` — e quem decide se aquilo é executável é o perímetro, contra um registry fechado de vistas:
+
+| Vista | Dimensões aceitas | Métricas |
+|---|---|---|
+| `findings` | `criticality`, `status`, `rule`, `matrix`, `source`, `system`, `day` + as chaves do catálogo de vocabulário | `count` |
+| `jobs` | `kind`, `status`, `source`, `matrix`, `day` | `count`, `avgAttempts` |
+
+Campo, métrica ou agrupamento fora da vista é descartado; `period` e `limit` acima de `AI_CHAT_SPEC_MAX_DAYS`/`AI_CHAT_SPEC_MAX_ROWS` são **clampados** (o trace grava o aplicado, não o pedido). Valores de filtro chegam pseudonimizados — a pergunta vai ao planner com o mesmo HMAC da evidência — e são revertidos pelo dicionário do turno antes da consulta: o dado cru nunca sai do perímetro e o filtro mesmo assim funciona. Referência por nome ("a matriz LGPD") resolve por lookup determinístico dentro do tenant; ambígua ou inexistente vira nota de evidência, nunca chute.
+
+**A resposta nunca é bloqueada pelo planner** — o desfecho fica registrado, e é isso que `plannerOutcome` conta:
+
+| `plannerOutcome` | O que aconteceu | O que o cliente faz |
+|---|---|---|
+| `PLANNED` | O plano foi validado e o recorte aplicado (período, comparação, filtros, agrupamento) | Exibe os chips "Análise aplicada" a partir do `plan` |
+| `DEFAULT` | A pergunta não pedia recorte analítico ("como está?") — a evidência é o retrato padrão do escopo | Idem, com o recorte padrão |
+| `FALLBACK` | O plano era inválido (JSON quebrado, vista desconhecida, plano inteiro fora da allowlist). A resposta **sai assim mesmo**, com o retrato padrão, e a degradação fica no trace | **Não exibe chips de análise** — a UI não finge um recorte que não houve |
+
+O plano aplicado é persistido em `AiTraces.plan` por turno: a auditoria mostra o que FOI analisado, não o que o modelo quis analisar. Como o plano não é determinístico entre execuções da mesma pergunta, a reprodutibilidade vem do plano **gravado**, nunca da repetição da chamada.
+
+### 3.3 Agregados são a conta; `examples` é ilustração
+
+Todo número da resposta — contagem, ranking, delta entre janelas — vem de **consulta agregada no banco**. A comparação de períodos é a mesma consulta na janela deslocada, com as séries rotuladas `current`/`previous` e o delta calculado no perímetro. As linhas compactas que entram na evidência sob a chave `examples` (até `AI_CHAT_CONTEXT_MAX_FINDINGS`, com até `AI_CHAT_FINDING_ATTRS` atributos cada) existem para ilustrar e permitir drill-down — nunca como base de cálculo.
+
+A distinção não é preciosismo. Num tenant com milhões de achados, pedir ao modelo que raciocine sobre uma amostra de 10 produz *"existem 10 falhas"* dito com total convicção — uma contagem errada indistinguível de uma certa. Por isso a defesa está na **estrutura** do contexto, e não só no texto do prompt: toda lista truncada declara o universo de onde saiu (`examples: 10 de 1.284`, `topRules: top 5 de 37`). A forma-alvo da resposta é "existem 1.284 falhas, 37% acima da janela anterior; os três padrões principais são X/Y/Z; exemplos: A/B/C".
+
+### 3.4 Âncoras validadas — o modelo escolhe, o perímetro confere
+
+A evidência do turno enumera os ids citáveis (`CITABLE_IDS`): `agg:<dimensão>:<valor>`, `series:current`/`series:previous`, `finding:<uuid>`, `job:<uuid>`, `rule:<uuid>`. A geração devolve `{ answer, anchorIds, followUps }` e o backend **descarta em silêncio toda âncora que não esteja na lista daquele turno**.
+
+A consequência é o que o usuário vê: um chip de "Fontes citadas" sempre aponta para um elemento real da evidência que fundamentou aquela resposta — não existe o modo de falha "citação plausível para um id que nunca existiu". Salvaguarda herdada da IA-F1: âncora malformada é **ausência de âncora, não erro**; se o JSON da resposta vier imparseável (truncagem no teto, formato divergente), `content` recebe o texto bruto e `anchors`/`followUps` saem vazios. A resposta nunca se perde por causa do envelope.
+
+### 3.5 Idempotência: `clientTurnId` e o retry que não cobra duas vezes
+
+`clientTurnId` é **obrigatório**. O cliente gera um UUID por envio e **reusa exatamente o mesmo** no retry. O problema real é banal e caro: o turno gerou, o servidor persistiu, a resposta HTTP se perdeu no caminho e o cliente reenviou — sem idempotência isso seria uma segunda geração paga e um turno duplicado na conversa.
+
+Dois degraus, no padrão guarda-mais-árbitro:
+
+1. **Fast-path, antes de qualquer chamada ao modelo** — `clientTurnId` já persistido no tenant devolve o turno pronto com `replayed: true` e **custo zero**; nem o planner roda. A busca é pelo `clientTurnId` sozinho, sem exigir `conversation`, porque o caso mais traiçoeiro é justamente o retry do **primeiro** turno: o cliente nunca soube o `conversationId`, e é o replay que o entrega. Linha de outro dono não casa — segue como turno novo.
+2. **A UNIQUE global do turno** arbitra o retry que chega enquanto o original ainda está gerando: o perdedor da fase de gravação relê o turno do vencedor e devolve o mesmo resultado.
+
+Janela residual aceita e conhecida: dois requests do mesmo `clientTurnId` gerando em paralelo pagam duas gerações e persistem **uma**. Custo raro, consistência sempre.
+
+Envio concorrente de turnos **diferentes** na mesma conversa é outro problema e tem outro mecanismo: a conversa carrega `turns` como token otimista e o segundo turno recebe `ai_conversation_busy` (409) sem nada meio-gravado. A UI trava o envio em voo — o erro é o cinto, não o fluxo.
+
+### 3.6 `FILTERED` é desfecho, não erro
+
+Bloqueio do content filter (na geração do plano **ou** na da resposta) devolve **200** com `outcome: 'FILTERED'`, `content: null` e `code`/`message` preenchidos — mesmo regime das sondas do produto (§7). A mensagem do assistente é persistida com `content` nulo: a recusa é parte da história da conversa, e o turno seguinte funciona normalmente.
+
+### 3.7 Erros tipados da conversa
+
+Envelope padrão — [00_Contrato_de_Erro.md](00_Contrato_de_Erro.md). Nenhum destes é `FILTERED`, que é resultado (§3.6).
+
+| Código | Status | Quando |
+|---|---|---|
+| `ai_input_too_long` | 400 | `message` acima de `AI_CHAT_INPUT_MAX_CHARS`. Recusado antes de qualquer geração — nada persistido, nada cobrado |
+| `ai_conversation_forbidden` | 403 | Tentativa de **continuar** conversa de outro dono. `Admin`/`TenantAdmin` leem todas, mas continuar segue sendo só das próprias (§4) |
+| `ai_scope_not_found` | 404 | `scope` aponta para `System`/`Source`/`RuleMatrix` inexistente no tenant. Verificado antes de gerar |
+| `ai_conversation_not_found` | 404 | `conversation` inexistente no tenant |
+| `ai_conversation_busy` | 409 | Outro turno concluiu entre as fases deste (§3.5). Recarregar a conversa e reenviar |
+
+Herdados da IA-F0: `ai_budget_exhausted` (429) e `ai_call_failed` (502).
+
+## 4. Ler a conversa: `conversationStats` e as projeções
+
+`GET /ai/conversationStats(conversation=<uuid>)` · function (leitura pura, sem corpo) — agregado calculado em SQL:
+
+| Campo | Significado |
+|---|---|
+| `turns` | Turnos concluídos |
+| `promptTokens` / `completionTokens` | Somas do diálogo inteiro |
+| `avgDurationMs` | Latência média por turno |
+| `filtered` / `truncated` | Quantas respostas foram recusadas pelo filtro e quantas saíram cortadas no teto |
+
+A function existe para que o painel de desempenho **nunca precise arrastar o texto das mensagens** para contar tokens: somar no banco custa uma consulta; paginar `LargeString` para somar no cliente custa a conversa inteira na rede a cada abertura de tela.
+
+`GET /ai/AiConversations` · `@readonly` — uma linha por conversa: `title` (a 1ª mensagem truncada em 120 chars — título gerado por IA seria custo por conversa para valor cosmético), `turns`, `lastAt`, `createdBy`, `createdAt` e o escopo achatado em `systemId`/`systemName`, `sourceId`/`sourceName`, `matrixId`/`matrixName`.
+
+`GET /ai/AiMessages` · `@readonly` — `conversationId`, `seq`, `role` (`user` \| `assistant`), `content`, `traceId`, `clientTurnId`, `createdAt`.
+
+As **associações são excluídas das duas projeções** de propósito, exatamente como em `AiTraces` (§8): projeção que exponha a association faz o CAP publicar a entidade-alvo navegável aqui — uma segunda porta de leitura sob outro escopo. Quem precisa do alvo usa o id cru e o serviço dono dele.
+
+**Visibilidade por dono** (guarda no serviço, nunca só na UI):
+
+| Papel | Lê | Continua |
+|---|---|---|
+| `AI.Read` (dono) | as próprias conversas | as próprias |
+| `AI.Read` + `Admin`/`TenantAdmin` | **todas** as do tenant (auditoria) | só as próprias |
+
+Auditar é ler; conversar no nome de outro não é auditoria, é escrever no diálogo alheio — daí a assimetria.
+
+## 5. Como o contexto é montado (e o que NUNCA sai daqui)
+
+Antes de qualquer chamada ao modelo, o produto monta um **contexto tipado e determinístico** — `srv/lib/ai/context-builder.js` para o achado, `srv/lib/ai/context-builder-scoped.js` para o recorte da conversa. Três garantias, iguais nas duas superfícies:
+
+1. **Allowlist estrutural** — do payload do evento entram SÓ as chaves do catálogo de vocabulário ([01_Motor_de_Regras.md](01_Motor_de_Regras.md)). Campo que uma porta de ingestão traga e o catálogo não declare **nunca** chega ao modelo, sem ninguém precisar lembrar de bloqueá-lo.
+2. **Pseudonimização antes da inferência** — os campos que o catálogo marca como dado pessoal saem como `<campo>_<hash>` (`srv/lib/ai/redactor.js`, perfil `catalog-v1`), determinístico dentro do tenant e inútil fora dele. Isso é **adicional** ao data masking do próprio Orchestration. Na conversa, a mesma varredura passa pela pergunta e pelo histórico: um e-mail citado na pergunta e o mesmo e-mail presente na evidência convergem no **mesmo pseudônimo**, e é essa convergência que faz a resposta ser útil sem expor o dado.
+3. **Teto explícito de atributos** (`CONTEXT_MAX_ATTRIBUTES` no achado, `AI_CHAT_FINDING_ATTRS` na linha de exemplo) com corte alfabético e marca `truncated` no contexto — o modelo sabe quando a foto está incompleta.
+
+Nenhuma dessas etapas usa IA: são código determinístico, e é isso que torna o cache do §6 possível.
+
+**O texto do usuário é dado, nunca instrução** ([ADR-0038](../architecture/adr/ADR-0038-conversa-persistida-turno-deterministico.md) r.3): pergunta e histórico viajam em papel `user`; as regras de comportamento viajam em papel de sistema e são geradas só pelo produto, sem interpolar dado do tenant. O histórico é uma **janela** de `AI_CHAT_HISTORY_MAX_TURNS` turnos, e o prompt diz isso ao modelo — afirmar sobre turnos fora da janela ("você nunca perguntou X") seria inverificável.
+
+## 6. Cache: o trace É o cache — e por que a conversa fica de fora
+
+A mesma linha que registra "como este texto foi produzido" é a que serve a repetição ([ADR-0011](../architecture/adr/ADR-0011-consumo-de-ia-via-orchestration.md) r.6). Chave: **achado + prompt + versão do prompt + hash do contexto + idioma**.
+
+A consequência prática é que **a invalidação é estrutural, não uma política**: a evidência mudou ⇒ o hash muda ⇒ a próxima pergunta é um miss natural. Não existe TTL, flag de invalidação nem job de limpeza — e não existe o modo de falha "cache serve texto velho para evidência nova".
+
+Repetir a mesma pergunta em `explainFinding` devolve `cached: true`, com `durationMs: 0` e **zero consumo** de tokens. Perguntar em outro idioma é outra chave: pt e en coexistem para o mesmo achado.
+
+**Diálogo não cacheia**, por construção: a janela de histórico muda a cada turno, então a chave nunca repetiria e o mecanismo nasceria morto. Traces de conversa têm `finding` nulo e, como NULL é distinto para HANA e para SQLite, **não disputam a chave de cache** — o cache do achado segue intacto. A economia da conversa vem de grounding enxuto e da janela de histórico, não de cache; a repetição barata que existe ali é a idempotência do turno (§3.5), que é outro mecanismo com outra finalidade.
+
+## 7. Content filter: desfecho, não falha
+
+O produto ingere log de terceiros por construção, e uma evidência pode carregar texto que o filtro de segurança recusa processar. Quando isso acontece, a resposta é **200** com `outcome: 'FILTERED'`, `content: null` e `code`/`message` preenchidos — mesmo regime das sondas do produto (diagnóstico viaja no resultado). O bloqueio **fica registrado** no Trace Store com `outcome: 'FILTERED'`; o achado, a evidência e a notificação seguem intactos.
+
+O filtro é módulo do Orchestration declarado **por operação** no registry de política (`srv/lib/ai/model-policy.js`) — trocar modelo ou ajustar categorias é editar o registry, nunca o call site. As três operações de geração de hoje — `finding.explain`, `copilot.plan` e `copilot.chat` — declaram filtro estrito; a sonda de fundação `ai.ping` não gera texto de produto e fica fora. Medição de 2026-09-03: sem o módulo declarado **não existe filtro** (o provedor responde 200 e o modelo apenas se recusa educadamente, o que é indistinguível de uma resposta boa).
+
+Planner e resposta serem operações **separadas** no registry tem um efeito de governança: cada uma gera sua linha rica de metering, e o custo do plano fica visível e separável do custo do texto.
+
+## 8. `AiTraces` — o Trace Store
+
+`GET /ai/AiTraces` · `@readonly` · escopo `AI.Read`
+
+Uma linha por geração: `findingId`, `conversationId`, `operation`, `promptId`/`promptVersion`, `model`, `contextHash`, `maskingProfile`, `locale`, `outcome`, `output`, `anchors`, `plan`, `plannerOutcome`, `promptTokens`, `completionTokens`, `durationMs`, `createdBy`, `createdAt`.
+
+`findingId` e `conversationId` são **ambos anuláveis e mutuamente exclusivos na prática**: o trace de `explainFinding` aponta para um achado, o de um turno de conversa aponta para a conversa (um turno analisa um recorte, não um achado único). `plan`/`plannerOutcome` só existem no segundo caso, e são o que torna a análise auditável depois do fato.
+
+Serve a três leituras: auditoria ("como este texto foi produzido"), cache (§6) e **performance agregada** — `durationMs` e tokens por geração são o insumo medido para decidir onde o copiloto deve viver no produto.
+
+A escrita é interna do handler: o serviço não tem caminho de escrita, e a projeção é `@readonly`. A associação ao achado é exposta como `findingId` (id cru) de propósito — projeção com a associação faria o CAP publicar `/Findings` aqui, uma segunda porta de leitura de achados sob outro escopo. Retenção: mesma janela dos achados (`RETENTION_FINDINGS_DAYS`), expurgando `AiMessages` → `AiTraces` → `AiConversations` **antes** de `Findings` — mensagem nunca sobrevive ao próprio trace, e trace nunca sobrevive ao achado que explica.
+
+## 9. Prompts versionados
+
+Os templates vivem no repositório (`srv/ai/prompts/<id>.<versão>.md`) e o par (id, versão) é **imutável**: mudar o texto de um prompt publicado é criar `v2`, nunca editar o `v1`. A versão é chave do cache e do trace — editar no lugar faria explicações antigas serem servidas como se tivessem nascido do texto novo, e o trace mentiria sobre como o texto foi produzido.
+
+Hoje: `explain-finding.v1` (§2), `plan-analysis.v1` (o tradutor de pergunta em `AnalysisSpec`, §3.2) e `chat-scoped.v1` (a resposta da conversa, §3.3/§3.4).
+
+## 10. Contrato de skill (OpenAPI)
+
+[`openapi/ai-assist.v1.json`](openapi/ai-assist.v1.json), gerado do CDS por `npm run gen:openapi` e verificado no lint (artefato defasado reprova). É o contrato que os canais de agente da IA-F7 (A2A/BYOA, Joule) consomem — publicado desde já para que o canal seja adaptador sobre o motor, nunca o contrário.
+
+## 11. Coleção de requests
+
+Exemplos executáveis: [`requests/ia.http`](requests/ia.http).

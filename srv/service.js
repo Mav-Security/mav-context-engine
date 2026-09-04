@@ -2489,7 +2489,11 @@ module.exports = cds.service.impl(function () {
    * que garante que a resposta reflita a autorização REAL da chamada seguinte,
    * na superfície em que ela está sendo feita.
    */
-  const PAPEIS_DO_PRODUTO = ['Viewer', 'Admin', 'TenantAdmin'];
+  // Papel novo aqui é obrigatório, não opcional: a UI decide o que MOSTRAR por
+  // esta lista, então escopo ausente = feature inteira invisível em produção,
+  // com o backend liberando e a tela escondendo (achado da revisão adversarial
+  // da IA-F1 — o copiloto nasceria inerte).
+  const PAPEIS_DO_PRODUTO = ['Viewer', 'Admin', 'TenantAdmin', 'AI.Read'];
   this.on('myScopes', (req) => PAPEIS_DO_PRODUTO.filter((papel) => req.user.is(papel)));
 
   /**

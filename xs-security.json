@@ -18,6 +18,10 @@
     {
       "name": "$XSAPPNAME.TenantAdmin",
       "description": "Administração da assinatura: settings do tenant e usuários"
+    },
+    {
+      "name": "$XSAPPNAME.AI.Read",
+      "description": "IA — geração somente-leitura (copiloto: explicar achado). Nunca colapsado com Author/Activate"
     }
   ],
   "attributes": [],
@@ -25,17 +29,17 @@
     {
       "name": "Viewer",
       "description": "MAV Context Engine — leitura",
-      "scope-references": ["$XSAPPNAME.Viewer"]
+      "scope-references": ["$XSAPPNAME.Viewer", "$XSAPPNAME.AI.Read"]
     },
     {
       "name": "Admin",
       "description": "MAV Context Engine — administração do produto",
-      "scope-references": ["$XSAPPNAME.Viewer", "$XSAPPNAME.Admin"]
+      "scope-references": ["$XSAPPNAME.Viewer", "$XSAPPNAME.Admin", "$XSAPPNAME.AI.Read"]
     },
     {
       "name": "TenantAdmin",
       "description": "MAV Context Engine — administração da assinatura",
-      "scope-references": ["$XSAPPNAME.Viewer", "$XSAPPNAME.Admin", "$XSAPPNAME.TenantAdmin"]
+      "scope-references": ["$XSAPPNAME.Viewer", "$XSAPPNAME.Admin", "$XSAPPNAME.TenantAdmin", "$XSAPPNAME.AI.Read"]
     }
   ]
 }

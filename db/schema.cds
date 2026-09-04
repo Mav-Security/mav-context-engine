@@ -549,11 +549,10 @@ entity Findings : cuid {
   detectedAt  : Timestamp not null;
   notification: Association to Notifications;   // preenchida quando entra num digest
 
-  // PENDENTE-CONSUMIDOR(IA-F*): snapshot dos atributos avaliados como rótulo
-  // de treino. Não nasce ativo porque é RECONSTITUÍVEL — `Events.normalized` e
-  // `RuleVersions.definition` são imutáveis e persistidos; duplicar agora seria
-  // dado sem consumidor (invariante 11).
-  // evaluatedAttributes : LargeString;
+  // Snapshot de atributos avaliados NÃO existe por decisão (IA-F1): o Context
+  // Builder da camada de IA reconstitui o contexto de `Events.normalized` +
+  // `RuleVersions.definition`, ambos imutáveis e persistidos — duplicar seria
+  // dado redundante e um segundo lugar para divergir.
 }
 
 // Re-classificação é idempotente: o mesmo evento nunca gera dois achados da
@@ -914,3 +913,161 @@ entity AiConsumptionCounters {
       completionTokens: Integer64 not null default 0;
       totalTokens     : Integer64 not null default 0;
 }
+
+/**
+ * Trace de geração de IA (master §11.1 — "como este texto foi produzido") e,
+ * pela UNIQUE abaixo, o CACHE de explicação do ADR-0011 r.6.
+ *
+ * O TRACE É O CACHE, e isso não é economia de tabela: invalidação vira
+ * ESTRUTURA. `contextHash` resume a evidência que virou prompt — evidência
+ * mudou ⇒ hash muda ⇒ miss natural, sem TTL, sem flag, sem job de limpeza.
+ * `promptVersion` entra na chave pelo mesmo motivo: prompt novo é `v2`, e o
+ * cache do `v1` simplesmente deixa de ser consultado (nunca é "invalidado").
+ * `locale` entra porque a explicação em pt e em en são respostas diferentes
+ * para a mesma evidência.
+ *
+ * `finding` é Association para o app navegar; o produto NÃO gera constraint
+ * de integridade (`cds.env.features.assert_integrity === false`, medido em
+ * 2026-09-03), então o expurgo não trava — e este mapa declara `AiTraces`
+ * ANTES de `Findings` (a ordem de declaração é a ordem de expurgo) para que o
+ * acessório saia primeiro. Trace órfão eventual é histórico inofensivo; o
+ * efeito prático de perder um trace é um cache miss, nunca um dado errado.
+ */
+entity AiTraces : cuid {
+  // ANULÁVEL desde a conversa (ADR-0038): o turno de chat explica um RECORTE
+  // (sistema/conector/matriz), não um achado único — manter o `not null` obrigaria
+  // a inventar um achado "dono" para cada turno, e essa mentira apareceria na
+  // auditoria como vínculo que ninguém escolheu. `explainFinding` continua sempre
+  // preenchendo; quem lê o trace distingue as duas superfícies por este campo.
+  // Efeito DESEJADO sobre a UNIQUE de cache no fim deste bloco: NULL é distinto
+  // (HANA e SQLite), então trace de conversa NÃO disputa a chave de cache com
+  // ninguém — e é assim que tem de ser, porque diálogo não cacheia (a janela de
+  // histórico muda a cada turno, o que faria o cache virar mecanismo morto). A
+  // corrida de turno é arbitrada por `AiMessages.ordem`, nunca por esta chave.
+  finding          : Association to Findings;
+  // Turno de qual conversa produziu este trace (ADR-0038). NULL no
+  // `explainFinding`, que não tem conversa. As duas superfícies dividem a mesma
+  // tabela porque a pergunta que o trace responde é a mesma nas duas ("como este
+  // texto foi produzido, com que evidência e a que custo") — e é o que permite
+  // somar custo POR CONVERSA sem uma segunda tabela de contabilidade.
+  conversation     : Association to AiConversations;
+  operation        : String(40)  not null;   // chave do registry de política ('finding.explain')
+  promptId         : String(60)  not null;   // 'explain-finding'
+  promptVersion    : String(10)  not null;   // 'v1' — id+versão IMUTÁVEIS
+  model            : String(60)  not null;   // model_name efetivo da chamada
+  contextHash      : String(64)  not null;   // SHA-256 do contexto canônico (pré-redação)
+  maskingProfile   : String(20)  not null;   // 'catalog-v1' — como o Redactor tratou o contexto
+  locale           : String(5)   not null;   // idioma da geração
+  outcome          : String(12)  not null;   // OK | FILTERED | FAILED
+  output           : LargeString;            // nulo quando FILTERED/FAILED
+  anchors          : LargeString;            // JSON: âncoras citadas pela geração
+  // `AnalysisSpec` APLICADO (JSON), nunca o pedido pelo modelo: o que a auditoria
+  // precisa ver é o recorte que DE FATO virou consulta — depois do clamp dos
+  // tetos e da interseção com o escopo da conversa. Guardar o plano cru faria a
+  // trilha afirmar uma análise que não aconteceu. NULL no `explainFinding`.
+  plan             : LargeString;
+  // PLANNED | DEFAULT (pergunta sem recorte analítico) | FALLBACK (plano inválido,
+  // degradado para o retrato padrão do escopo). Sem esta coluna a degradação do
+  // planner seria INVISÍVEL: a resposta sai igualmente fluente e ninguém saberia
+  // que nenhum recorte foi aplicado — é por ela que a UI omite os chips "Análise
+  // aplicada" no FALLBACK, em vez de fingir um recorte que não houve.
+  plannerOutcome   : String(12);
+  promptTokens     : Integer;
+  completionTokens : Integer;
+  durationMs       : Integer;                // latência da geração — insumo da decisão de morada do copiloto
+  truncated        : Boolean default false;  // resposta cortada no teto de saída (finish_reason = 'length')
+  createdBy        : String(255) not null;   // usuário do turno (escopo herdado, §11.2)
+  createdAt        : Timestamp   not null;
+}
+annotate AiTraces with @assert.unique.cache: [ finding, promptId, promptVersion, contextHash, locale ];
+
+/**
+ * Conversa do copiloto — a UNIDADE de auditoria da camada de IA (ADR-0038 r.1).
+ *
+ * O ESCOPO É O TETO, e é declarado na criação: `system`/`source`/`matrix` dizem
+ * o que a IA pode enxergar naquele diálogo, e não mudam mais. Os três são
+ * anuláveis e a combinação vazia é legítima — nenhum recorte = tenant inteiro.
+ * Trocar de recorte não edita a conversa; abre outra (um clique). Escopo mutável
+ * quebraria a unidade de auditoria: um turno antigo passaria a ser lido sob um
+ * recorte que não era o dele quando a resposta foi gerada.
+ *
+ * `turns` NÃO é telemetria: é o token de concorrência otimista do turno. A fase
+ * final do handler re-lê este número e recusa (`ai_conversation_busy`) quando
+ * outro turno concluiu no meio do caminho — sem ele, dois envios simultâneos da
+ * mesma conversa disputariam a mesma posição de sequência.
+ *
+ * `title` é a 1ª mensagem truncada, nunca uma geração: título por IA custaria
+ * uma chamada paga por conversa para valor puramente cosmético.
+ *
+ * `createdBy`/`createdAt` explícitos (não `managed`) porque o dono é regra de
+ * VISIBILIDADE — dono lê e continua; Admin/TenantAdmin leem tudo para auditoria e
+ * continuam só as próprias. `modifiedBy`/`modifiedAt` do managed não teriam
+ * consumidor: quem responde "última atividade" é `lastAt`, escrito pelo turno.
+ *
+ * Escopo apagado depois (Source/Matrix removidos) deixa a associação nula e a
+ * conversa CONTINUA legível — auditoria de um diálogo antigo não pode depender
+ * de um cadastro que o cliente tinha o direito de excluir.
+ */
+entity AiConversations : cuid {
+  title      : String(120) not null;   // 1ª mensagem do usuário truncada — sem geração extra
+  // Escopo declarado na criação — IMUTÁVEL (ADR-0038 r.1); anuláveis de propósito.
+  system     : Association to Systems;
+  source     : Association to Sources;
+  matrix     : Association to RuleMatrices;
+  turns      : Integer   not null default 0;  // turnos CONCLUÍDOS — token de concorrência do turno
+  lastAt     : Timestamp not null;            // última atividade — ordenação da lista de conversas
+  createdBy  : String(255) not null;          // dono: quem lê e quem continua
+  createdAt  : Timestamp not null;
+}
+
+/**
+ * Mensagem de uma conversa — o transcript persistido NO SERVIDOR (ADR-0038).
+ *
+ * `seq` é a ordem dentro da conversa e existe porque quem audita lê por
+ * `ORDER BY seq`: ordenar por carimbo de criação empataria as duas mensagens de
+ * um turno (usuário e assistente são gravados na MESMA transação) e o diálogo
+ * ficaria ambíguo justamente no momento em que a auditoria precisa dele exato.
+ *
+ * `content` é anulável só no assistant recusado pelo filtro de conteúdo
+ * (`AiTraces.outcome = FILTERED`): a recusa faz parte da história da conversa e
+ * sumiria se a linha não fosse gravada — o desfecho vive no trace, não num texto
+ * de desculpa inventado aqui.
+ *
+ * `trace` só existe na linha do assistant (1:1 com a geração): é por ele que
+ * custo, modelo, plano aplicado e âncoras do turno se ligam à conversa.
+ */
+entity AiMessages : cuid {
+  conversation : Association to AiConversations not null;
+  seq          : Integer   not null;   // 1,2,3… user/assistant alternados
+  role         : String(10) not null;  // 'user' | 'assistant'
+  content      : LargeString;          // nulo no assistant FILTERED (a recusa é história, não vazio)
+  trace        : Association to AiTraces;   // só no assistant — 1:1 com a geração
+  // Chave de idempotência do turno: UUID gerado pela UI a cada envio e REUSADO no
+  // retry. Só a linha `user` a carrega; no assistant fica NULL de propósito (ver
+  // a UNIQUE `turno` abaixo).
+  clientTurnId : UUID;
+  createdAt    : Timestamp not null;
+}
+
+// Árbitro da CORRIDA de turno (dois turnos DIFERENTES ao mesmo tempo): impede
+// que duas mensagens ocupem a mesma posição da mesma conversa. O token `turns`
+// da conversa é a guarda do caminho comum; esta chave é o árbitro da janela
+// residual entre o re-check e o INSERT — o perdedor vira `ai_conversation_busy`
+// (409) e NADA fica meio-gravado (a fase de persistência é uma tx atômica).
+annotate AiMessages with @assert.unique.ordem: [ conversation, seq ];
+
+// Árbitro do RETRY (o MESMO turno de novo, porque a resposta HTTP se perdeu) —
+// GLOBAL de propósito, sem `conversation` na chave. O caso que decide o desenho é
+// o retry do PRIMEIRO turno: ele chega SEM `conversationId`, porque a resposta que
+// o informaria foi exatamente a que se perdeu. Uma chave [conversation,
+// clientTurnId] não teria como casar nesse reenvio, e o retry criaria uma conversa
+// DUPLICADA mais uma segunda geração PAGA. Global, ele casa: o perdedor da
+// persistência relê o turno do vencedor e devolve o mesmo resultado. NULL é
+// distinto, então as linhas `assistant` (clientTurnId nulo) não disputam esta
+// chave — medido no SQLite da suíte: duas linhas com `clientTurnId` NULL
+// coexistem e as duas UNIQUEs continuam barrando o retry e o seq repetidos.
+// As duas chaves são árbitro de BANCO, não guarda de runtime: `@assert.unique`
+// vira constraint no DDL (medido nos dois dialetos gerados) e o CAP não instala
+// pré-checagem nenhuma — é o que as torna eficazes contra requests concorrentes,
+// que passariam por qualquer verificação feita antes do INSERT.
+annotate AiMessages with @assert.unique.turno: [ clientTurnId ];

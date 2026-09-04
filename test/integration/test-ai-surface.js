@@ -1,0 +1,284 @@
+#!/usr/bin/env node
+'use strict';
+
+// TC-IAC-11 + TC-IAC-5b/7b/8b — o `AiAssistService` contra o SERVIÇO REAL
+// (cds.test, perfil test/sqlite; contrato 0/42/FAIL).
+//
+// O que só aqui se prova (a bateria unit não boota CAP):
+//
+//   • ESCOPO: `AI.Read` é porta de entrada real — sem ele a action responde
+//     403, e a action NÃO existe no `MainService` (M-IAC-5). Escopo é o único
+//     controle; a UI apenas esconde o botão.
+//   • CACHE PONTA A PONTA: a 2ª chamada com a MESMA evidência devolve
+//     `cached: true` SEM tocar o transporte — provado contando as chamadas ao
+//     dublê de HTTP, não confiando no flag da resposta.
+//   • FILTRO: erro do Orchestration com o marcador MEDIDO vira 422
+//     `ai_content_filtered` e grava trace `FILTERED` (com output nulo).
+//   • TRACE: a linha nasce no banco com as colunas do contrato.
+//
+// O transporte HTTP é dublado por injeção (`orchestration._setHttp`) e a
+// destination por `destinations._setLookup` — nenhuma chamada real de IA.
+//
+// cds.test captura console.* (pitfall §6.5) → saída direta no fd 2.
+
+const fs = require('node:fs');
+const path = require('node:path');
+const assert = require('node:assert');
+const say = (s) => fs.writeSync(2, s + '\n');
+const ROOT = path.resolve(__dirname, '../..');
+
+const orchestration = require('../../srv/lib/ai/orchestration.js');
+const destinations = require('../../srv/lib/destinations.js');
+const metering = require('../../srv/lib/ai/metering.js');
+
+// ── dublês de fronteira ─────────────────────────────────────────────────────
+const DEST = { name: 'mav-ctx-aicore', url: 'https://api.ai.example' };
+let chamadasHttp = [];
+let respostaCompletion = null;   // função(config) → resposta ou throw
+
+function armarTransporte() {
+  chamadasHttp = [];
+  destinations._setLookup(async () => DEST);
+  metering._setPlatformReader({ listTenantSettings: async () => [] });
+  orchestration._clearDeploymentCache();
+  orchestration._setHttp(async (dest, config) => {
+    chamadasHttp.push(config);
+    // ORDEM IMPORTA: a URL do completion é `/v2/inference/deployments/<id>/completion`
+    // — ela CONTÉM "deployments". Testar o lookup primeiro faria o dublê
+    // responder a lista de deployments à chamada de geração, e o produto
+    // acusaria "resposta sem o shape esperado" — um falso defeito nascido do
+    // dublê. Casar o caminho mais específico primeiro.
+    if (config.url.includes('/completion')) return respostaCompletion(config);
+    if (config.url.includes('/admin/resourceGroups')) return { status: 201, data: {} };
+    if (config.url.includes('/lm/deployments')) {
+      return { status: 200, data: { resources: [{ status: 'RUNNING', deploymentUrl: 'https://api.ai.example/v2/inference/deployments/d1' }] } };
+    }
+    throw new Error(`URL inesperada: ${config.url}`);
+  });
+}
+
+const completionOk = (texto) => () => ({
+  status: 200,
+  data: {
+    orchestration_result: {
+      choices: [{ message: { role: 'assistant', content: texto } }],
+      usage: { prompt_tokens: 700, completion_tokens: 120, total_tokens: 820 },
+    },
+  },
+});
+
+/** Erro do Orchestration com o corpo MEDIDO do content filter (2026-09-03). */
+const completionFiltrada = () => () => {
+  const e = new Error('bloqueio');
+  e.response = {
+    status: 400,
+    data: {
+      request_id: 'x', code: 400,
+      message: '400 - Filtering Module - Input Filter: Filtering module blocked content: content violated a configured category.',
+      location: 'Filtering Module - Input Filter',
+    },
+  };
+  throw e;
+};
+
+let failures = 0;
+let passed = 0;
+async function check(name, fn) {
+  try { await fn(); passed++; say(`  ok  ${name}`); }
+  catch (e) { failures++; say(`FAIL  ${name}: ${e.message}`); }
+}
+async function falha(promise) {
+  try { await promise; } catch (e) { return e; }
+  return null;
+}
+const codeDe = (e) => String(e?.code ?? e?.error?.code ?? e?.reason?.code ?? '');
+const is403 = (e) => Number(e?.code) === 403 || /403|forbidden/i.test(`${codeDe(e)} ${e?.message}`);
+
+(async () => {
+  const cds = require('@sap/cds');
+  try {
+    await Promise.race([
+      cds.test(ROOT),
+      new Promise((_, rej) => setTimeout(() => rej(new Error('timeout de boot (90s)')), 90000).unref()),
+    ]);
+  } catch (e) {
+    say(`SKIP: serviços não bootáveis localmente via cds.test — ${e.message}`);
+    process.exit(42);
+  }
+
+  const ai = await cds.connect.to('AiAssistService');
+  const main = await cds.connect.to('MainService');
+  const db = await cds.connect.to('db');
+  const { INSERT, SELECT, DELETE } = cds.ql;
+
+  const TENANT = 't-iac';
+  const como = (roles) => (fn) =>
+    ai.tx({ user: new cds.User({ id: `${roles.join('-')}@teste`, roles }), tenant: TENANT }, fn);
+  const comAiRead = como(['Viewer', 'AI.Read']);
+  const semAiRead = como(['Viewer']);
+
+  // ── semear um achado POR CASO ────────────────────────────────────────────
+  // Isolamento por DADO, não por limpeza: cada caso tem o seu achado, então o
+  // cache de um nunca contamina o outro (e um DELETE que falhe em silêncio não
+  // vira falso verde no caso seguinte).
+  const CASOS = ['escopo', 'cache', 'redacao', 'filtro', 'locale'];
+  const idDe = (nome, i) => `aaaaaaaa-0000-4000-8000-0000000000${String(i + 10).padStart(2, '0')}`;
+  const finding = {};
+  await cds.tx({ tenant: TENANT }, async (tx) => {
+    await tx.run(INSERT.into('mav.context.Sources').entries({ ID: 'aaaaaaaa-0000-4000-8000-00000000000f', destinationName: 'D_IAC', connectorType: 'AUDITLOG', enabled: false }));
+    await tx.run(INSERT.into('mav.context.Rules').entries({ ID: 'aaaaaaaa-0000-4000-8000-000000000003', name: 'Regra do copiloto', description: 'Detecta criação de role collection', criticality: 'HIGH', origin: 'USER' }));
+    await tx.run(INSERT.into('mav.context.RuleVersions').entries({ rule_ID: 'aaaaaaaa-0000-4000-8000-000000000003', versionNo: 1, definition: JSON.stringify({ field: 'eventType', operator: 'EQ', value: 'rolecollection.created' }), publishedAt: '2026-08-01T00:00:00Z', publishedBy: 'teste', origin: 'USER' }));
+    for (let i = 0; i < CASOS.length; i++) {
+      const ev = idDe('ev', i * 2);
+      const fi = idDe('fi', i * 2 + 1);
+      finding[CASOS[i]] = fi;
+      await tx.run(INSERT.into('mav.context.Events').entries({
+        ID: ev, source_ID: 'aaaaaaaa-0000-4000-8000-00000000000f', nativeEventId: `n${i}`, payloadHash: `h${i}`,
+        occurredAt: '2026-09-03T09:00:00Z', classifiedAt: '2026-09-03T09:01:00Z',
+        normalized: JSON.stringify({ eventType: 'rolecollection.created', category: 'btp.audit', actorId: 'ator@cliente.com', ip: '198.51.100.7' }),
+      }));
+      await tx.run(INSERT.into('mav.context.Findings').entries({
+        ID: fi, event_ID: ev, rule_ID: 'aaaaaaaa-0000-4000-8000-000000000003', versionNo: 1,
+        criticality: 'HIGH', status: 'NEW', detectedAt: '2026-09-03T09:02:00Z',
+      }));
+    }
+  });
+
+  const tracesDe = (fi) => cds.tx({ tenant: TENANT }, (tx) => tx.run(SELECT.from('mav.context.AiTraces').where({ finding_ID: fi })));
+
+  // ── TC-IAC-11: escopo é a porta; a action não vive no MainService ─────────
+  await check('TC-IAC-11: sem AI.Read → 403; com AI.Read → 200; a action NÃO existe no MainService (M-IAC-5)', async () => {
+    const ALVO = finding['escopo'];
+    armarTransporte();
+    respostaCompletion = completionOk('Explicação.\nANCHORS: ["Regra do copiloto"]');
+
+    const e = await falha(semAiRead((tx) => tx.send('explainFinding', { finding: ALVO })));
+    assert.ok(e, 'usuário sem AI.Read executou a geração');
+    assert.ok(is403(e), `esperava 403 de escopo — veio '${codeDe(e)}': ${e.message}`);
+    assert.strictEqual(chamadasHttp.filter((c) => c.url.includes('/completion')).length, 0,
+      'o 403 tem de barrar ANTES de qualquer chamada ao modelo');
+
+    const r = await comAiRead((tx) => tx.send('explainFinding', { finding: ALVO }));
+    assert.ok(r && r.content, 'a geração não devolveu conteúdo');
+
+    // M-IAC-5: a superfície geradora não pode ser duplicada no MainService — a
+    // prova é o MODELO do serviço, não a chamada (um `send` de operação
+    // inexistente pode resolver `undefined` sem lançar, e isso passaria).
+    const opsMain = Object.keys(main.operations ? main.operations : {});
+    assert.ok(opsMain.length >= 5, `anti-vacuidade: MainService com ${opsMain.length} operações`);
+    assert.ok(!opsMain.some((o) => String(o).includes('explainFinding')),
+      `explainFinding NÃO pode existir no MainService (serviço apartado — P1): ${opsMain.join(', ')}`);
+    const opsAi = Object.keys(ai.operations ? ai.operations : {});
+    assert.ok(opsAi.some((o) => String(o).includes('explainFinding')),
+      `a action tem de viver no AiAssistService: ${opsAi.join(', ')}`);
+  });
+
+  // ── TC-IAC-5b: cache ponta a ponta — 2ª chamada não toca o transporte ────
+  await check('TC-IAC-5b: 2ª chamada com a MESMA evidência ⇒ cached:true e ZERO chamadas ao modelo', async () => {
+    const ALVO = finding['cache'];
+    armarTransporte();
+    respostaCompletion = completionOk('Primeira explicação.\nANCHORS: ["Regra do copiloto", "rolecollection.created"]');
+
+    const r1 = await comAiRead((tx) => tx.send('explainFinding', { finding: ALVO }));
+    const chamadas1 = chamadasHttp.filter((c) => c.url.includes('/completion')).length;
+    assert.strictEqual(r1.cached, false, 'a primeira chamada não pode vir do cache');
+    assert.strictEqual(chamadas1, 1, `esperava 1 chamada ao modelo, houve ${chamadas1}`);
+    assert.ok(r1.durationMs >= 0 && r1.promptTokens === 700 && r1.completionTokens === 120,
+      `régua de performance ausente: ${JSON.stringify({ d: r1.durationMs, p: r1.promptTokens, c: r1.completionTokens })}`);
+    assert.ok(String(r1.anchors).includes('Regra do copiloto'), 'âncoras não foram separadas do corpo');
+    assert.ok(!String(r1.content).includes('ANCHORS:'), 'a linha de âncoras não pode sobrar no texto');
+
+    respostaCompletion = () => { throw new Error('a 2ª chamada NÃO podia chegar ao modelo'); };
+    const r2 = await comAiRead((tx) => tx.send('explainFinding', { finding: ALVO }));
+    assert.strictEqual(r2.cached, true, 'a 2ª chamada deveria vir do cache');
+    assert.strictEqual(r2.content, r1.content, 'o cache tem de devolver o MESMO texto');
+    assert.strictEqual(chamadasHttp.filter((c) => c.url.includes('/completion')).length, chamadas1,
+      'houve chamada nova ao modelo apesar do cache');
+
+    const traces = await tracesDe(ALVO);
+    assert.strictEqual(traces.length, 1, `duas chamadas deveriam deixar UM trace — vieram ${traces.length}`);
+    const t = traces[0];
+    assert.strictEqual(t.operation, 'finding.explain');
+    assert.strictEqual(t.promptId, 'explain-finding');
+    assert.strictEqual(t.promptVersion, 'v1');
+    assert.strictEqual(t.outcome, 'OK');
+    assert.strictEqual(t.maskingProfile, 'catalog-v1');
+    assert.strictEqual(String(t.contextHash).length, 64);
+    assert.ok(t.createdBy && t.createdBy.includes('@'), 'o trace tem de registrar o usuário do turno');
+  });
+
+  // ── TC-IAC-4c: o valor pessoal NÃO chega ao modelo (ponta a ponta) ───────
+  await check('TC-IAC-4c: prompt enviado ao modelo não contém o valor pessoal cru do evento', async () => {
+    const ALVO = finding['redacao'];
+    armarTransporte();
+    let corpoEnviado = null;
+    respostaCompletion = (config) => {
+      corpoEnviado = JSON.stringify(config.data);
+      return completionOk('ok\nANCHORS: []')(config);
+    };
+    await comAiRead((tx) => tx.send('explainFinding', { finding: ALVO }));
+    assert.ok(corpoEnviado, 'o transporte não capturou o corpo');
+    assert.ok(!corpoEnviado.includes('ator@cliente.com'), 'actorId cru vazou para o prompt');
+    assert.ok(!corpoEnviado.includes('198.51.100.7'), 'ip cru vazou para o prompt');
+    assert.ok(corpoEnviado.includes('actorId_'), 'o pseudônimo deveria estar no prompt');
+    assert.ok(corpoEnviado.includes('rolecollection.created'), 'o dado NÃO pessoal deveria chegar ao modelo');
+  });
+
+  // ── TC-IAC-8b: content filter → 422 tipado + trace FILTERED ─────────────
+  await check('TC-IAC-8b: bloqueio do filtro vira outcome FILTERED (resultado, não erro) + trace registrado', async () => {
+    const ALVO = finding['filtro'];
+    armarTransporte();
+    respostaCompletion = completionFiltrada();
+    const r = await comAiRead((tx) => tx.send('explainFinding', { finding: ALVO }));
+    assert.ok(r, 'o bloqueio não devolveu resultado');
+    assert.strictEqual(r.outcome, 'FILTERED', `esperava outcome FILTERED — veio '${r.outcome}'`);
+    assert.strictEqual(r.code, 'ai_content_filtered', `esperava code tipado — veio '${r.code}'`);
+    assert.ok(r.message && r.message.length > 20, 'a recusa tem de trazer mensagem própria (r.5)');
+    assert.ok(!r.content, 'bloqueio não pode devolver texto');
+
+    const traces = await tracesDe(ALVO);
+    assert.strictEqual(traces.length, 1, 'o bloqueio TEM de deixar trace (registro no Trace Store — r.5)');
+    assert.strictEqual(traces[0].outcome, 'FILTERED');
+    assert.ok(!traces[0].output, 'trace de bloqueio não pode ter output');
+  });
+
+  // ── TC-IAC-6b: achado inexistente → 404 tipado, sem chamada ──────────────
+  await check('TC-IAC-6b: achado inexistente → 404 tipado antes de qualquer trabalho', async () => {
+    armarTransporte();
+    respostaCompletion = completionOk('não deveria ser chamado');
+    const e = await falha(comAiRead((tx) => tx.send('explainFinding', { finding: 'ffffffff-0000-4000-8000-000000000000' })));
+    assert.ok(e, 'achado inexistente não rejeitou');
+    assert.strictEqual(codeDe(e), 'entity_not_found_by_id', `esperava 404 tipado — veio '${codeDe(e)}'`);
+    assert.strictEqual(chamadasHttp.filter((c) => c.url.includes('/completion')).length, 0,
+      'não pode haver chamada ao modelo para achado inexistente');
+  });
+
+  // ── TC-IAC-13b: locale distinto ⇒ trace distinto (cache por idioma) ──────
+  await check('TC-IAC-13b: pt e en do mesmo achado geram DOIS traces e duas chamadas', async () => {
+    const ALVO = finding['locale'];
+    armarTransporte();
+    respostaCompletion = completionOk('texto\nANCHORS: []');
+    const comLocale = (loc) => ai.tx(
+      { user: new cds.User({ id: 'u@teste', roles: ['Viewer', 'AI.Read'] }), tenant: TENANT, locale: loc },
+      (tx) => tx.send('explainFinding', { finding: ALVO }));
+    const pt = await comLocale('pt');
+    const en = await comLocale('en');
+    assert.strictEqual(pt.locale, 'pt');
+    assert.strictEqual(en.locale, 'en');
+    assert.strictEqual(en.cached, false, 'o outro idioma NÃO pode vir do cache do primeiro (M-IAC-4)');
+    const traces = await tracesDe(ALVO);
+    assert.strictEqual(traces.length, 2, `esperava 2 traces (um por idioma) — vieram ${traces.length}`);
+    assert.deepStrictEqual(traces.map((t) => t.locale).sort(), ['en', 'pt']);
+  });
+
+  orchestration._setHttp(null);
+  destinations._setLookup(null);
+  metering._setPlatformReader(null);
+
+  if (passed + failures !== 6) {
+    say(`ERRO DE VACUIDADE: esperados 6 casos, executados ${passed + failures}`);
+    process.exit(1);
+  }
+  say(failures === 0 ? `\nOK — ${passed} caso(s), nenhum falhou.\n` : `\n${failures} caso(s) falharam.\n`);
+  process.exit(failures === 0 ? 0 : 1);
+})().catch((e) => { say(`ERRO FATAL: ${e.stack || e.message}`); process.exit(1); });

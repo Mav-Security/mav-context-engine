@@ -1,0 +1,221 @@
+using { mav.context as db } from '../db/schema';
+
+/**
+ * AiAssistService — GERAÇÃO, e só (master §11.1).
+ *
+ * O serviço é APARTADO do `MainService` de propósito, e o apartamento é
+ * verificável em revisão: aqui não existe nenhuma entidade gravável, nenhuma
+ * action que mude configuração e nenhuma projeção com escrita. Quando a
+ * agência chegar (IA-F4+), ela nasce no `RuleOpsService`, com Change Gate
+ * próprio — a fronteira já está desenhada.
+ *
+ * `@path: '/ai'` é ABSOLUTO (mesma convenção do `/main`): o serviço responde
+ * em `/ai`, não em `/odata/v4/ai`.
+ *
+ * Autorização: `AI.Read` — escopo próprio, nunca colapsado com Viewer/Admin
+ * (§11.2). O agente executa sempre no contexto de um usuário e herda o escopo
+ * dele; não existe identidade técnica de IA com privilégio próprio.
+ */
+// Título e descrição do SERVIÇO, não decoração: são eles que o gerador de
+// OpenAPI publica em `info.title`/`info.description` (fecha
+// DT-CTX-AI-OPENAPI-META-01). Sem eles o contrato que o parceiro lê abre com o
+// nome técnico do serviço e sem uma linha dizendo o que ele faz — e o que ele
+// NÃO faz, que aqui é a informação mais importante.
+@title: 'MAV Context Engine — AI Assist'
+@Core.Description: 'Explicação e conversa fundamentadas na evidência do tenant; geração sem efeito de estado.'
+@path: '/ai'
+@(requires: ['AI.Read'])
+service AiAssistService {
+
+  /**
+   * Traces de geração — "como este texto foi produzido" (§11.1) e, pela UNIQUE
+   * do modelo, o cache de explicação. `@readonly` é contrato: a escrita é
+   * interna do handler (o serviço não tem caminho de escrita).
+   *
+   * As ASSOCIAÇÕES são trocadas pelos ids crus DE PROPÓSITO: projeção com a
+   * association faz o CAP expor `/Findings` navegável AQUI (medido no OpenAPI
+   * gerado, 2026-09-03) — uma segunda porta de leitura de achados, sob outro
+   * escopo, para uma superfície que só precisa saber A QUAL achado o trace
+   * pertence. Leitura de achado é do `MainService`, e continua sendo. `conversation`
+   * (IA-F1c) sai pela MESMA regra, ainda que o alvo dela já seja publicado logo
+   * abaixo: a regra é "nenhuma navegação sai daqui", e uma exceção pontual é o
+   * primeiro passo para a próxima association entrar sem ninguém reparar.
+   *
+   * VISIBILIDADE (PLAN §3.6): quem não é `Admin`/`TenantAdmin` só lê os traces
+   * que criou — a guarda é `before READ` em `srv/ai-service.js`, nunca a UI.
+   */
+  @readonly
+  entity AiTraces as projection on db.AiTraces {
+    *,
+    finding.ID      as findingId      : UUID,
+    conversation.ID as conversationId : UUID
+  } excluding { finding, conversation };
+
+  /**
+   * Explica UM achado em linguagem natural.
+   *
+   * Determinístico no que importa: o contexto é montado por código (campos
+   * tipados, allowlist do vocabulário, teto de atributos), pseudonimizado antes
+   * da inferência e resumido num `contextHash`. Repetir a pergunta com a MESMA
+   * evidência devolve o mesmo texto do trace (`cached: true`) sem custo; a
+   * evidência mudando muda o hash e a explicação é gerada de novo.
+   *
+   * O idioma da resposta é o do request (`Accept-Language`) e entra na chave do
+   * cache: pt e en coexistem para o mesmo achado.
+   */
+  action explainFinding(finding : UUID) returns ExplainResult;
+
+  type ExplainResult {
+    content          : LargeString;   // a explicação; nulo quando outcome != 'OK'
+    anchors          : LargeString;   // JSON array: fatos do contexto que a geração citou
+    cached           : Boolean;       // true = veio do trace, sem chamada ao modelo
+    traceId          : UUID;
+    model            : String(60);
+    outcome          : String(12);    // OK | FILTERED
+    // Bloqueio do content filter viaja no RESULTADO, como nas sondas do
+    // produto (ADR-0011 r.5 + contrato de erro §"diagnóstico, não rejeição"):
+    // a operação completou, o desfecho é "não pude explicar". Nulos em OK.
+    code             : String(40);
+    message          : LargeString;
+    locale           : String(5);
+    // `true` = o modelo bateu no teto de saída e o texto está INCOMPLETO. É
+    // ressalva sobre a resposta, não medida de custo: quem exibe deve mostrá-la
+    // junto do texto. Sem este campo, uma explicação cortada no meio da frase
+    // seria indistinguível de uma completa — e ficaria cacheada assim.
+    truncated        : Boolean;
+    durationMs       : Integer;       // 0 quando cached
+    promptTokens     : Integer;
+    completionTokens : Integer;
+  }
+
+  // ══ Conversa por escopo (IA-F1c — ADR-0038) ═══════════════════════════════
+
+  /**
+   * Um TURNO de conversa: pergunta em texto livre sobre o recorte declarado,
+   * resposta fundamentada na evidência calculada daquele recorte.
+   *
+   * `conversation` ausente CRIA a conversa com o `scope` informado; presente,
+   * continua a existente e o `scope` do request é IGNORADO — o escopo congela na
+   * criação (ADR-0038 r.1), porque escopo mutável faria um turno antigo passar a
+   * ser lido sob um recorte que não era o dele quando a resposta foi gerada.
+   *
+   * `clientTurnId` é OBRIGATÓRIO (400 tipado sem ele): a UI gera um UUID por
+   * envio e o REUSA no retry. Sem ele, uma resposta HTTP perdida viraria uma
+   * segunda geração PAGA e um turno duplicado no transcript. Com ele, o reenvio
+   * devolve o turno já produzido (`replayed: true`, custo zero) — e o retry do
+   * PRIMEIRO turno, que chega sem `conversation` porque nunca soube o id, casa
+   * do mesmo jeito (a chave de idempotência é global no tenant, PLAN §3.4).
+   *
+   * Sem efeito de estado sobre o produto (master §11.1): lê evidência e grava
+   * apenas o registro interno da própria conversa.
+   */
+  action chat(conversation : UUID, message : LargeString, scope : ScopeInput, clientTurnId : UUID) returns ChatResult;
+
+  /** Recorte da conversa. Os três são opcionais; nenhum deles = tenant inteiro. */
+  type ScopeInput {
+    system : UUID;
+    source : UUID;
+    matrix : UUID;
+  }
+
+  type ChatResult {
+    conversationId   : UUID;          // devolvido SEMPRE — é como o 1º turno informa o id
+    seq              : Integer;       // posição da resposta no transcript
+    content          : LargeString;   // o texto; nulo quando outcome != 'OK'
+    anchors          : LargeString;   // JSON array: SÓ âncoras conferidas contra CITABLE_IDS
+    // Desfecho no RESULTADO, nunca envelope de erro (mesmo regime do
+    // ExplainResult acima): a operação completou, e a recusa do filtro faz parte
+    // da história da conversa — a mensagem do assistente é persistida com
+    // conteúdo nulo. Nulos em OK.
+    outcome          : String(12);    // OK | FILTERED
+    code             : String(40);
+    message          : LargeString;
+    // O `AnalysisSpec` APLICADO (pós-clamp, pós-interseção com o teto) e como
+    // ele nasceu. A UI mostra os chips "Análise aplicada" a partir de `plan` e
+    // os OMITE quando `plannerOutcome = 'FALLBACK'`: fingir um recorte que não
+    // houve faria uma resposta genérica ser lida como resposta calculada.
+    plan             : LargeString;
+    plannerOutcome   : String(12);    // PLANNED | DEFAULT | FALLBACK
+    followUps        : LargeString;   // JSON array, ≤3 sugestões de ≤80 chars
+    // `true` = este resultado é o REPLAY de um turno já produzido (retry com o
+    // mesmo `clientTurnId`). Nada foi gerado nem cobrado, e a UI não desenha uma
+    // segunda bolha — o turno já está na tela.
+    replayed         : Boolean;
+    truncated        : Boolean;       // o modelo bateu no teto de saída: texto INCOMPLETO
+    model            : String(60);
+    locale           : String(5);     // idioma em que ESTE turno respondeu (sessão, ADR-0038 r.5)
+    durationMs       : Integer;       // do turno inteiro (planner + resposta); 0 no replay
+    promptTokens     : Integer;
+    completionTokens : Integer;
+  }
+
+  /**
+   * Régua da conversa aberta — agregado calculado no servidor.
+   *
+   * Existe para a aba Desempenho não precisar paginar `AiTraces` linha a linha
+   * só para somar tokens: aquele caminho arrasta o `output` LargeString de cada
+   * turno para o cliente (DT-CTX-AI-LEITURA-SEM-TETO-01). Aqui a leitura nomeia
+   * as colunas e devolve seis números.
+   */
+  function conversationStats(conversation : UUID) returns ConversationStats;
+
+  type ConversationStats {
+    turns            : Integer;
+    promptTokens     : Integer;
+    completionTokens : Integer;
+    avgDurationMs    : Integer;
+    filtered         : Integer;   // turnos recusados pelo content filter
+    truncated        : Integer;   // turnos cortados no teto de saída
+  }
+
+  /**
+   * Conversas do tenant — a UNIDADE de auditoria da camada de IA (ADR-0038 r.1).
+   *
+   * `@readonly` é contrato: conversa e transcript nascem do handler de `chat`, e
+   * o serviço não tem caminho de escrita.
+   *
+   * Os ids do escopo vêm ACHATADOS e as associações saem — a mesma lição medida
+   * em `AiTraces`: projeção com association faz o CAP publicar `/Systems`,
+   * `/Sources` e `/RuleMatrices` navegáveis AQUI, três portas laterais de
+   * leitura de cadastro sob o escopo `AI.Read`, para uma tela que só precisa
+   * escrever o nome do recorte no cabeçalho da conversa. O NOME acompanha o id
+   * pelo mesmo motivo (a alternativa seria a UI navegar para buscá-lo).
+   *
+   * `sourceName` sai de `destinationName` porque **`Sources` não tem coluna
+   * `name`** (db/schema.cds) — o ponteiro para a destination é o rótulo que
+   * existe; e ele é o mesmo que o `context-builder-scoped` usa como rótulo de
+   * fonte, para a tela e a evidência nomearem o conector do mesmo jeito.
+   *
+   * VISIBILIDADE (PLAN §3.6): dono lê as suas; `Admin`/`TenantAdmin` leem todas
+   * para auditoria — guarda `before READ` em `srv/ai-service.js`.
+   */
+  @readonly
+  entity AiConversations as projection on db.AiConversations {
+    *,
+    system.ID           as systemId   : UUID,
+    system.name         as systemName : String(120),
+    source.ID           as sourceId   : UUID,
+    source.destinationName as sourceName : String(200),
+    matrix.ID           as matrixId   : UUID,
+    matrix.name         as matrixName : String(200)
+  } excluding { system, source, matrix };
+
+  /**
+   * Transcript persistido no servidor. Ordem de leitura é `seq` — carimbo de
+   * criação empataria as duas mensagens de um turno (gravadas na MESMA
+   * transação) justamente onde a auditoria precisa da ordem exata.
+   *
+   * `conversation` e `trace` viram ids crus pela regra da casa: nenhuma
+   * navegação sai deste serviço.
+   *
+   * VISIBILIDADE: `AiMessages` não tem `createdBy` — o dono da mensagem é o dono
+   * da CONVERSA, e a guarda em `srv/ai-service.js` restringe pela lista de
+   * conversas visíveis ao usuário.
+   */
+  @readonly
+  entity AiMessages as projection on db.AiMessages {
+    *,
+    conversation.ID as conversationId : UUID,
+    trace.ID        as traceId        : UUID
+  } excluding { conversation, trace };
+}
