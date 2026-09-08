@@ -55,7 +55,8 @@ const { orchestrate } = require('./orchestration');
 /** Operação no registry de política — modelo, params e filtro vivem lá. */
 const PLAN_OPERATION = 'copilot.plan';
 const PLAN_PROMPT_ID = 'plan-analysis';
-const PLAN_PROMPT_VERSION = 'v1';
+// v2 = v1 + vista `inventory`; o v1 permanece para trace antigo.
+const PLAN_PROMPT_VERSION = 'v2';
 
 /** Tetos duros do spec (PLAN §3.5-c/§4.9). Default = valor do knob registrado. */
 const SPEC_MAX_DAYS = readPositiveIntEnv('AI_CHAT_SPEC_MAX_DAYS', 90);
@@ -79,6 +80,16 @@ const DEFAULT_LIMIT = 10;
 /** Tetos de forma do plano (PLAN §3.5-c: "nº de filtros/grupos limitado"). */
 const MAX_FILTERS = 6;
 const MAX_GROUP_BY = 2;
+
+/**
+ * A vista de CADASTRO e o teto de linhas POR COLEÇÃO dela — ESPELHO das
+ * constantes homônimas do executor (`context-builder-scoped.js`:118-119), no
+ * mesmo regime do `FILTER_OPS`: o plano promete exatamente as linhas que o
+ * executor lê. Prometer mais faria o trace registrar um `limit` que a consulta
+ * não honra; a paridade dos dois lados é conferida pela bateria.
+ */
+const INVENTORY_VIEW = 'inventory';
+const INVENTORY_MAX_ROWS = 50;
 
 /**
  * Operadores de filtro — registry FECHADO, no mesmo regime das vistas, e
@@ -134,6 +145,13 @@ function deepFreeze(o) {
  * NÃO são campo de filtro nem de agrupamento — elas existem aqui só para o
  * planner RECONHECER o nome e recusá-lo com nota tipada em vez de tratá-lo como
  * invenção do modelo. Ver `motivoDoCampoRecusado`.
+ *
+ * `kind` separa os dois regimes de vista. Sem `kind`, a entrada é uma vista de
+ * EVENTO: uma entidade (`entity`), uma coluna de tempo (`timeField`) e o recorte
+ * normalizado campo a campo. Com `kind: 'inventory'`, a entrada é uma vista de
+ * CADASTRO: várias entidades (`entities`), nenhuma janela, nenhuma dimensão — o
+ * único shape executável é `{"view":"inventory"}`, e quem o confere é
+ * `validarInventario`.
  */
 const ANALYSIS_VIEWS = deepFreeze({
   // "quantos achados críticos por dia?", "qual conector causa mais incidentes?"
@@ -175,6 +193,18 @@ const ANALYSIS_VIEWS = deepFreeze({
     metrics: { count: { expr: 'count(1)' }, avgAttempts: { expr: 'avg(attempts)' } },
     // Jobs não tem sistema próprio — chega-se a ele pela fonte (ADR-0027).
     scopePaths: { system: 'source.system_ID', source: 'source_ID', matrix: 'matrix_ID' },
+  },
+
+  // "quais sistemas/conectores/matrizes estão configurados?" — vista de CADASTRO
+  // do recorte: sem período, sem filtro, sem agrupamento, métrica única `count`.
+  // O que o executor devolve (`context-builder-scoped.js`, `inventario`) é o
+  // TETO desta vista; o planner só aceita o shape mínimo (Diretiva 10).
+  inventory: {
+    kind: 'inventory',
+    entities: ['mav.context.Systems', 'mav.context.Sources', 'mav.context.RuleMatrices'],
+    dimensions: {},
+    metrics: { count: { expr: 'count(1)' } },
+    scopePaths: { system: 'ID', source: 'ID', matrix: 'ID' },
   },
 });
 
@@ -723,6 +753,75 @@ function retratoPadrao(vista, scope, notas, maxDays, maxRows) {
 }
 
 /**
+ * Campos que a vista de cadastro NÃO sabe executar, com os apelidos que o modelo
+ * costuma escrever para a comparação. Cada um presente no spec vira uma nota
+ * própria: o usuário precisa saber QUAL recorte ficou de fora.
+ */
+const RECORTES_DO_INVENTARIO = Object.freeze([
+  'period', 'comparisonPeriod', 'comparison', 'compareTo', 'filters', 'groupBy', 'orderBy',
+]);
+
+/**
+ * Recorte realmente PEDIDO. `filters: []` e `groupBy: []` são o shape mínimo
+ * escrito por extenso — anotá-los como descarte faria a resposta declarar uma
+ * lacuna que a pergunta nunca abriu.
+ */
+function recorteInformado(v) {
+  if (v == null || v === '' || v === false) return false;
+  if (Array.isArray(v)) return v.length > 0;
+  if (typeof v === 'object') return Object.keys(v).length > 0;
+  return true;
+}
+
+/** `count` é a única métrica da vista: pedir só ela não é recorte descartado. */
+function metricaAlemDeCount(bruto) {
+  if (!recorteInformado(bruto)) return false;
+  const lista = Array.isArray(bruto) ? bruto : [bruto];
+  return lista.some((m) => String(m && (m.metric ?? m.name ?? m) || '').trim().toLowerCase() !== 'count');
+}
+
+/**
+ * A vista de CADASTRO ("o que existe configurado aqui?") tem UM shape
+ * executável: `{"view":"inventory"}`. O executor lê as três coleções de catálogo
+ * sob o teto do escopo e conta — não há janela, dimensão nem métrica alternativa
+ * do outro lado.
+ *
+ * Por isso todo recorte pedido junto ("os sistemas criados este mês", "só as
+ * matrizes ativas") é DESCARTADO com nota tipada, uma por campo. É a mesma regra
+ * do filtro e do operador, pelo mesmo motivo: aceitar `period` e ignorá-lo
+ * gravaria no trace — e no chip da tela — uma janela que nenhuma consulta usou,
+ * e a resposta citaria o cadastro INTEIRO como se fosse o do mês. A nota alarga
+ * o recorte de forma visível, e o `chat-scoped.v1` obriga a resposta a declarar
+ * a lacuna antes do número.
+ *
+ * `period` fica FORA do plano aplicado, e não zerado: o chip de período da tela
+ * nasce da presença da chave, e uma janela declarada seria recorte fantasma.
+ */
+function validarInventario(spec, vista, scope, notas, tetoLinhas) {
+  for (const campo of RECORTES_DO_INVENTARIO) {
+    if (recorteInformado(spec[campo])) nota(notas, 'inventory_cut_unsupported', { field: campo });
+  }
+  if (metricaAlemDeCount(spec.metrics)) nota(notas, 'inventory_cut_unsupported', { field: 'metrics' });
+
+  return {
+    applied: {
+      view: INVENTORY_VIEW,
+      // Três coleções de uma vez: `entities` no plural, porque `entity` no
+      // singular descreveria menos do que roda.
+      entities: vista.entities,
+      filters: [],
+      groupBy: [],
+      metrics: ['count'],
+      limit: Math.min(INVENTORY_MAX_ROWS, tetoLinhas),
+      scope: normalizarEscopo(scope),
+      scopePaths: { ...vista.scopePaths },
+      notes: notas,
+    },
+    outcome: ANALYSIS_OUTCOMES.PLANNED,
+  };
+}
+
+/**
  * Spec cru → spec APLICÁVEL + desfecho. Esta função é a fronteira de segurança
  * do planner; abaixo dela nada do modelo sobrevive sem estar declarado no
  * registry.
@@ -769,6 +868,10 @@ async function validateSpec(spec, {
         outcome: ANALYSIS_OUTCOMES.FALLBACK,
       };
     }
+    // Vista de CADASTRO: o recorte não é normalizado, é descartado com nota —
+    // o executor só sabe rodar o shape mínimo desta vista (ver
+    // `validarInventario`).
+    if (vista.kind === INVENTORY_VIEW) return validarInventario(spec, vista, scope, notas, tetoLinhas);
 
     const invDict = inverterDicionario(turnDict);
     const period = normalizarPeriodo(spec.period, tetoDias, notas);

@@ -5,6 +5,14 @@
 // planner de análise, executor determinístico, idempotência do turno e
 // visibilidade por dono.
 //
+// TC-CPR-6..10 e 15..19 — a vista de CADASTRO (`inventory`): "o que existe
+// configurado aqui?" respondido com os NOMES do cadastro sob o teto da conversa,
+// o recorte que essa vista não sabe executar descartado com nota por campo, e a
+// vista de evento intacta ao lado. Os casos 15..19 medem o que os 6..10 tinham
+// de graça: o UNIVERSO de cada coleção (nunca o tamanho da página), o TETO de
+// linhas amarrado ao `limit` do plano, e a CASCATA de vínculos com dado real —
+// as três coisas que passavam verdes com a guarda removida.
+//
 // ── A classe de defeito que os casos 31-40 fecham ───────────────────────────
 //
 // O planner aceitava recortes que o executor não sabe executar; o executor os
@@ -86,9 +94,55 @@
 //   M24 `analysis.groupBy` grava o PEDIDO, não o agregado       → 33 (e 20)
 //   M25 `ChatResult.plan` diverge do `plan` do trace            → 33
 //
+// ── 3ª bateria (a vista de CADASTRO), medida em 2026-09-06 ─────────────────
+// 5 mutações aplicadas uma a uma, com os arquivos conferidos por hash depois de
+// cada reversão. **5/5 mortas.**
+//   M-B1 remover `inventory` de `ANALYSIS_VIEWS`                → TC-CPR-6
+//   M-B2 `validarInventario` deixa de anotar `period`           → TC-CPR-8
+//   M-B3 `inventario()` não restringe `Systems` por `ID`        → TC-CPR-7
+//   M-B4 `inventario()` não soma `system:<uuid>` a CITABLE_IDS  → TC-CPR-6
+//   M-B5 remover o ramo `kind` da paridade                      → TC-CPR-10
+//
+// ── 4ª bateria (a revisão adversarial do inventário), 2026-09-06 ───────────
+// A 3ª bateria deixou três guardas do executor SEM caso que as matasse: o
+// universo de cada coleção só era conferido por `total >= 1`, o teto de linhas
+// nunca virava asserção, e a cascata de vínculos (`porTipo`, a união de
+// alternativas, `sistemasDasFontes`) só rodava no ramo degenerado — escopo com
+// UUID que não existe em tabela nenhuma, em que todo vínculo sai nulo. Guarda
+// sem caso que a mate é dead code com aparência de cobertura, e as três
+// mutações abaixo passavam VERDES. 5 mutações, uma a uma, com o arquivo de
+// produção conferido por hash depois de cada reversão. **5/5 mortas.**
+//   M-B6  `lerColecao` larga o COUNT (`total: linhas.length`)      → TC-CPR-15
+//   M-B7  `lerColecao` sem `.limit` e `topo` sem `.slice`          → TC-CPR-15
+//   M-B8  `porTipo` perde a alternativa `connectorType` NULO       → TC-CPR-16, 18
+//   M-B9  `if (tipoDaFonte && !s.matrix)` vira `if (tipoDaFonte)`  → TC-CPR-19
+//   M-B10 sem o `notas.push` de `inventory_scope_axes_incompatible`→ TC-CPR-19
+//
+// ── 5ª bateria (o REGIME DE CACHE do trace), 2026-09-07 ────────────────────
+// A colisão da UNIQUE `cache` de `AiTraces` atravessou uma entrega inteira com
+// esta suíte VERDE, porque o motor abaixo emulava o SQLite: lá o nulo de
+// `finding` isenta a linha da chave, no HANA ele PARTICIPA dela. Com a vista de
+// cadastro — determinística, sem `period` — o 2º turno da mesma pergunta passou
+// a chegar à UNIQUE com a tupla do 1º, derrubar a transação do turno e devolver
+// 409 sobre plano e resposta já pagos. As duas correções que os casos discriminam
+// são de camadas diferentes: o DISCRIMINADOR (`AiTraces.cacheKey`) e a
+// CLASSIFICAÇÃO (colisão não provada não é corrida).
+//   M-C1 `traceDoTurno` sem `cacheKey` (regime de cache indistinto) → 41
+//   M-C2 `cacheKey` do chat = `contextHash` (o chat volta à chave)  → 41
+//   M-C3 `cacheKey` do explain = uuid (a dedup do achado morre)     → 42
+//   M-C4 `cacheKey` somado à `chave` do SELECT do cache             → 42
+//   M-C5 `ocupada = true` sem a prova de `posicaoTomada`            → 43(a,b)
+//   M-C6 sem a invariante de `conversaNova`                         → 44
+//   M-C7 `posicaoTomada` fixo em `true` (over-correction ao contrário) → 43(a,b)
+//   M-C8 `cacheKey` fora da `@assert.unique.cache` do schema          → 45
+// O DETECTOR do dialeto não cabe em suíte: vive em `scripts/probe-aitraces-cache-null.js`
+// (exige HANA e credencial de tenant — o cabeçalho dele explica).
+//
 // Node puro: sem servidor CAP, sem banco, sem rede.
 
 const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
 
 const cds = require('@sap/cds');
 
@@ -147,18 +201,35 @@ const ASSOCS = {
 /**
  * As unicidades REAIS do schema. São árbitro de BANCO, não guarda de runtime —
  * emulá-las é o que torna honestos os casos de corrida (TC-IAC2-7), de retry
- * (TC-IAC2-25) e de dono alheio (TC-IAC2-29). NULL é DISTINTO nos dois dialetos
- * (comentário do schema): coluna nula não disputa a chave.
+ * (TC-IAC2-25) e de dono alheio (TC-IAC2-29).
+ *
+ * O NULO PARTICIPA da chave sempre que ALGUMA coluna dela está preenchida — a
+ * semântica MEDIDA do HANA no container do DEV, onde dois traces de chat com a
+ * mesma tupla derrubam o INSERT com
+ *   `code 301 ... unique constraint violated: Table(MAV_CONTEXT_AITRACES),
+ *    Index(MAV_CONTEXT_AITRACES_CACHE) ... value=';11,chat-scoped;2,v1;64,7d0ef26055…'`
+ * e o `;` inicial é o `finding` nulo ocupando a sua posição. Fica de fora só a
+ * linha com a chave INTEIRA nula, e é isso que deixa a `turno` [clientTurnId]
+ * aceitar uma mensagem de assistente por turno (todas com o campo nulo).
+ *
+ * Quem trata nulo como distinto é o SQLite. Este dublê emulava ESSE dialeto, e
+ * é por isso que a colisão do 2º turno da mesma pergunta passava verde na suíte
+ * e virava 409 em produção — a razão de o TC-IAC2-41 conferir as tuplas no
+ * PAYLOAD que o produto envia, e não no veredito de quem o recebe.
  */
 const UNICOS = {
   [ENT.MESSAGES]: [
     { nome: 'ordem', cols: ['conversation_ID', 'seq'] },
     { nome: 'turno', cols: ['clientTurnId'] },
   ],
-  [ENT.TRACES]: [{ nome: 'cache', cols: ['finding_ID', 'promptId', 'promptVersion', 'contextHash', 'locale'] }],
+  [ENT.TRACES]: [{ nome: 'cache', cols: ['finding_ID', 'promptId', 'promptVersion', 'contextHash', 'cacheKey', 'locale'] }],
   [ENT.AI_COUNTERS]: [{ nome: 'rica', cols: ['period', 'operation', 'model'] }],
   [ENT.COUNTERS]: [{ nome: 'espelho', cols: ['period', 'metric'] }],
 };
+
+/** Igualdade de COLUNA DE CHAVE: nulo casa com nulo, e nunca com string vazia. */
+const ehNulo = (v) => v === null || v === undefined;
+const mesmaColuna = (a, b) => (ehNulo(a) || ehNulo(b) ? ehNulo(a) && ehNulo(b) : String(a) === String(b));
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
 
@@ -292,6 +363,20 @@ function violacaoUnica(entidade, nome) {
   return e;
 }
 
+/**
+ * SABOTAGEM DE INSERT — `(entidade, linha) => nome do índice | null`.
+ *
+ * É o único jeito de exercitar, pelo handler REAL, uma colisão que ele NÃO
+ * modela: as chaves modeladas (`ordem`, `turno`) têm cenário natural, mas uma
+ * chave de OUTRA tabela — a `cache` de `AiTraces`, que foi o defeito de campo —
+ * só colide quando o dado do tenant a leva a colidir, e semear esse dado aqui
+ * seria reencenar o defeito em vez de medir a REAÇÃO a ele. O que os casos 43/44
+ * precisam é da reação: colisão não provada NÃO pode virar `ai_conversation_busy`.
+ *
+ * `montar()` a desarma, para uma sabotagem esquecida não envenenar o caso vizinho.
+ */
+let sabotarInsert = null;
+
 function executar(banco, q) {
   if (q.SELECT) {
     banco.ops.push({ tipo: 'SELECT', entidade: q.SELECT.from.ref.join('.'), q });
@@ -304,9 +389,14 @@ function executar(banco, q) {
     let ultimo = null;
     for (const bruta of q.INSERT.entries) {
       const linha = { ID: bruta.ID || cds.utils.uuid(), ...bruta };
+      const sabotado = sabotarInsert && sabotarInsert(entidade, linha);
+      if (sabotado) throw violacaoUnica(entidade, sabotado);
       for (const u of UNICOS[entidade] || []) {
-        if (u.cols.some((c) => linha[c] === null || linha[c] === undefined)) continue;
-        if (linhas.some((r) => u.cols.every((c) => String(r[c]) === String(linha[c])))) {
+        // Só a linha com a chave INTEIRA nula fica fora do índice (semântica
+        // medida do HANA — ver UNICOS); com qualquer coluna preenchida, os nulos
+        // das outras comparam IGUAIS entre si.
+        if (u.cols.every((c) => ehNulo(linha[c]))) continue;
+        if (linhas.some((r) => u.cols.every((c) => mesmaColuna(r[c], linha[c])))) {
           throw violacaoUnica(entidade, u.nome);
         }
       }
@@ -504,6 +594,41 @@ const predsDe = (op) => predicados(op.q.SELECT.where);
 const comoTexto = (p) => `${p.campo}${p.op}${p.valor}`;
 
 /**
+ * As DUAS consultas que `lerColecao` emite por alternativa, separadas pelo CQN:
+ * a do UNIVERSO (`count(1)`, sem teto) e a da PÁGINA (a que carrega o teto de
+ * linhas). É a separação que permite parear uma com a outra e provar que o
+ * `total` não é o tamanho da página disfarçado de universo.
+ *
+ * `SELECT.one` de `resolveScopeNames`/`vinculosDoEscopo` não é nem uma nem outra
+ * (sem função de agregação e sem `limit`) e fica fora das duas listas — senão o
+ * pareamento por índice contaria consulta alheia e a asserção mediria outra
+ * coisa.
+ */
+const ehContagem = (op) => (op.q.SELECT.columns || []).some((c) => c.func === 'count');
+const ehPagina = (op) => !!(op.q.SELECT.limit && op.q.SELECT.limit.rows);
+/** As cláusulas de UMA consulta, em texto — uma alternativa da união por tipo. */
+const alternativaDe = (op) => predsDe(op).map(comoTexto).join(' & ');
+
+/**
+ * Leituras de COLEÇÃO de uma entidade: tudo menos o `SELECT.one` por ID
+ * (`resolveScopeNames`, `vinculosDoEscopo`), que lê o rótulo/vínculo de UMA linha
+ * e injetaria um `ID=<uuid>` que não é alternativa de recorte nenhuma.
+ */
+const leiturasDe = (ops, entidade) => selectsDe(ops, entidade).filter((o) => !o.q.SELECT.one);
+
+/**
+ * O CONJUNTO de alternativas de cláusula que uma coleção emitiu, deduplicado.
+ *
+ * Cada alternativa da união por tipo vira consulta própria — contagem, página e,
+ * nas fontes, a travessia de `sistemasDasFontes` — todas com as MESMAS cláusulas.
+ * Ler o conjunto, e não uma lista por consulta, mantém a asserção medindo a
+ * UNIÃO: quantas consultas cada alternativa custa (e se elas carregam teto ou
+ * COUNT) é assunto do TC-CPR-15, e amarrar as duas coisas faria um caso reprovar
+ * com a mensagem do outro.
+ */
+const alternativasEm = (ops, entidade) => [...new Set(leiturasDe(ops, entidade).map(alternativaDe))].sort();
+
+/**
  * UUID que não existe em tabela nenhuma. Serve de valor para dimensão de
  * REFERÊNCIA na bateria de paridade: sendo UUID, `validateSpec` pula o lookup
  * por nome (não é chute) e o predicado sai com o valor literal — que é o que se
@@ -538,6 +663,78 @@ async function executarSpec(specCru, { scope = {} } = {}) {
     scope, spec: applied, nowMs: AGORA,
   });
   return { applied, outcome, context, ops: BANCO.ops.slice(marca) };
+}
+
+/** O regime de vista que a paridade confere pelo ramo próprio (D2). */
+const VISTA_DE_CADASTRO = 'inventory';
+
+/**
+ * Coleção que CADA eixo do teto restringe na vista de CADASTRO: a HOMÔNIMA, e
+ * só ela (`ESCOPO_POR_VISTA.inventory` endereça `ID` nas três). A vista de
+ * evento tem UMA entidade e o teto cai sobre ela; aqui são três coleções ao
+ * mesmo tempo, e conferir o predicado do eixo na coleção errada passaria por
+ * vácuo — nenhuma consulta a inspecionar, nenhuma asserção a falhar.
+ */
+const COLECAO_DO_EIXO = Object.freeze({
+  system: ENT.SYSTEMS, source: ENT.SOURCES, matrix: ENT.MATRICES,
+});
+
+/**
+ * A dimensão de domínio FECHADO que exercita os três operadores — e a guarda
+ * anti-vácuo que vem junto.
+ *
+ * A vista de CADASTRO não filtra: ela não declara dimensão nenhuma e devolve
+ * `null`, porque o que ELA promete (o teto, as três coleções) é conferido no
+ * ramo próprio. Qualquer outra vista sem dimensão de domínio fechado faria os
+ * laços de operador rodarem em cima de nada, e continua REPROVANDO aqui.
+ */
+function dimensaoDeDominioFechado(nomeVista, vista) {
+  const entrada = Object.entries(vista.dimensions).find(([, d]) => Array.isArray(d.domain));
+  if (entrada) return entrada;
+  assert.strictEqual(vista.kind, VISTA_DE_CADASTRO,
+    `'${nomeVista}' não tem dimensão de domínio fechado para exercitar os operadores`);
+  return null;
+}
+
+/**
+ * O RAMO da vista de CADASTRO na bateria de paridade (D2).
+ *
+ * Ela não tem entidade única, coluna de tempo nem dimensão — os laços das vistas
+ * de EVENTO não teriam o que iterar nela. Afrouxá-los para "pular vista sem
+ * dimensão" apagaria a guarda anti-vácuo de todas as outras vistas, presentes e
+ * futuras; então ela é conferida pelo que ELA promete: as três ENTIDADES
+ * anunciadas viram três consultas, a métrica única sobrevive nos dois lados e o
+ * teto é a allowlist comum (`ESCOPO_POR_VISTA`).
+ *
+ * @returns {Promise<number>} pares conferidos — um por entidade anunciada
+ */
+async function conferirVistaDeCadastro(nomeVista, vista) {
+  assert.strictEqual(executor.VIEWS[nomeVista], undefined,
+    `'${nomeVista}' é vista de CADASTRO e ganhou entrada no registry de EVENTO — `
+    + 'o executor passaria a exigir dela `timeColumn`/`exampleColumns` que ela não tem');
+  assert.deepStrictEqual({ ...vista.scopePaths }, { ...executor.ESCOPO_POR_VISTA[nomeVista] },
+    `'${nomeVista}': o teto aponta para colunas diferentes nos dois lados`);
+  assert.deepStrictEqual(Object.keys(vista.dimensions), [],
+    `'${nomeVista}' declara dimensão numa vista que não filtra nem agrupa — o planner prometeria recorte que o executor descarta`);
+  assert.deepStrictEqual(Object.keys(vista.metrics), ['count'],
+    `'${nomeVista}': a vista de cadastro conta, e só conta`);
+
+  const { applied, context, ops } = await executarSpec({ view: nomeVista });
+  assert.deepStrictEqual(applied.entities, [...vista.entities],
+    `'${nomeVista}': o plano aplicado não declara as entidades do registry`);
+  assert.deepStrictEqual(context.analysis.entities, [...vista.entities],
+    `'${nomeVista}': o executor rodou sobre entidades diferentes das anunciadas`);
+  assert.deepStrictEqual(context.analysis.metrics, ['count'],
+    `'${nomeVista}': a métrica do registry não é a que o executor calculou`);
+
+  let conferidos = 0;
+  for (const entidade of vista.entities) {
+    assert.ok(selectsDe(ops, entidade).length > 0,
+      `'${nomeVista}': ${entidade} é anunciada no registry e NUNCA foi consultada — `
+      + 'a coleção sairia ausente e o modelo leria a ausência como "não há"');
+    conferidos += 1;
+  }
+  return conferidos;
 }
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -592,7 +789,25 @@ const SYS_A = '11111111-1111-4111-8111-aaaaaaaaaaaa';
 const SYS_B = '11111111-1111-4111-8111-bbbbbbbbbbbb';
 const SRC_A = '22222222-2222-4222-8222-aaaaaaaaaaaa';
 const SRC_B = '22222222-2222-4222-8222-bbbbbbbbbbbb';
+/** Fonte PUSH: `destinationName` NULO por contrato (o broker entrega, o produto não conecta). */
+const SRC_PUSH = '22222222-2222-4222-8222-dddddddddddd';
 const MTX = '33333333-3333-4333-8333-333333333333';
+
+// ── Os estados de cadastro que a CASCATA do inventário tem de distinguir ─────
+// Todos são estados LEGÍTIMOS e permanentes do dado real; é por não existirem no
+// catálogo padrão que `porTipo`, a união de alternativas e `sistemasDasFontes`
+// rodavam só no ramo degenerado (escopo com UUID inexistente, todo vínculo nulo).
+/** Matriz de tipo NULO: o motor a aplica a QUALQUER fonte (só pula quando os dois lados são conhecidos e diferem). */
+const MTX_NULA = '33333333-3333-4333-8333-000000000000';
+/** Matriz de tipo INCOMPATÍVEL com as fontes IAS do catálogo — o par que a tela permite montar e que nunca produz achado. */
+const MTX_CPI = '33333333-3333-4333-8333-cccccccccccc';
+/** Fonte SEM sistema: desanexada é estado permanente, não transitório. */
+const SRC_ORFA = '22222222-2222-4222-8222-000000000000';
+/** Fonte de tipo NULO: `connectorType` nasce assim e só é pinado pelo SCAN na 1ª varredura. */
+const SRC_TIPO_NULO = '22222222-2222-4222-8222-eeeeeeeeeeee';
+/** Sistema alcançável SÓ por fonte de tipo CPI — o de FORA da travessia por tipo. */
+const SYS_C = '11111111-1111-4111-8111-dddddddddddd';
+const SRC_CPI = '22222222-2222-4222-8222-ffffffffffff';
 const RULE_AUTH = '44444444-4444-4444-8444-aaaaaaaaaaaa';
 const RULE_ALHEIA = '44444444-4444-4444-8444-bbbbbbbbbbbb';
 const RULE_PESSOA = '44444444-4444-4444-8444-cccccccccccc';
@@ -630,11 +845,15 @@ function catalogo() {
       { ID: SYS_A, name: 'IAS Producao' },
       { ID: SYS_B, name: 'IAS Sandbox' },
     ],
+    // `connectorType`/`enabled` nas fontes e `connectorType`/`active`/`status`
+    // nas matrizes são as colunas que a vista de CADASTRO publica em cada item
+    // (`inventory.sources`/`inventory.matrices`): sem elas a lista sairia com
+    // campos nulos e os casos do inventário mediriam o dublê, não o produto.
     [ENT.SOURCES]: [
-      { ID: SRC_A, destinationName: 'ias-prod', system_ID: SYS_A },
-      { ID: SRC_B, destinationName: 'ias-sbx', system_ID: SYS_B },
+      { ID: SRC_A, destinationName: 'ias-prod', connectorType: 'IAS', system_ID: SYS_A, enabled: true },
+      { ID: SRC_B, destinationName: 'ias-sbx', connectorType: 'IAS', system_ID: SYS_B, enabled: false },
     ],
-    [ENT.MATRICES]: [{ ID: MTX, name: 'Matriz LGPD' }],
+    [ENT.MATRICES]: [{ ID: MTX, name: 'Matriz LGPD', connectorType: 'IAS', active: true, status: 'PUBLISHED' }],
     [ENT.RULES]: [
       { ID: RULE_AUTH, name: 'Falha de autenticacao', description: 'Detecta falha', criticality: 'HIGH' },
       { ID: RULE_ALHEIA, name: SENTINELA_ALHEIA, description: 'Regra do outro sistema', criticality: 'LOW' },
@@ -674,10 +893,78 @@ const ACHADO_A1 = 'f0000001-0000-4000-8000-000000000001';
 const ACHADO_A2 = 'f0000001-0000-4000-8000-000000000002';
 const ACHADO_ALHEIO = 'f0000001-0000-4000-8000-000000000009';
 
+/**
+ * O cadastro da CASCATA — os estados que fazem cada ramo de `inventario()`
+ * escolher um caminho DIFERENTE, todos presentes ao mesmo tempo.
+ *
+ * Sem eles a cascata passava por vácuo: com o catálogo padrão (tudo IAS, toda
+ * fonte com sistema, nenhuma matriz de tipo nulo), perder a alternativa
+ * `connectorType` NULO ou atravessar o tipo pela coleção errada não muda
+ * NENHUMA lista — e a mutação passa verde. Cada linha aqui existe para que uma
+ * mutação específica mude uma lista específica:
+ *
+ *   `SRC_TIPO_NULO` / `MTX_NULA`  a alternativa NULA da união por tipo (M-B8)
+ *   `SRC_CPI` / `SYS_C`           o que a travessia por tipo tem de DEIXAR de fora
+ *   `SRC_ORFA`                    fonte sem sistema — lista vazia com nota, não erro
+ *   `MTX_CPI`                     o eixo incompatível com as fontes IAS (M-B9/M-B10)
+ */
+function comCadastroDeCascata(t = semear()) {
+  t[ENT.SYSTEMS].push({ ID: SYS_C, name: 'CPI Producao' });
+  t[ENT.SOURCES].push(
+    { ID: SRC_ORFA, destinationName: 'ias-orfa', connectorType: 'IAS', system_ID: null, enabled: true },
+    { ID: SRC_TIPO_NULO, destinationName: 'sem-tipo-ainda', connectorType: null, system_ID: SYS_A, enabled: true },
+    { ID: SRC_CPI, destinationName: 'cpi-prod', connectorType: 'CPI', system_ID: SYS_C, enabled: true },
+  );
+  t[ENT.MATRICES].push(
+    { ID: MTX_NULA, name: 'Matriz de qualquer conector', connectorType: null, active: true, status: 'PUBLISHED' },
+    { ID: MTX_CPI, name: 'Matriz CPI', connectorType: 'CPI', active: true, status: 'PUBLISHED' },
+  );
+  return t;
+}
+
+/**
+ * Universo de fontes ACIMA do teto por coleção — o cenário do tenant real em que
+ * a diferença entre "o que foi lido" e "o que existe" muda a resposta.
+ *
+ * 120 fontes sob o mesmo sistema: com o teto em 50, `total` e `shown` PRECISAM
+ * divergir. Com o catálogo padrão (2 fontes) todo defeito de contagem some —
+ * página e universo têm o mesmo tamanho, e `{shown:2,total:2}` é verdade mesmo
+ * quando o COUNT foi jogado fora.
+ */
+const FONTES_DO_SISTEMA = 120;
+function comMuitasFontes(t = semear()) {
+  const jaCadastradas = t[ENT.SOURCES].filter((l) => l.system_ID === SYS_A).length;
+  for (let i = jaCadastradas; i < FONTES_DO_SISTEMA; i += 1) {
+    t[ENT.SOURCES].push({
+      ID: `22222222-2222-4222-8222-1${String(i).padStart(11, '0')}`,
+      destinationName: `ias-prod-${String(i).padStart(3, '0')}`,
+      connectorType: 'IAS', system_ID: SYS_A, enabled: true,
+    });
+  }
+  return t;
+}
+
 function montar(tabelas = semear(), roteiro = {}) {
   BANCO = criarBanco(tabelas);
+  sabotarInsert = null;
   armarHttp(roteiro);
   return BANCO;
+}
+
+/**
+ * Captura os `LOG.error` do handler durante `fn`, devolvendo `[mensagem, extra]`.
+ *
+ * `cds.log` foi fixado no MUDO lá em cima e o `ai-service.js` o capturou no topo
+ * do módulo: trocar o objeto agora não teria efeito, mas trocar o MÉTODO tem —
+ * é o mesmo objeto que o produto segura. Sem isto, o diagnóstico do driver (o
+ * que nomeia o índice que colidiu) seria escrito e nunca conferido, e o dia em
+ * que ele parasse de carregar o `driverMessage` passaria verde.
+ */
+async function comLogDeErro(fn) {
+  const original = MUDO.error;
+  const registro = [];
+  MUDO.error = (...args) => registro.push(args);
+  try { return { registro, resultado: await fn() }; } finally { MUDO.error = original; }
 }
 
 const ESCOPO_A = { system: SYS_A };
@@ -1688,6 +1975,14 @@ const CAO_DE_GUARDA = setTimeout(() => {
     let conferidos = 0;
 
     for (const [nomeVista, doPlanner] of Object.entries(planner.ANALYSIS_VIEWS)) {
+      // Vista de CADASTRO: outro regime (três entidades, nenhuma janela, nenhuma
+      // dimensão). Ela é conferida pelo que promete, no ramo próprio — e a
+      // asserção logo abaixo continua reprovando qualquer vista que exista no
+      // planner sem existir no executor.
+      if (doPlanner.kind === VISTA_DE_CADASTRO) {
+        conferidos += await conferirVistaDeCadastro(nomeVista, doPlanner);
+        continue;
+      }
       const doExecutor = executor.VIEWS[nomeVista];
       assert.ok(doExecutor, `a vista '${nomeVista}' existe no planner e NÃO no executor — todo plano nela vira retrato padrão`);
       assert.strictEqual(doExecutor.entity, doPlanner.entity,
@@ -1781,8 +2076,9 @@ const CAO_DE_GUARDA = setTimeout(() => {
     }
 
     // Anti-vacuidade da bateria inteira: um registry que encolhesse a zero faria
-    // todos os laços acima passarem sem conferir nada.
-    assert.ok(conferidos >= 20, `só ${conferidos} pares campo×lado conferidos — a paridade virou vácuo`);
+    // todos os laços acima passarem sem conferir nada. O piso inclui as três
+    // coleções da vista de CADASTRO (TC-CPR-10).
+    assert.ok(conferidos >= 23, `só ${conferidos} pares campo×lado conferidos — a paridade virou vácuo`);
   });
 
   // ══ TC-IAC2-32 (T-PARIDADE, 2ª metade) ══════════════════════════════════
@@ -1801,32 +2097,35 @@ const CAO_DE_GUARDA = setTimeout(() => {
     for (const [nomeVista, vista] of Object.entries(planner.ANALYSIS_VIEWS)) {
       const entidade = vista.entity;
       // Dimensão de domínio FECHADO: valores previsíveis nos três operadores,
-      // sem depender de lookup nem de linha semeada.
-      const entrada = Object.entries(vista.dimensions).find(([, d]) => Array.isArray(d.domain));
-      assert.ok(entrada, `'${nomeVista}' não tem dimensão de domínio fechado para exercitar os operadores`);
-      const [campo, descritor] = entrada;
+      // sem depender de lookup nem de linha semeada. A vista de CADASTRO não
+      // filtra — ela devolve `null` aqui e é conferida pelo TETO, no laço
+      // seguinte; toda outra vista sem dimensão continua reprovando.
+      const entrada = dimensaoDeDominioFechado(nomeVista, vista);
+      if (entrada) {
+        const [campo, descritor] = entrada;
 
-      for (const op of planner.FILTER_OPS) {
-        const filtro = op === 'in'
-          ? { field: campo, op, values: [descritor.domain[0], descritor.domain[1]] }
-          : { field: campo, op, value: descritor.domain[0] };
-        const { applied, context, ops } = await executarSpec({ view: nomeVista, filters: [filtro] });
+        for (const op of planner.FILTER_OPS) {
+          const filtro = op === 'in'
+            ? { field: campo, op, values: [descritor.domain[0], descritor.domain[1]] }
+            : { field: campo, op, value: descritor.domain[0] };
+          const { applied, context, ops } = await executarSpec({ view: nomeVista, filters: [filtro] });
 
-        assert.strictEqual(applied.filters.length, 1, `'${nomeVista}': o planner descartou o operador '${op}'`);
-        assert.strictEqual(applied.filters[0].op, op,
-          `'${nomeVista}': '${op}' foi CONVERTIDO em '${applied.filters[0].op}' — conversão silenciosa responde outra pergunta`);
-        assert.strictEqual(context.analysis.filters[0].op, op,
-          `'${nomeVista}': o executor trocou o operador '${op}' por '${context.analysis.filters[0].op}'`);
+          assert.strictEqual(applied.filters.length, 1, `'${nomeVista}': o planner descartou o operador '${op}'`);
+          assert.strictEqual(applied.filters[0].op, op,
+            `'${nomeVista}': '${op}' foi CONVERTIDO em '${applied.filters[0].op}' — conversão silenciosa responde outra pergunta`);
+          assert.strictEqual(context.analysis.filters[0].op, op,
+            `'${nomeVista}': o executor trocou o operador '${op}' por '${context.analysis.filters[0].op}'`);
 
-        const consultas = selectsDe(ops, entidade);
-        assert.ok(consultas.length > 0);
-        for (const s of consultas) {
-          const p = predsDe(s).find((x) => x.campo === descritor.path);
-          assert.ok(p, `'${nomeVista}.${op}': consulta sem predicado em ${descritor.path}`);
-          assert.strictEqual(p.op, NO_CQN[op],
-            `'${nomeVista}.${op}': o CQN saiu com '${p.op}' — um predicado invertido é pior que filtro nenhum`);
+          const consultas = selectsDe(ops, entidade);
+          assert.ok(consultas.length > 0);
+          for (const s of consultas) {
+            const p = predsDe(s).find((x) => x.campo === descritor.path);
+            assert.ok(p, `'${nomeVista}.${op}': consulta sem predicado em ${descritor.path}`);
+            assert.strictEqual(p.op, NO_CQN[op],
+              `'${nomeVista}.${op}': o CQN saiu com '${p.op}' — um predicado invertido é pior que filtro nenhum`);
+          }
+          conferidos += 1;
         }
-        conferidos += 1;
       }
 
       // ── TETO: toda chave de escopo que o plano declara vira AND na consulta ──
@@ -1837,7 +2136,12 @@ const CAO_DE_GUARDA = setTimeout(() => {
         assert.strictEqual(context.analysis.scope[chave], UUID_DE_TESTE,
           `'${nomeVista}': o teto '${chave}' não ficou registrado como APLICADO`);
         assert.ok(!context.notes.some((n) => n.code === 'scope_dimension_unsupported' && n.dimension === chave));
-        for (const s of selectsDe(ops, entidade)) {
+        // Vista de evento: a entidade única. Vista de CADASTRO: a coleção
+        // HOMÔNIMA do eixo — é ela que o teto restringe à própria linha.
+        const alvo = entidade || COLECAO_DO_EIXO[chave];
+        const consultas = selectsDe(ops, alvo);
+        assert.ok(consultas.length > 0, `'${nomeVista}': nenhuma consulta a ${alvo} sob o teto '${chave}'`);
+        for (const s of consultas) {
           const p = predsDe(s).map(comoTexto);
           assert.ok(p.includes(`${caminho}=${UUID_DE_TESTE}`),
             `'${nomeVista}': consulta SEM o teto '${chave}' — ${p.join(' & ')}`);
@@ -1845,7 +2149,8 @@ const CAO_DE_GUARDA = setTimeout(() => {
         conferidos += 1;
       }
     }
-    assert.ok(conferidos >= 10, `só ${conferidos} combinações conferidas — a paridade de operador/teto virou vácuo`);
+    // O piso inclui os três eixos do teto da vista de CADASTRO (TC-CPR-10).
+    assert.ok(conferidos >= 13, `só ${conferidos} combinações conferidas — a paridade de operador/teto virou vácuo`);
   });
 
   // ══ TC-IAC2-33 ══════════════════════════════════════════════════════════
@@ -2289,9 +2594,727 @@ const CAO_DE_GUARDA = setTimeout(() => {
     assert.strictEqual(banco.linhas(ENT.MESSAGES).length, 2);
   });
 
+  // ══ TC-CPR-6 ════════════════════════════════════════════════════════════
+  await it('TC-CPR-6: "quais sistemas estão configurados?" roda a vista `inventory` — nomes do cadastro, âncoras conferidas e trace PLANNED', async () => {
+    const t = semear();
+    // Fonte PUSH: sem destination por contrato (ADR-0017 — o broker entrega, o
+    // produto não conecta). É o caso em que o rótulo da lista cai no tipo do
+    // conector, e não pode virar item sem nome.
+    t[ENT.SOURCES].push({
+      ID: SRC_PUSH, destinationName: null, connectorType: 'AUDITLOG', system_ID: SYS_A, enabled: true,
+    });
+    const banco = montar(t, {
+      plano: () => JSON.stringify({ view: 'inventory' }),
+      chat: () => JSON.stringify({
+        answer: 'O sistema IAS Producao está configurado.',
+        // A última âncora é de um sistema REAL do tenant que está FORA deste
+        // recorte: o filtro do handler confere contra a evidência do turno, não
+        // contra o banco.
+        anchorIds: [`system:${SYS_A}`, 'agg:inventory:systems', `system:${SYS_B}`],
+        followUps: [],
+      }),
+    });
+    const r = await turno('quais sistemas estão configurados?');
+
+    assert.strictEqual(r.outcome, 'OK');
+    assert.strictEqual(r.plannerOutcome, 'PLANNED',
+      'a vista de cadastro é PLANO, não degradação — FALLBACK aqui responderia "fora do escopo" à pergunta mais básica do produto');
+    const trace = banco.linhas(ENT.TRACES)[0];
+    assert.strictEqual(trace.plannerOutcome, 'PLANNED');
+    assert.strictEqual(r.plan, trace.plan, 'tela e auditoria leem o MESMO plano');
+    const plan = JSON.parse(r.plan);
+    assert.strictEqual(plan.view, 'inventory');
+    assert.deepStrictEqual(plan.entities, [ENT.SYSTEMS, ENT.SOURCES, ENT.MATRICES],
+      'o plano gravado tem de nomear as três coleções que a vista lê');
+    // A vista não tem janela: uma chave `period` no plano acenderia na tela um
+    // chip de período que nenhuma consulta deste turno usou.
+    assert.strictEqual(Object.prototype.hasOwnProperty.call(plan, 'period'), false,
+      'o plano do inventário declarou um período que não existe');
+
+    // A EVIDÊNCIA: nome do cadastro na lista, número só de `aggregates`.
+    const ctx = contextoDoPrompt(deChat()[0]);
+    assert.deepStrictEqual(ctx.inventory.systems.items.map((i) => i.name), ['IAS Producao'],
+      'a lista de sistemas tem de trazer o NOME do cadastro — id sozinho não responde à pergunta');
+    assert.ok(ctx.aggregates.inventory.systems.total >= 1, 'o universo da coleção não chegou ao modelo');
+    assert.strictEqual(ctx.aggregates.inventory.systems.shown, ctx.inventory.systems.items.length,
+      '`shown` tem de descrever a lista que viajou junto');
+    const push = ctx.inventory.sources.items.find((i) => i.id === SRC_PUSH);
+    assert.ok(push, `a fonte push sumiu da lista: ${JSON.stringify(ctx.inventory.sources.items)}`);
+    assert.strictEqual(push.label, 'AUDITLOG', 'fonte sem destination tem de aparecer pelo tipo do conector');
+    // Sem `examples` nesta vista: aqui a lista É a resposta, e um nome que
+    // sugerisse amostra convidaria o modelo a contar as linhas que recebeu.
+    assert.strictEqual(Object.prototype.hasOwnProperty.call(ctx, 'examples'), false,
+      '`examples` na vista de cadastro faria o modelo contar a amostra');
+
+    // As ÂNCORAS: o id do sistema listado é citável; o de fora do recorte é
+    // descartado, e o chip nunca aponta para o vácuo.
+    assert.ok(ctx.CITABLE_IDS.includes(`system:${SYS_A}`),
+      `o sistema listado tem de ser citável: ${JSON.stringify(ctx.CITABLE_IDS)}`);
+    assert.ok(!ctx.CITABLE_IDS.includes(`system:${SYS_B}`),
+      'anti-vacuidade: o sistema fora do recorte não pode estar entre os citáveis');
+    assert.deepStrictEqual(JSON.parse(r.anchors), [`system:${SYS_A}`, 'agg:inventory:systems'],
+      'só as âncoras conferidas contra CITABLE_IDS podem chegar ao resultado');
+  });
+
+  // ══ TC-CPR-7 ════════════════════════════════════════════════════════════
+  await it('TC-CPR-7: o TETO da conversa vale no cadastro — o sistema de fora fica AUSENTE e a cláusula está no CQN', async () => {
+    const banco = montar(semear(), { plano: () => JSON.stringify({ view: 'inventory' }) });
+    // Anti-vacuidade: o intruso EXISTE no cadastro do tenant, então a ausência
+    // abaixo é recorte — e não catálogo vazio.
+    assert.ok(banco.linhas(ENT.SYSTEMS).some((l) => l.ID === SYS_B),
+      'o sistema de fora precisa existir para a prova por ausência valer');
+    assert.ok(banco.linhas(ENT.SOURCES).some((l) => l.system_ID === SYS_B));
+
+    await turno('o que está configurado aqui?');
+    const ctx = contextoDoPrompt(deChat()[0]);
+    assert.deepStrictEqual(ctx.inventory.systems.items.map((i) => i.id), [SYS_A],
+      'a conversa escopada listou sistema de outro recorte');
+    assert.ok(!ctx.CITABLE_IDS.includes(`system:${SYS_B}`));
+    assert.deepStrictEqual(ctx.inventory.sources.items.map((i) => i.systemId), [SYS_A],
+      'a lista de conectores tem de atravessar o vínculo `Sources.system_ID` — nenhuma fonte de outro sistema');
+    // O vínculo que NÃO existe é declarado, nunca inventado: sistema e matriz não
+    // se falam no modelo, e é a nota que impede o modelo de ler a lista completa
+    // de matrizes como "as matrizes deste sistema".
+    assert.ok(ctx.notes.some((n) => n.code === 'inventory_matrices_not_linked_to_system'),
+      `a nota do vínculo inexistente não chegou ao modelo: ${JSON.stringify(ctx.notes)}`);
+
+    // E a CLÁUSULA: o número certo não pode sair de um recorte errado, então o
+    // teto é predicado na coleção homônima e vínculo real na coleção vizinha.
+    const { context, ops } = await executarSpec({ view: 'inventory' }, { scope: { system: SYS_A } });
+    assert.strictEqual(context.analysis.scope.system, SYS_A, 'o teto tem de ficar registrado como APLICADO');
+    const deSistemas = selectsDe(ops, ENT.SYSTEMS);
+    assert.ok(deSistemas.length > 0, 'anti-vacuidade: nenhuma consulta a Systems');
+    for (const s of deSistemas) {
+      const p = predsDe(s).map(comoTexto);
+      assert.ok(p.includes(`ID=${SYS_A}`), `consulta a Systems sem o teto: ${p.join(' & ')}`);
+    }
+    const deFontes = selectsDe(ops, ENT.SOURCES);
+    assert.ok(deFontes.length > 0, 'anti-vacuidade: nenhuma consulta a Sources');
+    for (const s of deFontes) {
+      const p = predsDe(s).map(comoTexto);
+      assert.ok(p.includes(`system_ID=${SYS_A}`), `consulta a Sources sem o vínculo do sistema: ${p.join(' & ')}`);
+    }
+  });
+
+  // ══ TC-CPR-8 ════════════════════════════════════════════════════════════
+  await it('TC-CPR-8: recorte pedido junto do inventário é DESCARTADO com nota POR CAMPO, e a lacuna chega ao modelo', async () => {
+    const banco = montar(semear(), {
+      plano: () => JSON.stringify({
+        view: 'inventory',
+        period: { lastDays: 7 },
+        filters: [{ field: 'status', op: 'eq', value: 'NEW' }],
+      }),
+    });
+    await turno('quais sistemas foram cadastrados nos últimos 7 dias?');
+
+    const trace = banco.linhas(ENT.TRACES)[0];
+    assert.strictEqual(trace.plannerOutcome, 'PLANNED',
+      'descarte de recorte é CLAMP — a vista pedida sobrevive e o turno não degrada');
+    const plan = JSON.parse(trace.plan);
+    assert.strictEqual(plan.view, 'inventory');
+    assert.strictEqual(Object.prototype.hasOwnProperty.call(plan, 'period'), false,
+      'a janela pedida voltou ao trace como se tivesse valido');
+    assert.deepStrictEqual(plan.filters, []);
+
+    // A porta canônica, sem HTTP no meio: o que `validateSpec` deixa passar.
+    const { applied, outcome } = await planner.validateSpec({
+      view: 'inventory',
+      period: { lastDays: 7 },
+      filters: [{ field: 'status', op: 'eq', value: 'NEW' }],
+    }, {});
+    assert.strictEqual(outcome, 'PLANNED');
+    assert.strictEqual(Object.prototype.hasOwnProperty.call(applied, 'period'), false,
+      '`period` zerado ainda é chave, e o chip de período da tela nasce da PRESENÇA dela');
+    assert.deepStrictEqual(applied.filters, []);
+    assert.deepStrictEqual(applied.metrics, ['count']);
+    assert.deepStrictEqual(
+      applied.notes.filter((n) => n.code === 'inventory_cut_unsupported').map((n) => n.field),
+      ['period', 'filters'],
+      `uma nota POR CAMPO pedido, e só pelos campos pedidos: ${JSON.stringify(applied.notes)}`);
+
+    // O shape MÍNIMO escrito por extenso não abre lacuna nenhuma: anotar
+    // `filters: []` faria a resposta declarar um recorte que ninguém pediu.
+    const minimo = await planner.validateSpec(
+      { view: 'inventory', filters: [], groupBy: [], metrics: ['count'] }, {});
+    assert.deepStrictEqual(minimo.applied.notes, [],
+      `o shape mínimo virou lacuna declarada: ${JSON.stringify(minimo.applied.notes)}`);
+
+    // A NOTA CHEGA AO MODELO — é ela que permite "não consigo recortar o
+    // cadastro por período; segue o que existe configurado" antes do número
+    // (regra das notas do `chat-scoped.v1`).
+    const ctx = contextoDoPrompt(deChat()[0]);
+    for (const campo of ['period', 'filters']) {
+      assert.ok(ctx.notes.some((n) => n.code === 'inventory_cut_unsupported' && n.field === campo),
+        `a lacuna de '${campo}' não chegou ao modelo: ${JSON.stringify(ctx.notes)}`);
+    }
+    assert.deepStrictEqual(ctx.analysis.notes, ctx.notes, 'uma lista só, por contrato');
+
+    // E nada do recorte descartado virou cláusula: as ÚNICAS colunas no WHERE
+    // das três coleções são as do teto da conversa.
+    const camposNoWhere = new Set();
+    for (const entidade of [ENT.SYSTEMS, ENT.SOURCES, ENT.MATRICES]) {
+      for (const s of BANCO.selects(entidade)) for (const p of predsDe(s)) camposNoWhere.add(p.campo);
+    }
+    assert.deepStrictEqual([...camposNoWhere].sort(), ['ID', 'system_ID'],
+      `recorte descartado chegou ao WHERE: ${[...camposNoWhere].join(', ')}`);
+  });
+
+  // ══ TC-CPR-9 ════════════════════════════════════════════════════════════
+  await it('TC-CPR-9: a pergunta de postura comum continua na vista `findings`, com janela e exemplos', async () => {
+    const banco = montar(semear(), {
+      plano: () => JSON.stringify({ view: 'findings', period: { days: 7 }, metrics: ['count'] }),
+    });
+    const r = await turno('como está este sistema?');
+    assert.strictEqual(r.outcome, 'OK');
+
+    const plan = JSON.parse(banco.linhas(ENT.TRACES)[0].plan);
+    assert.strictEqual(plan.view, 'findings');
+    assert.strictEqual(plan.period.days, 7);
+    assert.ok(plan.period.from && plan.period.to, 'a janela executada continua com as duas pontas');
+    assert.strictEqual(Object.prototype.hasOwnProperty.call(plan, 'inventory'), false);
+
+    const ctx = contextoDoPrompt(deChat()[0]);
+    assert.strictEqual(ctx.analysis.view, 'findings');
+    assert.ok(ctx.analysis.period, 'a vista de evento continua declarando o período analisado');
+    assert.strictEqual(ctx.aggregates.total.current, 2, 'o retrato de achados conta o mesmo recorte de sempre');
+    assert.ok(Array.isArray(ctx.examples.items) && ctx.examples.items.length > 0);
+    assert.strictEqual(Object.prototype.hasOwnProperty.call(ctx, 'inventory'), false,
+      'a vista de evento ganhou o bloco de cadastro — dois regimes num contexto só');
+
+    // Pela porta canônica: o regime de EVENTO segue com entidade e coluna de
+    // tempo no singular, e a vista nova não vazou para o plano padrão.
+    const { applied, outcome } = await planner.validateSpec({ view: 'findings', period: { days: 7 } }, {});
+    assert.strictEqual(outcome, 'PLANNED');
+    assert.strictEqual(applied.view, 'findings');
+    assert.strictEqual(applied.entity, executor.VIEWS.findings.entity);
+    assert.strictEqual(applied.timeField, executor.VIEWS.findings.timeColumn);
+    assert.strictEqual(applied.period.days, 7);
+    assert.strictEqual(planner.DEFAULT_SPEC.view, 'findings', 'o retrato padrão continua sendo o de achados');
+  });
+
+  // ══ TC-CPR-10 (T-PARIDADE, ramo da vista de CADASTRO) ═══════════════════
+  //
+  // D2: a vista `inventory` não tem entidade única, coluna de tempo nem
+  // dimensão — os laços de TC-IAC2-31/32 não teriam o que iterar nela. Afrouxar
+  // a asserção para "pular vista sem dimensão" apagaria a guarda anti-vácuo de
+  // TODA vista futura; o ramo próprio confere o que ELA promete e a guarda fica
+  // de pé. Este caso exercita o ramo direto e prova as duas coisas.
+  await it('TC-CPR-10: T-PARIDADE — a vista de CADASTRO é conferida pelo ramo próprio, e a guarda anti-vácuo continua reprovando vista sem dimensão', async () => {
+    montar();
+    const nomeVista = VISTA_DE_CADASTRO;
+    const vista = planner.ANALYSIS_VIEWS[nomeVista];
+    assert.strictEqual(vista.kind, VISTA_DE_CADASTRO,
+      'é o `kind` que declara o regime — sem ele a vista entraria nos laços de evento e reprovaria por vácuo');
+
+    // (1) O RAMO: as três entidades anunciadas viram três consultas.
+    assert.strictEqual(await conferirVistaDeCadastro(nomeVista, vista), 3,
+      'o ramo tem de conferir uma coleção por entidade anunciada no registry');
+
+    // (2) O TETO, eixo por eixo: predicado `ID=<uuid>` na coleção HOMÔNIMA e o
+    // eixo registrado como APLICADO no plano que a auditoria lê.
+    let conferidos = 0;
+    for (const [chave, caminho] of Object.entries(vista.scopePaths)) {
+      assert.strictEqual(executor.ESCOPO_POR_VISTA[nomeVista][chave], caminho,
+        `'${nomeVista}': o teto '${chave}' aponta para colunas diferentes nos dois lados`);
+      const { context, ops } = await executarSpec({ view: nomeVista }, { scope: { [chave]: UUID_DE_TESTE } });
+      assert.strictEqual(context.analysis.scope[chave], UUID_DE_TESTE,
+        `'${nomeVista}': o teto '${chave}' não ficou registrado como APLICADO`);
+      const consultas = selectsDe(ops, COLECAO_DO_EIXO[chave]);
+      assert.ok(consultas.length > 0, `'${nomeVista}': nenhuma consulta a ${COLECAO_DO_EIXO[chave]}`);
+      for (const s of consultas) {
+        const p = predsDe(s).map(comoTexto);
+        assert.ok(p.includes(`${caminho}=${UUID_DE_TESTE}`),
+          `'${nomeVista}': consulta SEM o teto '${chave}' — ${p.join(' & ')}`);
+      }
+      conferidos += 1;
+    }
+    assert.strictEqual(conferidos, 3, 'os três eixos do teto têm de ser exercitados');
+
+    // (3) Todo recorte proibido sai com nota, um código por campo PEDIDO — e o
+    // teto de linhas por coleção é o mesmo nos dois lados.
+    const proibidos = {
+      period: { days: 7 }, comparisonPeriod: 'previous', comparison: 'previous', compareTo: 'previous',
+      filters: [{ field: 'status', op: 'eq', value: 'NEW' }], groupBy: ['status'],
+      orderBy: ['name'], metrics: ['avgAttempts'],
+    };
+    const { applied, outcome } = await planner.validateSpec({ view: nomeVista, ...proibidos }, {});
+    assert.strictEqual(outcome, 'PLANNED', 'recorte descartado é CLAMP, nunca degradação da vista');
+    const anotados = applied.notes.filter((n) => n.code === 'inventory_cut_unsupported').map((n) => n.field);
+    for (const campo of Object.keys(proibidos)) {
+      assert.ok(anotados.includes(campo),
+        `'${campo}' foi aceito e ignorado em silêncio — nota ausente: ${JSON.stringify(applied.notes)}`);
+    }
+    assert.deepStrictEqual(applied.filters, []);
+    assert.deepStrictEqual(applied.groupBy, []);
+    assert.deepStrictEqual(applied.metrics, ['count']);
+    assert.strictEqual(Object.prototype.hasOwnProperty.call(applied, 'period'), false);
+    assert.strictEqual(applied.limit, executor.INVENTORY_MAX_ROWS,
+      'o teto de linhas por coleção do plano não é o que o executor lê');
+
+    // (4) A GUARDA ANTI-VÁCUO segue de pé: vista sem dimensão e SEM regime
+    // declarado continua reprovando com a asserção original — é ela que faz uma
+    // vista futura sem domínio fechado quebrar este arquivo sozinha.
+    assert.strictEqual(dimensaoDeDominioFechado(nomeVista, vista), null,
+      'a vista de cadastro não filtra: ela não pode oferecer dimensão ao laço de operadores');
+    assert.throws(
+      () => dimensaoDeDominioFechado('vista_sem_dimensao', { dimensions: {}, scopePaths: {} }),
+      /não tem dimensão de domínio fechado/,
+      'vista sem dimensão e sem regime declarado passou pela guarda anti-vácuo');
+  });
+
+  // ══ TC-CPR-15 ═══════════════════════════════════════════════════════════
+  //
+  // O UNIVERSO e a PÁGINA, medidos um contra o outro num recorte que estoura o
+  // teto. Enquanto o único número conferido era `total >= 1`, `lerColecao` podia
+  // largar o COUNT e devolver `total: linhas.length` com a bateria verde: num
+  // tenant com 120 conectores sob um sistema, o contexto sairia
+  // `{shown:50,total:50}` e o modelo responderia "há 50 conectores" havendo 120.
+  // O mesmo silêncio cobria o teto: sem `.limit`/`.slice`, as 120 linhas viajam
+  // inteiras dentro do `CONTEXT:` (custo e todo `destinationName` do cadastro no
+  // provedor) enquanto o `plan` do trace e da tela afirmam `limit: 50` — a classe
+  // "o trace afirma a consulta que nunca rodou".
+  await it('TC-CPR-15: o inventário declara o UNIVERSO e respeita o TETO — 120 fontes viram `{shown:50,total:120}`, com o COUNT sob as MESMAS cláusulas da página', async () => {
+    const banco = montar(comMuitasFontes());
+    assert.ok(FONTES_DO_SISTEMA > executor.INVENTORY_MAX_ROWS,
+      'o cenário precisa ESTOURAR o teto por coleção, senão universo e página coincidem e nada é medido');
+    assert.strictEqual(banco.linhas(ENT.SOURCES).filter((l) => l.system_ID === SYS_A).length, FONTES_DO_SISTEMA,
+      'a semente não montou o universo esperado sob o sistema do recorte');
+    assert.ok(banco.linhas(ENT.SOURCES).length > FONTES_DO_SISTEMA,
+      'anti-vacuidade: precisa existir fonte FORA do recorte, senão o universo do recorte é o da tabela');
+
+    const { applied, context, ops } = await executarSpec({ view: 'inventory' }, { scope: { system: SYS_A } });
+
+    // (1) OS TRÊS NÚMEROS JUNTOS. Sozinhos, cada um passa com o defeito: `shown`
+    // descreve a lista que viajou, `total` tem de descrever o cadastro.
+    const agg = context.aggregates.inventory.sources;
+    assert.strictEqual(agg.total, FONTES_DO_SISTEMA,
+      `o universo declarado ao modelo foi ${agg.total} — com o COUNT largado, "há 50 conectores" sai com convicção havendo ${FONTES_DO_SISTEMA}`);
+    assert.strictEqual(agg.shown, applied.limit,
+      'a página lida não é a que o plano prometeu');
+    assert.ok(agg.total > agg.shown,
+      'universo igual à página: a lista truncada deixou de declarar que é truncada');
+    assert.strictEqual(context.inventory.sources.items.length, applied.limit,
+      `${context.inventory.sources.items.length} linhas viajaram no CONTEXT: enquanto o plano afirma limit=${applied.limit}`);
+    assert.strictEqual(context.analysis.limit, applied.limit,
+      'o `limit` que o trace persiste tem de ser o que a consulta usou');
+
+    // (2) O CQN das TRÊS coleções: uma contagem por página, sob as MESMAS
+    // cláusulas, e o teto só na página. Contar com teto contaria a PÁGINA; contar
+    // sob cláusulas diferentes declararia o universo de OUTRO recorte.
+    for (const entidade of [ENT.SYSTEMS, ENT.SOURCES, ENT.MATRICES]) {
+      const consultas = selectsDe(ops, entidade);
+      const contagens = consultas.filter(ehContagem);
+      const paginas = consultas.filter(ehPagina);
+      assert.ok(contagens.length > 0,
+        `${entidade}: nenhuma consulta de \`count(1)\` — o universo saiu de algum lugar que não é o banco`);
+      assert.strictEqual(paginas.length, contagens.length,
+        `${entidade}: ${paginas.length} página(s) para ${contagens.length} contagem(ns) — o par não fecha`);
+      for (let i = 0; i < paginas.length; i += 1) {
+        assert.deepStrictEqual(predsDe(contagens[i]).map(comoTexto), predsDe(paginas[i]).map(comoTexto),
+          `${entidade}: o COUNT rodou sob cláusulas diferentes da página — o universo é de outro recorte`);
+        assert.strictEqual(paginas[i].q.SELECT.limit.rows.val, applied.limit,
+          `${entidade}: a página não carrega o teto do plano`);
+        assert.strictEqual(contagens[i].q.SELECT.limit, undefined,
+          `${entidade}: o COUNT com teto contaria a página, e o universo viraria o tamanho dela`);
+      }
+    }
+  });
+
+  // ══ TC-CPR-16 ═══════════════════════════════════════════════════════════
+  //
+  // A CASCATA com dado real, ramo fonte→(sistema, matrizes). A união de
+  // alternativas existe porque o motor pula a matriz só quando os DOIS lados são
+  // conhecidos e diferem (db/schema.cds): matriz de tipo nulo vale para toda
+  // fonte. Perder a alternativa NULA não quebra nada visível — o usuário lê uma
+  // lista plausível e errada, com as matrizes que o motor de fato aplicaria
+  // faltando.
+  await it('TC-CPR-16: escopo na FONTE — sistema pelo vínculo real, matrizes pelo tipo DELA mais as de tipo nulo, com as duas alternativas no CQN', async () => {
+    const banco = montar(comCadastroDeCascata());
+    // Anti-vacuidade: a matriz incompatível EXISTE no cadastro, então a ausência
+    // dela abaixo é filtro — e não catálogo pequeno.
+    assert.ok(banco.linhas(ENT.MATRICES).some((l) => l.ID === MTX_CPI && l.connectorType === 'CPI'),
+      'a matriz de tipo incompatível precisa existir para a prova por ausência valer');
+    assert.ok(banco.linhas(ENT.MATRICES).some((l) => l.ID === MTX_NULA && l.connectorType === null),
+      'a matriz de tipo NULO é o que a alternativa nula existe para trazer');
+
+    const { context, ops } = await executarSpec({ view: 'inventory' }, { scope: { source: SRC_A } });
+
+    assert.deepStrictEqual(context.inventory.sources.items.map((i) => i.id), [SRC_A],
+      'a coleção HOMÔNIMA do eixo é a própria linha do escopo');
+    assert.deepStrictEqual(context.inventory.systems.items.map((i) => i.id), [SYS_A],
+      'o sistema tem de vir do `Sources.system_ID` da fonte, nunca deduzido do que a conversa escolheu');
+    assert.deepStrictEqual(context.inventory.matrices.items.map((i) => i.id).sort(), [MTX, MTX_NULA].sort(),
+      `as matrizes do recorte são as do tipo da fonte MAIS as de tipo nulo: ${JSON.stringify(context.inventory.matrices.items)}`);
+    assert.ok(!context.inventory.matrices.items.some((i) => i.id === MTX_CPI),
+      'matriz de tipo incompatível entrou na lista — o modelo citaria uma matriz que nunca avalia esta fonte');
+
+    // O CQN: as DUAS alternativas, uma consulta cada. Provar só pelo resultado
+    // deixaria passar um filtro em JS sobre a tabela inteira.
+    const alternativas = alternativasEm(ops, ENT.MATRICES);
+    assert.deepStrictEqual(alternativas, ['connectorType=IAS', 'connectorType=null'].sort(),
+      `a união por tipo perdeu uma alternativa no CQN: ${JSON.stringify(alternativas)}`);
+    const deSistemas = leiturasDe(ops, ENT.SYSTEMS);
+    assert.ok(deSistemas.length > 0, 'anti-vacuidade: nenhuma leitura da coleção de Systems');
+    for (const s of deSistemas) {
+      assert.ok(predsDe(s).map(comoTexto).includes(`ID=${SYS_A}`),
+        `consulta a Systems sem o vínculo da fonte: ${alternativaDe(s)}`);
+    }
+    assert.ok(context.CITABLE_IDS.includes(`matrix:${MTX_NULA}`),
+      'a matriz de tipo nulo precisa ser citável — senão a resposta a lista e o chip não a alcança');
+  });
+
+  // ══ TC-CPR-17 ═══════════════════════════════════════════════════════════
+  //
+  // Fonte SEM sistema é estado legítimo e permanente do cadastro, e a lista vazia
+  // sozinha é ambígua: sem a nota, o modelo lê "nenhum sistema" como "não há
+  // sistemas cadastrados neste tenant".
+  await it('TC-CPR-17: fonte SEM sistema — a coleção de sistemas sai vazia COM nota, e a mesma semente com uma fonte anexada a preenche', async () => {
+    const banco = montar(comCadastroDeCascata());
+    assert.ok(banco.linhas(ENT.SYSTEMS).length >= 2,
+      'anti-vacuidade: o tenant TEM sistemas cadastrados — a lista vazia abaixo é do vínculo, não do catálogo');
+
+    const orfa = await executarSpec({ view: 'inventory' }, { scope: { source: SRC_ORFA } });
+    assert.deepStrictEqual(orfa.context.inventory.systems.items, [],
+      'fonte desanexada não pode alcançar sistema nenhum');
+    assert.deepStrictEqual(orfa.context.aggregates.inventory.systems, { shown: 0, total: 0 },
+      'o universo de sistemas deste recorte é zero — e é isso que o modelo tem de ler');
+    assert.ok(orfa.context.notes.some((n) => n.code === 'inventory_source_without_system' && n.dimension === 'source'),
+      `a nota que explica o vazio não chegou ao modelo: ${JSON.stringify(orfa.context.notes)}`);
+    assert.ok(!orfa.context.CITABLE_IDS.some((id) => id.startsWith('system:')),
+      'nenhum sistema no contexto pode virar âncora citável');
+    assert.strictEqual(leiturasDe(orfa.ops, ENT.SYSTEMS).length, 0,
+      '`in []` não é consulta: sem sistema alcançado, a coleção sai vazia SEM ir ao banco');
+
+    // O controle, na MESMA semente: com a fonte anexada, a coleção enche e a
+    // cláusula aparece. É o que separa "o vínculo não existe" de "o executor
+    // parou de ler sistemas".
+    const anexada = await executarSpec({ view: 'inventory' }, { scope: { source: SRC_A } });
+    assert.deepStrictEqual(anexada.context.inventory.systems.items.map((i) => i.id), [SYS_A],
+      'a fonte anexada tem de trazer o sistema dela — senão o vazio acima não prova nada');
+    assert.ok(!anexada.context.notes.some((n) => n.code === 'inventory_source_without_system'),
+      'a nota do vínculo ausente saiu num recorte que TEM o vínculo');
+    const lidas = leiturasDe(anexada.ops, ENT.SYSTEMS);
+    assert.ok(lidas.length > 0, 'a coleção de sistemas do recorte anexado tem de ser lida do banco');
+    for (const s of lidas) {
+      assert.ok(predsDe(s).map(comoTexto).includes(`ID=${SYS_A}`),
+        `leitura de Systems sem o vínculo da fonte: ${alternativaDe(s)}`);
+    }
+  });
+
+  // ══ TC-CPR-18 ═══════════════════════════════════════════════════════════
+  //
+  // O ramo mais longo da cascata: matriz→fontes por tipo→sistemas alcançados por
+  // essas fontes. `sistemasDasFontes` lê os IDs distintos em consulta própria (e
+  // não dos itens já cortados no teto), e o resultado vira `ID in (...)`.
+  await it('TC-CPR-18: escopo na MATRIZ — fontes pelo tipo (com as de tipo nulo) e sistemas por `ID in (...)`, com um sistema do tenant deliberadamente de FORA', async () => {
+    const banco = montar(comCadastroDeCascata());
+    // Anti-vacuidade: SYS_C existe e tem fonte — só que de tipo incompatível.
+    // Sem ele, "a lista trouxe todos os sistemas" seria indistinguível de "a
+    // travessia por tipo funcionou".
+    assert.ok(banco.linhas(ENT.SYSTEMS).some((l) => l.ID === SYS_C),
+      'o sistema de fora precisa existir para a prova por ausência valer');
+    assert.ok(banco.linhas(ENT.SOURCES).some((l) => l.system_ID === SYS_C && l.connectorType === 'CPI'),
+      'o sistema de fora precisa ser alcançável só por fonte de tipo incompatível');
+
+    const { context, ops } = await executarSpec({ view: 'inventory' }, { scope: { matrix: MTX } });
+
+    assert.deepStrictEqual(context.inventory.matrices.items.map((i) => i.id), [MTX],
+      'a coleção HOMÔNIMA do eixo é a própria linha do escopo');
+    assert.deepStrictEqual(context.inventory.sources.items.map((i) => i.id).sort(),
+      [SRC_A, SRC_B, SRC_TIPO_NULO, SRC_ORFA].sort(),
+      `as fontes do recorte são as do tipo da matriz MAIS as de tipo nulo: ${JSON.stringify(context.inventory.sources.items.map((i) => i.id))}`);
+    assert.ok(!context.inventory.sources.items.some((i) => i.id === SRC_CPI),
+      'fonte de tipo incompatível entrou na lista');
+    // A fonte DESANEXADA está na lista de conectores e não traz sistema nenhum:
+    // é o que separa "sistemas derivados dos itens materializados" de "sistemas
+    // lidos em consulta própria, pulando o vínculo nulo".
+    assert.deepStrictEqual(context.inventory.systems.items.map((i) => i.id).sort(), [SYS_A, SYS_B].sort(),
+      'os sistemas são os alcançados pelas fontes compatíveis — o de fora não pode aparecer');
+    assert.ok(!context.CITABLE_IDS.includes(`system:${SYS_C}`),
+      'o sistema fora da travessia virou âncora citável');
+
+    // O CQN das duas travessias: união por tipo nas fontes, `in` derivado nos
+    // sistemas. Conferir só as listas deixaria passar um recorte feito em JS.
+    const alternativas = alternativasEm(ops, ENT.SOURCES);
+    assert.deepStrictEqual(alternativas, ['connectorType=IAS', 'connectorType=null'].sort(),
+      `a união por tipo perdeu uma alternativa no CQN das fontes: ${JSON.stringify(alternativas)}`);
+    const deSistemas = leiturasDe(ops, ENT.SYSTEMS);
+    assert.ok(deSistemas.length > 0, 'anti-vacuidade: nenhuma leitura da coleção de Systems');
+    for (const s of deSistemas) {
+      const pIn = predsDe(s).find((p) => p.campo === 'ID' && p.op === 'in');
+      assert.ok(pIn, `a leitura de Systems não carrega o \`ID in (...)\` da travessia: ${alternativaDe(s)}`);
+      assert.deepStrictEqual(pIn.valor.slice().sort(), [SYS_A, SYS_B].sort(),
+        `o conjunto derivado das fontes não é o esperado: ${JSON.stringify(pIn.valor)}`);
+    }
+  });
+
+  // ══ TC-CPR-19 ═══════════════════════════════════════════════════════════
+  //
+  // Os DOIS eixos no escopo com tipos conhecidos e diferentes. Cada coleção
+  // continua certa — cada eixo é o teto da sua —, mas o RECORTE não existe no
+  // dado: aquela matriz nunca avalia aquela fonte. Sem a nota, o par incompatível
+  // fica indistinguível do compatível, e o modelo responde com convicção sobre
+  // uma combinação que jamais produz achado.
+  await it('TC-CPR-19: escopo de DOIS eixos incompatíveis — as três coleções trazem o recorte E a nota `inventory_scope_axes_incompatible` declara a incompatibilidade', async () => {
+    montar(comCadastroDeCascata());
+    const { context } = await executarSpec({ view: 'inventory' }, { scope: { source: SRC_A, matrix: MTX_CPI } });
+
+    // (1) Cada eixo é o teto da SUA coleção — nenhuma sai vazia por ANDar o tipo
+    // do outro eixo por cima do próprio `ID`.
+    assert.deepStrictEqual(context.inventory.matrices.items.map((i) => i.id), [MTX_CPI],
+      'a matriz que dá nome ao recorte sumiu da própria coleção — o modelo diria "não há matriz configurada" sobre ela');
+    assert.deepStrictEqual(context.inventory.sources.items.map((i) => i.id), [SRC_A],
+      'a fonte que dá nome ao recorte sumiu da própria coleção');
+    assert.deepStrictEqual(context.inventory.systems.items.map((i) => i.id), [SYS_A],
+      'a cascata `sistemasDasFontes` tem de rodar sobre a fonte REAL do recorte, não sobre um conjunto vazio');
+    assert.deepStrictEqual(context.aggregates.inventory, {
+      systems: { shown: 1, total: 1 }, sources: { shown: 1, total: 1 }, matrices: { shown: 1, total: 1 },
+    }, `os agregados do recorte incompatível saíram zerados: ${JSON.stringify(context.aggregates.inventory)}`);
+    for (const id of [`matrix:${MTX_CPI}`, `source:${SRC_A}`, `system:${SYS_A}`]) {
+      assert.ok(context.CITABLE_IDS.includes(id),
+        `${id} está no contexto e não é citável: ${JSON.stringify(context.CITABLE_IDS)}`);
+    }
+
+    // (2) A NOTA, com o shape que o modelo lê — os dois tipos, para a resposta
+    // poder dizer POR QUE o par não opera.
+    const nota = context.notes.find((n) => n.code === 'inventory_scope_axes_incompatible');
+    assert.ok(nota, `a incompatibilidade não foi declarada: ${JSON.stringify(context.notes)}`);
+    assert.deepStrictEqual(nota, {
+      code: 'inventory_scope_axes_incompatible',
+      dimensions: ['source', 'matrix'],
+      sourceConnectorType: 'IAS',
+      matrixConnectorType: 'CPI',
+    });
+    assert.strictEqual(context.notes, context.analysis.notes,
+      'uma REFERÊNCIA só: o que o modelo lê e o que o trace persiste não podem divergir');
+    assert.deepStrictEqual(context.analysis.scope, { matrix: MTX_CPI, source: SRC_A },
+      'os dois eixos continuam registrados como APLICADOS');
+
+    // (3) A condição de emissão, pelos dois lados que a desligam. Sem estes
+    // controles, um `notas.push` incondicional passaria: toda conversa escopada
+    // nos dois eixos sairia "incompatível", e a nota deixaria de significar algo.
+    const compativel = await executarSpec({ view: 'inventory' }, { scope: { source: SRC_A, matrix: MTX } });
+    assert.ok(!compativel.context.notes.some((n) => n.code === 'inventory_scope_axes_incompatible'),
+      'par de MESMO tipo foi declarado incompatível');
+    const comTipoNulo = await executarSpec({ view: 'inventory' }, { scope: { source: SRC_TIPO_NULO, matrix: MTX_CPI } });
+    assert.ok(!comTipoNulo.context.notes.some((n) => n.code === 'inventory_scope_axes_incompatible'),
+      'tipo NULO de um dos lados não é incompatibilidade — o motor aplica a matriz, e a nota mentiria');
+  });
+
+  // ══ TC-IAC2-41 ══════════════════════════════════════════════════════════
+  await it('TC-IAC2-41: dois turnos da MESMA pergunta de cadastro — evidência IDÊNTICA e chave de cache DIFERENTE', async () => {
+    const banco = montar(semear(), { plano: () => JSON.stringify({ view: 'inventory' }) });
+    const PERGUNTA = 'quais sistemas estão configurados?';
+    const r1 = await turno(PERGUNTA);
+    // O 2º turno pode ser ACEITO ou RECUSADO pelo banco, e é exatamente isso que
+    // muda de dialeto para dialeto — por isso a asserção central deste caso é
+    // sobre a TUPLA QUE O PRODUTO ENVIA, nunca sobre o veredito de quem a recebe.
+    // Foi a asserção "o banco aceitou" (verde no SQLite) que deixou o defeito
+    // atravessar uma entrega inteira.
+    const recusa = await falha(turno(PERGUNTA, { conversation: r1.conversationId }));
+
+    // As linhas TENTADAS, lidas das operações capturadas: o dublê registra o
+    // INSERT antes de julgá-lo, então este caso enxerga o payload mesmo quando a
+    // chave o rejeita — que é o que o torna independente de dialeto.
+    const tentativas = banco.inserts(ENT.TRACES).map((o) => o.q.INSERT.entries[0]);
+    assert.strictEqual(tentativas.length, 2, `anti-vacuidade: ${tentativas.length} INSERT(s) de trace`);
+    const [a, b] = tentativas;
+
+    // (1) A PREMISSA do defeito, medida e não suposta. A vista de CADASTRO não
+    // tem `period`: a evidência é determinística e permanente, então os dois
+    // turnos chegam à UNIQUE com a mesma impressão digital, o mesmo prompt, o
+    // mesmo locale e o mesmo `finding` nulo. Sem esta metade o caso mediria uma
+    // colisão hipotética.
+    assert.strictEqual(a.contextHash, b.contextHash,
+      'a vista de cadastro deixou de ser determinística — sem hash repetido não há colisão a discriminar');
+    assert.ok(ehNulo(a.finding_ID) && ehNulo(b.finding_ID), 'turno de chat não tem achado dono (ADR-0038)');
+    const tuplaSemDiscriminador = (t) => [t.finding_ID || null, t.promptId, t.promptVersion, t.contextHash, t.locale];
+    assert.deepStrictEqual(tuplaSemDiscriminador(a), tuplaSemDiscriminador(b),
+      'anti-vacuidade: sem a tupla repetida não havia defeito nenhum a corrigir');
+
+    // (2) O DISCRIMINADOR. A chave EFETIVA de hoje separa os dois turnos porque
+    // `cacheKey` é a identidade da PRÓPRIA linha — único por construção, e não
+    // por sorte de conteúdo. `contextHash` continua gravado igual nas duas: é a
+    // impressão digital da evidência, e há caso que trava a sua estabilidade.
+    const chaveDeCache = (t) => [t.finding_ID || null, t.promptId, t.promptVersion, t.contextHash, t.cacheKey, t.locale];
+    assert.notDeepStrictEqual(chaveDeCache(a), chaveDeCache(b),
+      'os dois turnos chegam à UNIQUE com a MESMA tupla: no HANA o 2º derruba a transação do turno e '
+      + 'devolve 409 sobre plano e resposta JÁ PAGOS');
+    assert.ok(a.cacheKey && b.cacheKey, 'cacheKey nulo devolve os dois turnos à mesma tupla');
+    assert.strictEqual(a.cacheKey, a.ID, 'o discriminador do chat é o ID do próprio trace');
+    assert.strictEqual(b.cacheKey, b.ID);
+
+    // (3) COROLÁRIO no dialeto que este motor emula (HANA, nulo participando da
+    // chave): o 2º turno é aceito. É a diferença entre responder à pergunta mais
+    // comum do produto e recusá-la da segunda vez em diante.
+    assert.strictEqual(recusa, null,
+      `o 2º turno foi recusado: ${recusa && (recusa.code || recusa.message)}`);
+    assert.strictEqual(banco.linhas(ENT.TRACES).length, 2);
+    assert.strictEqual(banco.linhas(ENT.CONVERSATIONS)[0].turns, 2, 'a conversa tem de ter avançado');
+  });
+
+  // ══ TC-IAC2-42 ══════════════════════════════════════════════════════════
+  await it('TC-IAC2-42: a dedup do explainFinding NÃO mudou, e o trace anterior à coluna continua servindo o cache', async () => {
+    const banco = montar(semear(), { chat: () => 'Explicação.\nANCHORS: []' });
+    const geracoes = () => chamadas.filter((c) => c.operacao === 'finding.explain').length;
+
+    // (a) 1º clique paga e grava — com `cacheKey` = `contextHash`, a igualdade
+    // que mantém a chave EFETIVA desta superfície idêntica à de antes da coluna.
+    const r1 = await explain({ finding: ACHADO_A1 });
+    assert.strictEqual(r1.cached, false);
+    assert.strictEqual(geracoes(), 1, 'anti-vacuidade: o 1º clique tem de pagar uma geração');
+    const t1 = banco.linhas(ENT.TRACES)[0];
+    assert.strictEqual(t1.cacheKey, t1.contextHash,
+      'nesta superfície o discriminador É a evidência: qualquer outro valor faria dois cliques '
+      + 'simultâneos no mesmo achado deixarem de disputar a chave, e o banco pararia de arbitrá-los');
+
+    // (b) 2º clique é HIT: nem geração nem linha nova.
+    const r2 = await explain({ finding: ACHADO_A1 });
+    assert.strictEqual(r2.cached, true, 'o achado já explicado voltou a pagar');
+    assert.strictEqual(geracoes(), 1);
+    assert.strictEqual(banco.linhas(ENT.TRACES).length, 1);
+
+    // (c) A LINHA LEGADA — é assim que o HDI deixa as linhas já gravadas quando a
+    // coluna entra: valor nulo, sem passo de backfill. O SELECT do cache é de 5
+    // campos justamente para alcançá-las; exigir `cacheKey` nele transformaria
+    // TODO achado já explicado do tenant num miss pago no dia do upgrade.
+    t1.cacheKey = null;
+    const r3 = await explain({ finding: ACHADO_A1 });
+    assert.strictEqual(r3.cached, true,
+      'trace gravado antes da coluna virou cache miss — o upgrade re-pagaria o histórico inteiro do tenant');
+    assert.strictEqual(geracoes(), 1);
+    assert.strictEqual(banco.linhas(ENT.TRACES).length, 1, 'o miss teria deixado uma linha nova ao lado da legada');
+    assert.strictEqual(r3.content, r1.content, 'e a resposta servida é a do trace legado');
+  });
+
+  // ══ TC-IAC2-43 ══════════════════════════════════════════════════════════
+  await it('TC-IAC2-43: colisão de UNIQUE que o handler não PROVA não vira ai_conversation_busy — e a que ele prova continua 409', async () => {
+    const naTabelaDeTraces = (ent) => (ent === ENT.TRACES ? 'cache' : null);
+
+    // (a) CONVERSA NOVA. A `cache` de `AiTraces` não é chave de corrida: chamar
+    // isso de "a conversa avançou, tente de novo" manda o usuário repetir para
+    // sempre um turno que nunca grava, pagando plano + resposta a cada volta.
+    const bancoA = montar();
+    sabotarInsert = naTabelaDeTraces;
+    const a = await comLogDeErro(() => falha(turno('quantos achados críticos?')));
+    sabotarInsert = null;
+    const eA = a.resultado;
+    assert.ok(eA, 'o turno tinha de falhar');
+    assert.notStrictEqual(eA.code, 'ai_conversation_busy',
+      'colisão não provada classificada como corrida — é o defeito que custa dinheiro por clique');
+    assert.notStrictEqual(eA.status, 409);
+    assert.strictEqual(Number(eA.errcode), 2067,
+      'o erro do driver tem de subir INTACTO: 500 aparece no monitoramento, 409 não');
+    const [msgA, diagA] = a.registro[a.registro.length - 1] || [];
+    assert.ok(String(msgA).includes('NÃO MODELADA'), `o log não denunciou a colisão desconhecida: ${msgA}`);
+    assert.ok(diagA && String(diagA.driverMessage).includes(`${ENT.TRACES}.cache`),
+      `o diagnóstico não nomeia o índice que colidiu: ${JSON.stringify(diagA)} — foi essa pista que faltou no defeito de campo`);
+    assert.strictEqual(diagA.conversaNova, true);
+    assert.strictEqual(bancoA.linhas(ENT.CONVERSATIONS).length, 0, 'nada meio-gravado');
+    assert.strictEqual(bancoA.linhas(ENT.MESSAGES).length, 0);
+
+    // (b) 2º TURNO de conversa existente — o cenário REAL do defeito de campo,
+    // e o único em que a invariante de conversa nova não cobriria o erro.
+    const bancoB = montar();
+    const r1 = await turno('primeira');
+    sabotarInsert = naTabelaDeTraces;
+    const b = await comLogDeErro(() => falha(turno('segunda', { conversation: r1.conversationId })));
+    sabotarInsert = null;
+    const eB = b.resultado;
+    assert.ok(eB);
+    assert.notStrictEqual(eB.code, 'ai_conversation_busy',
+      'sem posição tomada não há corrida a afirmar: ninguém ocupou o lugar deste turno');
+    assert.strictEqual(Number(eB.errcode), 2067);
+    assert.ok(String((b.registro[b.registro.length - 1] || [])[0]).includes('NÃO MODELADA'));
+    assert.strictEqual(bancoB.linhas(ENT.CONVERSATIONS)[0].turns, 1, 'o turno recusado não pode ter avançado a conversa');
+    assert.strictEqual(bancoB.linhas(ENT.MESSAGES).length, 2);
+
+    // (c) ANTI-CORREÇÃO EXCESSIVA: a colisão MODELADA de `ordem` continua sendo
+    // 409. Exigir prova positiva não pode ter transformado toda disputa real de
+    // turno num erro inesperado — a UI perderia o convite ao reenvio, que ali é
+    // a instrução certa.
+    const bancoC = montar();
+    const r0 = await turno('primeira');
+    bancoC.linhas(ENT.MESSAGES).push({
+      ID: 'm-de-outra-aba', conversation_ID: r0.conversationId, seq: 3, role: 'user',
+      content: 'turno de outra aba', createdAt: iso(AGORA),
+    });
+    const eC = await falha(turno('segunda', { conversation: r0.conversationId }));
+    assert.ok(eC, 'a posição estava tomada — o turno tinha de ser recusado');
+    assert.strictEqual(eC.code, 'ai_conversation_busy', 'a posição TOMADA é a prova positiva que o 409 exige');
+    assert.strictEqual(eC.status, 409);
+  });
+
+  // ══ TC-IAC2-44 ══════════════════════════════════════════════════════════
+  await it('TC-IAC2-44: "conversa ocupada" numa conversa criada NESTE request é defeito nosso — a invariante lança, não convida ao reenvio', async () => {
+    const banco = montar();
+    // A conversa nova nasce com um id que JÁ TEM mensagem gravada — a única
+    // forma de "outro turno tomou o lugar" numa conversa que ninguém viu ainda,
+    // e o que a invariante existe para denunciar. Fixar o uuid é o que torna o
+    // cenário alcançável pelo handler REAL; a asserção do índice `ordem` abaixo
+    // confirma que foi o id da CONVERSA que ficou fixo — se não fosse, a colisão
+    // seria outra e este caso reprovaria em vez de medir vácuo.
+    const ID_FIXO = 'cccccccc-0000-4000-8000-cccccccccccc';
+    banco.linhas(ENT.MESSAGES).push({
+      ID: 'm-fantasma', conversation_ID: ID_FIXO, seq: 1, role: 'user',
+      content: 'gravada antes deste request', createdAt: iso(AGORA),
+    });
+    const uuidReal = cds.utils.uuid;
+    cds.utils.uuid = () => ID_FIXO;
+    let capturado;
+    try {
+      capturado = await comLogDeErro(() => falha(turno('primeira pergunta desta conversa')));
+    } finally {
+      cds.utils.uuid = uuidReal;
+    }
+
+    const e = capturado.resultado;
+    assert.ok(e, 'o turno tinha de falhar');
+    assert.ok(String(e.message).includes(`${ENT.MESSAGES}.ordem`),
+      `a colisão medida foi outra — o cenário não foi montado: ${e.message}`);
+    assert.notStrictEqual(e.code, 'ai_conversation_busy',
+      '409 aqui manda o usuário repetir para sempre um turno que nunca vai gravar: a conversa nasceu neste '
+      + 'request, com id gerado aqui e nunca publicado — não havia o que disputar');
+    assert.strictEqual(Number(e.errcode), 2067);
+    const [msg, diag] = capturado.registro[capturado.registro.length - 1] || [];
+    assert.ok(String(msg).includes('INVARIANTE VIOLADA'), `o log não denunciou a invariante: ${msg}`);
+    assert.strictEqual(diag.conversaNova, true);
+    assert.ok(String(diag.driverMessage).includes('ordem'), 'o diagnóstico tem de carregar o índice do driver');
+    assert.strictEqual(banco.linhas(ENT.CONVERSATIONS).length, 0, 'nada meio-gravado');
+    assert.deepStrictEqual(banco.linhas(ENT.MESSAGES).map((m) => m.ID), ['m-fantasma'],
+      'só a mensagem que já estava lá pode ter sobrado');
+  });
+
+  // ══ TC-IAC2-45 ══════════════════════════════════════════════════════════
+  await it('TC-IAC2-45: a chave `cache` emulada é a DECLARADA no schema — o dublê não pode divergir do banco', async () => {
+    // O motor deste arquivo é a ÚNICA emulação da UNIQUE que a suíte tem. Quando
+    // ele diverge do schema, os casos deixam de medir o produto e passam a medir
+    // um banco que não existe — foi assim que a colisão do 2º turno atravessou
+    // uma entrega inteira com tudo verde. A sincronia é conferida, não confiada.
+    const schema = fs.readFileSync(path.join(__dirname, '..', '..', 'db', 'schema.cds'), 'utf8');
+    const m = schema.match(/annotate\s+AiTraces\s+with\s+@assert\.unique\.cache\s*:\s*\[([^\]]*)\]/);
+    assert.ok(m, 'a UNIQUE `cache` de AiTraces sumiu do schema');
+    const declarada = m[1].split(',').map((c) => c.trim()).filter(Boolean)
+      // No CDS a chave nomeia a ASSOCIAÇÃO; no banco (e neste dublê) a coluna é a FK.
+      .map((c) => (c === 'finding' ? 'finding_ID' : c));
+    assert.deepStrictEqual(UNICOS[ENT.TRACES][0].cols, declarada,
+      `o dublê emula [${UNICOS[ENT.TRACES][0].cols.join(', ')}] e o banco declara [${declarada.join(', ')}]`);
+
+    // E a forma da chave é a que o upgrade do assinante exige: `cacheKey` foi
+    // ACRESCENTADO a uma chave que já vigora em cada container HDI, nunca posto
+    // NO LUGAR de `contextHash`. Índice novo que não seja REFINAMENTO do atual
+    // pode encontrar duplicata pré-existente e quebrar o deploy no upgrade
+    // (ADR-0030, pré-condição operacional da Decisão 4).
+    assert.ok(declarada.includes('contextHash'),
+      'trocar `contextHash` por `cacheKey` dá uma chave incomparável com a que já existe: os traces de chat '
+      + 'antigos, todos com `cacheKey` nulo e `finding` nulo, colidem entre si NA CRIAÇÃO DO ÍNDICE');
+    assert.ok(declarada.includes('cacheKey'),
+      'sem o discriminador na chave, dois turnos com a mesma evidência voltam a disputá-la');
+  });
+
   // ── fecho ────────────────────────────────────────────────────────────────
   clearTimeout(CAO_DE_GUARDA);
-  const ESPERADOS = 40;
+  const ESPERADOS = 55;
   if (passed + failures !== ESPERADOS) {
     console.error(`ERRO DE VACUIDADE: esperados ${ESPERADOS} casos, executados ${passed + failures}`);
     process.exit(1);

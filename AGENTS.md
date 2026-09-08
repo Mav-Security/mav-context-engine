@@ -38,7 +38,7 @@ Cada invariante é a regra em uma linha e o link para a sede do texto integral. 
 | Testes | `test/` | [docs/standards/testing.md](docs/standards/testing.md) |
 | Componentes de background (workers, jobs) | `srv/` + `docs/runtime/` | [docs/runtime/guide.md](docs/runtime/guide.md) |
 | Operação (diagnóstico, procedimentos) | `docs/operations/runbooks/` | [docs/operations/runbooks/README.md](docs/operations/runbooks/README.md) |
-| Processo PLAN/PROMPT | `docs/work/` | [docs/process/PLAN_GUIDE.md](docs/process/PLAN_GUIDE.md) · [docs/process/PROMPT_GUIDE.md](docs/process/PROMPT_GUIDE.md) |
+| Processo PLAN/PROMPT | `docs/work/` | [docs/process/PLAN_GUIDE.md](docs/process/PLAN_GUIDE.md) · [docs/process/PROMPT_GUIDE.md](docs/process/PROMPT_GUIDE.md) · revisão periódica do que a IA produziu: [docs/process/REVIEW_GUIDE.md](docs/process/REVIEW_GUIDE.md) |
 | Dívida técnica | `docs/debt/` | [docs/process/DT_GUIDE.md](docs/process/DT_GUIDE.md) |
 | Arquitetura e ADRs | `docs/architecture/` | [docs/architecture/OVERVIEW.md](docs/architecture/OVERVIEW.md) · [docs/architecture/adr/README.md](docs/architecture/adr/README.md) |
 | Automação de invariantes | `scripts/`, `.github/` | cabeçalho de cada script + [.github/workflows/ci.yml](.github/workflows/ci.yml) |

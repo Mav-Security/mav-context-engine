@@ -286,6 +286,8 @@ Padronizar as chaves com prefixo do produto e nunca inventar chaves novas por ap
 2. `onBack()` remove a URL atual e redireciona para a anterior;
 3. fallback: `onHome()` quando a pilha está vazia.
 
+**Em app Fiori Elements, não.** Lá quem manda na navegação é o roteador do framework, e uma pilha própria só teria como efeito discordar dele. A saída da Object Page continua sendo obrigação da moldura do shell — mas ligada por ROTA (`showNavButton` por `nav>/canGoBack`, destino por mapa rota-filha → rota-pai com `navTo`), porque nenhum template do FE desenha botão de voltar e o único que ele conhece é delegar ao launchpad, que fora do Work Zone é um mock no-op. Sede da regra: [pitfalls §5.8](./pitfalls.md).
+
 ### 6.4 Rotas padrão do shell
 
 - Home: `/flp/home` e Logout: `/do/logout` — raiz-absolutas, só existem no standalone (§5.6, exceções legítimas)

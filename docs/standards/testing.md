@@ -90,6 +90,12 @@ A suíte de exemplo cobre o builder do envelope de erro ([srv/lib/errors.js](../
 
 Uma suíte unitária que exija variável de ambiente ou credencial (raro, mas existe) aplica o contrato do §2: detecta a ausência **no início**, imprime `SKIP: <o que falta e como prover>` e sai com 42.
 
+### 4.5 O dublê que injeta o que a produção resolve depois tem um ponto cego — e ele é inventariado
+
+- **Sintoma:** a suíte está verde e a tela mostra uma chave i18n crua; ou um handler funciona no teste e lança em produção por um membro que "sempre existiu".
+- **Causa:** a bancada monta o objeto sob teste já com bundle, view, modelo ou sessão **prontos** — e em produção cada um deles chega num momento do ciclo de vida, com código rodando antes. Medido em 2026-09-07 no shell: `montarChat` injeta `_oBundle` no alvo, então `_t()` sempre resolve no teste; em produção o bundle chega numa promessa depois do `onInit`, e um `_t()` chamado dentro do construtor de estado inicial devolvia a chave crua — para sempre, no caminho sem `AI.Read`, que nunca chega à derivação que a substituiria. Nenhum dos 136 casos viu.
+- **Regra prática:** toda bancada mantém a **lista dos membros que injeta** (no comentário do `montar*`/`alvo`), e para cada um responde: *quando a produção o popula, e que caminhos rodam antes?* Caminho que roda antes ganha um caso que constrói o objeto **sem** o membro e afirma que nenhum valor derivado dele chega a propriedade ligada (o molde é o TC-CEN-11 do copiloto: percorrer o estado inicial e reprovar qualquer string que seja chave do bundle). Quando o caso é caro, a alternativa é desenho: construtores de estado não chamam helper de texto, e texto padrão vive na view por binding i18n. Classe D4 do catálogo de revisão ([../process/REVIEW_GUIDE.md §3](../process/REVIEW_GUIDE.md)).
+
 ## 5. Suítes de integração (`test/integration/`)
 
 ### 5.1 Smoke em `node` puro

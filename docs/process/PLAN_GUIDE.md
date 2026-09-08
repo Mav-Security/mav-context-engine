@@ -28,6 +28,8 @@ Regras de nomenclatura e localização (detalhes em [../work/README.md](../work/
 
 **Decisão estrutural vira ADR, não parágrafo de PLAN.** Se a decisão define a arquitetura do projeto de forma duradoura (banco, separação de repos, protocolo), registre-a como ADR (ver [../architecture/adr/README.md](../architecture/adr/README.md)) e faça o PLAN **referenciar** o ADR. Decisões locais ao escopo do PLAN ficam no próprio PLAN (§3.5).
 
+**Revisar o que a IA produziu é um tipo próprio de PLAN.** Quando o objeto não é uma funcionalidade e sim o estado que execuções anteriores deixaram — código, testes, guardas, comentários, documentos —, o PLAN é de **revisão**: perímetro inventariado, catálogo fechado de classes de discrepância com detector mecânico, tabela de achados com evidência, e nenhuma etapa de correção. Estrutura, gatilhos e método em [REVIEW_GUIDE.md](REVIEW_GUIDE.md); esqueleto em [templates/TEMPLATE_PLAN_REVISAO.md](templates/TEMPLATE_PLAN_REVISAO.md).
+
 ---
 
 ## 3. Estrutura obrigatória (toda mudança)

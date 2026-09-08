@@ -676,14 +676,14 @@ O shell vive em repositório próprio (`mav-context-engine-shell`, [ADR-0002](..
 
 ### 8.1 Deploy do shell
 
-O repositório vive sob um caminho **com acento** (`…\OneDrive - MAV Soluções\…`), e o `make` que o `mbt` invoca não o abre. A build só funciona pela **junção ASCII** `C:\mavctxbuild` (aponta para o repo do shell; criar uma vez com `New-Item -ItemType Junction -Path C:\mavctxbuild -Target "<caminho do shell>"`) e chamando o **`mbt` global diretamente** — `npm run build` e `npx mbt` **não** resolvem, porque o Node expande a junção de volta para o caminho real e o `Makefile` nasce com o acento dentro ([pitfalls §4.15](../../standards/pitfalls.md)).
+Build padrão, no próprio repositório. O caminho tem acento (`…\OneDrive - MAV Soluções\…`) e isso já derrubou o `make` que o `mbt` invoca — **remedido em 2026-09-06 com `mbt 1.2.47` + `GNU Make 4.4.1`: o build passa direto, sem junção** (`.mtar` de 8,5 MB com os 9 apps; [pitfalls §4.15](../../standards/pitfalls.md) guarda o diagnóstico caso o modo falho reapareça em ferramental mais antigo).
 
 ```bash
-cd /c/mavctxbuild                       # a junção, nunca o caminho real
+cd "…/mav-context-engine-shell"            # o repositório, direto
 mbt build -p=cf > build.log 2>&1; MBT=$?   # exit ANTES de qualquer pipe (pitfalls §4.14)
 node tools/check-dist.js; CHK=$?
 unzip -p mta_archives/mav-ctx-shell_1.0.0.mtar META-INF/mtad.yaml | grep -c "HTML5Runtime_enabled:"   # ≥1
-[ "$MBT" = 0 ] && [ "$CHK" = 0 ] && cf deploy C:/mavctxbuild/mta_archives/mav-ctx-shell_1.0.0.mtar -f
+[ "$MBT" = 0 ] && [ "$CHK" = 0 ] && cf deploy mta_archives/mav-ctx-shell_1.0.0.mtar -f
 ```
 
 O `.mtar` é persistente: build quebrada deixa o anterior no disco e o `cf deploy` o aceita — confira o timestamp do arquivo **e** o `grep` do descritor antes de deployar.

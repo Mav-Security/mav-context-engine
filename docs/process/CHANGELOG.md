@@ -6,6 +6,18 @@ Registro versionado da evolução da metodologia PLAN/PROMPT/DT deste template; 
 
 Mudança de metodologia (regra nova, formato alterado, correção de processo) entra aqui como nova entrada **no topo**, no formato `## X.Y.Z (AAAA-MM-DD)`, dizendo o que mudou e por quê. Na mesma mudança: o arquivo [`TEMPLATE_VERSION`](../../TEMPLATE_VERSION) é atualizado para o mesmo valor e os guias/templates afetados são atualizados junto — o CHANGELOG registra a evolução, não substitui os guias. Projetos instanciados absorvem mudanças comparando o seu `TEMPLATE_VERSION` com o do template.
 
+## 1.6.0 (2026-09-07)
+
+**PLAN de revisão, catálogo de discrepâncias e endurecimento em quatro sedes** — mecanismo ORIGINADO neste repositório, a partir da revisão adversarial das duas entregas do copiloto (2026-09-06/07), que encontrou nove classes de discrepância com a suíte verde. O que passou a valer:
+
+- **[REVIEW_GUIDE.md](REVIEW_GUIDE.md)** — um tipo próprio de PLAN cujo produto é uma tabela de achados, não uma funcionalidade: perímetro inventariado, catálogo fechado de **16 classes de discrepância** (cada uma com assinatura, detector mecânico e instância registrada neste repo), gatilhos de periodicidade, método com passada cética de ônus invertido, e destinos declarados (correção, DT, norma na sede, guarda executável, aceito). Premissa: um gerador probabilístico oscila e inventa; regra em guia reduz, medição periódica é o que pega.
+- **[templates/TEMPLATE_PLAN_REVISAO.md](templates/TEMPLATE_PLAN_REVISAO.md)** — o esqueleto copiável, com as 16 classes pré-listadas (classe pulada leva motivo).
+- **[PLAN_GUIDE §2](PLAN_GUIDE.md)** — o PLAN de revisão como tipo próprio.
+- **[PROMPT_GUIDE §6.4](PROMPT_GUIDE.md)** — a segunda âncora de premissa de framework é o projeto de referência; sem nenhuma, é HIPÓTESE com porta em tela. Comentário que afirma é asserção e vem com o grep.
+- **[PROMPT_GUIDE §6.7](PROMPT_GUIDE.md)** — a validação do PROMPT é guarda e pode ter o sinal errado: cada grep é rodado contra o código como deve ficar antes de valer.
+- **[../standards/testing.md §4.5](../standards/testing.md)** — o dublê que injeta o que a produção resolve depois tem ponto cego, inventariado membro a membro.
+- **`mav-context-engine-shell/docs/qualidade-ui.md §21`** — texto padrão é da view; o controller só calcula o que leva parâmetro, nunca num construtor de estado.
+
 ## 1.5.0 (2026-08-26)
 
 **Leitura por tarefa, invariante como ponteiro, invariante 8 executável** — mecanismo ORIGINADO neste

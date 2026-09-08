@@ -115,6 +115,8 @@ const TOP_RULES_SHOWN = 5;        // "top 5 de N regras distintas" (§3.5-e)
 const MAX_DAY_BUCKETS = 14;       // teto da série diária — ver `serieDiaria`
 const MAX_DIMENSIONS = 3;         // agrupamentos por turno (cada um custa 1-2 consultas)
 const MAX_IN_VALUES = 20;         // valores por filtro `in`
+const INVENTORY_VIEW = 'inventory';   // a vista de CADASTRO — ver `inventario`
+const INVENTORY_MAX_ROWS = 50;        // linhas POR COLEÇÃO do inventário (o universo vai junto, em `aggregates`)
 const DIA_MS = 24 * 3600e3;
 
 /**
@@ -170,6 +172,18 @@ const CATALOGOS = Object.freeze({
  * base de cálculo que a regra 2 proíbe. Pedido assim vira nota
  * `dimension_not_aggregable`, e o contexto diz que a análise NÃO foi por
  * aquela dimensão (honestidade > número inventado).
+ *
+ * ── Dois regimes: vista de EVENTO × vista de CADASTRO ──────────────────────
+ *
+ * Este registry descreve as vistas de EVENTO: linha com carimbo de tempo,
+ * contada dentro de uma janela e agrupada por dimensão — `timeColumn`,
+ * `dimensions` e `exampleColumns` só têm sentido nesse regime. A vista de
+ * CADASTRO (`inventory`) responde "o que existe configurado aqui?" sobre TRÊS
+ * coleções de catálogo ao mesmo tempo, sem janela, sem agrupamento e sem
+ * exemplo: ela não cabe neste shape e por isso NÃO tem entrada aqui —
+ * `buildScopedContext` desvia para `inventario` antes de consultar o registry.
+ * O teto do escopo dos dois regimes vive junto, em `ESCOPO_POR_VISTA`, que é a
+ * allowlist comum: é lá que a paridade com o planner é conferida.
  */
 const VIEWS = Object.freeze({
   findings: Object.freeze({
@@ -217,6 +231,12 @@ const VIEWS = Object.freeze({
 const ESCOPO_POR_VISTA = Object.freeze({
   findings: Object.freeze({ matrix: 'matrix_ID', source: 'event.source_ID', system: 'event.source.system_ID' }),
   jobs: Object.freeze({ matrix: 'matrix_ID', source: 'source_ID', system: 'source.system_ID' }),
+  // Vista de CADASTRO: cada eixo do escopo restringe a coleção HOMÔNIMA à
+  // própria linha (`ID`) — "escopo em IAS Produção" é o sistema IAS Produção, e
+  // não os sistemas de alguma coisa. O que atravessa para as OUTRAS duas
+  // coleções é o vínculo REAL do dado (`inventario`), nunca um vínculo
+  // inventado.
+  inventory: Object.freeze({ system: 'ID', source: 'ID', matrix: 'ID' }),
 });
 
 /** Operadores de filtro aceitos. Fechado: `like`/`contains` fariam varredura. */
@@ -744,6 +764,351 @@ function enumerarCitaveis(context) {
   return [...ids].sort();
 }
 
+// ─────────────────── vista de CADASTRO: o INVENTÁRIO ────────────────────────
+
+/**
+ * Vínculos REAIS do recorte — as colunas de que a cascata do inventário depende
+ * e que `resolveScopeNames` (que traz só o rótulo) não lê.
+ *
+ * Vêm do BANCO, e não do escopo: fonte pertence a sistema por
+ * `Sources.system_ID`, fonte e matriz se falam pelo `connectorType` dos dois
+ * lados, e sistema e matriz NÃO têm vínculo nenhum. Deduzir qualquer um deles
+ * do que a conversa escolheu produziria uma lista plausível e errada — o pior
+ * defeito possível numa resposta de cadastro, porque nada no texto denunciaria.
+ */
+async function vinculosDoEscopo(db, cds, s) {
+  const { SELECT } = cds.ql;
+  const out = { fonte: null, matriz: null };
+  await Promise.all([
+    (async () => {
+      if (!s.source) return;
+      out.fonte = await db.run(SELECT.one.from(ENT.SOURCES)
+        .columns('ID', 'system_ID', 'connectorType').where({ ID: s.source })) || null;
+    })(),
+    (async () => {
+      if (!s.matrix) return;
+      out.matriz = await db.run(SELECT.one.from(ENT.MATRICES)
+        .columns('ID', 'connectorType').where({ ID: s.matrix })) || null;
+    })(),
+  ]);
+  return out;
+}
+
+/**
+ * UMA coleção do inventário: as linhas do topo e o UNIVERSO sob as MESMAS
+ * cláusulas (regra 2 — lista truncada declara o total).
+ *
+ * `alternativas` é uma UNIÃO de conjuntos de cláusulas, e existe por causa da
+ * tolerância a NULL do motor (`db/schema.cds`, `RuleMatrices.connectorType`:
+ * pula-se só quando os DOIS lados são conhecidos e diferem). "tipo = X OU tipo
+ * é nulo" não cabe numa cláusula: `IN (X, NULL)` nunca casa NULL em SQL — casa
+ * no dublê de teste, que é onde a divergência passaria despercebida — e um `or`
+ * dentro do `where` abandonaria o encadeamento uma-cláusula-por-objeto que a
+ * medição M1 exige. Cada alternativa vira leitura própria, e elas são DISJUNTAS
+ * por construção (`= X` e `IS NULL` não compartilham linha): somar os `count`
+ * dá o universo exato, sem contagem dupla.
+ */
+async function lerColecao(db, cds, { entidade, colunas, ordem, alternativas, teto }) {
+  const { SELECT } = cds.ql;
+  let total = 0;
+  const linhas = [];
+  for (const clausulas of alternativas) {
+    const contagem = await db.run(comClausulas(SELECT.from(entidade).columns('count(1) as n'), clausulas)) || [];
+    total += numero(contagem[0], 'n');
+    const pagina = await db.run(comClausulas(SELECT.from(entidade).columns(...colunas), clausulas)
+      .orderBy(...ordem).limit(teto)) || [];
+    linhas.push(...pagina);
+  }
+  return { linhas, total };
+}
+
+/**
+ * Sistemas alcançáveis pelas fontes do recorte — o vínculo que faz o eixo
+ * MATRIZ chegar à coleção de sistemas (matriz→fonte por tipo, fonte→sistema por
+ * `system_ID`).
+ *
+ * Lê os IDs DISTINTOS em consulta própria, e não dos itens já materializados: a
+ * lista de fontes está cortada no teto e derivar dela faria o corte de uma
+ * coleção sumir com sistemas da outra — número errado sem nada a denunciá-lo. É
+ * seguro ler o grupo inteiro pelo mesmo motivo do `agrupar`: fonte tem
+ * cardinalidade de CATÁLOGO.
+ */
+async function sistemasDasFontes(db, cds, alternativas) {
+  const { SELECT } = cds.ql;
+  const ids = new Set();
+  for (const clausulas of alternativas) {
+    const linhas = await db.run(comClausulas(SELECT.from(ENT.SOURCES).columns('system_ID'), clausulas)
+      .groupBy('system_ID')) || [];
+    for (const l of linhas) {
+      const v = leia(l, 'system_ID');
+      if (v != null) ids.add(String(v));
+    }
+  }
+  return [...ids].sort();
+}
+
+/**
+ * Enumera os citáveis do inventário — os três agregados e cada linha PRESENTE.
+ *
+ * Derivada do objeto montado, como a irmã das vistas de evento: é contra esta
+ * lista que o handler valida `anchorIds`, e um id enumerado que não esteja no
+ * contexto vira chip apontando para o vácuo.
+ */
+function citaveisDoInventario(context) {
+  const ids = new Set(['agg:inventory:systems', 'agg:inventory:sources', 'agg:inventory:matrices']);
+  for (const i of context.inventory.systems.items) ids.add(`system:${i.id}`);
+  for (const i of context.inventory.sources.items) ids.add(`source:${i.id}`);
+  for (const i of context.inventory.matrices.items) ids.add(`matrix:${i.id}`);
+  return [...ids].sort();
+}
+
+/**
+ * Contexto da vista de CADASTRO: o que EXISTE configurado no recorte — sistemas,
+ * conectores e matrizes, por nome e por contagem.
+ *
+ * Regime diferente do das vistas de evento e por isso fora do registry `VIEWS`
+ * (ver o comentário de lá): sem janela, sem agrupamento, sem `examples`. As duas
+ * regras do módulo continuam valendo — número só de `aggregates` (cada coleção
+ * declara `shown`/`total`) e lista truncada com o universo ao lado.
+ *
+ * ── O TETO, e o que ele NÃO inventa ────────────────────────────────────────
+ *
+ * Cada eixo do escopo restringe a coleção HOMÔNIMA à própria linha
+ * (`ESCOPO_POR_VISTA.inventory`). Para as outras duas coleções, atravessa só o
+ * vínculo que EXISTE no dado:
+ *
+ *   sistema → fontes daquele sistema (`Sources.system_ID`); as MATRIZES não se
+ *             restringem, porque sistema e matriz não têm vínculo — e o contexto
+ *             diz isso na nota `inventory_matrices_not_linked_to_system`, em vez
+ *             de devolver uma lista filtrada por um vínculo imaginado;
+ *   fonte   → o sistema DELA (fonte sem sistema é estado legítimo e permanente:
+ *             a lista de sistemas sai VAZIA com a nota
+ *             `inventory_source_without_system`) e as matrizes compatíveis por
+ *             tipo, com a mesma tolerância a NULL do motor;
+ *   matriz  → as fontes compatíveis por tipo e os sistemas alcançados por essas
+ *             fontes.
+ *
+ * Eixos combinados compõem por AND **das restrições aplicáveis**: a travessia
+ * por tipo é da coleção SEM eixo próprio, e some quando aquela coleção já tem o
+ * seu. Com fonte E matriz no escopo, a fonte é o teto das fontes e a matriz o
+ * teto das matrizes — ANDar o tipo do outro eixo esvaziava a coleção HOMÔNIMA
+ * (ver a cascata). Tipos conhecidos e diferentes nos dois eixos viram a nota
+ * `inventory_scope_axes_incompatible`: as listas estão certas, o recorte é que
+ * não existe no dado.
+ *
+ * @returns {Promise<{context: object, contextHash: string, scopeNames: object}>}
+ */
+async function inventario(db, cds, { scope, notas, spec }) {
+  const s = scope || {};
+  const mapa = ESCOPO_POR_VISTA[INVENTORY_VIEW];
+  // O teto é do PRODUTO e vale POR COLEÇÃO; o plano só pode estreitá-lo, nunca
+  // comprar linha (mesmo contrato dos exemplos das vistas de evento).
+  const teto = inteiroLimitado(spec.limit, INVENTORY_MAX_ROWS, INVENTORY_MAX_ROWS);
+
+  const { names: scopeNames, missing } = await resolveScopeNames(db, cds, s);
+  for (const dim of missing) notas.push({ code: 'scope_not_found', dimension: dim });
+
+  // ── O teto, coleção por coleção ──────────────────────────────────────────
+  const clSistemas = [];
+  const clFontes = [];
+  const clMatrizes = [];
+  const alvoDoEixo = { system: clSistemas, source: clFontes, matrix: clMatrizes };
+  const escopoAplicado = {};
+  for (const dim of ['matrix', 'source', 'system']) {
+    const id = s[dim];
+    if (!id) continue;
+    const coluna = mapa[dim];
+    if (!coluna) { notas.push({ code: 'scope_dimension_unsupported', dimension: dim, view: INVENTORY_VIEW }); continue; }
+    alvoDoEixo[dim].push({ [coluna]: id });
+    escopoAplicado[dim] = String(id);
+  }
+
+  // ── A cascata: só vínculo REAL atravessa de uma coleção para a outra ─────
+  const vinculos = await vinculosDoEscopo(db, cds, s);
+  // União de cláusulas por tipo de conector (tolerância a NULL — ver `lerColecao`).
+  const porTipo = (tipo) => [[{ connectorType: tipo }], [{ connectorType: null }]];
+  let altFontes = null;
+  let altMatrizes = null;
+  // Sem sistema NENHUM a listar: é resposta, não erro — e sai com a nota que
+  // explica por quê, para o modelo não ler a lista vazia como "não há sistemas
+  // cadastrados".
+  let sistemasVazio = false;
+
+  if (s.system) {
+    clFontes.push({ system_ID: s.system });
+    notas.push({ code: 'inventory_matrices_not_linked_to_system', dimension: 'system' });
+  }
+  const tipoDaFonte = vinculos.fonte ? (leia(vinculos.fonte, 'connectorType') ?? null) : null;
+  const tipoDaMatriz = vinculos.matriz ? (leia(vinculos.matriz, 'connectorType') ?? null) : null;
+  if (vinculos.fonte) {
+    const sistemaDaFonte = leia(vinculos.fonte, 'system_ID') ?? null;
+    if (sistemaDaFonte) clSistemas.push({ ID: sistemaDaFonte });
+    else { sistemasVazio = true; notas.push({ code: 'inventory_source_without_system', dimension: 'source' }); }
+  }
+
+  // A travessia por tipo é para a coleção SEM eixo próprio — e SÓ para ela.
+  //
+  // Com `s.matrix` no escopo, a matriz do recorte JÁ é o teto da coleção de
+  // matrizes (`ESCOPO_POR_VISTA.inventory.matrix = 'ID'`): ANDar por cima disso
+  // o tipo da FONTE fazia a coleção HOMÔNIMA do eixo sair VAZIA sempre que os
+  // dois eixos não se falavam por tipo. E o par não é hipotético — a tela o
+  // PERMITE: `Sources.connectorType` nasce NULL e só é pinado pelo executor SCAN
+  // na 1ª varredura (`db/schema.cds`), então "fonte sem tipo ⇒ todas as matrizes"
+  // deixa criar a conversa; depois da varredura o tipo aparece e o escopo já
+  // congelou (ADR-0038 r.1). A partir daí `[{ID:M},{connectorType:X}]` e
+  // `[{ID:M},{connectorType:null}]` casavam ZERO linhas e o contexto saía com
+  // `matrices {shown:0,total:0}` enquanto `context.scope.matrix` trazia o NOME
+  // dessa mesma matriz — o modelo respondia "não há nenhuma matriz configurada
+  // neste recorte" sobre a matriz que dá nome ao recorte. Simétrico para
+  // `s.source` sobre a coleção de fontes.
+  if (tipoDaFonte && !s.matrix) altMatrizes = porTipo(tipoDaFonte);
+  if (tipoDaMatriz && !s.source) altFontes = porTipo(tipoDaMatriz);
+
+  // Os DOIS eixos no escopo, os dois tipos conhecidos e DIFERENTES — a mesma
+  // condição do motor (`db/schema.cds`: só pula quando os dois lados são
+  // conhecidos e diferem). Cada coleção continua correta, porque cada eixo é o
+  // teto da sua; o que não existe é o RECORTE: aquela matriz nunca avalia aquela
+  // fonte. Sem esta nota o contexto entregaria as duas listas como se o par
+  // fosse operante, e o modelo responderia com convicção sobre uma combinação
+  // que jamais produz achado. Ela é o que permite declarar a incompatibilidade
+  // ANTES do número (regra das notas em `chat-scoped.v1`) — e é o que distingue
+  // "os dois eixos não se falam" de "o cadastro está vazio", que era a leitura
+  // indistinguível de antes.
+  if (tipoDaFonte && tipoDaMatriz && tipoDaFonte !== tipoDaMatriz) {
+    notas.push({
+      code: 'inventory_scope_axes_incompatible',
+      dimensions: ['source', 'matrix'],
+      sourceConnectorType: tipoDaFonte,
+      matrixConnectorType: tipoDaMatriz,
+    });
+  }
+
+  const combinar = (base, alternativas) => (alternativas ? alternativas.map((a) => [...base, ...a]) : [base]);
+  const altDeFontes = combinar(clFontes, altFontes);
+  if (s.matrix && !sistemasVazio) {
+    const idsDeSistema = await sistemasDasFontes(db, cds, altDeFontes);
+    // `in []` não é consulta: nenhuma fonte compatível significa nenhum sistema
+    // alcançado, e a coleção sai vazia sem ir ao banco.
+    if (idsDeSistema.length === 0) sistemasVazio = true;
+    else clSistemas.push({ ID: { in: idsDeSistema } });
+  }
+
+  // ── As três leituras ─────────────────────────────────────────────────────
+  const rotuloSistema = CATALOGOS.system.labelColumn;
+  // `Sources` NÃO tem coluna `name` — o rótulo que existe é o ponteiro para a
+  // destination (ver `CATALOGOS`).
+  const rotuloFonte = CATALOGOS.source.labelColumn;
+  const rotuloMatriz = CATALOGOS.matrix.labelColumn;
+  const [sistemas, fontes, matrizes] = await Promise.all([
+    sistemasVazio
+      ? Promise.resolve({ linhas: [], total: 0 })
+      : lerColecao(db, cds, {
+        entidade: ENT.SYSTEMS,
+        colunas: ['ID', rotuloSistema],
+        ordem: [`${rotuloSistema} asc`, 'ID asc'],
+        alternativas: [clSistemas],
+        teto,
+      }),
+    lerColecao(db, cds, {
+      entidade: ENT.SOURCES,
+      colunas: ['ID', rotuloFonte, 'connectorType', 'system_ID', 'enabled'],
+      ordem: [`${rotuloFonte} asc`, 'ID asc'],
+      alternativas: altDeFontes,
+      teto,
+    }),
+    lerColecao(db, cds, {
+      entidade: ENT.MATRICES,
+      colunas: ['ID', rotuloMatriz, 'connectorType', 'active', 'status'],
+      ordem: [`${rotuloMatriz} asc`, 'ID asc'],
+      alternativas: combinar(clMatrizes, altMatrizes),
+      teto,
+    }),
+  ]);
+
+  /**
+   * Ordena pelo rótulo e corta no teto. O desempate por ID não é zelo: rótulo
+   * NULO (fonte push) e rótulo repetido são estados legítimos do cadastro, e sem
+   * ele duas execuções da MESMA evidência entregariam ordens diferentes — logo,
+   * hashes diferentes. O corte acontece aqui porque a união por tipo traz o topo
+   * de CADA alternativa; o topo da união é o topo dos dois topos.
+   */
+  const topo = (linhas, coluna) => linhas.slice().sort((a, b) => {
+    const ra = String(leia(a, coluna) ?? '');
+    const rb = String(leia(b, coluna) ?? '');
+    return ra.localeCompare(rb) || String(leia(a, 'ID')).localeCompare(String(leia(b, 'ID')));
+  }).slice(0, teto);
+
+  const itensSistemas = topo(sistemas.linhas, rotuloSistema).map((l) => ({
+    id: String(leia(l, 'ID')),
+    name: leia(l, rotuloSistema) ?? null,
+  }));
+  const itensFontes = topo(fontes.linhas, rotuloFonte).map((l) => {
+    const tipo = leia(l, 'connectorType') ?? null;
+    // Fonte PUSH não tem destination por contrato (ADR-0017: o broker entrega,
+    // o produto não conecta): o rótulo que existe é o tipo do conector.
+    const destino = leia(l, rotuloFonte) ?? null;
+    return {
+      id: String(leia(l, 'ID')),
+      label: destino ?? tipo,
+      connectorType: tipo,
+      systemId: leia(l, 'system_ID') ?? null,
+      enabled: leia(l, 'enabled') ?? null,
+    };
+  });
+  const itensMatrizes = topo(matrizes.linhas, rotuloMatriz).map((l) => ({
+    id: String(leia(l, 'ID')),
+    name: leia(l, rotuloMatriz) ?? null,
+    connectorType: leia(l, 'connectorType') ?? null,
+    active: leia(l, 'active') ?? null,
+    status: leia(l, 'status') ?? null,
+  }));
+
+  const context = {
+    scope: {
+      unscoped: !scopeNames.system && !scopeNames.source && !scopeNames.matrix,
+      system: scopeNames.system, source: scopeNames.source, matrix: scopeNames.matrix,
+    },
+    // O CONTRATO DO QUE FOI EXECUTADO, no mesmo lugar das vistas de evento — é
+    // este bloco que vira `AiTraces.plan` e `ChatResult.plan` (`executedPlan`).
+    // SEM `period`: a vista não tem janela, e declarar uma faria a tela exibir um
+    // chip de período que nenhuma consulta deste turno usou.
+    analysis: {
+      view: INVENTORY_VIEW,
+      // Três coleções de uma vez: `entities` no plural, porque `entity` no
+      // singular descreveria menos do que rodou.
+      entities: [ENT.SYSTEMS, ENT.SOURCES, ENT.MATRICES],
+      scope: escopoAplicado,
+      filters: [],
+      groupBy: [],
+      metrics: ['count'],
+      limit: teto,
+      // MESMO array de `context.notes` (uma referência só, por contrato).
+      notes: notas,
+    },
+    // De onde o modelo tira número — inclusive o universo de cada coleção, que
+    // é o que impede "existem 3 sistemas" a partir de uma lista cortada em 50.
+    aggregates: {
+      inventory: {
+        systems: { shown: itensSistemas.length, total: sistemas.total },
+        sources: { shown: itensFontes.length, total: fontes.total },
+        matrices: { shown: itensMatrizes.length, total: matrizes.total },
+      },
+    },
+    // As linhas do cadastro. Sob `inventory`, e nunca sob `examples`: aqui a
+    // lista É a resposta ("quais sistemas existem"), não uma amostra de evento.
+    inventory: {
+      systems: { items: itensSistemas },
+      sources: { items: itensFontes },
+      matrices: { items: itensMatrizes },
+    },
+    notes: notas,
+  };
+  context[CITABLE_KEY] = citaveisDoInventario(context);
+
+  // Hash ANTES de qualquer redação — o hash é da EVIDÊNCIA, não do pseudônimo.
+  return { context, contextHash: hashOf(context), scopeNames };
+}
+
 /**
  * Monta o contexto do RECORTE.
  *
@@ -780,6 +1145,15 @@ async function buildScopedContext(db, cds, {
   const notas = (Array.isArray(spec.notes) ? spec.notes : [])
     .filter((n) => n && typeof n === 'object' && !Array.isArray(n))
     .map((n) => ({ ...n }));
+
+  // A vista de CADASTRO sai por aqui, com as notas do plano JÁ semeadas: ela lê
+  // três coleções de catálogo e não tem janela, dimensão nem exemplo, então
+  // nada do fluxo abaixo (período, agrupamento, série, top-K) se aplica a ela.
+  // O desvio vem ANTES do `viewName` de propósito — no registry das vistas de
+  // evento `inventory` não existe, e cair no default mandaria a pergunta "o que
+  // está configurado?" para o retrato de achados com uma nota `view_unknown`.
+  if (spec.view === INVENTORY_VIEW) return inventario(db, cds, { scope, notas, spec });
+
   const viewName = VIEWS[spec.view] ? spec.view : 'findings';
   if (!VIEWS[spec.view]) notas.push({ code: 'view_unknown', requested: spec.view == null ? null : String(spec.view) });
   const view = VIEWS[viewName];
@@ -1039,6 +1413,7 @@ module.exports = {
   VIEWS, ESCOPO_POR_VISTA, CATALOGOS, OPS, CITABLE_KEY,
   CONTEXT_MAX_FINDINGS, FINDING_ATTRS, SPEC_MAX_DAYS, SPEC_MAX_ROWS,
   DEFAULT_PERIOD_DAYS, MAX_BUCKETS, TOP_RULES_SHOWN, MAX_DAY_BUCKETS, MAX_DIMENSIONS,
+  INVENTORY_VIEW, INVENTORY_MAX_ROWS,
   // reexport para o teste conferir o hash sem reimplementar a canonicalização
   canonical, hashOf,
 };

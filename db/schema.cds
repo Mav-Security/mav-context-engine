@@ -924,7 +924,10 @@ entity AiConsumptionCounters {
  * `promptVersion` entra na chave pelo mesmo motivo: prompt novo é `v2`, e o
  * cache do `v1` simplesmente deixa de ser consultado (nunca é "invalidado").
  * `locale` entra porque a explicação em pt e em en são respostas diferentes
- * para a mesma evidência.
+ * para a mesma evidência. `cacheKey` diz QUEM disputa essa chave: o
+ * `explainFinding` grava nele o próprio `contextHash` (regime de cache, chave
+ * efetiva idêntica à da IA-F1) e o chat grava a identidade da própria linha
+ * (regime sem cache) — o porquê está no campo, mais abaixo.
  *
  * `finding` é Association para o app navegar; o produto NÃO gera constraint
  * de integridade (`cds.env.features.assert_integrity === false`, medido em
@@ -939,11 +942,18 @@ entity AiTraces : cuid {
   // a inventar um achado "dono" para cada turno, e essa mentira apareceria na
   // auditoria como vínculo que ninguém escolheu. `explainFinding` continua sempre
   // preenchendo; quem lê o trace distingue as duas superfícies por este campo.
-  // Efeito DESEJADO sobre a UNIQUE de cache no fim deste bloco: NULL é distinto
-  // (HANA e SQLite), então trace de conversa NÃO disputa a chave de cache com
-  // ninguém — e é assim que tem de ser, porque diálogo não cacheia (a janela de
-  // histórico muda a cada turno, o que faria o cache virar mecanismo morto). A
-  // corrida de turno é arbitrada por `AiMessages.ordem`, nunca por esta chave.
+  // NULO AQUI NÃO ISENTA DA UNIQUE DE CACHE (fim deste bloco). No HANA o nulo
+  // PARTICIPA da chave: dois traces de chat com a mesma tupla derrubam o INSERT
+  // com `code 301 ... unique constraint violated: Table(MAV_CONTEXT_AITRACES),
+  // Index(MAV_CONTEXT_AITRACES_CACHE) ... value=';11,chat-scoped;2,v1;64,7d0ef26055…'`
+  // — o `;` inicial é este nulo ocupando a posição de `finding` (medido no
+  // container do DEV). Quem trata nulo como distinto é o SQLite — medir a chave
+  // só nele dá verde no dialeto de teste e 409 em produção, mesma família de
+  // "HANA não compara NCLOB".
+  // Quem isenta a conversa da chave é `cacheKey`, não este nulo — e a conversa
+  // PRECISA ficar fora, porque diálogo não cacheia (a janela de histórico muda a
+  // cada turno, o que faria o cache virar mecanismo morto). A corrida de turno é
+  // arbitrada por `AiMessages.ordem`, nunca por esta chave.
   finding          : Association to Findings;
   // Turno de qual conversa produziu este trace (ADR-0038). NULL no
   // `explainFinding`, que não tem conversa. As duas superfícies dividem a mesma
@@ -956,6 +966,32 @@ entity AiTraces : cuid {
   promptVersion    : String(10)  not null;   // 'v1' — id+versão IMUTÁVEIS
   model            : String(60)  not null;   // model_name efetivo da chamada
   contextHash      : String(64)  not null;   // SHA-256 do contexto canônico (pré-redação)
+  // REGIME DE CACHE desta linha — o campo que decide se ela DISPUTA a chave única
+  // ou não. `explainFinding` grava aqui o próprio `contextHash`: mesma evidência ⇒
+  // mesmo valor ⇒ dois cliques simultâneos no mesmo achado colidem e o perdedor
+  // relê a resposta do vencedor (o árbitro de concorrência que a ADR-0030 atribui
+  // ao banco, e que nenhum pré-check de service alcança). O chat grava o ID do
+  // PRÓPRIO trace: único por construção, então turno nenhum disputa a chave com
+  // ninguém. Sem esta coluna, a vista `inventory` — determinística porque não tem
+  // `period` — faria o 2º turno da mesma pergunta chegar à UNIQUE com a tupla do
+  // 1º, reverter a transação inteira do turno e devolver 409 sobre uma geração JÁ
+  // PAGA.
+  //
+  // ANULÁVEL, e `contextHash` PERMANECE na chave ao lado deste campo, por
+  // MIGRAÇÃO — não por gosto. O índice novo precisa ser um REFINAMENTO do que já
+  // vigora em cada container HDI: acrescentar coluna a uma chave única só a
+  // enfraquece (toda linha que satisfaz [finding, promptId, promptVersion,
+  // contextHash, locale] satisfaz também a chave com `cacheKey` junto), então o
+  // índice do upgrade sobe em QUALQUER assinante sem inspecionar o dado de
+  // ninguém. Trocar `contextHash` POR `cacheKey` daria uma chave incomparável
+  // com a atual: as linhas já gravadas ficam com `cacheKey` nulo e os traces de
+  // chat antigos — todos com `finding` nulo — colidiriam entre si NA CRIAÇÃO DO
+  // ÍNDICE, quebrando o deploy do assinante no upgrade. Nulo aqui é só o que
+  // sobrou nas linhas anteriores à coluna; as duas superfícies sempre gravam
+  // (`srv/ai-service.js`), e é por serem elas as únicas escritoras que a coluna
+  // não precisa de `not null` com default — default constante seria chave
+  // COMPARTILHADA, isto é, o defeito de volta com outro nome.
+  cacheKey         : String(64);
   maskingProfile   : String(20)  not null;   // 'catalog-v1' — como o Redactor tratou o contexto
   locale           : String(5)   not null;   // idioma da geração
   outcome          : String(12)  not null;   // OK | FILTERED | FAILED
@@ -979,7 +1015,7 @@ entity AiTraces : cuid {
   createdBy        : String(255) not null;   // usuário do turno (escopo herdado, §11.2)
   createdAt        : Timestamp   not null;
 }
-annotate AiTraces with @assert.unique.cache: [ finding, promptId, promptVersion, contextHash, locale ];
+annotate AiTraces with @assert.unique.cache: [ finding, promptId, promptVersion, contextHash, cacheKey, locale ];
 
 /**
  * Conversa do copiloto — a UNIDADE de auditoria da camada de IA (ADR-0038 r.1).

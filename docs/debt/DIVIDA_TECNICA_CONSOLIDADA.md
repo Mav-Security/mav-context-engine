@@ -52,6 +52,8 @@ Quando uma DT é **resolvida**:
 | [§18](#18--administração-do-tenant-prompt_ctx_admin_consumo) | Administração do tenant (PROMPT_CTX_ADMIN_CONSUMO) | ativa | 1 |
 | [§19](#19--copiloto-de-ia-prompt_ctx_ia_copiloto) | Copiloto de IA (PROMPT_CTX_IA_COPILOTO) | ativa | 1 |
 | [§20](#20--copiloto-conversacional-prompt_ctx_ia_conversa) | Copiloto conversacional (PROMPT_CTX_IA_CONVERSA) | ativa | 1 |
+| [§21](#21--navegação-dos-apps-fiori-elements-conserto-em-operação) | Navegação dos apps Fiori Elements (conserto em operação) | ativa | 2 |
+| [§22](#22--refino-do-copiloto-prompt_ctx_copilot_refino) | Refino do copiloto (PROMPT_CTX_COPILOT_REFINO) | ativa | 7 |
 
 ## §2 — F1 / SaaS multitenant (PROMPT_CTX_SAAS_MTXS)
 
@@ -209,3 +211,170 @@ Resíduo da execução de [PROMPT_CTX_IA_CONVERSA](../work/done/PROMPT_CTX_IA_CO
 - **Gatilho:** feedback de latência do período de validação da IA-F1b — reclamação humana, **ou** latência média de turno acima de ~6-8 s de forma regular (a aba Desempenho já publica esse número por conversa, e `AiTraces.durationMs` o guarda por turno; nenhuma instrumentação nova é necessária para decidir).
 - **Prioridade Média.**
 - **Origem:** PLAN_CTX_IA_CONVERSA §3.7 e §6-R6 (decisão registrada no desenho, não descoberta na execução).
+
+## §22 — Refino do copiloto (PROMPT_CTX_COPILOT_REFINO)
+
+Resíduo da execução de [PROMPT_CTX_COPILOT_REFINO](../work/done/PROMPT_CTX_COPILOT_REFINO.md) (2026-09-06/07). A revisão adversarial (8 dimensões × 3 céticos por achado) confirmou 9 e refutou 41; os 8 corrigíveis foram **fechados na própria entrega**. O que sobra aqui é o que a entrega descobriu ao lado do seu escopo — cada item com a frente dona nomeada.
+
+### [rev] DT-CTX-AI-TURNO-PAGO-E-PERDIDO-01 — a geração acontece antes da persistência, então falha ao gravar queima o custo
+
+- **Tipo:** Custo / desenho do turno.
+- **Sintoma:** o turno chama `copilot.plan` e `copilot.chat` **antes** de abrir a transação que persiste conversa, mensagens e trace. Qualquer falha na gravação reverte tudo e o cliente recebe erro — mas as duas gerações já foram pagas. **Medido em 2026-09-07:** `AiConsumptionCounters` de 2026-09 registrava 18 chamadas de cada operação contra 16 traces persistidos; a diferença são exatamente dois turnos que falharam no INSERT (≈4.600 tokens perdidos por turno).
+- **Agravante já corrigido, que não elimina a dívida:** enquanto a colisão da UNIQUE de cache existia (Frente F deste PROMPT), o cliente ainda por cima nunca guardava o `conversationId` numa falha, então cada retentativa nascia como conversa nova e pagava tudo de novo — laço pago. A causa daquele laço foi fechada; **a exposição estrutural permanece**: qualquer outra falha de gravação (corrida de turno legítima, indisponibilidade do banco) continua queimando a geração.
+- **Por que não foi feito agora:** inverter a ordem não é opção — o conteúdo a persistir é o que a geração produz. As saídas reais são (a) reservar a posição do turno numa transação curta ANTES de gerar, e confirmá-la depois, o que muda o desenho de idempotência inteiro; ou (b) persistir a geração num estágio intermediário para reaproveitá-la na retentativa. As duas são frente própria, não ajuste.
+- **Gatilho:** custo de IA se tornar sensível no metering de um tenant real, **ou** a primeira reclamação de "paguei e não recebi".
+- **⚠️ O detector desta DT tem prazo de validade.** A observação sem instrumentação nova — `AiConsumptionCounters` contra a contagem de `AiTraces` do mesmo período — vale **enquanto o trace só desaparecer por retenção**. A frente E de [PLAN_CTX_COPILOT_ESCOPO_E_NAVEGACAO](../work/PLAN_CTX_COPILOT_ESCOPO_E_NAVEGACAO.md) torna a conversa excluível pelo usuário, e uma exclusão legítima produz a MESMA assinatura de uma geração queimada: menos traces que chamadas. Ver `DT-CTX-AI-CUSTO-SEM-DETECTOR-01`.
+- **Prioridade Média.**
+- **Origem:** investigação do 409 na ETAPA 9 deste PROMPT (2026-09-07).
+
+### [rev] DT-CTX-AI-TRACE-PROMPT-DO-PLANNER-01 — o trace não registra a versão do prompt que produziu o PLANO
+
+- **Tipo:** Lacuna de auditoria / governança de modelo.
+- **Sintoma:** um turno analítico paga DUAS gerações — `copilot.plan` e `copilot.chat` — e `AiTraces` grava um único `promptId`/`promptVersion`, o da RESPOSTA (`chat-scoped`/`v1`, `srv/ai-service.js:972`). A versão do prompt do PLANNER (`PLAN_PROMPT_VERSION`, hoje `v2`) não vai para lugar nenhum do registro. **Medido em runtime (2026-09-07):** turno de inventário com `plannerOutcome: PLANNED` e `plan.view: inventory` gravou `promptVersion: v1` — quem auditar conclui que o plano nasceu do `plan-analysis.v1`, que é outro texto.
+- **Por que só apareceu agora:** enquanto os dois prompts estavam em `v1`, o número coincidia e a ambiguidade era invisível. O bump do planner para `v2` nesta entrega a expôs — o defeito é anterior, o sintoma é novo.
+- **Por que não foi feito agora:** acrescentar coluna a `AiTraces` é schema change, e esta entrega é explicitamente sem schema (`PLAN §2`). A alternativa sem migração — embutir a versão no JSON do `plan` — mistura o registro do que foi EXECUTADO com o de como ele foi PRODUZIDO, e essa separação é o que torna o `plan` derivável do CQN.
+- **Gatilho:** a próxima entrega que tocar o schema de IA, **ou** a primeira vez que um achado for contestado e a pergunta "qual prompt produziu este plano?" precisar de resposta. Enquanto isso, a correspondência é recuperável pela data do turno contra o git.
+- **Prioridade Média.**
+- **Origem:** medição em runtime da ETAPA 9 deste PROMPT (2026-09-07).
+
+### [rev] DT-CTX-PAGING-GUARD-RECEPTOR-01 — a guarda de call site só reconhece o receptor literal `Api`
+
+- **Tipo:** Cobertura parcial de guarda executável.
+- **Sintoma:** `tools/check-paging-callsites.js` fecha a classe do defeito "URL com `$top` entregue a verbo que passa pelo paginador" nos apps cuja porta se chama `Api`. No `ctx-matrices` a porta chama-se `Backend` (`webapp/service/Backend.js`), e o `RE_VERBO` não a alcança: aquele app fica de fora da varredura, com a guarda declarando "9 app(s)".
+- **Por que não foi feito agora:** generalizar o receptor exige decidir o que É uma porta de dados (hoje é convenção, não contrato), e o `ctx-matrices` não tem call site com `$top` — a correção seria mecanismo sem defeito para fechar. Ampliar a regex sem esse critério faria a guarda acusar qualquer objeto com método `list`.
+- **Gatilho:** a próxima frente que tocar `ctx-matrices/webapp/service/Backend.js`, **ou** o aparecimento de uma terceira porta com nome próprio. Fechar junto com a DT irmã abaixo, que é a mesma família.
+- **Prioridade Baixa.**
+- **Origem:** finding do agente que fechou o achado A-06 da revisão adversarial (2026-09-07).
+
+### [rev] DT-CTX-PORTA-CONTRATO-DIVERGENTE-01 — duas portas divergem do contrato dos irmãos
+
+- **Tipo:** Divergência de contrato entre apps.
+- **Sintoma:** `ctx-sources/webapp/ext/lib/write.js` exporta um `callFunction` que faz GET cru (`send("GET", sName + "()")`) **sem** passar pelo paginador, enquanto o `callFunction` dos outros apps é paginado — mesmo nome, semântica oposta. E `Backend.list` do `ctx-matrices` diverge dos irmãos também no retorno (array direto onde os outros devolvem `{rows, truncated}`).
+- **Por que não foi feito agora:** é padronização de superfície em apps que esta entrega não toca; mexer neles sem defeito observado é expandir escopo por conta própria.
+- **Gatilho:** a frente que padronizar as portas de dados do shell, ou a primeira leitura truncada em silêncio num desses dois caminhos.
+- **Prioridade Baixa.**
+- **Origem:** finding do agente do achado A-06 (2026-09-07).
+
+### [rev] DT-CTX-COPILOT-CASCATA-FIM-DE-TURNO-01 — a cascata não é re-derivada no congelamento do 1º turno
+
+- **Tipo:** Inconsistência de estado sem efeito observável hoje.
+- **Sintoma:** `_derivarCascata()` roda em `_loadScopeLists`, `onNewConversation` e `onSelectConversation`, mas **não** no congelamento que acontece ao fim do primeiro turno (dentro do fluxo de `onSend`). Depois desse turno as listas visíveis continuam sendo as FILTRADAS, em vez das completas que a regra do escopo congelado pede.
+- **Por que não é defeito hoje:** os seletores já estão desabilitados e a seleção que congelou é, por construção, válida dentro das listas filtradas daquele instante; ao reabrir a conversa pela lista lateral, as completas voltam.
+- **Gatilho:** se a validação em tela achar a diferença incômoda — a correção é uma linha (`_derivarCascata()` após o `setProperty('/scopeFrozen', true)`), mas exige o caso que compare o tamanho da lista antes e depois do turno, senão entra sem detector.
+- **Prioridade Baixa.**
+- **Origem:** finding do agente da ETAPA 3 (2026-09-06).
+
+### [rev] DT-CTX-AUDITORIA-FRONT-RESIDUO-01 — os achados da auditoria de front-end fora do escopo desta entrega
+
+- **Tipo:** Backlog de qualidade de front-end, medido em navegador.
+- **Sintoma:** a auditoria de 2026-09-06 (`mav-context-engine-shell/docs/AUDITORIA_FRONTEND_2026-09-06.md`, Playwright sobre os 9 apps autenticados) levantou 46 itens. Esta entrega absorveu os que tocam as suas linhas — o `$top` dos dois apps, o `templateShareable`, o aviso de escopo congelado e as alturas fixas. **Ficam abertos** os demais, entre eles: âncoras de agregação que não nomeiam fonte conferível no `ctx-copilot` (decisão do operador entre o servidor mandar `label` ou a tela esconder o bloco), o Switch de digest do `ctx-notify` cujo `.catch` é inalcançável porque `ODataListBinding#create()` não rejeita em falha repetível, e a paginação do `ctx-sources`.
+- **Por que não foi feito agora:** cada um é de um app diferente, com causa própria; agrupá-los nesta entrega seria trocar uma frente coesa por um mutirão sem critério de aceite.
+- **Gatilho:** priorização do operador sobre a lista da auditoria — ela já traz a ordem sugerida e o custo de cada item.
+- **Prioridade Média.**
+- **Origem:** auditoria de front-end de 2026-09-06, absorvida em parte por este PROMPT (premissa P9).
+
+### [novo] DT-CTX-AI-CUSTO-SEM-DETECTOR-01 — excluir conversa apaga o trace, e com ele o único detector de geração queimada
+
+- **Tipo:** Observabilidade de custo — consequência da interseção de duas decisões, que nenhuma delas isolada tornava visível.
+- **O que NÃO é:** não é defeito de faturamento. Medido ponta a ponta em 2026-09-07: o consumo de IA é gravado no **fecho de cada chamada** por `srv/lib/ai/metering.js` em duas linhas — a rica em `AiConsumptionCounters` (period, operation, model) e o espelho mensal `aiTokens` em `ConsumptionCounters` —, e o extrato lê o espelho (`srv/lib/credit.js:282` percorre `ConsumptionCounters`; o peso `1/1000` do grupo `AI` está em `credit-weights.js:39`; a tela de Administração chama `getCreditStatement`). **`AiTraces` não participa de nenhum desses caminhos.** Apagar conversas não altera um número do extrato, e não invalida o cache de explicação: o trace do `explainFinding` grava `finding_ID` e **não** grava `conversation_ID`, então a exclusão por conversa nunca o alcança; o trace do chat grava `cacheKey` único por turno e nunca foi entrada de cache.
+- **O que É:** `DT-CTX-AI-TURNO-PAGO-E-PERDIDO-01` (geração paga e perdida quando a persistência falha) declara como gatilho uma comparação sem instrumentação: `AiConsumptionCounters.calls` contra `COUNT(AiTraces)` do mesmo período — foi assim que se mediu "18 chamadas contra 16 traces em 2026-09". Com a conversa excluível pelo usuário, **uma exclusão legítima produz exatamente a mesma assinatura** de uma geração queimada. E a premissa P10 do PLAN decide, deliberadamente, não registrar a exclusão — então não há de onde subtrair. O detector não fica impreciso: fica **inutilizável**, e em silêncio.
+- **Alternativas quando isto for retomado:** (a) contador de turnos excluídos por período (uma métrica, não uma trilha — mais barato que auditoria e suficiente para o cálculo); (b) reabrir P10 e registrar a exclusão no Audit Log (ADR-0018), que resolve isto de lambuja e é frente própria; (c) aceitar a perda e trocar o detector por instrumentação no ponto da falha (contador de `TurnoPerdido`), que é o mais direto e não depende de conversas.
+- **Gatilho:** a execução da frente E (o botão Excluir chegar ao ar) **ou** a retomada da `DT-CTX-AI-TURNO-PAGO-E-PERDIDO-01` — o que vier primeiro. Enquanto o botão não existir, o detector antigo continua válido.
+- **Prioridade Média.**
+- **Origem:** pergunta do operador em 2026-09-07 ("o registro de consumo continua funcionando?"), medida ponta a ponta. O extrato continua; o detector é que não.
+
+### [novo] DT-CTX-ONBOARDING-SEGUNDA-VISITA-01 — o assistente de primeiros passos não sobrevive à segunda visita
+
+- **Tipo:** Defeito de produto, medido por leitura de código (investigação de 2026-09-07).
+- **Sintoma:** num tenant **já configurado**, reabrir o `ctx-onboarding` leva a um beco sem saída no passo 1. O modelo `wiz` é de sessão e não hidrata (`Component.js:41` cria de `models.initialState()`, com `source: null` e `matrix: null`; o `onInit` do Wizard só carrega o catálogo de tipos e a lista de `Systems`), então o assistente trata o tenant como virgem. `_ensureSource` (`Wizard.controller.js:743-756`) **sempre cria** — a idempotência dele é contra `d.source` do próprio modelo em memória, que acabou de nascer nulo. E `listSourceCandidates` **não filtra as destinations já usadas**: a destination que já é fonte continua aparecendo como candidata verde e selecionável, a verificação de conexão passa (ela funciona!), e o "Conectar a fonte e continuar" devolve um MessageBox de 409 `source_destination_taken` sem caminho de recuperação — `_createSourceAndAdvance` não passa `onConflict` e sai por `if (!oResult.ok) { return; }`.
+- **Alcance exato:** o passo 1 é intransponível quando **não sobra** ao tenant nenhuma outra destination com `MAV.connectorType` livre. Sobrando uma, o assistente conclui — mas criando uma **segunda** fonte para um sistema que já tinha uma, que é um desfecho ruim distinto (duplicação silenciosa), não o mesmo defeito.
+- **Consequência:** o passo 5 fica inatingível numa segunda visita, e com ele o `onActivate` — a única raiz do polling da primeira varredura. Foi isto que fez o polling parecer quebrado na validação de 2026-09-07: o comportamento observado ("nenhuma requisição") é o correto para o código como está escrito.
+- **Correção mínima e cirúrgica:** em `_continueFromSource`, passar um `onConflict` que **ADOTA** a fonte existente — ler `Sources?$filter=destinationName eq <nome>`, gravar em `/source` e chamar `_createSourceAndAdvance` de novo, que aí cai no `if (d.source)` e só avança. Correção maior (fora do mínimo): hidratar `/source` e `/matrix` no `onInit`, ou filtrar as candidatas já usadas em `listSourceCandidates`.
+- **Critério de aceite** (herdado do item 5 da `DT-VALIDATION-RUNTIME-PENDING-08` quando ela fechou — ver [RESOLVIDA](../work/done/DIVIDA_TECNICA_RESOLVIDA.md))**:** corrigido o beco sem saída, o assistente tem de chegar ao passo 5 numa segunda visita, e ali o polling da primeira varredura tem de **emitir** `GET …/JobRuns?$top=1&…` a cada 5 s na aba Rede. O mecanismo do polling já está provado (fonte, `dist/` e o `.mtar` deployado conferidos em 2026-09-07); o que faltava era poder chegar até ele. Roteiro: DevTools na aba Rede com filtro `JobRuns`; percorrer os passos 0→5 **na mesma carga da página** (o modelo é de sessão e não hidrata); apertar **"Ligar o monitoramento"** no rodapé do passo 5 — não a ativação da matriz no `ctx-matrices`, que ativa igual e não faz polling; teto de 5 min enquanto o SCAN não fecha, 60 s de graça depois.
+- **Gatilho:** a próxima frente que tocar o `ctx-onboarding`; ou um relato de operador/cliente que não consegue reabrir o assistente.
+- **Prioridade Alta.**
+- **Origem:** investigação adversarial de 2026-09-07 sobre o relato "não vejo nenhum `JobRuns?$top=1`" — o polling estava correto; o beco sem saída é que não estava.
+
+## §23 — Revisão de arquitetura do copiloto (PROMPT_CTX_COPILOT_ESCOPO_E_NAVEGACAO)
+
+Primeira aplicação do [`REVIEW_GUIDE`](../process/REVIEW_GUIDE.md) sobre uma entrega em curso: 4 grupos de revisores percorreram o catálogo de 16 classes de discrepância sobre os 7 arquivos do perímetro, com céticos de ônus invertido. **26 achados, 20 confirmados e 6 refutados.** Dezesseis foram corrigidos dentro da própria entrega (prosa que contradizia o código, a janela pré-bundle do derivador de busca, o `catch` do diálogo de Desempenho, o `noDataText` de três estados, a validação local da norma §13, a `growing` da lista, a troca do filtro *contains* pelo do corpo comum, o R4 do `check-view-integrity` e três casos de bancada — um deles medindo o vácuo). Cada correção foi provada por mutação: **8 mutações, todas mordidas pelo caso certo**. O que sobra é o que não pertence a esta entrega.
+
+### [rev] DT-CTX-FRONT-FORMATADORES-SEM-DONO-01 — `_num`/`_dateTime` são 3 cópias entre apps, e uma delas já divergiu
+
+- **Tipo:** Duplicação app↔app de formatador sem dono no corpo comum.
+- **Medido (2026-09-07):** `grep -rn "_num: function\|_dateTime: function\|_t: function" apps/*/webapp --include=*.js` (sem `/shared/`) → 4 cópias de `_t`, 3 de `_num`, 3 de `_dateTime`. `_num` do `ctx-copilot` e do `ctx-admin` devolvem `"–"` para `null`/`undefined`/`""`; o do `ctx-notify` (`Settings.controller.js:530-542`) é `Number(v).toLocaleString()` cru — devolve **`"0"` para null** e **`"NaN"` para undefined**. A divergência que a classe prevê já aconteceu: a correção da sentinela alcançou dois dos três.
+- **O que NÃO é:** não é o caso do `_t`. Esse tem contraparte no corpo comum (`t()`), está catalogado, e a diferença é deliberada (o `_t` local cacheia o bundle; o `t()` do core relê o modelo a cada chamada).
+- **Correção:** promover `num`/`dateTime` ao `apps/shared/base-controller-core.js` pela **união das defesas**, como manda o cabeçalho do próprio corpo comum, e apagar as três cópias. O `check-shared` casa nomes idênticos dentro do `BaseController.js` e por isso não vê nenhuma delas.
+- **Gatilho:** a próxima frente que tocar `ctx-notify` ou `ctx-admin`; ou um relato de número exibido como `"NaN"`.
+- **Prioridade Baixa** — o `ctx-notify` só formata contadores que o servidor sempre preenche.
+
+### [rev] DT-CTX-COPILOT-NORMAS-UI-RESIDUO-01 — quatro desvios de `qualidade-ui` no copiloto que mudam layout
+
+- **Tipo:** Conformidade de norma com efeito visual — por isso fora do escopo de uma entrega que não abriu navegador.
+- **Itens medidos (2026-09-07):** (a) **§16** — a barra de escopo monta dois pares rótulo-campo em `VBox` (`Copilot.view.xml:262-296`), e a norma exige `SimpleForm`, nomeando o próprio copiloto como o caso que a originou; (b) **§18** — chaves fora do vocabulário de prefixos (`scopeSystem`, `scopeSource`, `conversationsNoMatch`, `statsTurns`…`statsTruncated`); (c) **§19** — recuo horizontal por bloco (`stripConversationsTruncated` com `sapUiTinyMargin`) numa coluna cuja lista não tem recuo; (d) o botão de criar é `Transparent` onde a referência (`sentinel-shell`) e o vizinho `ctx-matrices` usam `Emphasized`, sem decisão declarada. Some-se a falta de `OverflowToolbarLayoutData` na `statsBar` do `StatsDialog` (a `masterBar` ganhou a sua nesta entrega).
+- **Por que não foi corrigido junto:** os quatro mudam o que se vê. A norma §20 do próprio shell exige smoke **renderizado** para mudança de floorplan, e esta entrega fechou com observação de artefato, não de pixel.
+- **Gatilho:** a próxima frente que abrir o copiloto em navegador.
+- **Prioridade Baixa.**
+
+### [rev] DT-CTX-FRONT-PREMISSAS-DE-FRAMEWORK-SEM-ANCORA-01 — quatro afirmações sobre o UI5 sem âncora em nenhum dos dois shells
+
+- **Tipo:** Premissa de framework usada como argumento de desenho (classe D2 do `REVIEW_GUIDE`).
+- **As quatro:** `Dialog` com `customHeader` ignora a propriedade `title`; `ariaLabelledBy` numa `List` chega ao DOM como `aria-labelledby`; `press` em `CustomListItem` dispara; e a ordem de recolhimento da `OverflowToolbar` (esta última **deixou de ser base de decisão** nesta entrega — o campo de busca ganhou `OverflowToolbarLayoutData priority="NeverOverflow"`, que é declaração, não inferência). Nenhuma tem precedente em `mav-context-engine-shell` nem em `sentinel-shell`; as três primeiras seguem marcadas como HIPÓTESE no comentário que as usa.
+- **Como fechar:** são observáveis num único smoke renderizado do copiloto — abrir o Desempenho (título único?), inspecionar a `transcriptList` (`aria-labelledby` presente?) e clicar num card de sugestão (o campo é preenchido?). Não há correção de código pendente: ou a premissa se confirma e o comentário perde o rótulo, ou ela cai e o desenho muda.
+- **Gatilho:** o mesmo smoke renderizado da DT acima — as duas fecham na mesma sessão de navegador.
+- **Prioridade Baixa.**
+
+### [rev] DT-CTX-BANCADA-RETORNO-DESCARTADO-01 — a bancada tem onze pontos onde um verbo renomeado passaria calado
+
+- **Tipo:** Ponto cego de bancada, da mesma classe do defeito **já corrigido** nesta entrega (o CP16 invocava `onStatsExpand`, handler que o redesenho apagou, e descartava o relato de ausência — a guarda de `canUseAi` do `onOpenStats` ficava com cobertura zero, com a suíte verde).
+- **Medido (2026-09-07):** `clicarChat` devolve `["o módulo não expõe '<nome>'"]` quando o handler falta, e há **onze** `await clicarChat(` em `tools/test-verbos-runtime.js` sem `for (const x of …) { problemas.push(x); }`. Cada um é um lugar onde renomear um verbo do controller não acusa nada. Junto: nenhuma das duas suítes tem **contador anti-vacuidade** comparado com piso (o `test-scope-filter` imprime só "OK", e o `test-verbos-runtime` imprime a tabulação sem compará-la), então um caso inteiro pode desaparecer sem sinal; e o `texto()` do `service/scope-filter.js:83-85` — a tolerância a `null`/`undefined` que o cabeçalho declara como a defesa central — não é medido por nenhuma delas.
+- **Correção:** varrer os onze call sites decidindo caso a caso se o descarte é intencional; piso de casos nos dois runners; um caso para `texto()`. E a regra em `standards/testing.md`: todo `clicar*` COLETA o retorno, porque é ele que denuncia handler renomeado.
+- **Gatilho:** a próxima frente que tocar `tools/test-verbos-runtime.js`.
+- **Prioridade Média** — é o mecanismo que já deixou passar um caso medindo o vácuo.
+
+### [conserto] DT-VALIDATION-RUNTIME-PENDING-09 — os seis elos de TELA do copiloto redesenhado não foram observados em navegador
+
+- **Tipo:** Validação de runtime pendente (ato do operador). **Substitui** os itens da `DT-VALIDATION-RUNTIME-PENDING-08` que falavam da cascata de três eixos e do painel de Desempenho na coluna — os dois deixaram de existir.
+- **O que JÁ está provado, e por quê isto não é "não validado":** o artefato **deployado** foi conferido por dentro. `mav-ctx-shell` subiu em 2026-09-07 23:12:53 (`EXIT_DEPLOY=0`, `started`), a partir do `.mtar` construído às 23:10; descompactado o `ctx-copilot.zip` de dentro do pacote, o `Component-preload.js` servido **tem** `inpSearchConversations`, `btnStats`, `StatsDialog`, `headerPinned`, `growingThreshold`, `applyContainsFilter` e `conversationsNotRead`, e **não tem** `selMatrix`, `statsPanel`, `btnNewWithScope`, `scopeMatrixBox`, `onStatsExpand`, `_aplicarFiltroContains` nem `filteredTitle`. Isso fecha o **elo 7** (Ausências) na fonte de verdade certa — o que se serve, não o que está em `webapp/`. Os 140 casos de `tools/test-verbos-runtime.js` e as 8 mutações da revisão cobrem o comportamento; o que nenhum deles pode ver é pixel.
+- **O que falta — os elos 1 a 6 do PLAN §5.2, com roteiro fechado:**
+  1. **Dois seletores.** Abrir o copiloto; no header, Sistema e Conector e **nenhum** campo Matriz. DevTools/Rede: `Systems` e `Sources`, **zero** `RuleMatrices`.
+  2. **Cascata de um elo.** Escolher um Sistema → a lista de Conectores estreita. Trocar de Sistema → o conector que ficou inválido volta a **"Todos"** (escrito no campo, não em branco).
+  3. **Conversa nova sem matriz.** Criar conversa pelo `+`, mandar uma pergunta; depois, no HANA do DEV: `SELECT SYSTEM_ID, SOURCE_ID, MATRIX_ID FROM <container>_AICONVERSATIONS ORDER BY CREATEDAT DESC LIMIT 1` → `MATRIX_ID` **NULL**. (Só é observável depois do passo 1: a conversa precisa nascer da tela nova.)
+  4. **Conversa antiga continua limitada.** Abrir uma conversa que já tinha matriz e perguntar "quais matrizes existem?" → só a do recorte; o trace do turno traz `plan.scope.matrix`. Se vierem outras, o **backend** mudou — e ele não foi tocado nesta onda.
+  5. **`+` e busca.** O `+` limpa a transcrição mantendo o recorte herdado; digitar no campo de busca filtra a lista com a aba Rede **quieta** (a busca é client-side sobre a página de 50). Apagar devolve a lista inteira.
+  6. **Desempenho.** Botão desabilitado sem conversa aberta; com conversa, abrir → **UM** `conversationStats`; mandar um turno com o diálogo aberto → **segunda** leitura; fechar por ESC → o turno seguinte não lê mais.
+- **Fecham juntas nesta mesma sessão de navegador:** `DT-CTX-COPILOT-NORMAS-UI-RESIDUO-01` (os quatro desvios de layout) e `DT-CTX-FRONT-PREMISSAS-DE-FRAMEWORK-SEM-ANCORA-01` (título único no diálogo, `aria-labelledby` na lista, clique no card de sugestão).
+- **Ação se o elo 6 falhar sem leitura nenhuma:** `statsOpen` não está sendo lido em `_afterTurn`. Se `sap-icon://bar-chart` renderizar vazio, trocar por `sap-icon://performance`, rebuild e finding.
+- **Prioridade Média** — a tela está no ar e o comportamento está coberto por suíte; o que falta é confirmação visual.
+- **Origem:** ETAPA 9 do `PROMPT_CTX_COPILOT_ESCOPO_E_NAVEGACAO`.
+
+### [rev] DT-CTX-COPILOT-CAMPOS-SEM-LEITOR-01 — quatro caminhos do modelo escritos e nunca lidos
+
+- **Tipo:** Estado sem consumidor (classe D9). Dois dos seis originais foram fechados nesta entrega — `/conversations/loaded` ganhou leitor (é ele que separa "não há conversa" de "não sei" no texto da lista vazia) e `/conversations/count` foi removido.
+- **O que sobra:** `/chat/title` (preenchido ao abrir a conversa, e a coluna do meio mostra sempre o título estático — `Copilot.view.xml:170`); a `key` de cada bolha (`proximaChave`, escrita nos 4 construtores de turno, lida por ninguém); `matrixId` e `createdBy` na linha mapeada de conversa. Fora do copiloto: `fail()` do `apps/shared/base-controller-core.js:426-478` tem **zero call sites** nos nove apps, e a doutrina que o docblock dele documenta contradiz a prática de todos eles.
+- **Por que importa:** estado que ninguém lê é convite a alguém ler errado depois — foi exatamente o que aconteceu com `loaded`, que era a peça de um mecanismo de segurança deixado pela metade.
+- **Correção:** para `/chat/title`, decidir entre exibi-lo no título da coluna do meio (é o que o usuário esperaria) ou removê-lo; os demais, remover. O `fail()` é decisão de doutrina, não de limpeza.
+- **Gatilho:** a próxima frente no copiloto.
+- **Prioridade Baixa.**
+
+## §21 — Navegação dos apps Fiori Elements (conserto em operação)
+
+Resíduo do conserto de 2026-09-04 no `mav-context-engine-shell`: as três visões secundárias do `ctx-runs` (Achados, Notificações, Extrações) levavam a uma página de erro sem saída (`Invalid resource path "MainService.achados"`, 404), e a Object Page não tinha volta para a lista. As duas causas foram corrigidas — `bindingContextPattern: ""` nos alvos de List Report dos dois apps Fiori Elements e seta de voltar por rota-pai na moldura —, com duas guardas novas (`tools/check-fe-routing.js`, `tools/test-navegacao-fe.js`) na cadeia do `npm run lint`. Sobram estes dois itens.
+
+### [conserto] DT-VALIDATION-RUNTIME-PENDING-03 — o conserto da navegação do ctx-runs não foi observado em navegador
+
+- **Tipo:** Validação de runtime pendente (ato do operador).
+- **Comando exato:** abrir `https://<host-do-approuter>/ctx-runs/index.html`, clicar em **Achados**, **Notificações** e **Extrações**; depois abrir um item de cada lista e clicar na seta de voltar do cabeçalho; por fim colar direto a URL de um item (`.../ctx-runs/index.html#Findings(ID=<uuid>)`) numa aba nova. Repetir o mesmo roteiro pela superfície Work Zone (tile do launchpad do assinante).
+- **Output esperado:** as três listas ABREM (nada de página de erro), e na aba Rede **não** existe `GET .../odata/v4/main/achados|notificacoes|extracoes`; a seta aparece na Object Page, não aparece nas listas, e leva à lista **da mesma família** (achado → Achados); no link direto a seta já nasce acesa. No Work Zone, a barra do app **não** é a nossa (uma barra só) e o voltar é o do launchpad.
+- **Bloqueador:** o conserto foi provado por leitura da fonte do UI5 1.136.21, pelas guardas executáveis e pelo artefato buildado (`dist/Component-preload.js` e `.mtar` contêm a chave e a seta) — mas nenhuma das duas superfícies foi aberta em navegador nesta entrega, e a superfície federada continua sem observação de runtime desde o início do produto.
+- **Origem:** conserto do `ctx-runs` em 2026-09-04 (defeitos relatados pelo operador: 404 nas visões secundárias e ausência de volta na Object Page).
+
+### [conserto] DT-CTX-SOURCES-HASH-SYSTEMS-01 — no ctx-sources o voltar do NAVEGADOR não retorna à lista de Sistemas
+
+- **Tipo:** Defeito de navegação (desenho de rota), com conserto conhecido e call sites a acompanhar.
+- **Sintoma:** no `ctx-sources`, abrir um sistema e apertar o **voltar do navegador** não devolve à lista de Sistemas. A seta da moldura (entregue no mesmo conserto) funciona; o botão do navegador, não.
+- **Causa (medida no `RouterProxy` real do UI5 1.136.21):** o padrão da rota da lista é `Systems:?query:` — o MESMO nome do entity set da Object Page (`Systems({key}):?query:`). O `extractEntitySetsFromHash` corta no `(` e devolve a chave `Systems` para os dois hashes; o `_pushNewState` então trata a ida lista→objeto como troca lateral e **substitui** a entrada em vez de empilhar. Medido: `Systems` → `replace`; o apelido do `ctx-runs` (`achados` → `Findings(...)`) → `append`.
+- **Impacto / Risco:** baixo e local à navegação do app; nenhum dado é afetado. O `bindingContextPattern: ""` acrescentado no mesmo conserto já matou o efeito colateral mais caro (a página pedia a coleção `/Systems` inteira como se fosse um objeto).
+- **O que precisa ser feito:** trocar `"Systems:?query:"` por um apelido que não colida (por exemplo `"sistemas:?query:"`) em `apps/ctx-sources/webapp/manifest.json`, **junto** com os quatro lugares que cravam o hash antigo — `webapp/ext/controller/SystemsListExt.js`, `webapp/ext/controller/SourcesListExt.js`, `tools/test-nav.js` e `tools/test-verbos-runtime.js`. Ficou de fora do conserto de 2026-09-04 por ser mudança de desenho num app que não era o do defeito relatado.
+- **Prioridade Baixa.**
+- **Origem:** achado da revisão adversarial do conserto do `ctx-runs`, 2026-09-04. Regra em [standards/pitfalls.md §5.7](../standards/pitfalls.md).

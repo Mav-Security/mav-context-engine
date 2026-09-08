@@ -267,6 +267,10 @@ Frameworks têm semântica não-óbvia que a spec presume "óbvia". Exemplos rea
 
 Quando o PROMPT prescreve API de framework fora do padrão já provado no repo: smoke descartável ou link de evidência antes de adotar.
 
+**A segunda âncora é o projeto de referência; sem nenhuma, é HIPÓTESE.** Nome de propriedade, evento ou parâmetro de framework que não tem `arquivo:linha` neste repositório pode ter no projeto que o operador nomeou como referência de qualidade (medido em 2026-09-07: `getParameter("newValue") || getParameter("query")` não existia no shell e existia, idêntico, em `sentinel-shell/.../MatrixList.controller.ts:347`). Sem âncora em lugar nenhum, o PROMPT escreve **HIPÓTESE** ao lado, e a etapa que a usa ganha uma porta de verificação em tela antes de construir em cima — nunca prosa afirmando o que só a biblioteca sabe. É a classe D2 do catálogo de revisão ([REVIEW_GUIDE §3](REVIEW_GUIDE.md)).
+
+**Comentário que afirma é asserção — vem com o grep que a prova.** "Só existe aqui", "nunca", "N ocorrências", "X garante Y" em comentário, doc ou PROMPT é afirmação verificável, e a execução a verifica no ato: medido em 2026-09-07, um comentário dizia que a view tinha um único `placeholder` quando tinha dois. Prosa que afirma mais que o código é a classe D1 do catálogo ([REVIEW_GUIDE §3](REVIEW_GUIDE.md)), e é a mais barata de evitar — o grep custa segundos.
+
 ### 6.5 Contrato de retorno de lib externa — auditar antes de copiar
 
 Caso real que motivou a Diretiva 7: `(r?.rowCount ?? 0) > 0` como guarda após UPDATE, padrão copiado de 10+ pontos do codebase — mas o adapter `@cap-js/postgres` retorna `{ changes: rowCount }` para DML, **não** `{ rowCount }`; a guarda era sempre falsa e o bug viveu meses, propagado por copy-paste. Detectável em 30 segundos lendo o source da lib.
@@ -290,6 +294,13 @@ Corolários para CAP + Postgres (generalizáveis):
 Toda guarda introduzida (filtro de tenant, anti-órfão, dedup, fencing) precisa de teste que **falha quando a guarda é removida**. Validação: rodar a suíte com a guarda comentada — pelo menos 1 teste deve falhar; se passa com ou sem, a guarda pode ser dead code. Para guardas críticas, elevar a **prova por mutação**: tabela de mutações (remover predicado, comentar call site, trocar literal) × caso de teste que TEM de falhar, com hash do arquivo conferido após cada revert.
 
 **Gap fechado exige guarda E call site:** mecanismo implementado sem ponto de chamada é inerte — a validação exige `arquivo:linha` dos dois lados.
+
+**A validação do PROMPT é ela mesma uma guarda, e pode ter o sinal errado.** Um `grep -c <token> → 0` escrito antes do código pode **reprovar a implementação correta** — medido duas vezes no mesmo PROMPT em 2026-09-07: (a) o teste que prova a ausência de `filtrarMatrizes` precisa **nomear** `filtrarMatrizes`; (b) o comentário que explica por que `_t` não pode estar num construtor de estado **cita** `_t()`. Duas regras decorrem disso:
+
+- Antes de a etapa valer, cada grep de validação é rodado contra o código **como ele deve ficar**; o que reprova o certo é corrigido no PROMPT e registrado como finding.
+- **Grep de validação sobre código roda sobre o código SEM comentários** (`.replace(/\/\*[\s\S]*?\*\//g,"").replace(/^\s*\/\/.*$/gm,"")`): a prosa que descreve o proibido contém o proibido, e um token que só aparece em comentário não é o token que o interpretador executa.
+
+Classe D5 do catálogo ([REVIEW_GUIDE §3](REVIEW_GUIDE.md)).
 
 ### 6.8 Checklist frontend UI5 (por PROMPT que toca apps)
 

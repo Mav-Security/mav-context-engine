@@ -662,6 +662,13 @@ module.exports = cds.service.impl(function () {
       const encontrado = await buildContext(db, cds, { findingId });
       if (!encontrado) return {};
       // 2. cache: o trace É o cache (ADR-0011 r.6)
+      //
+      // A chave da CONSULTA continua sendo a tupla semântica, sem `cacheKey`, e
+      // isso não é esquecimento: nesta superfície `cacheKey` É o `contextHash`
+      // (ver o INSERT adiante), então os dois predicados selecionam exatamente o
+      // mesmo conjunto entre as linhas que este handler grava — e o de 5 campos
+      // ainda alcança os traces gravados ANTES da coluna existir, que de outro
+      // modo virariam miss e uma geração paga por achado já explicado.
       const chave = {
         finding_ID: findingId, promptId: PROMPT_ID, promptVersion: PROMPT_VERSION,
         contextHash: encontrado.contextHash, locale,
@@ -707,7 +714,13 @@ module.exports = cds.service.impl(function () {
       finding_ID: findingId, operation: OPERATION,
       promptId: PROMPT_ID, promptVersion: PROMPT_VERSION,
       model: outcome === 'OK' ? r.model : policyOf(OPERATION).model_name,
-      contextHash, maskingProfile, locale, outcome,
+      // `cacheKey` = o próprio `contextHash`: esta superfície É o regime de cache,
+      // e é essa igualdade que mantém a chave EFETIVA idêntica à de antes da
+      // coluna — dois cliques simultâneos no mesmo achado continuam chegando à
+      // UNIQUE com a mesma tupla, e o perdedor relê o vencedor logo abaixo. (O
+      // chat grava aqui o ID do próprio trace e por isso nunca disputa a chave;
+      // o porquê inteiro está em `db/schema.cds`, no campo.)
+      contextHash, cacheKey: contextHash, maskingProfile, locale, outcome,
       output: content,
       anchors: JSON.stringify(anchors),
       promptTokens: outcome === 'OK' ? r.usage.promptTokens : 0,
@@ -971,7 +984,17 @@ module.exports = cds.service.impl(function () {
       operation: CHAT_OPERATION,
       promptId: CHAT_PROMPT_ID, promptVersion: CHAT_PROMPT_VERSION,
       model: outcome === 'OK' ? r.model : policyOf(CHAT_OPERATION).model_name,
-      contextHash: preparo.contextHash, maskingProfile, locale, outcome,
+      contextHash: preparo.contextHash,
+      // A IDENTIDADE DA PRÓPRIA LINHA como chave de cache = "não disputo a chave".
+      // Diálogo não cacheia (a janela de histórico muda a cada turno), e a vista
+      // `inventory` não tem `period`: o `contextHash` dela é determinístico e
+      // permanente. Sem esta coluna, o 2º turno da mesma pergunta chegaria à
+      // UNIQUE com a MESMA tupla do 1º — o nulo de `finding` PARTICIPA da chave no
+      // HANA, medição em `db/schema.cds` — e derrubaria a transação inteira do
+      // turno, devolvendo 409 sobre plano e resposta JÁ PAGOS. `contextHash`
+      // continua gravado igual: é a impressão digital da evidência, nunca a chave.
+      cacheKey: traceId,
+      maskingProfile, locale, outcome,
       output: outcome === 'OK' ? bruta.answer : null,
       anchors: JSON.stringify(ancoras),
       plan: JSON.stringify({
@@ -1011,10 +1034,10 @@ module.exports = cds.service.impl(function () {
       trace_ID: traceId, createdAt: agora,
     };
 
-    // Sem inicializador: os TRÊS caminhos abaixo (sucesso, derrota do token e
-    // colisão de UNIQUE) atribuem antes de qualquer leitura — um `false` inicial
-    // só esconderia o dia em que um quarto caminho esquecesse de atribuir, e o
-    // turno perdido passaria por gravado.
+    // Sem inicializador: todo caminho abaixo ou ATRIBUI, ou LANÇA — nenhum
+    // chega à leitura sem ter decidido. Um `false` inicial só esconderia o dia
+    // em que um caminho novo esquecesse de atribuir, e o turno perdido passaria
+    // por gravado.
     let ocupada;
     try {
       await cds.tx({ tenant }, async (db) => {
@@ -1056,32 +1079,87 @@ module.exports = cds.service.impl(function () {
       });
       ocupada = false;
     } catch (e) {
+      // DIAGNÓSTICO DO DRIVER, montado uma vez: é ele que nomeia a constraint /
+      // o índice que colidiu — e, no HANA, traz até o valor da chave. Sem isto
+      // no log, uma colisão que este bloco não sabe classificar chega ao suporte
+      // como um 409 genérico e não sobra pista nenhuma de qual chave caiu. Foi
+      // literalmente o que faltou quando a UNIQUE `cache` de `AiTraces` passou a
+      // derrubar o 2º turno da mesma pergunta: dias de caça a uma concorrência
+      // que nunca existiu. O `message` do driver NÃO vai ao cliente (fica no log
+      // do servidor) e não carrega texto do usuário — só nomes de índice, ids de
+      // prompt e hash.
+      const diagnostico = {
+        code: e && e.code,
+        errcode: e && e.errcode,
+        sqlState: e && e.sqlState,
+        driverMessage: String((e && e.message) || ''),
+        conversation: conversa.ID,
+        seq: seqDaPergunta,
+        conversaNova,
+      };
       if (e instanceof TurnoPerdido) {
         // A transação reverteu: nada deste turno ficou no banco, que é
         // exatamente o que `ai_conversation_busy` afirma ao cliente.
         ocupada = true;
       } else if (isUniqueViolation(e)) {
-        // DUAS chaves podem ter colidido, e a reação é oposta em cada caso. Quem
-        // discrimina é o BANCO, não o texto do erro (nome de constraint difere
-        // entre SQLite e HANA, e classificar por string quebraria num só
-        // dialeto): o veredito do `clientTurnId` separa os casos relendo o
-        // estado real.
-        //   • UNIQUE `turno` [clientTurnId], MESMO dono → um retry do MESMO
-        //     turno venceu a corrida; o turno dele está persistido e é o que se
-        //     devolve (`replay`);
+        // O banco diz que ALGUMA chave colidiu — nunca QUAL. Classificar pelo
+        // texto do erro quebraria num dos dialetos (o nome da constraint difere
+        // entre SQLite e HANA), então cada caso é PROVADO relendo o estado real,
+        // e o que não se prova não se afirma. As chaves MODELADAS são duas:
+        //   • UNIQUE `turno` [clientTurnId], MESMO dono, turno completo → é um
+        //     retry do MESMO turno, que venceu a corrida: devolve-se o turno
+        //     dele (`replay`);
         //   • UNIQUE `turno`, dono DIFERENTE → a chave é de outra pessoa: recusa
         //     terminal com erro próprio, porque repetir o envio nunca vai gravar
         //     e cada volta custa duas gerações (`alheio`);
-        //   • UNIQUE `ordem` [conversation, seq] → outro turno tomou a posição:
-        //     nada foi gravado (a tx é atômica) e a resposta é
-        //     `ai_conversation_busy`.
+        //   • UNIQUE `turno` do próprio dono com o turno ainda em produção
+        //     (`em_voo`) e UNIQUE `ordem` [conversation, seq] são, para o
+        //     cliente, a mesma situação: outro turno ocupou o lugar deste e nada
+        //     ficou gravado (a tx é atômica) — `ai_conversation_busy`. A `ordem`
+        //     só é AFIRMADA depois de reler a posição e encontrá-la tomada.
+        //
+        // QUALQUER OUTRA colisão é desconhecida e sobe como erro inesperado, com
+        // o diagnóstico do driver no log. Vestir de `ai_conversation_busy` o que
+        // não foi provado foi o defeito que este bloco já teve: a UNIQUE `cache`
+        // de `AiTraces` colidia entre dois turnos com a mesma evidência (o nulo
+        // de `finding` PARTICIPA da chave no HANA — medição em `db/schema.cds`) e
+        // o usuário lia "a conversa avançou: tente de novo", instrução que paga
+        // plano + resposta a cada volta e nunca grava. Erro inesperado é 500,
+        // aparece no monitoramento e chega com o índice do driver junto; "busy" é
+        // 409 com convite ao reenvio. Errar essa classificação custa dinheiro por
+        // clique e apaga a única pista do diagnóstico.
         const veredito = await cds.tx({ tenant }, (db) => arbitrarClientTurnId(db, { clientTurnId, dono }));
         if (veredito.estado === 'replay') return veredito.resultado;
         if (veredito.estado === 'alheio') {
           return req.reject(asError(aiClientTurnIdInUse(String(clientTurnId))));
         }
+        // `em_voo` já é prova da chave `turno` (a releitura ACHOU a mensagem
+        // deste `clientTurnId`). Com `novo`, a chave `turno` está livre: sobra a
+        // `ordem`, e ela se prova achando a posição de sequência já ocupada por
+        // outro turno. Uma leitura, e ela só acontece no caminho raro da colisão.
+        const posicaoTomada = veredito.estado === 'em_voo' ? true : !!(await cds.tx({ tenant }, (db) => db.run(
+          SELECT.one.from(ENT_MESSAGES).columns('ID')
+            .where({ conversation_ID: conversa.ID, seq: seqDaPergunta }))));
+        if (!posicaoTomada) {
+          LOG.error?.('[ai] colisão de UNIQUE NÃO MODELADA na persistência do turno '
+            + '— nem `turno` [clientTurnId] nem `ordem` [conversation, seq] estão tomadas; '
+            + 'não é corrida e o cliente NÃO deve reenviar', diagnostico);
+          throw e;
+        }
         ocupada = true;
       } else {
+        throw e;
+      }
+      // INVARIANTE BARATA: `ocupada` afirma que OUTRO turno tomou o lugar deste.
+      // Com `conversaNova`, a conversa nasceu neste request, com id gerado aqui
+      // e ainda não publicado a ninguém: não havia o que disputar, e o caminho
+      // novo sequer lê o token otimista (não relê `turns` nem faz o UPDATE).
+      // Então "ocupada" com conversa nova não é corrida — é defeito nosso, e
+      // devolver 409 mandaria o usuário repetir para sempre um turno que nunca
+      // vai gravar, pagando plano e resposta a cada volta.
+      if (ocupada && conversaNova) {
+        LOG.error?.('[ai] INVARIANTE VIOLADA: turno recusado por "conversa ocupada" numa conversa '
+          + 'criada neste próprio request — ninguém podia estar disputando-a', diagnostico);
         throw e;
       }
     }

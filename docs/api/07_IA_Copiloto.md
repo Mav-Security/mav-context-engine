@@ -66,7 +66,7 @@ Erros (envelope padrão — [00_Contrato_de_Erro.md](00_Contrato_de_Erro.md)): `
 |---|---|---|
 | `conversation` | não | Ausente = **cria** a conversa com o `scope` informado. Presente = continua a conversa existente |
 | `message` | **sim** | A pergunta, texto livre. Acima de `AI_CHAT_INPUT_MAX_CHARS` → `ai_input_too_long` (400) antes de qualquer geração |
-| `scope` | não | `{ system, source, matrix }`, todos opcionais e independentes; nenhum = tenant inteiro. **Ignorado quando `conversation` vem** — o escopo é imutável depois da criação (§3.1) |
+| `scope` | não | `{ system, source, matrix }`, todos opcionais e independentes; nenhum = tenant inteiro. **Ignorado quando `conversation` vem** — o escopo é imutável depois da criação (§3.1). O app `ctx-copilot` declara **`system` e `source`**; `matrix` continua parte do contrato e é honrado como teto em toda conversa que o tenha gravado ([ADR-0038](../architecture/adr/ADR-0038-conversa-persistida-turno-deterministico.md) r.1) — chave ausente e chave vazia são o mesmo caso para o servidor |
 | `clientTurnId` | **sim** | UUID gerado pelo cliente **por envio** e reusado no retry — é a chave de idempotência do turno (§3.5) |
 
 O idioma da resposta vem da sessão do usuário (`Accept-Language`, propagado pelo shell), nunca de opção dentro do chat: conversa é diálogo na língua de trabalho de quem pergunta, e o turno registra em qual respondeu ([ADR-0038](../architecture/adr/ADR-0038-conversa-persistida-turno-deterministico.md) r.5).
@@ -129,8 +129,11 @@ pergunta (pseudonimizada) ─► copilot.plan ─► AnalysisSpec (JSON) ─► 
 |---|---|---|
 | `findings` | `criticality`, `status`, `rule`, `matrix`, `source`, `system`, `day` + as chaves do catálogo de vocabulário | `count` |
 | `jobs` | `kind`, `status`, `source`, `matrix`, `day` | `count`, `avgAttempts` |
+| `inventory` | nenhuma — vista de **cadastro**: os sistemas, os conectores e as matrizes do recorte. Recorte pedido junto é descartado com nota `inventory_cut_unsupported`, uma por campo | `count` |
 
 Campo, métrica ou agrupamento fora da vista é descartado; `period` e `limit` acima de `AI_CHAT_SPEC_MAX_DAYS`/`AI_CHAT_SPEC_MAX_ROWS` são **clampados** (o trace grava o aplicado, não o pedido). Valores de filtro chegam pseudonimizados — a pergunta vai ao planner com o mesmo HMAC da evidência — e são revertidos pelo dicionário do turno antes da consulta: o dado cru nunca sai do perímetro e o filtro mesmo assim funciona. Referência por nome ("a matriz LGPD") resolve por lookup determinístico dentro do tenant; ambígua ou inexistente vira nota de evidência, nunca chute.
+
+**A vista de cadastro responde "o que existe configurado aqui?" e tem outro teto.** O único shape executável é `{"view":"inventory"}`, e o plano aplicado **não tem `period`**: a vista não olha janela nenhuma, e uma janela declarada viraria chip de período na tela para uma consulta que ninguém fez. Por isso período, comparação, filtro, agrupamento, ordenação e métrica diferente de `count` pedidos junto saem do plano e entram no contexto como nota — a resposta declara a lacuna antes do número, em vez de citar o cadastro inteiro como se fosse o do mês. O escopo da conversa continua sendo o TETO (§3.1): cada eixo restringe a coleção homônima à própria linha e atravessa para as outras duas **só pelo vínculo que existe no dado** — sistema → as fontes dele (sistema e matriz não têm vínculo, e o contexto diz isso na nota `inventory_matrices_not_linked_to_system`, em vez de filtrar por um vínculo imaginado); fonte → o sistema dela (fonte sem sistema deixa a lista de sistemas vazia, com `inventory_source_without_system`) e as matrizes compatíveis por tipo de conector; matriz → as fontes compatíveis por tipo e os sistemas alcançados por elas. Cada coleção volta com até 50 linhas (`INVENTORY_MAX_ROWS`, constante do produto — entra no hash do contexto, nunca vem de env) e o `COUNT` do universo ao lado, em `shown`/`total`: o número da resposta é o total, nunca o tamanho da lista (§3.3).
 
 **A resposta nunca é bloqueada pelo planner** — o desfecho fica registrado, e é isso que `plannerOutcome` conta:
 
@@ -150,7 +153,7 @@ A distinção não é preciosismo. Num tenant com milhões de achados, pedir ao 
 
 ### 3.4 Âncoras validadas — o modelo escolhe, o perímetro confere
 
-A evidência do turno enumera os ids citáveis (`CITABLE_IDS`): `agg:<dimensão>:<valor>`, `series:current`/`series:previous`, `finding:<uuid>`, `job:<uuid>`, `rule:<uuid>`. A geração devolve `{ answer, anchorIds, followUps }` e o backend **descarta em silêncio toda âncora que não esteja na lista daquele turno**.
+A evidência do turno enumera os ids citáveis (`CITABLE_IDS`), e a lista é a da vista que rodou (§3.2). Nas vistas de evento: `agg:<dimensão>:<valor>`, `series:current`/`series:previous`, `finding:<uuid>`, `job:<uuid>`, `rule:<uuid>`. Na vista de cadastro: `agg:inventory:systems`, `agg:inventory:sources`, `agg:inventory:matrices` — os três agregados que carregam os totais — mais `system:<uuid>`, `source:<uuid>` e `matrix:<uuid>` de cada linha efetivamente listada. A geração devolve `{ answer, anchorIds, followUps }` e o backend **descarta em silêncio toda âncora que não esteja na lista daquele turno**.
 
 A consequência é o que o usuário vê: um chip de "Fontes citadas" sempre aponta para um elemento real da evidência que fundamentou aquela resposta — não existe o modo de falha "citação plausível para um id que nunca existiu". Salvaguarda herdada da IA-F1: âncora malformada é **ausência de âncora, não erro**; se o JSON da resposta vier imparseável (truncagem no teto, formato divergente), `content` recebe o texto bruto e `anchors`/`followUps` saem vazios. A resposta nunca se perde por causa do envelope.
 
@@ -227,13 +230,17 @@ Nenhuma dessas etapas usa IA: são código determinístico, e é isso que torna 
 
 ## 6. Cache: o trace É o cache — e por que a conversa fica de fora
 
-A mesma linha que registra "como este texto foi produzido" é a que serve a repetição ([ADR-0011](../architecture/adr/ADR-0011-consumo-de-ia-via-orchestration.md) r.6). Chave: **achado + prompt + versão do prompt + hash do contexto + idioma**.
+A mesma linha que registra "como este texto foi produzido" é a que serve a repetição ([ADR-0011](../architecture/adr/ADR-0011-consumo-de-ia-via-orchestration.md) r.6). Chave: **achado + prompt + versão do prompt + hash do contexto + `cacheKey` + idioma**.
 
 A consequência prática é que **a invalidação é estrutural, não uma política**: a evidência mudou ⇒ o hash muda ⇒ a próxima pergunta é um miss natural. Não existe TTL, flag de invalidação nem job de limpeza — e não existe o modo de falha "cache serve texto velho para evidência nova".
 
 Repetir a mesma pergunta em `explainFinding` devolve `cached: true`, com `durationMs: 0` e **zero consumo** de tokens. Perguntar em outro idioma é outra chave: pt e en coexistem para o mesmo achado.
 
-**Diálogo não cacheia**, por construção: a janela de histórico muda a cada turno, então a chave nunca repetiria e o mecanismo nasceria morto. Traces de conversa têm `finding` nulo e, como NULL é distinto para HANA e para SQLite, **não disputam a chave de cache** — o cache do achado segue intacto. A economia da conversa vem de grounding enxuto e da janela de histórico, não de cache; a repetição barata que existe ali é a idempotência do turno (§3.5), que é outro mecanismo com outra finalidade.
+**Diálogo não cacheia**, por construção: a janela de histórico muda a cada turno, então a chave nunca repetiria e o mecanismo nasceria morto. Quem mantém a conversa fora da chave é o campo **`cacheKey`, o discriminador de regime da linha**: `explainFinding` grava nele o próprio `contextHash` — mesma evidência ⇒ mesma tupla ⇒ dois cliques simultâneos no mesmo achado colidem no banco e o perdedor relê a resposta do vencedor —, e o turno de conversa grava o **ID do próprio trace**, único por construção, então turno nenhum disputa a chave com ninguém. O `contextHash` permanece na chave **ao lado** do `cacheKey`, e para o `explainFinding` os dois carregam o mesmo valor: a redundância é deliberada, porque acrescentar coluna a uma chave única só a enfraquece — é o que faz o índice novo subir no upgrade de qualquer assinante sem inspecionar dado de tenant, enquanto substituir uma coluna produziria chave incomparável com a que já vigora nos containers.
+
+O nulo **não** isenta ninguém: o trace de conversa tem `finding` nulo, e no HANA o nulo participa da chave composta como valor — medido no container do DEV, dois traces de chat com a mesma tupla derrubam o INSERT com `code 301 ... unique constraint violated: Table(MAV_CONTEXT_AITRACES), Index(MAV_CONTEXT_AITRACES_CACHE) ... value=';11,chat-scoped;2,v1;64,7d0ef26055…'`, em que o `;` inicial é o próprio nulo ocupando a posição de `finding`. Quem trata nulo como distinto é o sqlite da suíte, e foi essa premissa medida só no dialeto de teste que fez a vista determinística `inventory` (§3.2 — sem `period`, logo com hash permanente) responder **409 a partir do segundo turno da mesma pergunta**, sobre um plano e uma resposta já pagos. A armadilha está catalogada em [pitfalls §3.1d](../standards/pitfalls.md).
+
+A economia da conversa vem de grounding enxuto e da janela de histórico, não de cache; a repetição barata que existe ali é a idempotência do turno (§3.5), que é outro mecanismo com outra finalidade.
 
 ## 7. Content filter: desfecho, não falha
 
@@ -247,7 +254,9 @@ Planner e resposta serem operações **separadas** no registry tem um efeito de 
 
 `GET /ai/AiTraces` · `@readonly` · escopo `AI.Read`
 
-Uma linha por geração: `findingId`, `conversationId`, `operation`, `promptId`/`promptVersion`, `model`, `contextHash`, `maskingProfile`, `locale`, `outcome`, `output`, `anchors`, `plan`, `plannerOutcome`, `promptTokens`, `completionTokens`, `durationMs`, `createdBy`, `createdAt`.
+Uma linha por geração: `findingId`, `conversationId`, `operation`, `promptId`/`promptVersion`, `model`, `contextHash`, `cacheKey`, `maskingProfile`, `locale`, `outcome`, `output`, `anchors`, `plan`, `plannerOutcome`, `promptTokens`, `completionTokens`, `durationMs`, `createdBy`, `createdAt`.
+
+`cacheKey` é o regime da linha (§6), e a superfície se lê por ele: vale o `contextHash` no trace de explicação e o `ID` da própria linha no trace de conversa. É `null` apenas nos traces gravados antes de a coluna existir — nenhuma das duas superfícies deixa de preenchê-lo.
 
 `findingId` e `conversationId` são **ambos anuláveis e mutuamente exclusivos na prática**: o trace de `explainFinding` aponta para um achado, o de um turno de conversa aponta para a conversa (um turno analisa um recorte, não um achado único). `plan`/`plannerOutcome` só existem no segundo caso, e são o que torna a análise auditável depois do fato.
 
@@ -259,7 +268,9 @@ A escrita é interna do handler: o serviço não tem caminho de escrita, e a pro
 
 Os templates vivem no repositório (`srv/ai/prompts/<id>.<versão>.md`) e o par (id, versão) é **imutável**: mudar o texto de um prompt publicado é criar `v2`, nunca editar o `v1`. A versão é chave do cache e do trace — editar no lugar faria explicações antigas serem servidas como se tivessem nascido do texto novo, e o trace mentiria sobre como o texto foi produzido.
 
-Hoje: `explain-finding.v1` (§2), `plan-analysis.v1` (o tradutor de pergunta em `AnalysisSpec`, §3.2) e `chat-scoped.v1` (a resposta da conversa, §3.3/§3.4).
+Hoje: `explain-finding.v1` (§2), `plan-analysis.v2` (o tradutor de pergunta em `AnalysisSpec`, §3.2 — é a versão que os turnos usam, e é a que anuncia a vista `inventory`) e `chat-scoped.v1` (a resposta da conversa, §3.3/§3.4).
+
+`plan-analysis.v1` continua no repositório e continua carregável: cada trace grava a versão com que foi produzido, e um par (id, versão) que sumisse do disco deixaria os traces antigos apontando para um texto inexistente — a auditoria de um turno é lê-lo com o prompt que o gerou, não com o de hoje.
 
 ## 10. Contrato de skill (OpenAPI)
 

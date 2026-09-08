@@ -43,5 +43,5 @@ Os três rodam no CI ([../.github/workflows/ci.yml](../.github/workflows/ci.yml)
 - **Sintoma estranho em CAP/BTP/UI5:** [standards/pitfalls.md](standards/pitfalls.md) — e, se você resolver uma armadilha nova, registre-a lá (nunca em memória local de agente).
 - **Procedimento operacional (diagnóstico, incidente):** [operations/runbooks/README.md](operations/runbooks/README.md).
 - **Decisões já tomadas (não rediscutir em PLAN):** [architecture/adr/README.md](architecture/adr/README.md).
-- **Dúvida de processo:** [process/PLAN_GUIDE.md](process/PLAN_GUIDE.md), [process/PROMPT_GUIDE.md](process/PROMPT_GUIDE.md) e [process/DT_GUIDE.md](process/DT_GUIDE.md).
+- **Dúvida de processo:** [process/PLAN_GUIDE.md](process/PLAN_GUIDE.md), [process/PROMPT_GUIDE.md](process/PROMPT_GUIDE.md), [process/DT_GUIDE.md](process/DT_GUIDE.md) e — para revisar periodicamente o que a IA produziu — [process/REVIEW_GUIDE.md](process/REVIEW_GUIDE.md).
 - **Humanos:** o responsável técnico do projeto na MAV — registre nome e contato em [architecture/OVERVIEW.md](architecture/OVERVIEW.md) ao instanciar o template.

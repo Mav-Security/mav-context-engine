@@ -102,7 +102,7 @@ annotate AiMessages with @assert.unique.turno: [ clientTurnId ];        // árbi
 //   plannerOutcome : String(12);                ← NOVA: 'PLANNED' | 'DEFAULT' (pergunta sem recorte) | 'FALLBACK' (plano inválido)
 ```
 
-Nota sobre a UNIQUE de cache (`db/schema.cds:955`): com `finding` nulo, HANA e SQLite tratam NULL como distinto — traces de conversa **não** disputam a chave de cache, e isso é o desejado (diálogo não cacheia, ADR-0038; a corrida de turno é arbitrada por `AiMessages.ordem`).
+Nota sobre a UNIQUE de cache: o que a conversa precisa é ficar **fora** da chave de cache (diálogo não cacheia, ADR-0038; a corrida de turno é arbitrada por `AiMessages.ordem`), e é a coluna `AiTraces.cacheKey` que a mantém fora — o trace de conversa grava nela o ID da própria linha, único por construção. O `finding` nulo **não** isenta: no HANA o nulo participa da chave composta como valor ([pitfalls §3.1d](../../standards/pitfalls.md)), e enquanto a chave contava com isso os turnos com evidência determinística colidiam entre si — defeito nascido aqui, medido no DEV e fechado em [PLAN_CTX_COPILOT_REFINO §3.8](PLAN_CTX_COPILOT_REFINO.md).
 
 **Dado pessoal:** `AiConversations.createdBy`, `AiMessages.content` (texto livre pode citar pessoas) e `AiTraces.createdBy` são dado pessoal. O programa de anotação `@PersonalData` + audit-log do [ADR-0018](../../architecture/adr/ADR-0018-auditoria-via-cap-audit-logging.md) ainda não tem NENHUM uso no schema — esta entrega não inaugura a convenção sozinha; as três entidades entram na onda do ADR-0018 quando ela rodar (a retenção §4.7 já limita a vida do dado até lá).
 
@@ -157,7 +157,7 @@ Pensando como ISV para cliente enterprise (benchmark: copilotos embarcados de su
 | `chat` (novo) | por clique do usuário | conversa por `ID` + `turns` esperado | +2 `AiMessages` (seq N+1, N+2), 1 `AiTraces`, `turns+1` |
 | `chat` concorrente (mesmo usuário, double-send) | idem | mesmo `turns` lido | o 2º colide em `AiMessages.ordem` → erro tipado `ai_conversation_busy` (409); NADA meio-gravado (tx da fase 2 é atômica) |
 | `chat` em retry (mesmo `clientTurnId`, resposta HTTP perdida — inclusive do 1º turno, sem `conversationId`) | reenvio do frontend | `[clientTurnId]` global (linhas user) | NENHUM estado novo: fast-path devolve o turno persistido (`replayed: true`); retry durante a geração original → UNIQUE do turno, perdedor relê o vencedor |
-| `explainFinding` (existente) | por clique | UNIQUE de cache (`db/schema.cds:955`) | comportamento intacto — traces de conversa têm `finding` NULL e não disputam a chave |
+| `explainFinding` (existente) | por clique | UNIQUE de cache (`AiTraces`) | comportamento intacto — quem tira o trace de conversa dessa chave é `cacheKey` (ID da própria linha), não o `finding` nulo (nota do §2) |
 | housekeeper de retenção (existente) | diário | janela `RETENTION_FINDINGS_DAYS` | expurga `AiMessages` → `AiTraces` → `AiConversations` ANTES de `Findings` (§4.7) — mensagem nunca sobrevive ao próprio trace |
 | metering (IA-F0, dentro de `orchestrate`) | por geração | contadores do período | soma em tx própria curta; a falha da fase 2 do turno NÃO desfaz o metering (token foi consumido de verdade — divergência aceita: consumo sem mensagem persistida é o custo honesto do erro raro) |
 

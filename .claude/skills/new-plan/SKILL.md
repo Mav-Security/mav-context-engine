@@ -25,7 +25,7 @@ Peça ao operador (ou extraia do pedido) antes de criar qualquer arquivo:
    ```
 
    Os dois comandos devem **falhar** (arquivo inexistente). Qualquer um existente → abortar e alinhar outro sufixo com o operador.
-3. **Copiar o template literalmente** — `docs/process/templates/TEMPLATE_PLAN.md` → `docs/work/PLAN_<DOMINIO>_<SLUG>.md`. Proibido redigitar o esqueleto de memória: a cópia garante que nenhuma seção obrigatória se perde.
+3. **Copiar o template literalmente** — `docs/process/templates/TEMPLATE_PLAN.md` → `docs/work/PLAN_<DOMINIO>_<SLUG>.md`. Proibido redigitar o esqueleto de memória: a cópia garante que nenhuma seção obrigatória se perde. **Se o pedido é revisar o que a IA já produziu** (não entregar funcionalidade), o esqueleto é outro: `docs/process/templates/TEMPLATE_PLAN_REVISAO.md` → `docs/work/PLAN_REVISAO_<SLUG>.md`, com as 16 classes do catálogo pré-listadas e sem etapa de correção — regras em [REVIEW_GUIDE.md](../../../docs/process/REVIEW_GUIDE.md).
 4. **Aparar o cabeçalho do template:** apagar do título `# TEMPLATE — PLAN` até a linha `─────` (instrução "COMO USAR" do próprio template) e apagar os comentários `<!-- ... -->` de instrução conforme for preenchendo.
 5. **Preencher na ordem, aplicando a regra de cada seção:**
 

@@ -119,6 +119,29 @@ GET {{ai}}/AiConversations?$select=title,turns,lastAt,createdBy,systemName,sourc
 # FILTERED (a recusa é parte da história da conversa).
 GET {{ai}}/AiMessages?$filter=conversationId eq <uuid-da-conversa-do-request-7>&$orderby=seq&$top=100
 
+### 14. Pergunta de INVENTÁRIO — o que está CONFIGURADO no recorte
+# A vista de CADASTRO: os sistemas, os conectores e as matrizes do escopo, por
+# nome e por contagem. `scope: {}` = tenant inteiro (os três eixos continuam
+# opcionais; escopar aqui é abrir a conversa com o teto, request 7).
+# Esperado: plannerOutcome='PLANNED', `plan` com "view":"inventory" e SEM
+# `period` — a vista não tem janela, e a UI não exibe chip de período neste
+# turno. `anchors` traz `system:<uuid>`/`source:<uuid>`/`matrix:<uuid>` das
+# linhas citadas e `agg:inventory:systems|sources|matrices` quando a resposta
+# cita a contagem.
+# Cada coleção volta com até 50 linhas e o total do universo ao lado
+# (shown/total): o número da resposta é o TOTAL, nunca o tamanho da lista.
+# Pergunta que mistura inventário com recorte ("os sistemas criados este mês",
+# "só as matrizes ativas") continua nesta vista: o recorte é DESCARTADO com uma
+# nota `inventory_cut_unsupported` por campo, e a resposta declara a lacuna
+# antes de dar o número.
+POST {{ai}}/chat
+Content-Type: application/json
+Accept-Language: pt-BR
+
+{ "message": "Quais sistemas, conectores e matrizes estão configurados?",
+  "scope": {},
+  "clientTurnId": "44444444-4444-4444-8444-444444444444" }
+
 # NOTA — desfecho FILTERED: quando o content filter do Orchestration bloqueia,
 # a resposta é 200 com outcome='FILTERED', content=null e code/message
 # preenchidos (ai_content_filtered). Não é erro HTTP: a operação completou e o

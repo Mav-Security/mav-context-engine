@@ -198,7 +198,7 @@ Mutações: M-M1 (publish seta `active=true`) → TC-M1/M13; M-M2 (classifier l�
 | # | Risco | Impacto | Mitigação |
 |---|---|---|---|
 | R1 | Upgrade dropa `RULESOURCES` com dados | perda de escopo por fonte configurado | ETAPA 0 captura o conteúdo REAL no DEV antes do deploy; hoje esperado 0 vínculos de pack (baseline = todas as fontes); se houver, viram `MatrixSources` na migração |
-| R2 | Unique novo em `Findings` com histórico `matrix NULL` | falha de deploy/upgrade | rows antigas têm matrix NULL e HANA trata NULLs como distintos no unique; provado no upgrade DEV (elo 1) — se falhar, fallback: unique só via guard `isUniqueViolation` (já existe) |
+| R2 | Unique novo em `Findings` com histórico `matrix NULL` | falha de deploy/upgrade | o índice só sobe onde NÃO houver duplicata gravada: no HANA o nulo entra na chave composta como valor ([pitfalls §3.1d](../../standards/pitfalls.md)), então o que fez o upgrade do DEV passar (elo 1) foi as demais colunas da chave diferirem linha a linha — nunca uma isenção das linhas com `matrix` nulo. Se falhar em algum container: unique só via guard `isUniqueViolation` (já existe) |
 | R3 | Suítes antigas assumem regra-avalia-sozinha | falso vermelho em massa | reescrita dirigida por TC (ETAPA de testes dedicada); baseline de HEAD anotado antes |
 | R4 | Snapshot grande (LargeString) por publish | volume em `MatrixVersions` | aceito (F6b decide retenção); hash permite dedup futuro |
 | R5 | hana-free desligado à noite | deploy/upgrade falha | religamento pelo operador; retry (padrão F9 conhecido) |
