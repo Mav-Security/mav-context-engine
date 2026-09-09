@@ -676,7 +676,7 @@ O shell vive em repositório próprio (`mav-context-engine-shell`, [ADR-0002](..
 
 ### 8.1 Deploy do shell
 
-Build padrão, no próprio repositório. O caminho tem acento (`…\OneDrive - MAV Soluções\…`) e isso já derrubou o `make` que o `mbt` invoca — **remedido em 2026-09-06 com `mbt 1.2.47` + `GNU Make 4.4.1`: o build passa direto, sem junção** (`.mtar` de 8,5 MB com os 9 apps; [pitfalls §4.15](../../standards/pitfalls.md) guarda o diagnóstico caso o modo falho reapareça em ferramental mais antigo).
+Build padrão, no próprio repositório. O caminho tem acento (`…\OneDrive - MAV Soluções\…`) e isso derruba o `make` que o `mbt` invoca **quando o `mbt` chamado é o LOCAL** (`node_modules/.bin`, que está sob o caminho acentuado). O `mbt` do **PATH** vive em `AppData/Roaming/npm` — ASCII — e passa direto, sem junção (medido 2026-09-06 e 2026-09-08; `.mtar` de 8,5 MB com os 9 apps). Por isso o comando abaixo é `mbt` cru e **nunca** `npm run build`/`npx mbt`, que resolvem o binário local: [pitfalls §4.15 e §4.15b](../../standards/pitfalls.md). Confirme com `where mbt` se um build falhar em ~1 s com `Error 127`.
 
 ```bash
 cd "…/mav-context-engine-shell"            # o repositório, direto

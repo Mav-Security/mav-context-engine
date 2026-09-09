@@ -29,7 +29,7 @@
 // passa por vacuidade no dia em que o corpus encolher.
 
 const assert = require('node:assert');
-const { skipWithoutCds, loadModel, serviceEntities, serviceOperations, dbEntities, declaredRoles } = require('./support/csn.js');
+const { skipWithoutCds, loadModel, serviceEntities, serviceOperations, dbEntities, declaredRoles, declaredScopes } = require('./support/csn.js');
 
 skipWithoutCds();
 
@@ -42,6 +42,18 @@ function check(name, fn) {
 // ── Allowlists: exceção vive em constante nomeada, com justificativa por
 // entrada, e NASCE VAZIA. Sem isto, a primeira pressa abre um buraco que
 // ninguém mais revisa; assim o buraco aparece no diff. ────────────────────────
+/**
+ * Serviços cuja classificação de acesso é do SERVIÇO INTEIRO, num
+ * `@(requires: [...])` próprio — não por entidade nem por operação.
+ *
+ * Não é allowlist de exceção: é a outra FORMA legítima de classificar, e ela é
+ * mais forte, não mais fraca (nada do serviço é alcançável sem o papel, e o
+ * membro novo herda o portão em vez de nascer aberto). O caso `C2b` abaixo é o
+ * que exige que esse requires exista e seja array — sem ele, listar um serviço
+ * aqui abriria o buraco que o C1/C2 fecham.
+ */
+const SERVICOS_FECHADOS = Object.freeze(['AiAssistService']);
+
 const ENTITY_ALLOWLIST = Object.freeze({});     // nome exposto → justificativa
 const OPERATION_ALLOWLIST = Object.freeze({});  // idem
 
@@ -52,10 +64,17 @@ const OPERATION_ALLOWLIST = Object.freeze({});  // idem
  * @param {string[]} roles    papéis declarados no xs-security.json
  * @returns {string[]} violações, TODAS de uma vez (nunca lança na primeira)
  */
-function checkEntityClassification(entities, roles) {
+function checkEntityClassification(entities, roles, servicosFechados = []) {
   const v = [];
   for (const e of entities) {
     if (ENTITY_ALLOWLIST[e.name]) continue;
+    // Serviço com `@(requires: [...])` no NÍVEL DO SERVIÇO já classifica todo
+    // membro: nada ali é alcançável sem o papel, e uma entidade nova nasce
+    // atrás do mesmo portão. Exigir `@restrict` por entidade aqui obrigaria a
+    // repetir a mesma decisão N vezes — e uma decisão repetida é uma decisão
+    // que diverge (o `/ai` tem 3 entidades e 5 operações sob um requires só).
+    // O que o C2b exige é justamente que esse requires exista e seja array.
+    if (servicosFechados.some((svc) => e.name.startsWith(svc + '.'))) continue;
     const restrict = e['@restrict'];
     if (!Array.isArray(restrict) || restrict.length === 0) {
       v.push(`${e.name}: entidade exposta SEM @restrict — classifique o acesso `
@@ -80,10 +99,13 @@ function checkEntityClassification(entities, roles) {
 
 // ═══ C2 — @requires em ARRAY nas operações ═══════════════════════════════════
 
-function checkOperationRequires(ops, roles) {
+function checkOperationRequires(ops, roles, servicosFechados = []) {
   const v = [];
   for (const op of ops) {
     if (OPERATION_ALLOWLIST[op.name]) continue;
+    // Mesma razão do C1: sob um serviço com `@(requires: [...])` próprio, a
+    // operação nova já nasce atrás do papel. Ver o comentário lá.
+    if (servicosFechados.some((svc) => op.name.startsWith(svc + '.'))) continue;
     const req = op['@requires'];
     if (req === undefined) {
       v.push(`${op.name}: action/function SEM @requires — papel novo passaria batido`);
@@ -133,8 +155,12 @@ function checkInertUnique(entities) {
 
   const m = await loadModel();
   const roles = declaredRoles();
-  const entities = serviceEntities(m);
-  const ops = serviceOperations(m);
+  // O guard varre os DOIS serviços publicados. O default do helper é
+  // 'MainService', e enquanto foi só ele, uma action nova no '/ai' nascia fora
+  // da classificação de acesso — foi o que a onda de manutenção de conversas
+  // encontrou ao criar as duas primeiras escritas de estado daquele serviço.
+  const entities = [...serviceEntities(m), ...serviceEntities(m, 'AiAssistService')];
+  const ops = [...serviceOperations(m), ...serviceOperations(m, 'AiAssistService')];
   const dbEnts = dbEntities(m);
   const c4 = checkInertUnique(dbEnts);
 
@@ -159,12 +185,12 @@ function checkInertUnique(entities) {
   // ── C1/C2/C4 sobre o corpus REAL ───────────────────────────────────────────
 
   check('C1: toda entidade exposta tem classificação de acesso deliberada', () => {
-    const v = checkEntityClassification(entities, roles);
+    const v = checkEntityClassification(entities, roles, SERVICOS_FECHADOS);
     assert.deepStrictEqual(v, [], `entidades expostas sem classificação:\n  - ${v.join('\n  - ')}`);
   });
 
   check('C2: toda action/function usa @requires em ARRAY, com papéis declarados', () => {
-    const v = checkOperationRequires(ops, roles);
+    const v = checkOperationRequires(ops, roles, SERVICOS_FECHADOS);
     assert.deepStrictEqual(v, [], `operações mal classificadas:\n  - ${v.join('\n  - ')}`);
   });
 
@@ -174,9 +200,24 @@ function checkInertUnique(entities) {
   });
 
   check('o serviço inteiro é classificado (@requires de service em array)', () => {
-    const req = m.definitions.MainService['@requires'];
-    assert.ok(Array.isArray(req), `MainService @requires não é array: ${JSON.stringify(req)}`);
-    assert.ok(req.every((r) => roles.includes(r)), `papel de service fora do xs-security.json: ${req}`);
+    // Os DOIS serviços publicados, e os fechados por último de propósito: é a
+    // contrapartida da dispensa que `SERVICOS_FECHADOS` concede ao C1/C2. Sem
+    // esta asserção, listar um serviço lá viraria um buraco — as entidades e
+    // operações dele deixariam de exigir classificação sem que nada exigisse o
+    // requires do serviço em troca.
+    for (const svc of ['MainService', ...SERVICOS_FECHADOS]) {
+      const def = m.definitions[svc];
+      assert.ok(def, `serviço ${svc} não existe no modelo`);
+      const req = def['@requires'];
+      assert.ok(Array.isArray(req) && req.length > 0,
+        `${svc} @requires não é array não-vazio: ${JSON.stringify(req)}`);
+      // Papel OU escopo: o `@requires` do CAP aceita os dois, e o produto usa
+      // os dois (papel no /main, escopo AI.Read no /ai). Um nome que não esteja
+      // em NENHUMA das duas listas continua sendo acusado.
+      const conhecidos = [...roles, ...declaredScopes()];
+      assert.ok(req.every((r) => conhecidos.includes(r)),
+        `${svc}: papel/escopo de service fora do xs-security.json: ${req}`);
+    }
   });
 
   // ── DISCRIMINADORES: corpus sintético com a violação injetada ───────────────

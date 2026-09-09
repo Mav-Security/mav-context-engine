@@ -413,6 +413,26 @@ function executar(banco, q) {
     for (const l of alvo) Object.assign(l, q.UPDATE.data);
     return { changes: alvo.length };
   }
+  if (q.DELETE) {
+    // Molde do UPDATE: mesmos predicados, mesmo `{ changes }`. A diferença é
+    // que a linha SAI da tabela — e é por isso que o ramo precisa existir aqui
+    // em vez de ser simulado por um `UPDATE` de bandeira: o que a exclusão da
+    // conversa promete é que uma contagem posterior devolva ZERO, e uma linha
+    // marcada continua sendo contada.
+    //
+    // `DELETE` SEM `where` apaga a tabela inteira, como no banco de verdade.
+    // Não é permissividade do dublê: é o que torna a anti-vacuidade do caso da
+    // árvore capaz de morder — um `DELETE` a que o handler esqueceu o
+    // predicado leva junto a conversa VIZINHA, e o caso mede exatamente isso.
+    const entidade = q.DELETE.from.ref.join('.');
+    banco.ops.push({ tipo: 'DELETE', entidade, q });
+    const preds = predicados(q.DELETE.where);
+    const linhas = banco.tabelas[entidade] || (banco.tabelas[entidade] = []);
+    const restantes = linhas.filter((l) => !preds.every((p) => casa(p, banco, entidade, l)));
+    const apagadas = linhas.length - restantes.length;
+    banco.tabelas[entidade] = restantes;
+    return { changes: apagadas };
+  }
   throw new Error(`consulta não suportada pelo dublê: ${JSON.stringify(q).slice(0, 160)}`);
 }
 
@@ -422,6 +442,8 @@ function criarBanco(tabelas) {
   banco.linhas = (e) => banco.tabelas[e] || [];
   banco.selects = (e) => banco.ops.filter((o) => o.tipo === 'SELECT' && o.entidade === e);
   banco.inserts = (e) => banco.ops.filter((o) => o.tipo === 'INSERT' && o.entidade === e);
+  banco.updates = (e) => banco.ops.filter((o) => o.tipo === 'UPDATE' && o.entidade === e);
+  banco.deletes = (e) => banco.ops.filter((o) => o.tipo === 'DELETE' && o.entidade === e);
   return banco;
 }
 
@@ -746,10 +768,14 @@ const CAMINHO_SERVICO = require.resolve('../../srv/ai-service.js');
 function carregarServico() {
   delete require.cache[CAMINHO_SERVICO];
   const impl = require('../../srv/ai-service.js');
-  const h = { on: {}, before: {} };
+  // `after` entrou junto com a coluna `mine`: sem declará-lo aqui, o módulo
+  // inteiro deixa de carregar (`this.after is not a function`) e TODOS os casos
+  // morrem na bancada — falha que se parece com defeito de produção e não é.
+  const h = { on: {}, before: {}, after: {} };
   impl.call({
     on(evento, a, b) { h.on[evento] = b || a; },
     before(evento, entidade, fn) { h.before[`${evento}:${entidade}`] = fn; },
+    after(evento, entidade, fn) { h.after[`${evento}:${entidade}`] = fn; },
   });
   return { h, testables: impl._testables };
 }
@@ -1210,7 +1236,7 @@ const CAO_DE_GUARDA = setTimeout(() => {
   });
 
   // ══ TC-IAC2-8 ═══════════════════════════════════════════════════════════
-  await it('TC-IAC2-8: dono lê e continua as suas; outro é barrado; auditor lê tudo e NÃO continua', async () => {
+  await it('TC-IAC2-8: leitura é do DONO, sem exceção — nem o auditor lê a conversa alheia por este serviço', async () => {
     montar();
     const r = await turno('minha conversa');
     const banco = BANCO;
@@ -1244,11 +1270,33 @@ const CAO_DE_GUARDA = setTimeout(() => {
     assert.strictEqual((await banco.handle.run(reqZ.query)).length, 0,
       'usuário sem conversas passou a enxergar TODAS as mensagens do tenant');
 
-    // (b) auditor LÊ tudo…
+    // (b) O AUDITOR também NÃO lê a conversa alheia POR ESTE SERVIÇO.
+    //
+    // Este é o serviço do COPILOTO: alguém conversando sobre o próprio recorte.
+    // Enquanto o bypass de auditoria vivia aqui, a lista do `ctx-copilot`
+    // mostrava ao TenantAdmin as conversas dos colegas misturadas às dele — e
+    // ninguém decidiu isso para aquela tela: ela pede a coleção sem filtro e
+    // recebia o que o papel permitisse. Auditar continua sendo legítimo; o que
+    // mudou é a PORTA: uma projeção própria, no app de auditoria.
     const qa = cds.ql.SELECT.from(ENT.CONVERSATIONS);
     const reqA = pedido({ query: qa, user: AUDITOR, roles: ['AI.Read', 'TenantAdmin'] });
     await SERVICO.h.before['READ:AiConversations'](reqA);
-    assert.strictEqual((await banco.handle.run(reqA.query)).length, 2, 'auditoria lê todas as conversas do tenant');
+    const doAuditor = await banco.handle.run(reqA.query);
+    assert.deepStrictEqual(doAuditor.map((c) => c.createdBy), [],
+      'o auditor voltou a ler conversas alheias pelo serviço do copiloto — a exceção tem de viver na porta de auditoria');
+
+    // E o mesmo vale para o transcript e para os números: as três leituras
+    // fecham juntas, senão a que sobrar vira a porta que as outras fecharam.
+    const qmA = cds.ql.SELECT.from(ENT.MESSAGES);
+    const reqMA = pedido({ query: qmA, user: AUDITOR, roles: ['AI.Read', 'TenantAdmin'] });
+    await SERVICO.h.before['READ:AiMessages'](reqMA);
+    assert.strictEqual((await banco.handle.run(reqMA.query)).length, 0,
+      'o auditor leu mensagens alheias — a guarda de AiMessages ficou com a exceção antiga');
+
+    const eStatsAuditor = await falha(stats({ conversation: r.conversationId },
+      { user: AUDITOR, roles: ['AI.Read', 'TenantAdmin'] }));
+    assert.strictEqual(eStatsAuditor && eStatsAuditor.code, 'ai_conversation_forbidden',
+      'o auditor leu os NÚMEROS de uma conversa alheia — a exceção antiga ficou no agregado');
 
     // (c) …e NÃO continua a conversa de outro; nem um usuário comum.
     const eOutro = await falha(chat({ message: 'entrei', conversation: r.conversationId, clientTurnId: turnoId() }, { user: OUTRO }));
@@ -3312,9 +3360,217 @@ const CAO_DE_GUARDA = setTimeout(() => {
       'sem o discriminador na chave, dois turnos com a mesma evidência voltam a disputá-la');
   });
 
+
+  // ══ MANUTENÇÃO DA CONVERSA (renomear, excluir) ══════════════════════════
+
+  const rename = (data, opts = {}) => SERVICO.h.on.renameConversation(pedido({ data, ...opts }));
+  const excluir = (data, opts = {}) => SERVICO.h.on.deleteConversation(pedido({ data, ...opts }));
+
+  /** Uma conversa com DOIS turnos e os traces deles, mais uma VIZINHA intacta. */
+  async function comDuasConversas() {
+    const banco = montar();
+    const a = await turno('primeira pergunta');
+    await turno('segunda pergunta', { conversation: a.conversationId });
+    const b = await turno('conversa vizinha', {}, { user: OUTRO });
+    return { banco, alvo: a.conversationId, vizinha: b.conversationId };
+  }
+
+  await it('TC-MAN-1: rename escreve SÓ o título — lastAt, turns e escopo intactos', async () => {
+    const banco = montar();
+    const r = await turno('pergunta original', ESCOPO_A);
+    const antes = { ...banco.linhas(ENT.CONVERSATIONS).find((c) => c.ID === r.conversationId) };
+
+    await rename({ conversation: r.conversationId, title: '  Título   NOVO  ' });
+
+    const depois = banco.linhas(ENT.CONVERSATIONS).find((c) => c.ID === r.conversationId);
+    assert.strictEqual(depois.title, 'Título NOVO', '`tituloDe` normaliza espaços');
+    // O INVARIANTE (PLAN §3.2): `lastAt` é a chave temporal do expurgo, e a
+    // conversa envelhece PELO USO. Renomear não é uso — um handler que gravasse
+    // `lastAt` adiaria por 90 dias o expurgo de uma conversa parada, com a
+    // suíte verde e a lista reordenando sem que ninguém ligasse uma coisa à outra.
+    assert.strictEqual(depois.lastAt, antes.lastAt, 'o rename tocou `lastAt` — a retenção foi esticada em silêncio');
+    assert.strictEqual(depois.turns, antes.turns, 'o rename tocou `turns` — é o token de concorrência do `chat`');
+    assert.strictEqual(depois.system_ID, antes.system_ID, 'o rename tocou o escopo, que é IMUTÁVEL (ADR-0038 r.1)');
+    assert.strictEqual(depois.createdBy, antes.createdBy, 'o rename tocou o dono');
+    // E o UPDATE que saiu contém UMA coluna só — a asserção acima passaria
+    // mesmo com `set({ title, lastAt: <o mesmo valor> })`.
+    const up = banco.updates(ENT.CONVERSATIONS).at(-1);
+    assert.deepStrictEqual(Object.keys(up.q.UPDATE.data), ['title'],
+      `o UPDATE do rename escreveu ${JSON.stringify(Object.keys(up.q.UPDATE.data))}`);
+  });
+
+  await it('TC-MAN-2: rename recusa título vazio e TRUNCA o longo — nenhum erro novo', async () => {
+    const banco = montar();
+    const r = await turno('pergunta');
+    const original = banco.linhas(ENT.CONVERSATIONS).find((c) => c.ID === r.conversationId).title;
+
+    for (const vazio of ['', '   ', null, undefined]) {
+      const e = await falha(rename({ conversation: r.conversationId, title: vazio }));
+      assert.strictEqual(e.code, 'field_required', `título ${JSON.stringify(vazio)} devia ser recusado`);
+      assert.strictEqual(e.status, 400);
+    }
+    assert.strictEqual(banco.linhas(ENT.CONVERSATIONS).find((c) => c.ID === r.conversationId).title, original,
+      'a recusa gravou alguma coisa');
+
+    // Acima de 120 NÃO é recusa: `tituloDe` trunca, como já faz com o título que
+    // nasce da primeira pergunta. Recusar o que a coluna aceita truncado seria
+    // inventar uma regra que o produto não tem.
+    await rename({ conversation: r.conversationId, title: 'x'.repeat(400) });
+    const t = banco.linhas(ENT.CONVERSATIONS).find((c) => c.ID === r.conversationId).title;
+    assert.strictEqual(t.length, 120, `o título longo virou ${t.length} caracteres`);
+  });
+
+  await it('TC-MAN-3: excluir apaga a ÁRVORE inteira — e não encosta na conversa vizinha', async () => {
+    const { banco, alvo, vizinha } = await comDuasConversas();
+    const msgsVizinha = banco.linhas(ENT.MESSAGES).filter((m) => m.conversation_ID === vizinha).length;
+    const traVizinha = banco.linhas(ENT.TRACES).filter((t) => t.conversation_ID === vizinha).length;
+    assert.ok(msgsVizinha > 0 && traVizinha > 0, 'pré-condição: a vizinha tem filhas para poderem ser levadas junto');
+
+    await excluir({ conversation: alvo });
+
+    assert.strictEqual(banco.linhas(ENT.CONVERSATIONS).filter((c) => c.ID === alvo).length, 0);
+    assert.strictEqual(banco.linhas(ENT.MESSAGES).filter((m) => m.conversation_ID === alvo).length, 0,
+      'sobrou mensagem órfã — ela continua ocupando o clientTurnId da UNIQUE global');
+    assert.strictEqual(banco.linhas(ENT.TRACES).filter((t) => t.conversation_ID === alvo).length, 0,
+      'sobrou trace órfão');
+    // ANTI-VACUIDADE: um DELETE sem predicado apagaria a tabela inteira e as
+    // três asserções acima passariam do mesmo jeito.
+    assert.strictEqual(banco.linhas(ENT.CONVERSATIONS).filter((c) => c.ID === vizinha).length, 1,
+      'a conversa vizinha foi levada junto');
+    assert.strictEqual(banco.linhas(ENT.MESSAGES).filter((m) => m.conversation_ID === vizinha).length, msgsVizinha,
+      'as mensagens da vizinha foram levadas junto');
+    assert.strictEqual(banco.linhas(ENT.TRACES).filter((t) => t.conversation_ID === vizinha).length, traVizinha,
+      'os traces da vizinha foram levados junto');
+  });
+
+  await it('TC-MAN-4: a exclusão é ATÔMICA — falha no meio reverte as três tabelas', async () => {
+    const { banco, alvo } = await comDuasConversas();
+    const antes = {
+      conversas: banco.linhas(ENT.CONVERSATIONS).length,
+      mensagens: banco.linhas(ENT.MESSAGES).length,
+      traces: banco.linhas(ENT.TRACES).length,
+    };
+
+    // Sabotagem no SEGUNDO passo: as mensagens já saíram quando o trace estoura.
+    // Sem reversão real, o estado ficaria com a conversa viva e as mensagens
+    // apagadas — a pior das combinações, porque nada mais liga uma à outra.
+    const original = banco.handle.run;
+    banco.handle.run = async (q) => {
+      if (q.DELETE && q.DELETE.from.ref.join('.') === ENT.TRACES) throw new Error('falha injetada no 2º passo');
+      return original(q);
+    };
+    const e = await falha(excluir({ conversation: alvo }));
+    banco.handle.run = original;
+
+    assert.ok(e, 'a falha do meio da árvore foi engolida');
+    assert.strictEqual(banco.linhas(ENT.CONVERSATIONS).length, antes.conversas, 'conversas não voltaram ao estado inicial');
+    assert.strictEqual(banco.linhas(ENT.MESSAGES).length, antes.mensagens, 'mensagens não voltaram ao estado inicial');
+    assert.strictEqual(banco.linhas(ENT.TRACES).length, antes.traces, 'traces não voltaram ao estado inicial');
+  });
+
+  await it('TC-MAN-5: autorização das duas actions — dono e auditor passam, terceiro é barrado e o banco fica intacto', async () => {
+    const { banco, alvo } = await comDuasConversas();
+    const AUD = { user: AUDITOR, roles: ['AI.Read', 'TenantAdmin'] };
+
+    // (a) TERCEIRO: 403 nas duas, e NADA muda no banco.
+    const antesTitulo = banco.linhas(ENT.CONVERSATIONS).find((c) => c.ID === alvo).title;
+    const eR = await falha(rename({ conversation: alvo, title: 'invadido' }, { user: OUTRO }));
+    assert.strictEqual(eR.code, 'ai_conversation_forbidden');
+    assert.strictEqual(eR.status, 403);
+    const eD = await falha(excluir({ conversation: alvo }, { user: OUTRO }));
+    assert.strictEqual(eD.code, 'ai_conversation_forbidden');
+    assert.strictEqual(banco.linhas(ENT.CONVERSATIONS).find((c) => c.ID === alvo).title, antesTitulo,
+      'o terceiro barrado mesmo assim escreveu');
+
+    // (b) CONVERSA INEXISTENTE responde "não existe", nunca "é de outro" — a
+    //     mensagem de proibição sobre um id que não existe vaza a informação de
+    //     que ele existe.
+    const eN = await falha(rename({ conversation: '00000000-0000-4000-8000-000000000000', title: 'x' }));
+    assert.strictEqual(eN.code, 'ai_conversation_not_found');
+
+    // (c) DONO renomeia; (d) AUDITOR renomeia e exclui conversa alheia — é a
+    //     extensão deliberada do PLAN P2, e por não decorrer do princípio
+    //     existente (auditor LÊ, não escreve) ela tem caso próprio.
+    await rename({ conversation: alvo, title: 'pelo dono' });
+    assert.strictEqual(banco.linhas(ENT.CONVERSATIONS).find((c) => c.ID === alvo).title, 'pelo dono');
+    await rename({ conversation: alvo, title: 'pelo auditor' }, AUD);
+    assert.strictEqual(banco.linhas(ENT.CONVERSATIONS).find((c) => c.ID === alvo).title, 'pelo auditor');
+    await excluir({ conversation: alvo }, AUD);
+    assert.strictEqual(banco.linhas(ENT.CONVERSATIONS).filter((c) => c.ID === alvo).length, 0,
+      'o auditor não conseguiu excluir — a extensão do P2 não chegou ao delete');
+  });
+
+  await it('TC-MAN-6: `ANULA` — a conversa SOBREVIVE ao cadastro excluído, com o escopo nulo', async () => {
+    const { CHILD_EDGES, ANULA, LIMPA, cleanupOperationalRows } = require('../../srv/lib/referential-integrity.js');
+    const banco = montar();
+    const r = await turno('sobre o sistema A', ESCOPO_A);
+    const msgs = banco.linhas(ENT.MESSAGES).filter((m) => m.conversation_ID === r.conversationId).length;
+    assert.ok(msgs > 0, 'pré-condição: a conversa tem mensagens');
+
+    // O modo declarado no mapa é o que o guard de DELETE executa.
+    const aresta = CHILD_EDGES.find((p) => p.parent === ENT.SYSTEMS).edges
+      .find((e) => e.entity === ENT.CONVERSATIONS);
+    assert.strictEqual(aresta.mode, ANULA,
+      `a aresta Systems→AiConversations voltou para '${aresta.mode}': ${aresta.mode === LIMPA
+        ? 'LIMPA APAGA a conversa e deixa mensagens e traces pendurados — o defeito que esta onda corrigiu'
+        : 'modo inesperado'}`);
+
+    await cleanupOperationalRows(banco.handle, ENT.SYSTEMS, [SYS_A]);
+
+    const conversa = banco.linhas(ENT.CONVERSATIONS).find((c) => c.ID === r.conversationId);
+    assert.ok(conversa, 'a conversa foi APAGADA junto com o sistema — a promessa do schema continua falsa');
+    assert.strictEqual(conversa.system_ID, null, 'o escopo não foi anulado');
+    assert.strictEqual(banco.linhas(ENT.MESSAGES).filter((m) => m.conversation_ID === r.conversationId).length, msgs,
+      'as mensagens da conversa sobrevivente sumiram');
+  });
+
+  await it('TC-MAN-12: excluir a conversa NÃO mexe no extrato de créditos (P7, provado)', async () => {
+    const { banco, alvo } = await comDuasConversas();
+    const contadores = () => JSON.stringify(banco.linhas('mav.context.ConsumptionCounters') || []);
+    const antes = contadores();
+
+    await excluir({ conversation: alvo });
+
+    // O metering grava no fecho de CADA chamada, em `ConsumptionCounters`; o
+    // extrato lê esse espelho e `AiTraces` não participa dele. Apagar a conversa
+    // não devolve crédito — e é isso que a confirmação da tela diz ao usuário.
+    assert.strictEqual(contadores(), antes,
+      'a exclusão mexeu nos contadores de consumo — o extrato passaria a depender de AiTraces');
+  });
+
+  await it('TC-MAN-13: a LEITURA não muda com o papel — o mesmo pedido devolve o mesmo conjunto para usuário comum e para TenantAdmin', async () => {
+    const banco = montar();
+    const daDona = await turno('minha conversa');
+    await turno('conversa do outro', {}, { user: OUTRO });
+
+    // O INVARIANTE, em forma positiva: neste serviço a leitura é do DONO, e o
+    // papel não a alarga. Medir assim — o MESMO pedido sob dois papéis — pega
+    // qualquer bypass que volte, inclusive um que alguém acrescente num
+    // handler novo: não é preciso enumerar as exceções possíveis, só exigir
+    // que as duas leituras coincidam.
+    const ler = async (user, roles) => {
+      const q = cds.ql.SELECT.from(ENT.CONVERSATIONS);
+      const req = pedido({ query: q, user, roles });
+      await SERVICO.h.before['READ:AiConversations'](req);
+      return (await banco.handle.run(req.query)).map((c) => c.ID).sort();
+    };
+
+    const comum = await ler(DONA, ['AI.Read']);
+    const admin = await ler(DONA, ['AI.Read', 'TenantAdmin']);
+    assert.deepStrictEqual(admin, comum,
+      `o papel alargou a leitura: comum=${JSON.stringify(comum)} admin=${JSON.stringify(admin)} — `
+      + 'a visão de auditoria tem de viver na porta própria, não num if de papel aqui');
+    assert.deepStrictEqual(comum, [daDona.conversationId],
+      'a dona não viu exatamente a própria conversa — sem isto o caso passaria com as duas leituras vazias');
+
+    // ANTI-VACUIDADE: o tenant TEM conversa de outro dono para poder vazar.
+    assert.strictEqual(banco.linhas(ENT.CONVERSATIONS).length, 2,
+      'a semente não tem conversa alheia — as asserções acima passariam por vácuo');
+  });
+
   // ── fecho ────────────────────────────────────────────────────────────────
   clearTimeout(CAO_DE_GUARDA);
-  const ESPERADOS = 55;
+  const ESPERADOS = 63;
   if (passed + failures !== ESPERADOS) {
     console.error(`ERRO DE VACUIDADE: esperados ${ESPERADOS} casos, executados ${passed + failures}`);
     process.exit(1);

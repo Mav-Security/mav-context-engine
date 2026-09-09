@@ -115,4 +115,24 @@ function declaredRoles() {
   return (xs['role-templates'] || []).map((r) => r.name);
 }
 
-module.exports = { ROOT, skipWithoutCds, loadModel, serviceEntities, serviceOperations, dbEntities, declaredRoles };
+/**
+ * Os ESCOPOS declarados, sem o prefixo `$XSAPPNAME.`.
+ *
+ * O `@requires` do CAP aceita as duas coisas — role template e escopo — e o
+ * produto usa as duas: o `MainService` gateia por papel (`Viewer`/`Admin`/
+ * `TenantAdmin`) e o `AiAssistService` por escopo (`AI.Read`, que existe só em
+ * `scopes` e nunca foi role template). Uma checagem que conhecesse apenas
+ * `role-templates` acusaria o `/ai` de citar papel fantasma — e a "correção"
+ * seria inventar um role template que o produto não quer.
+ *
+ * @returns {string[]}
+ */
+function declaredScopes() {
+  const xs = require(path.join(ROOT, 'xs-security.json'));
+  return (xs.scopes || []).map((s) => String(s.name).replace(/^\$XSAPPNAME\./, ''));
+}
+
+module.exports = {
+  ROOT, skipWithoutCds, loadModel, serviceEntities, serviceOperations, dbEntities,
+  declaredRoles, declaredScopes,
+};

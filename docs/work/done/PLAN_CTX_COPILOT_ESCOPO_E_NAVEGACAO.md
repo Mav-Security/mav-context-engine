@@ -2,8 +2,8 @@
 
 **TL;DR:** Onda 1 de duas sobre a superfície conversacional, ditada pelo operador em 2026-09-07 depois da validação em tela do refino anterior. Quatro frentes, todas de tela. (A) **O recorte tem DOIS eixos** — Sistema e Conector; o Sistema é um agrupamento de conectores, e a Matriz deixa de ser eixo declarável. (B) **Desempenho vira diálogo**, aberto das ações do título da conversa. (C) **A coluna de conversas ganha `+` e busca** sobre a página carregada. (D) **"Iniciar conversa com este escopo" sai** — o `+` é a única entrada. A avaliação pedida junto ("é preciso mexer no backend?") tem resposta medida no §3.1: **o servidor não muda uma linha** — `matrix` continua no contrato porque conversas já gravadas com matriz são registro imutável e precisam continuar sendo LIMITADAS por ela (ADR-0038 r.1/r.6); tirar o eixo do servidor alargaria o teto delas em silêncio.
 **Status:** Executado *(aprovado pelo operador em 2026-09-07; implementado, revisado e deployado no DEV em 2026-09-07)*
-**Dependências:** [PLAN_CTX_COPILOT_REFINO](done/PLAN_CTX_COPILOT_REFINO.md) (executado — mesma superfície: cascata com sentinela `ScopeFilter.TODOS`, `pageAi`, cards de sugestão, `headerPinned`) · [done/PLAN_CTX_IA_CONVERSA](done/PLAN_CTX_IA_CONVERSA.md) (IA-F1c — o contrato `chat`/`ScopeInput`) · [ADR-0038](../architecture/adr/ADR-0038-conversa-persistida-turno-deterministico.md) r.1 e r.6
-**Sucessor:** [PLAN_CTX_COPILOT_MANUTENCAO_CONVERSAS](PLAN_CTX_COPILOT_MANUTENCAO_CONVERSAS.md) — a onda 2, que traz Renomear e Excluir por conversa. Ela **depende desta**: reusa a extensão de bancada da §4.6 e o `masterBar` que esta onda reescreve.
+**Dependências:** [PLAN_CTX_COPILOT_REFINO](PLAN_CTX_COPILOT_REFINO.md) (executado — mesma superfície: cascata com sentinela `ScopeFilter.TODOS`, `pageAi`, cards de sugestão, `headerPinned`) · [done/PLAN_CTX_IA_CONVERSA](PLAN_CTX_IA_CONVERSA.md) (IA-F1c — o contrato `chat`/`ScopeInput`) · [ADR-0038](../../architecture/adr/ADR-0038-conversa-persistida-turno-deterministico.md) r.1 e r.6
+**Sucessor:** [PLAN_CTX_COPILOT_MANUTENCAO_CONVERSAS](../PLAN_CTX_COPILOT_MANUTENCAO_CONVERSAS.md) — a onda 2, que traz Renomear e Excluir por conversa. Ela **depende desta**: reusa a extensão de bancada da §4.6 e o `masterBar` que esta onda reescreve.
 **Escopo:** App UI5 (shell) | Testes (shell) | Docs (uma frase no contrato de API). **Sem schema change. Sem mudança de código no backend.** Dentro do alvo de 300–700 L; entrega como frente única porque as quatro reescrevem as MESMAS três regiões da tela (header de escopo, título da conversa, barra da coluna) e se validam no mesmo clique.
 **Arquivos afetados:**
 
@@ -251,7 +251,7 @@ Refino da tela existente: dois eixos, diálogo de Desempenho, `+` e busca. **For
 
 ### 9.3 Integração com backend
 
-Contratos em [docs/api/07_IA_Copiloto.md](../api/07_IA_Copiloto.md). `chat` recebe `scope` com dois eixos — `matrix` não viaja, e o contrato a aceita como opcional. `AiConversations` continua lida por `pageAi` com `matrixId`/`matrixName` no `$select`. `conversationStats` inalterado. As leituras de cadastro caem de três para duas.
+Contratos em [docs/api/07_IA_Copiloto.md](../../api/07_IA_Copiloto.md). `chat` recebe `scope` com dois eixos — `matrix` não viaja, e o contrato a aceita como opcional. `AiConversations` continua lida por `pageAi` com `matrixId`/`matrixName` no `$select`. `conversationStats` inalterado. As leituras de cadastro caem de três para duas.
 
 ### 9.4 UX
 
@@ -273,7 +273,7 @@ Ciclo de vida do escopo (congela no 1º turno), recusa `FILTERED` em 200, `ai_co
 
 - [x] Técnico: os greps do §7; `check-view-integrity` verde com o fragmento novo
 - [x] Integração: `dist/` mais novo que qualquer fonte, com o CONTEÚDO conferido (`inpSearchConversations`, `btnStats`, `StatsDialog` presentes; `selMatrix`, `statsPanel`, `btnNewWithScope` ausentes)
-- [ ] Funcional: os sete elos do §5.2 nas DUAS superfícies (standalone e Work Zone) — **elo 7 fechado por dentro do `.mtar` deployado**; elos 1-6 em `DT-VALIDATION-RUNTIME-PENDING-09`
+- [x] Funcional: os sete elos do §5.2 — o **7** conferido por dentro do `ctx-copilot.zip` do `.mtar` deployado, os **1 a 6** observados pelo operador em 2026-09-07
 
 ---
 
@@ -281,10 +281,14 @@ Ciclo de vida do escopo (congela no 1º turno), recusa `FILTERED` em 200, `ai_co
 
 **Entregue e no ar.** As quatro frentes estão implementadas, revisadas adversarialmente e deployadas: `mav-ctx-shell` subiu às 23:12:53 com `EXIT_DEPLOY=0` e `started`, a partir do `.mtar` de 23:10. O **backend não teve um byte de código alterado** — só a frase do §3.1 no contrato de API —, e a §3.1 se sustentou na execução: o executor honra eixo ausente sem nenhuma linha nova.
 
-**A revisão de arquitetura fez parte da entrega, não veio depois dela.** Quatro grupos percorreram o catálogo de 16 classes do [`REVIEW_GUIDE`](../process/REVIEW_GUIDE.md) sobre os 7 arquivos do perímetro, com céticos de ônus invertido: **20 confirmados, 6 refutados**, e os refutados caíram por medição — inclusive uma acusação contra três mecanismos do filtro *contains* local, da qual **um** se sustentou. Dezesseis achados foram corrigidos aqui dentro; os quatro que não pertencem a esta onda viraram DT na [§23](../debt/DIVIDA_TECNICA_CONSOLIDADA.md#23--revisão-de-arquitetura-do-copiloto-prompt_ctx_copilot_escopo_e_navegacao).
+**A revisão de arquitetura fez parte da entrega, não veio depois dela.** Quatro grupos percorreram o catálogo de 16 classes do [`REVIEW_GUIDE`](../../process/REVIEW_GUIDE.md) sobre os 7 arquivos do perímetro, com céticos de ônus invertido: **20 confirmados, 6 refutados**, e os refutados caíram por medição — inclusive uma acusação contra três mecanismos do filtro *contains* local, da qual **um** se sustentou. Dezesseis achados foram corrigidos aqui dentro; os quatro que não pertencem a esta onda viraram DT na [§23](../../debt/DIVIDA_TECNICA_CONSOLIDADA.md#23--revisão-de-arquitetura-do-copiloto-prompt_ctx_copilot_escopo_e_navegacao).
 
 **O achado mais fundo era da bancada, não do produto:** ela nunca executava o `onInit`. Todo caso montava o estado por `_emptyState` e injetava `_oUi`/`_oBundle` prontos, então a espera do bundle, a derivação de `canUseAi`, a ordem das cargas e a rede de `catch` só existiam como texto-fonte — e apagar `this._oBundle = oBundle`, que em produção põe a CHAVE CRUA em todo texto do controller, deixava a suíte inteira verde. O **TC-CEN-12** roda o `onInit` de verdade em quatro cenários, e é ele que morde três das oito mutações.
 
 **Três guardas ficaram mais fortes do que entraram:** o `check-view-integrity` ganhou o **R4** (id único por GRUPO DE RUNTIME — view mais os fragmentos que ela carrega, porque o `loadFragment` do corpo comum usa o id da view) e passou a varrer `apps/shared/fragments`, que não era medido por caminho nenhum; a validação por `grep` sobre código passa a rodar sobre o código **sem comentários**, depois de a prosa que descreve o proibido ter satisfeito duas checagens; e o filtro *contains* do copiloto deixou de ser cópia local para ser o do corpo comum, com o caso lendo a função REAL de `apps/shared/`.
 
-**O que fica pendente é pixel.** Os 140 casos e as 8 mutações cobrem o comportamento; o elo 7 (ausências) está provado por dentro do `.mtar` que subiu. Os elos 1-6 exigem navegador e vivem na `DT-VALIDATION-RUNTIME-PENDING-09`, com roteiro fechado — e duas DTs de layout/premissa fecham na mesma sessão.
+**A cadeia dos sete elos fechou.** O elo 7 (ausências) foi provado por dentro do `ctx-copilot.zip` do `.mtar` que subiu; os elos 1 a 6 foram observados pelo operador em 2026-09-07 — dois seletores sem Matriz e sem `RuleMatrices` na rede, cascata de um elo devolvendo o filho inválido a "Todos", conversa nova com `MATRIX_ID` NULL, conversa antiga **ainda limitada** pela matriz que gravou, `+`/busca sem tocar a rede, e o Desempenho lendo uma vez por abertura e outra por turno enquanto aberto.
+
+Os elos **3 e 4** são o par que importa: juntos, provam que tirar o eixo da tela **não alargou** o teto de nenhuma conversa já gravada. Era o risco central da onda, e a decisão §3.1 — não tocar o contrato — se sustentou na observação, não só no argumento.
+
+**O que sobra não é desta onda.** Cinco DTs de revisão ([§23](../../debt/DIVIDA_TECNICA_CONSOLIDADA.md#23--revisão-de-arquitetura-do-copiloto-prompt_ctx_copilot_escopo_e_navegacao)), das quais só uma é Média: `DT-CTX-BANCADA-RETORNO-DESCARTADO-01`, os onze `clicarChat` que descartam o retorno — o mesmo mecanismo que deixou o CP16 medir o vácuo por uma entrega inteira. As de layout e de premissa de framework continuam abertas de propósito: os seis elos medem comportamento, e nem um layout fora da norma nem um diálogo de título duplicado tropeçariam em nenhum deles.

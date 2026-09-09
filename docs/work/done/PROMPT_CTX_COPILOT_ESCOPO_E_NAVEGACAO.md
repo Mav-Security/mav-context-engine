@@ -1,12 +1,12 @@
 # PROMPT — Copiloto: recorte em dois eixos, Desempenho em diálogo e navegação da lista
 
-**Ref:** [PLAN_CTX_COPILOT_ESCOPO_E_NAVEGACAO.md](PLAN_CTX_COPILOT_ESCOPO_E_NAVEGACAO.md) (fonte da verdade — este PROMPT executa, não re-decide; em especial §3.1, que fecha a pergunta "mexer no backend?" com **não**, §3.2, a lista do que NÃO se faz com o Sistema, e §4.6, a bancada antes do que depende dela); [ADR-0038](../architecture/adr/ADR-0038-conversa-persistida-turno-deterministico.md) r.1/r.6; [PLAN_CTX_COPILOT_REFINO](done/PLAN_CTX_COPILOT_REFINO.md) (a entrega anterior, na mesma superfície). Moldes no shell: `apps/ctx-matrices/webapp/controller/MatrixList.controller.js:80-99` (busca client-side) e `view/MatrixList.view.xml:40-45` (`SearchField`), `apps/ctx-notify/webapp/controller/Settings.controller.js:516-520` (fragmento local), `apps/shared/base-controller-core.js:489-529` (`onHelp`/`onCloseHelp` — o par abrir/fechar com cache por view) e `:546-561` (`loadFragment`); norma: `mav-context-engine-shell/docs/qualidade-ui.md` §3 (placeholder só em busca), §17 (OverflowToolbar); [pitfalls §5.9/§5.10](../standards/pitfalls.md).
+**Ref:** [PLAN_CTX_COPILOT_ESCOPO_E_NAVEGACAO.md](PLAN_CTX_COPILOT_ESCOPO_E_NAVEGACAO.md) (fonte da verdade — este PROMPT executa, não re-decide; em especial §3.1, que fecha a pergunta "mexer no backend?" com **não**, §3.2, a lista do que NÃO se faz com o Sistema, e §4.6, a bancada antes do que depende dela); [ADR-0038](../../architecture/adr/ADR-0038-conversa-persistida-turno-deterministico.md) r.1/r.6; [PLAN_CTX_COPILOT_REFINO](PLAN_CTX_COPILOT_REFINO.md) (a entrega anterior, na mesma superfície). Moldes no shell: `apps/ctx-matrices/webapp/controller/MatrixList.controller.js:80-99` (busca client-side) e `view/MatrixList.view.xml:40-45` (`SearchField`), `apps/ctx-notify/webapp/controller/Settings.controller.js:516-520` (fragmento local), `apps/shared/base-controller-core.js:489-529` (`onHelp`/`onCloseHelp` — o par abrir/fechar com cache por view) e `:546-561` (`loadFragment`); norma: `mav-context-engine-shell/docs/qualidade-ui.md` §3 (placeholder só em busca), §17 (OverflowToolbar); [pitfalls §5.9/§5.10](../../standards/pitfalls.md).
 **Pré-requisito:** refino do copiloto integrado nos dois repos — backend em `a9b1e5c` (**não será tocado**), shell em `a5c5a1b` ou posterior (sentinela `ScopeFilter.TODOS`, `pageAi`, cards, `headerPinned`) — verificar na ETAPA 0.
-**Sucessor:** [PROMPT_CTX_COPILOT_MANUTENCAO_CONVERSAS](PROMPT_CTX_COPILOT_MANUTENCAO_CONVERSAS.md) — a onda 2 (Renomear/Excluir), que **depende desta**.
-**Status (2026-09-07):** parcial — as 10 etapas executadas, revisadas e deployadas (`EXIT_DEPLOY=0`, `mav-ctx-shell` started às 23:12:53); falta a observação em NAVEGADOR dos elos 1-6 da cadeia §5.2, aberta em `DT-VALIDATION-RUNTIME-PENDING-09`. Move para `done/` quando essa DT fechar.
+**Sucessor:** [PROMPT_CTX_COPILOT_MANUTENCAO_CONVERSAS](../PROMPT_CTX_COPILOT_MANUTENCAO_CONVERSAS.md) — a onda 2 (Renomear/Excluir), que **depende desta**.
+**Status (2026-09-07):** **Executado e arquivado.** As 10 etapas executadas, revisadas adversarialmente e deployadas (`EXIT_DEPLOY=0`, `mav-ctx-shell` started às 23:12:53); os sete elos da cadeia §5.2 fechados — o 7 por dentro do `.mtar` deployado, os 1 a 6 observados pelo operador. As três portas do DoD atravessadas.
 **Resultado:** no DEV, dois seletores em cascata de um elo; a primeira pergunta cria a conversa com `matrix_ID` NULL e o `POST /ai/chat` sai com `scope` sem a chave `matrix`; conversa antiga gravada com matriz mostra a matriz no rótulo, os dois eixos congelados, e o `+` a partir dela herda só Sistema e Conector; a coluna tem `+` e busca client-side por título e recorte; o Desempenho abre num diálogo pelo botão das ações do título; "Iniciar conversa com este escopo" e o painel da coluna não existem mais; `npm run lint` do shell e `npm run lint:docs` do backend verdes; **o backend não tem um byte de código alterado**.
 
-Classe de risco da ENTREGA ([PROMPT_GUIDE §5.5](../process/PROMPT_GUIDE.md)): **FRONTEND PURO** — view, controller, módulo puro, fragmento, bundles e tools de teste do shell, mais uma frase num doc de API; nenhuma persistência, worker, máquina de estados, isolamento de tenant ou contrato entre serviços é tocado (o PLAN §3.1 decide **não** tocar o contrato, e a ETAPA 0 mede que o executor honra eixo ausente sem código novo). Seção `ATALHO DE VALIDAÇÃO PROFUNDA` **removida** conforme o guia. *(A onda 2 é CRÍTICO e traz a seção de volta.)*
+Classe de risco da ENTREGA ([PROMPT_GUIDE §5.5](../../process/PROMPT_GUIDE.md)): **FRONTEND PURO** — view, controller, módulo puro, fragmento, bundles e tools de teste do shell, mais uma frase num doc de API; nenhuma persistência, worker, máquina de estados, isolamento de tenant ou contrato entre serviços é tocado (o PLAN §3.1 decide **não** tocar o contrato, e a ETAPA 0 mede que o executor honra eixo ausente sem código novo). Seção `ATALHO DE VALIDAÇÃO PROFUNDA` **removida** conforme o guia. *(A onda 2 é CRÍTICO e traz a seção de volta.)*
 
 ## Diretivas de Implementação
 
@@ -111,7 +111,7 @@ Remover `filtrarMatrizes` (`:151-182`) e a exportação (`:257`). `paraServidor`
 
 ### 1.2 Controller
 
-Estado inicial: `scope: { system, source }`; sem `matricesAll`/`matrices`; o comentário dos "três seletores" passa a falar de dois. `_aplicarFiltroContains(["selSystem", "selSource"])`. `_loadScopeLists`: `fnMatriz` e a terceira `fnCarregar` saem; o `Promise.all` fica com duas leituras; **`connectorType` permanece no `$select` de `Sources`** e o comentário diz que é pelo rótulo (0.3). `_derivarCascata`: um elo — `manterSelecao` no sistema, `filtrarFontes` + `manterSelecao` na fonte; `oFonte`, `aMatrizesVisiveis`, `sMatriz` e os `setProperty` de `/matrices` e `/scope/matrix` saem. `onSelectConversation`: `paraTela({ system, source })`. `_loadConversations` **mantém** `matrixId`/`matrixName` (Diretiva 8). **Inalterados:** `onScopeChange`, `onNewConversation`, `onSend`, `_escopoTexto`, `_comRecorteRemovido`.
+Estado inicial: `scope: { system, source }`; sem `matricesAll`/`matrices`; o comentário dos "três seletores" passa a falar de dois. `_aplicarFiltroContains(["selSystem", "selSource"])` — **e este método foi depois APAGADO** pela revisão (R16): era reimplementação local do `applyContainsFilter` do corpo comum, sem o casamento por key, invisível ao `check-shared` porque o nome era outro. O call site final é `this.applyContainsFilter()`, e a suíte assere a ausência do nome local. `_loadScopeLists`: `fnMatriz` e a terceira `fnCarregar` saem; o `Promise.all` fica com duas leituras; **`connectorType` permanece no `$select` de `Sources`** e o comentário diz que é pelo rótulo (0.3). `_derivarCascata`: um elo — `manterSelecao` no sistema, `filtrarFontes` + `manterSelecao` na fonte; `oFonte`, `aMatrizesVisiveis`, `sMatriz` e os `setProperty` de `/matrices` e `/scope/matrix` saem. `onSelectConversation`: `paraTela({ system, source })`. `_loadConversations` **mantém** `matrixId`/`matrixName` (Diretiva 8). **Inalterados:** `onScopeChange`, `onNewConversation`, `onSend`, `_escopoTexto`, `_comRecorteRemovido`.
 
 ### 1.3 View
 
@@ -198,14 +198,14 @@ Anti-vacuidade: rodar a suíte inteira e conferir que a contagem e o resultado s
 
 **View —** `masterBar` (segue `OverflowToolbar`): Título · `ToolbarSpacer` · `SearchField id="inpSearchConversations" width="12rem" placeholder="{i18n>phSearchConversations}" value="{ui>/conversations/query}" liveChange=".onSearchConversations" search=".onSearchConversations"` · `Button id="btnNewConversation" icon="sap-icon://add" type="Transparent" tooltip="{i18n>btnNewConversation}" enabled="{ui>/canUseAi}" press=".onNewConversation"` · `btnRefreshConversations` (como está). Remover o `btnNewConversation` das ações do título (`:197-203`) e o comentário dele. `conversationsList`: `items="{ui>/conversations/visible}"`, `noDataText="{ui>/conversations/noDataText}"`.
 
-**Controller —** estado `conversations: { loaded, truncated, count, rows, query: "", visible: [], noDataText }` (o `noDataText` inicial é `this._t("conversationsEmpty")`); `_filtrarConversas(aRows, sQuery)` puro (query `trim().toLowerCase()`; vazia → cópia; senão `title` OU `scopeLabel` em minúsculas contendo a query; **sem acento-folding** — o que se digita é o que se lê na lista — e **sem regex** — texto do usuário nunca vira padrão); `_derivarConversas()` grava `visible` e `noDataText`; `onSearchConversations(oEvent)` lê `newValue`/`query`/`getValue()` e deriva, **sem tocar a rede**; `_loadConversations` chama `_derivarConversas()` ao fim. `onNewConversation` **inalterado**.
+**Controller —** estado `conversations: { loaded, truncated, count, rows, query: "", visible: [], noDataText }` (o `noDataText` inicial é `this._t("conversationsEmpty")` — **esta instrução estava errada e a ETAPA 4b a corrige**: `_emptyState` roda antes do bundle e `_t` devolveria a chave crua. Ver F5, e a norma `qualidade-ui §21`; não copie esta linha como molde); `_filtrarConversas(aRows, sQuery)` puro (query `trim().toLowerCase()`; vazia → cópia; senão `title` OU `scopeLabel` em minúsculas contendo a query; **sem acento-folding** — o que se digita é o que se lê na lista — e **sem regex** — texto do usuário nunca vira padrão); `_derivarConversas()` grava `visible` e `noDataText`; `onSearchConversations(oEvent)` lê `newValue`/`query`/`getValue()` e deriva, **sem tocar a rede**; `_loadConversations` chama `_derivarConversas()` ao fim. `onNewConversation` **inalterado**.
 
 **i18n —** remover `btnNewWithScope`; `btnNewConversation` = "Nova conversa" / "New conversation"; novas `phSearchConversations` ("Buscar por título ou recorte" / "Search by title or scope") e `conversationsNoMatch` ("Nenhuma conversa com «{0}» entre as mais recentes." / "No conversation matching \"{0}\" among the most recent ones."); `conversationsTruncated` passa a citar **a lista e a busca**.
 
 ### Validação da Etapa 4
 
 - [ ] `grep -n 'id="btnNewConversation"' .../Copilot.view.xml` → 1 hit, entre `masterBar` e `btnRefreshConversations`; `grep -c "btnNewWithScope"` na view, no controller e nos 2 bundles → 0 em todos
-- [ ] `grep -n 'items="{ui>/conversations/visible}"\|noDataText="{ui>/conversations/noDataText}"' ...` → 2; `grep -n "_filtrarConversas\|_derivarConversas\|onSearchConversations" .../Copilot.controller.js` → 3
+- [ ] `grep -n 'items="{ui>/conversations/visible}"' ...` → 1; `grep -n "_filtrarConversas\|_derivarConversas\|onSearchConversations" .../Copilot.controller.js` → 3. **Não meça o `noDataText` aqui:** ele é reescrito duas vezes depois (4b e a revisão R13), e o valor final é a expressão de TRÊS estados da linha abaixo — exigir a forma desta etapa reprovaria o código correto e induziria a reintroduzir o defeito
 - [ ] `grep -n "^phSearchConversations=\|^conversationsNoMatch=" i18n*.properties` → 2 por bundle; `check-ux` → OK (o `placeholder` está num `SearchField`; a barra é `OverflowToolbar`); `check-i18n`, `check-view-integrity` → OK
 
 **Runtime:** n/a — ETAPA 6.
@@ -237,7 +237,7 @@ O `value="{ui>/conversations/query}"` (modelo TwoWay) e o `onSearchConversations
 ### Validação da Etapa 4b
 
 - [ ] `_t(` em **código** dentro de `_emptyState`/`_emptyChat`/`_emptyStats` → **0**. A varredura tem de **tirar os comentários antes de contar** (molde do CP4: `.replace(/\/\*[\s\S]*?\*\//g,"").replace(/^\s*\/\/.*$/gm,"")`) — o comentário que explica por que `_t` não pode estar ali cita `_t()`, e um `grep` cru conta a prosa como código, reprovando a implementação correta. Foi o que aconteceu nesta execução (finding F10, mesma classe do F3)
-- [ ] `grep -c 'noDataText="{= ${ui>/conversations/noDataText} || ${i18n>conversationsEmpty} }"' apps/ctx-copilot/webapp/view/Copilot.view.xml` → 1
+- [ ] `grep -c 'noDataText="{= ${ui>/conversations/noDataText} ||' apps/ctx-copilot/webapp/view/Copilot.view.xml` → 1 — a sobreposição do controller vem primeiro e o padrão é do i18n. **A forma FINAL tem três estados** (a revisão R13 acrescentou `conversationsNotRead`, porque "não há conversa" é afirmação sobre o banco): `{= ${ui>/conversations/noDataText} || (${ui>/conversations/loaded} ? ${i18n>conversationsEmpty} : ${i18n>conversationsNotRead}) }`
 - [ ] `grep -c "só existe aqui na tela inteira\|primeiro a cair no overflow" apps/ctx-copilot/webapp/view/Copilot.view.xml` → 0
 - [ ] `grep -c "placeholder=" apps/ctx-copilot/webapp/view/Copilot.view.xml` → 2 (e o comentário novo diz isso)
 - [ ] `node --check` no controller; `check-view-integrity`, `check-ux`, `check-i18n` → OK
@@ -254,7 +254,7 @@ O `value="{ui>/conversations/query}"` (modelo TwoWay) e o `onSearchConversations
 
 **View:** remover o `Panel statsPanel` inteiro (`:92-155`, comentário incluso); inserir, ANTES de `btnHelpScope`, `Button id="btnStats" icon="sap-icon://bar-chart" type="Transparent" tooltip="{i18n>btnStats}" enabled="{= ${ui>/canUseAi} &amp;&amp; !!${ui>/chat/conversationId} }" press=".onOpenStats"` (o `&amp;&amp;` é a grafia XML de `&&` — a norma proíbe `and`/`or`).
 
-**Controller:** acrescentar `"sap/ui/core/Fragment"` ao `sap.ui.define` (ler a lista atual; manter a ordem posicional); `statsOpen` no lugar de `statsExpanded` (D1), com o comentário "diálogo FECHADO por default"; `onOpenStats()` (recusa sem `canUseAi` ou sem `/chat/conversationId`; marca a flag; carrega uma vez pelo `loadFragment`; abre; `_loadStats()`; devolve a promessa, que o harness espera); `onCloseStats()`; `onStatsClosed()`; `_afterTurn` (`:968`) e `onSelectConversation` (`:770`) leem `/statsOpen`; `onStatsExpand` (`:1272-1282`) **sai**.
+**Controller:** ~~acrescentar `"sap/ui/core/Fragment"` ao `sap.ui.define`~~ — **instrução ERRADA, e o F4 deste documento a derruba**: o `loadFragment` do corpo comum já importa o `Fragment` e resolve `.view.fragments.`; o controller não o importa e não deve importar. `statsOpen` no lugar de `statsExpanded` (D1), com o comentário "diálogo FECHADO por default"; `onOpenStats()` (recusa sem `canUseAi` ou sem `/chat/conversationId`; marca a flag; carrega uma vez pelo `loadFragment`; abre; `_loadStats()`; devolve a promessa, que o harness espera); `onCloseStats()`; `onStatsClosed()`; `_afterTurn` (`:968`) e `onSelectConversation` (`:770`) leem `/statsOpen`; `onStatsExpand` (`:1272-1282`) **sai**.
 
 **i18n:** `btnStats` = "Desempenho desta conversa" / "Performance of this conversation"; `statsEmpty` = "Os números desta conversa não estão disponíveis agora." / "The numbers of this conversation are not available right now."
 
@@ -262,7 +262,7 @@ O `value="{ui>/conversations/query}"` (modelo TwoWay) e o `onSearchConversations
 
 - [ ] `ls .../view/fragments/StatsDialog.fragment.xml` → existe; `grep -c 'id="statsBox"\|id="dlgStats"\|id="btnStatsClose"\|afterClose=".onStatsClosed"' nele` → 4; `grep -c 'id="statsPanel"\|id="statsBox"\|expandable=' .../Copilot.view.xml` → 0
 - [ ] `grep -n 'id="btnStats"' .../Copilot.view.xml` → 1 hit, em linha MENOR que a de `btnHelpScope`; `grep -nE '\{=.*\b(and|or|not)\b' view e fragmento` → 0
-- [ ] `grep -n "statsExpanded\|onStatsExpand" controller e view` → 0; `grep -c "statsOpen" controller` → ≥ 4; `grep -c '"sap/ui/core/Fragment"' controller` → 1
+- [ ] `grep -n "statsExpanded\|onStatsExpand" controller e view` → 0; `grep -c "statsOpen" controller` → ≥ 4; `grep -c '"sap/ui/core/Fragment"' controller` → **0** (o corpo comum é quem o importa — ver F4; a versão anterior desta linha exigia 1 e reprovaria o código correto)
 - [ ] `node --check`; `check-view-integrity`, `check-ux`, `check-i18n` → OK
 
 **Runtime:** n/a — ETAPA 6.
@@ -281,7 +281,7 @@ Rodar a suíte inteira: se a sanidade S4/S8 exigir clique nos handlers novos, TC
 
 ### Validação da Etapa 6
 
-- [ ] `node tools/test-verbos-runtime.js | tail -3` → OK; contagem ≥ baseline + 7
+- [ ] `node tools/test-verbos-runtime.js | tail -3` → OK; contagem ≥ baseline + 7. **Este portão não é conferível** (ver F12): o baseline da ETAPA 0 nunca foi anotado, e o `+7` pressupunha que todo caso novo se somasse — mas parte deles SUBSTITUIU casos existentes (o CP10 virou TC-CEN-6, o CP16 trocou de verbo). Entregue: **140 casos**, com as mutações provando o que cada um discrimina.
 - [ ] `grep -c "statsExpanded\|onStatsExpand\|eventoExpand" tools/test-verbos-runtime.js` → 0; `grep -c "btnNewWithScope" tools/test-verbos-runtime.js` → só a asserção de AUSÊNCIA
 - [ ] **Mutações:** `onOpenStats` sem `_loadStats()` → TC-CEN-6 reprova; `_filtrarConversas` devolvendo `aRows` sempre → TC-CEN-8 reprova; `_emptyState` devolvendo `_t("conversationsEmpty")` → TC-CEN-11 reprova. Restaurar e registrar os três pares
 - [ ] `node tools/test-scope-filter.js` → OK (regressão da ETAPA 2)
@@ -294,7 +294,7 @@ Rodar a suíte inteira: se a sanidade S4/S8 exigir clique nos handlers novos, TC
 
 **Arquivos:** `docs/api/07_IA_Copiloto.md` (backend).
 
-Na linha do parâmetro `scope` (`:69`), acrescentar ao fim da célula: *O app `ctx-copilot` declara `system` e `source`; `matrix` continua parte do contrato e é honrado como teto em toda conversa que o tenha gravado ([ADR-0038](../architecture/adr/ADR-0038-conversa-persistida-turno-deterministico.md) r.1).* Nada mais muda; `ia.http` não muda (os exemplos com `matrix` continuam válidos para a API).
+Na linha do parâmetro `scope` (`:69`), acrescentar ao fim da célula: *O app `ctx-copilot` declara `system` e `source`; `matrix` continua parte do contrato e é honrado como teto em toda conversa que o tenha gravado ([ADR-0038](../../architecture/adr/ADR-0038-conversa-persistida-turno-deterministico.md) r.1).* Nada mais muda; `ia.http` não muda (os exemplos com `matrix` continuam válidos para a API).
 
 ### Validação da Etapa 7
 
@@ -327,16 +327,16 @@ Na linha do parâmetro `scope` (`:69`), acrescentar ao fim da célula: *O app `c
 **Pré-condição:** `cf target` e `cf apps` respondem (token válido; se expirar, o operador reloga com `cf login --sso -a https://api.cf.us10-001.hana.ondemand.com -o MAV-context-engine-cf-dev -s mav-context-engine-dev` e o agente repete o deploy). **Só o shell sobe** — o backend não mudou. HANA ligada para a cadeia (`cf update-service … serviceStopped:false` se parada).
 
 1. `cf deploy mta_archives/mav-ctx-shell_1.0.0.mtar -f` → `EXIT_DEPLOY=0`, app started.
-2. **Cadeia de 7 elos** (PLAN §5.2). Provável por probe/SQL: elo 3 (`MATRIX_ID` NULL na conversa nova) e elo 4 (conversa antiga continua limitada pela matriz — trace com `plan.scope.matrix`). Os elos 1, 2, 5, 6 e 7 exigem navegador → `DT-VALIDATION-RUNTIME-PENDING-<NN>` com roteiro fechado, **substituindo** os itens da `DT-VALIDATION-RUNTIME-PENDING-08` que esta onda torna obsoletos (a cascata de três eixos e o painel na coluna).
+2. **Cadeia de 7 elos** (PLAN §5.2). O **elo 7** (Ausências) é o único que se prova sem navegador, e a fonte de verdade é o que se SERVE: descompactar o `ctx-copilot.zip` de dentro do `.mtar` que subiu e conferir o `Component-preload.js` — nunca `webapp/`, nunca a data do arquivo. Os elos **1 a 6** exigem navegador, e o elo 3 exige ainda um `SELECT` no HANA do DEV, depois de a conversa nascer da tela nova; se não houver sessão de operador no mesmo dia, abrir `DT-VALIDATION-RUNTIME-PENDING-<NN>` com o roteiro fechado, **substituindo** os itens da `DT-VALIDATION-RUNTIME-PENDING-08` que esta onda torna obsoletos (a cascata de três eixos e o painel na coluna).
 3. Se `sap-icon://bar-chart` renderizar vazio, trocar por `sap-icon://performance`, rebuild e finding.
-4. **Registries e arquivamento:** DTs novas nos dois registries no mesmo ato; nota de fecho no PLAN (PLAN_GUIDE §7) e Status → `Executado`; mover o par para `done/` **só** com as 3 portas e nenhuma `DT-VALIDATION-RUNTIME-PENDING` ativa — senão `**Status (AAAA-MM-DD):** parcial — <o que falta>. Move para done/ após <gatilho>.` no cabeçalho deste PROMPT.
+4. **Registries e arquivamento:** DTs novas nos dois registries no mesmo ato; nota de fecho no PLAN (PLAN_GUIDE §7) e Status → `Executado`; mover o par para `done/` com as 3 portas e sem nenhuma `DT-VALIDATION-RUNTIME-PENDING` ativa. Ao mover, **conferir os links relativos dos dois arquivos**: eles foram escritos de `docs/work/` e ganham um nível (`../` → `../../`, `done/X` → `X`), e os documentos que apontam para eles ganham o `done/` — foi assim que um arquivamento anterior quebrou 20 links com o `lint:doc-links` acusando só depois.
 
 ### Validação da Etapa 9
 
-- [ ] `EXIT_DEPLOY=0`; `cf app mav-ctx-shell` → `started`, `last uploaded` posterior ao build
-- [ ] Elos 3 e 4 com output real colado na tabela de findings; elos de tela observados **ou** DT aberta com roteiro
-- [ ] Para cada DT nova: 1 linha na PENDENTES **e** ≥1 entrada na CONSOLIDADA; `npm run lint:docs` → exit 0; `node scripts/gen-index.js --check` → exit 0
-- [ ] `ls docs/work/done/{PLAN,PROMPT}_CTX_COPILOT_ESCOPO_E_NAVEGACAO.md` → presentes, **ou** status parcial com gatilho
+- [x] `EXIT_DEPLOY=0`; `cf app mav-ctx-shell` → `started`, `last uploaded` 2026-09-07 23:12:53 (posterior ao build de 23:10)
+- [x] Elo 7 conferido por dentro do `ctx-copilot.zip` do `.mtar` deployado (7 marcadores presentes, 7 ausentes); elos 1 a 6 observados pelo operador em 2026-09-07 e aprovados um a um
+- [x] Para cada DT nova: 1 linha na PENDENTES **e** ≥1 entrada na CONSOLIDADA; `npm run lint:docs` → exit 0; `node scripts/gen-index.js --check` → exit 0
+- [x] `ls docs/work/done/{PLAN,PROMPT}_CTX_COPILOT_ESCOPO_E_NAVEGACAO.md` → presentes
 
 **Runtime:** deploy real + probes contra o DEV.
 
@@ -358,7 +358,7 @@ Na linha do parâmetro `scope` (`:69`), acrescentar ao fim da célula: *O app `c
 | 8 | Rebuild com conferência de CONTEÚDO; lints e suítes dos 2 repos | Média | — |
 | 9 | Deploy DEV + cadeia de 7 elos + registries e arquivamento | Média | — |
 
-**Ordem:** 0 → 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 9. A ETAPA 3 precede a 5; as 4 e 5 podem trocar de ordem entre si; 8 depende de 1-7; 9 de 8.
+**Ordem:** 0 → 1 → 2 → 3 → 4 → **4b** → 5 → 6 → 7 → 8 → 9. A ETAPA 3 precede a 5; as 4 e 5 podem trocar de ordem entre si; a 4b depende da 4; 8 depende de 1-7; 9 de 8.
 
 ## FINDINGS E DÍVIDA TÉCNICA
 
@@ -375,6 +375,8 @@ Na linha do parâmetro `scope` (`:69`), acrescentar ao fim da célula: *O app `c
 | F7 | 4 | Baixa | Comentário sobre a posição da busca no overflow ambíguo | Prosa que não descreve o mecanismo | ETAPA 4b.2 |
 | F8 | rev | Info | `getParameter("newValue") \|\| getParameter("query")` não tinha âncora no shell; existe idêntico no Sentinel (`MatrixList.controller.ts:347`) | Premissa de API (classe D2) **validada pela referência** | Âncora acrescentada à Diretiva 6; regra da segunda âncora em PROMPT_GUIDE §6.4 |
 | F9 | rev | Info | `+` só ícone e `Transparent` × Sentinel: texto + ícone, `Emphasized` (`MatrixList.view.xml:92`); `enabled=` sem permissão × norma §6 "esconde" (dois botões da mesma barra) | Divergências da referência e da norma (classes D15 e D11) | A primeira é instrução literal do operador — declarada; a segunda é conflito norma × prática pré-existente → DT |
+| F12 | 2/6 | Baixa | Os dois portões de contagem da suíte são **relativos a um baseline que o próprio PROMPT mandou "anotar" e ninguém anotou** ("contagem ≥ baseline + 3" e "+ 7"). Sem o número da ETAPA 0 eles não são conferíveis nem depois. Pior: o `+7` pressupõe que todo caso novo SOME, e parte deles substituiu casos existentes (CP10 → TC-CEN-6; o CP16 trocou de verbo) | Portão inerte — passa por não ter com o que comparar | Entregue: **140 casos**, número absoluto e reproduzível. **Regra:** portão de contagem ou é **absoluto**, ou o valor de referência é gravado no próprio documento no momento em que é medido — "anotar" numa checkbox não grava nada. A cobertura de verdade quem prova são as mutações, não a contagem |
+| F11 | 8 | Média | O agente rodou `npm run build`, que a própria ETAPA 8 proíbe por escrito ("o do PATH — `where mbt` em caminho ASCII; **nunca** `npm run build`"). Falhou com `Error 127`, e as duas tentativas seguintes (`npx mbt`, `.exe` de `node_modules`) resolveram o **mesmo binário local**. Daí concluiu que a premissa da `pitfalls §4.15` tinha caído, recriou uma junção ASCII e **reescreveu a norma** como "intermitente" | Norma correta invertida por três medições do comando errado; junção recriada contra a decisão de 2026-09-06 | Medido em 2026-09-08: o `mbt` do PATH (`AppData/Roaming/npm`, ASCII) builda direto no caminho acentuado, `EXIT=0`, `.mtar` de conteúdo idêntico. §4.15 restaurada e endurecida com o discriminador (binário, não repositório) e com esta armadilha; runbook §8.1 e memória corrigidos. **Lição:** antes de declarar que uma premissa caiu, confira que você executou o comando que ela descreve — e que o PROMPT já nomeava |
 | F10 | 4b | Média | A validação da própria ETAPA 4b (`grep -c "_t("` no bloco do `_emptyState`) contava o **comentário** que explica por que `_t` não pode estar ali — reprovando o código correto. Mesma classe do F3, no mesmo PROMPT, duas etapas depois | Validação com sinal errado (classe D5), agora contando prosa como código | Varredura passa a tirar comentários antes de contar (molde `sJsSemComentario` do CP4); PROMPT corrigido. **Lição:** todo grep de validação sobre código roda sobre o código SEM comentários — a prosa que descreve o proibido contém o proibido |
 
 ### Revisão de arquitetura das ETAPAs 1-6 (primeira aplicação do `REVIEW_GUIDE`)
@@ -403,6 +405,20 @@ Quatro grupos percorreram o catálogo de 16 classes sobre os 7 arquivos do perí
 | R18 | D16 | Média | `dist/` defasado — o artefato servido ainda era o de três eixos, e o `check-dist` reprovava | Fechado pela ETAPA 8 |
 | R19 | D9/D8 | Baixa | `_num`/`_dateTime` em 3 cópias entre apps, com o do `ctx-notify` já divergindo (devolve `"0"` para null); `fail()` do core com zero call sites; `/chat/title`, `key` de bolha, `matrixId`/`createdBy` sem leitor | **DT** `-FORMATADORES-SEM-DONO-01` e `-CAMPOS-SEM-LEITOR-01` |
 | R20 | D11/D2/D12 | Baixa | Desvios de §16/§18/§19 e tipo de botão (mudam layout); 4 premissas de framework sem âncora; 11 `clicarChat` com retorno descartado; sem contador anti-vacuidade nas duas suítes | **DT** `-NORMAS-UI-RESIDUO-01`, `-PREMISSAS-DE-FRAMEWORK-SEM-ANCORA-01`, `-BANCADA-RETORNO-DESCARTADO-01` |
+
+### Cadeia de observação — resultado (2026-09-07)
+
+| Elo | O que foi observado | Por quem |
+|---|---|---|
+| 1 | Sistema e Conector no header, **nenhum** campo Matriz; `Systems` e `Sources` na rede, zero `RuleMatrices` | operador |
+| 2 | Escolher Sistema estreita a lista de Conectores; trocar devolve o conector inválido a **"Todos"** escrito no campo | operador |
+| 3 | Conversa criada pela tela nova grava `MATRIX_ID` **NULL** | operador |
+| 4 | Conversa antiga com matriz **continua limitada** por ela — a remoção do eixo não alargou o teto de nenhum registro já gravado | operador |
+| 5 | `+` limpa a transcrição mantendo o recorte; busca filtra com a rede **quieta** | operador |
+| 6 | Botão desabilitado sem conversa; uma leitura ao abrir; segunda no turno com o diálogo aberto; nenhuma depois de fechado | operador |
+| 7 | `ctx-copilot.zip` de dentro do `.mtar` deployado: 7 marcadores presentes, 7 ausentes | agente |
+
+Os elos **3 e 4** são o par que decide a onda: separados, cada um é uma checagem; juntos, são a prova de que a tela deixou de **declarar** o eixo e o servidor continua **honrando** o que foi declarado antes ([ADR-0038](../../architecture/adr/ADR-0038-conversa-persistida-turno-deterministico.md) r.1/r.6). Se o 4 tivesse trazido matrizes de fora do recorte, a onda teria quebrado um registro de auditoria em silêncio, com todo o resto verde.
 
 **Rodada de mutação da revisão (obrigatória):** 8 mutações, **todas mordidas pelo caso esperado**. A M6 original (mover a escrita de `/statsOpen` para antes da carga) **sobreviveu** — a ordem não é observável com o `catch` no lugar —, e a prosa foi corrigida para dizer o que se mediu em vez de atribuir a defesa à ordem. É a mesma disciplina que o `REVIEW_GUIDE` cobra: **a mutação que sobrevive corrige o comentário, não só o teste.**
 

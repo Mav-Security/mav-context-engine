@@ -212,6 +212,8 @@ pergunta (pseudonimizada) ── LLM planner (copilot.plan) ──► AnalysisSp
 
 ### 3.6 Visibilidade por dono — e autorização revalidada por turno
 
+> **A metade de LEITURA desta decisão foi substituída em 2026-09-08.** `Admin`/`TenantAdmin` **não** leem mais as conversas alheias por este serviço: o `before READ` das três projeções filtra por dono para todo papel. Auditar continua legítimo, mas por uma **porta própria**, criada junto com o app de auditoria — o contrato dela está em [`docs/api/07_IA_Copiloto.md` §4.2](../../api/07_IA_Copiloto.md). O que motivou: a lista do `ctx-copilot` mostrava ao TenantAdmin as conversas dos colegas, comportamento que nenhuma tela decidiu. A metade de ESCRITA (só o dono continua) segue valendo como escrito abaixo.
+
 Dono vê e continua as próprias conversas; `Admin`/`TenantAdmin` leem TODAS (auditoria) mas só continuam as próprias. Guarda no serviço (handler de leitura das 3 projeções + fase 1 do chat), nunca só na UI. **O escopo persistido nunca é grant** (P9/ADR-0038 r.7): a autorização é conferida a CADA turno — `AI.Read` pelo `@requires` do serviço, dono pelo handler, tenant pelo container — e o transcript antigo permanece legível como registro; só a evidência NOVA responde à autorização vigente.
 
 ### 3.7 Rejeitadas em uma frase

@@ -29,7 +29,7 @@ try {
 }
 
 const {
-  CHILD_EDGES, COMPOSITION_KEPT, BLOQUEIA, LIMPA, BLOQUEIA_ATIVOS_ANULA_TERMINAIS,
+  CHILD_EDGES, COMPOSITION_KEPT, BLOQUEIA, LIMPA, ANULA, BLOQUEIA_ATIVOS_ANULA_TERMINAIS,
 } = require(path.join(ROOT, 'srv/lib/referential-integrity.js'));
 
 let passed = 0;
@@ -39,12 +39,25 @@ function check(name, fn) {
   catch (e) { failures++; console.log(`FAIL  ${name}: ${e.message}`); }
 }
 
-/** Os 4 pais graváveis pela API (os demais são @readonly — srv/service.cds). */
+/**
+ * TODO PAI QUE O PRODUTO APAGA — não "todo pai gravável pela API".
+ *
+ * A distinção passou a importar quando `deleteConversation` nasceu: a projeção
+ * `AiConversations` continua `@readonly` (não há PATCH nem DELETE por OData),
+ * mas o produto **apaga** aquela linha por uma action, e as filhas dela não têm
+ * cascade nem constraint de banco. Um mapa que só enumerasse o que é gravável
+ * por CRUD deixaria de fora exatamente a árvore mais perigosa do modelo.
+ *
+ * Se alguém devolver `AiConversations` para fora daqui por coerência com o nome
+ * antigo, a exclusão da conversa volta a poder deixar mensagens e traces órfãos
+ * sem nenhuma guarda reclamar — que foi o estado que esta lista passou a impedir.
+ */
 const PAIS_GRAVAVEIS = [
   'mav.context.Systems',
   'mav.context.Sources',
   'mav.context.Rules',
   'mav.context.RuleMatrices',
+  'mav.context.AiConversations',
 ];
 
 /**
@@ -98,8 +111,8 @@ function classificada(aresta) {
     }
   });
 
-  check('TC-GRD-13c: todo modo declarado no mapa é um dos três conhecidos', () => {
-    const validos = [BLOQUEIA, LIMPA, BLOQUEIA_ATIVOS_ANULA_TERMINAIS];
+  check('TC-GRD-13c: todo modo declarado no mapa é um dos quatro conhecidos', () => {
+    const validos = [BLOQUEIA, LIMPA, ANULA, BLOQUEIA_ATIVOS_ANULA_TERMINAIS];
     for (const pai of CHILD_EDGES) {
       for (const e of pai.edges) {
         if (!validos.includes(e.mode)) {

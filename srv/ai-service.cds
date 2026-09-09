@@ -4,10 +4,12 @@ using { mav.context as db } from '../db/schema';
  * AiAssistService — GERAÇÃO, e só (master §11.1).
  *
  * O serviço é APARTADO do `MainService` de propósito, e o apartamento é
- * verificável em revisão: aqui não existe nenhuma entidade gravável, nenhuma
- * action que mude configuração e nenhuma projeção com escrita. Quando a
- * agência chegar (IA-F4+), ela nasce no `RuleOpsService`, com Change Gate
- * próprio — a fronteira já está desenhada.
+ * verificável em revisão: aqui não existe nenhuma entidade gravável e nenhuma
+ * projeção com escrita. Nenhuma action muda CONFIGURAÇÃO DE PRODUTO — o que o
+ * `/ai` mantém é o registro da **própria conversa do usuário** (renomear e
+ * excluir), que nasce aqui e não existe em lugar nenhum do `MainService`.
+ * Configuração continua nascendo lá e, quando a agência chegar (IA-F4+), no
+ * `RuleOpsService`, com Change Gate próprio — a fronteira já está desenhada.
  *
  * `@path: '/ai'` é ABSOLUTO (mesma convenção do `/main`): o serviço responde
  * em `/ai`, não em `/odata/v4/ai`.
@@ -169,6 +171,25 @@ service AiAssistService {
   }
 
   /**
+   * Manutenção da conversa — as duas ÚNICAS escritas de estado do `/ai`.
+   *
+   * Nascem como ACTION, e não como afrouxamento das projeções, porque um
+   * `PATCH` em `AiConversations` abriria a linha inteira: `turns` (o token de
+   * concorrência otimista que o handler de `chat` lê e escreve), `lastAt` (a
+   * chave temporal do expurgo), `createdBy` (o discriminador de visibilidade) e
+   * o escopo declarado, que é IMUTÁVEL por contrato (ADR-0038 r.1). Quatro
+   * colunas cuja escrita quebra quatro coisas distintas, e nenhuma delas
+   * pertence ao usuário. Uma action com campos nomeados não encosta em nenhuma.
+   *
+   * Quem pode: o DONO ou `Admin`/`TenantAdmin`. É extensão deliberada da
+   * assimetria publicada (auditor LÊ tudo e CONTINUA só as próprias): resolve a
+   * conversa de quem saiu da empresa e o pedido de titular de dados. Continuar
+   * a conversa alheia segue proibido para todos — inclusive para o auditor.
+   */
+  action renameConversation(conversation : UUID, title : String(120));
+  action deleteConversation(conversation : UUID);
+
+  /**
    * Conversas do tenant — a UNIDADE de auditoria da camada de IA (ADR-0038 r.1).
    *
    * `@readonly` é contrato: conversa e transcript nascem do handler de `chat`, e
@@ -186,8 +207,46 @@ service AiAssistService {
    * existe; e ele é o mesmo que o `context-builder-scoped` usa como rótulo de
    * fonte, para a tela e a evidência nomearem o conector do mesmo jeito.
    *
-   * VISIBILIDADE (PLAN §3.6): dono lê as suas; `Admin`/`TenantAdmin` leem todas
-   * para auditoria — guarda `before READ` em `srv/ai-service.js`.
+   * VISIBILIDADE: **do dono, sem exceção.** O `before READ` de
+   * `srv/ai-service.js` filtra por `createdBy` para TODO papel — inclusive
+   * `Admin`/`TenantAdmin`.
+   *
+   * ── POR QUE NEM O AUDITOR LÊ AQUI (diretriz do operador, 2026-09-08) ───────
+   * Este serviço é o do COPILOTO: alguém conversando sobre o próprio recorte.
+   * Auditar conversas alheias é outro propósito, com outra tela, e vai ter a
+   * porta própria dela (ver abaixo). Enquanto a exceção morava aqui, a lista do
+   * `ctx-copilot` mostrava ao TenantAdmin as conversas dos colegas misturadas às
+   * dele — comportamento que ninguém decidiu para aquela tela: ela pede a
+   * coleção sem filtro e recebia o que o papel permitisse. Um app herdava
+   * visibilidade de auditoria por acidente do papel de quem o abriu.
+   *
+   * O default é RESTRITIVO por decisão: tela nova nasce vendo só o que é do
+   * usuário, e ver mais exige um ato deliberado.
+   *
+   * ── A PORTA DE AUDITORIA, QUANDO O APP NASCER ─────────────────────────────
+   * Ela é uma projeção NOVA — nunca um `if` de papel devolvido a estes
+   * handlers, que é exatamente o desenho que se está desfazendo aqui. O que ela
+   * precisa ter, e por quê:
+   *
+   *   entity AiConversationsAudit as projection on db.AiConversations { … }
+   *
+   *   1. `@readonly`, com `@(requires: ['Admin', 'TenantAdmin'])` PRÓPRIO — o
+   *      serviço inteiro exige só `AI.Read`, e a porta de auditoria tem de
+   *      exigir mais que o serviço que a hospeda.
+   *   2. SEM `before READ` de dono: é o que a distingue. A ausência do filtro é
+   *      a funcionalidade, e por isso ela precisa de nome próprio — um leitor
+   *      tem de conseguir ver, pelo nome da entidade, que ali se lê o alheio.
+   *   3. As irmãs correspondentes para o transcript e os traces, se a tela
+   *      mostrar o diálogo: sem elas a auditoria lista conversas e não consegue
+   *      abrir nenhuma.
+   *   4. `createdBy` em destaque na tela: uma lista de auditoria sem a coluna de
+   *      dono é uma lista que esconde justamente o que a torna auditoria.
+   *   5. **Nenhuma escrita.** A manutenção (renomear/excluir a conversa de
+   *      outro) já existe como action neste serviço, guardada por
+   *      `Admin`/`TenantAdmin`, e é dali que a tela de auditoria a chama.
+   *
+   * O app de auditoria é responsável por criar essa projeção junto com a tela —
+   * criá-la antes seria publicar superfície que ninguém consome.
    */
   @readonly
   entity AiConversations as projection on db.AiConversations {

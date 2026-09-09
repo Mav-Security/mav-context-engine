@@ -209,12 +209,41 @@ As **associações são excluídas das duas projeções** de propósito, exatame
 
 **Visibilidade por dono** (guarda no serviço, nunca só na UI):
 
-| Papel | Lê | Continua |
-|---|---|---|
-| `AI.Read` (dono) | as próprias conversas | as próprias |
-| `AI.Read` + `Admin`/`TenantAdmin` | **todas** as do tenant (auditoria) | só as próprias |
+| Papel | Lê **neste serviço** | Continua | Renomeia / Exclui |
+|---|---|---|---|
+| `AI.Read` (dono) | as próprias conversas | as próprias | as próprias |
+| `AI.Read` + `Admin`/`TenantAdmin` | **as próprias, e só** | as próprias | **todas** |
 
-Auditar é ler; conversar no nome de outro não é auditoria, é escrever no diálogo alheio — daí a assimetria.
+**Leitura aqui é do dono, sem exceção de papel** — o `before READ` das três projeções filtra por `createdBy` para todos. Este é o serviço do COPILOTO: alguém conversando sobre o próprio recorte.
+
+Auditar conversas alheias continua sendo legítimo; o que mudou (2026-09-08) é **onde**. Enquanto a exceção morava aqui, qualquer app que lesse `AiConversations` com um papel de auditoria recebia as conversas de todos — inclusive apps que nunca pediram isso, como o próprio copiloto, cuja lista misturava as conversas dos colegas às do usuário. O default passou a ser **restritivo**: uma tela nova nasce vendo só o que é do usuário, e ver mais exige um ato deliberado.
+
+**Manter** (renomear/excluir) é a exceção que fica: o auditor precisa dela para a conversa de quem saiu da empresa e para o pedido de titular de dados. Ela não decorre do princípio de leitura — é decisão registrada, com caso de teste próprio — e o consumidor previsto dela é a tela de auditoria, não o copiloto.
+
+### 4.2 A porta de auditoria — o contrato de quem construir a tela
+
+A visão de todas as conversas do tenant **não** volta como `if` de papel nestes handlers: ela nasce como **projeção própria**, criada junto com o app que a consome. O que ela precisa ter:
+
+| Requisito | Por quê |
+|---|---|
+| Entidade nova (`AiConversationsAudit` ou nome equivalente), `@readonly` | Um leitor tem de ver, **pelo nome**, que ali se lê o alheio |
+| `@(requires: ['Admin', 'TenantAdmin'])` **próprio** | O serviço exige só `AI.Read`; a porta de auditoria tem de exigir mais que o serviço que a hospeda |
+| **Sem** `before READ` de dono | A ausência do filtro é a funcionalidade — e é por isso que ela precisa de nome e de papel próprios |
+| Irmãs para transcript e traces, se a tela abrir o diálogo | Sem elas a auditoria lista conversas e não consegue abrir nenhuma |
+| `createdBy` visível na tela | Lista de auditoria sem a coluna de dono esconde justamente o que a torna auditoria |
+| **Nenhuma escrita nova** | `renameConversation`/`deleteConversation` já existem e já aceitam o auditor — a tela de auditoria as chama |
+
+Criar a projeção **antes** do app seria publicar superfície que ninguém consome.
+
+### 4.1 Manutenção: `renameConversation` e `deleteConversation`
+
+`POST /ai/renameConversation` · `{ conversation : UUID, title : String(120) }` — escreve **a coluna `title` e nenhuma outra**. `lastAt` é a chave temporal do expurgo e a conversa envelhece pelo uso: um rename que a tocasse adiaria o expurgo em 90 dias sem que nada acusasse. Título vazio → `field_required`; acima de 120 **não é recusa**, é truncado (a coluna aceita truncado, e recusar seria inventar regra).
+
+`POST /ai/deleteConversation` · `{ conversation : UUID }` — apaga a árvore inteira numa transação atômica, na ordem `AiMessages → AiTraces → AiConversations`. **Irreversível e sem trilha de auditoria** (decisão registrada: é o padrão da casa para exclusão de cadastro). O consumo de créditos que a conversa gerou **permanece no extrato** — o metering grava em `ConsumptionCounters` no fecho de cada chamada, e `AiTraces` não participa dele.
+
+As duas recusam com `ai_conversation_forbidden` (403) para quem não é dono nem auditor, e `ai_conversation_not_found` (404) para id inexistente — nenhum erro novo foi criado.
+
+**Excluir um `System`, `Source` ou `RuleMatrix` NÃO apaga as conversas daquele escopo:** a FK é anulada e a conversa sobrevive, com a tela mostrando "(recorte removido)". O diálogo é registro de auditoria, e o valor dele — quem perguntou o quê, o que foi respondido, quanto custou — não depende de o cadastro continuar existindo.
 
 ## 5. Como o contexto é montado (e o que NUNCA sai daqui)
 

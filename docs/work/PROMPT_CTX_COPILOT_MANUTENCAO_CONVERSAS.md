@@ -1,7 +1,11 @@
 # PROMPT — Copiloto: manutenção de conversas (renomear, excluir) e a integridade que ela obriga a consertar
 
 **Ref:** [PLAN_CTX_COPILOT_MANUTENCAO_CONVERSAS.md](PLAN_CTX_COPILOT_MANUTENCAO_CONVERSAS.md) (fonte da verdade — este PROMPT executa, não re-decide; em especial §3.2 (o invariante do rename), §3.3 (a árvore e a atomicidade), §3.4 (a autorização estendida), §3.5 (o modo `ANULA`) e §3.6 (o segundo alvo, com o critério de qualidade)); [ADR-0038](../architecture/adr/ADR-0038-conversa-persistida-turno-deterministico.md) r.1/r.7. Moldes: `srv/lib/retention.js:24-25` e `:104-166` (a ordem de expurgo que a exclusão herda), `srv/lib/referential-integrity.js:205-222` (`cleanupOperationalRows` — o ramo de anular já existe, para `Jobs`), `srv/ai-service.js:800` (a guarda de dono do `chat`), `srv/ai-service.js:161-167` (`TurnoPerdido` — reversão de tx), `apps/ctx-sources/webapp/ext/controller/SystemsListExt.js:372-389` (o único rename do produto), `apps/shared/base-controller-core.js:634-647` (`confirm`) e `:546-561` (`loadFragment`).
-**Pré-requisito:** **a onda 1 executada e arquivada** — [PROMPT_CTX_COPILOT_ESCOPO_E_NAVEGACAO](PROMPT_CTX_COPILOT_ESCOPO_E_NAVEGACAO.md). Ela reescreve o `masterBar` que esta onda toca e instala no `montarChat` o `loadFragment` que esta onda estende. Verificar na ETAPA 0.
+**Pré-requisito:** **a onda 1 executada e arquivada** — [PROMPT_CTX_COPILOT_ESCOPO_E_NAVEGACAO](done/PROMPT_CTX_COPILOT_ESCOPO_E_NAVEGACAO.md), **satisfeito em 2026-09-07** (deployado, sete elos observados, par em `done/`). Ela reescreve o `conversationItem` da lista — o controle que esta onda passa a dar um SEGUNDO alvo de clique — e instala no `montarChat` o `loadFragment` que esta onda estende. O `masterBar` é vizinho e serve de âncora na ETAPA 0, mas **nenhuma etapa desta onda o toca**. Verificar na ETAPA 0.
+**Status (2026-09-09):** parcial — **ETAPAs 0 a 10 executadas**; `mav-ctx-srv` de 2026-09-08 21:57:15 e `mav-ctx-shell` re-deployado em 2026-09-09 15:15 UTC, ambos `started`, com o conteúdo dos pacotes conferido por dentro. Backend 64/0, shell 145 casos, **26 mutações todas mordendo o caso certo**; `lint`, `lint:docs` e `check-dist` em 0. Elos 2, 3, 8 e 9 medidos contra o DEV real. A **PORTA da ETAPA 5 foi aberta pelo operador e REPROVOU** — entrou a saída registrada (`CustomListItem` + `overflow`), e com isso a porta deixou de ser pendência. Falta uma sessão de tela sobre o que subiu: o composer em 3 e 6 linhas e a aparência do item remontado. Move para `done/` quando `DT-VALIDATION-RUNTIME-PENDING-11` fechar.
+
+**Diagnóstico que esta onda carrega (2026-09-08, medido):** o operador relatou *"A conversa '…' é de outro usuário"* ao usar o copiloto. Fechado: os únicos emissores de `ai_conversation_forbidden` são `srv/ai-service.js:800` (`chat`, **sem** bypass de auditor, por desenho) e `:1188` (`conversationStats`, **com** bypass); nenhum dos três `before('READ')` rejeita — eles filtram; e o backend no ar é **byte a byte** o fonte (md5 `63c137054e1c5780318cb089f76bf0fd`, 62/62 arquivos de `srv/` e o `csn.json` idênticos entre worktree, `gen/srv` e o droplet). Com a confirmação do operador de que a mensagem apareceu **ao ENVIAR** — não ao abrir —, o emissor é `:800`, e ele está certo. **O defeito é um degrau acima: a conversa alheia não devia estar na lista.** O elo 9 mediu os donos no DEV e fechou a pergunta que restava (a conversa era mesmo de `admin@test.com`, sem divergência de identidade). A correção é a §2.5 — visibilidade por dono para todo papel, com a auditoria virando porta própria.
+
 **Resultado:** no DEV, cada conversa tem Renomear e Excluir num segundo alvo do próprio item. Renomear muda **só** o título (`LASTAT` e `TURNS` idênticos no SQL bruto). Excluir apaga mensagens, traces e conversa numa transação atômica, e a tela volta ao estado de conversa nova se a excluída era a aberta. O TenantAdmin faz as duas em conversa alheia; um terceiro recebe 403 com o banco intacto. **E excluir um Sistema deixa de apagar as conversas daquele escopo** — elas sobrevivem com escopo nulo e "(recorte removido)", que é o que o schema sempre prometeu. O extrato de créditos devolve o mesmo `aiTokens` antes e depois.
 
 Classe de risco da ENTREGA ([PROMPT_GUIDE §5.5](../process/PROMPT_GUIDE.md)): **CRÍTICO**. Cria a primeira escrita de estado do `/ai`, e uma delas é **destrutiva e irreversível** sobre uma árvore de três entidades sem cascade nem constraint de banco; toca integridade referencial de quatro pais graváveis e a autorização entre usuários do mesmo tenant. Seção `ATALHO DE VALIDAÇÃO PROFUNDA` mantida e preenchida ao final.
@@ -26,7 +30,7 @@ Classe de risco da ENTREGA ([PROMPT_GUIDE §5.5](../process/PROMPT_GUIDE.md)): *
 ## Protocolo de execução (obrigatório para o agente executor)
 
 1. **EXECUTE AS ETAPAS EM SEQUÊNCIA**; não peça permissão para continuar.
-2. **TodoWrite antes da primeira edição** — 1 todo por ETAPA (0 → 10).
+2. **TodoWrite antes da primeira edição** — 1 todo por ETAPA (0 → 10, com a 6b).
 3. **Read antes de Edit, no MESMO turno.**
 4. **Ao fechar cada etapa** — rode o bloco de validação e reporte 1-2 linhas verbatim.
 5. **PARE somente se** (lista fechada, §10.2): grep da ETAPA 0 diverge; âncora inexistente; shape/contrato difere do assumido; comando de validação falha com erro não trivial; ambiguidade sem caminho conservador; seria preciso inventar nome/caminho/shape/valor; finding crítico; dúvida de fronteira. **Parada própria desta onda:** se a porta da ETAPA 5 reprovar, execute o caminho do PLAN §3.6 escolhido pelo critério de qualidade e registre — não invente um terceiro.
@@ -63,16 +67,16 @@ Qualquer divergência → **PARAR**: a onda 1 não está integrada, e esta onda 
 
 ### 0.2 Ancoragem — backend
 
-- [ ] `grep -n "conversation : Association to AiConversations" db/schema.cds` → 2 hits: `:963` (AiTraces, **anulável**) e `:1076` (AiMessages, **not null**); nenhuma é `Composition`. Se alguma for, o CAP faz deep-delete e o desenho da ETAPA 2 muda — **PARAR** (Diretiva 7)
+- [ ] `grep -n "Association to AiConversations" db/schema.cds` → 2 hits: `:963` (AiTraces, **anulável**) e `:1076` (AiMessages, **not null**); nenhuma é `Composition`. *(O padrão não repete o espaçamento do arquivo de propósito: o `.cds` alinha os nomes de campo por colunas, e um grep literal com um espaço só devolve 0.)* Se alguma for, o CAP faz deep-delete e o desenho da ETAPA 2 muda — **PARAR** (Diretiva 7)
 - [ ] `grep -n "^const BLOQUEIA = \|^const LIMPA = \|^const BLOQUEIA_ATIVOS_ANULA_TERMINAIS = " srv/lib/referential-integrity.js` → 32 / 33 / 34; `grep -c "mode: LIMPA, label: 'AiConversations'"` → **3** (`:59`, `:94`, `:131`); `sed -n 205,222p` → o ramo `LIMPA` = `DELETE.from` e o `BLOQUEIA_ATIVOS_ANULA_TERMINAIS` = `UPDATE(...).set({ [edge.fk]: null })` (o molde do ramo novo)
 - [ ] `sed -n 53,59p srv/lib/referential-integrity.js` → o comentário que promete "escopo nulo" **imediatamente acima** da aresta que apaga; `sed -n 1041,1046p db/schema.cds` → a mesma promessa no schema
-- [ ] `grep -n "^const TITLE_MAX_CHARS\|^function tituloDe\|title: tituloDe(pergunta)" srv/ai-service.js` → 120 / 305 / 891; `grep -n "title : String(120) not null" db/schema.cds` → 1048
+- [ ] `grep -n "^const TITLE_MAX_CHARS\|^function tituloDe\|title: tituloDe(pergunta)" srv/ai-service.js` → 120 / 305 / 891; `grep -nE "^ +title +: String\(120\) not null" db/schema.cds` → 1048 *(alinhado por colunas; com um espaço só, o grep devolve 0)*
 - [ ] `grep -n "UPDATE(ENT_CONVERSATIONS)" srv/ai-service.js` → o único UPDATE hoje (`:1071-1073`), escrevendo `turns` e `lastAt` — o contraexemplo do invariante da Diretiva 8
 - [ ] `grep -n "'mav.context.AiConversations': {" srv/lib/retention.js` → ~161, com `key: 'lastAt'`, `antiJoin` e `cursor: true`; `sed -n 24,25p` → a ordem `AiMessages → AiTraces → AiConversations`
-- [ ] `grep -n "^const idDe\|^function podeAuditar\|PAPEIS_DE_AUDITORIA = " srv/ai-service.js` → 574 / 576 / 125; `grep -n "conversa.createdBy !== dono" srv/ai-service.js` → 800 (a guarda que as duas actions replicam, com o ramo de auditor); `grep -n "createdBy : String(255) not null" db/schema.cds` → 1055
+- [ ] `grep -n "^const idDe\|^function podeAuditar\|PAPEIS_DE_AUDITORIA = " srv/ai-service.js` → 574 / 576 / 125; `grep -n "conversa.createdBy !== dono" srv/ai-service.js` → 800 (a guarda que as duas actions replicam, com o ramo de auditor); `grep -nE "^ +createdBy +: String\(255\) not null" db/schema.cds` → **1055** (o dono da conversa) e 1015 (`AiTraces`, outro campo homônimo — não confunda os dois)
 - [ ] `sed -n 408,417p test/lib/test-ia-conversa.js` → o motor trata `q.UPDATE` e depois **lança**; `grep -c "q.DELETE" test/lib/test-ia-conversa.js` → **0** (o ramo a criar na ETAPA 1)
 - [ ] `sed -n 42,48p test/lib/test-referential-map.js` → `PAIS_GRAVAVEIS` com 4 nomes, sem `AiConversations`; `grep -n "function serviceEntities(m, service = 'MainService')\|function serviceOperations(m, service = 'MainService')" test/lib/support/csn.js` → 65 / 85; `sed -n 136,137p test/lib/test-model-coverage.js` → os dois call sites sem argumento
-- [ ] `grep -c "@readonly" srv/ai-service.cds` → 3; `grep -n "@(requires: \['AI.Read'\])" srv/ai-service.cds` → 27 (o `requires` é do serviço; nenhuma entrada tem anotação própria)
+- [ ] `grep -cE "^ *@readonly *$" srv/ai-service.cds` → **3** (as três anotações; `grep -c "@readonly"` devolve **5**, porque conta duas menções dentro de comentário — meça a anotação, não a palavra); `grep -n "@(requires: \['AI.Read'\])" srv/ai-service.cds` → 27 (o `requires` é do serviço; nenhuma entrada tem anotação própria)
 - [ ] `grep -n "function fieldRequired\|function fieldInvalidValue" srv/lib/errors.js` → 244 / 254, ambos exportados (`:870-871`) — **nenhum erro novo é criado** (Diretiva 11)
 - [ ] **A premissa P7 do PLAN, conferida:** `sed -n 1,20p srv/lib/ai/metering.js` (as duas escritas no fecho da chamada) e `grep -n "ConsumptionCounters" srv/lib/credit.js` → `:282` (o extrato lê o espelho, não `AiTraces`); e no objeto `trace` do `explainFinding` (`srv/ai-service.js`, ~`:713`) **não há `conversation_ID`** — a exclusão por conversa nunca o alcança. Se qualquer um dos três divergir, **PARAR**: a premissa caiu e o escopo muda
 - [ ] `npm test` → **verde**, anotar as contagens (baseline)
@@ -82,7 +86,7 @@ Qualquer divergência → **PARAR**: a onda 1 não está integrada, e esta onda 
 - [ ] `grep -n 'id="conversationsList"\|id="conversationItem"\|type="Active"\|id="masterBar"' apps/ctx-copilot/webapp/view/Copilot.view.xml` → presentes (as linhas mudaram com a onda 1 — anotar as atuais)
 - [ ] `grep -n "listAi: function\|pageAi: function\|chat: function\|conversationStats: function" apps/ctx-copilot/webapp/service/Api.js` → os quatro (molde dos dois verbos novos, com CSRF)
 - [ ] `grep -n "onSelectConversation: function\|_loadConversations: function\|onNewConversation: function\|_escopoTexto: function" apps/ctx-copilot/webapp/controller/Copilot.controller.js` → anotar as linhas atuais
-- [ ] `sed -n 206,213p tools/test-verbos-runtime.js` → `instanciar()` lança em dependência sem dublê; `grep -n "loadFragment:" tools/test-verbos-runtime.js` → presente (onda 1); `grep -n "confirm:" tools/test-verbos-runtime.js` → **0** (o que a ETAPA 4 acrescenta); `grep -c "montarChat(" tools/test-verbos-runtime.js` → anotar
+- [ ] `sed -n 206,213p tools/test-verbos-runtime.js` → `instanciar()` lança em dependência sem dublê; `grep -n "loadFragment:" tools/test-verbos-runtime.js` → presente (onda 1); `grep -n "confirm:" tools/test-verbos-runtime.js` → **2**, e nenhum deles é o alvo do `montarChat`: `:346` pertence a outro montador e `:2364` é o dublê de `sap/m/MessageBox` do helper que lê o filtro do corpo comum. O que a ETAPA 4 acrescenta é `confirm` **no alvo do `montarChat`** — meça a ausência com `grep -c "confirm: function (sMensagem" tools/test-verbos-runtime.js` → **0**; `grep -c "montarChat(" tools/test-verbos-runtime.js` → anotar
 - [ ] `sed -n 134,149p tools/check-ux.js` → R4: fora de `ext/`, `MessageBox.confirm` cru **falha incondicionalmente**; `sed -n 634,647p apps/shared/base-controller-core.js` → `confirm` (Promise de booleano, `emphasizedAction` = `confirmText`)
 - [ ] `grep -rn "ActionSheet\|MenuButton\|sap/m/Menu" apps/ tools/` → **0** (a ausência que o PLAN §3.6 registra); `grep -c "ObjectListItem" apps/*/webapp/view/*.xml` → só o `ctx-copilot`
 - [ ] `grep -n "^btnCancel=\|^btnClose=" apps/ctx-copilot/webapp/i18n/i18n.properties apps/shared/i18n/shared.properties` → conferir se `btnCancel` já existe no compartilhado antes de criar uma local (uma chave local sombreando a compartilhada é dívida silenciosa)
@@ -141,9 +145,19 @@ Constante `ANULA` (D3) ao lado das três existentes; ramo em `cleanupOperational
 
 `AiConversations` entra em `PAIS_GRAVAVEIS` e o comentário da constante é reescrito (D4); as arestas `AiMessages` e `AiTraces` recebem classificação declarada. Em `test-model-coverage.js:136-137`, os dois call sites passam a varrer também `AiAssistService` — o parâmetro já existe.
 
+### 2.5 Visibilidade por dono, sem exceção de papel (PLAN §3.8)
+
+Os três `before('READ')` de `AiConversations`/`AiTraces`/`AiMessages` perdem o `if (podeAuditar(req)) return;`: passam a filtrar por `createdBy` para **todo papel**. O mesmo em `conversationStats` — os números de uma conversa são leitura dela.
+
+`podeAuditar` **fica**, com um consumidor só: a manutenção (renomear/excluir a conversa de outro), que é diretriz do operador e cujo consumidor previsto é o app de auditoria.
+
+**Não** criar a projeção de auditoria agora: ela nasce com o app que a consome, pelo contrato do `docs/api/07_IA_Copiloto.md` §4.2. Publicá-la antes seria superfície sem consumidor.
+
 ### Validação da Etapa 2
 
-- [ ] `grep -n "action renameConversation\|action deleteConversation" srv/ai-service.cds` → 2; `grep -c "@readonly" srv/ai-service.cds` → **3** (inalterado)
+- [ ] `grep -n "action renameConversation\|action deleteConversation" srv/ai-service.cds` → 2; `grep -cE "^ *@readonly *$" srv/ai-service.cds` → **3** (inalterado)
+- [ ] `grep -c "podeAuditar" srv/ai-service.js` → **1** (só a manutenção); `grep -c "virtual mine" srv/ai-service.cds` → **0**
+- [ ] `grep -A2 "before('READ', 'AiConversations'" srv/ai-service.js | grep -c "createdBy: idDe(req)"` → 1, e nenhum `return` de papel antes dele
 - [ ] `grep -n "set({ title" srv/ai-service.js` → 1 hit, e a linha (mais as duas seguintes) **sem** `lastAt`/`turns`/`modifiedAt`
 - [ ] `grep -n "const ANULA" srv/lib/referential-integrity.js` → 1; `grep -c "mode: LIMPA, label: 'AiConversations'"` → **0**; `grep -c "mode: ANULA, label: 'AiConversations'"` → **3**
 - [ ] `grep -n "AiConversations" test/lib/test-referential-map.js` → em `PAIS_GRAVAVEIS`; `grep -c "AiAssistService" test/lib/test-model-coverage.js` → ≥ 1
@@ -153,7 +167,7 @@ Constante `ANULA` (D3) ao lado das três existentes; ramo em `cleanupOperational
 
 ---
 
-## ETAPA 3 — Provas do backend: TC-MAN-1..8 e TC-MAN-12, com as mutações (Complexidade: Alta)
+## ETAPA 3 — Provas do backend: TC-MAN-1..8, TC-MAN-12 e TC-MAN-13, com as mutações (Complexidade: Alta)
 
 **Arquivos:** `test/lib/test-ia-conversa.js`, `test/lib/test-referential-map.js`, `test/lib/test-model-coverage.js`.
 
@@ -167,13 +181,14 @@ Os casos do PLAN §5.1, cada um com a mutação que o mata **aplicada, reprovada
 | TC-MAN-6 (`ANULA`) | devolver a aresta para `LIMPA` |
 | TC-MAN-7 (guard do pai novo) | tirar `AiConversations` de `PAIS_GRAVAVEIS` |
 | TC-MAN-8 (guard de classificação) | nascer uma action sem classificação |
+| TC-MAN-13 (a leitura não muda com o papel) | devolver `if (podeAuditar(req)) return;` a qualquer um dos três `before READ` |
 
-Anti-vacuidade em TC-MAN-3: a conversa **vizinha** e as filhas dela ficam intactas — sem isso, um `DELETE` sem `where` passaria. **TC-MAN-12** afirma que os contadores de consumo não se mexem com a exclusão — é a prova executável da premissa P7, não confiança nela.
+Anti-vacuidade em TC-MAN-3: a conversa **vizinha** e as filhas dela ficam intactas — sem isso, um `DELETE` sem `where` passaria. **TC-MAN-12** afirma que os contadores de consumo não se mexem com a exclusão — é a prova executável da premissa P7, não confiança nela. **TC-MAN-13** lê  sob três identidades (dono, auditor e terceiro) e exige  só para o dono: o auditor lê a linha e recebe , que é a assimetria do produto virando dado.
 
 ### Validação da Etapa 3
 
 - [ ] `npm test` → verde; `grep -ac "await it('TC-MAN-" test/lib/test-ia-conversa.js` → ≥ 7 (os dois de guarda vivem nos arquivos próprios)
-- [ ] As 6 mutações aplicadas, reprovadas e restauradas — cada par colado na tabela de findings
+- [ ] As 7 mutações aplicadas, reprovadas e restauradas — cada par colado na tabela de findings
 - [ ] Contagem da suíte anotada vs baseline da ETAPA 0
 
 **Runtime:** suíte do backend.
@@ -184,7 +199,7 @@ Anti-vacuidade em TC-MAN-3: a conversa **vizinha** e as filhas dela ficam intact
 
 **Arquivos:** `tools/test-verbos-runtime.js`.
 
-`montarChat` ganha `confirm` no `alvo`: registra a pergunta feita e devolve a resposta que o caso ditar (`Promise.resolve(true|false)`) — é o que TC-MAN-10 mede (cancelar não chama o serviço). Se o controller passar a declarar `sap/m/MessageBox` (para o `icon` da confirmação), acrescentar o dublê em `mStubs` no mesmo ato. O `loadFragment` já veio da onda 1; o diálogo dublê precisa registrar o NOME carregado, para TC-MAN-10 provar **qual** fragmento abriu.
+`montarChat` ganha `confirm` no `alvo`: registra a pergunta feita e devolve a resposta que o caso ditar (`Promise.resolve(true|false)`) — é o que TC-MAN-10 mede (cancelar não chama o serviço). Se o controller passar a declarar `sap/m/MessageBox` (para o `icon` da confirmação), acrescentar o dublê em `mStubs` no mesmo ato. Da onda 1 já vêm prontos e **não precisam ser acrescentados**: o `loadFragment` no alvo, com o dublê registrando o NOME em `reg.chamadas` (toda invocação) e em `reg.cargas` (só as que instanciaram — é essa distinção que torna "carregado uma vez por view" afirmável), a opção `fragmentoFalha` para a carga que rejeita, e o par `fieldError`/`fieldOk` com a caixa `reg.campos` separada da de `toasts`. Confira antes de escrever: `grep -n "cargas\|fragmentoFalha\|fieldError:" tools/test-verbos-runtime.js`. O que ainda falta é só o `confirm` no alvoo, para TC-MAN-10 provar **qual** fragmento abriu.
 
 Anti-vacuidade: um caso afirma que a bancada nova não altera o comportamento dos casos existentes.
 
@@ -198,28 +213,31 @@ Anti-vacuidade: um caso afirma que a bancada nova não altera o comportamento do
 
 ---
 
-## ETAPA 5 — PORTA: o segundo alvo de clique, decidido em navegador pelo critério de qualidade (Complexidade: Média — bloqueador)
+## ETAPA 5 — O segundo alvo de clique: `CustomListItem` com botão de overflow (Complexidade: Média)
 
-**Arquivos:** `view/Copilot.view.xml` (uma propriedade, temporária).
+**Arquivos:** `view/Copilot.view.xml`, `webapp/i18n/i18n*.properties`.
 
-Trocar `type="Active"` por `type="DetailAndActive"` no `conversationItem`, rebuildar o `dist/` do app **só para este teste**, abrir em navegador e conferir **quatro** coisas:
+O `conversationItem` deixa de ser `ObjectListItem` e vira `CustomListItem type="Active"`, com o conteúdo remontado em markup (PLAN §3.6):
 
-1. o segundo alvo **aparece** no item;
-2. clicar nele dispara `detailPress` e **não** abre a conversa;
-3. clicar no resto do item continua abrindo;
-4. **o glifo comunica "ações" e o nome acessível do botão é legível** — inspecionar o elemento e ler o `aria-label`/`title` que a biblioteca deu.
+- `HBox` de largura cheia, `alignItems="Center"`;
+- `VBox` que cresce (`growFactor="1" baseSize="0%"`) com `ObjectIdentifier title="{ui>title}"` e, abaixo, os dois textos de escopo e data em `ctxMuted`;
+- `Text` com `{ui>turnsText}` — o que era o `number`;
+- `Button id="conversationActions"` com `icon="sap-icon://overflow"`, `type="Transparent"`, `tooltip="{i18n>conversationActions}"` e `press=".onConversationActions"`.
 
-Reprovando 1, 2 ou 3, o caminho é `CustomListItem`. Reprovando **só o 4** — o botão funciona mas o glifo é de "detalhe" e o nome acessível vem ilegível —, o PLAN P9 manda ir de `CustomListItem` também: **o critério é a qualidade da solução, não o custo da entrega**. Nesse caminho, reconstruir `title`, `number` e os dois `ObjectAttribute` em markup + CSS, com um `Button` de ícone `overflow` e `tooltip` próprio.
+**Por que não `type="DetailAndActive"`, que custaria uma propriedade.** Porque o botão que ele desenha não é configurável e mente sobre o destino — `ListItemBase.js` o cria com `IconPool.getIconURI("edit")`, `tooltip` = `LIST_ITEM_EDIT` ("Editar") e uma dica de `Ctrl+E` inerte nesta tela, enquanto o menu atrás dele renomeia **e exclui**. O `tooltip` do item não alcança o botão interno, então o nome não tem como ser corrigido. P9 vale aqui: **o critério é a qualidade da solução, não o custo da entrega.**
 
-Registrar o desfecho com o que foi visto (não "aprovado", e sim o que o glifo era e qual o nome acessível).
+**Chave nova:** `conversationActions` = "Ações da conversa" / "Conversation actions", com comentário `#XTOL` dizendo que é o nome que o leitor de tela anuncia.
+
+O handler não muda: `onConversationActions` já resolve o contexto por `oEvent.getSource().getBindingContext("ui")` quando não há `listItem` no evento.
 
 ### Validação da Etapa 5
 
-- [ ] O desfecho registrado na tabela de findings, com os quatro pontos respondidos
-- [ ] O caminho escolhido declarado, e a view no estado correspondente
-- [ ] `node tools/check-view-integrity.js` → OK
+- [ ] `grep -n '<CustomListItem id="conversationItem"' .../Copilot.view.xml` → 1; `grep -c "DetailAndActive"` sobre o XML **sem comentário** → **0**
+- [ ] `grep -n "sap-icon://overflow" .../Copilot.view.xml` → no `conversationActions`, junto com `tooltip=` e `press=".onConversationActions"`
+- [ ] A lista mantém `selectionChange=".onSelectConversation"` — é ele o alvo que ABRE a conversa
+- [ ] `node tools/check-view-integrity.js && node tools/check-ux.js && node tools/check-i18n.js` → OK
 
-**Runtime:** navegador — é a única forma de responder os pontos 1 e 4.
+**Runtime:** a ETAPA 7 mede o comportamento (TC-MAN-10); a aparência do item remontado é observação de tela.
 
 ---
 
@@ -265,18 +283,51 @@ Registrar o desfecho com o que foi visto (não "aprovado", e sim o que o glifo e
 
 ---
 
-## ETAPA 7 — Provas do shell: TC-MAN-9/10/11 + a guarda de handlers (Complexidade: Média)
+## ETAPA 6b — O composer, e a visibilidade com uma sede só (Complexidade: Baixa)
+
+**Arquivos:** `apps/ctx-copilot/webapp/css/style.css`, `view/Copilot.view.xml`, `controller/Copilot.controller.js`.
+
+O segundo defeito que o operador relatou em 2026-09-08, e a contrapartida na tela da §2.5. **Ler o PLAN §3.8 e §3.9 antes de editar** — os dois têm invariante próprio.
+
+### 6b.1 O composer
+
+O botão de enviar passa a ser **irmão do campo numa linha**, no molde de campo-mais-botão que o `ctx-rules` já usa (`CreateRuleDialog.fragment.xml:37-44`): `HBox width="100%" alignItems="End"`, o `TextArea` com `<layoutData><FlexItemData growFactor="1" /></layoutData>` e **sem** `width` próprio, o `Button` ao lado com `sapUiTinyMarginBegin`. O composer fica **sem CSS nenhum**: as três regras `.ctxComposer*` saem do `style.css`, e o comentário que fica no lugar registra o modo falho e a regra ("posicionamento de composer é do layout do UI5, não daqui").
+
+**Por que é esta forma e não outro offset.** Irmãos numa linha de flex não se sobrepõem em largura, fonte ou dispositivo nenhum — a sobreposição deixa de ser possível pela estrutura, não por um número. Enquanto o botão ficar fora do fluxo (`position: absolute`), a altura de que o deslocamento depende muda com o tema e o estado do campo, e alguma combinação o devolve para cima do texto (PLAN §3.9, R10). `alignItems="End"` é escolha visual de uma propriedade só; o que não se troca é o botão ser irmão do campo.
+
+### 6b.2 A tela não duplica a regra de visibilidade
+
+A §2.5 pôs a regra numa sede só: o `before('READ')` do serviço, que filtra por dono para **todo** papel. A tela **não** a repete — e não poderia. O id que o navegador conhece (`user.name || user.email || user.userId`) e o `req.user.id` que o servidor compara têm origens diferentes; um filtro de dono montado aqui esconderia as conversas do **próprio** usuário no dia em que divergissem.
+
+Consequência concreta: `_loadConversations` pede a coleção **sem** recorte de dono, e `createdBy` **sai** da linha mapeada — ele existia sem leitor. Nenhum estado de somente-leitura nasce na tela: quem não é dono não vê a conversa, então não há o que desabilitar nem faixa a exibir.
+
+### Validação da Etapa 6b
+
+- [ ] `grep -c "ctxComposer" .../css/style.css` → **0** fora de comentário (o composer não tem CSS); `grep -n 'HBox id="chatComposer"' .../Copilot.view.xml` → 1, com `growFactor="1"` no bloco do `chatInput` e **sem** `width=` nele
+- [ ] `grep -c "createdBy" .../Copilot.controller.js` → **0**; `grep -cE "canContinue|oRow\.mine|stripReadOnly" .../Copilot.controller.js .../Copilot.view.xml` → **0** em cada (é a asserção de que a regra não ganhou uma segunda sede)
+- [ ] `node tools/check-view-integrity.js && node tools/check-ux.js && node tools/check-i18n.js` → OK; `node --check` no controller
+
+**Runtime:** n/a — a ETAPA 7 mede a ausência dos símbolos; o elo 10 mede o pixel.
+
+---
+
+## ETAPA 7 — Provas do shell: TC-MAN-9/10/11 e TC-MAN-14/15 + a guarda de handlers (Complexidade: Média)
 
 **Arquivos:** `tools/test-verbos-runtime.js`.
 
 **TC-MAN-9:** os dois verbos — método, URL, corpo e erro tipado; CP23 verde sozinho. **TC-MAN-10:** o segundo alvo abre as ações **sem** abrir a conversa; Renomear pré-preenche com o título atual; Excluir **confirma antes** (a pergunta registrada pelo `confirm` da bancada), e **cancelar não chama o serviço**. **TC-MAN-11:** excluir a conversa aberta devolve a tela ao estado de conversa nova e recarrega; excluir outra só recarrega.
 
+**TC-MAN-14** mede a AUSÊNCIA que a §2.5 e a 6b.2 obrigam: a tela pede `AiConversations` **sem** recorte de dono (quem escopa é o serviço), e nem o controller nem o XML voltam a conter `canContinue`, `oRow.mine` ou `stripReadOnly`. É o caso que impede a regra de reganhar uma segunda sede numa frente futura.
+
+**TC-MAN-15** tranca a CONSTRUÇÃO do composer: o `chatComposer` é `HBox`, o `chatInput` tem `growFactor="1"` e não fixa `width`, o `btnSend` vem depois dele na linha, e nenhuma regra `.ctxComposer*` do `style.css` (lido **sem comentário**) tira o botão do fluxo. Ele não mede pixel — mede a propriedade que faz o pixel ser impossível de errar.
+
 Acrescentar, no molde do `SA0` do `ctx-admin`, um caso que confere que **todo handler referenciado no XML do `ctx-copilot` e dos seus fragmentos existe** no alvo composto (módulo + o que o core injeta) — hoje nenhuma guarda cobre este app, e a entrega multiplica os handlers.
 
 ### Validação da Etapa 7
 
-- [ ] `node tools/test-verbos-runtime.js | tail -3` → OK; contagem ≥ baseline + 4
-- [ ] **Mutações:** chamar o serviço sem esperar o `confirm` → TC-MAN-10 reprova; excluir a conversa aberta sem `onNewConversation()` → TC-MAN-11 reprova; remover um handler do controller → a guarda nova reprova. Restaurar e registrar
+- [ ] `node tools/test-verbos-runtime.js | tail -3` → OK; contagem **absoluta** anotada (a da ETAPA 0 + os casos novos), nunca um piso relativo a baseline não gravado
+- [ ] **Mutações:** chamar o serviço sem esperar o `confirm` → TC-MAN-10 reprova; excluir a conversa aberta sem `onNewConversation()` → TC-MAN-11 reprova; remover um handler do controller → a guarda nova reprova; **acrescentar um filtro de `createdBy` na leitura da lista → TC-MAN-14 reprova** (é exatamente a segunda sede que o caso proíbe); **as três do composer → TC-MAN-15 reprova** (voltar o `chatComposer` a `VBox`; tirar o `growFactor`; devolver `position: absolute` a uma regra `.ctxComposer*`). Restaurar e registrar
+- [ ] A contagem final da suíte atribui os casos ao APP certo: `TC-MAN-*` do copiloto contam em "verbos freestyle do ctx-copilot", não no bloco do vizinho
 - [ ] `node tools/test-scope-filter.js` → OK (regressão da onda 1)
 
 **Runtime:** harness em node.
@@ -319,14 +370,14 @@ Seção nova para as duas actions: assinatura, autorização (dono **ou** `Admin
 **Pré-condição:** `cf target`/`cf apps` respondem; HANA ligada. **Os DOIS MTAs sobem** — o backend mudou.
 
 1. `cf deploy` do backend e do shell → `EXIT_DEPLOY=0` nos dois.
-2. **Cadeia de 7 elos** (PLAN §5.2). Provável por probe/SQL: elo 1 (`LASTAT`/`TURNS` idênticos após rename), elo 2 (as três contagens em 0), elo 3 (**nenhuma órfã no tenant**), elo 4 (403 do terceiro, banco intacto), elo 5 (`ANULA`: a conversa sobrevive ao Sistema excluído) e elo 6 (`getCreditStatement` com `aiTokens` idêntico). O elo 7 (tela) exige navegador → `DT-VALIDATION-RUNTIME-PENDING-<NN>` com roteiro fechado.
+2. **Cadeia de 10 elos** (PLAN §5.2). Provável por probe/SQL: elo 1 (`LASTAT`/`TURNS` idênticos após rename), elo 2 (as três contagens em 0), elo 3 (**nenhuma órfã no tenant**), elo 4 (403 do terceiro, banco intacto), elo 5 (`ANULA`: a conversa sobrevive ao Sistema excluído) e elo 6 (`getCreditStatement` com `aiTokens` idêntico). Os elos 7 e 10 exigem navegador; o **elo 8** é probe contra o serviço deployado (o mesmo pedido sob dois papéis devolve o mesmo conjunto — asserção que só vale num tenant com mais de um dono, e o probe confere isso antes de afirmar); o **elo 9** é probe/SQL e é o que decide se existe um segundo defeito — ler o `createdBy` das conversas ANTIGAS do operador e conferir de quem elas são. O que exigir navegador vai para `DT-VALIDATION-RUNTIME-PENDING-<NN>` com roteiro fechado, **usando o próximo número LIVRE da série** (`grep -rho "DT-VALIDATION-RUNTIME-PENDING-[0-9]*" docs/debt docs/work/done/DIVIDA_TECNICA_RESOLVIDA.md | sort -u`).
 3. **Registries:** o defeito da aresta `LIMPA` entra na RESOLVIDA (com a decisão P4) e sai dos registries ativos; `DT-CTX-AI-CUSTO-SEM-DETECTOR-01` tem o **gatilho disparado** por esta entrega — reavaliar a prioridade dela com o operador; DTs novas nos dois registries no mesmo ato.
 4. **Nota de fecho** no PLAN + Status → `Executado`; mover o par para `done/` só com as 3 portas e nenhuma `DT-VALIDATION-RUNTIME-PENDING` ativa.
 
 ### Validação da Etapa 10
 
 - [ ] `EXIT_DEPLOY=0` nos dois; `cf app` de cada um → `started`
-- [ ] Elos 1-6 com output real colado — **o elo 5 é o que prova a correção do defeito preexistente**, e o elo 3 é o que prova que a exclusão não deixa rastro quebrado
+- [ ] Elos 1-6, 8 e 9 com output real colado — **o elo 5 é o que prova a correção do defeito preexistente**, o elo 3 é o que prova que a exclusão não deixa rastro quebrado, e o **elo 9** é o que separa "o 403 era o desenho funcionando" de "a identidade divergiu e o dono perdeu as próprias conversas antigas"
 - [ ] Registries sincronizados; `npm run lint:docs` → exit 0; `gen-index --check` → exit 0
 
 **Runtime:** deploy real + probes contra o DEV.
@@ -339,17 +390,18 @@ Seção nova para as duas actions: assinatura, autorização (dono **ou** `Admin
 |---|---|---|---|
 | 0 | Re-validação (inclui a onda 1 integrada e a premissa P7 conferida) + D1-D6 | Média | leitura |
 | 1 | **Bancada do backend**: ramo `DELETE` no motor do dublê | Baixa | backend |
-| 2 | Actions, handlers, a árvore, `ANULA`, as 2 guardas | Alta | backend |
-| 3 | TC-MAN-1..8 e TC-MAN-12, com as 6 mutações | Alta | backend |
+| 2 | Actions, handlers, a árvore, `ANULA`, as 2 guardas, a visibilidade por dono | Alta | backend |
+| 3 | TC-MAN-1..8, TC-MAN-12 e TC-MAN-13, com as mutações | Alta | backend |
 | 4 | **Bancada do shell**: `confirm` no alvo | Baixa | shell |
-| 5 | **PORTA**: o segundo alvo em navegador, decidido por qualidade | Média | shell |
+| 5 | Segundo alvo: `CustomListItem` + botão de overflow | Média | shell |
 | 6 | Porta de dados, diálogos, i18n | Alta | shell |
-| 7 | TC-MAN-9/10/11 + a guarda de handlers do XML | Média | shell |
+| 6b | O composer + a visibilidade com uma sede só | Baixa | shell |
+| 7 | TC-MAN-9/10/11 e TC-MAN-14 + a guarda de handlers do XML | Média | shell |
 | 8 | Docs, `ia.http`, OpenAPI regenerado | Baixa | backend |
 | 9 | Rebuild com conferência de CONTEÚDO; suítes e lints | Média | — |
-| 10 | Deploy dos 2 MTAs + cadeia de 7 elos + registries | Média | — |
+| 10 | Deploy dos 2 MTAs + cadeia de 10 elos + registries | Média | — |
 
-**Ordem:** 0 → 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 9 → 10. O bloco do backend (1-3, 8) e o do shell (4-7) são independentes; 9 depende de todos.
+**Ordem:** 0 → 1 → 2 → 3 → 4 → 5 → 6 → **6b** → 7 → 8 → 9 → 10. O bloco do backend (1-3, 8) e o do shell (4-7) são independentes; a 6b depende da 2 (é a contrapartida na tela da visibilidade que a §2.5 decide) e a 9 depende de todos.
 
 ## FINDINGS E DÍVIDA TÉCNICA
 
@@ -357,7 +409,26 @@ Seção nova para as duas actions: assinatura, autorização (dono **ou** `Admin
 
 | # | Etapa | Severidade | Descrição | Impacto | Correção |
 |---|---|---|---|---|---|
-| — | — | — | (preencher durante a execução) | — | — |
+| F1 | 0 | Info | A âncora `grep -n "conversa.createdBy !== dono"` prometia **1** hit (`:800`); há **3** — `:607` (arbitragem de `clientTurnId`, devolve `estado: 'alheio'`), `:800` (a guarda do `chat`) e `:1187` (o `conversationStats`, com `!auditor &&` na frente) | Nenhum: o `:800` está lá como descrito. Mas quem edite "a guarda" por esse grep acerta três lugares com semânticas diferentes | Registrado. A ETAPA 2 nomeia o call site por número, não pelo grep. Classe D6 do catálogo de revisão (contagem que não bate) |
+| F2 | 0 | Info | Deriva de linha entre a redação (2026-09-07) e a execução: `podeAuditar` está em `:577` (o PROMPT dizia 576); `tituloDe` em `:305`; `conversationsList`/`conversationItem`/`masterBar` em `:144`/`:153`/`:66` | Nenhum — o PROMPT já mandava "anotar as atuais" | Linhas atuais anotadas aqui; as etapas leem antes de editar |
+| F17 | pós-10 | **Alta** | **A lista do copiloto mostrava conversas de outros usuários — e ninguém tinha decidido isso.** Medido: `PLAN_CTX_IA_CONVERSA §3.6` decide que `Admin`/`TenantAdmin` leem todas, mas a frase escopa o **serviço**; nenhum dos três PLANs do copiloto decide o comportamento da **tela**. `Copilot.controller.js` pedia `AiConversations` sem filtro e recebia o que o papel permitisse | Um app herdava visibilidade de auditoria **por acidente do papel de quem o abriu**. Qualquer tela nova que lesse a projeção teria o mesmo | Default invertido (diretriz do operador): os três `before READ` e o `conversationStats` filtram por dono para **todo papel**. Auditar vira **porta própria**, especificada em `07_IA_Copiloto §4.2` para nascer com o app que a consumir. 4 mutações, todas mordendo |
+| F18 | pós-10 | **Alta** | **Eu tratei o sintoma em vez de questionar a premissa.** Construí `mine` + modo somente-leitura assumindo que exibir a conversa alheia era intencional — premissa minha, nunca verificada com o operador. Com a decisão correta, a conversa alheia não chega à lista, e todo o mecanismo de ontem ficou **inalcançável nesta tela** | Mecanismo inerte: UI que nenhum caso consegue exercitar não se valida, e o que não se valida apodrece — a classe que esta mesma onda registrou quatro vezes | Removidos do copiloto: `mine` na linha mapeada, `/chat/canContinue`, a guarda de `onSend`, a faixa `stripReadOnly`, os três `enabled` e a chave `chatReadOnly`. `TC-MAN-14` foi reescrito para medir a regra que ficou, e ele **proíbe** o retorno dos símbolos. **Lição:** antes de projetar a correção de um sintoma, perguntar se o estado que o produz deveria existir |
+| F19 | pós-10 | **Alta** | **O conserto do composer falhou DUAS vezes, e as duas correções eram do mesmo tipo.** A 1ª ancorava o botão no rodapé com deslocamento (`bottom: 0.5rem`); a 2ª reservava uma faixa (`padding-bottom: 3rem`). O operador reprovou as duas em tela — e nomeou a causa antes de mim: *"a forma como foi criado tende a sempre dar problema, dependendo do dispositivo"* | Eu tratei duas vezes o mesmo defeito trocando o NÚMERO e mantendo a CONSTRUÇÃO (`position: absolute`, botão fora do fluxo). Enquanto o botão não pertence ao fluxo, a altura de que o deslocamento depende varia com tema, fonte e estado do campo, e alguma combinação o devolve para cima do texto. Escrevi "por construção" nas duas, e nas duas era por número | Construção trocada: `HBox` + `growFactor="1"` no campo + botão irmão (molde do `ctx-rules`), **zero CSS** no composer. **TC-MAN-15** tranca a estrutura (é `HBox`, o campo cresce, o botão vem depois, e nenhuma regra `.ctxComposer*` usa `absolute`), com **3 mutações, todas mordendo**. **Lição:** quando o mesmo defeito volta depois de corrigido, o suspeito é a construção, não o valor — e a 2ª correção do mesmo tipo é o sinal, não a 3ª |
+| F20 | pós-10 | Baixa | **A linha de contagem da suíte do shell atribuía os casos ao app errado.** Os `TC-MAN-9/10/11/14` do copiloto foram escritos DEPOIS do marcador `iCasosAntesOnboarding` e contavam como "verbos freestyle do ctx-onboarding": a linha dizia 30 copiloto + 6 onboarding quando eram 34 + 2 | Total certo, atribuição errada — e é essa linha que o PROMPT e a DT citam como evidência de cobertura por app. Uma frente que fosse medir a cobertura do `ctx-onboarding` por ela veria o triplo do que existe | Bloco movido para dentro da seção do copiloto (antes de `const iCasosCopilot`). A linha passou a dizer **35 de ctx-copilot + 2 de ctx-onboarding = 145**. Achado ao ver o contador do vizinho subir com um caso do copiloto |
+| F21 | pós-10 | **Alta** | **O segundo alvo anunciava "Editar" e abria um menu que EXCLUI.** Medido na fonte da biblioteca depois de o operador ver o ícone e o tooltip em tela: `ListItemBase.getDetailControl` cria o botão com `IconPool.getIconURI("edit")`, `tooltip` = `LIST_ITEM_EDIT` (pt-BR "Editar") e `ShortcutHintsMixin` anunciando `Ctrl+E` — atalho que nesta tela não faz nada | Nome acessível que mente sobre o destino, e atingindo justamente quem não pode conferir pelo olho: o leitor de tela diz "Editar" e o menu tem ação destrutiva. `ObjectListItem` não deixa corrigir — o `tooltip` do item não alcança o botão interno | Saída registrada no PLAN §3.6 executada: `CustomListItem` com `Button` `sap-icon://overflow` e `tooltip="{i18n>conversationActions}"`; título, turnos e os dois atributos remontados em markup. **TC-MAN-10** ganhou 4 asserções (handler, glifo, nome acessível, e a lista mantendo o `selectionChange` que ABRE) com **3 mutações, todas mordendo**. A separação dos dois alvos deixou de ser hipótese: `Button.ontouchstart` marca o evento e o `ontap` do `ListItemBase` sai antes de selecionar |
+| F22 | pós-10 | **Alta** | **A 3ª forma do composer nasceu quebrada, e pelo mesmo tipo de erro da F19: molde copiado sem conferir por que ele funciona.** Troquei o botão absoluto por `HBox` + `growFactor`, copiando o `CreateRuleDialog` do `ctx-rules` — e tirei o `width="100%"` do campo por raciocínio meu ("duas fontes de largura"). Em tela o campo saiu **minúsculo e encostado à esquerda** | O molde do `ctx-rules` vive dentro de um `SimpleForm`, que dá largura aos campos por CSS próprio; fora dele, o molde não se sustenta sozinho. E o raciocínio estava invertido | Lido na fonte: o `FlexBoxRenderer` escreve o `flex-grow` da `layoutData` no `<div>` WRAPPER que o `FlexBox` cria (`renderType` default = `Div`), **nunca no controle** — logo `width` e `growFactor` agem em elementos diferentes e são os dois necessários. Acrescentado `baseSize="0%"` para a largura não depender do conteúdo. **TC-MAN-15** passou a EXIGIR os três, e a asserção que proibia o `width` — que teria travado esta correção — foi invertida. 5 mutações, duas delas reproduzindo exatamente os dois desfechos que o operador viu em tela. **Lição:** copiar molde exige responder por que ele funciona na origem |
+| F15 | 10 | **Alta** | **O elo 3 NÃO dá zero: o tenant DEV já tem 6 órfãs.** Probe somente-leitura no droplet (`cf ssh mav-ctx-srv`, tenant `90ea880a-…`): `conversas=13  mensagens=46 (órfãs: 4)  traces=25 (órfãs: 2)` | São o RESÍDUO do defeito `LIMPA` que esta onda corrigiu — excluir um Sistema/Fonte/Matriz apagava a conversa e deixava mensagens e traces pendurados. Cada mensagem órfã continua ocupando o `clientTurnId` da UNIQUE **global** do tenant: um reenvio com aquele id passa pelo fast-path, **paga planner e resposta**, colide no INSERT e devolve 500 | O produto **deixou de produzi-las** (modo `ANULA`, provado por TC-MAN-6 + mutação; e a exclusão nova é atômica, TC-MAN-3/4). As 6 existentes precisam de limpeza — **`DT-CTX-AI-ORFAS-PREEXISTENTES-01`**, com o probe como instrumento. Este achado é o valor de medir a cadeia contra dado real em vez de deduzi-la do código |
+| F16 | 10 | Info | **O 403 do operador era o desenho funcionando** — não havia defeito de identidade. Medido: a conversa `93e9fd19…` é de `admin@test.com`; o operador é `vinicius.asada@mavhub.com`. Os dois donos do tenant estão no MESMO formato (e-mail), sem divergência | A hipótese de identidade divergente (o dono virando estranho para si mesmo) fica **refutada com dado**, não descartada por argumento | Fecha a pergunta que o operador respondeu "não sei dizer". O que faltava era a conversa alheia não estar na lista — que é o que a §2.5 entregou |
+| F11 | 7 | Média | O dublê de `Api` do `montarChat` recebia os dois verbos novos como **um objeto** (`function (mArgs)`), enquanto a porta real os expõe com argumentos **posicionais** (`renameConversation(sConversation, sTitle)`). O `reg` guardava `"c1"` no lugar do corpo | A asserção sobre o corpo enviado passaria a medir a bancada em vez do produto — e um dia aprovaria uma porta com assinatura trocada | Dublê alinhado à assinatura real, com o comentário dizendo por quê. **Classe D4** (bancada que mede outra coisa); pego pelo próprio TC-MAN-9 na 1ª execução |
+| F12 | 7 | Média | O `byId` do dublê não conhecia `inpConversationTitle`, e `fieldError` resolve o controle por ele. A asserção "título vazio marca o campo" media **vácuo**: passaria afirmando apenas que nada foi registrado | Guarda de norma §13 com cobertura zero, exatamente a classe que a onda anterior encontrou no CP16 | Campo do diálogo acrescentado ao dublê. A mutação M3 (remover a recusa) agora reprova |
+| F13 | 7 | Baixa | Três das nove mutações do shell não aplicaram por **fim de linha**: o controller é CRLF, a view e o `Api.js` são LF, e o alvo literal só casava um dos dois | Mutação que não aplica dá **o mesmo sinal** de teste cego — "não acusou" | O script passou a casar o alvo independente do EOL (`casar()`), em vez de eu acertar o escape alvo a alvo. É a 2ª vez que esta classe aparece (a onda anterior teve M1/M3 com o mesmo modo falho): a lição virou mecanismo, não atenção |
+| F14 | 9 | Baixa | A minha própria conferência de CONTEÚDO do `.mtar` reprovou `bottom: 0.5rem` no CSS — que só existe no **comentário** que explica o modo falho corrigido | Falso positivo que levaria a "corrigir" código correto | Conferência passou a medir o CSS **sem comentário**. É a terceira ocorrência da classe já normatizada no `PROMPT_GUIDE §6.7` (grep sobre código roda sobre código sem comentário) — e desta vez quem a cometeu foi o autor da norma |
+| F10 | 5 | Média | **A porta da ETAPA 5 não pôde ser ABERTA pelo agente**: ela exige navegador (ver o glifo do botão de detalhe e o nome acessível que a biblioteca dá), e o agente não tem um | A escolha entre `DetailAndActive` e `CustomListItem` teve de ser feita sem o dado que o PLAN §3.6 elegeu como critério | Escolhido `DetailAndActive` provisoriamente, pelo critério da REVERSIBILIDADE, e registrado como HIPÓTESE no comentário da view. **Em 2026-09-09 a porta foi aberta pelo operador e REPROVOU:** o glifo é um lápis, o nome acessível é "Editar" e há uma dica de `Ctrl+E` inerte. Entrou a saída registrada (`CustomListItem` + botão `overflow` com `tooltip` próprio) — ver F21. A reversibilidade se pagou: o custo de ter apostado errado foi uma propriedade, e a decisão final saiu com o dado que faltava |
+| F9 | 3 | **Alta** | A recusa de título vazio do `renameConversation` era **código morto**: eu a escrevi validando o retorno de `tituloDe`, e `tituloDe` **nunca** devolve vazio — ele cai em `'…'` (`srv/ai-service.js:307`), de propósito, porque o título que nasce da 1ª pergunta precisa existir mesmo quando a pergunta é só espaço | Guarda que nunca dispara: o usuário salvaria `'…'` como título achando que renomeou, e a Diretiva 11 ("vazio é `fieldRequired`") seria letra morta | A recusa passou a olhar o **bruto** (`req.data.title`), não o normalizado. Achado pelo TC-MAN-2 na primeira execução — é a classe "gap fechado com mecanismo inerte", e o que o pegou foi o caso exercitar os quatro vazios (`''`, `'   '`, `null`, `undefined`) em vez de um só |
+| F6 | 2 | **Alta** | O dublê de serviço de `test-ia-conversa.js` (`carregarServico`, `:768-775`) declarava só `on` e `before`. O `after('READ')` da coluna `mine` derrubou o **módulo inteiro** com `TypeError: this.after is not a function` — os 55 casos morreram na carga | Falha de BANCADA que se parece com defeito de produção: a suíte fica vermelha inteira e aponta para `srv/ai-service.js` | `after` acrescentado ao dublê com o comentário explicando por quê. É a Diretiva 10 se pagando: a bancada precede a entrega, e aqui a extensão **não** tinha sido prevista — o PLAN §4.4 previu a do shell, não a do backend |
+| F7 | 2 | Média | Estender `test-model-coverage` ao `AiAssistService` reprovou 3 entidades e 5 operações "sem classificação". Não era defeito: o `/ai` classifica no **nível do serviço** (`@(requires: ['AI.Read'])`), e o `MainService` classifica por entidade | O guard exigiria 8 anotações redundantes; a "correção" óbvia seria repetir a mesma decisão 8 vezes — e decisão repetida diverge | `SERVICOS_FECHADOS` no guard: membro de serviço com `@requires` próprio é considerado classificado, **com a contrapartida** de o caso de serviço passar a exigir esse `@requires` (array não-vazio, papéis conhecidos) para cada serviço da lista. Sem a contrapartida, a dispensa seria um buraco |
+| F8 | 2 | Média | O check de serviço reprovou `AI.Read` como "papel fora do xs-security.json". Medido: `AI.Read` é **escopo** (`scopes[].name = $XSAPPNAME.AI.Read`), não role template — `declaredRoles()` só lia `role-templates` | Acusação falsa; a "correção" seria inventar um role template `AI.Read` que o produto deliberadamente não tem | `declaredScopes()` novo em `test/lib/support/csn.js`, e o check aceita **papel OU escopo** — o `@requires` do CAP aceita os dois, e o produto usa os dois. Um nome fora das duas listas continua sendo acusado |
+| F3 | 0 | Info | `btnCancel` **não existe** nem no bundle compartilhado nem no do copiloto (`grep -c "^btnCancel="` → 0 nos dois) | A ETAPA 6 precisa criar a chave; não há sombreamento a evitar | Criar `btnCancel` no bundle **do copiloto** (é onde os diálogos vivem); promover ao compartilhado é decisão de outra frente |
 
 ### Dívida Técnica
 
@@ -399,7 +470,7 @@ Seção nova para as duas actions: assinatura, autorização (dono **ou** `Admin
 |---|---|---|---|
 | CAP (`@sap/cds`) | `DELETE.from(E).where(...)` sobre `Association` | apaga **só** a entidade alvo; sem deep-delete, sem FK no banco | medido em 2026-09-07; `db/schema.cds:963`, `:1076` |
 | CAP | `cds.tx({ tenant })` | reverte tudo em exceção dentro do bloco | molde de `TurnoPerdido`, `srv/ai-service.js:161-167` |
-| SAPUI5 `ListItemBase` | `type="DetailAndActive"`, `detailPress` | segundo alvo com evento próprio | **não ancorável no repo** — porta na ETAPA 5 |
+| SAPUI5 `ListItemBase` | `getDetailControl`: ícone `edit`, nome `LIST_ITEM_EDIT`, dica `Ctrl+E` | o botão de detalhe do `DetailAndActive` anuncia EDITAR | **lido na fonte da biblioteca** (2026-09-09) — foi o que tirou o `DetailAndActive` da entrega |
 
 ### Sintomas esperados se quebrar (predictive)
 
@@ -436,4 +507,4 @@ curl -s -X POST "$SRV/ai/deleteConversation" -H "Authorization: Bearer $TOK" -H 
 
 - **Suíte default:** backend — TC-MAN-1..8 e TC-MAN-12; shell — TC-MAN-9/10/11 e a guarda de handlers.
 - **Opt-in / E2E:** a cadeia de 7 elos da ETAPA 10 contra o DEV, com SQL no schema do tenant.
-- **Smoke manual obrigatório:** a porta da ETAPA 5 e o clique real nas duas superfícies — segundo alvo, rename, confirmação e o estado da tela depois de excluir a conversa aberta.
+- **Smoke manual obrigatório:** o clique real nas duas superfícies — o botão de overflow do item, rename, confirmação, o estado da tela depois de excluir a conversa aberta, e o composer com o campo em 3 e em 6 linhas.

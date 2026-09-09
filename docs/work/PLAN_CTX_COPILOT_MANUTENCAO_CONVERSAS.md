@@ -1,8 +1,8 @@
 # PLAN — Copiloto: manutenção de conversas (renomear, excluir) e a integridade que ela obriga a consertar
 
-**TL;DR:** Onda 2 de duas. Cada conversa da lista ganha um segundo alvo de clique com **Renomear** e **Excluir** — e com ele nascem as **duas primeiras actions de escrita de estado do `/ai`**, uma delas destrutiva e irreversível sobre uma árvore de três entidades sem cascade nem constraint de banco. A onda carrega junto a correção de um defeito **já em produção** que ela esbarraria em cheio: hoje excluir um Sistema, Conector ou Matriz **apaga** as conversas daquele escopo e deixa mensagens e traces pendurados, contra o que o schema e o comentário da própria linha prometem por escrito. Medição que fecha a pergunta óbvia: **o extrato de créditos não é tocado** — o metering grava em `ConsumptionCounters` no fecho de cada chamada, e `AiTraces` não participa nem do extrato nem do cache de explicação.
-**Status:** Planejamento
-**Dependências:** [PLAN_CTX_COPILOT_ESCOPO_E_NAVEGACAO](PLAN_CTX_COPILOT_ESCOPO_E_NAVEGACAO.md) (**onda 1 — pré-requisito**: reescreve o `masterBar` que esta onda toca e instala no `montarChat` a extensão de bancada que esta onda estende) · [done/PLAN_CTX_IA_CONVERSA](done/PLAN_CTX_IA_CONVERSA.md) (IA-F1c — a guarda de dono, a ordem de expurgo) · [ADR-0038](../architecture/adr/ADR-0038-conversa-persistida-turno-deterministico.md) r.1 (escopo imutável) e r.7 (perda de acesso jamais apaga) · [ADR-0018](../architecture/adr/ADR-0018-auditoria-via-cap-audit-logging.md) (trilha de dado pessoal — lida e deliberadamente não acionada, P5)
+**TL;DR:** Onda 2 de duas. Cada conversa da lista ganha um segundo alvo de clique com **Renomear** e **Excluir** — e com ele nascem as **duas primeiras actions de escrita de estado do `/ai`**, uma delas destrutiva e irreversível sobre uma árvore de três entidades sem cascade nem constraint de banco. A onda carrega junto a correção de **dois defeitos já em produção** que ela esbarraria em cheio. (a) Hoje excluir um Sistema, Conector ou Matriz **apaga** as conversas daquele escopo e deixa mensagens e traces pendurados, contra o que o schema e o comentário da própria linha prometem por escrito. (b) A lista do copiloto mostrava, a quem tem papel de auditoria, as conversas dos colegas misturadas às do usuário — comportamento que **nenhuma tela decidiu**, e que o operador reportou em 2026-09-08 ao levar 403 tentando conversar numa delas. A leitura das três projeções passa a ser **do dono, sem exceção de papel**; auditar vira porta própria, especificada para nascer com o app que a consumir. Vem junto o conserto do composer, cujo botão de enviar cobre a área de digitação. Medição que fecha a pergunta óbvia: **o extrato de créditos não é tocado** — o metering grava em `ConsumptionCounters` no fecho de cada chamada, e `AiTraces` não participa nem do extrato nem do cache de explicação.
+**Status:** Planejado *(aprovado pelo operador em 2026-09-08, junto com os dois defeitos relatados no mesmo dia — a conversa alheia que só recusa no envio e o botão do composer sobre o campo)*
+**Dependências:** [PLAN_CTX_COPILOT_ESCOPO_E_NAVEGACAO](done/PLAN_CTX_COPILOT_ESCOPO_E_NAVEGACAO.md) (**onda 1 — pré-requisito**: reescreve o `conversationItem` da lista, que esta onda passa a dar um SEGUNDO alvo de clique, e instala no `montarChat` a extensão de bancada que esta onda estende. O `masterBar` é vizinho e serve de âncora na ETAPA 0, mas **não é tocado** por nenhuma etapa desta onda — o §9.2 o põe fora de escopo) · [done/PLAN_CTX_IA_CONVERSA](done/PLAN_CTX_IA_CONVERSA.md) (IA-F1c — a guarda de dono, a ordem de expurgo) · [ADR-0038](../architecture/adr/ADR-0038-conversa-persistida-turno-deterministico.md) r.1 (escopo imutável) e r.7 (perda de acesso jamais apaga) · [ADR-0018](../architecture/adr/ADR-0018-auditoria-via-cap-audit-logging.md) (trilha de dado pessoal — lida e deliberadamente não acionada, P5)
 **Escopo:** Service (`/ai` — duas actions) | Integridade referencial | App UI5 (shell) | Testes (dois repos) | Docs. **Sem schema change.** Entrega como frente única porque a action e o botão que a chama não se validam separados: uma exclusão sem tela é um `curl`, e um botão sem action é inerte.
 **Arquivos afetados:**
 
@@ -16,7 +16,7 @@
 | # | Premissa | Consequência no desenho |
 |---|---|---|
 | P1 | **Cada conversa da lista ganha Renomear e Excluir**, num segundo alvo de clique do próprio item | Duas actions no `/ai`, um diálogo de ações, um diálogo de renomear, uma confirmação destrutiva, e a exclusão da árvore inteira em uma transação |
-| P2 | **Quem renomeia e exclui é o DONO ou o TenantAdmin** *(diretriz do operador, 2026-09-07)* | O discriminador é `createdBy === req.user.id` **ou** `podeAuditar(req)`. É extensão deliberada da assimetria publicada (auditor lê tudo, continua só as próprias): resolve a conversa de quem saiu da empresa e o pedido de titular de dados — e, por não decorrer do princípio existente, exige erro tipado e caso de teste próprios |
+| P2 | **Quem renomeia e exclui é o DONO ou o TenantAdmin** *(diretriz do operador, 2026-09-07)* | O discriminador é `createdBy === req.user.id` **ou** `podeAuditar(req)`. Resolve a conversa de quem saiu da empresa e o pedido de titular de dados. Com a leitura escopada por dono (P10), esta capacidade **não tem entrada no `ctx-copilot`** — o consumidor previsto dela é o app de auditoria, e é por isso que ela fica no serviço em vez de sair junto |
 | P3 | **Excluir apaga a árvore — mensagens E traces** *(diretriz do operador)* | É o que "apaga do banco todo o histórico" significa, e é a ordem que a retenção já usa. O que se perde é a **atribuição de custo daquela conversa** — perda declarada, não descoberta |
 | P4 | **O defeito preexistente da aresta `LIMPA` é corrigido ANULANDO** *(diretriz do operador)* | As três arestas de `AiConversations` em `referential-integrity.js` passam a anular a FK: a conversa sobrevive ao cadastro com escopo nulo e a tela mostra "(recorte removido)" — o que `db/schema.cds`, o PLAN da IA-F1c (R5) e o comentário da própria linha prometem |
 | P5 | **A exclusão não deixa registro de auditoria** *(diretriz do operador)* | Decisão consciente e escrita: é o padrão medido da casa — excluir `System`, `Source`, `Rule` ou `RuleMatrix` hoje é hard delete com guarda de integridade e zero registro. Anotar a camada de IA com `@PersonalData` e ligá-la ao Audit Log é frente própria (ADR-0018), maior que este botão |
@@ -24,6 +24,8 @@
 | P7 | **O registro de consumo de créditos não é tocado — medido, não suposto** | O metering grava no fecho de cada chamada (`srv/lib/ai/metering.js`): linha rica em `AiConsumptionCounters` + espelho mensal `aiTokens` em `ConsumptionCounters`; o extrato lê o espelho (`srv/lib/credit.js:282`, peso `1/1000` do grupo AI em `credit-weights.js:39`). **`AiTraces` não participa.** O cache de explicação também não corre risco: o trace do `explainFinding` grava `finding_ID` e **não** `conversation_ID`. O que esta onda quebra é o **detector** de outra DT — registrado em `DT-CTX-AI-CUSTO-SEM-DETECTOR-01`, **fora deste escopo** |
 | P8 | **Onda 1 entregue** | O `masterBar`, a busca, o diálogo de Desempenho e a extensão de bancada (`loadFragment` no alvo do `montarChat`) já existem. Esta onda **estende** a bancada com `confirm`, não a inaugura |
 | P9 | **Diretriz do operador (2026-09-07): entre duas opções de desenho, vale a mais completa — a qualidade da solução manda sobre o custo da entrega** | Aplica-se diretamente ao segundo alvo de clique (§3.6): o critério de escolha entre `DetailAndActive` e `CustomListItem` não é "qual é mais barato", é **qual dá o ícone certo, o nome acessível certo e a semântica certa** |
+| P10 | **O `ctx-copilot` é a tela de quem CONVERSA — ela lista só as conversas do próprio usuário** *(diretriz do operador, 2026-09-08)* | O `before READ` das três projeções do `/ai` passa a filtrar por `createdBy` para **todo papel**, sem exceção de auditoria. A tela não monta filtro nenhum: ela pede a coleção e recebe o que é dela, por construção. Duplicar a regra no cliente criaria uma segunda verdade — e a do cliente erraria primeiro, porque o id que o navegador conhece (`user.name \|\| user.email \|\| user.userId`) e o `req.user.id` que o servidor compara têm origens diferentes |
+| P11 | **Auditar conversas alheias é OUTRA TELA, com porta própria** *(diretriz do operador, 2026-09-08)* | A visão de todas as conversas do tenant não volta como `if` de papel nos handlers: nasce como **projeção nova**, com `@requires` próprio de `Admin`/`TenantAdmin`, criada junto com o app que a consome. O contrato dela está escrito em `docs/api/07_IA_Copiloto.md` §4.2. Criá-la antes do app seria publicar superfície sem consumidor. A manutenção (renomear/excluir alheia) **fica** no `/ai` e é dali que a tela de auditoria a chama |
 
 ---
 
@@ -39,11 +41,14 @@
 - **Autorização já decidida para dois verbos.** `AiConversations.createdBy` (`db/schema.cds:1055`, `not null`) é o discriminador; a leitura é escopada por `before('READ')`, com bypass para `podeAuditar` (`Admin`/`TenantAdmin`); continuar a conversa é só do dono (`srv/ai-service.js:800`). O contrato publica a assimetria: *"Auditar é ler; conversar no nome de outro não é auditoria, é escrever no diálogo alheio"* (`docs/api/07_IA_Copiloto.md:213-219`).
 - **Duas guardas executáveis não alcançam o que esta onda cria.** `test/lib/test-referential-map.js:42-48` enumera as arestas a partir de uma lista fechada de quatro pais graváveis, e `AiConversations` não está nela; `test/lib/test-model-coverage.js:136-137` chama `serviceEntities`/`serviceOperations` sem argumento, e o default é `'MainService'` (`support/csn.js:65`, `:85`) — actions novas no `/ai` nasceriam fora do guard de classificação de acesso.
 - **O motor de banco do teste do backend não conhece `DELETE`.** `test/lib/test-ia-conversa.js` trata `SELECT`, `INSERT` e `UPDATE`, e a última linha lança `consulta não suportada pelo dublê` (`:416`).
+- **A tela deixa entrar numa conversa que ela não pode continuar.** A assimetria do produto é deliberada — auditor LÊ tudo, só o dono CONTINUA (`srv/ai-service.js:800`, sem bypass; `docs/api/07_IA_Copiloto.md:213-219`) —, mas a tela não a exibe: o `Copilot.view.xml` habilita o campo de pergunta, o Enviar e os cards de sugestão por `{ui>/canUseAi}`, sem olhar de quem é a conversa aberta. O auditor abre, escreve a pergunta inteira e só no envio recebe *"A conversa '…' é de outro usuário"*. Relatado pelo operador em 2026-09-08 e diagnosticado: os únicos emissores de `ai_conversation_forbidden` são `:800` (`chat`, sem bypass) e `:1188` (`conversationStats`, **com** bypass), nenhum dos três `before('READ')` rejeita (eles filtram), e o backend no ar é byte a byte o fonte — `md5 63c137054e1c5780318cb089f76bf0fd` nos dois lados, 62/62 arquivos de `srv/` e o `csn.json` idênticos. Com a confirmação do operador de que a mensagem apareceu **ao enviar**, o emissor é `:800`.
+- **`createdBy` chega à tela e não tem leitor.** `_loadConversations` mapeia `createdBy: oRow.createdBy || ""` (`Copilot.controller.js:725`) e é a única ocorrência do símbolo em todo o `webapp/` — o dado que responderia "esta conversa é minha?" já viaja e é jogado fora.
+- **O botão de enviar cobre a área de digitação.** `.ctxComposerSend` é `position: absolute; bottom: 0.5rem` dentro de `.ctxComposer`; o `TextArea` tem `showExceededText="true"`, cujo contador ocupa a faixa de baixo do container. Com o botão medindo mais que o contador, ele sobra para cima e se sobrepõe ao campo — reportado pelo operador em 2026-09-08.
 - **O shell nunca põe botão dentro de item clicável.** Onde há botão no item, o item é inerte (`ctx-onboarding`, `Wizard.view.xml:424-450`); onde o item é ativo, ele não contém controle interativo — cinco casos concordantes. `ObjectListItem` **não aceita filhos** (agregações fechadas e tipadas). E `sap.m.ActionSheet`/`sap.m.Menu` têm **zero** ocorrência no repositório inteiro. Medido: `ObjectListItem` só é usado **neste arquivo** em todo o shell (4 ocorrências, todas na lista de conversas) — não há argumento de consistência para preservá-lo.
 
 ### 1.2 Problema
 
-(a) Um título derivado da primeira pergunta é o único rótulo possível, e uma conversa aberta por engano fica para sempre — o usuário não tem como corrigir nem como apagar. (b) A exclusão de conversa que o produto **já faz** hoje, por tabela, está errada nos dois sentidos: apaga o que prometeu preservar, e deixa órfão o que deveria ter apagado junto. (c) E as guardas que existiriam para pegar isso não alcançam a conversa: uma tem lista fechada de pais, a outra só varre o `MainService`.
+(a) Um título derivado da primeira pergunta é o único rótulo possível, e uma conversa aberta por engano fica para sempre — o usuário não tem como corrigir nem como apagar. (b) A exclusão de conversa que o produto **já faz** hoje, por tabela, está errada nos dois sentidos: apaga o que prometeu preservar, e deixa órfão o que deveria ter apagado junto. (c) E as guardas que existiriam para pegar isso não alcançam a conversa: uma tem lista fechada de pais, a outra só varre o `MainService`. (d) A tela convida o auditor a escrever numa conversa que ela sabe que ele não pode continuar — o dado que a distinguiria já chega e não é lido, e o custo recai inteiro sobre quem digitou. (e) O botão de enviar cobre o campo que ele deveria servir.
 
 ### 1.3 Objetivo (verificável)
 
@@ -55,7 +60,9 @@ No DEV (standalone e Work Zone):
 4. **O defeito corrigido:** excluir um Sistema que tem conversa naquele escopo deixa a conversa **legível**, com o escopo nulo e "(recorte removido)" na tela — e as mensagens e traces dela continuam de pé.
 5. **Nenhuma órfã no tenant:** `SELECT COUNT(*) FROM AIMESSAGES m WHERE NOT EXISTS (SELECT 1 FROM AICONVERSATIONS c WHERE c.ID = m.CONVERSATION_ID)` → **0**.
 6. **O extrato não muda:** `getCreditStatement` antes e depois de excluir uma conversa devolve o mesmo `aiTokens`.
-7. `npm test` (backend) e `npm run lint` (shell) verdes sem regressão; `npm run lint:docs` verde com o OpenAPI regenerado.
+7. **A lista é do dono:** com um usuário `TenantAdmin`, a lista de conversas traz **apenas as dele** — nenhuma conversa de outro usuário aparece. Provável por SQL: os ids listados na tela batem com `SELECT ID FROM …AICONVERSATIONS WHERE CREATEDBY = '<o usuário>'`.
+8. **O composer não se sobrepõe:** com o campo em 3 linhas e em 6 (crescido), o botão de enviar **não cobre** nenhuma linha de texto.
+9. `npm test` (backend) e `npm run lint` (shell) verdes sem regressão; `npm run lint:docs` verde com o OpenAPI regenerado.
 
 ---
 
@@ -119,19 +126,27 @@ O discriminador é `createdBy === idDe(req) || podeAuditar(req)`, no molde de `:
 
 Com isso o código passa a fazer o que o comentário da própria linha, o `db/schema.cds:1043-1045` e o PLAN da IA-F1c (R5) prometem: **a conversa sobrevive ao cadastro**, com o escopo nulo, e a tela mostra "(recorte removido)" — que `_escopoTexto` já sabe renderizar. Nenhuma órfã é produzida, porque nada é apagado.
 
-### 3.6 O segundo alvo de clique — o critério é qualidade, não custo (P9)
+### 3.6 O segundo alvo de clique — `CustomListItem` com botão de overflow
 
-O pedido cria dois alvos concêntricos num item que já é clicável. Duas opções, e o operador já deu o critério de desempate:
+O pedido cria dois alvos concêntricos num item que já é clicável. **O item é `CustomListItem`, e o segundo alvo é um `Button` nosso com `sap-icon://overflow` e `tooltip` próprio.**
 
-| | `type="DetailAndActive"` + `detailPress` | `CustomListItem` + `Button` próprio |
-|---|---|---|
-| separação dos alvos | **do framework**, por evento distinto (contratual) | do `sap.m` por marcação de evento (implícita, não ancorável em fonte) |
-| ícone do segundo alvo | **da biblioteca** — não configurável | **nosso** (`overflow`), com a semântica certa |
-| nome acessível | **da biblioteca** — `tooltip` no item não alcança o botão interno | **nosso**, por `tooltip` |
-| custo | uma propriedade | reconstruir `title`, `number` e os dois `ObjectAttribute` em markup + CSS |
-| consistência | preserva `ObjectListItem` — que, medido, **só é usado neste arquivo** em todo o shell | rompe o padrão de "item ativo não hospeda controle" (5 precedentes) |
+**A razão é o nome acessível, e ela está medida na fonte da biblioteca.** O caminho barato seria `type="DetailAndActive"` + `detailPress`, que dá o segundo alvo pronto por uma propriedade. Só que o botão que ele desenha não é configurável, e é o que `sap/m/ListItemBase.js` diz que é:
 
-**Decisão:** verificar `DetailAndActive` em tela como **porta** — é uma propriedade, custa minutos —, e escolher pelo P9: se o glifo do botão de detalhe não comunicar "ações" ou o nome acessível vier ilegível da biblioteca, ir de `CustomListItem` e pagar a reconstrução. O argumento de consistência é fraco dos dois lados: `ObjectListItem` não aparece em nenhum outro app.
+```js
+ListItemBase.prototype.DetailIconURI = IconPool.getIconURI("edit");     // um LÁPIS
+tooltip: Library.getResourceBundleFor("sap.m").getText("LIST_ITEM_EDIT") // pt-BR: "Editar"
+ShortcutHintsMixin.addConfig(this._oDetailControl, { shortcut: "Ctrl+E" })
+```
+
+O alvo anuncia **"Editar"** e um atalho **Ctrl+E**; atrás dele está um menu que renomeia **e exclui**, e o atalho anunciado não faz nada nesta tela. Nome acessível que mente sobre o destino é defeito — e o pior tipo, porque atinge exatamente quem não pode conferir pelo olho. `ObjectListItem` não deixa trocar esse nome: o `tooltip` do item não alcança o botão interno.
+
+`overflow` (⋮) significa "mais ações", que é o que o botão faz, e o `tooltip` é nosso (`conversationActions`). **O preço, pago:** título, número de turnos e os dois atributos remontados em markup — `ObjectIdentifier` + `Text` dentro de um `HBox`, com o número e o botão à direita.
+
+**A separação dos alvos não é implícita:** `Button.ontouchstart` chama `oEvent.setMarked()`, `ListItemBase.ontouchstart` guarda isso em `_eventHandledByControl`, e o `ontap` sai antes de selecionar. Clicar no ⋮ abre as ações **sem** abrir a conversa, por contrato da biblioteca — é o que TC-MAN-10 afirma, e agora com âncora em fonte em vez de hipótese.
+
+**Consistência:** o argumento é fraco dos dois lados. `ObjectListItem` só aparecia neste arquivo em todo o shell; `CustomListItem` já é usado em quatro lugares, dois deles nesta mesma view.
+
+**O padrão que isto rompe, e por quê.** A §1.1 mediu que o shell nunca põe botão dentro de item clicável: onde há botão, o item é inerte. Este item rompe o padrão deliberadamente, porque a alternativa que o preservaria — o botão pronto da biblioteca — é justamente a que dá o nome acessível errado. O padrão existia para evitar que os dois alvos disputassem o clique, e essa disputa **não acontece**: quem a impede é o `setMarked()` do próprio `sap.m.Button`, verificado em fonte. Um padrão que protege de um risco já eliminado não vale o defeito de acessibilidade que preservá-lo custaria.
 
 **As ações:** dois botões diretos num `Dialog` pequeno, e **não** um `ActionSheet` — `ActionSheet` e `Menu` têm zero ocorrência no repositório, o que os tornaria superfície inédita a exigir dublê de bancada próprio; dois botões reusam o molde de diálogo que a onda 1 já instalou. O diálogo nomeia a conversa no título.
 
@@ -141,7 +156,35 @@ O pedido cria dois alvos concêntricos num item que já é clicável. Duas opç�
 
 Com `deleteConversation`, `AiConversations` passa a ser um pai que o produto apaga. `PAIS_GRAVAVEIS` deixa de significar "pais graváveis pela API" e passa a significar **"todo pai que o produto apaga"** — `AiConversations` entra na lista, `AiMessages`/`AiTraces` entram no mapa com o modo que a exclusão usa, e o comentário da constante é reescrito junto (senão a próxima pessoa a devolve para fora por coerência com o nome antigo). E `test-model-coverage` passa a varrer também o `AiAssistService` — o parâmetro já existe nos helpers, são dois call sites.
 
-### 3.8 Diagrama
+### 3.8 A lista do copiloto é do DONO — e auditar é outra tela (P10, P11)
+
+O `ctx-copilot` é a tela de quem **conversa**: alguém perguntando sobre o próprio recorte. Ela lista as conversas do usuário, e nada mais.
+
+**A regra tem uma sede só, e ela é o servidor.** O `before READ` das três projeções do `/ai` filtra por `createdBy` para **todo papel** — `Admin` e `TenantAdmin` inclusive. A tela não monta filtro nenhum: pede a coleção e recebe o que é dela, por construção. A alternativa — o cliente filtrar — foi descartada por ser **duas identidades de origens diferentes**: o `/user-api/currentUser` entrega `user.name || user.email || user.userId` (`apps/shared/user-scopes.js:75`) e o servidor compara `req.user.id` (`srv/ai-service.js:574`). No dia em que divergissem, o filtro do cliente esconderia as conversas **do próprio usuário** — defeito pior e mais silencioso que o que ele pretendia corrigir.
+
+**O que motivou a inversão.** O princípio "auditar é ler" continua válido; o que estava errado era **onde** ele vivia. Com a exceção de papel dentro destes handlers, **qualquer** app que lesse `AiConversations` com um papel de auditoria recebia as conversas de todos — inclusive apps que nunca pediram isso. Foi o que aconteceu com o copiloto: a lista misturava as conversas dos colegas às do usuário, e nenhuma tela decidiu isso; ela pede a coleção sem filtro e recebia o que o papel permitisse. Um app herdava visibilidade de auditoria por acidente do papel de quem o abriu.
+
+> **Invariante:** neste serviço, a leitura devolve o mesmo conjunto independentemente do papel de quem lê. O caso mede isso na forma positiva — o MESMO pedido sob dois papéis tem de coincidir —, o que pega qualquer bypass que volte, inclusive num handler que ainda não existe.
+
+O default passa a ser **restritivo**: tela nova nasce vendo só o que é do usuário, e ver mais exige um ato deliberado.
+
+**A porta de auditoria, quando o app nascer.** Ela é uma **projeção nova**, nunca um `if` de papel devolvido a estes handlers — que é exatamente o desenho que se está desfazendo. O contrato dela está escrito em [`docs/api/07_IA_Copiloto.md` §4.2](../api/07_IA_Copiloto.md): entidade própria e `@readonly`, com `@requires` de `Admin`/`TenantAdmin` **mais estrito que o do serviço que a hospeda**, sem o filtro de dono (a ausência dele é a funcionalidade, e por isso ela precisa de nome próprio), com as irmãs de transcript e traces se a tela abrir o diálogo, e `createdBy` visível — lista de auditoria sem a coluna de dono esconde o que a torna auditoria. **Nenhuma escrita nova:** `renameConversation`/`deleteConversation` já existem e já aceitam o auditor, e é dali que aquela tela as chama.
+
+Criá-la antes do app seria publicar superfície que ninguém consome.
+
+**O que esta decisão apaga do escopo desta onda.** Com a lista trazendo só conversas do usuário, não existe conversa alheia para abrir nesta tela — e portanto não há modo somente-leitura a construir aqui. O `ctx-copilot` não guarda veredito de continuidade, e a view não tem faixa de aviso: mecanismo que nenhum caso consegue alcançar não se valida, e o que não se valida apodrece. A necessidade migra inteira para o app de auditoria, onde ela tem sujeito.
+
+### 3.9 O composer — o Enviar é irmão do campo numa linha, e o bloco não tem CSS
+
+O campo de pergunta e o botão de enviar ficam **lado a lado numa linha de flex**: `HBox` de largura cheia, `TextArea` com `growFactor="1"` ocupando o que sobra, `Button` ao lado. É o molde de campo-mais-botão que o `ctx-rules` já roda em produção (`CreateRuleDialog.fragment.xml:37-44`), e o bloco do composer fica **sem uma regra de CSS própria**.
+
+**A razão da escolha é estrutural, não estética.** Irmãos numa linha de flex não se sobrepõem — em nenhuma largura, tamanho de fonte, tema ou dispositivo. Tirar o botão do fluxo com `position: absolute` transfere a correção para um deslocamento, e o deslocamento depende de uma altura que não é estável: o container é mais alto que o `textarea` porque o `showExceededText` desenha o contador embaixo, e o botão é mais alto que essa linha. Qualquer valor escolhido vale para um estado do campo e falha noutro.
+
+**O invariante:** o botão de enviar é irmão do campo no mesmo container de linha, e nenhuma regra de CSS do app tira o composer do fluxo. O alinhamento vertical (`alignItems`) é escolha visual de uma propriedade, livre para mudar; a fraternidade na linha, não.
+
+O preço é o que a decisão anterior queria evitar: o botão ocupa largura que o campo poderia ter. É largura de um ícone, e ela é fixa e previsível — ao contrário da sobreposição, que é intermitente e depende do dispositivo de quem digita.
+
+### 3.10 Diagrama
 
 ```
 ┌ Conversas ──────────────────────────┬ Conversa ──────────────────────────┐
@@ -174,7 +217,9 @@ Ramo `q.DELETE` no motor do dublê de `test-ia-conversa.js`, ao lado de `q.UPDAT
 
 ### 4.4 Shell — a bancada, estendida
 
-`montarChat` ganha `confirm` no alvo (registrando a pergunta e devolvendo a resposta que o caso ditar) e o dublê de `sap/m/MessageBox` se o controller passar a declará-lo. O `loadFragment` já veio da onda 1.
+`montarChat` ganha `confirm` no alvo (registrando a pergunta e devolvendo a resposta que o caso ditar) e o dublê de `sap/m/MessageBox` se o controller passar a declará-lo. Da onda 1 já vêm prontos: o `loadFragment` com cache por nome (e a distinção `chamadas` × `cargas`, que é o que torna "carregado uma vez por view" afirmável), o `fieldError`/`fieldOk` com a caixa `reg.campos` separada da de `toasts`, e a opção `fragmentoFalha` para exercitar a carga que rejeita.
+
+**Erro de preenchimento marca o CAMPO, não sai em toast** (norma §13; sede do padrão neste app fixada pela onda 1 em `onSend`): o rename recusado por título vazio marca o `Input` do diálogo com `valueState`/`valueStateText` e limpa a marca quando o valor passa a valer. O toast fica para o SUCESSO (norma §14 — a linha sumir da lista é sutil demais) e para estado de servidor, nunca para preenchimento.
 
 ---
 
@@ -196,6 +241,8 @@ Ramo `q.DELETE` no motor do dublê de `test-ia-conversa.js`, ao lado de `q.UPDAT
 | TC-MAN-10 | o segundo alvo e as ações | runtime-test | segundo alvo → Renomear/Excluir | o item continua abrindo a conversa pelo clique normal; o segundo alvo abre as ações; Renomear pré-preenche com o título atual; Excluir **confirma** antes, e **cancelar não chama o serviço** |
 | TC-MAN-11 | excluir a conversa ABERTA | conversa aberta | `deleteConversation` | após o sucesso, a tela volta ao estado de conversa nova e a lista recarrega; excluir OUTRA só recarrega |
 | TC-MAN-12 | o extrato não se mexe | conversa com turnos | `getCreditStatement` antes e depois de excluir | `aiTokens` idêntico (P7 — prova executável da premissa, não confiança nela) |
+| TC-MAN-13 | a leitura NÃO muda com o papel | duas conversas, donos diferentes | `READ AiConversations` como usuário comum e como `TenantAdmin` | os dois pedidos devolvem **o mesmo conjunto** — só as do usuário. Anti-vacuidade: o tenant tem conversa alheia para poder vazar. Mutação: devolver o bypass de auditor a qualquer um dos três handlers reprova |
+| TC-MAN-14 | a tela pede a lista SEM filtro de dono | lista carregada | `onRefreshConversations` | o pedido não monta `createdBy` nenhum (a regra é do serviço, e duplicá-la no cliente cria uma segunda verdade); e o controller não guarda veredito de continuidade — símbolo que voltasse seria mecanismo sem caso que o alcance. Mutação: montar um filtro na tela reprova |
 
 ### 5.2 Cadeia de observação
 
@@ -208,6 +255,9 @@ Ramo `q.DELETE` no motor do dublê de `test-ia-conversa.js`, ao lado de `q.UPDAT
 | 5 | **`ANULA`** | excluir um Sistema com conversa naquele escopo → a conversa **continua na lista**, com "(recorte removido)"; **SQL bruto**: a linha existe com `SYSTEM_ID` nulo e as mensagens dela de pé | conversa sumiu → a aresta voltou a `LIMPA` |
 | 6 | **Extrato** | `getCreditStatement` antes e depois → `aiTokens` idêntico | mudou → o metering depende de `AiTraces` (contradiz o medido em P7) |
 | 7 | **Tela** | segundo alvo abre as ações sem abrir a conversa; a confirmação nomeia a conversa; excluir a aberta devolve ao estado de conversa nova | — |
+| 8 | **A lista é do dono** | com um usuário `TenantAdmin`, abrir o copiloto: **nenhuma** conversa de outro usuário na lista. **SQL bruto**: os ids exibidos batem com os de `CREATEDBY = '<o usuário>'` | conversa alheia visível → algum dos três `before READ` ficou com o bypass de papel |
+| 9 | **Órfãs no tenant** | a contagem do elo 3 antes e depois da entrega | > 0 antes é resíduo do defeito `LIMPA` (DT própria); > 0 **a mais** depois é exclusão parcial da entrega nova |
+| 10 | **Composer** | com o campo em 3 linhas e crescido a 6, o botão de enviar não cobre texto nenhum; o contador de caracteres continua legível | sobreposição em algum estado → a faixa reservada não é alta o bastante, ou o botão voltou a ancorar no rodapé do container |
 
 ---
 
@@ -215,13 +265,16 @@ Ramo `q.DELETE` no motor do dublê de `test-ia-conversa.js`, ao lado de `q.UPDAT
 
 | # | Risco | Impacto | Mitigação |
 |---|---|---|---|
-| R1 | `DetailAndActive` não se comportar como esperado (hipótese não ancorável em fonte) | o segundo alvo não existe ou rouba o clique de abrir | verificação em navegador como **porta** antes de seguir; a escolha é pelo P9 (qualidade), com `CustomListItem` como caminho legítimo e não como consolo |
+| R1 | O botão de ações roubar o clique que ABRE a conversa | o segundo alvo engoliria o primeiro, e o item viraria só um menu | ancorado em fonte, não suposto: `Button.ontouchstart` marca o evento, `ListItemBase` lê a marca em `_eventHandledByControl` e o `ontap` sai antes de selecionar. TC-MAN-10 mede os DOIS alvos, e uma mutação que apague o `selectionChange` reprova |
 | R2 | Exclusão parcial em produção | órfã permanente que envenena a UNIQUE global de `clientTurnId` e cobra duas gerações para devolver 500 | uma `cds.tx` que reverte inteira + `affectedRows` por passo + TC-MAN-4 + o elo 3 da cadeia |
 | R3 | Rename tocar `lastAt` | retenção esticada em silêncio, lista reordenada, suíte verde | invariante em forma positiva (§3.2) + TC-MAN-1 medindo `lastAt` + mutação |
 | R4 | TenantAdmin com poder de excluir conversa alheia (P2) sem registro (P5) | exclusão irreversível e não rastreável por quem não é o dono | é decisão declarada do operador; a confirmação nomeia a conversa, e a DT de trilha (ADR-0018) fica registrada com gatilho |
 | R5 | `ANULA` alterar o comportamento de exclusão de cadastro que alguém já dependia | conversa que "sumia junto" passa a ficar | é a correção pedida: o schema, o PLAN R5 e o comentário do código já prometiam esse comportamento; TC-MAN-6 o trava |
 | R6 | Bancada recusar a entrega antes de medi-la (dependência AMD nova; `DELETE` no motor) | casos reprovam por bancada, escondendo falha de comportamento | §4.1 e §4.4 são as **primeiras** tarefas de cada bloco |
 | R7 | Editar `webapp/` e não rebuildar o `dist/` | tela velha, ou metade nova | `check-dist` + conferência de CONTEÚDO no `dist` |
+| R8 | Inverter o default esconder conversa de alguém que dependia de vê-la | um `TenantAdmin` que usava o copiloto para auditar perde a visão | é a correção pedida: aquela visão nunca foi decidida para esta tela. Nada consome a projeção com papel de auditoria hoje (medido: o único consumidor é o `ctx-copilot`), e a porta de auditoria fica especificada para o app que a substituir |
+| R9 | A regra ganhar uma SEGUNDA sede no cliente | a do cliente erra primeiro (identidades de origens diferentes) e esconde as conversas do próprio usuário | TC-MAN-14 mede que a tela **não** monta filtro de dono; a mutação que o acrescenta reprova |
+| R10 | Conserto do composer virar ajuste de número mágico | a sobreposição volta noutro tamanho de fonte ou estado do campo | o botão é IRMÃO do campo na linha, e irmãos em flex não se sobrepõem — não há offset a calibrar porque não há offset (§3.9); TC-MAN-15 tranca a construção |
 
 ---
 
@@ -237,6 +290,10 @@ Ramo `q.DELETE` no motor do dublê de `test-ia-conversa.js`, ao lado de `q.UPDAT
 - [ ] `grep -n "confirm:" tools/test-verbos-runtime.js` → presente no alvo do `montarChat`
 - [ ] `npm test` (backend) sem regressão; `npm run lint` (shell) exit 0; `npm run lint:docs` exit 0 com o OpenAPI regenerado
 - [ ] `docs/api/07_IA_Copiloto.md` documenta as duas actions e quem pode; `ia.http` tem os dois exemplos
+- [ ] `grep -c "podeAuditar" srv/ai-service.js` → **1** (só a manutenção; os três `before READ` não o consultam mais)
+- [ ] `grep -c "virtual mine" srv/ai-service.cds` → **0**; `grep -c "canContinue\|oRow.mine" apps/ctx-copilot/webapp/controller/Copilot.controller.js` → **0**
+- [ ] `grep -c "stripReadOnly\|chatReadOnly" apps/ctx-copilot/webapp/view/Copilot.view.xml apps/ctx-copilot/webapp/i18n/i18n.properties` → **0** nos dois
+- [ ] `grep -n "padding-bottom" apps/ctx-copilot/webapp/css/style.css` → na `.ctxComposer`; `grep -c "bottom: 0.5rem" …` → **0** na `.ctxComposerSend`
 
 ## 8. Ordem de execução
 
@@ -244,14 +301,16 @@ Ramo `q.DELETE` no motor do dublê de `test-ia-conversa.js`, ao lado de `q.UPDAT
 |---|---|---|
 | 1 | Bancada do backend: ramo `DELETE` no motor do dublê | backend |
 | 2 | Actions, handlers, a função de apagar a árvore, `ANULA`, as duas guardas | backend |
-| 3 | TC-MAN-1..8 e TC-MAN-12, com as 6 mutações | backend |
+| 2b | Visibilidade por dono sem exceção de papel nos três `before READ` e no agregado | backend |
+| 3 | TC-MAN-1..8, TC-MAN-12 e TC-MAN-13, com as mutações | backend |
 | 4 | Bancada do shell: `confirm` no alvo do `montarChat` | shell |
 | 5 | **Porta**: verificar o segundo alvo em navegador e decidir pelo P9 | shell |
 | 6 | Porta de dados, diálogos, i18n | shell |
-| 7 | TC-MAN-9/10/11 + a guarda de handlers do XML do `ctx-copilot` | shell |
+| 6b | O composer (Enviar irmão do campo, sem CSS) | shell |
+| 7 | TC-MAN-9/10/11 e TC-MAN-14/15 + a guarda de handlers do XML do `ctx-copilot` | shell |
 | 8 | Docs, `ia.http`, OpenAPI regenerado | backend |
 | 9 | Rebuild com conferência de CONTEÚDO; suítes e lints dos dois repos | — |
-| 10 | Deploy dos 2 MTAs + cadeia de 7 elos; registries e arquivamento | — |
+| 10 | Deploy dos 2 MTAs + cadeia de 10 elos; registries e arquivamento | — |
 
 ---
 
@@ -268,15 +327,15 @@ Ramo `q.DELETE` no motor do dublê de `test-ia-conversa.js`, ao lado de `q.UPDAT
 
 ### 9.2 Escopo do app
 
-Manutenção de conversas na coluna da lista. **Fora de escopo:** trilha de auditoria da camada de IA (P5 — frente própria, ADR-0018); `ActionSheet`/`Menu` como controle (§3.6); qualquer alteração no recorte, na busca ou no Desempenho (onda 1).
+Manutenção de conversas na coluna da lista, a lista escopada por dono (§3.8) e o conserto do composer (§3.9). **Fora de escopo:** trilha de auditoria da camada de IA (P5 — frente própria, ADR-0018); `ActionSheet`/`Menu` como controle (§3.6); reconciliação de identidade de `createdBy`, se o elo 9 a revelar; qualquer alteração no recorte, na busca ou no Desempenho (onda 1) — o `masterBar` não é tocado.
 
 ### 9.3 Integração com backend
 
-Duas actions novas, POST com CSRF no molde do `chat`, erro tipado verbatim. Nenhuma leitura nova: a lista já vem por `pageAi`.
+Duas actions novas, POST com CSRF no molde do `chat`, erro tipado verbatim. Nenhuma leitura nova: a lista já vem por `pageAi` — e é ela que passa a trazer `mine`, a coluna calculada do §3.8. Nenhum `$select` é introduzido na lista de conversas: a projeção é `{ *, … }` e a tela depende disso para receber a coluna.
 
 ### 9.4 UX
 
-Diagrama no §3.8. Confirmação destrutiva por `this.confirm()` do core, com o rótulo do botão sendo o verbo real ("Excluir", não "OK") e a mensagem **nomeando a conversa** e dizendo que é irreversível — e que o consumo já cobrado permanece no extrato (é o que o usuário não adivinha). Diálogo de rename que permanece aberto na recusa. Botões-ícone com tooltip. Sucesso com toast.
+Diagrama no §3.10. Confirmação destrutiva por `this.confirm()` do core, com o rótulo do botão sendo o verbo real ("Excluir", não "OK") e a mensagem **nomeando a conversa** e dizendo que é irreversível — e que o consumo já cobrado permanece no extrato (é o que o usuário não adivinha). Diálogo de rename que permanece aberto na recusa. Botões-ícone com tooltip. Sucesso com toast.
 
 ### 9.5 Fluxo inicial do usuário
 
@@ -286,12 +345,32 @@ Inalterado até o item da lista; a partir dele, o segundo alvo oferece Renomear 
 
 Renomear e excluir são do dono **ou** do `Admin`/`TenantAdmin` (P2); a UI oferece, o backend barra, e o erro do backend aparece verbatim. Excluir a conversa aberta devolve a tela ao estado de conversa nova.
 
+**CONTINUAR, porém, é só do dono** — e no copiloto isso não precisa de tela nenhuma: a lista é escopada por dono (§3.8), então a conversa que o usuário abre é sempre dele. A assimetria entre manter e continuar existe no **serviço**, e só se torna visível no dia em que a porta de auditoria ganhar o app que a consome.
+
 ### 9.7 Arquivos e integração no shell
 
-**Criar:** `webapp/view/fragments/ConversationActionsDialog.fragment.xml` e `RenameConversationDialog.fragment.xml`. **Modificar:** `webapp/service/Api.js`, `controller/Copilot.controller.js`, `view/Copilot.view.xml`, os dois `i18n*.properties`, `tools/test-verbos-runtime.js`. **Sem mudança** em manifest, datasources, rotas, approuter, cdm/tile. **Rebuild do `dist/` é parte da entrega.**
+**Criar:** `webapp/view/fragments/ConversationActionsDialog.fragment.xml` e `RenameConversationDialog.fragment.xml`. **Modificar:** `webapp/service/Api.js`, `controller/Copilot.controller.js`, `view/Copilot.view.xml`, `webapp/css/style.css` (o composer, §3.9), os dois `i18n*.properties`, `tools/test-verbos-runtime.js`. **Sem mudança** em manifest, datasources, rotas, approuter, cdm/tile. **Rebuild do `dist/` é parte da entrega.**
+
+### 9.9 Nota de fecho (2026-09-08)
+
+**A correção mais importante desta onda não estava no PLAN original.** Ela veio de uma pergunta do operador depois do primeiro deploy: *"não havia sido decidido que o usuário não pode ler conversas de outros usuários?"* A medição separou as duas coisas — a decisão do **serviço** (auditor lê tudo) estava escrita e era deliberada; o comportamento da **tela** (a lista misturar as conversas dos colegas) nunca foi decidido por ninguém. Caiu como consequência de a tela pedir a coleção sem filtro.
+
+O default foi invertido: leitura é do dono, sem exceção de papel, e auditar ganhou porta própria — especificada, não construída, porque publicá-la antes do app que a consome seria superfície sem consumidor. **Provado contra o serviço no ar:** o mesmo pedido, sob `AI.Read` e sob `TenantAdmin`, devolve as mesmas 5 conversas do usuário, num tenant que tem 13 e dois donos.
+
+E isso desfez parte do trabalho do mesmo dia: o `mine`, o modo somente-leitura e a faixa de aviso foram construídos para tornar legível uma conversa alheia que, pela decisão correta, não deve chegar à tela. Foi tratamento de sintoma sobre uma premissa minha que nunca foi verificada. Saíram do copiloto, e o caso que ficou **proíbe** o retorno deles.
+
+**As duas actions e os dois defeitos entregues.** `renameConversation` escreve `title` e nenhuma outra coluna — o invariante que protege a chave temporal do expurgo, provado por mutação. `deleteConversation` apaga a árvore em transação que reverte inteira, e o modo `ANULA` fez o produto cumprir o que o schema prometia desde a IA-F1c: **excluir um Sistema deixou de apagar as conversas daquele escopo.**
+
+**O 403 relatado pelo operador tinha o servidor certo e a tela errada.** Diagnóstico fechado por medição: só existem dois emissores de `ai_conversation_forbidden`, nenhum caminho de leitura rejeita, e o backend no ar era byte a byte o fonte. Com a confirmação de que a mensagem vinha **no envio**, o emissor é a guarda do `chat` — correta por desenho. O defeito estava um degrau acima: a conversa alheia não devia estar na lista. A correção não duplicou a regra no cliente, e não poderia — o id que o navegador conhece e o `req.user.id` que o servidor compara têm origens diferentes, e um filtro montado na tela esconderia as conversas do **próprio** usuário no dia em que divergissem. O invariante mede a AUSÊNCIA de qualquer recorte de dono no pedido, porque regra com duas sedes diverge.
+
+**O composer parou de disputar espaço com o texto.** O Enviar virou irmão do campo numa linha de flex, e o bloco ficou sem CSS próprio — a sobreposição deixou de ser possível pela estrutura, e não por um número bem escolhido. Foram DUAS tentativas com o botão fora do fluxo antes desta, as duas reprovadas em tela pelo operador: enquanto o botão for absoluto, alguma altura o devolve para cima do texto.
+
+**18 mutações, todas mordendo o caso certo** (9 no backend, 9 no shell). Quatro achados foram de **guarda inerte**, e o mais sério é do autor: a recusa de título vazio validava o retorno de `tituloDe`, que **nunca** devolve vazio — a guarda existia e não disparava. O TC-MAN-2 a pegou na primeira execução por exercitar os quatro vazios em vez de um.
+
+**Três achados de bancada** (dublê com assinatura trocada, `byId` sem o campo do diálogo, mutação que não aplicava por fim de linha) confirmam a Diretiva 10: a bancada precede a entrega, e o que ela não declara vira caso medindo vácuo. A lição do EOL virou **mecanismo** no script de mutação, não atenção.
 
 ### 9.8 Verificação do frontend
 
 - [ ] Técnico: os greps do §7; `check-view-integrity` verde com os dois fragmentos; `check-ux` verde (nenhum `MessageBox.confirm` cru)
 - [ ] Integração: `dist/` com o CONTEÚDO conferido (`renameConversation`, `deleteConversation`, os dois fragmentos presentes)
-- [ ] Funcional: os sete elos do §5.2, com o elo da porta (§3.6) conferido em navegador antes de seguir
+- [ ] Funcional: os dez elos do §5.2, com o elo da porta (§3.6) conferido em navegador antes de seguir; o elo 9 (`mine` das conversas antigas do operador) é o que decide se existe um segundo defeito, de identidade

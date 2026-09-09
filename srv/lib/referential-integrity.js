@@ -11,7 +11,10 @@
  * ══ O PRINCÍPIO (a decisão é por CLASSE, não caso a caso — PLAN §3.3) ══
  *   histórico/auditável  → BLOQUEIA  (409 com contagem; "desative, não exclua")
  *   estado operacional   → LIMPA     (apaga junto; não há trilha a preservar)
- *   linha terminal de fila → ANULA   (fk := NULL; "NULL = legado" já é a
+ *   diálogo do usuário   → ANULA     (fk := NULL e a LINHA SOBREVIVE — o valor
+ *                                     de auditoria dela não depende do pai)
+ *   linha terminal de fila → BLOQUEIA_ATIVOS_ANULA_TERMINAIS (bloqueia em voo,
+ *                                     anula o terminal; "NULL = legado" é a
  *                                     semântica documentada de Jobs)
  *   Composition existente → mantida  (deep-delete deliberado do ADR-0024)
  * Fila ATIVA (QUEUED/RUNNING) sempre BLOQUEIA: job em voo não perde o alvo.
@@ -33,6 +36,21 @@ const BLOQUEIA = 'BLOQUEIA';
 const LIMPA = 'LIMPA';
 const BLOQUEIA_ATIVOS_ANULA_TERMINAIS = 'BLOQUEIA_ATIVOS_ANULA_TERMINAIS';
 
+/**
+ * `ANULA` — anular puro: a FK do filho vira nula e a LINHA SOBREVIVE.
+ *
+ * Modo próprio, e não reuso de `BLOQUEIA_ATIVOS_ANULA_TERMINAIS`: aquele carrega
+ * uma checagem de job ativo (`activeWhere`) que não tem sentido para conversa, e
+ * reusá-lo obrigaria a inventar um `activeWhere` vazio — mecanismo sem defeito
+ * para fechar, que a próxima pessoa leria como bloqueio esquecido.
+ *
+ * A distinção que importa está em `LIMPA`: lá o filho é EVIDÊNCIA, que sem o pai
+ * deixa de significar; aqui o filho é o DIÁLOGO, cujo valor de auditoria — quem
+ * perguntou o quê, o que o assistente respondeu, quanto custou — não depende de
+ * o cadastro continuar existindo.
+ */
+const ANULA = 'ANULA';
+
 /** Fila em voo: enquanto o job não é terminal, o alvo dele não pode sumir. */
 const JOB_ATIVO = { status: { in: ['QUEUED', 'RUNNING'] } };
 
@@ -47,16 +65,17 @@ const CHILD_EDGES = [
     edges: [
       // Âncora do wizard: desanexar é ato explícito do admin (PATCH system=null).
       { entity: 'mav.context.Sources', fk: 'system_ID', mode: BLOQUEIA, label: 'Sources' },
-      // Escopo de conversa do copiloto (IA-F1c) — LIMPA, e a escolha é o
+      // Escopo de conversa do copiloto (IA-F1c) — ANULA, e a escolha é o
       // oposto da regra do resto do mapa DE PROPÓSITO. Nas outras arestas o
       // filho é evidência que exige o pai vivo para significar alguma coisa;
       // aqui o filho é o DIÁLOGO, cujo valor de auditoria (quem perguntou o
       // quê, o que o assistente respondeu, quanto custou) não depende do
       // cadastro continuar existindo. BLOQUEIA transformaria "conversei sobre
       // este sistema uma vez" em impedimento permanente de excluí-lo — o
-      // copiloto viraria uma trava no cadastro. A conversa fica com o escopo
-      // nulo e a tela mostra "(escopo removido)" (PLAN §6-R5).
-      { entity: 'mav.context.AiConversations', fk: 'system_ID', mode: LIMPA, label: 'AiConversations' },
+      // copiloto viraria uma trava no cadastro. A conversa SOBREVIVE com o
+      // escopo nulo e a tela mostra "(recorte removido)", que é o que o
+      // db/schema.cds e o PLAN da IA-F1c (R5) sempre prometeram.
+      { entity: 'mav.context.AiConversations', fk: 'system_ID', mode: ANULA, label: 'AiConversations' },
     ],
   },
   {
@@ -91,7 +110,7 @@ const CHILD_EDGES = [
       { entity: 'mav.context.CooldownStates', fk: 'source_ID', mode: LIMPA, label: 'CooldownStates' },
       // Escopo de conversa (IA-F1c): diálogo sobrevive ao cadastro — ver a
       // justificativa completa na aresta homônima de `Systems`.
-      { entity: 'mav.context.AiConversations', fk: 'source_ID', mode: LIMPA, label: 'AiConversations' },
+      { entity: 'mav.context.AiConversations', fk: 'source_ID', mode: ANULA, label: 'AiConversations' },
     ],
   },
   {
@@ -128,11 +147,27 @@ const CHILD_EDGES = [
       // registro de diálogo, não evidência de classificação — e a matriz já
       // está protegida por `Findings`/`Notifications`/`Extractions`: nenhuma
       // exclusão real passa a depender desta linha.
-      { entity: 'mav.context.AiConversations', fk: 'matrix_ID', mode: LIMPA, label: 'AiConversations' },
+      { entity: 'mav.context.AiConversations', fk: 'matrix_ID', mode: ANULA, label: 'AiConversations' },
       { entity: 'mav.context.Jobs', fk: 'matrix_ID', mode: BLOQUEIA_ATIVOS_ANULA_TERMINAIS, label: 'Jobs', activeWhere: JOB_ATIVO },
       { entity: 'mav.context.CooldownStates', fk: 'matrix_ID', mode: LIMPA, label: 'CooldownStates' },
       { entity: 'mav.context.AggregateStates', fk: 'matrix_ID', mode: LIMPA, label: 'AggregateStates' },
       { entity: 'mav.context.AggregateContributions', fk: 'matrix_ID', mode: LIMPA, label: 'AggregateContributions' },
+    ],
+  },
+  {
+    // A conversa NÃO é gravável por OData (a projeção é @readonly), mas o
+    // produto a APAGA por action (`deleteConversation`) — e as duas filhas não
+    // têm cascade nem constraint de banco. Sem esta classificação, a árvore
+    // mais perigosa do modelo ficaria fora do mapa exatamente por ser
+    // `@readonly`, que é o oposto do que o mapa existe para cobrir.
+    parent: 'mav.context.AiConversations',
+    edges: [
+      // O transcript e a medição do turno morrem com o diálogo: fora dele não
+      // significam nada, e mantê-los seria guardar respostas sem as perguntas.
+      // Quem executa é o handler da action, na ordem que a retenção usa; esta
+      // declaração é o que faz o guard exigir uma decisão para cada uma.
+      { entity: 'mav.context.AiMessages', fk: 'conversation_ID', mode: LIMPA, label: 'AiMessages' },
+      { entity: 'mav.context.AiTraces', fk: 'conversation_ID', mode: LIMPA, label: 'AiTraces' },
     ],
   },
 ];
@@ -211,6 +246,15 @@ async function cleanupOperationalRows(tx, parent, ids) {
       await tx.run(cds.ql.DELETE.from(edge.entity).where({ [edge.fk]: { in: alvo } }));
       continue;
     }
+    if (edge.mode === ANULA) {
+      // Anular puro: a linha SOBREVIVE sem o pai. Nenhuma checagem antes —
+      // diferente do modo abaixo, não há estado "em voo" que impeça soltar o
+      // vínculo de um diálogo já ocorrido.
+      await tx.run(
+        cds.ql.UPDATE(edge.entity).set({ [edge.fk]: null }).where({ [edge.fk]: { in: alvo } })
+      );
+      continue;
+    }
     if (edge.mode === BLOQUEIA_ATIVOS_ANULA_TERMINAIS) {
       // Chega aqui só se não há job ATIVO (findBlockers já barrou) — logo todo
       // job restante é terminal e vira "legado" com a fk nula.
@@ -226,6 +270,7 @@ module.exports = {
   COMPOSITION_KEPT,
   BLOQUEIA,
   LIMPA,
+  ANULA,
   BLOQUEIA_ATIVOS_ANULA_TERMINAIS,
   edgesOf,
   findBlockers,

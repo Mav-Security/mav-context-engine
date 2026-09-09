@@ -121,7 +121,16 @@ const TITLE_MAX_CHARS = 120;          // = `AiConversations.title : String(120)`
 const FOLLOW_UPS_MAX = 3;             // §3.5-f
 const FOLLOW_UP_MAX_CHARS = 80;       // §3.5-f
 
-/** Papéis que LEEM tudo para auditoria (continuar conversa segue sendo do dono). */
+/**
+ * Papéis de AUDITORIA.
+ *
+ * Desde 2026-09-08 eles NÃO leem as conversas alheias por este serviço — o
+ * copiloto é a tela de quem conversa, e leitura aqui é do dono, sem exceção. O
+ * que estes papéis governam neste arquivo é a MANUTENÇÃO (renomear/excluir a
+ * conversa de outro), decidida pelo operador para resolver a conversa de quem
+ * saiu da empresa e o pedido de titular de dados. Hoje ela não tem entrada em
+ * tela nenhuma; o consumidor previsto é o app de auditoria.
+ */
 const PAPEIS_DE_AUDITORIA = Object.freeze(['Admin', 'TenantAdmin']);
 
 /**
@@ -568,12 +577,12 @@ const _testables = Object.freeze({
 });
 
 module.exports = cds.service.impl(function () {
-  const { SELECT, INSERT, UPDATE } = cds.ql;
+  const { SELECT, INSERT, UPDATE, DELETE } = cds.ql;
 
   /** Identidade do turno — a mesma que grava `createdBy` e a que a guarda compara. */
   const idDe = (req) => (req.user && req.user.id) || 'anonymous';
 
-  /** `Admin`/`TenantAdmin` LEEM tudo (auditoria); continuar segue sendo do dono. */
+  /** `Admin`/`TenantAdmin`: MANTÊM a conversa de outro. Ler e continuar são do dono. */
   const podeAuditar = (req) => PAPEIS_DE_AUDITORIA.some(
     (papel) => !!(req.user && typeof req.user.is === 'function' && req.user.is(papel)));
 
@@ -616,29 +625,44 @@ module.exports = cds.service.impl(function () {
     };
   }
 
-  // ══ VISIBILIDADE POR DONO (PLAN §3.6) — guarda E call site ═════════════════
+  // ══ VISIBILIDADE POR DONO — SEM EXCEÇÃO NESTE SERVIÇO ══════════════════════
   //
   // GUARDA: sem estes três handlers, qualquer usuário com `AI.Read` leria as
   // conversas, as mensagens e os traces de TODOS os colegas do tenant — texto
   // livre que pode citar pessoas, incidentes e nomes. A UI esconder não conta:
   // a projeção é OData e responde a qualquer `$filter` que o cliente montar.
   //
+  // ── POR QUE NEM O AUDITOR PASSA AQUI (diretriz do operador, 2026-09-08) ────
+  // Até esta data os três handlers abriam exceção para `Admin`/`TenantAdmin`,
+  // sob o princípio "auditar é ler". O princípio continua válido — o que mudou é
+  // ONDE ele vive. Este serviço é o do COPILOTO: um usuário conversando sobre o
+  // próprio recorte. Auditoria é outra tela, com outro propósito, e vai ter a
+  // PORTA PRÓPRIA dela (uma projeção de auditoria, restrita aos papéis de
+  // auditoria) — decisão registrada para quando o app nascer.
+  //
+  // O efeito medido da exceção anterior: a lista do `ctx-copilot` mostrava, ao
+  // TenantAdmin, as conversas dos colegas misturadas às dele. Ninguém decidiu
+  // isso para aquela tela — ela pede a coleção sem filtro e recebia o que o
+  // papel permitisse. Um app herdava visibilidade de auditoria por acidente do
+  // papel de quem o abriu, sem pedi-la em lugar nenhum.
+  //
+  // O default passa a ser RESTRITIVO: quem quiser a visão de auditoria tem de
+  // pedi-la por uma porta que diga isso no nome. Uma tela nova nasce vendo só o
+  // que é do usuário, e precisa de um ato deliberado para ver mais.
+  //
   // O call site correspondente vive no handler de `chat`, que recusa continuar
   // conversa de outro dono com `ai_conversation_forbidden` — ler e continuar são
   // duas portas, e fechar só uma deixa a outra aberta.
 
   this.before('READ', 'AiConversations', (req) => {
-    if (podeAuditar(req)) return;
     req.query.where({ createdBy: idDe(req) });
   });
 
   this.before('READ', 'AiTraces', (req) => {
-    if (podeAuditar(req)) return;
     req.query.where({ createdBy: idDe(req) });
   });
 
   this.before('READ', 'AiMessages', async (req) => {
-    if (podeAuditar(req)) return;
     // `AiMessages` não tem `createdBy`: o dono da mensagem é o dono da CONVERSA
     // (uma coluna repetida divergiria no dia em que alguém gravasse só uma das
     // duas). E a associação `conversation` está EXCLUÍDA da projeção — de
@@ -1178,13 +1202,15 @@ module.exports = cds.service.impl(function () {
     if (!conversationId) return req.reject(asError(fieldRequired('conversation')));
     const tenant = req.tenant;
     const dono = idDe(req);
-    const auditor = podeAuditar(req);
 
     const lido = await cds.tx({ tenant }, async (db) => {
       const conversa = await db.run(SELECT.one.from(ENT_CONVERSATIONS)
         .columns('ID', 'turns', 'createdBy').where({ ID: conversationId }));
       if (!conversa) return { erro: aiConversationNotFound(String(conversationId)) };
-      if (!auditor && conversa.createdBy !== dono) {
+      // Dono, e só. A exceção de auditoria saiu daqui junto com a dos três
+      // `before('READ')`: os números de uma conversa são leitura dela, e leitura
+      // neste serviço é do dono. A tela de auditoria terá a porta própria.
+      if (conversa.createdBy !== dono) {
         return { erro: aiConversationForbidden(String(conversationId)) };
       }
       // COLUNAS NOMEADAS, nunca `*`: `output` é LargeString e somar tokens não
@@ -1197,6 +1223,112 @@ module.exports = cds.service.impl(function () {
     });
     if (lido.erro) return req.reject(asError(lido.erro));
     return estatisticasDe(lido.conversa, lido.traces);
+  });
+
+  // ══ Manutenção da conversa (PLAN §3.2 e §3.3) ════════════════════════════
+
+  /**
+   * Resolve a conversa e decide se ESTE usuário pode mantê-la.
+   *
+   * Manter (renomear/excluir) é do dono OU do auditor — extensão deliberada da
+   * assimetria (PLAN P2). CONTINUAR segue sendo só do dono, e essa guarda é
+   * outra, em `:800`: as duas não se confundem porque respondem perguntas
+   * diferentes sobre a mesma linha.
+   */
+  const resolverParaManutencao = async (db, req, conversationId) => {
+    const conversa = await db.run(SELECT.one.from(ENT_CONVERSATIONS)
+      .columns('ID', 'title', 'createdBy').where({ ID: conversationId }));
+    if (!conversa) return { erro: aiConversationNotFound(String(conversationId)) };
+    if (conversa.createdBy !== idDe(req) && !podeAuditar(req)) {
+      return { erro: aiConversationForbidden(String(conversationId)) };
+    }
+    return { conversa };
+  };
+
+  /**
+   * `renameConversation` — escreve a coluna `title` e NENHUMA outra.
+   *
+   * Não é zelo de estilo. `lastAt` é a chave temporal do expurgo, e o mapa de
+   * retenção explica que a conversa envelhece PELO USO: um `set({ title, lastAt:
+   * agora })` — a forma que sai por reflexo — rejuvenesceria por um ato que não
+   * é uso, adiando por mais 90 dias o expurgo de uma conversa parada, com a
+   * suíte verde, a lista reordenando e ninguém ligando uma coisa à outra.
+   *
+   * Acima de 120 não é recusa: `tituloDe` trunca, como faz no título que nasce
+   * da primeira pergunta. Recusar o que a coluna aceita truncado seria inventar
+   * uma regra que o produto não tem.
+   */
+  this.on('renameConversation', async (req) => {
+    const conversationId = req.data.conversation;
+    if (!conversationId) return req.reject(asError(fieldRequired('conversation')));
+
+    // A recusa olha o BRUTO, não o normalizado: `tituloDe` nunca devolve vazio
+    // — ele cai em `'…'` de propósito, porque o título que nasce da primeira
+    // pergunta precisa existir mesmo quando a pergunta é só espaço. Validar o
+    // retorno dele aqui seria uma guarda que nunca dispara, e o usuário salvaria
+    // um título `'…'` achando que renomeou.
+    if (!String(req.data.title ?? '').trim()) return req.reject(asError(fieldRequired('title')));
+    const titulo = tituloDe(req.data.title);
+
+    const feito = await cds.tx({ tenant: req.tenant }, async (db) => {
+      const { conversa, erro } = await resolverParaManutencao(db, req, conversationId);
+      if (erro) return { erro };
+      await db.run(UPDATE(ENT_CONVERSATIONS).set({ title: titulo }).where({ ID: conversa.ID }));
+      return {};
+    });
+    if (feito.erro) return req.reject(asError(feito.erro));
+    return undefined;
+  });
+
+  /**
+   * `deleteConversation` — apaga a ÁRVORE, numa transação que reverte inteira.
+   *
+   * A ordem é a mesma que o expurgo usa, e pelo mesmo motivo: cada `DELETE`
+   * encontra vazio o conjunto que o referenciava.
+   *
+   *   AiMessages (conversation_ID) → AiTraces (conversation_ID) → AiConversations (ID)
+   *
+   * NADA no sistema avisa se um passo faltar. As duas arestas são `Association`,
+   * não `Composition` — o CAP não faz deep-delete —, e o produto não gera
+   * constraint de integridade: apagar a conversa apaga UMA linha e o banco fica
+   * calado com as filhas penduradas.
+   *
+   * Por que a atomicidade não é zelo: numa exclusão parcial a mensagem órfã
+   * continua ocupando o `clientTurnId` da UNIQUE **global** do tenant. Um
+   * reenvio com aquele id passa pelo fast-path como turno novo, PAGA planner e
+   * resposta, colide na UNIQUE no INSERT e devolve 500. "Apagou a conversa mas
+   * as mensagens ficaram" não é estado degradado tolerável — é armadilha que
+   * detona longe, cobrando duas gerações para devolver erro.
+   */
+  const apagarArvoreDaConversa = async (db, conversationId) => {
+    const mensagens = await db.run(DELETE.from(ENT_MESSAGES).where({ conversation_ID: conversationId }));
+    const traces = await db.run(DELETE.from(ENT_TRACES).where({ conversation_ID: conversationId }));
+    const conversa = await db.run(DELETE.from(ENT_CONVERSATIONS).where({ ID: conversationId }));
+    return {
+      mensagens: affectedRows(mensagens, LOG),
+      traces: affectedRows(traces, LOG),
+      conversa: affectedRows(conversa, LOG),
+    };
+  };
+
+  this.on('deleteConversation', async (req) => {
+    const conversationId = req.data.conversation;
+    if (!conversationId) return req.reject(asError(fieldRequired('conversation')));
+
+    const feito = await cds.tx({ tenant: req.tenant }, async (db) => {
+      const { conversa, erro } = await resolverParaManutencao(db, req, conversationId);
+      if (erro) return { erro };
+      const apagado = await apagarArvoreDaConversa(db, conversa.ID);
+      // A conversa existia — foi lida duas linhas acima. Sumir aqui significa
+      // que outro caminho a apagou no meio da transação; a exceção reverte tudo
+      // e o cliente recebe erro, em vez de um "excluído" que não excluiu.
+      if (apagado.conversa !== 1) {
+        throw new Error(`deleteConversation: a conversa ${conversationId} não foi apagada (${apagado.conversa} linha(s))`);
+      }
+      return { apagado };
+    });
+    if (feito.erro) return req.reject(asError(feito.erro));
+    return undefined;
   });
 });
 

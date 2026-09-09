@@ -159,3 +159,35 @@ Accept-Language: pt-BR
 #   ai_scope_not_found (404)         system/source/matrix inexistente no tenant
 #   ai_conversation_not_found (404)  conversation inexistente no tenant
 #   ai_conversation_busy (409)       outro turno concluiu entre as fases deste
+
+### 15. RENOMEAR a conversa — escreve `title` e NADA mais
+# `lastAt` é a chave temporal do expurgo, e a conversa envelhece pelo USO:
+# renomear não é uso. Confira depois no request 12 que `lastAt` não mudou —
+# um rename que a tocasse adiaria o expurgo em 90 dias sem nada acusar.
+# Vazio → 400 field_required. Acima de 120 NÃO é recusa: é truncado.
+POST {{ai}}/renameConversation
+Content-Type: application/json
+
+{
+  "conversation": "<uuid-da-conversa-do-request-7>",
+  "title": "Falhas de autenticação no IAS — semana 36"
+}
+
+### 16. EXCLUIR a conversa — árvore inteira, atômica, IRREVERSÍVEL
+# Apaga AiMessages → AiTraces → AiConversations numa transação que reverte
+# inteira em qualquer falha. Não deixa trilha de auditoria (decisão registrada).
+# O consumo já cobrado PERMANECE no extrato: o metering grava em
+# ConsumptionCounters, e AiTraces não participa dele.
+# Dono ou Admin/TenantAdmin; terceiro recebe 403 ai_conversation_forbidden.
+POST {{ai}}/deleteConversation
+Content-Type: application/json
+
+{
+  "conversation": "<uuid-da-conversa-do-request-7>"
+}
+
+### 17. Prova de que a exclusão não deixou órfã (rodar DEPOIS do request 16)
+# As duas coleções têm de voltar VAZIAS para aquele id. Sobrar linha aqui
+# significa exclusão parcial — e a mensagem órfã continua ocupando o
+# clientTurnId da UNIQUE global do tenant.
+GET {{ai}}/AiMessages?$filter=conversationId eq <uuid-da-conversa-do-request-7>&$top=5

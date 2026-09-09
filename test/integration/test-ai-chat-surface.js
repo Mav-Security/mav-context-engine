@@ -20,9 +20,9 @@
 //   • FILTERED NO MEIO: a recusa vira linha `assistant` com `content` NULO e
 //     trace `FILTERED` — e o turno SEGUINTE funciona, sem a string "null"
 //     viajando como fala do assistente.
-//   • VISIBILIDADE: a projeção OData é a porta real. Usuário B não lê as
-//     conversas de A nem com `$filter` próprio; `Admin` lê todas e NÃO
-//     continua conversa alheia.
+//   • VISIBILIDADE: a projeção OData é a porta real. Leitura é do DONO, sem
+//     exceção de papel: B não lê as de A nem com `$filter` próprio, e nem o
+//     `Admin` lê alheia por aqui (auditar tem porta própria — §4.2 do contrato).
 //   • TRANSAÇÕES CURTAS (TC-IAC2-15 / DT-CTX-AI-TX-ABERTA-01): `cds.tx` é
 //     instrumentado com spans e o transporte anota QUAIS spans estavam abertos
 //     no instante da chamada ao modelo. A invariante do PLAN §3.1 é
@@ -581,7 +581,7 @@ function contextoDoPrompt(template) {
   // ═══════════════════════════════════════════════════════════════════════════
   // TC-IAC2-8 — visibilidade pela projeção OData
   // ═══════════════════════════════════════════════════════════════════════════
-  await check('TC-IAC2-8: B não lê as conversas de A (nem com $filter próprio); Admin lê todas mas NÃO continua a alheia', async () => {
+  await check('TC-IAC2-8: leitura é do DONO — B não lê as de A (nem com $filter próprio), e nem o Admin lê alheia por este serviço', async () => {
     const seed = await semear('visib', [{ diasAtras: 1, criticality: 'HIGH' }]);
     const A = 'visib-a@teste';
     const B = 'visib-b@teste';
@@ -619,9 +619,15 @@ function contextoDoPrompt(template) {
     assert.strictEqual(comFiltro.length, 0,
       `B pediu explicitamente as conversas de A e recebeu ${comFiltro.length}`);
 
+    // O AUDITOR também não lê o alheio POR ESTE SERVIÇO. Este é o serviço do
+    // copiloto — alguém conversando sobre o próprio recorte. Enquanto o bypass
+    // de papel vivia aqui, a lista do `ctx-copilot` mostrava ao TenantAdmin as
+    // conversas dos colegas, e nenhuma tela decidiu isso: ela pede a coleção sem
+    // filtro e recebia o que o papel permitisse. Auditar segue legítimo, por uma
+    // projeção própria criada com o app que a consome (07_IA_Copiloto §4.2).
     const vistoPorAdm = idsDe(await como(ADM, ADMIN)((tx) => tx.run(SELECT.from(ENT_CONV))));
-    assert.ok(vistoPorAdm.includes(rA.conversationId) && vistoPorAdm.includes(rB.conversationId),
-      'Admin/TenantAdmin leem TODAS as conversas do tenant (auditoria)');
+    assert.ok(!vistoPorAdm.includes(rA.conversationId) && !vistoPorAdm.includes(rB.conversationId),
+      `o papel de auditoria voltou a ler conversas alheias por este serviço (viu ${vistoPorAdm.length})`);
 
     // `AiMessages` não tem `createdBy`: o dono é o da CONVERSA, e a guarda
     // restringe pela lista de conversas visíveis.

@@ -203,11 +203,19 @@ A entrada precisa responder sozinha: **o que mudou, onde (arquivo:linha da guard
 Quando uma entrega passa nas duas primeiras portas do DoD mas a validação em runtime não pôde ser executada, abre-se uma DT com este formato — e o par PLAN/PROMPT **não** vai para `done/` enquanto ela estiver aberta:
 
 ```markdown
-- **ID:** DT-VALIDATION-RUNTIME-PENDING-01
+- **ID:** DT-VALIDATION-RUNTIME-PENDING-<NN>   ← o próximo NÚMERO LIVRE, nunca "01"
 - **Comando exato:** <o comando que valida, pronto para colar>
 - **Output esperado:** <o que deve aparecer, concreto>
 - **Bloqueador:** <por que não pôde rodar agora>
 ```
+
+**O `<NN>` obedece à regra de ID imutável do §6.1, e por isso NÃO se recicla.** Antes de escolher o número, meça o que já foi usado — nos quatro registries, incluindo a RESOLVIDA:
+
+```bash
+grep -rho "DT-VALIDATION-RUNTIME-PENDING-[0-9]*" docs/debt docs/work/done/DIVIDA_TECNICA_RESOLVIDA.md | sort -u
+```
+
+Pegue o **próximo acima do maior**. Um número reusado quebra o passo de conferência do fechamento (§8): o `grep` do ID devolve a entrada de fechamento de **outra** dívida, e quem seguir o checklist remove dos registries ativos uma DT que nunca foi fechada. Uma versão anterior deste modelo trazia `-01` literal, e a série virou um contador reciclado — `-01`, `-03`, `-04`, `-05` e `-06` nomearam mais de uma dívida cada.
 
 ---
 

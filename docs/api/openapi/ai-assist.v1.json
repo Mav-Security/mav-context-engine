@@ -1283,6 +1283,40 @@
         ]
       }
     },
+    "/deleteConversation": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "conversation": {
+                    "example": "01234567-89ab-cdef-0123-456789abcdef",
+                    "format": "uuid",
+                    "nullable": true,
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "description": "Action parameters"
+        },
+        "responses": {
+          "204": {
+            "description": "Success"
+          },
+          "4XX": {
+            "$ref": "#/components/responses/error"
+          }
+        },
+        "summary": "Invokes action deleteConversation",
+        "tags": [
+          "Service Operations"
+        ]
+      }
+    },
     "/explainFinding": {
       "post": {
         "requestBody": {
@@ -1324,6 +1358,45 @@
           }
         },
         "summary": "Invokes action explainFinding",
+        "tags": [
+          "Service Operations"
+        ]
+      }
+    },
+    "/renameConversation": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "conversation": {
+                    "example": "01234567-89ab-cdef-0123-456789abcdef",
+                    "format": "uuid",
+                    "nullable": true,
+                    "type": "string"
+                  },
+                  "title": {
+                    "maxLength": 120,
+                    "nullable": true,
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "description": "Action parameters"
+        },
+        "responses": {
+          "204": {
+            "description": "Success"
+          },
+          "4XX": {
+            "$ref": "#/components/responses/error"
+          }
+        },
+        "summary": "Invokes action renameConversation",
         "tags": [
           "Service Operations"
         ]
