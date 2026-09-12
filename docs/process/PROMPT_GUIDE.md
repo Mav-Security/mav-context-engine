@@ -331,6 +331,8 @@ Na redação do PROMPT:
 - **Nenhum teste, doc de API, coleção de requests ou item de checklist referencia código comentado** — se referenciar, ou o item tem consumidor (descomente) ou a referência é falsa (remova).
 - Etapa que **traz o call site** de um item pendente descomenta na mesma etapa e o cita na validação: guarda **e** call site com `arquivo:linha`, como qualquer gap fechado (§6.7).
 - Ao ler o repo antes de executar (Diretiva 3), tratar bloco `PENDENTE-CONSUMIDOR` como **desenho**, nunca como código existente: ele não roda, não tem coluna no banco e não está testado.
+- **Consumidor de coluna é leitor** ([cap-backend §4 regra 6](../standards/cap-backend.md)): etapa que grava numa coluna nova sem etapa que a leia entrega a coluna comentada, não ativa.
+- **A última ETAPA roda o inventário e decide — nada é herdado** ([TEMPLATE_PROMPT N+1.0](templates/TEMPLATE_PROMPT.md)): `grep -rn "PENDENTE-CONSUMIDOR" db/ srv/ mtx/ apps/ tools/`. Marcador cuja frente é esta entrega, ou cujo par já está em `docs/work/done/`, é consumido ou removido aqui; os demais ficam listados com a frente dona. Todo símbolo novo da entrega sem consumidor (export, coluna com escritor e sem leitor, handler, chave i18n) recebe uma de três decisões: call site citado, comentado com marcador e frente, ou apagado. É o que preserva a liberdade de escrever o código completo no momento do desenho sem deixar sobra: o custo vai para o fim, e lá é mecânico. Quando a guarda `scripts/check-exports-sem-consumidor.js` existir, `--diff HEAD` faz a lista.
 
 ### 6.11 Costura de custo recorrente descoberta na execução — finding, nunca expansão de escopo
 
@@ -459,7 +461,7 @@ Todo PROMPT que resolve, descarta ou cria dívidas inclui como **última etapa**
 - [ ] Formato B: 7 Diretivas presentes; ETAPA 0 bloqueadora cobrindo toda premissa externa.
 - [ ] Cada ETAPA com Validação Estática; pelo menos 1 ETAPA com Runtime (comando + output concreto) ou justificativa `n/a`.
 - [ ] Guardas novas com teste discriminador previsto.
-- [ ] Item sem consumidor previsto entra comentado com `PENDENTE-CONSUMIDOR(<frente>)`; nada comentado é referenciado por teste/doc/checklist (§6.10).
+- [ ] Item sem consumidor previsto entra comentado com `PENDENTE-CONSUMIDOR(<frente>)`; nada comentado é referenciado por teste/doc/checklist; a última etapa decide cada marcador da frente que fecha e cada símbolo novo sem consumidor (§6.10, N+1.0).
 - [ ] Etapa de registro de parâmetros, se aplicável (§6.2).
 - [ ] Última etapa: sincronização de `docs/debt/` + arquivamento em `docs/work/done/` (§7.2).
 - [ ] Nenhuma etapa de git.

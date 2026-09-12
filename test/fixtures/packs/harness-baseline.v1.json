@@ -1,0 +1,122 @@
+{
+  "packId": "harness-baseline",
+  "name": {
+    "pt": "Harness — baseline de teste",
+    "en": "Harness — test baseline"
+  },
+  "area": "SECURITY",
+  "version": "1.0.2",
+  "baselineProtected": true,
+  "description": {
+    "pt": "Regras mínimas de vigilância sobre o Audit Log do SAP BTP: autenticação, confiança, autorização e credenciais. Instalada como baseline protegida — não removível nem desativável.",
+    "en": "Minimum watch rules over the SAP BTP Audit Log: authentication, trust, authorization and credentials. Installed as a protected baseline — it cannot be removed or deactivated."
+  },
+  "rules": [
+    {
+      "ruleKey": "auth-failed",
+      "name": {
+        "pt": "Falha de autenticação",
+        "en": "Authentication failure"
+      },
+      "description": {
+        "pt": "Tentativa de login rejeitada. Isolada é ruído; em volume, indica ataque de força bruta ou credencial vazada.",
+        "en": "Rejected sign-in attempt. On its own it is noise; in volume it points to brute force or a leaked credential."
+      },
+      "field": "eventType",
+      "operator": "EQ",
+      "value": "authentication.failed",
+      "criticality": "MEDIUM",
+      "cooldownMinutes": 15,
+      "notify": true
+    },
+    {
+      "ruleKey": "destination-changed",
+      "name": {
+        "pt": "Destination criada ou alterada",
+        "en": "Destination created or changed"
+      },
+      "description": {
+        "pt": "Destination governa para onde a plataforma se conecta e com que credencial — alteração muda a superfície de integração.",
+        "en": "A destination governs where the platform connects and with which credential — a change moves the integration surface."
+      },
+      "field": "eventType",
+      "operator": "IN_LIST",
+      "value": [
+        "destination.created",
+        "destination.updated",
+        "destination.deleted"
+      ],
+      "criticality": "HIGH",
+      "cooldownMinutes": 60,
+      "notify": true
+    },
+    {
+      "ruleKey": "role-collection-changed",
+      "name": {
+        "pt": "Role collection atribuída ou revogada",
+        "en": "Role collection assigned or revoked"
+      },
+      "description": {
+        "pt": "Mudança de autorização efetiva de um usuário: o caminho mais curto para escalonamento de privilégio.",
+        "en": "A change to a user's effective authorization: the shortest path to privilege escalation."
+      },
+      "field": "eventType",
+      "operator": "CONTAINS",
+      "value": "rolecollection",
+      "criticality": "HIGH",
+      "cooldownMinutes": 60,
+      "notify": true
+    },
+    {
+      "ruleKey": "trust-config-changed",
+      "name": {
+        "pt": "Configuração de confiança (IdP) alterada",
+        "en": "Trust configuration (IdP) changed"
+      },
+      "description": {
+        "pt": "Trust configuration define quem pode emitir identidade aceita pelo subaccount — alteração indevida permite personificação.",
+        "en": "The trust configuration defines who may issue an identity the subaccount accepts — an improper change enables impersonation."
+      },
+      "field": "eventType",
+      "operator": "CONTAINS",
+      "value": "trust",
+      "criticality": "CRITICAL",
+      "cooldownMinutes": 30,
+      "notify": true
+    },
+    {
+      "ruleKey": "user-created",
+      "name": {
+        "pt": "Usuário criado",
+        "en": "User created"
+      },
+      "description": {
+        "pt": "Criação de identidade no subaccount — acompanha onboarding legítimo e também persistência de invasor.",
+        "en": "Identity created in the subaccount — it follows legitimate onboarding and also attacker persistence."
+      },
+      "field": "eventType",
+      "operator": "EQ",
+      "value": "user.created",
+      "criticality": "MEDIUM",
+      "cooldownMinutes": 60,
+      "notify": true
+    },
+    {
+      "ruleKey": "service-binding-emitted",
+      "name": {
+        "pt": "Service key / binding emitido",
+        "en": "Service key / binding issued"
+      },
+      "description": {
+        "pt": "Service keys e bindings são credenciais de longa duração para acesso programático: emissão fora de processo é risco direto de vazamento. O Audit Log do BTP registra ambos como service_bindings (vocabulário canônico 'service-binding.*' — medido na F4).",
+        "en": "Service keys and bindings are long-lived credentials for programmatic access: issuing one outside the process is a direct leak risk. The BTP Audit Log records both as service_bindings (canonical vocabulary 'service-binding.*' — measured in F4)."
+      },
+      "field": "eventType",
+      "operator": "CONTAINS",
+      "value": "service-binding",
+      "criticality": "HIGH",
+      "cooldownMinutes": 60,
+      "notify": true
+    }
+  ]
+}

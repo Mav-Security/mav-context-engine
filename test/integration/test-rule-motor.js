@@ -297,14 +297,15 @@ async function rejects(promise, expectedCode) {
 
   // ── Content packs ────────────────────────────────────────────────────────
   await check('TC-F2-4: pack instala, é idempotente e a baseline fica protegida', async () => {
-    const first = await call('installContentPack', { packId: 'btp-audit-baseline' });
+    const first = await call('installContentPack', { packId: 'btp-auditlog-compliance' });
     assert.strictEqual(first.skipped, false);
-    assert.strictEqual(first.rulesCreated, 6, `esperava 6 regras, vieram ${first.rulesCreated}`);
+    const esperadas = packsCatalog.byId('btp-auditlog-compliance').rules.length;
+    assert.strictEqual(first.rulesCreated, esperadas, `esperava ${esperadas} regras, vieram ${first.rulesCreated}`);
     // O pack VIRA matriz (ADR-0024): o chamador recebe o ponteiro do que ativar.
     assert.ok(first.matrixId, 'installContentPack não devolveu a matriz gerenciada');
 
     const packRules = await as((tx) => tx.run(SELECT.from(Rules).where({ origin: 'PACK' })));
-    assert.strictEqual(packRules.length, 6);
+    assert.strictEqual(packRules.length, esperadas);
     assert.ok(packRules.every((r) => r.baselineProtected === true), 'baselineProtected não herdada do pack');
     assert.ok(packRules.every((r) => r.currentVersionNo === 1), 'regra de pack sem versão publicada');
 
@@ -312,7 +313,7 @@ async function rejects(promise, expectedCode) {
     // recém-instalado: comparado contra o catálogo REAL, não só verificado como
     // truthy. Gravar a chave errada aqui reabriria a DT-CTX-PACK-RULEKEY-01 em
     // silêncio — o sync trataria o rename seguinte como remove+create.
-    const catalogo = packsCatalog.byId('btp-audit-baseline');
+    const catalogo = packsCatalog.byId('btp-auditlog-compliance');
     assert.deepStrictEqual(
       new Map(packRules.map((r) => [r.name, r.ruleKey])),
       // O catálogo é bilíngue e o banco guarda o canônico en ([ADR-0032]):
@@ -323,11 +324,11 @@ async function rejects(promise, expectedCode) {
 
     // Idempotência: segunda instalação não duplica nada — e devolve a MESMA
     // matriz, porque o chamador precisa do mesmo ponteiro nas duas passadas.
-    const second = await call('installContentPack', { packId: 'btp-audit-baseline' });
+    const second = await call('installContentPack', { packId: 'btp-auditlog-compliance' });
     assert.deepStrictEqual({ created: second.rulesCreated, skipped: second.skipped }, { created: 0, skipped: true });
     assert.strictEqual(second.matrixId, first.matrixId, 'reinstalação apontou para outra matriz');
     const afterSecond = await as((tx) => tx.run(SELECT.from(Rules).where({ origin: 'PACK' })));
-    assert.strictEqual(afterSecond.length, 6, 'segunda instalação duplicou regras');
+    assert.strictEqual(afterSecond.length, esperadas, 'segunda instalação duplicou regras');
 
     // GUARDA (M2): baseline não pode ser removida nem desativada.
     const target = packRules[0];
@@ -352,10 +353,11 @@ async function rejects(promise, expectedCode) {
     // `connectivity-baseline`) e amarrar o caso ao tamanho fazia o pack novo
     // derrubar um teste que não é sobre ele.
     assert.ok(list.length >= 2, `catálogo com ${list.length} pack(s) — o de conectividade sumiu?`);
-    const baseline = list.find((p) => p.packId === 'btp-audit-baseline');
-    assert.ok(baseline, 'btp-audit-baseline ausente do catálogo');
-    assert.strictEqual(baseline.installed, true);
-    assert.strictEqual(baseline.ruleCount, 6);
+    const compliance = list.find((p) => p.packId === 'btp-auditlog-compliance');
+    assert.ok(compliance, 'btp-auditlog-compliance ausente do catálogo');
+    assert.strictEqual(compliance.installed, true);
+    assert.strictEqual(compliance.ruleCount, packsCatalog.byId('btp-auditlog-compliance').rules.length);
+    assert.ok(!list.some((p) => ['btp-audit-baseline', 'btp-auditlog-corpus'].includes(p.packId)), 'pack descontinuado servido pelo catálogo');
     // Pack opt-in (F4c): está no catálogo e NÃO nasce instalado — o cliente
     // decide se quer ser avisado de silêncio de fonte.
     const conectividade = list.find((p) => p.packId === 'connectivity-baseline');
@@ -697,7 +699,7 @@ async function rejects(promise, expectedCode) {
 
   let mavMatrix;
   await check('TC-M11: desativar a matriz MAV/baseline é PERMITIDO (200 + trilha) e a detecção dela cala', async () => {
-    const pack = await as((tx) => tx.run(SELECT.one.from(ContentPacks).where({ packId: 'btp-audit-baseline' })));
+    const pack = await as((tx) => tx.run(SELECT.one.from(ContentPacks).where({ packId: 'btp-auditlog-compliance' })));
     mavMatrix = pack.matrix_ID;
     assert.ok(mavMatrix, 'o pack instalado não ficou ligado a matriz nenhuma');
 
@@ -707,11 +709,13 @@ async function rejects(promise, expectedCode) {
       active: m.active, status: m.status, publishedVersion: m.publishedVersion,
     }, { origin: 'MAV', baselineProtected: true, active: false, status: 'published', publishedVersion: 1 },
       'a matriz gerenciada não nasceu MAV/protegida/INATIVA publicada na v1');
-    assert.strictEqual((await bindingsOf(mavMatrix)).length, 6, 'a matriz do pack não vinculou as 6 regras do catálogo');
+    assert.strictEqual((await bindingsOf(mavMatrix)).length, packsCatalog.byId('btp-auditlog-compliance').rules.length,
+      'a matriz do pack não vinculou todas as regras do catálogo');
 
     const on = await call('setMatrixActive', { matrix: mavMatrix, active: true });
     assert.strictEqual(on.active, true, 'a baseline não pôde ser ATIVADA');
-    await seedEvent('authentication.failed');
+    // `source.silent` casa `audit-source-silent` do pack (cooldown 0).
+    await seedEvent('source.silent');
     await classify();
     const detectados = (await findingsOf(mavMatrix)).length;
     assert.ok(detectados > 0, 'baseline ativa não detectou nada');
@@ -729,7 +733,7 @@ async function rejects(promise, expectedCode) {
     assert.ok(off.activeChangedBy, 'desligar sem autor na trilha');
     assert.ok(Number.isFinite(Date.parse(off.activeChangedAt)), 'desligar sem data legível na trilha');
 
-    await seedEvent('authentication.failed');
+    await seedEvent('source.silent');
     await classify();
     assert.strictEqual((await findingsOf(mavMatrix)).length, detectados,
       'a matriz desativada continuou detectando');
@@ -924,7 +928,7 @@ async function rejects(promise, expectedCode) {
     // nenhum: `plan.toKey`, o `ruleKey` das regras criadas e a preservação do
     // `enabled` viviam sem rede. Este caso roda a função com o ctx EXATO da
     // política (`srv/worker/loop.js:190`), a partir do estado real da frota:
-    // pack em 1.0.1 e regras sem chave.
+    // pack numa versão anterior à do catálogo e regras sem chave.
     //
     // Os trechos de `ContentPacks.enabled/origin` e do pack USER saíram com o
     // ADR-0024: ativação virou da MATRIZ (TC-M11) e `copyContentPack` morreu.
@@ -932,16 +936,16 @@ async function rejects(promise, expectedCode) {
     const CP = 'mav.context.ContentPacks';
     const R = 'mav.context.Rules';
     const RV = 'mav.context.RuleVersions';
-    const catalogo = packsCatalog.byId('btp-audit-baseline');
+    const catalogo = packsCatalog.byId('btp-auditlog-compliance');
 
-    await db.run(UPDATE(CP).set({ version: '1.0.1' }).where({ packId: 'btp-audit-baseline' }));
-    await db.run(UPDATE(R).set({ ruleKey: null }).where({ pack_packId: 'btp-audit-baseline' }));
+    await db.run(UPDATE(CP).set({ version: '0.9.0' }).where({ packId: 'btp-auditlog-compliance' }));
+    await db.run(UPDATE(R).set({ ruleKey: null }).where({ pack_packId: 'btp-auditlog-compliance' }));
     const versoesAntes = (await db.run(SELECT.from(RV))).length;
 
     // `now` em epoch ms: é o que policyTick entrega às três políticas.
     const t1 = await packSync.syncInstalledPacks(db, { cds, logger: silent, now: Date.now() });
 
-    const migradas = await db.run(SELECT.from(R).columns('name', 'ruleKey').where({ pack_packId: 'btp-audit-baseline' }));
+    const migradas = await db.run(SELECT.from(R).columns('name', 'ruleKey').where({ pack_packId: 'btp-auditlog-compliance' }));
     assert.deepStrictEqual(
       new Map(migradas.map((r) => [r.name, r.ruleKey])),
       new Map(catalogo.rules.map((r) => [packsCatalog.canonicalText(r.name), r.ruleKey])),
@@ -955,7 +959,7 @@ async function rejects(promise, expectedCode) {
       `conteúdo idêntico ao catálogo gerou trabalho: ${JSON.stringify(t1)}`
     );
 
-    const pack = await db.run(SELECT.one.from(CP).where({ packId: 'btp-audit-baseline' }));
+    const pack = await db.run(SELECT.one.from(CP).where({ packId: 'btp-auditlog-compliance' }));
     assert.strictEqual(pack.version, catalogo.version, 'o sync não avançou a versão instalada');
     // `now` chega em epoch ms e vai DIRETO para colunas Timestamp: sem
     // normalização o sqlite guarda o epoch cru e a trilha vira ilegível.
@@ -971,11 +975,11 @@ async function rejects(promise, expectedCode) {
     // função pura: casa por chave, não recria, não religa.
     const alvo = migradas[0];
     await db.run(UPDATE(R).set({ name: 'rótulo trocado pelo cliente', enabled: false })
-      .where({ pack_packId: 'btp-audit-baseline', ruleKey: alvo.ruleKey }));
-    await db.run(UPDATE(CP).set({ version: '1.0.1' }).where({ packId: 'btp-audit-baseline' }));
+      .where({ pack_packId: 'btp-auditlog-compliance', ruleKey: alvo.ruleKey }));
+    await db.run(UPDATE(CP).set({ version: '0.9.0' }).where({ packId: 'btp-auditlog-compliance' }));
 
     const t2 = await packSync.syncInstalledPacks(db, { cds, logger: silent, now: Date.now() });
-    const depois = await db.run(SELECT.from(R).columns('ruleKey', 'enabled').where({ pack_packId: 'btp-audit-baseline' }));
+    const depois = await db.run(SELECT.from(R).columns('ruleKey', 'enabled').where({ pack_packId: 'btp-auditlog-compliance' }));
     assert.strictEqual(depois.length, catalogo.rules.length,
       `a regra renomeada virou regra nova (${depois.length} regras) — casamento por nome regrediu`);
     assert.strictEqual(t2.created, 0, 'a 2ª passada criou regra — a chave não foi usada no casamento');

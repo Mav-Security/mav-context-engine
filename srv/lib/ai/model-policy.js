@@ -110,6 +110,47 @@ const POLICY = Object.freeze({
     group: 'GENERATION',
     filtering: CONTENT_SAFETY_ESTRITO,
   }),
+
+  // Título da conversa, gerado UMA vez, no 1º turno
+  // (PLAN_CTX_COPILOT_OUTRO_AMBIENTE_E_TITULO §3.2). Corre em PARALELO com o
+  // planner e a resposta, e por isso não custa latência ao turno.
+  //
+  // TETO 40, e ele é ÚNICO no registry de propósito: os dublês de teste
+  // reconhecem a operação pelo teto de saída (`porTeto` em
+  // `test/lib/test-ia-conversa.js`, `tipoDe` em
+  // `test/integration/test-ai-chat-surface.js`) — o `model_name` é o mesmo nas
+  // quatro operações. Teto repetido faria dois casos medirem a MESMA chamada.
+  // Um título cabe em 60 caracteres; 40 tokens cortam qualquer tentativa de
+  // explicar a escolha em prosa.
+  //
+  // SEM `response_format`: as duas operações acima pedem JSON porque carregam
+  // envelope (plano, âncoras, follow-ups). O título é uma linha de texto — pedir
+  // JSON aqui gastaria tokens de chaves e aspas para embrulhar uma string, e
+  // ainda daria ao parse uma forma a mais para falhar.
+  'copilot.title': Object.freeze({
+    model_name: 'gpt-4o-mini',
+    model_params: Object.freeze({ max_tokens: 40 }),
+    group: 'GENERATION',
+    filtering: CONTENT_SAFETY_ESTRITO,
+  }),
+
+  // Resumo herdado na BIFURCAÇÃO de uma conversa
+  // (PLAN_CTX_COPILOT_BIFURCAR_CONVERSA §3.1): gerado UMA vez, no preparo, e
+  // reapresentado ao modelo em todo turno da conversa nova como contexto de
+  // fundo — por isso compensa condensar (≈150 tokens por turno, contra os
+  // milhares de um transcript reapresentado).
+  //
+  // TETO 200, ÚNICO no registry pelo mesmo motivo do título: os dublês de
+  // teste reconhecem a operação pelo teto de saída, e 200 não colide com 16,
+  // 40, 300, 500 nem 700. Sem `response_format`: o resumo é prosa, como o
+  // título. Cai no fallback determinístico em qualquer falha (Diretiva 9 do
+  // PROMPT) — a bifurcação nunca depende do modelo para existir.
+  'copilot.branch': Object.freeze({
+    model_name: 'gpt-4o-mini',
+    model_params: Object.freeze({ max_tokens: 200 }),
+    group: 'GENERATION',
+    filtering: CONTENT_SAFETY_ESTRITO,
+  }),
 });
 
 /** Política da operação, ou null (quem chama decide falhar alto — e falha). */

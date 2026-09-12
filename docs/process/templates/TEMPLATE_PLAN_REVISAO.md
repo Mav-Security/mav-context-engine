@@ -8,7 +8,9 @@ COMO USAR:
 2. Apague este cabeçalho do template (do título "# TEMPLATE — PLAN de revisão" até a linha ─── abaixo).
 3. Substitua todos os <PLACEHOLDERS>. NÃO apague classes do catálogo (§3): classe que não se aplica
    fica com "pulada — <motivo>" na coluna Resultado.
-4. O produto deste PLAN é a tabela da §4. Ele NÃO tem etapa de correção nem de git.
+4. O produto deste PLAN é a tabela da §4. Ele NÃO tem etapa de correção nem de git. A especificação
+   dos ajustes é do PLAN sucessor nomeado no TL;DR; o README.txt do anexo (docs/work/anexos/<PLAN>/)
+   abre dizendo isso (docs/work/README.md §5).
 Regras completas: docs/process/REVIEW_GUIDE.md (caminho a partir da raiz).
 -->
 
@@ -16,7 +18,7 @@ Regras completas: docs/process/REVIEW_GUIDE.md (caminho a partir da raiz).
 
 # PLAN — Revisão: <o perímetro em 5 palavras, ex.: copiloto, ondas 1 e 2>
 
-**TL;DR:** Revisão periódica do que a IA produziu em <perímetro>, entre <data/par inicial> e <data/par final>, contra o catálogo de discrepâncias do REVIEW_GUIDE e a referência <projeto de referência>. Produto: a tabela de achados da §4, com destino declarado para cada linha. **Sem correção neste PLAN.**
+**TL;DR:** Revisão periódica do que a IA produziu em <perímetro>, entre <data/par inicial> e <data/par final>, contra o catálogo de discrepâncias do REVIEW_GUIDE e a referência <projeto de referência>. Produto: a tabela de achados da §4, com destino declarado para cada linha. **Sem correção neste PLAN.** **Sucessor:** os ajustes nascem em `PLAN_<DOMINIO>_AJUSTES_<SLUG>`, derivado da §5 quando a tabela fechar — é lá que vive a especificação do que será implementado; este PLAN só diagnostica.
 **Status:** Planejamento
 **Gatilho:** <qual dos gatilhos do REVIEW_GUIDE §4 disparou esta revisão, com a data ou o par>
 **Referência:** <projeto e caminho de onde os padrões serão lidos, ex.: `sentinel-shell/apps/admin_matrix/`>

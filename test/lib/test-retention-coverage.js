@@ -101,6 +101,19 @@ const NAO_TERMINAL = {
         const alvo = model.definitions[spec.antiJoin.entity];
         assert.ok(alvo, `${entidade}: antiJoin aponta para entidade inexistente`);
       }
+      // `nullify` é a execução, no expurgo, de uma aresta ANULA do mapa de
+      // integridade: entidade e coluna têm de existir no CSN, senão o UPDATE
+      // falharia só em produção — e a órfã que ele evita voltaria em silêncio.
+      for (const ref of spec.nullify || []) {
+        const alvo = model.definitions[ref.entity];
+        assert.ok(alvo, `${entidade}: nullify aponta para entidade inexistente (${ref.entity})`);
+        // O `fk` do expurgo é a coluna GERADA da associação (`branchOf_ID`); no
+        // CSN cru só a associação existe (`branchOf`, tipo cds.Association) —
+        // a chave de banco nasce na compilação para o runtime.
+        const assoc = ref.fk.endsWith('_ID') ? alvo.elements[ref.fk.slice(0, -3)] : null;
+        assert.ok(alvo.elements[ref.fk] || (assoc && assoc.type === 'cds.Association'),
+          `${entidade}: nullify.fk '${ref.fk}' não é coluna nem chave de associação em ${ref.entity}`);
+      }
       // Janela vem de knob por tenant OU de env de plataforma — nunca de nada.
       assert.ok(spec.knob || spec.env, `${entidade}: sem knob nem env que dimensione a janela`);
     }

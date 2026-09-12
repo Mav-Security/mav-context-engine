@@ -329,8 +329,25 @@ async function hasAnyActiveMatrix(db, cds) {
   return ativas.some((m) => m.publishedVersion !== null && m.publishedVersion !== undefined);
 }
 
-async function loadEligibleMatrices(db, cds, sourceId, logger = console, connectorTypeInformado = null) {
+/**
+ * @param {object} [stats] quando informado, recebe `skippedByType` com o TOTAL
+ *   de entradas descartadas pelo filtro de conector nesta execução — inclusive
+ *   as de matrizes que ficaram sem nenhuma entrada e por isso não entram no
+ *   retorno. Sem este parâmetro o número se perderia exatamente no caso que ele
+ *   existe para distinguir ("a matriz não avaliou nada porque nenhuma regra
+ *   dela é desta fonte" × "a matriz não tinha o que avaliar").
+ */
+async function loadEligibleMatrices(db, cds, sourceId, logger = console, connectorTypeInformado = null, stats = null) {
   const { SELECT } = cds.ql;
+  // Acumulado da EXECUÇÃO inteira, e não por matriz: uma matriz cujas entradas
+  // foram TODAS descartadas pelo filtro sai do retorno (`if (!entries.length)
+  // continue`), e com ela sairia a contagem — justo no caso que o número existe
+  // para nomear. Por isso o total sobe por `finalizar`, que é a única saída.
+  let totalPuladoPorTipo = 0;
+  const finalizar = (resultado) => {
+    if (stats) stats.skippedByType = totalPuladoPorTipo;
+    return resultado;
+  };
 
   // `firstMatchWins` NÃO entra neste SELECT: ele é CONTEÚDO (viaja em
   // `MatrixVersions`, é congelado no publish e abre rascunho quando editado) e
@@ -347,44 +364,49 @@ async function loadEligibleMatrices(db, cds, sourceId, logger = console, connect
   // por dialeto — aqui ela é o critério de "não avalia nada", caro demais para
   // depender de tradução.
   const publicadas = active.filter((m) => m.publishedVersion !== null && m.publishedVersion !== undefined);
-  if (!publicadas.length) return [];
+  if (!publicadas.length) return finalizar([]);
 
   // ── AFINIDADE DE CONECTOR ─────────────────────────────────────────────────
   // Regra é sempre específica de um conector: a folha que casa um evento de
-  // Audit Log jamais casa um changelog de IAS. Avaliar a matriz de um conector
-  // contra fonte de OUTRO é custo por evento sem chance de achado.
+  // Audit Log jamais casa um changelog de IAS. Avaliar contra fonte de OUTRO
+  // conector é custo por evento sem chance de achado.
   //
-  // Pula-se SOMENTE quando os DOIS lados são conhecidos e diferem. Fonte sem
-  // `MAV.connectorType` na destination tem a coluna NULL (caso real) e continua
-  // sendo avaliada; matriz com a coluna NULL avalia todas as fontes
-  // (comportamento anterior, preservado). Na dúvida, avalia-se: falso negativo
-  // por filtro é pior que avaliação a mais, e o `when` da regra é quem decide.
+  // A afinidade é declarada em DOIS níveis, e eles compõem por E:
+  //   • REGRA (`Rules.connectorType`, no snapshot) — a sede canônica: a matriz
+  //     é a ÁREA (acessos, segurança…) e pode conter a mesma detecção em
+  //     variantes por conector, cada uma com a sua condição. O filtro por
+  //     entrada está no laço de compilação, adiante.
+  //   • MATRIZ (`RuleMatrices.connectorType`) — escopo grosso opcional do
+  //     cliente, e o que a matriz gerenciada herda de um pack que o declara.
   //
-  // DE ONDE VEM O TIPO DA FONTE — e por que não basta ler a coluna.
-  // `Sources.connectorType` é **regime PUSH apenas** (ADR-0023): no PULL o tipo
-  // vive na property `MAV.connectorType` da DESTINATION e a coluna fica NULL, de
-  // propósito — duas fontes de verdade para o mesmo dado é o defeito que a ADR
-  // evita. Ler só a coluna deixaria o filtro inerte justamente no regime
-  // principal. Quem já resolveu o tipo o PASSA (`opts.connectorType`): no scan
-  // ele está em escopo desde a resolução da destination, sem chamada de rede
-  // nova e sem cache a divergir. Sem nenhum dos dois, o tipo é desconhecido — e
-  // desconhecido é avaliado.
+  // Pula-se SOMENTE quando os DOIS lados são conhecidos e diferem. Fonte de
+  // tipo desconhecido é avaliada; matriz/regra com a coluna NULL vale para
+  // todas as fontes. Na dúvida, avalia-se: falso negativo por filtro é pior que
+  // avaliação a mais, e o `when` da regra é quem decide.
   //
-  // 1 SELECT por execução, e só quando alguma matriz declara afinidade E o
-  // chamador não informou o tipo.
+  // DE ONDE VEM O TIPO DA FONTE. Três origens, nesta ordem:
+  //   1. o parâmetro do chamador (`opts.connectorType`) — no scan o tipo está
+  //      em escopo desde a resolução da destination (ADR-0023), sem chamada de
+  //      rede nova e sem cache a divergir;
+  //   2. a coluna `Sources.connectorType` — preenchida pelo produto no PUSH
+  //      (F4b) e, no PULL, gravada no fecho da primeira varredura bem-sucedida
+  //      (o pin da guarda de troca de tipo, `srv/connectors/scan.js`), então
+  //      ela responde por quem não passa o parâmetro (watchdog, replay);
+  //   3. nenhuma das duas ⇒ desconhecido ⇒ avalia-se tudo.
+  //
+  // Resolvido UMA vez por execução (no máximo 1 SELECT), porque o filtro por
+  // ENTRADA precisa dele mesmo quando nenhuma matriz declara afinidade.
+  const tipoDaFonte = connectorTypeInformado
+    || (await db.run(SELECT.one.from(SOURCES).columns('connectorType').where({ ID: sourceId })))?.connectorType
+    || null;
   let matrices = publicadas;
-  if (publicadas.some((m) => m.connectorType)) {
-    const tipoDaFonte = connectorTypeInformado
-      || (await db.run(SELECT.one.from(SOURCES).columns('connectorType').where({ ID: sourceId })))?.connectorType
-      || null;
-    if (tipoDaFonte) {
-      matrices = publicadas.filter((m) => !m.connectorType || m.connectorType === tipoDaFonte);
-      const puladas = publicadas.length - matrices.length;
-      if (puladas) {
-        logger.debug?.(`[classifier] ${puladas} matriz(es) puladas na fonte ${sourceId}: afinidade ≠ ${tipoDaFonte}`);
-      }
-      if (!matrices.length) return [];
+  if (tipoDaFonte && publicadas.some((m) => m.connectorType)) {
+    matrices = publicadas.filter((m) => !m.connectorType || m.connectorType === tipoDaFonte);
+    const puladas = publicadas.length - matrices.length;
+    if (puladas) {
+      logger.debug?.(`[classifier] ${puladas} matriz(es) puladas na fonte ${sourceId}: afinidade ≠ ${tipoDaFonte}`);
     }
+    if (!matrices.length) return finalizar([]);
   }
 
   // Escopo por fonte — 1 SELECT para a coleção inteira.
@@ -414,7 +436,7 @@ async function loadEligibleMatrices(db, cds, sourceId, logger = console, connect
     if (!link) continue;   // escopada em OUTRAS fontes: esta não é avaliada
     inScope.push({ matrix: m, processingOrder: Number(link.processingOrder ?? 0) });
   }
-  if (!inScope.length) return [];
+  if (!inScope.length) return finalizar([]);
 
   // Ordem de processamento das matrizes; desempate por nome para a varredura ser
   // determinística (o SELECT não garante ordem sem ORDER BY).
@@ -455,7 +477,7 @@ async function loadEligibleMatrices(db, cds, sourceId, logger = console, connect
     for (const entry of snapshot) if (entry?.rule_ID) ruleIds.add(entry.rule_ID);
     loaded.push({ matrix, version: row, snapshot });
   }
-  if (!loaded.length) return [];
+  if (!loaded.length) return finalizar([]);
 
   // `Rules.enabled` vivo — 1 SELECT com IN de todos os IDs do snapshot.
   const rulesEnabled = new Map();
@@ -470,6 +492,7 @@ async function loadEligibleMatrices(db, cds, sourceId, logger = console, connect
   const out = [];
   for (const { matrix, version, snapshot } of loaded) {
     const entries = [];
+    let puladasPorTipo = 0;
     // O snapshot já nasce ordenado por `sortOrder` (matrices.compareBindings);
     // reordenar aqui é barato e garante a ordem mesmo para snapshot antigo.
     for (const entry of [...snapshot].sort(compareBindings)) {
@@ -482,9 +505,27 @@ async function loadEligibleMatrices(db, cds, sourceId, logger = console, connect
       const enabled = rulesEnabled.get(entry.rule_ID);
       if (enabled === undefined || enabled === false) continue;
 
+      // AFINIDADE POR ENTRADA — a regra diz de que fonte ela é (o bloco de
+      // afinidade acima explica os dois níveis). Pula SOMENTE com os dois lados
+      // conhecidos e diferentes: fonte de tipo desconhecido avalia tudo, e o
+      // `when` decide. Lê o SNAPSHOT (`entry.connectorType`), nunca a linha viva
+      // de `Rules`: o tipo é CONTEÚDO, e conteúdo só muda republicando — lido ao
+      // vivo, uma edição em rascunho mudaria a detecção sem publicação nenhuma.
+      // Antes de compilar, de propósito: o predicado nem chega a ser montado.
+      if (entry.connectorType && tipoDaFonte && entry.connectorType !== tipoDaFonte) {
+        puladasPorTipo++;
+        continue;
+      }
+
       const predicate = compilePinned(compiled, entry.definition, logger, `matriz ${matrix.name ?? matrix.ID} / regra ${entry.ruleKey ?? entry.rule_ID}`);
       if (!predicate) continue;
       entries.push({ ...entry, predicate });
+    }
+    // Sobe ANTES do `continue` abaixo, senão a matriz zerada pelo filtro levaria
+    // a própria contagem embora.
+    totalPuladoPorTipo += puladasPorTipo;
+    if (puladasPorTipo) {
+      logger.debug?.(`[classifier] matriz ${matrix.name ?? matrix.ID}: ${puladasPorTipo} entrada(s) puladas na fonte ${sourceId}: afinidade ≠ ${tipoDaFonte}`);
     }
     if (!entries.length) continue;
     out.push({
@@ -494,9 +535,13 @@ async function loadEligibleMatrices(db, cds, sourceId, logger = console, connect
       firstMatchWins: version.firstMatchWins === true,
       version: matrix.publishedVersion,
       entries,
+      // Observabilidade POR MATRIZ. O total da execução NÃO se obtém somando
+      // este campo sobre o retorno: matriz sem entrada sobrevivente não está
+      // aqui. O total vem do parâmetro `stats`.
+      skippedByType: puladasPorTipo,
     });
   }
-  return out;
+  return finalizar(out);
 }
 
 /**
@@ -504,18 +549,19 @@ async function loadEligibleMatrices(db, cds, sourceId, logger = console, connect
  *
  * @param {object} db conexão no contexto do tenant
  * @param {object} opts { cds, sourceId, batch, now, logger }
- * @returns {Promise<{scanned:number, matched:number, suppressed:number, matrices:number, rules:number}>}
+ * @returns {Promise<{scanned:number, matched:number, suppressed:number, matrices:number, rules:number, skippedByType:number}>}
  */
 async function classifyPending(db, {
   cds, sourceId, tenant, batch = DEFAULT_BATCH, now = Date.now(), logger = console,
-  // Tipo do conector DESTA fonte, quando o chamador já o resolveu. No PULL é a
-  // única via: a coluna `Sources.connectorType` é push-only por decisão da
-  // ADR-0023 (ver `loadEligibleMatrices`). Ausente ⇒ cai na coluna, e a
-  // ausência das duas significa desconhecido, que é avaliado.
+  // Tipo do conector DESTA fonte, quando o chamador já o resolveu — é o caminho
+  // do scan, que tem o tipo em escopo desde a resolução da destination
+  // (ADR-0023), sem SELECT. Ausente, `loadEligibleMatrices` cai na coluna
+  // `Sources.connectorType`; ausentes as duas, o tipo é desconhecido e tudo é
+  // avaliado (na dúvida, avalia).
   connectorType = null,
 } = {}) {
   const { SELECT, INSERT, UPDATE, UPSERT, DELETE } = cds.ql;
-  const stats = { scanned: 0, matched: 0, suppressed: 0, matrices: 0, rules: 0 };
+  const stats = { scanned: 0, matched: 0, suppressed: 0, matrices: 0, rules: 0, skippedByType: 0 };
 
   // Exclusão mútua por fonte (ADR-0036 r.3) — OTIMIZAÇÃO: quem não adquire
   // PULA a fonte (não espera, não falha), porque o detentor cobre os mesmos
@@ -529,9 +575,14 @@ async function classifyPending(db, {
   }
   try {
 
-    const matrices = await loadEligibleMatrices(db, cds, sourceId, logger, connectorType);
+    // `stats` vai como parâmetro para receber `skippedByType` de dentro: somar
+    // `m.skippedByType` sobre o retorno perderia as matrizes que o filtro zerou,
+    // que são exatamente as que o número precisa nomear.
+    const matrices = await loadEligibleMatrices(db, cds, sourceId, logger, connectorType, stats);
     stats.matrices = matrices.length;
-    for (const m of matrices) stats.rules += m.entries.length;
+    for (const m of matrices) {
+      stats.rules += m.entries.length;
+    }
 
     // SEM MATRIZ ELEGÍVEL, NÃO SE CLASSIFICA — o evento espera quem o avalie.
     //

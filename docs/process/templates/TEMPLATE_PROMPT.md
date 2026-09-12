@@ -182,6 +182,12 @@ Registrar o baseline do HEAD **antes** de atribuir qualquer falha a esta entrega
 
 > Última etapa, sempre. **Operações git (commit/branch/push/PR/merge) NUNCA são etapa** — são exclusivas do operador humano; o PROMPT termina aqui, com registries sincronizados e checklist verde.
 
+### N+1.0 Inventário de `PENDENTE-CONSUMIDOR` — nada é herdado (invariante 11)
+
+- [ ] `grep -rn "PENDENTE-CONSUMIDOR" db/ srv/ mtx/ apps/ tools/ mta.yaml` → cada hit listado aqui com a frente dona.
+- [ ] Marcador cuja frente é **esta** entrega, ou cujo par já está em `docs/work/done/`: **consumido** (descomentado na etapa que trouxe o call site, com `arquivo:linha` dos dois lados) ou **removido** — nunca fica para a próxima.
+- [ ] Símbolo novo desta entrega sem consumidor (export, coluna com escritor e sem leitor, handler, chave i18n): comentado com `PENDENTE-CONSUMIDOR(<frente>)` + 1 linha de serventia, ou apagado. Com a guarda disponível: `node scripts/check-exports-sem-consumidor.js --diff HEAD` → sem saída.
+
 ### N+1.1 Dívidas resolvidas/descartadas por este PROMPT
 
 - [ ] `docs/work/done/DIVIDA_TECNICA_RESOLVIDA.md`: nova seção **dedicada a este PROMPT** (nunca misturar dívidas de PROMPTs distintos) com status final (`Resolvida`/`Descartada por decisão`), data, origem com link relativo, resolução técnica em 2-3 linhas; + marco de execução com contagens de teste.
@@ -208,6 +214,7 @@ Registrar o baseline do HEAD **antes** de atribuir qualquer falha a esta entrega
 
 ### Validação da Etapa N+1
 
+- [ ] `grep -rn "PENDENTE-CONSUMIDOR(<esta frente>)" db/ srv/ mtx/ apps/ tools/` → **0** (consumido ou removido); os marcadores de outras frentes estão listados em N+1.0 com dono
 - [ ] `grep -r "DT-<ID>" docs/debt/` → **0** ocorrências para cada dívida fechada (removida de CONSOLIDADA, PENDENTES e REPRESADAS — não tachada)
 - [ ] `grep -c "DT-<ID>" docs/work/done/DIVIDA_TECNICA_RESOLVIDA.md` → ≥1 (seção dedicada + marco)
 - [ ] Para cada DT nova: `grep -c "DT-<ID>" docs/debt/DIVIDAS_PENDENTES.md` → 1 **e** `grep -c "DT-<ID>" docs/debt/DIVIDA_TECNICA_CONSOLIDADA.md` → ≥1

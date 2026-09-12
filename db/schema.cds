@@ -122,6 +122,9 @@ type PackArea : String(20) enum {
   // alargamento para String(20) existe por causa DESTE valor (12 caracteres);
   // recebe as fontes CALM/CPI_MPL quando elas chegarem (ROTEIRO §4.5d).
   CONNECTIVITY = 'CONNECTIVITY';
+  // M6 — Auditoria e conformidade: integridade da trilha e ação
+  // destrutiva/anti-forense. Nome distinto de AUDITLOG (que é conector).
+  COMPLIANCE   = 'COMPLIANCE';
 }
 
 // ────────────────────────── Entidades ─────────────────────────────
@@ -249,6 +252,15 @@ entity Rules : cuid, managed {
   // publicação e na instalação de pack — árvore malformada nunca persiste.
   definition         : LargeString;
   criticality        : Criticality not null default 'MEDIUM';
+  // AFINIDADE DE CONECTOR — de que tipo de fonte esta regra trata (a condição é
+  // escrita sobre o vocabulário de UM conector, ADR-0034). NULL = qualquer fonte.
+  // É CONTEÚDO (imutável em regra de pack; o sync converge) e viaja na versão
+  // publicada e no snapshot da matriz. O classificador compila a entrada só
+  // quando o tipo dela e o da fonte são compatíveis — pula SOMENTE com os dois
+  // conhecidos e diferentes; na dúvida, avalia. A afinidade da MATRIZ
+  // (`RuleMatrices.connectorType`) continua existindo como escopo grosso
+  // opcional; os dois filtros compõem por E.
+  connectorType      : String(30);
   cooldownMinutes    : Integer not null default 60;    // definição; supressão é F5
   notify             : Boolean not null default true;  // definição; entrega é F5
   enabled            : Boolean not null default true;
@@ -1054,6 +1066,21 @@ entity AiConversations : cuid {
   lastAt     : Timestamp not null;            // última atividade — ordenação da lista de conversas
   createdBy  : String(255) not null;          // dono: quem lê e quem continua
   createdAt  : Timestamp not null;
+  // ── BIFURCAÇÃO (PLAN_CTX_COPILOT_BIFURCAR_CONVERSA) — anuláveis: conversa
+  // comum tem as duas NULL, e nasce byte a byte como antes.
+  //
+  // `branchOf` é REGISTRO ("de onde este contexto veio"). Excluir a origem ANULA
+  // o ponteiro e não toca na bifurcada (aresta no mapa de integridade,
+  // `srv/lib/referential-integrity.js` — o mesmo modo das três de escopo): o
+  // que ela herdou fica em `branchContext`, e a tela diz "(conversa de origem
+  // excluída)" quando o texto existe e o ponteiro não.
+  //
+  // `branchContext` é o resumo herdado, LEGÍVEL (nomes reais), como
+  // `AiMessages.content`: é o que o usuário viu e aprovou ao enviar. Vai ao
+  // modelo pseudonimizado a cada turno, com o dicionário do turno. NUNCA em
+  // predicado: é NCLOB, e HANA não o compara (pitfalls §3).
+  branchOf      : Association to AiConversations;
+  branchContext : LargeString;
 }
 
 /**

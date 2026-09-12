@@ -92,7 +92,7 @@ Cada atualização do sync **publica uma `RuleVersion` nova** (`publishedBy = 'p
 
 | Ato | Efeito |
 |---|---|
-| `installContentPack(packId)` | Cria as regras do catálogo **e** a matriz gerenciada (`origin: MAV`), publicada na v1 e **inativa**. Se o nome do pack já estiver em uso por outra matriz, a gerenciada nasce com sufixo (`… (2)`) em vez de falhar |
+| `installContentPack(packId)` | Cria as regras do catálogo **e** a matriz gerenciada (`origin: MAV`), publicada na v1 e **inativa**. Se o nome do pack já estiver em uso por outra matriz, a gerenciada nasce com sufixo (`… (2)`) em vez de falhar. Pack descontinuado → 409 `content_pack_deprecated`, sem criar nada |
 | `setMatrixActive(matrix, true)` | Liga a matriz; grava `activeChangedBy`/`activeChangedAt`. É o ato que faz a detecção começar |
 | `copyMatrix(matrix)` | Cria matriz `origin: USER` em `draft` e **inativa**, com vínculos, escopo e destinatários copiados |
 | `copyRule(rule)` | Cria regra `origin: USER` no catálogo — **inerte** até ser vinculada a uma matriz publicada e ativa |

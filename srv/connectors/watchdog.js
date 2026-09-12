@@ -189,7 +189,12 @@ async function sweep(db, ctx = {}, overrides = {}) {
   const classify = overrides.classify ?? ((d, opts) => classifier.classifyPending(d, opts));
 
   const sources = (await db.run(
-    SELECT.from(SOURCES).columns('ID', 'scanEveryMinutes', 'scanWatermarkTo', 'createdAt')
+    // `connectorType` entra para a classificação do sintético: aqui não existe
+    // destination resolvida (o watchdog roda justamente quando NENHUM scan
+    // rodou), então a coluna é a única origem do tipo — ela é preenchida no
+    // push e no fecho da 1ª varredura do pull (`scan.js`). NULL = desconhecido,
+    // e desconhecido avalia tudo.
+    SELECT.from(SOURCES).columns('ID', 'scanEveryMinutes', 'scanWatermarkTo', 'createdAt', 'connectorType')
       .where({ enabled: true })
   )) || [];
 
@@ -260,7 +265,10 @@ async function sweep(db, ctx = {}, overrides = {}) {
       // SEMPRE após síntese ou dedupe (M5): na cadeia quebrada nenhum SCAN
       // roda, e sem esta chamada o sintético ficaria `classifiedAt` NULL para
       // sempre — o watchdog seria inútil justamente no pior caso.
-      const classified = await classify(db, { cds, sourceId: source.ID, tenant: ctx.tenant, now, logger });
+      const classified = await classify(db, {
+        cds, sourceId: source.ID, tenant: ctx.tenant, now, logger,
+        connectorType: source.connectorType ?? null,
+      });
 
       if (synthesized) {
         logger.info?.(

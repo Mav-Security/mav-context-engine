@@ -248,10 +248,12 @@ async function executor(job, ctx, overrides) {
   // ANTES do watermark: a janela só "fecha" com a classificação em dia. Falha
   // aqui derruba o job (retry da fila) sem avançar o watermark, e os eventos
   // já inseridos são reclassificados sem duplicar (UNIQUE de Findings).
-  // `connectorType` viaja para a classificação: no regime PULL ele existe SÓ
-  // aqui, resolvido da destination alguns passos acima (ADR-0023 — a coluna
-  // `Sources.connectorType` é push-only e fica NULL). Sem passá-lo, a afinidade
-  // de conector das matrizes ficaria inerte justamente no regime principal.
+  // `connectorType` viaja para a classificação porque AQUI ele já está
+  // resolvido da destination (ADR-0023), alguns passos acima: passá-lo evita o
+  // SELECT que o classificador faria, e é a via mais direta no caminho quente.
+  // Ele NÃO é a única via — a coluna `Sources.connectorType` responde por quem
+  // não passa o parâmetro (watchdog, replay), porque o pin logo abaixo a grava
+  // no fecho da primeira varredura bem-sucedida.
   const classified = await deps.classify(db, { cds, sourceId: source.ID, tenant: ctx.tenant, now: nowMs, logger, connectorType });
 
   // Fecho: watermark avança, NUNCA retrocede (guard — mutação M1). Escrito
@@ -300,7 +302,8 @@ async function executor(job, ctx, overrides) {
   logger.info?.(
     `[scan] source=${source.ID} connector=${connectorType} window=[${windowFrom} → ${windowTo}] pages=${pages} ` +
     `records=${total} inserted=${inserted} deduped=${deduped} budget=${budget.remaining} ` +
-    `classified=${classified.scanned} matched=${classified.matched} suppressed=${classified.suppressed}`
+    `classified=${classified.scanned} matched=${classified.matched} suppressed=${classified.suppressed} ` +
+    `skippedByType=${classified.skippedByType ?? 0}`
   );
 }
 

@@ -377,6 +377,44 @@ check('TC-DSL-12: buildDefinition de regra simples — string idêntica; árvore
 });
 
 // ═══════════════════════════════════════════════════════════════════════════
+// TC-AFN-2 — a afinidade de conector viaja na versão, e SÓ quando existe
+// ═══════════════════════════════════════════════════════════════════════════
+check('TC-AFN-2: connectorType entra entre notify e sources, e NUNCA como null (M-AFN-1)', () => {
+  const linhaV1 = {
+    field: 'eventType', operator: 'EQ', value: 'authentication.failed',
+    criticality: 'HIGH', cooldownMinutes: 60, notify: true,
+  };
+  const semTipo = JSON.stringify(buildDefinition(linhaV1, []));
+
+  // A POSIÇÃO é contrato: a string é comparada byte a byte pelo `snapshotHash`,
+  // e mover a chave muda o hash de toda matriz republicada sem mudança real.
+  assert.strictEqual(
+    JSON.stringify(buildDefinition({ ...linhaV1, connectorType: 'AUDITLOG' }, [])),
+    '{"field":"eventType","operator":"EQ","value":"authentication.failed","criticality":"HIGH","cooldownMinutes":60,"notify":true,"connectorType":"AUDITLOG","sources":[]}'
+  );
+
+  // Sem tipo, a string continua EXATAMENTE a de antes desta frente. É o que
+  // mantém intactos os snapshots já publicados — e é o que M-AFN-1 quebra.
+  for (const ausente of [undefined, null, '']) {
+    const linha = { ...linhaV1, connectorType: ausente };
+    assert.strictEqual(JSON.stringify(buildDefinition(linha, [])), semTipo,
+      `connectorType=${JSON.stringify(ausente)} emitiu chave — a string do snapshot v1 mudou sem mudança real`);
+  }
+
+  // Mesmo contrato no modo árvore.
+  const linhaArvore = {
+    definition: JSON.stringify({ when: { field: 'eventType', op: 'eq', value: 'trust.updated' } }),
+    criticality: 'LOW', cooldownMinutes: 30, notify: false,
+  };
+  assert.deepStrictEqual(
+    Object.keys(buildDefinition({ ...linhaArvore, connectorType: 'CF_EVENTS' }, [])),
+    ['when', 'criticality', 'cooldownMinutes', 'notify', 'connectorType', 'sources']
+  );
+  assert.ok(!('connectorType' in buildDefinition(linhaArvore, [])),
+    'árvore sem tipo emitiu a chave');
+});
+
+// ═══════════════════════════════════════════════════════════════════════════
 // TC-DSL-12b — o snapshot v1 é função do CONTEÚDO, não do caminho que o escreveu
 // ═══════════════════════════════════════════════════════════════════════════
 check('TC-DSL-12b: IN_LIST sai como ARRAY venha do catálogo ou da linha — mesmo hash', () => {

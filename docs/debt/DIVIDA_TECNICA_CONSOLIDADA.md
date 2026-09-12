@@ -54,18 +54,21 @@ Quando uma DT é **resolvida**:
 | [§20](#20--copiloto-conversacional-prompt_ctx_ia_conversa) | Copiloto conversacional (PROMPT_CTX_IA_CONVERSA) | ativa | 1 |
 | [§21](#21--navegação-dos-apps-fiori-elements-conserto-em-operação) | Navegação dos apps Fiori Elements (conserto em operação) | ativa | 2 |
 | [§22](#22--refino-do-copiloto-prompt_ctx_copilot_refino) | Refino do copiloto (PROMPT_CTX_COPILOT_REFINO) | ativa | 8 |
-| [§23](#23--revisão-de-arquitetura-do-copiloto-prompt_ctx_copilot_escopo_e_navegacao) | Revisão de arquitetura do copiloto (PROMPT_CTX_COPILOT_ESCOPO_E_NAVEGACAO) | ativa | 10 |
+| [§23](#23--revisão-de-arquitetura-do-copiloto-prompt_ctx_copilot_escopo_e_navegacao) | Revisão de arquitetura do copiloto (PROMPT_CTX_COPILOT_ESCOPO_E_NAVEGACAO) | ativa | 9 (1 represada) |
+| [§24](#24--afinidade-de-conector-por-regra-prompt_ctx_afinidade_conector_por_regra) | Afinidade de conector por regra (PROMPT_CTX_AFINIDADE_CONECTOR_POR_REGRA) | ativa | 4 |
+| [§25](#25--m6-packs-de-audit-log-por-área-prompt_ctx_packs_auditlog_por_area) | M6: packs de Audit Log por área (PROMPT_CTX_PACKS_AUDITLOG_POR_AREA) | ativa | 9 |
+| [§26](#26--revisão-de-módulos-de-maior-risco-plan_revisao_modulos_de_maior_risco) | Revisão de módulos de maior risco (PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO) | ativa | 15 |
 
-**Total: 30 DTs ativas** nas seções acima. Este número é **conferível**, e as três contagens têm de fechar entre si:
+**Total: 58 DTs ativas** nas seções acima. Este número é **conferível**, e as três contagens têm de fechar entre si:
 
 ```bash
-grep -c "^### " docs/debt/DIVIDA_TECNICA_CONSOLIDADA.md          # 30 — o corpo
-awk '/^## 1\./{f=1;next} /^## 2\./{f=0} f&&/^\| DT-/{n++} END{print n}' docs/debt/DIVIDAS_PENDENTES.md   # 27 — acionáveis
+grep -c "^### " docs/debt/DIVIDA_TECNICA_CONSOLIDADA.md          # 58 — o corpo
+awk '/^## 1\./{f=1;next} /^## 2\./{f=0} f&&/^\| DT-/{n++} END{print n}' docs/debt/DIVIDAS_PENDENTES.md   # 54 — acionáveis
 awk '/^## 2\./{f=1;next} /^## 3\./{f=0} f&&/^\| DT-/{n++} END{print n}' docs/debt/DIVIDAS_PENDENTES.md   #  1 — aguardando decisão
-grep -c "^| DT-" docs/debt/DIVIDAS_REPRESADAS.md                 #  2 — represadas
+grep -c "^| DT-" docs/debt/DIVIDAS_REPRESADAS.md                 #  3 — represadas
 ```
 
-**27 + 1 + 2 = 30.** Uma diferença aqui significa DT em registry só, e é isso que faz uma dívida sumir sem ser resolvida. As seções vazias (`§7`, `§10`, `§13`, `§14`, `§15`) ficam listadas com **0** porque a origem existe e é referenciada pela RESOLVIDA; uma origem sem seção nenhuma sai da tabela.
+**54 + 1 + 3 = 58.** Uma diferença aqui significa DT em registry só, e é isso que faz uma dívida sumir sem ser resolvida. As seções vazias (`§7`, `§10`, `§13`, `§14`, `§15`) ficam listadas com **0** porque a origem existe e é referenciada pela RESOLVIDA; uma origem sem seção nenhuma sai da tabela.
 
 ## §2 — F1 / SaaS multitenant (PROMPT_CTX_SAAS_MTXS)
 
@@ -87,24 +90,27 @@ grep -c "^| DT-" docs/debt/DIVIDAS_REPRESADAS.md                 #  2 — repres
 
 ### [F7] DT-CTX-I18N-BACKEND-01 ⚠️ PARCIAL — resíduo de i18n do backend (notificação, trilha, detalhes dinâmicos)
 
-- **Tipo:** Cobertura incompleta de idioma (o grosso foi entregue)
-- **Estado (2026-08-17):** as frentes 1 e 3 foram **entregues e validadas em runtime no DEV** por [PROMPT_CTX_I18N_BACKEND](../work/done/PROMPT_CTX_I18N_BACKEND.md): os bundles `_i18n/messages{,_pt,_en}.properties` existem com 59 chaves (42 códigos + 17 fragmentos `detail_*`), `buildError` resolve pelo bundle com fallback ao mapa embutido, os 16 call sites de `{detail}` viraram `msg('detail_*')` e o texto de content pack é servido no locale do request. Em 2026-08-17 o idioma canônico passou de pt para **inglês** ([ADR-0032](../architecture/adr/ADR-0032-texto-canonico-em-ingles-resolvido-na-leitura.md), que substitui o ADR-0031): o padrão do produto e o gravado no banco são `en`, o português segue de primeira classe e é por ele que a resolução é exercitada. Observado no DEV com o código deployado e o HANA real: o tenant tem o texto gravado em pt (legado do ADR-0031) e o `after('READ')` serve **6/6 regras em inglês** sob `en`, o pt gravado sob `pt-BR` e inglês sob `ja-JP`, sem alterar nenhuma linha do banco. Detalhe, mutações e a prova de runtime na [RESOLVIDA §11](../work/done/DIVIDA_TECNICA_RESOLVIDA.md).
-- **Resíduo REAL (é só isto que sobra):** (a) **digest/e-mail** — o renderer monta o texto no idioma do produto e o destinatário não tem locale modelado; exige decisão de produto ("idioma de quem recebe" é do tenant, do usuário ou da matriz?) e por isso não entrou; (b) `Jobs.lastError` — texto de exceção gravado como veio; (c) a marca `[TRUNCADO]` do Excel de evidência; (d) notas de `RuleVersions` escritas pelo `pack-sync`; (e) os `detail` **dinâmicos** de `rule-evaluator.js`/`content-packs.js`, que nascem de mensagem de exceção e não de chave.
-- **Impacto / Risco:** menor que o original — a superfície que o cliente vê na tela (erros de API e texto de regra/matriz/pack) já responde ao `Accept-Language`. O resíduo aparece em e-mail e em trilha, não no fluxo interativo.
-- **O que precisa ser feito:** derivar `PLAN_CTX_I18N_NOTIFY` **depois** da decisão de produto sobre idioma do destinatário; os itens (b)–(e) entram junto, por serem do mesmo eixo (texto que nasce fora de request).
-- **Origem:** [PROMPT_CTX_UI_WORKZONE](../work/done/PROMPT_CTX_UI_WORKZONE.md) F18 (2026-08-10); reduzida ao resíduo por [PROMPT_CTX_I18N_BACKEND](../work/done/PROMPT_CTX_I18N_BACKEND.md) em 2026-08-16
-
-- **Resíduo MEDIDO ao vivo (2026-09-01, app deployado, mesma ação nos dois idiomas):** a mesma recusa `rule_definition_invalid` devolveu `"Definição de regra inválida: when.any: array vazio"` em pt e `"Invalid rule definition: when.any: array vazio"` em en — o **prefixo traduz e o `detail` NÃO**. É exatamente a metade que esta DT registra como pendente, agora com evidência de tela em vez de leitura de código. O `Accept-Language` chega ao servidor (as 3 requisições do `ctx-rules` levam `pt`), então o que falta é do lado de quem REDIGE o detalhe, não de quem o transporta.
-### [F7] DT-CTX-CHECKDEST-RUNTIME-01 ⚠️ PARCIAL — camada 3 observada na ponta SADIA; falta a credencial adulterada
+- **Tipo:** Cobertura incompleta de idioma (o grosso está entregue).
+- **O que já responde ao `Accept-Language`:** erros de API e texto de regra/matriz/pack. Os bundles `_i18n/messages{,_pt,_en}.properties` têm **81 chaves cada um**, das quais **17 são fragmentos `detail_*`**, consumidos por **19 call sites** `msg('detail_…')` em `srv/` (`srv/service.js` 14, `srv/lib/errors.js` 2, `srv/lib/notify/mail-channel.js` 3). Números de 2026-09-11, reproduzíveis: `grep -c '^[A-Za-z0-9_]\+=' _i18n/messages*.properties` → `81/81/81`; `grep -c '^detail_' _i18n/messages.properties` → `17`; `grep -rn "msg('detail_" srv | wc -l` → `19`. O idioma canônico é o inglês ([ADR-0032](../architecture/adr/ADR-0032-texto-canonico-em-ingles-resolvido-na-leitura.md)): `srv/lib/errors.js:42` declara "Templates default (INGLÊS — idioma padrão do produto)" e a prova de runtime no HANA do DEV está na [RESOLVIDA §11](../work/done/DIVIDA_TECNICA_RESOLVIDA.md).
+- **Resíduo MEDIDO:** (a) **digest/e-mail** — o renderer monta o texto no idioma do produto e o destinatário não tem locale modelado; exige decisão de produto ("idioma de quem recebe" é do tenant, do usuário ou da matriz?). (b) **os `detail` dinâmicos** — medidos ao vivo em 2026-09-01, no app deployado, com a mesma ação nos dois idiomas: a recusa `rule_definition_invalid` devolveu *"Definição de regra inválida: when.any: array vazio"* em pt e *"Invalid rule definition: when.any: array vazio"* em en — **o prefixo traduz e o `detail` não**. O `Accept-Language` chega ao servidor (as 3 requisições do `ctx-rules` levam `pt`): o que falta é do lado de quem REDIGE o detalhe, não de quem o transporta.
+- **Resíduo declarado, sem remedição nesta revisão:** `Jobs.lastError` (texto de exceção gravado como veio), a marca `[TRUNCADO]` do Excel de evidência e as notas de `RuleVersions` escritas pelo `pack-sync`. São do mesmo eixo — texto que nasce FORA de request — e entram junto com (a).
+- **A prosa do front promete o regime anterior** (medido em 2026-09-11): `mav-context-engine-shell/apps/shared/api-error.js:10-11` afirma que o backend devolve "`message` já redigida em português", e os cabeçalhos de `apps/ctx-matrices/webapp/i18n/i18n.properties:9` e `apps/ctx-onboarding/webapp/i18n/i18n.properties:10` repetem a frase — contra `srv/lib/errors.js:42`, `_i18n/messages.properties:3` ("Idioma PADRAO do produto: ingles") e `docs/api/00_Contrato_de_Erro.md:65-66`, que documenta o fallback para Inglês. Corrigir só os três cabeçalhos não fecha nada: sob `en` o tratador comum recebe template inglês + `detail` literal em pt, que é exatamente o resíduo (b) — os três textos são evidência da lacuna, não a lacuna.
+- **Impacto / Risco:** menor que o original — a superfície interativa já responde ao `Accept-Language`; o resíduo aparece em e-mail, em trilha e no fragmento dinâmico dentro de uma frase traduzida.
+- **O que precisa ser feito:** derivar `PLAN_CTX_I18N_NOTIFY` **depois** da decisão de produto sobre o idioma do destinatário; os demais itens entram junto, por serem do mesmo eixo.
+- **Gatilho:** a decisão de produto sobre de quem é o idioma do destinatário do digest (tenant, usuário ou matriz) — enquanto ela não existir, (a) não entra em PLAN nenhum.
+- **Critério de aceite (conferível):** `grep -rn "redigida em" mav-context-engine-shell/apps` → **0** (hoje **12**: `apps/shared/api-error.js:10` e as **9 cópias vendorizadas** dele, uma por app, mais `ctx-matrices/webapp/i18n/i18n.properties:9` e `ctx-onboarding/webapp/i18n/i18n.properties:10`) — e, no corpo do bloco, acrescentar em "os cabeçalhos de … repetem a frase" que o arquivo do corpo comum é copiado em cada app, senão o conserto alcança 3 e o comando continua devolvendo 9. **e** a mesma ação recusada com `Accept-Language: en` devolver a frase inteira em inglês, sem nenhum fragmento em pt no `detail`.
+- **Origem:** [PROMPT_CTX_UI_WORKZONE](../work/done/PROMPT_CTX_UI_WORKZONE.md) F18 (2026-08-10); reduzida ao resíduo por [PROMPT_CTX_I18N_BACKEND](../work/done/PROMPT_CTX_I18N_BACKEND.md) em 2026-08-16; remedida e reescrita por [PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO](../work/done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md), achados A88, B34 e B50 (2026-09-11).
+### [F7] DT-CTX-CHECKDEST-RUNTIME-01 ⚠️ PARCIAL — falta observar a ponta da credencial adulterada
 
 - **Tipo:** Validação de runtime pendente (herdada da DT-VALIDATION-RUNTIME-PENDING-02; ato do operador).
-- **O que falta observar:** `POST /main/checkSourceDestination` com `{"destinationName":"Central_Audit_Log_Service"}` e token do assinante — uma vez com a destination sadia (`{"ok":true,"stage":"CREDENTIAL","connectorType":"AUDITLOG"}`) e outra com o `clientSecret` adulterado no cockpit do consumer (`{"ok":false,"stage":"CREDENTIAL","code":"source_check_read_failed"}` com `HTTP 401` na message), exibida inline no passo Fonte do wizard com "testar de novo". A camada 3 é uma chamada de rede que nenhuma suíte executa — é ela que dá valor à ação.
-- **METADE OBSERVADA (2026-09-01, navegador com sessão real do usuário de teste):** o bloqueio "exige sessão de usuário no navegador" **caiu** — há harness de navegador. `POST /odata/v4/main/checkSourceDestination {"destinationName":"Central_Audit_Log_Service"}` devolveu **HTTP 200** com `{"ok":true,"stage":"CREDENTIAL","connectorType":"AUDITLOG"}` e a mensagem *"Conexão verificada: a destination ... respondeu e o produto sabe ler o tipo AUDITLOG."* — **a camada 3 fez a chamada de rede real**, que era o que nenhuma suíte executava. A outra ponta do contrato também foi vista: destination inexistente devolve **404** `destination_not_found` com mensagem tipada.
-- **Resíduo (é só isto):** a ponta da credencial ADULTERADA — `{"ok":false,"stage":"CREDENTIAL","code":"source_check_read_failed"}` com `HTTP 401` na message. Exige uma destination que se possa quebrar; quebrar a `Central_Audit_Log_Service` do cliente não é caminho — o certo é **criar uma destination de teste com segredo errado** e apagá-la depois.
-- **Bloqueador — agora MEDIDO, não suposto (2026-09-01):** a resolução de destination do `checkSourceDestination` é **escopada ao ASSINANTE**, não agregada com o provider. Prova: uma destination de teste `CTX_CHECKDEST_BROKEN` foi criada na subaccount do PROVIDER (`POST /destination-configuration/v1/subaccountDestinations` → **201**) e a action seguiu devolvendo **404 `destination_not_found`**, inclusive após 45 s de espera para descartar cache; a `Central_Audit_Log_Service`, que a action resolve, **não** aparece na listagem do provider — ela vive na subaccount do consumer. A destination de teste foi apagada e a listagem do provider voltou às 5 originais.
-- **Consequência prática:** a ponta adulterada exige criar a destination **na subaccount do assinante** — o agente tem `cf` no espaço do provider, não acesso ao cockpit do consumer. **Ato do operador.** O caminho recomendado é criar uma destination de TESTE com segredo errado (nome sugerido `CTX_CHECKDEST_BROKEN`, `Type=HTTP`, `OAuth2ClientCredentials`, `MAV.connectorType=AUDITLOG`) e apagá-la depois — nunca quebrar a `Central_Audit_Log_Service`, que é a fonte viva do cliente.
-- **Nota de arquitetura (achado colateral):** o escopo estrito ao assinante é **isolamento correto**, e contrasta com a armadilha conhecida do `getDestination` agregador, cujo default `subscriberFirst` cai no provider. Vale registrar que ESTE caminho não cai.
-- **Origem:** resíduo da DT-VALIDATION-RUNTIME-PENDING-02, decisão do operador em 2026-08-14.
+- **O que falta observar:** `POST /odata/v4/main/checkSourceDestination {"destinationName":"CTX_CHECKDEST_BROKEN"}`, com token de **usuário Admin** do assinante e o `clientSecret` da destination **adulterado** → esperado `{"ok":false,"stage":"CREDENTIAL","code":"source_check_read_failed"}`, exibido inline no passo Fonte do wizard com "testar de novo". A camada 3 é a única chamada de rede real, e é ela que dá valor à ação. A ponta sadia (`{"ok":true,"stage":"CREDENTIAL","connectorType":"AUDITLOG"}`, HTTP 200) e a destination inexistente (404 `destination_not_found`) já foram observadas em navegador com sessão real em 2026-09-01 — o resíduo é só a credencial quebrada.
+- **A saída esperada NÃO traz `HTTP 401`:** em `OAuth2ClientCredentials` o token recusado chega ao produto como `Error` **sem** `response.status`, e `detailOf` só redige `HTTP <n>` quando há status — sem ele o texto é `falha de rede` (`srv/connectors/check.js:238-245`, com `httpStatusOf` percorrendo a cadeia `cause` em `:209-217`). Medido com a cadeia `cause` real do SDK 4.8.0 (mutação ML26). **O desfecho em TELA continua não observado.**
+- **Papel exigido, e o que significa não ver veredito:** a action é `@(requires: ['Admin'])` (`srv/service.cds:470`) e o assistente **pula** a verificação quando `/isAdmin` é falso (`apps/ctx-onboarding/webapp/controller/Wizard.controller.js:628`, racional declarado em `:624-627` — quem não é Admin já viu o aviso do topo e será recusado na gravação). Ausência de veredito em tela, para usuário sem Admin, é o comportamento desenhado, não falha da sonda: o roteiro precisa rodar com usuário Admin.
+- **Por que não foi corrigido aqui — bloqueador MEDIDO (2026-09-01):** a resolução de destination do `checkSourceDestination` é **escopada ao ASSINANTE**, não agregada com o provider. Uma destination de teste `CTX_CHECKDEST_BROKEN` criada na subaccount do PROVIDER (`POST /destination-configuration/v1/subaccountDestinations` → 201) não alterou a resposta: a action seguiu devolvendo 404 `destination_not_found`, inclusive após 45 s de espera para descartar cache; a `Central_Audit_Log_Service`, que a action resolve, não aparece na listagem do provider. A destination de teste foi apagada. Logo, a ponta adulterada exige criar a destination **na subaccount do assinante**, cujo cockpit o agente não acessa — **autorização do operador**.
+- **Como criar sem risco:** destination de TESTE com segredo errado (`CTX_CHECKDEST_BROKEN`, `Type=HTTP`, `OAuth2ClientCredentials`, `MAV.connectorType=AUDITLOG`), apagada ao fim. **Nunca** quebrar a `Central_Audit_Log_Service`, que é a fonte viva do cliente.
+- **Critério de aceite (conferível):** a chamada acima devolvendo `ok:false` / `stage:CREDENTIAL` / `code:source_check_read_failed` com `falha de rede` na `message`, a mensagem aparecendo inline no passo Fonte com o botão "testar de novo", e a destination de teste apagada depois (nova chamada → 404 `destination_not_found`).
+- **Nota de arquitetura (achado colateral):** o escopo estrito ao assinante é **isolamento correto**, e contrasta com a armadilha conhecida do `getDestination` agregador, cujo default `subscriberFirst` cai no provider. Este caminho não cai.
+- **Origem:** resíduo da DT-VALIDATION-RUNTIME-PENDING-02, decisão do operador em 2026-08-14; reduzida ao resíduo e roteiro corrigido (papel e saída real do SDK) por PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO, achados B17 e B108.
 
 ## §10 — Consolidação do front-end do shell (PROMPT_CTX_CONSOLIDACAO_FRONT)
 
@@ -127,16 +133,21 @@ grep -c "^| DT-" docs/debt/DIVIDAS_REPRESADAS.md                 #  2 — repres
 - **ID:** DT-CTX-ARCHIVE-TENANT-BUCKET-01
 - **Tipo:** Validação de runtime pendente (ato do operador — ativo de plataforma inexistente)
 - **Severidade:** 🟠 Média
-- **Arquivos afetados:** `srv/connectors/archive.js` (`probeDestination`, `storageTarget`), `srv/lib/tenant-storage.js` (`clientFromDestination`), `srv/service.js` (`checkArchiveDestination`/`setArchiveMode`)
-- **Sintoma:** o modo `PROVIDER` foi provado ponta a ponta no DEV (8 janelas arquivadas, bytes conferidos no bucket, expurgo e replay reais), mas o modo `TENANT_DESTINATION` **nunca tocou um Object Store de cliente**: não existe hoje, no tenant de teste, uma Destination `MAV.connectorType=ARCHIVE` apontando para bucket S3 com credencial válida. O caminho está coberto por teste (TC-ARC-3/9/10/11 com stub de storage que consome streams reais) — o que falta é a rede.
+- **Arquivos afetados:** `srv/connectors/archive.js` (`probeDestination`, `storageTarget`, `schedule`), `srv/lib/tenant-storage.js` (`clientFromDestination`), `srv/service.js` (`checkArchiveDestination`/`setArchiveMode`)
+- **O que acontece:** o modo `PROVIDER` foi provado ponta a ponta no DEV (8 janelas arquivadas, bytes conferidos no bucket, expurgo e replay reais) e o modo `TENANT_DESTINATION` **nunca tocou um Object Store de cliente**: não existe, no tenant de teste, uma Destination `MAV.connectorType=ARCHIVE` apontando para bucket S3 com credencial válida. O caminho está coberto por teste (TC-ARC-3/9/10/11, com stub de storage que consome streams reais) — o que falta é a rede.
 - **Impacto / Risco:** três pontos só a chamada real decide — (1) o endpoint do provedor aceita o `endpoint`/`region` como `clientFromDestination` os monta; (2) a credencial `BasicAuthentication` (User=access key, Password=secret) chega no formato que o SDK espera; (3) a sonda (PUT → HEAD → DELETE de `ctx-archive/__probe/<uuid>`) passa com a permissão mínima documentada. Divergência em (1) ou (2) faz `setArchiveMode` recusar sempre — falha **fechada**, nunca silenciosa: o arquivo continua indo para o bucket do provider e o expurgo segue guardado pelo watermark.
-- **O que precisa ser feito (comando exato + output esperado):**
+- **Por que não foi corrigido aqui:** não existe bucket de cliente nem Destination `ARCHIVE` na subaccount de teste, e criar uma exige acesso ao cockpit **e** uma conta de Object Store fora do provider — credencial que o produto deliberadamente não custodia.
+- **Papel exigido:** `checkArchiveDestination` e `setArchiveMode` são `@(requires: ['TenantAdmin'])` (`srv/service.cds:288` e `:292`); as duas leituras de conferência do passo 4 exigem `Viewer` (`JobRuns` é `@readonly` com `READ` para `Viewer` em `srv/service.cds:200-202` e preserva `lastError`; `Sources` é a projeção de `:68`). Quem chamar sem o papel não recebe veredito de sonda nenhum — ausência de veredito aqui é falta de papel, não falha do bucket.
+- **Cadência (o "próximo objeto arquivado" não é imediato):** o `archive-schedule` roda no tick de políticas do worker — `WORKER_POLICY_INTERVAL_MS`, default **600000 ms = 10 min** (`srv/worker/index.js:35`; registro da política em `srv/connectors/index.js:84`) — e a janela de um dia UTC `D` só fica elegível quando `now ≥ fim(D) + ARCHIVE_GRACE_HOURS`, default **24 h** (`srv/connectors/archive.js:17` e `:64`). Um evento gravado hoje vira objeto **até ~48 h depois**: quem esperar o objeto em minutos conclui falha onde só há espera.
+- **Roteiro (comando exato + saída esperada):**
   1. Criar no cockpit da subaccount do assinante a Destination pela receita de [04_Extracao_e_Evidencia.md §12.4](../api/04_Extracao_e_Evidencia.md) (`Type=HTTP`, `BasicAuthentication`, `MAV.connectorType=ARCHIVE`, `MAV.bucket`, `MAV.host`, `MAV.region`).
-  2. `POST /main/checkArchiveDestination { "destinationName": "CTX_ARCHIVE" }` → **esperado:** `200` com `{ ok: true, stage: 'PROBE', code: '', message: "Archive destination 'CTX_ARCHIVE' verified: probe object written, read and removed in your bucket." }`.
-  3. `POST /main/setArchiveMode { "mode": "TENANT_DESTINATION", "destinationName": "CTX_ARCHIVE" }` → **esperado:** `200` com `mode = TENANT_DESTINATION`; o próximo objeto arquivado nasce com `objectKey` começando em `ctx-archive/` (sem `t_<hash>/`) e o `GET`/`gunzip` do objeto **no bucket do cliente** devolve `recordCount` linhas.
-  4. Adulterar a credencial da Destination → o job `ARCHIVE` seguinte termina `FAILED` com `lastError` tipado, `archiveWatermarkTo` **não** avança e a fonte para de perder linha na retenção (fail-closed, provado no `PROVIDER` — aqui é a repetição no canal do cliente).
-- **Bloqueador:** não existe bucket de cliente nem Destination `ARCHIVE` na subaccount de teste, e criar uma exige acesso ao cockpit **e** uma conta de Object Store fora do provider (ato do operador, com credencial que o produto deliberadamente não custodia).
-- **Origem:** ETAPA 8 do [PROMPT_CTX_ARQUIVO_RETENCAO](../work/done/PROMPT_CTX_ARQUIVO_RETENCAO.md), 2026-08-19.
+  2. Como **TenantAdmin**: `POST /odata/v4/main/checkArchiveDestination { "destinationName": "CTX_ARCHIVE" }` → **esperado:** `200` com `{ ok: true, stage: 'PROBE', code: '', message: "Archive destination 'CTX_ARCHIVE' verified: probe object written, read and removed in your bucket." }`.
+  3. Como **TenantAdmin**: `POST /odata/v4/main/setArchiveMode { "mode": "TENANT_DESTINATION", "destinationName": "CTX_ARCHIVE" }` → **esperado:** `200` com `mode = TENANT_DESTINATION`.
+  4. Respeitada a cadência acima, ler a fila e a régua: `GET /odata/v4/main/JobRuns?$filter=kind eq 'ARCHIVE'&$orderby=modifiedAt desc&$top=5&$select=kind,status,attempts,lastError,windowFrom,windowTo` → **esperado:** a linha mais nova em `status = DONE` com `lastError` nulo; e `GET /odata/v4/main/Sources?$select=ID,name,archiveWatermarkTo` → **esperado:** `archiveWatermarkTo` da fonte igual ao `windowTo` daquele job. O objeto nasce com `objectKey` começando em `ctx-archive/` (sem `t_<hash>/`), e o `GET`/`gunzip` dele **no bucket do cliente** devolve `recordCount` linhas.
+  5. Adulterar a credencial da Destination e repetir o passo 4 → **esperado:** job `ARCHIVE` em `status = FAILED` com `lastError` tipado, `archiveWatermarkTo` **não** avança e a fonte para de perder linha na retenção (fail-closed, provado no `PROVIDER`; aqui é a repetição no canal do cliente).
+- **Critério de aceite (conferível):** passos 2, 3 e 4 observados com as saídas acima e o passo 5 com `FAILED` + watermark parado. Enquanto o `GET` de `JobRuns` com `kind eq 'ARCHIVE'` não devolver linha alguma no tenant de teste, nada do roteiro rodou.
+- **Prioridade 🟠 Média** — inalterada.
+- **Origem:** ETAPA 8 do [PROMPT_CTX_ARQUIVO_RETENCAO](../work/done/PROMPT_CTX_ARQUIVO_RETENCAO.md), 2026-08-19; papel, cadência e comandos de conferência acrescentados por PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO, achado A110.
 
 ## §13 — M1 / Motor DSL (PROMPT_CTX_MOTOR_DSL)
 
@@ -151,39 +162,43 @@ grep -c "^| DT-" docs/debt/DIVIDAS_REPRESADAS.md                 #  2 — repres
 - **ID:** DT-CTX-PUSH-SOURCE-UI-01
 - **Tipo:** Lacuna de superfície (anunciado no catálogo, sem caminho de tela)
 - **Severidade:** 🟠 Média
-- **O defeito:** o catálogo de tipos anuncia `S4HANA` com o conector `S4_EVENTS` como **disponível**, e o backend está pronto (`srv/connectors/push.js`, guard XOR pull×push em `srv/service.js`, action `regeneratePushCredential` em `srv/service.cds:271`). Mas **nenhum app do shell chama `regeneratePushCredential`**, e o passo 1 do assistente oferece apenas destinations via `listSourceCandidates` — que fonte push, por definição, não tem. Um cliente que habilite eventos no S/4 vê o tipo anunciado e não consegue criar a fonte por tela nenhuma.
-- **Por que não entrou neste par:** o [PLAN_CTX_SOURCES_MANUTENCAO](../work/done/PLAN_CTX_SOURCES_MANUTENCAO.md) §9.2 declara criar fonte fora de escopo — a fonte nasce no assistente, e o assistente é de outra frente. Corrigir aqui seria mudar o fluxo de nascimento por dentro de um PLAN de manutenção.
-- **Arquivo afetado:** `mav-context-engine-shell/apps/ctx-onboarding/webapp/controller/Wizard.controller.js` (passo 1) e o catálogo `srv/catalog/system-types.v1.json`.
-- **Gatilho para reabrir:** primeiro cliente com eventos S/4 habilitados, ou a decisão de tirar `S4HANA` de `available` no catálogo enquanto não houver tela.
-- **Origem:** [PROMPT_CTX_SOURCES_MANUTENCAO](../work/done/PROMPT_CTX_SOURCES_MANUTENCAO.md), ETAPA 7 (2026-08-26); levantada na revisão de arquitetura que originou o PLAN.
+- **O defeito:** o catálogo `srv/catalog/system-types.v1.json` anuncia o tipo `S4HANA` (:329) com o conector `S4_EVENTS` (:340) em `"availability": "available"` (:341), e o backend está pronto — `srv/connectors/push.js`, o guard XOR pull×push em `srv/service.js` e a action `regeneratePushCredential` em `srv/service.cds:274`. Mas **nenhum app do shell chama a action** (`grep -rn regeneratePushCredential mav-context-engine-shell/apps` → **0**, em 2026-09-11), e o passo 1 do assistente oferece apenas destinations via `listSourceCandidates` — que fonte push, por definição, não tem. Um cliente que habilite eventos no S/4 vê o tipo anunciado e não consegue criar a fonte por tela nenhuma.
+- **Por que não entrou no par de origem:** o [PLAN_CTX_SOURCES_MANUTENCAO](../work/done/PLAN_CTX_SOURCES_MANUTENCAO.md) §9.2 declara criar fonte fora de escopo — a fonte nasce no assistente, e o assistente é de outra frente. Corrigir ali seria mudar o fluxo de nascimento por dentro de um PLAN de manutenção.
+- **Arquivos afetados:** `mav-context-engine-shell/apps/ctx-onboarding/webapp/controller/Wizard.controller.js` (passo 1) e `srv/catalog/system-types.v1.json`.
+- **Gatilho:** primeiro cliente com eventos S/4 habilitados (evento conferível: uma instância de Event Mesh aparecer em `cf services` na subaccount do assinante), **ou** a decisão de tirar `S4HANA` de `available` enquanto não houver tela — conferível por `grep -n '"availability"' srv/catalog/system-types.v1.json` na entrada do `S4_EVENTS` (hoje :341, `available`).
+- **Critério de aceite (conferível):** `grep -rn regeneratePushCredential mav-context-engine-shell/apps` deixar de sair **0**, com o passo 1 do assistente oferecendo o caminho push (sem destination) para o tipo `S4HANA`.
+- **Origem:** [PROMPT_CTX_SOURCES_MANUTENCAO](../work/done/PROMPT_CTX_SOURCES_MANUTENCAO.md), ETAPA 7 (2026-08-26); levantada na revisão de arquitetura que originou o PLAN; re-ancorada por [PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO](../work/done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md), achado A89 (2026-09-11).
 
 ### [MS] DT-CTX-409-NOMES-TECNICOS-01 — a recusa por dependentes mostra nomes internos de entidade, em inglês
 
 - **ID:** DT-CTX-409-NOMES-TECNICOS-01
-- **Tipo:** Texto ao usuário — mistura de idioma e vocabulário interno
+- **Tipo:** Texto ao usuário — vocabulário interno nos placeholders de uma mensagem já traduzida.
 - **Severidade:** 🟢 Baixa
-- **O que o usuário lê hoje** (observado no app deployado, em 2026-08-28, ao tentar excluir um sistema com fonte anexada):
+- **O que o usuário lê** (observado no app deployado em 2026-08-28, em sessão `sap-language=pt` com usuário **Admin** — `DELETE` em `Systems` exige Admin, `srv/service.cds:36-37` — ao excluir pelo `ctx-sources` um sistema com fonte anexada):
   > Não é possível excluir **Systems**: 1 **Sources** (1 registro(s) no total). Exclua ou desvincule os dependentes primeiro — ou desative em vez de excluir.
-- **Os dois defeitos na mesma frase:** (a) `Systems` e `Sources` são os nomes **técnicos das entidades**, não os rótulos do produto ("sistema", "fontes") — o cliente não tem por que conhecê-los; (b) estão em **inglês** dentro de uma frase em português, numa sessão com `sap-language=pt`. A tela mostra a mensagem verbatim, e está certa em fazê-lo (`<shell>/docs/qualidade-ui.md` §7) — quem precisa mudar é quem **redige** a mensagem.
-- **Onde nasce:** `srv/lib/referential-integrity.js` monta o texto a partir do `label` declarado no mapa de arestas (hoje `label: 'Sources'`) e do nome da entidade pai recebido por parâmetro (`'Systems'`, de `srv/service.js:432`).
-- **Onde consertar:** dar às arestas um rótulo **traduzível** em vez de literal — o mesmo caminho que o resto do serviço já usa para responder ao `Accept-Language`. É a mesma **família** da [`DT-CTX-I18N-BACKEND-01`](#8--f7--ui-e-work-zone-prompt_ctx_ui_workzone) (texto que nasce fora de request), mas **não deve sair junto com ela**: a I18N está travada por uma decisão de produto (de quem é o idioma do destinatário do digest) e esta aqui não depende de nada. Casar as duas seria herdar um bloqueio que esta não tem.
+- **O que acontece:** a **moldura** da frase está correta e traduzida — `entity_has_children` é resolvida no locale da própria request (`srv/lib/messages.js:72-76`, por `cds.context.locale`) e o texto em português vem de `_i18n/messages_pt.properties:58`. O que vaza são os dois **placeholders**: `{entity}` recebe o nome técnico do pai, passado literal nos quatro call sites (`srv/service.js:432`, `:435`, `:955`, `:1921`), e `{children}` é montado por `formatBlockers` (`srv/lib/referential-integrity.js:231-233`) a partir do `label` literal declarado no mapa de arestas (`label: 'Sources'`, `:67`). Nenhum dos dois tem chave de i18n. A tela exibe a mensagem verbatim e está certa em fazê-lo (`<shell>/docs/qualidade-ui.md` §7) — quem precisa mudar é quem a **redige**.
+- **Onde consertar:** dar às arestas e ao rótulo do pai um nome **traduzível** em vez de literal, resolvido pelo mesmo bundle que já entrega a moldura no idioma da sessão.
+- **O que NÃO é:** não é a família da [`DT-CTX-I18N-BACKEND-01`](#8--f7--ui-e-work-zone-prompt_ctx_ui_workzone) (texto que nasce **fora** de request). Medido: esta mensagem nasce dentro da request e já sai no idioma da sessão — só os rótulos são literais. As duas não devem sair juntas: a I18N está travada por uma decisão de produto (de quem é o idioma do destinatário do digest) e esta não depende de nada.
+- **Critério de aceite:** em sessão `sap-language=pt`, `DELETE /odata/v4/main/Systems(<id-de-sistema-com-fonte>)` devolve **409** `entity_has_children` com `{entity}` e `{children}` no vocabulário do produto e em português (ex.: *"Não é possível excluir **o sistema**: 1 **fonte**…"*), sem as palavras `Systems` e `Sources` no texto; a mesma chamada com `sap-language=en` devolve os mesmos rótulos em inglês. Caso na bancada mais a mutação que devolve o literal ao mapa de arestas e derruba o caso.
 - **Por que é baixa:** a mensagem é compreensível e a ação a tomar está correta e em português; o que vaza é vocabulário interno, não a orientação.
-- **Origem:** validação em navegador do [PROMPT_CTX_SOURCES_MANUTENCAO](../work/done/PROMPT_CTX_SOURCES_MANUTENCAO.md), passo 4 dos 8 (2026-08-28).
+- **Origem:** validação em navegador do [PROMPT_CTX_SOURCES_MANUTENCAO](../work/done/PROMPT_CTX_SOURCES_MANUTENCAO.md), passo 4 dos 8 registrado em [`DIVIDA_TECNICA_RESOLVIDA.md`](../work/done/DIVIDA_TECNICA_RESOLVIDA.md):462 (entrada `DT-CTX-VERBOS-INERTES-01`, 2026-08-28); [PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO](../work/done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md), achado A113.
 
 ## §17 — Acesso pelo Work Zone (PROMPT_CTX_WORKZONE_SERVING)
 
 Resíduos da execução de [PROMPT_CTX_WORKZONE_SERVING](../work/done/PROMPT_CTX_WORKZONE_SERVING.md) (2026-08-28), que resolveu a dívida do serving do componente pela forma federada do Work Zone (fechada na [RESOLVIDA §22](../work/done/DIVIDA_TECNICA_RESOLVIDA.md)).
 
-### [F23] DT-CTX-WZ-403-SEM-PAPEL-01 — o 403 do usuário sem role collection não foi observado na tela
+### [F23] DT-CTX-WZ-403-SEM-PAPEL-01 — o 403 do usuário sem papel de backend não foi observado na tela
 
 - **Tipo:** Cobertura de teste — o mecanismo está provado por leitura e por teste; falta a confirmação na superfície.
-- **Contexto:** a troca de token do Work Zone foi entregue em 2026-09-01 (fechada na [RESOLVIDA §28](../work/done/DIVIDA_TECNICA_RESOLVIDA.md)). Todo o material medido usou o **mesmo** usuário de teste, que tem as três role collections do produto no consumer.
-- **O que falta observar:** um usuário **sem** role collection do produto abrindo um app pelo tile do Work Zone. Esperado: dados respondem **403** (não 401), a UI fica somente-leitura pelo fail-closed do `apps/shared/user-scopes.js`, e o diálogo *"Sessão expirada"* **não** aparece — o `session-guard` dispara em 401, não em 403.
+- **Contexto:** a troca de token do Work Zone está entregue ([RESOLVIDA §28](../work/done/DIVIDA_TECNICA_RESOLVIDA.md)); todo o material medido usou o **mesmo** usuário de teste, que tem as três role collections de backend do produto no consumer.
+- **Precondição — a atribuição exata:** um 2º usuário no consumer **com** a role collection do Work Zone `~mavctxengine_mavctxengine.role.viewer` (é ela que faz o tile aparecer — `mav-context-engine-shell/workzone/cdm.json:89` e o Passo 3 do RUNBOOK §8.3, `docs/operations/runbooks/RUNBOOK_DEV_HANA_FREE.md:825`) e **sem** `Viewer`, `Admin` e `TenantAdmin` (são elas que o serviço exige). Sem a primeira não há tile; com as segundas não há 403.
+- **O que abrir, e por quê dois apps:** pelo tile, (a) `ctx-rules`, que amarra ação a papel **na view**, e (b) `ctx-runs`, que amarra **no manifest** Fiori Elements (`apps/ctx-runs/webapp/manifest.json:448` e `:486`, `"visible": "{= ${perm>/isAdmin} }"`) — são as duas formas em uso no shell, e só a segunda depende do modelo `perm>` estar carregado.
+- **Output esperado:** as leituras de dados respondem **403** (não 401) na aba Rede; a tela abre o diálogo **"Sem permissão"** (`apps/shared/api-error.js:112-116` e `apps/shared/base-controller-core.js:446-451`, ambos `MessageBox.warning` com `errNoPermissionTitle`); o diálogo **"Sessão expirada" não** aparece (`apps/shared/session-guard.js:258` — só 401 conta como sessão); e a UI fica somente-leitura pelo fail-closed de `apps/shared/user-scopes.js`.
 - **Por que não foi medido:** não existe 2º usuário de teste no ambiente DEV, e criar/alterar atribuição de role collection no assinante é ato do operador.
-- **O que já cobre o mecanismo:** `@requires: ['Viewer']` no serviço (`srv/service.cds:29`) barra qualquer endpoint antes do handler; o caso `TC-TOK-c` de `test/lib/test-authz.js` prova o 403 para usuário sem papel; o caso `TUS-3` de `tools/test-user-scopes.js` (shell) prova que a UI cai em fail-closed mesmo quando o `user-api` da superfície devolve `Admin`.
-- **Gatilho:** existir um 2º usuário de teste sem role collection do produto no consumer. Reteste barato: abrir um app pelo tile e conferir 403 no Network + ausência do diálogo.
+- **O que já cobre o mecanismo:** `@requires: ['Viewer']` em `srv/service.cds:29` barra qualquer endpoint antes do handler; `TC-TOK-c` (`test/lib/test-authz.js:462`) prova o 403 para usuário sem papel; `TUS-3` (`tools/test-user-scopes.js:117`, no shell) prova que a UI cai em fail-closed mesmo com o `user-api` da superfície devolvendo **200 com `scopes: ['Admin']`** — é a superfície afirmando Admin que torna o caso prova.
+- **Gatilho:** no consumer, *Security → Role Collections* listar um usuário com `~mavctxengine_mavctxengine.role.viewer` e **sem** `Viewer`/`Admin`/`TenantAdmin` — a conferência é a própria tela de atribuições. Reteste barato: abrir os dois apps pelo tile e conferir os quatro sinais do output esperado.
 - **Prioridade Baixa.**
-- **Origem:** [PROMPT_CTX_WORKZONE_TOKEN_EXCHANGE](../work/done/PROMPT_CTX_WORKZONE_TOKEN_EXCHANGE.md) F23 (2026-09-01).
+- **Origem:** [PROMPT_CTX_WORKZONE_TOKEN_EXCHANGE](../work/done/PROMPT_CTX_WORKZONE_TOKEN_EXCHANGE.md) F23 (2026-09-01); roteiro tornado executável por `PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO`, achado B114.
 
 ## §18 — Administração do tenant (PROMPT_CTX_ADMIN_CONSUMO)
 
@@ -218,11 +233,12 @@ Resíduo da execução de [PROMPT_CTX_IA_CONVERSA](../work/done/PROMPT_CTX_IA_CO
 ### [rev] DT-CTX-AI-STREAMING-01 — a resposta não é transmitida em fluxo
 
 - **Tipo:** UX / latência percebida.
-- **Sintoma:** o turno de conversa devolve o texto de uma vez, ao final. A geração leva alguns segundos (na IA-F1, 2,5–4,8 s por explicação; o turno analítico paga DUAS gerações, plano e resposta), e nesse intervalo a tela mostra apenas um indicador de digitação com o envio travado. Copilotos de referência transmitem o texto token a token, e a diferença de percepção é grande mesmo com a mesma latência total.
+- **O que acontece:** o turno de conversa devolve o texto de uma vez, ao final, e nesse intervalo a tela mostra apenas um indicador de digitação com o envio travado. A espera é a soma das gerações do turno, não a de uma: o 1º turno paga **até quatro** — plano (`srv/ai-service.js:1147`), retentativa do plano (`:1156`), título (`:1120`) e resposta (`:1235`) — e os seguintes **até três**, porque só o título é exclusivo do 1º. (O comentário `:1327` diz "TRÊS gerações somadas no 1º turno" e também deixa a retentativa de fora.) Copilotos de referência transmitem o texto token a token, e a diferença de percepção é grande mesmo com a mesma latência total.
+- **Latência medida** (DEV, 2026-09-10, registro em `DT-CTX-AI-TITULO-LATENCIA-AB-01`): 1ºs turnos da vista `inventory` entre **2.526 e 4.776 ms**, e **8.075 ms** no 1º turno de conversa bifurcada, que soma bloco herdado no prompt e resposta mais longa.
 - **Por que não foi feito agora:** action CAP responde uma vez — não fala SSE. O caminho é uma rota expressa dedicada ao lado do serviço (side-channel de streaming), e deformar a action para isso seria pior que a espera. Além disso, a mitigação atual pode bastar: sem uso real, "melhorar a percepção" é palpite.
-- **Gatilho:** feedback de latência do período de validação da IA-F1b — reclamação humana, **ou** latência média de turno acima de ~6-8 s de forma regular (a aba Desempenho já publica esse número por conversa, e `AiTraces.durationMs` o guarda por turno; nenhuma instrumentação nova é necessária para decidir).
-- **Prioridade Média.**
-- **Origem:** PLAN_CTX_IA_CONVERSA §3.7 e §6-R6 (decisão registrada no desenho, não descoberta na execução).
+- **Gatilho:** feedback de latência do período de validação — reclamação humana, **ou** latência média de turno acima de 6-8 s de forma regular. **Conferência sem instrumentação nova:** `AiTraces.durationMs` guarda o turno inteiro e a aba Desempenho publica a média por conversa.
+- **Prioridade Média** — mantida.
+- **Origem:** PLAN_CTX_IA_CONVERSA §3.7 e §6-R6 (decisão registrada no desenho, não descoberta na execução); [PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO](../work/done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md), achado A86.
 
 ## §22 — Refino do copiloto (PROMPT_CTX_COPILOT_REFINO)
 
@@ -231,41 +247,50 @@ Resíduo da execução de [PROMPT_CTX_COPILOT_REFINO](../work/done/PROMPT_CTX_CO
 ### [rev] DT-CTX-AI-TURNO-PAGO-E-PERDIDO-01 — a geração acontece antes da persistência, então falha ao gravar queima o custo
 
 - **Tipo:** Custo / desenho do turno.
-- **Sintoma:** o turno chama `copilot.plan` e `copilot.chat` **antes** de abrir a transação que persiste conversa, mensagens e trace. Qualquer falha na gravação reverte tudo e o cliente recebe erro — mas as duas gerações já foram pagas. **Medido em 2026-09-07:** `AiConsumptionCounters` de 2026-09 registrava 18 chamadas de cada operação contra 16 traces persistidos; a diferença são exatamente dois turnos que falharam no INSERT (≈4.600 tokens perdidos por turno).
-- **Agravante já corrigido, que não elimina a dívida:** enquanto a colisão da UNIQUE de cache existia (Frente F deste PROMPT), o cliente ainda por cima nunca guardava o `conversationId` numa falha, então cada retentativa nascia como conversa nova e pagava tudo de novo — laço pago. A causa daquele laço foi fechada; **a exposição estrutural permanece**: qualquer outra falha de gravação (corrida de turno legítima, indisponibilidade do banco) continua queimando a geração.
+- **O que acontece:** todas as gerações do turno rodam **antes** da transação que persiste conversa, mensagens e trace (`srv/ai-service.js:1359`, com os INSERTs em `:1365`, `:1375`, `:1376` e `:1385`). O 1º turno paga **até quatro chamadas** — plano (`:1147`), retentativa do plano (`:1156`), título (`:1120`) e resposta (`:1235`) —, os seguintes até três. Entre a primeira delas e essa transação há **três pontos de perda**, e cada um lança com tudo já pago: a validação do spec em transação própria (`:1143`), a tx1 de evidência e histórico (`:1199`) e a falha não filtrada da resposta (`:1243`). Qualquer um deles reverte o turno, o cliente recebe erro, e nada do que foi gerado fica.
+- **Duas agravantes medidas:** chamada que **falha também custa** — o metering registra o consumo do erro (`srv/lib/ai/orchestration.js:266-286`) —, e a falha do título é **silenciosa**, porque `gerarTitulo` engole toda exceção (`:453-456`): o custo dele some sem sinal nenhum.
+- **A mesma exposição no `explainFinding`:** a geração roda em `:951` e o trace só é gravado depois, em tx curta (`:987`); se o INSERT falhar por algo que não seja violação de UNIQUE, o erro sobe (`:993`) e a explicação paga se perde.
 - **Por que não foi feito agora:** inverter a ordem não é opção — o conteúdo a persistir é o que a geração produz. As saídas reais são (a) reservar a posição do turno numa transação curta ANTES de gerar, e confirmá-la depois, o que muda o desenho de idempotência inteiro; ou (b) persistir a geração num estágio intermediário para reaproveitá-la na retentativa. As duas são frente própria, não ajuste.
-- **Gatilho:** custo de IA se tornar sensível no metering de um tenant real, **ou** a primeira reclamação de "paguei e não recebi".
-- **⚠️ O detector desta DT tem prazo de validade.** A observação sem instrumentação nova — `AiConsumptionCounters` contra a contagem de `AiTraces` do mesmo período — vale **enquanto o trace só desaparecer por retenção**. A frente E de [PLAN_CTX_COPILOT_ESCOPO_E_NAVEGACAO](../work/done/PLAN_CTX_COPILOT_ESCOPO_E_NAVEGACAO.md) torna a conversa excluível pelo usuário, e uma exclusão legítima produz a MESMA assinatura de uma geração queimada: menos traces que chamadas. Ver `DT-CTX-AI-CUSTO-SEM-DETECTOR-01`.
-- **Prioridade Média.**
-- **Origem:** investigação do 409 na ETAPA 9 deste PROMPT (2026-09-07).
+- **Detector — não existe hoje:** a comparação sem instrumentação (`AiConsumptionCounters.calls` contra `COUNT(AiTraces)` do mesmo período) **deixou de valer em 2026-09-09**, quando o botão Excluir conversa chegou ao ar: uma exclusão legítima produz a mesma assinatura de geração queimada, e a exclusão não deixa rastro por decisão do operador. A direção escolhida com o operador em 2026-09-09 é instrumentar o ponto da falha com um contador de `TurnoPerdido`; a medição histórica que sustentava o detector antigo e o registro dessa decisão vivem na `DT-CTX-AI-CUSTO-SEM-DETECTOR-01`, que se funde nesta — quem retomar esta retoma aquela.
+- **Gatilho:** custo de IA se tornar sensível no metering de um tenant real, **ou** a primeira reclamação de "paguei e não recebi". Enquanto o contador de `TurnoPerdido` não existir, não há como conferir a frequência — a ausência de detector faz parte da dívida.
+- **Critério de aceite (conferível):** existir contador de `TurnoPerdido` incrementado nos três pontos de perda do turno (`srv/ai-service.js:1143`, `:1199`, `:1243`) e no `explainFinding` (`:993`), com caso na bancada que force a falha **depois** da geração e afirme o incremento; a mutação que o discrimina é remover o incremento de um dos pontos, e o caso TEM de falhar.
+- **Prioridade Média** — mantida.
+- **Origem:** investigação do 409 na ETAPA 9 do [PROMPT_CTX_COPILOT_REFINO](../work/done/PROMPT_CTX_COPILOT_REFINO.md) (2026-09-07); direção do detector decidida com o operador em 2026-09-09; [PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO](../work/done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md), achado A28.
 
 ### [rev] DT-CTX-AI-TRACE-PROMPT-DO-PLANNER-01 — o trace não registra a versão do prompt que produziu o PLANO
 
 - **Tipo:** Lacuna de auditoria / governança de modelo.
-- **Sintoma:** um turno analítico paga DUAS gerações — `copilot.plan` e `copilot.chat` — e `AiTraces` grava um único `promptId`/`promptVersion`, o da RESPOSTA (`chat-scoped`/`v1`, `srv/ai-service.js:972`). A versão do prompt do PLANNER (`PLAN_PROMPT_VERSION`, hoje `v2`) não vai para lugar nenhum do registro. **Medido em runtime (2026-09-07):** turno de inventário com `plannerOutcome: PLANNED` e `plan.view: inventory` gravou `promptVersion: v1` — quem auditar conclui que o plano nasceu do `plan-analysis.v1`, que é outro texto.
-- **Por que só apareceu agora:** enquanto os dois prompts estavam em `v1`, o número coincidia e a ambiguidade era invisível. O bump do planner para `v2` nesta entrega a expôs — o defeito é anterior, o sintoma é novo.
-- **Por que não foi feito agora:** acrescentar coluna a `AiTraces` é schema change, e esta entrega é explicitamente sem schema (`PLAN §2`). A alternativa sem migração — embutir a versão no JSON do `plan` — mistura o registro do que foi EXECUTADO com o de como ele foi PRODUZIDO, e essa separação é o que torna o `plan` derivável do CQN.
-- **Gatilho:** a próxima entrega que tocar o schema de IA, **ou** a primeira vez que um achado for contestado e a pergunta "qual prompt produziu este plano?" precisar de resposta. Enquanto isso, a correspondência é recuperável pela data do turno contra o git.
-- **Prioridade Média.**
-- **Origem:** medição em runtime da ETAPA 9 deste PROMPT (2026-09-07).
+- **O que acontece:** um turno analítico paga duas gerações de texto distintas — `copilot.plan` e `copilot.chat` — e o trace do turno tem **um único par** `promptId`/`promptVersion` (`db/schema.cds:977-978`, entidade `AiTraces` em `:951`). O que ele grava ali é o prompt da **RESPOSTA**: `promptId: CHAT_PROMPT_ID, promptVersion: CHAT_PROMPT_VERSION` (`srv/ai-service.js:1293`, dentro do `traceDoTurno` aberto em `:1289`). A versão do prompt do PLANNER (`PLAN_PROMPT_VERSION`, `srv/lib/ai/analysis-planner.js:59`) não vai para lugar nenhum do registro — e o JSON de `plan` (`srv/ai-service.js:1308-1321`) guarda a análise executada, `asOf` e `plannerModel`, isto é, o **modelo**, nunca o prompt. Quem auditar "qual prompt produziu este plano?" lê a versão do chat.
+- **Por que o sintoma não se reproduz hoje:** os dois prompts estão em `v2` (`srv/ai-service.js:110` e `srv/lib/ai/analysis-planner.js:59`), então o número gravado coincide por acaso com o do planner e a ambiguidade fica invisível. Ela reaparece no primeiro versionamento que separe os dois — foi exatamente o que se mediu em 2026-09-07, quando o planner estava em `v2` e o chat em `v1`, e um turno de inventário com `plan.view: inventory` gravou `promptVersion: v1`. **O defeito é estrutural — uma coluna para duas gerações — e independe da coincidência.**
+- **Por que não foi feito agora:** acrescentar coluna a `AiTraces` é schema change, e a entrega que o descobriu era explicitamente sem schema. A alternativa sem migração — embutir a versão no JSON do `plan` — mistura o registro do que foi EXECUTADO com o de como ele foi PRODUZIDO, e essa separação é o que torna o `plan` derivável do CQN.
+- **Gatilho:** a próxima entrega que tocar o schema de IA, **ou** o primeiro versionamento que deixe `CHAT_PROMPT_VERSION` (`srv/ai-service.js:110`) diferente de `PLAN_PROMPT_VERSION` (`srv/lib/ai/analysis-planner.js:59`) — conferível por `grep` nos dois arquivos, e é o instante em que o trace volta a afirmar a versão errada. Enquanto os dois forem iguais, a correspondência é recuperável pela data do turno contra o git.
+- **Prioridade Média** — mantida. O que a sustenta é a lacuna estrutural, não o sintoma de 2026-09-07, que hoje não se reproduz.
+- **Origem:** medição em runtime da ETAPA 9 do [PROMPT_CTX_COPILOT_REFINO](../work/done/PROMPT_CTX_COPILOT_REFINO.md) (2026-09-07); [PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO](../work/done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md), achado A29.
 
-### [rev] DT-CTX-PAGING-GUARD-RECEPTOR-01 — a guarda de call site só reconhece o receptor literal `Api`
+### [rev] DT-CTX-PAGING-GUARD-RECEPTOR-01 — a guarda não alcança os verbos de leitura com nome próprio
 
 - **Tipo:** Cobertura parcial de guarda executável.
-- **Sintoma:** `tools/check-paging-callsites.js` fecha a classe do defeito "URL com `$top` entregue a verbo que passa pelo paginador" nos apps cuja porta se chama `Api`. No `ctx-matrices` a porta chama-se `Backend` (`webapp/service/Backend.js`), e o `RE_VERBO` não a alcança: aquele app fica de fora da varredura, com a guarda declarando "9 app(s)".
-- **Por que não foi feito agora:** generalizar o receptor exige decidir o que É uma porta de dados (hoje é convenção, não contrato), e o `ctx-matrices` não tem call site com `$top` — a correção seria mecanismo sem defeito para fechar. Ampliar a regex sem esse critério faria a guarda acusar qualquer objeto com método `list`.
-- **Gatilho:** a próxima frente que tocar `ctx-matrices/webapp/service/Backend.js`, **ou** o aparecimento de uma terceira porta com nome próprio. Fechar junto com a DT irmã abaixo, que é a mesma família.
-- **Prioridade Baixa.**
-- **Origem:** finding do agente que fechou o achado A-06 da revisão adversarial (2026-09-07).
+- **Sintoma:** `mav-context-engine-shell/tools/check-paging-callsites.js` fecha a classe "URL com `$top` entregue a verbo que passa pelo paginador" só para os dois padrões do `RE_VERBO` (:78): `Api.listAi(` / `Api.list(` e `.callFunction(` — este último casa QUALQUER receptor. Ficam fora da varredura os verbos de leitura batizados de outro jeito: as **7** chamadas `Backend.list(` do `ctx-matrices` (`webapp/controller/MatrixObjectPage.controller.js` 6, `webapp/controller/MatrixList.controller.js` 1), a **1** `backend.readAll(` do `ctx-rules` (`webapp/controller/RulesList.controller.js`) e o `write.read(` do `ctx-sources` (`webapp/ext/lib/write.js:161`, chamado em `ext/controller/SourcesListExt.js:263`). Contagens de 2026-09-11 por `grep -rn` em `apps/`.
+- **Medido por mutação:** `ML27a` — `$top` na URL do `backend.readAll` do `ctx-rules` → a guarda sai **0**, sem acusar nada; controle `ML27b` — o mesmo defeito no `Api.list` do `ctx-onboarding` → sai **1**, nomeando o call site. A linha de sumário (:618-619, hoje "16 chamada(s) a verbo paginado · 0 problema(s)") conta só o que o `RE_VERBO` enxerga: ela não distingue call site varrido de call site invisível, então o zero de problemas é lido como cobertura.
+- **Por que não foi feito antes:** generalizar o receptor exige decidir o que É uma porta de dados (hoje é convenção, não contrato); ampliar a regex sem esse critério faria a guarda acusar qualquer objeto com método `list`.
+- **Correção conhecida:** ampliar o `RE_VERBO` aos receptores reais (`Backend.list(`, `backend.readAll(`, `write.read(`) e **ampliar o `selfTest()` que a guarda já tem** (`tools/check-paging-callsites.js:471`, chamado em `:614`) com um fixture por receptor lendo sem paginação. — e, no critério de aceite, trocar "e o `selfTest()` reprova cada um dos quatro fixtures de receptor" por "e o `selfTest()` **ampliado** reprova cada um dos quatro fixtures de receptor".
+- **Critério de aceite (conferível):** `ML27a` passa a sair **1** nomeando o call site do `backend.readAll`, o controle `ML27b` continua saindo **1**, e o `selfTest()` reprova cada um dos quatro fixtures de receptor.
+- **Gatilho:** a próxima frente que tocar `tools/check-paging-callsites.js` ou qualquer uma das portas com nome próprio (`Backend.js`, `backend.js`, `ext/lib/write.js`). Fechar junto com a DT irmã `DT-CTX-PORTA-CONTRATO-DIVERGENTE-01`, que é o outro lado do mesmo buraco: aqui falta a vigilância, lá existe a leitura sem paginador.
+- **Prioridade Baixa** — mantida: o que esta DT registra é ponto cego de vigilância, e a leitura que já ocorre sem paginador está registrada na DT irmã.
+- **Origem:** finding do agente que fechou o achado A-06 da revisão adversarial (2026-09-07); perímetro remedido e texto reescrito por [PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO](../work/done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md), achado B109 (2026-09-11).
 
-### [rev] DT-CTX-PORTA-CONTRATO-DIVERGENTE-01 — duas portas divergem do contrato dos irmãos
+### [rev] DT-CTX-PORTA-CONTRATO-DIVERGENTE-01 — a porta do `ctx-sources` lê sem paginador
 
-- **Tipo:** Divergência de contrato entre apps.
-- **Sintoma:** `ctx-sources/webapp/ext/lib/write.js` exporta um `callFunction` que faz GET cru (`send("GET", sName + "()")`) **sem** passar pelo paginador, enquanto o `callFunction` dos outros apps é paginado — mesmo nome, semântica oposta. E `Backend.list` do `ctx-matrices` diverge dos irmãos também no retorno (array direto onde os outros devolvem `{rows, truncated}`).
-- **Por que não foi feito agora:** é padronização de superfície em apps que esta entrega não toca; mexer neles sem defeito observado é expandir escopo por conta própria.
-- **Gatilho:** a frente que padronizar as portas de dados do shell, ou a primeira leitura truncada em silêncio num desses dois caminhos.
-- **Prioridade Baixa.**
-- **Origem:** finding do agente do achado A-06 (2026-09-07).
+- **Tipo:** Divergência de contrato entre as portas de dados dos apps.
+- **Sintoma:** o `ctx-sources` é o único cliente sem verbo paginado. Em `mav-context-engine-shell/apps/ctx-sources/webapp/ext/lib/write.js`, `read` (:161) é `send("GET", sPath)` e `callFunction` (:164) é `send("GET", sName + "()")` — GET cru nos dois casos, sem passar pelo `apps/shared/odata-paging.js`. O `callFunction` é ainda **homônimo** do verbo paginado dos apps irmãos (é um dos dois padrões que o `RE_VERBO` da guarda reconhece, `tools/check-paging-callsites.js:78`): mesmo nome, semântica oposta. Os chamadores são `ext/controller/SourcesListExt.js:263` (`write.read('Systems?…')`, cujo `.then` faz `value || []` e descarta o que vier junto) e `ext/controller/SystemsListExt.js:287` (`write.callFunction('listSystemTypes')`). A norma `mav-context-engine-shell/docs/qualidade-ui.md:242` manda toda leitura passar pelo paginador; o `check-paging-callsites` passa com 0 problema(s) porque só o `callFunction` casa o `RE_VERBO` e ele não carrega `$top` — essa face é a DT irmã `DT-CTX-PAGING-GUARD-RECEPTOR-01`.
+- **O que NÃO é divergência:** o retorno das portas não é uniforme, mas a divisão é de desenho e não tem defeito medido — `ctx-matrices/webapp/service/Backend.js:196`, `ctx-onboarding/webapp/service/Api.js:214` e `ctx-rules/webapp/service/backend.js:153` devolvem `oResult.rows`, enquanto `ctx-admin/webapp/service/Api.js:157-158` e `ctx-copilot/webapp/service/Api.js:183-184` devolvem o resultado do paginador com `{rows, truncated}`.
+- **Não medido:** que a leitura pare na primeira página decorre da ausência de paginador e do descarte do `@odata.nextLink` no call site; **quantas linhas cabem nessa página é inferido** (o corte de 1000 do CAP), não medido contra o serviço nesta revisão.
+- **Por que não foi feito agora:** é padronização de superfície num app que a entrega concorrente não toca, e fechar sem medir o corte real deixaria o critério de aceite sem número.
+- **Correção conhecida:** fazer `write.read` e `write.callFunction` passarem pelo `apps/shared/odata-paging.js`, ou o call site seguir o `@odata.nextLink`.
+- **Critério de aceite (conferível):** um caso de bancada em que a resposta de `Systems` traz `@odata.nextLink` e a lista renderizada contém as linhas da 2ª página — hoje `SourcesListExt.js:263` as perde no `value || []`; a mutação que discrimina é devolver o `send("GET")` cru ao `write.read`, e o caso TEM de falhar.
+- **Gatilho:** a frente que padronizar as portas de dados do shell, **ou** o primeiro tenant em que `GET /odata/v4/main/Systems?$count=true` responda com `@odata.nextLink` presente — a partir daí a tela de sistemas passa a esconder linhas em silêncio.
+- **Prioridade Baixa** — mantida.
+- **Origem:** finding do agente do achado A-06 (2026-09-07); remedida e reescrita por [PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO](../work/done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md), achados B110 e B124 (2026-09-11).
 
 ### [rev] DT-CTX-COPILOT-CASCATA-FIM-DE-TURNO-01 — a cascata não é re-derivada no congelamento do 1º turno
 
@@ -276,36 +301,44 @@ Resíduo da execução de [PROMPT_CTX_COPILOT_REFINO](../work/done/PROMPT_CTX_CO
 - **Prioridade Baixa.**
 - **Origem:** finding do agente da ETAPA 3 (2026-09-06).
 
-### [rev] DT-CTX-AUDITORIA-FRONT-RESIDUO-01 — os achados da auditoria de front-end fora do escopo desta entrega
+### [rev] DT-CTX-AUDITORIA-FRONT-RESIDUO-01 — os achados da auditoria de front-end que esta entrega não absorveu
 
 - **Tipo:** Backlog de qualidade de front-end, medido em navegador.
-- **Sintoma:** a auditoria de 2026-09-06 (`mav-context-engine-shell/docs/AUDITORIA_FRONTEND_2026-09-06.md`, Playwright sobre os 9 apps autenticados) levantou 46 itens. Esta entrega absorveu os que tocam as suas linhas — o `$top` dos dois apps, o `templateShareable`, o aviso de escopo congelado e as alturas fixas. **Ficam abertos** os demais, entre eles: âncoras de agregação que não nomeiam fonte conferível no `ctx-copilot` (decisão do operador entre o servidor mandar `label` ou a tela esconder o bloco), o Switch de digest do `ctx-notify` cujo `.catch` é inalcançável porque `ODataListBinding#create()` não rejeita em falha repetível, e a paginação do `ctx-sources`.
-- **Por que não foi feito agora:** cada um é de um app diferente, com causa própria; agrupá-los nesta entrega seria trocar uma frente coesa por um mutirão sem critério de aceite.
-- **Gatilho:** priorização do operador sobre a lista da auditoria — ela já traz a ordem sugerida e o custo de cada item.
-- **Prioridade Média.**
-- **Origem:** auditoria de front-end de 2026-09-06, absorvida em parte por este PROMPT (premissa P9).
+- **O que acontece:** a auditoria de 2026-09-06 (`mav-context-engine-shell/docs/AUDITORIA_FRONTEND_2026-09-06.md`, Playwright sobre os 9 apps autenticados) levantou **44 itens — 7 `A`, 28 `B` e 9 `C`** (`grep -c "^### [A-Z][0-9]"`), e o documento não muda desde `de6b887`. Quatro foram absorvidos pela entrega que a originou: o `$top` dos dois apps (`A2`), o `templateShareable` (`C2`), o aviso de escopo congelado (`B22`) e as alturas fixas (`B24`). A `A3` ("Adicionar endereço" nunca abre) teve a causa corrigida pelo `4575a41`. Os demais seguem abertos e ficam **nomeados um a um**, por app:
+- **Abertas, por app (medidas na cópia congelada; nenhuma tem correção nem registry próprio):**
+  - **`ctx-rules` — `A4`, `A5`, `B1`, `B10`, `B11`, `B18`, `B19`:** o app não tem modo árvore (`grep "when" apps/ctx-rules/webapp` → 0 hits), então editar/simular/buscar/exibir condição falham na maioria das regras; `model/formatter.js:174-175` devolve condição vazia sem `field` e `:187-193` concatena `" · "` com ela; `controller/RuleObjectPage.controller.js:609-612` e `:624-627` exigem `field`/`operator` sem olhar o modo e `:640-651` manda os dois sempre. Remover a frase. Se quiser preservar o elo, trocar por: "(o lado servidor da `B11` — `UpsertSimpleRule` sem o guard de modo — é o achado A7, com destino de **correção** e caso/mutação próprios; não é resíduo desta DT.)"
+  - **`ctx-matrices` — `B3`, `B4`, `B9c`, `B15`, `B16`, `B28`:** criticidade crua montada em `controller/MatrixObjectPage.controller.js:352` e `fail` sem `fieldError` em `:998`.
+  - **`ctx-onboarding` — `B17` e a parte da `C8`:** teto fixo de `1440` no controle de `overlap` (`controller/Wizard.controller.js:1145`) contra a guarda `overlap <= interval` do backend, os dois PATCH em `Promise.all` sem rollback (`:1167`) e o comentário que afirma faixa igual à do backend.
+  - **`ctx-notify` — `B21` e `C7`:** `controller/Settings.controller.js:173-174` cria dois `bindList` a cada `_loadAll` e nunca descarta os antigos.
+  - **Corpo comum — `B7`, `C6` e a parte da `C8`:** `getLanguage` não consulta o idioma que o UI5 resolveu (carimba `?sap-ui-language=pt` na 1ª visita em inglês); `tools/check-shared.js` compara só `controller/BaseController.js` (`:111`, `:241`, `:247`) e por isso não vê a cópia do modelo `user` no `Component.js` do `ctx-launchpad`; e os números de app envelhecidos ("7 apps" × "nove").
+  - **Transversal — `C1`:** `.then()` de fragmento sem `.catch` com o cache guardando a **promessa rejeitada** (`apps/shared/base-controller-core.js:546-561`), com call sites medidos em 4 apps.
+  - **Já nomeadas antes e ainda abertas — `B23`, `A6`, `B20`** (âncoras de agregação sem fonte conferível no `ctx-copilot`; o Switch de digest do `ctx-notify` cujo `.catch` é inalcançável porque `ODataListBinding#create()` não rejeita em falha repetível; a leitura de `Systems` sem `@odata.nextLink`). **Não re-medidas nesta revisão** — vêm do texto da própria auditoria.
+- **Por que não foi corrigido aqui:** cada uma é de um app diferente, com causa própria; agrupá-las numa entrega seria trocar frentes coesas por um mutirão sem critério de aceite.
+- **Gatilho e critério de aceite (conferível):** a próxima frente que tocar `ctx-rules`, `ctx-matrices`, `ctx-notify`, `ctx-onboarding` ou `apps/shared/` absorve os itens do seu app e os risca desta lista. A DT fecha quando **cada código nomeado acima** estiver ou com fechamento na RESOLVIDA (com `arquivo:linha`) ou com descarte datado do operador; enquanto a lista tiver código sem um dos dois destinos, a DT continua aberta. **Fora desta lista**, e por isso fora desta DT, ficam os itens que a revisão não re-mediu por estarem fora do perímetro — `A1`, `A7`, `B2`, `B5`, `B6`, `B8`, `B9` (partes a/b), `B12`, `B13`, `B14`, `B25`, `B26`, `B27`, `C3`, `C4`, `C5` e `C9` —, que seguem descritos no documento da auditoria.
+- **Prioridade 🟠 Média** — inalterada.
+- **Origem:** auditoria de front-end de 2026-09-06, absorvida em parte pelo [PROMPT_CTX_COPILOT_REFINO](../work/done/PROMPT_CTX_COPILOT_REFINO.md) (premissa P9); contagem corrigida e resíduos nomeados por PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO, achados B25 e B104.
 
 ### [novo] DT-CTX-AI-CUSTO-SEM-DETECTOR-01 — excluir conversa apaga o trace, e com ele o único detector de geração queimada
 
 - **Tipo:** Observabilidade de custo — consequência da interseção de duas decisões, que nenhuma delas isolada tornava visível.
 - **O que NÃO é:** não é defeito de faturamento. Medido ponta a ponta em 2026-09-07: o consumo de IA é gravado no **fecho de cada chamada** por `srv/lib/ai/metering.js` em duas linhas — a rica em `AiConsumptionCounters` (period, operation, model) e o espelho mensal `aiTokens` em `ConsumptionCounters` —, e o extrato lê o espelho (`srv/lib/credit.js:282` percorre `ConsumptionCounters`; o peso `1/1000` do grupo `AI` está em `credit-weights.js:39`; a tela de Administração chama `getCreditStatement`). **`AiTraces` não participa de nenhum desses caminhos.** Apagar conversas não altera um número do extrato, e não invalida o cache de explicação: o trace do `explainFinding` grava `finding_ID` e **não** grava `conversation_ID`, então a exclusão por conversa nunca o alcança; o trace do chat grava `cacheKey` único por turno e nunca foi entrada de cache.
-- **O que É:** `DT-CTX-AI-TURNO-PAGO-E-PERDIDO-01` (geração paga e perdida quando a persistência falha) declara como gatilho uma comparação sem instrumentação: `AiConsumptionCounters.calls` contra `COUNT(AiTraces)` do mesmo período — foi assim que se mediu "18 chamadas contra 16 traces em 2026-09". Com a conversa excluível pelo usuário, **uma exclusão legítima produz exatamente a mesma assinatura** de uma geração queimada. E a premissa **P5 do [PLAN_CTX_COPILOT_MANUTENCAO_CONVERSAS](../work/PLAN_CTX_COPILOT_MANUTENCAO_CONVERSAS.md)** — a onda que traz o botão Excluir — decide, por diretriz do operador, **não registrar a exclusão**; então não há de onde subtrair. O detector não fica impreciso: fica **inutilizável**, e em silêncio.
+- **O que É:** `DT-CTX-AI-TURNO-PAGO-E-PERDIDO-01` (geração paga e perdida quando a persistência falha) declara como gatilho uma comparação sem instrumentação: `AiConsumptionCounters.calls` contra `COUNT(AiTraces)` do mesmo período — foi assim que se mediu "18 chamadas contra 16 traces em 2026-09". Com a conversa excluível pelo usuário, **uma exclusão legítima produz exatamente a mesma assinatura** de uma geração queimada. E a premissa **P5 do [PLAN_CTX_COPILOT_MANUTENCAO_CONVERSAS](../work/done/PLAN_CTX_COPILOT_MANUTENCAO_CONVERSAS.md)** — a onda que traz o botão Excluir — decide, por diretriz do operador, **não registrar a exclusão**; então não há de onde subtrair. O detector não fica impreciso: fica **inutilizável**, e em silêncio.
 - **Alternativas quando isto for retomado:** (a) contador de turnos excluídos por período (uma métrica, não uma trilha — mais barato que auditoria e suficiente para o cálculo); (b) reabrir a P5 e registrar a exclusão no Audit Log (ADR-0018), que resolve isto de lambuja e é frente própria; (c) aceitar a perda e trocar o detector por instrumentação no ponto da falha (contador de `TurnoPerdido`), que é o mais direto e não depende de conversas.
 - **Gatilho:** a execução da onda de **manutenção de conversas** (o botão Excluir chegar ao ar) **ou** a retomada da `DT-CTX-AI-TURNO-PAGO-E-PERDIDO-01` — o que vier primeiro. Enquanto o botão não existir, o detector antigo continua válido.
-- **Prioridade Média.**
+- **Gatilho DISPARADO em 2026-09-09** (o botão Excluir chegou ao ar) e a prioridade reavaliada com o operador, como a ETAPA 10 daquela onda exigia. **Direção escolhida: a alternativa (c)** — instrumentar o ponto da falha com um contador de `TurnoPerdido`.
+- **Por quê (palavras do operador, 2026-09-09):** *"garantir a correta contagem de consumo de créditos tem prioridade alta, já armazenar conteúdo de conversas apagadas pelo usuário não é tão importante"*. A alternativa (c) é a única das três que serve a primeira metade sem pagar a segunda: ela **não depende de conversa nenhuma**, então nem a exclusão nem a P5 a alcançam. A (a) — contador de turnos excluídos — continua sendo sobre conversas; a (b) — reabrir a P5 e registrar a exclusão no Audit Log — foi **descartada**, porque o operador reafirmou duas vezes que a exclusão não deixa rastro.
+- **Consequência de escopo:** com a (c), esta DT deixa de ser sobre o botão Excluir e passa a ser sobre instrumentar a falha de persistência — ou seja, ela se funde na `DT-CTX-AI-TURNO-PAGO-E-PERDIDO-01`, que é dona daquele ponto do código. Quem retomar aquela retoma esta junto.
+- **Prioridade Média** — inalterada. O que a sustenta não é o extrato (que está correto e medido) e sim o dinheiro queimado sem ninguém ver: geração paga que a persistência perdeu. Sem o detector isso volta a acontecer em silêncio.
 - **Origem:** pergunta do operador em 2026-09-07 ("o registro de consumo continua funcionando?"), medida ponta a ponta. O extrato continua; o detector é que não.
 
-### [novo] DT-CTX-ONBOARDING-SEGUNDA-VISITA-01 — o assistente de primeiros passos não sobrevive à segunda visita
+### [novo] ⚠️ PARCIAL DT-CTX-ONBOARDING-SEGUNDA-VISITA-01 — falta observar em tela a 2ª visita do assistente
 
-- **Tipo:** Defeito de produto, medido por leitura de código (investigação de 2026-09-07).
-- **Sintoma:** num tenant **já configurado**, reabrir o `ctx-onboarding` leva a um beco sem saída no passo 1. O modelo `wiz` é de sessão e não hidrata (`Component.js:41` cria de `models.initialState()`, com `source: null` e `matrix: null`; o `onInit` do Wizard só carrega o catálogo de tipos e a lista de `Systems`), então o assistente trata o tenant como virgem. `_ensureSource` (`Wizard.controller.js:743-756`) **sempre cria** — a idempotência dele é contra `d.source` do próprio modelo em memória, que acabou de nascer nulo. E `listSourceCandidates` **não filtra as destinations já usadas**: a destination que já é fonte continua aparecendo como candidata verde e selecionável, a verificação de conexão passa (ela funciona!), e o "Conectar a fonte e continuar" devolve um MessageBox de 409 `source_destination_taken` sem caminho de recuperação — `_createSourceAndAdvance` não passa `onConflict` e sai por `if (!oResult.ok) { return; }`.
-- **Alcance exato:** o passo 1 é intransponível quando **não sobra** ao tenant nenhuma outra destination com `MAV.connectorType` livre. Sobrando uma, o assistente conclui — mas criando uma **segunda** fonte para um sistema que já tinha uma, que é um desfecho ruim distinto (duplicação silenciosa), não o mesmo defeito.
-- **Consequência:** o passo 5 fica inatingível numa segunda visita, e com ele o `onActivate` — a única raiz do polling da primeira varredura. Foi isto que fez o polling parecer quebrado na validação de 2026-09-07: o comportamento observado ("nenhuma requisição") é o correto para o código como está escrito.
-- **Correção mínima e cirúrgica:** em `_continueFromSource`, passar um `onConflict` que **ADOTA** a fonte existente — ler `Sources?$filter=destinationName eq <nome>`, gravar em `/source` e chamar `_createSourceAndAdvance` de novo, que aí cai no `if (d.source)` e só avança. Correção maior (fora do mínimo): hidratar `/source` e `/matrix` no `onInit`, ou filtrar as candidatas já usadas em `listSourceCandidates`.
-- **Critério de aceite** (herdado do item 5 da `DT-VALIDATION-RUNTIME-PENDING-08` quando ela fechou — ver [RESOLVIDA](../work/done/DIVIDA_TECNICA_RESOLVIDA.md))**:** corrigido o beco sem saída, o assistente tem de chegar ao passo 5 numa segunda visita, e ali o polling da primeira varredura tem de **emitir** `GET …/JobRuns?$top=1&…` a cada 5 s na aba Rede. O mecanismo do polling já está provado (fonte, `dist/` e o `.mtar` deployado conferidos em 2026-09-07); o que faltava era poder chegar até ele. Roteiro: DevTools na aba Rede com filtro `JobRuns`; percorrer os passos 0→5 **na mesma carga da página** (o modelo é de sessão e não hidrata); apertar **"Ligar o monitoramento"** no rodapé do passo 5 — não a ativação da matriz no `ctx-matrices`, que ativa igual e não faz polling; teto de 5 min enquanto o SCAN não fecha, 60 s de graça depois.
-- **Gatilho:** a próxima frente que tocar o `ctx-onboarding`; ou um relato de operador/cliente que não consegue reabrir o assistente.
-- **Prioridade Alta.**
-- **Origem:** investigação adversarial de 2026-09-07 sobre o relato "não vejo nenhum `JobRuns?$top=1`" — o polling estava correto; o beco sem saída é que não estava.
+- **Tipo:** Validação em tela pendente (o mecanismo está entregue e provado por leitura, bancada e artefato).
+- **Resíduo:** ver, em navegador, o assistente numa segunda visita de um tenant já configurado — o passo 1 adotando a fonte existente sem `POST Sources`, o passo 2 com a área instalada pré-selecionada, a troca de área instalando a nova, e o passo 5 com o polling da primeira varredura emitindo `GET …/JobRuns?$top=1&…` a cada 5 s.
+- **O que já está entregue:** a adoção da fonte existente e o casamento das candidatas (commit `4575a41`: `_loadCandidates`, `_ensureSource`, `_restoreInstalledContent`) e, na M6, o `onPackSelect` que descarta a matriz da área anterior, zera `/activated` e para o polling, com os casos TC-ONB-1 a TC-ONB-7 na bancada do shell e o `dist/` reconstruído e deployado.
+- **Critério de aceite:** o roteiro e os outputs esperados estão em `DT-VALIDATION-RUNTIME-PENDING-14` (§25). Fechando aquela, esta fecha junto.
+- **Prioridade Média** — o beco sem saída que a criou não existe mais; o que resta é a observação.
+- **Origem:** investigação adversarial de 2026-09-07; mecanismo entregue em 2026-09-07 (`4575a41`) e completado pela M6 em 2026-09-11.
 
 ## §23 — Revisão de arquitetura do copiloto (PROMPT_CTX_COPILOT_ESCOPO_E_NAVEGACAO)
 
@@ -320,52 +353,64 @@ Primeira aplicação do [`REVIEW_GUIDE`](../process/REVIEW_GUIDE.md) sobre uma e
 - **Gatilho:** a ETAPA 0 da onda de manutenção de conversas pergunta ao operador se a migração entra ali (é a Diretiva 14 daquele PROMPT); senão, a próxima frente que tocar o controller.
 - **Prioridade Baixa.**
 
-### [rev] DT-CTX-UI-ENABLED-VS-VISIBLE-01 — a norma §6 diz "esconder"; os nove apps do shell "desabilitam"
+### [rev] DT-CTX-UI-ENABLED-VS-VISIBLE-01 — a norma §6 manda esconder; a prática dos nove apps se divide
 
 - **Tipo:** Conflito entre norma escrita e prática estabelecida — **compartilhado**, não do copiloto (classe D11).
-- **O que é:** `docs/qualidade-ui.md` §6 manda **esconder** a ação que o papel do usuário não permite. Os apps do shell **desabilitam** (`enabled="{ui>/canUseAi}"` e equivalentes) — inclusive os dois botões da `masterBar` do copiloto, que a onda 1 reescreveu seguindo os vizinhos. A revisão mediu: **não** é desvio de um app só; é a prática dos nove.
-- **Por que não se corrige no app novo:** alinhar só o código recém-escrito deixaria o copiloto diferente dos oito irmãos e a norma continuaria desobedecida em toda parte — a pior das três saídas. É decisão do operador: **alinhar os apps à norma, ou a norma à prática.** O que não vale é corrigir em silêncio o mais novo.
+- **O que é:** `mav-context-engine-shell/docs/qualidade-ui.md:135` (§6, *"A UI esconde, o backend barra"*) manda **esconder** a ação que o papel do usuário não permite. Os nove apps do shell não fazem uma coisa só:
+  - **ctx-copilot** desabilita sem exceção — `apps/ctx-copilot/webapp/view/Copilot.view.xml:101`, `:108`, `:297`, `:595`, `:707` e `:744`, todos em `enabled` ligado a `ui>/canUseAi`; a única ligação de `visible` a escopo (`:325`) é a do aviso que aparece **quando falta** o escopo;
+  - **ctx-matrices** esconde (22 ligações de `visible`, nenhuma de `enabled`);
+  - **ctx-runs** e **ctx-sources** escondem, mas **pelo manifest** Fiori Elements e não pela view — `apps/ctx-runs/webapp/manifest.json:448` e `:486`; `apps/ctx-sources/webapp/manifest.json:239`, `:254`, `:290`, `:297`, `:304`, `:311`, `:354`, `:362`, `:370`, `:401`, `:408`, `:432` e `:439`, todas `"visible": "{= ${perm>/isAdmin} }"`;
+  - **ctx-admin** (5 `visible` / 3 `enabled`), **ctx-notify** (2/2) e **ctx-rules** (10/7) misturam as duas formas;
+  - **ctx-launchpad** e **ctx-onboarding** não amarram controle nenhum a papel.
+  
+  Os pares são a contagem, por app, das ligações presas a **papel/escopo** (laço do achado B100). Contar **todas** as ligações `visible`/`enabled` das views dá outros números (medido em 2026-09-11: matrices 42/14, onboarding 39/4, rules 24/8, admin 16/4, copilot 16/8, notify 14/8) — os dois critérios não se misturam.
+- **A instância isolada do ctx-rules:** `Simular` é a única ação do app presa a papel por `enabled` — `apps/ctx-rules/webapp/view/fragments/DryRunSection.fragment.xml:104` (botão `btnRunDryRun`, aberto em `:99`), sem comentário que declare a exceção —, enquanto as outras nove ações do mesmo app usam `visible` (`RuleObjectPage.view.xml:44`, `:62`, `:68`, `:77`, `:146`, `:488`, `:520`; `RulesList.view.xml:174`, `:191`).
+- **Por que não se corrige num app só:** alinhar só um app o deixa diferente dos oito irmãos e a norma continua desobedecida em toda parte. É decisão do operador: **alinhar os apps à norma, ou a norma à prática.** O que não vale é corrigir em silêncio o app mais novo.
 - **Argumento que a decisão precisa pesar:** esconder some com a pista de que a ação existe (quem não tem o papel não sabe o que pedir); desabilitar mostra a ação e não explica por quê. A saída que os dois lados admitem é desabilitar **com tooltip dizendo qual papel falta**.
-- **Gatilho:** decisão do operador; ou a próxima frente que toque a norma §6.
-- **Prioridade Baixa.**
+- **Gatilho:** a decisão do operador registrada nesta entrada, **ou** o primeiro commit que toque a norma — `git -C mav-context-engine-shell log --since=2026-09-11 --oneline -- docs/qualidade-ui.md` devolver linha.
+- **Conferência da foto, em minutos:** `grep -rn "canUseAi" apps/ctx-copilot/webapp/view` (**8** linhas: 6 `enabled` — :101, :108, :297, :595, :707, :744 —, 1 `visible` em :325 e 1 `type=` em :794) e `grep -rn "perm>/isAdmin" apps/ctx-runs/webapp/manifest.json apps/ctx-sources/webapp/manifest.json` (2 e 13), no `mav-context-engine-shell`.
+- **Prioridade Baixa** — inalterada: nenhuma ação fica acessível a quem não tem o papel (o serviço barra em `srv/service.cds:29`); o que está em jogo é a consistência da norma com o código.
+- **Origem:** revisão de arquitetura do copiloto (§23, `PROMPT_CTX_COPILOT_ESCOPO_E_NAVEGACAO`); foto por app medida em `PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO`, achados B100 e B133.
 
-### [conserto] DT-VALIDATION-RUNTIME-PENDING-11 ⚠️ PARCIAL — sobraram três observações de tela
+### [medição] DT-CTX-AI-TITULO-LATENCIA-AB-01 — a latência do 1º turno com título gerado nunca foi comparada à MESMA pergunta sem título `[⏸️ represada]`
 
-- **Tipo:** Validação de runtime pendente (ato do operador). **Reduzida ao resíduo real em 2026-09-09**, depois da sessão de navegador do operador.
-- **O que a sessão de navegador FECHOU:**
-  - **A lista é do dono** — *"agora somente as conversas iniciadas pelo meu usuário estão aparecendo"*. Confirmado também contra o serviço no ar: o mesmo pedido sob `AI.Read` e sob `TenantAdmin` devolve **as mesmas 5** conversas, num tenant com 13 e dois donos — a asserção tinha com o que falhar.
-  - **Renomear, excluir e conversa nova** pela tela, pelo segundo alvo do item — o que responde **metade da PORTA §3.6**: o glifo foi encontrado e usado sem instrução, logo comunica.
-  - **O teto de escopo em produção:** conversa limitada a um sistema, pergunta sobre outro, a IA não respondeu (ADR-0038 r.6).
-  - **A exclusão não deixa órfã** — medido dos dois lados de uma exclusão real: `mensagens órfãs: 4 · traces órfãos: 2` **antes e depois**, número inalterado. As 6 são resíduo pré-existente do defeito `LIMPA` (`DT-CTX-AI-ORFAS-PREEXISTENTES-01`); a exclusão nova não somou nenhuma.
-  - **Cancelar não apaga.** Operador, 2026-09-09: a confirmação de excluir foi aberta e cancelada, e a conversa continuou na lista — a metade da confirmação que uma confirmação decorativa deixaria passar.
-  - **A PORTA §3.6 foi ABERTA e REPROVOU.** O operador viu em tela o que a biblioteca dá no `DetailAndActive`: um **lápis**, tooltip **"Editar (Ctrl+E)"**, e o `Ctrl+E` sem efeito. Confirmado na fonte (`ListItemBase.getDetailControl`: ícone `edit`, nome `LIST_ITEM_EDIT`, `ShortcutHintsMixin` com `Ctrl+E`). Entrou a saída registrada no PLAN — `CustomListItem` com botão `overflow` e `tooltip` próprio. **A porta deixou de estar pendente: ela foi medida e decidida.**
-- **O que falta — UMA sessão de tela sobre o que foi deployado em 2026-09-09 15:15 UTC:**
-  1. **O composer, 3ª forma.** Com o campo em 3 linhas e crescido a 6, o Enviar **não cobre** texto e o contador continua legível — inclusive em janela estreita. A 1ª forma (botão absoluto com deslocamento) e a 2ª (absoluto com faixa reservada) foram reprovadas em tela; a 3ª tirou o botão do posicionamento absoluto de vez. A correção da 3ª forma teve ela própria um defeito (campo minúsculo à esquerda), consertado no mesmo dia — por isso vale olhar de novo.
-  2. **O item da lista remontado.** `CustomListItem` reconstrói em markup o que o `ObjectListItem` dava pronto: título, "N turno(s)", escopo e data. Conferir que **a aparência continua aceitável** e que o **⋮ abre as ações sem abrir a conversa** (o comportamento está provado por caso e por fonte da biblioteca; o que falta é o olho).
-- **Prioridade Baixa** — o comportamento está coberto por 64 casos no backend, 145 no shell, 26 mutações e probe contra o serviço deployado; o que falta é confirmação visual.
-- **Origem:** ETAPAs 5 e 10 do `PROMPT_CTX_COPILOT_MANUTENCAO_CONVERSAS`.
+- **Tipo:** Medição de runtime adiada por decisão do operador em 2026-09-10. **Não** é validação pendente de entrega e **não** bloqueia arquivamento: o título gerado e a bifurcação foram observados em tela e no banco do DEV, e a validação de runtime das duas entregas fechou ([RESOLVIDA §36](../work/done/DIVIDA_TECNICA_RESOLVIDA.md)). O que falta é a prova **estrita** de que a geração do título ficou fora do caminho crítico do turno, a Diretiva 8 do [PROMPT_CTX_COPILOT_OUTRO_AMBIENTE_E_TITULO](../work/done/PROMPT_CTX_COPILOT_OUTRO_AMBIENTE_E_TITULO.md).
+- **O que foi medido, e por que não basta:** a fase `depois` da sonda `scripts/probe-copilot-titulo-runtime.js` (2026-09-10) reprovou o **E7 pelo proxy**. O 1º turno da conversa bifurcada levou **8.075 ms**; o proxy aceita até o máximo (4.776 ms) ou 1,5× a mediana (6.005 ms) dos quatro 1ºs turnos anteriores ao título na mesma vista `inventory`. Um diagnóstico somente-leitura no droplet, logo em seguida, leu o 1º turno de cada conversa do tenant (`AiMessages.seq = 2` e o trace dele) e explica a reprovação sem provar a ausência de regressão:
+  - **O proxy agrupa pela vista do planner, e a latência acompanha o tamanho da resposta.** A bifurcada gerou **304** tokens de saída; o maior do grupo `inventory` gerou 203. Em milissegundos por token de saída ela dá **26,6**, dentro da faixa das respostas de 200 tokens ou mais da amostra (13,2 a 28,6).
+  - **O controle natural que o tenant tem ficou dentro da faixa.** A conversa criada às 04:57Z pagou geração de título, não é bifurcada e é da mesma vista: **4.258 ms** para 90 tokens de saída, contra 2.526–4.776 ms dos 1ºs turnos `inventory` anteriores ao título.
+  - **A bifurcada soma dois custos que o grupo não tem:** o bloco herdado no prompt (4.970 tokens de entrada, contra 4.237–4.383 no grupo) e a resposta mais longa.
+- **Por que não se fez agora:** o A/B estrito exige desligar `AI_CHAT_TITLE_GENERATED`, reiniciar o `mav-ctx-srv`, repetir a mesma pergunta no mesmo sistema e religar a flag. Com uma pergunta de cada lado, o resultado ainda seria ruído de LLM. Decisão do operador, 2026-09-10: *"aparentemente tudo está funcionando, esse teste tem esforço alto e terá que ser refeito de qualquer forma no fim do desenvolvimento do sistema"*.
+- **Receita para quando o gatilho disparar:** o passo A6 do roteiro em `docs/work/anexos/PLAN_CTX_COPILOT_OUTRO_AMBIENTE_E_TITULO/roteiro-sessao-de-tela.md`, com a sonda recebendo `PROBE_CONV_CONTROLE`. Duas mudanças em relação ao roteiro de hoje: **pelo menos cinco perguntas de cada lado**, e comparação por **milissegundos por token de saída**, não por `durationMs` cru. O mesmo passo observa em tela o fallback que o PLAN §9.8 pedia: com a flag desligada, o título da conversa é a própria pergunta truncada. O proxy por vista da sonda precisa da mesma normalização antes de voltar a ser critério; do jeito que está, ele reprova toda resposta longa.
+- **Gatilho:** **evento datado** — abertura do [gate final e handoff](../ROTEIRO_IMPLEMENTACAO.md#7-gate-final-e-handoff) do ROTEIRO (§7), que é o "fim do desenvolvimento" da decisão do operador. Conferência: o estado de execução registrado no ROTEIRO §7.
+- **Prioridade Baixa** — os dois sinais de runtime disponíveis apontam para fora do caminho crítico, e o que falta é a comparação controlada.
+- **Origem:** passo A6 do roteiro da sessão de tela de 2026-09-10, o elo 7 estrito da cadeia do [PLAN_CTX_COPILOT_OUTRO_AMBIENTE_E_TITULO](../work/done/PLAN_CTX_COPILOT_OUTRO_AMBIENTE_E_TITULO.md) §5.2.
 
 ### [novo] DT-CTX-AI-ORFAS-PREEXISTENTES-01 — o tenant DEV tem 6 mensagens/traces órfãos do defeito `LIMPA`, e cada um envenena a UNIQUE global
 
 - **Tipo:** Resíduo de dado, deixado por um defeito **já corrigido**. Não é regressão: é o que o defeito produziu enquanto vigorou.
 - **Medido em 2026-09-08** (probe somente-leitura no droplet `mav-ctx-srv`, tenant `90ea880a-45db-4c36-a2c9-59634e2e9715`): `conversas=13 · mensagens=46 (órfãs: 4) · traces=25 (órfãs: 2)`. Órfã = `conversation_ID` apontando para uma conversa que não existe mais.
 - **Re-medido em 2026-09-09**, depois de o operador **excluir uma conversa de verdade** pela tela nova: `conversas=13 · mensagens=48 (órfãs: 4) · traces=26 (órfãs: 2)`. Os totais subiram (conversa nova, turnos novos); as **órfãs não se mexeram**. É a prova de campo, e não só de suíte, de que a exclusão atômica não vaza filho — e a razão de este resíduo ser um número fechado, que só uma varredura reduz.
-- **Como nasceram:** as três arestas de escopo de `AiConversations` estavam classificadas como `LIMPA`, e `LIMPA` **apaga** o filho. Excluir um Sistema, Conector ou Matriz apagava as conversas daquele escopo e deixava as mensagens e os traces delas pendurados — contra o que o schema e o comentário da própria linha prometiam. A onda de manutenção de conversas trocou as três para o modo `ANULA`: **o produto não produz mais órfãs** (provado por `TC-MAN-6` + a mutação que devolve a aresta para `LIMPA`), e a exclusão nova é atômica (`TC-MAN-3/4`).
-- **Por que não é cosmético:** a UNIQUE de `clientTurnId` é **global no tenant**, sem `conversation` na chave. Uma mensagem órfã continua ocupando aquele id: um reenvio com o mesmo `clientTurnId` passa pelo fast-path como turno novo, **paga planner e resposta**, colide no INSERT e devolve 500. O usuário é cobrado por duas gerações para receber um erro.
+- **Como nasceram:** as três arestas de escopo de `AiConversations` estavam classificadas como `LIMPA`, e `LIMPA` **apaga** o filho. Excluir um Sistema, Conector ou Matriz apagava as conversas daquele escopo e deixava as mensagens e os traces delas pendurados. A onda de manutenção de conversas trocou as três para o modo `ANULA`: **o produto não produz mais órfãs** (provado por `TC-MAN-6` mais a mutação que devolve a aresta para `LIMPA`), e a exclusão nova é atômica (`TC-MAN-3/4`).
+- **Por que não é cosmético — o que o reenvio custa:** a UNIQUE de `clientTurnId` é **global no tenant**, sem `conversation` na chave (`db/schema.cds:1136`, `@assert.unique.turno: [ clientTurnId ]`). Com a conversa apagada e a mensagem órfã de pé, `arbitrarClientTurnId` acha a mensagem e **não** acha a conversa, e devolve `estado: 'novo'` (`srv/ai-service.js:829`): o turno roda inteiro. Sendo a 1ª pergunta, ele nasce como conversa nova e paga **até quatro gerações** — plano (`:1147`), retentativa do plano (`:1156`), título (`:1120`) e resposta (`:1235`) — e só então colide no INSERT da tx2. A colisão não é das modeladas (nem `turno` nem `ordem` estão tomadas), então o servidor loga e relança: **500** (`:1459-1463`). O usuário é cobrado por até quatro gerações para receber um erro.
 - **Correção:** varredura de limpeza, na ordem `AiMessages → AiTraces`, apagando as linhas cujo `conversation_ID` não existe em `AiConversations`. **Não** precisa de janela de manutenção (nada as lê), mas precisa rodar por tenant. O probe usado na medição serve de instrumento — ele já enumera as órfãs.
 - **Antes de limpar, medir de novo:** o número pode ter mudado, e a contagem faz parte do registro de fechamento.
-- **Gatilho:** a próxima frente que tocar retenção ou a camada de IA; ou um relato de 500 em reenvio.
-- **Prioridade Média** — o dano é raro (exige reenvio com o `clientTurnId` exato de uma mensagem órfã), mas é caro quando acontece e o usuário não tem como diagnosticá-lo.
-- **Origem:** elo 3 da cadeia de observação do `PROMPT_CTX_COPILOT_MANUTENCAO_CONVERSAS`, medido contra o DEV real em vez de deduzido do código.
+- **Gatilho:** a próxima frente que tocar retenção ou a camada de IA; ou um relato de 500 em reenvio. **Conferência:** o probe somente-leitura conta, por tenant, as linhas de `AiMessages` e `AiTraces` cujo `conversation_ID` não tem correspondente em `AiConversations` — a DT fecha quando ele devolver 0 nas duas.
+- **Prioridade Média** — mantida. O dano é raro (exige reenvio com o `clientTurnId` exato de uma mensagem órfã) e é caro quando acontece: até quatro gerações pagas e um 500 que o usuário não tem como diagnosticar.
+- **Origem:** elo 3 da cadeia de observação do `PROMPT_CTX_COPILOT_MANUTENCAO_CONVERSAS`, medido contra o DEV real em vez de deduzido do código; [PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO](../work/done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md), achado A87.
 
-### [rev] DT-CTX-FRONT-FORMATADORES-SEM-DONO-01 — `_num`/`_dateTime` são 3 cópias entre apps, e uma delas já divergiu
+### [rev] DT-CTX-FRONT-FORMATADORES-SEM-DONO-01 — formatador de número e de data sem dono no corpo comum, contado por PAPEL
 
 - **Tipo:** Duplicação app↔app de formatador sem dono no corpo comum.
-- **Medido (2026-09-07):** `grep -rn "_num: function\|_dateTime: function\|_t: function" apps/*/webapp --include=*.js` (sem `/shared/`) → 4 cópias de `_t`, 3 de `_num`, 3 de `_dateTime`. `_num` do `ctx-copilot` e do `ctx-admin` devolvem `"–"` para `null`/`undefined`/`""`; o do `ctx-notify` (`Settings.controller.js:530-542`) é `Number(v).toLocaleString()` cru — devolve **`"0"` para null** e **`"NaN"` para undefined**. A divergência que a classe prevê já aconteceu: a correção da sentinela alcançou dois dos três.
-- **O que NÃO é:** não é o caso do `_t`. Esse tem contraparte no corpo comum (`t()`), está catalogado, e a diferença é deliberada (o `_t` local cacheia o bundle; o `t()` do core relê o modelo a cada chamada).
-- **Correção:** promover `num`/`dateTime` ao `apps/shared/base-controller-core.js` pela **união das defesas**, como manda o cabeçalho do próprio corpo comum, e apagar as três cópias. O `check-shared` casa nomes idênticos dentro do `BaseController.js` e por isso não vê nenhuma delas.
-- **Gatilho:** a próxima frente que tocar `ctx-notify` ou `ctx-admin`; ou um relato de número exibido como `"NaN"`.
-- **Prioridade Baixa** — o `ctx-notify` só formata contadores que o servidor sempre preenche.
+- **O critério é o PAPEL, não o nome** — contar por nome esconde as cópias que fazem a mesma coisa com outro nome, e "apagar as três" deixaria divergência viva.
+- **Medido (2026-09-11, `apps/*/webapp` sem `shared/` e `dist/`):**
+  - **Número (3):** `_num` em `ctx-admin/controller/Admin.controller.js:536`, `ctx-copilot/controller/Copilot.controller.js:1926` e `ctx-notify/controller/Settings.controller.js:534`. Os dois primeiros devolvem `"–"` para `null`/`undefined`/`""`; o do `ctx-notify` é `Number(iValue).toLocaleString()` cru — devolve **`"0"` para `null`** e **`"NaN"` para `undefined`**. A divergência que a classe prevê já aconteceu: a sentinela alcançou dois dos três.
+  - **Data/hora (3):** `_dateTime` em `Admin.controller.js:542`, `Copilot.controller.js:1938` e `Settings.controller.js:538`.
+  - **Data, mesmo papel e outro nome (3):** `fmtDate` em `ctx-matrices/webapp/model/Lifecycle.js:29-33` (via `DateFormat` de `:27`), `dateTime` em `ctx-rules/webapp/model/formatter.js:122-129` (normaliza milissegundos em `:126`) e `_date` em `Copilot.controller.js:1932-1936`. Divergem entre si no caso ilegível — `String(valor)`, `""` e `String(valor)` — e no renderizador (`DateFormat` medium × `toLocaleDateString`).
+- **O que NÃO é:** não é o caso do `_t` (4 cópias). Esse tem contraparte no corpo comum (`t()`), está catalogado, e a diferença é deliberada — o `_t` local cacheia o bundle, o `t()` do core relê o modelo a cada chamada; quem trata disso é a `DT-CTX-COPILOT-HELPER-T-DUPLICADO-01`.
+- **Correção:** promover `num` e `dateTime` ao `apps/shared/base-controller-core.js` pela **união das defesas**, como manda o cabeçalho do próprio corpo comum — hoje o core não tem formatador nenhum (`grep "toLocaleString\|DateFormat" apps/shared/base-controller-core.js` → 0) — e apagar as cópias **pelo papel**, as três de data com outro nome incluídas. O `tools/check-shared.js` compara só `controller/BaseController.js` (`:111`, `:241`, `:247`) e por isso não vê nenhuma delas.
+- **Gatilho e critério de aceite (conferível):** a próxima frente que tocar `ctx-notify`, `ctx-admin`, `ctx-matrices` ou `ctx-rules`; ou um relato de número exibido como `"NaN"`. Fecha quando `grep -rn "_num: function\|_dateTime: function\|fmtDate\|dateTime: function\|_date: function" apps --include=*.js` (sem `shared/` e `dist/`) devolver **0** — o comando tem de casar também os três de data com outro nome, que são o ponto desta DT — e `num`/`dateTime` existirem em `apps/shared/base-controller-core.js`.
+- **Prioridade 🟢 Baixa** — inalterada: a divergência só aparece em valor ausente, e não há relato de `"NaN"` em tela.
+- **Origem:** revisão de arquitetura do copiloto ([PROMPT_CTX_COPILOT_ESCOPO_E_NAVEGACAO](../work/done/PROMPT_CTX_COPILOT_ESCOPO_E_NAVEGACAO.md), 2026-09-07); critério trocado de nome para papel por PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO, achado B101.
 
 ### [rev] DT-CTX-COPILOT-NORMAS-UI-RESIDUO-01 — quatro desvios de `qualidade-ui` no copiloto que mudam layout
 
@@ -375,32 +420,47 @@ Primeira aplicação do [`REVIEW_GUIDE`](../process/REVIEW_GUIDE.md) sobre uma e
 - **Gatilho:** a próxima frente que mexer no layout do copiloto — não vale ajustar os quatro sem observar o resultado.
 - **Prioridade Baixa.**
 
-### [rev] DT-CTX-FRONT-PREMISSAS-DE-FRAMEWORK-SEM-ANCORA-01 — três afirmações sobre o UI5 sem âncora em nenhum dos dois shells
+### [rev] DT-CTX-FRONT-PREMISSAS-DE-FRAMEWORK-SEM-ANCORA-01 — sete premissas sobre o UI5 sem âncora no repositório nem na referência
 
 - **Tipo:** Premissa de framework usada como argumento de desenho (classe D2 do `REVIEW_GUIDE`).
-- **As três:** `Dialog` com `customHeader` ignora a propriedade `title`; `ariaLabelledBy` numa `List` chega ao DOM como `aria-labelledby`; `press` em `CustomListItem` dispara. Nenhuma tem precedente em `mav-context-engine-shell` nem em `sentinel-shell`, e as três seguem marcadas como HIPÓTESE no comentário que as usa. (Uma quarta — a ordem de recolhimento da `OverflowToolbar` — **deixou de ser premissa** na entrega: o campo de busca ganhou `OverflowToolbarLayoutData priority="NeverOverflow"`, que é declaração e não inferência. É o desfecho preferível para as três que sobram, onde couber: trocar a premissa por uma declaração explícita custa menos que prová-la.)
-- **O que a observação dos seis elos NÃO decidiu:** o elo 6 exercitou o diálogo do Desempenho ponta a ponta e passou — mas um diálogo com título duplicado abriria, leria e fecharia exatamente igual. Nenhum dos seis toca `aria-labelledby` nem o card de sugestão.
-- **Como fechar:** um smoke renderizado curto — abrir o Desempenho (título único?), inspecionar a `transcriptList` (`aria-labelledby` presente?) e clicar num card de sugestão (o campo é preenchido, sem enviar?). Não há correção de código pendente: ou a premissa se confirma e o comentário perde o rótulo, ou ela cai e o desenho muda.
-- **Gatilho:** a próxima sessão de navegador no copiloto — as três são três olhadas, não um roteiro.
-- **Prioridade Baixa.**
+- **As sete (medidas em 2026-09-11 no `mav-context-engine-shell`), cada uma com a fonte que NÃO a decide:**
+  1. **`nextStep()` anda a partir do passo visível** — `apps/ctx-onboarding/webapp/controller/Wizard.controller.js:236-255`: `_advance` mede o avanço por `getProgressStep()` (:239, :248) enquanto `_syncStepIndex` (:197-209, :218-221) registra que o passo corrente fica ATRÁS do progresso; o próprio comentário de :243 diz "em algumas versões `nextStep()` só anda se…". O `sap.m.d.ts` 1.120.43 (:162886) só diz "moves one step further", não há fonte do `sap.m.Wizard` na cópia (nem `node_modules`, nem cache `~/.ui5`) e a bancada não chama `_advance`.
+  2. **"Com o teto igual ao tamanho exato, o UI5 perde o último item"** — `apps/ctx-onboarding/webapp/model/models.js:151-152`, aplicada em :175, e repetida em `apps/ctx-matrices/webapp/controller/MatrixObjectPage.controller.js:432` e `:794` (`setSizeLimit(Math.max(available.length, 100) + 1)`). O `sap.ui.core.d.ts:56765-56773` diz o contrário ao pé da letra ("maximum number of entries which are used for list bindings"). O `+1` é inofensivo: não há correção de código pendente.
+  3. **Com `forceSelection="false"`, `setSelectedKey("")` "não procura item nenhum"** — por isso o código usa `setSelectedItem(oVazio)` em `apps/ctx-rules/webapp/controller/RuleObjectPage.controller.js:211-220`, com as gêmeas em `controller/RulesList.controller.js:373-382` e `view/fragments/CreateRuleDialog.fragment.xml:84-88`. O `sap.m.d.ts:104566-104572` só declara "Sets property selectedKey", e a bancada nunca roda o ramo (H31).
+  4. **O Fiori Elements resolve o `press` no clique** (`FPMHelper-dbg.js:34`, `:53-75`) — sustenta a emulação de clique de `tools/test-verbos-runtime.js:18-28` e o caso "botão mudo com suíte verde" (H28), com âncora apenas no runtime servido, fora do repositório (`apps/ctx-sources/webapp/ext/controller/SystemsListExt.js:25`).
+  5. **O Fiori Elements só renderiza ação em três galhos do manifest** — `tools/check-verbos.js:31-33` (:151-169). Esta premissa está DENTRO de uma guarda: se o FE renderizar noutro galho, ela reprova o certo; se deixar de renderizar num dos três, aprova botão ausente. `controlConfiguration` não aparece em nenhum `.d.ts` do `sap.fe`.
+  6. **"A semântica REAL de `setSelectedKey` nos TRÊS ramos"** — o dublê de ComboBox de `tools/test-verbos-runtime.js:2438-2476` (e `:4974-4976`), de onde dependem CP20-22 e a sentinela; `apps/ctx-runs/webapp/ext/ExtractionActions.js:119-122` usa a mesma premissa. Se o UI5 servido divergir, o CP22 mede o dublê.
+  7. **`invoke()` substituiu `execute()` nas versões novas** — `apps/ctx-runs/webapp/ext/ExtractionActions.js:56`, com a escolha feita em runtime em :67 (`typeof oOperation.invoke === "function" ? invoke() : execute()`), enquanto `apps/ctx-notify/webapp/controller/Settings.controller.js:507` chama `execute()` sempre. O `.d.ts` da referência só declara `execute` no `ODataContextBinding` V4, e as duas mutações sobrevivem — ML5a (só `execute()`) e ML5b (só `invoke()`) —, porque nenhum caso da bancada exercita qualquer um dos ramos.
+- **A raiz comum:** a versão de UI5 servida não é fixada em lugar nenhum — o `index.html` carrega `/resources/sap-ui-core.js`, o `ui5.yaml` não declara `framework` e os manifestos pedem `minUI5Version 1.136.0`, enquanto o único `.d.ts` disponível na cópia é o `@sapui5/types 1.120.43` do `sentinel-shell`. Nenhuma das sete se decide por leitura: todas exigem o runtime.
+- **Consequência já observável, sem decidir premissa nenhuma:** os dois únicos invocadores de action unbound V4 divergem no que mandam ao backend — o do `ctx-runs` omite parâmetro vazio/nulo (`ExtractionActions.js:59-72`) e prefere `invoke()`; o do `ctx-notify` manda todo parâmetro e chama `execute()` (`Settings.controller.js:502-511`). Unificá-los num invocador único do corpo comum depende de saber qual ramo é o certo, que é a premissa 7.
+- **Como fechar (uma olhada por premissa, não um roteiro):** abrir os apps com o UI5 efetivamente servido e decidir cada uma; o desfecho preferível, onde couber, é trocar a premissa por declaração explícita — foi o que já se fez com a ordem de recolhimento da `OverflowToolbar`, resolvida por `OverflowToolbarLayoutData priority="NeverOverflow"`.
+- **Critério de aceite (conferível):** cada premissa sai deste registro quando o comentário que a carrega passar a **citar a versão e o arquivo do UI5 servido** que a decidiram, **ou** quando o desenho mudar. (Medido em 2026-09-11: o rótulo `HIPÓTESE` existe em um único ponto do shell — `apps/ctx-copilot/webapp/view/fragments/StatsDialog.fragment.xml:36` — e nenhuma das sete o carrega; por isso a prova é a citação da versão, não a perda do rótulo.) Para as que viraram asserção de bancada ou de guarda (4, 5, 6 e 7), a prova é executável: hoje `ML5a` e `ML5b` sobrevivem em `tools/test-verbos-runtime.js`; depois de fechado, pelo menos uma das duas TEM de reprovar.
+- **Gatilho:** a próxima sessão de navegador em qualquer um dos apps citados; e, para a premissa 5, qualquer frente que endureça `tools/check-verbos.js` — endurecer antes de medir cimenta o erro nos dois sentidos.
+- **Prioridade Baixa** — mantida: a revisão classificou seis das sete como Baixa e só a premissa 1 (`_advance`) como Média, por ter porta em tela; isso não muda o custo de fechar, que é uma olhada por premissa.
+- **Origem:** §23 — revisão de arquitetura do copiloto (`PROMPT_CTX_COPILOT_ESCOPO_E_NAVEGACAO`); perímetro remedido e texto reescrito por [PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO](../work/done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md), achados B7, B69, B70, B71, B72, B73, B74 e B123 (2026-09-11).
 
-### [rev] DT-CTX-BANCADA-RETORNO-DESCARTADO-01 — a bancada tem onze pontos onde um verbo renomeado passaria calado
+### [rev] DT-CTX-BANCADA-RETORNO-DESCARTADO-01 — nove pontos da bancada onde um verbo renomeado passaria calado
 
-- **Tipo:** Ponto cego de bancada, da mesma classe do defeito **já corrigido** nesta entrega (o CP16 invocava `onStatsExpand`, handler que o redesenho apagou, e descartava o relato de ausência — a guarda de `canUseAi` do `onOpenStats` ficava com cobertura zero, com a suíte verde).
-- **Medido (2026-09-07):** `clicarChat` devolve `["o módulo não expõe '<nome>'"]` quando o handler falta, e há **onze** `await clicarChat(` em `tools/test-verbos-runtime.js` sem `for (const x of …) { problemas.push(x); }`. Cada um é um lugar onde renomear um verbo do controller não acusa nada. Junto: nenhuma das duas suítes tem **contador anti-vacuidade** comparado com piso (o `test-scope-filter` imprime só "OK", e o `test-verbos-runtime` imprime a tabulação sem compará-la), então um caso inteiro pode desaparecer sem sinal; e o `texto()` do `service/scope-filter.js:83-85` — a tolerância a `null`/`undefined` que o cabeçalho declara como a defesa central — não é medido por nenhuma delas.
-- **Correção:** varrer os onze call sites decidindo caso a caso se o descarte é intencional; piso de casos nos dois runners; um caso para `texto()`. E a regra em `standards/testing.md`: todo `clicar*` COLETA o retorno, porque é ele que denuncia handler renomeado.
-- **Gatilho:** a próxima frente que tocar `tools/test-verbos-runtime.js`.
-- **Prioridade Média** — é o mecanismo que já deixou passar um caso medindo o vácuo.
+- **Tipo:** Ponto cego de bancada, da mesma classe do defeito **já corrigido** na entrega que a originou (o CP16 invocava `onStatsExpand`, handler que o redesenho apagou, e descartava o relato de ausência — a guarda de `canUseAi` do `onOpenStats` ficava com cobertura zero, com a suíte verde).
+- **Medido (2026-09-11):** `clicarChat` devolve `["o módulo não expõe '<nome>'"]` quando o handler falta, e **9 dos 78** `await clicarChat(` de `tools/test-verbos-runtime.js` descartam esse retorno — linhas **3351, 3416, 3494, 3505, 3571, 3592, 3812, 3826 e 3903** (`grep -c "await clicarChat("` → 78; `grep -c "^[[:space:]]*await clicarChat("` → 9). Cada uma é um lugar onde renomear um verbo do controller não acusa nada.
+- **Junto, também medido:** nenhum dos dois runners tem **contador anti-vacuidade** comparado com piso — `tools/test-scope-filter.js:196` imprime só `"OK — nenhum caso falhou"` e o `test-verbos-runtime` imprime a tabulação sem compará-la —, então um caso inteiro pode desaparecer sem sinal.
+- **Não re-medido:** se algum caso exercita a tolerância a `null`/`undefined` do `texto()` (`apps/ctx-copilot/webapp/service/scope-filter.js:83-85`), que o cabeçalho do módulo declara como a defesa central. O que se sabe é que `tools/test-verbos-runtime.js` **carrega** o módulo (`require` em `:2113`, injetado no mapa de módulos em `:2666`) e que `tools/test-scope-filter.js:37` também o carrega e exercita o contrato exportado — o que não foi medido é se **algum caso** passa `null`/`undefined` pelo eixo.
+- **Correção:** varrer os **nove** call sites decidindo caso a caso se o descarte é intencional; piso de casos nos dois runners; um caso que passe `null`/`undefined` pelo eixo, para cobrir `texto()`. E a regra em `standards/testing.md`: todo `clicar*` COLETA o retorno, porque é ele que denuncia handler renomeado.
+- **Gatilho e critério de aceite (conferível):** a próxima frente que tocar `tools/test-verbos-runtime.js`. Fecha quando `grep -c "^[[:space:]]*await clicarChat(" tools/test-verbos-runtime.js` devolver **0** e cada runner falhar ao perder um caso (piso).
+- **Prioridade 🟠 Média** — inalterada: é o mecanismo que já deixou um caso medir o vácuo por uma entrega inteira.
+- **Origem:** revisão de arquitetura do copiloto ([PROMPT_CTX_COPILOT_ESCOPO_E_NAVEGACAO](../work/done/PROMPT_CTX_COPILOT_ESCOPO_E_NAVEGACAO.md), 2026-09-07); contagem re-medida por PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO, achado B97.
 
-### [rev] DT-CTX-COPILOT-CAMPOS-SEM-LEITOR-01 — três caminhos do modelo escritos e nunca lidos
+### [rev] DT-CTX-COPILOT-CAMPOS-SEM-LEITOR-01 — dois campos do modelo escritos e nunca lidos
 
-- **Tipo:** Estado sem consumidor (classe D9). Dois dos originais foram fechados nesta entrega — `/conversations/loaded` ganhou leitor (é ele que separa "não há conversa" de "não sei" no texto da lista vazia) e `/conversations/count` foi removido.
-- **O que sobra** (medido em `apps/ctx-copilot/webapp/`, 2026-09-08): `/chat/title` — preenchido ao abrir a conversa e sem nenhum leitor; a coluna do meio mostra o título estático `{i18n>chatTitle}` (`Copilot.view.xml:188`). A `key` de cada bolha (`proximaChave`, escrita nos 4 construtores de turno). `matrixId` e `createdBy` na linha mapeada de conversa.
-- **Por que importa:** estado que ninguém lê é convite a alguém ler errado depois — foi exatamente o que aconteceu com `loaded`, que era a peça de um mecanismo de segurança deixado pela metade.
-- **Correção:** para `/chat/title`, decidir entre exibi-lo no título da coluna do meio (é o que o usuário esperaria) ou removê-lo; os demais, remover.
-- **Gatilho:** a próxima frente no copiloto.
-- **Prioridade Baixa.**
-- **Nota de medição:** a primeira redação desta DT afirmava que o `fail()` do corpo comum tinha "zero call sites nos nove apps". **É falso** — `grep -rn "\.fail(" apps/*/webapp --include=*.js` (sem `shared/` e `dist/`) devolve **25**, e eles são o caminho de erro do `ctx-matrices` inteiro. A afirmação veio de um relatório de revisão e foi transcrita sem remedição; o mesmo descuido pôs `:170` no lugar de `:188` (as linhas da view mudaram na própria entrega). **Âncora copiada de relatório se remede antes de virar registro.**
+- **Tipo:** Estado sem consumidor (classe D9).
+- **Medido (2026-09-11, `apps/ctx-copilot/webapp/`):**
+  - **A `key` de cada bolha** — `proximaChave()` (`controller/Copilot.controller.js:139`) preenche `key` nos quatro construtores de turno (`:1293`, `:1318`, `:1343`, `:1392`), e nenhum binding da view lê essa propriedade: os únicos `key` de `view/Copilot.view.xml` são de `core:Item` e `core:CustomData` (`:306`, `:434`, `:655`, `:657`, `:677`, `:679`), que são outros controles.
+  - **`matrixId` na linha mapeada de conversa** (`:842`) — o único leitor de `matrixId` é `_escopoTexto` (`:1840`), e ele recebe a linha **crua do servidor** (`:843` passa o argumento do `map`), não a mapeada. O campo copiado para o modelo não tem consumidor.
+- **Por que importa:** estado que ninguém lê é convite a alguém ler errado depois — e um dos dois é um `id` sem nome ao lado de campos que a tela de fato consome.
+- **Correção:** remover os dois.
+- **Gatilho e critério de aceite (conferível):** a próxima frente no copiloto. Fecha quando `grep -n "key: proximaChave()" apps/ctx-copilot/webapp/controller/Copilot.controller.js` devolver **0** e `grep -n "matrixId" apps/ctx-copilot/webapp/controller/Copilot.controller.js` devolver só a linha de leitura de `_escopoTexto`.
+- **Prioridade 🟢 Baixa** — inalterada.
+- **Origem:** revisão de arquitetura do copiloto ([PROMPT_CTX_COPILOT_ESCOPO_E_NAVEGACAO](../work/done/PROMPT_CTX_COPILOT_ESCOPO_E_NAVEGACAO.md), 2026-09-08); reduzida aos dois campos que se reproduzem por PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO, achados B98 e B99.
 
 ## §21 — Navegação dos apps Fiori Elements (conserto em operação)
 
@@ -409,11 +469,16 @@ Resíduo do conserto de 2026-09-04 no `mav-context-engine-shell`: as três visõ
 ### [conserto] DT-VALIDATION-RUNTIME-PENDING-10 — o conserto da navegação do ctx-runs não foi observado em navegador
 
 - **Tipo:** Validação de runtime pendente (ato do operador).
-- **Renumerada em 2026-09-08 (era `-03`):** o número `-03` já nomeava **duas** dívidas fechadas na RESOLVIDA (a constraint de `Sources.destinationName`, 2026-08-14, e a cadeia de i18n/expurgo, 2026-08-16). O passo de conferência do fechamento (§8 do `DT_GUIDE`) manda confirmar por `grep` do ID que existe contrapartida na RESOLVIDA — e para `-03` esse grep devolvia dois `✅ Resolvida` de outras dívidas: **falso positivo que removeria esta DT dos registries sem ela jamais ter sido fechada.** O ID é imutável (§6.1) e por isso não se recicla; o modelo do §6.5, que trazia `-01` literal, foi corrigido no mesmo ato.
-- **Comando exato:** abrir `https://<host-do-approuter>/ctx-runs/index.html`, clicar em **Achados**, **Notificações** e **Extrações**; depois abrir um item de cada lista e clicar na seta de voltar do cabeçalho; por fim colar direto a URL de um item (`.../ctx-runs/index.html#Findings(ID=<uuid>)`) numa aba nova. Repetir o mesmo roteiro pela superfície Work Zone (tile do launchpad do assinante).
-- **Output esperado:** as três listas ABREM (nada de página de erro), e na aba Rede **não** existe `GET .../odata/v4/main/achados|notificacoes|extracoes`; a seta aparece na Object Page, não aparece nas listas, e leva à lista **da mesma família** (achado → Achados); no link direto a seta já nasce acesa. No Work Zone, a barra do app **não** é a nossa (uma barra só) e o voltar é o do launchpad.
-- **Bloqueador:** o conserto foi provado por leitura da fonte do UI5 1.136.21, pelas guardas executáveis e pelo artefato buildado (`dist/Component-preload.js` e `.mtar` contêm a chave e a seta) — mas nenhuma das duas superfícies foi aberta em navegador nesta entrega, e a superfície federada continua sem observação de runtime desde o início do produto.
-- **Origem:** conserto do `ctx-runs` em 2026-09-04 (defeitos relatados pelo operador: 404 nas visões secundárias e ausência de volta na Object Page).
+- **Precondições:**
+  1. **Papel:** usuário com `Viewer` no backend — as três listas são `@(restrict: [{ grant: 'READ', to: 'Viewer' }])` em `srv/service.cds:124` (Findings), `:129` (Notifications) e `:164` (Extractions).
+  2. **Dados:** pelo menos **um achado, uma notificação e uma extração** no tenant. Conferir antes, na mesma sessão: `GET /odata/v4/main/Findings?$top=1`, `.../Notifications?$top=1` e `.../Extractions?$top=1` devolverem `value` com uma linha. **Sem essa conferência, lista vazia não se distingue de defeito** — que é justamente o que esta DT quer observar.
+  3. **Superfícies:** o approuter por assinante (RUNBOOK §8.2, `docs/operations/runbooks/RUNBOOK_DEV_HANA_FREE.md:695`) e o Work Zone do assinante com o canal atribuído ao site e o papel `~mavctxengine_mavctxengine.role.viewer` (RUNBOOK §8.3, `:713`, Passos 3 e 4).
+- **Comando exato:** abrir `https://<host-do-approuter>/ctx-runs/index.html`, clicar em **Achados**, **Notificações** e **Extrações** (`apps/ctx-runs/webapp/i18n/i18n.properties:23-25`); depois abrir um item de cada lista e clicar na seta de voltar do cabeçalho; por fim colar direto a URL de um item (`.../ctx-runs/index.html#Findings(ID=<uuid>)`) numa aba nova. Repetir o mesmo roteiro pela superfície Work Zone (tile do launchpad do assinante).
+- **Output esperado:** as três listas ABREM (nada de página de erro) e trazem ao menos a linha da precondição 2; na aba Rede **não** existe `GET .../odata/v4/main/achados|notificacoes|extracoes` — `achados` e os irmãos são apelido de rota (`apps/ctx-runs/webapp/manifest.json:217`, com o alvo real em `:222` e a ação de navegação em `:272`), não entity set; a seta aparece na Object Page, não aparece nas listas, e leva à lista **da mesma família** (achado → Achados); no link direto a seta já nasce acesa. No Work Zone, a barra do app **não** é a nossa (uma barra só) e o voltar é o do launchpad.
+- **Bloqueador:** o conserto foi provado por leitura da fonte do UI5 1.136.21, pelas guardas executáveis (`tools/check-fe-routing.js`, `tools/test-navegacao-fe.js`) e pelo artefato buildado (`dist/Component-preload.js` e `.mtar` contêm a chave e a seta) — mas nenhuma das duas superfícies foi aberta em navegador, e a superfície federada segue sem observação de runtime desde o início do produto.
+- **Nota de ID:** o sufixo `-03` nomeia duas dívidas já fechadas na RESOLVIDA; o `grep` de conferência do fechamento (`DT_GUIDE` §8) só vale com o ID inteiro, `DT-VALIDATION-RUNTIME-PENDING-10`.
+- **Prioridade Média.**
+- **Origem:** conserto do `ctx-runs` em 2026-09-04 (404 nas visões secundárias e ausência de volta na Object Page); precondições acrescentadas por `PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO`, achado A112.
 
 ### [conserto] DT-CTX-SOURCES-HASH-SYSTEMS-01 — no ctx-sources o voltar do NAVEGADOR não retorna à lista de Sistemas
 
@@ -424,3 +489,308 @@ Resíduo do conserto de 2026-09-04 no `mav-context-engine-shell`: as três visõ
 - **O que precisa ser feito:** trocar `"Systems:?query:"` por um apelido que não colida (por exemplo `"sistemas:?query:"`) em `apps/ctx-sources/webapp/manifest.json`, **junto** com os quatro lugares que cravam o hash antigo — `webapp/ext/controller/SystemsListExt.js`, `webapp/ext/controller/SourcesListExt.js`, `tools/test-nav.js` e `tools/test-verbos-runtime.js`. Ficou de fora do conserto de 2026-09-04 por ser mudança de desenho num app que não era o do defeito relatado.
 - **Prioridade Baixa.**
 - **Origem:** achado da revisão adversarial do conserto do `ctx-runs`, 2026-09-04. Regra em [standards/pitfalls.md §5.7](../standards/pitfalls.md).
+
+---
+
+## §24 — Afinidade de conector por regra (PROMPT_CTX_AFINIDADE_CONECTOR_POR_REGRA)
+
+Entrega de 2026-09-10: `Rules.connectorType` passou a ser a sede canônica da afinidade de conector (a matriz é a área), com filtro por entrada no classificador, guarda de vínculo `rule_connector_mismatch`, `connectorType` por regra no catálogo de packs e o campo "Fonte de dados" no app `ctx-rules`. As três portas do DoD fecharam no backend — suíte 66/65/0/1, lint 0 errors, e a cadeia inteira provada no HANA do DEV por `scripts/probe-afinidade-runtime.js` (E1–E8 verdes). Sobra o elo da tela.
+
+### [validação] DT-VALIDATION-RUNTIME-PENDING-13 — o campo "Fonte de dados" do ctx-rules não foi aberto em navegador
+
+- **Tipo:** Validação de runtime pendente (ato do operador — exige sessão de usuário no navegador).
+- **Tamanho:** são **oito** passos de tela. Sete deles — B1–B4 e B6–B8 — bloqueiam o arquivamento do par; o **B5** pode ficar aberto e registrado, porque o estado que ele quer ver não é alcançável no DEV (roteiro `:106` e `:114`). — e, na linha da PENDENTES, trocar "faltam os **oito** passos B1–B8" por "faltam os **oito** passos B1–B8 (o B5 pode ficar aberto: o estado não é alcançável no DEV)". O roteiro é [`anexos/PLAN_CTX_COPILOT_OUTRO_AMBIENTE_E_TITULO/roteiro-sessao-de-tela.md`](../work/anexos/PLAN_CTX_COPILOT_OUTRO_AMBIENTE_E_TITULO/roteiro-sessao-de-tela.md), de **B1** (`:83`) a **B8** (`:124`).
+- **Precondições:** host do approuter por assinante (RUNBOOK §8.2, `docs/operations/runbooks/RUNBOOK_DEV_HANA_FREE.md:695`); sessão de navegador cujo escopo habilite as ações de escrita do `ctx-rules` (`app>/canManage`); e as fontes do tenant DEV medidas em 2026-09-10 — `Central_Audit_Log_Service` (AUDITLOG, ligada), `CFEvents_CTX_Provider` (CF_EVENTS, desligada) e `IAS_Audit_Log_Service` (ligada, **sem tipo**), que são o que decide o que a tela pode afirmar.
+- **Comando exato:** abrir `https://<host-do-approuter>/ctx-rules/index.html` e percorrer os oito passos:
+  1. **B1** — criar uma regra com **Fonte de dados = AUDITLOG**, conferindo que o campo abre com **"Qualquer fonte"** escrito (não em branco) na primeira e na **segunda** abertura do diálogo, e que a coluna **Fonte** existe na lista;
+  2. **B2** — abrir a regra criada, conferir o campo no formulário e a coluna na lista, e **publicar**;
+  3. **B3** — editar, trocar para "Qualquer fonte" e **Cancelar**: o campo volta a mostrar AUDITLOG escrito, não vazio;
+  4. **B4** — editar, trocar **só** a fonte para IAS_AUDITLOG e salvar: acende a tarja **"alterações não publicadas"**;
+  5. **B5** — o diagnóstico de fonte do tipo (abaixo);
+  6. **B6** — salvar com "Qualquer fonte" e conferir por `GET https://<host-do-approuter>/odata/v4/main/Rules(<id>)`, na mesma sessão do navegador (o serviço responde em `/main`, `srv/service.cds:28`), que `connectorType` voltou a `null`;
+  7. **B7** — abrir uma regra do pack `btp-auditlog-corpus`: o campo aparece **visível e desabilitado**, com AUDITLOG;
+  8. **B8** — repetir o passo B2 pela superfície Work Zone (tile do launchpad do assinante).
+- **O 403 da regra de pack — verbo, rota e corpo:** na mesma aba autenticada, `PATCH https://<host-do-approuter>/odata/v4/main/Rules(<id-da-regra-de-pack>)`, `Content-Type: application/json`, corpo `{"connectorType":"IAS_AUDITLOG"}` (o approuter exige `X-CSRF-Token`, obtido com `X-CSRF-Token: Fetch` num GET da mesma sessão). Esperado: **403** `rule_pack_content_immutable` — `connectorType` está em `CONTENT_FIELDS` (`srv/lib/content-packs.js:263`) e o erro nasce em `srv/lib/errors.js:406`.
+- **Output esperado:** o `Select` lista "Qualquer fonte" + os tipos de `listSystemTypes()` (com o sufixo de "leitor planejado" nos `planned`); a regra criada volta do servidor com `"connectorType":"AUDITLOG"`; após a limpeza, `GET` devolve `connectorType: null`; na regra de pack o campo está visível e **não** editável.
+- **B5 — o que a tela pode afirmar, com a precondição que torna o alvo conferível:** entre **salvar** a troca de fonte e **publicar**, a linha da matriz segue **"Avaliando"** com a tarja acesa, porque a página fala do tipo PUBLICADO; depois de publicar a regra e republicar a matriz, a linha diz **"Fonte deste tipo: desconhecida"**. O estado **"Sem fonte deste tipo"** **não é alcançável no DEV** enquanto `IAS_Audit_Log_Service` estiver sem tipo (roteiro `:114`): a prova dele é `TC-RUL-AFN-3` (`tools/test-verbos-runtime.js:7433`) e o caso (b) de `TC-RUL-AFN-4` (`:7461`), não a tela. E o que discrimina na tela é a **explicação**, não o rótulo — "Não avalia nada" também sai para regra sem matriz viva. O roteiro (`:106`) admite fechar B1–B4 e B6–B8 sem o B5, deixando este alvo aberto e registrado.
+- **Bloqueador:** o app foi provado por leitura da fonte, pela bateria de guardas do shell (`npm run lint` do `mav-context-engine-shell` → exit 0, incluindo `check-i18n`, `check-view-integrity`, `check-ux` e `check-dist`) e pelo artefato buildado (`dist/` regenerado e `.mtar` empacotado), mas nenhuma superfície foi aberta em navegador.
+- **Prioridade Média.**
+- **Origem:** ETAPA 7 do `PROMPT_CTX_AFINIDADE_CONECTOR_POR_REGRA` (elo 6 da cadeia de observação do PLAN §5.2) e revisão adversarial de 2026-09-09/10; roteiro tornado executável por `PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO`, achados A111, B102 e B112.
+
+### [IA] DT-COPILOT-AFINIDADE-POR-REGRA-1 — a nota de incompatibilidade do copiloto só enxerga o nível da matriz
+
+- **Tipo:** Ponto cego de contexto (o mecanismo existe e está certo; falta o segundo nível).
+- **O que acontece:** `inventory_scope_axes_incompatible` só é emitida quando o tipo da FONTE e o tipo da MATRIZ do recorte são ambos conhecidos e diferem — a condição literal é `tipoDaFonte && tipoDaMatriz && tipoDaFonte !== tipoDaMatriz` (`srv/lib/ai/context-builder-scoped.js:981`, nota montada em `:983`). Uma matriz **sem tipo próprio** que contenha só regras de um conector é igualmente muda numa fonte de outro tipo, e nesse caso nenhuma nota é emitida: o contexto entrega as duas listas como se o par fosse operante, e o modelo responde com convicção sobre um recorte que jamais produz achado.
+- **Por que não foi corrigido aqui:** a decisão é do dono do copiloto, não da frente de afinidade — acrescentar um nível muda o que o modelo recebe no prompt de chat (`chat-scoped`, hoje `v2`, `srv/ai-service.js:110`). E o cálculo não é o mesmo: exige ler o snapshot publicado da matriz e verificar se **alguma** entrada é compatível com o tipo da fonte, com a mesma tolerância a NULL dos dois lados que o motor aplica.
+- **Sintoma que o denunciaria:** o usuário pergunta "por que esta matriz não acha nada nesta fonte?" e recebe uma resposta sobre o cadastro, não sobre a afinidade.
+- **Critério de aceite:** com fonte de um tipo e matriz **sem** `connectorType` cujas regras são todas de outro conector, `buildScopedContext` emite `inventory_scope_axes_incompatible` — caso próprio na bancada do copiloto mais a mutação que remove o segundo nível e derruba esse caso. Saem junto as **cinco** citações de `chat-scoped.v1` no mesmo arquivo — `srv/lib/ai/context-builder-scoped.js:63`, `:124`, `:978`, `:1144` e `:1375` —, que precisam nomear a versão vigente.
+- **Prioridade Baixa** — mantida.
+- **Origem:** revisão adversarial multi-lente de 2026-09-09 (lente `contrato-snapshot`; sobreviveu a 1 de 2 verificadores — registrada como dívida em vez de corrigida por isso, e por ser de outro subsistema); [PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO](../work/done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md), achado A85.
+
+### [tela] DT-CTX-RULES-EVAL-FONTE-DESLIGADA-01 — "Avaliando" com a única fonte do tipo desligada
+
+- **Tipo:** Limitação de diagnóstico (a tela olha o TIPO da fonte, não o interruptor dela).
+- **O que acontece:** o diagnóstico de "Avaliação" do `ctx-rules` considera o tipo de fonte da regra (findings F19, F23 e F24 do PROMPT de afinidade) e ignora `Sources.enabled` de propósito. Uma regra marcada `CF_EVENTS` num tenant cuja única fonte CF está **desligada** mostra "Avaliando": a varredura não abre fonte desligada, então a regra não avalia nada. Medido no DEV em 2026-09-10 (`CFEvents_CTX_Provider`, `enabled=false`). Vale também para regra sem tipo num tenant com todas as fontes desligadas.
+- **O material já é calculado e descartado:** a aba de escopos do `ctx-matrices` decide o mesmo dado e o joga fora — `mav-context-engine-shell/apps/ctx-matrices/webapp/controller/MatrixObjectPage.controller.js:744` escreve `s._sourceEnabled = src.enabled !== false` e nenhum consumidor lê o campo (medido em 2026-09-11), de modo que a aba nunca marca fonte desligada. Apagar o campo destruiria exatamente o material de que a correção precisa.
+- **Por que ficou assim:** antes da frente de afinidade a tela nunca olhou fontes, e "fonte desligada" é uma dimensão nova, que vale para toda regra, tipada ou não. É um diagnóstico próprio, com mensagem própria ("a única fonte deste tipo está desligada" / "todas as fontes estão desligadas"), e não um caso do diagnóstico de tipo.
+- **Correção conhecida:** (a) no `ctx-rules`, na cadeia da página e da lista, depois do teste de tipo: "nenhuma fonte compatível **ligada**" → aviso próprio, sem contar a regra como viva; (b) no `ctx-matrices`, dar leitor a `_sourceEnabled` (`MatrixObjectPage.controller.js:744`) para a aba de escopos marcar a fonte desligada.
+- **Critério de aceite (conferível):** caso na bancada (`tools/test-verbos-runtime.js`, bloco `ctx-rules`) com regra tipada num tenant cuja única fonte do tipo tem `enabled=false` → o texto tem de ser o aviso próprio, nunca "Avaliando"; mutação que o discrimina: devolver o diagnóstico ao teste só de tipo, e o caso TEM de falhar. Para a aba de escopos: caso que renderiza um escopo com `enabled=false` e afirma a marca na linha; mutação: remover a escrita de `_sourceEnabled` (:744), e o caso TEM de falhar — hoje removê-la não muda nada, porque ninguém lê o campo.
+- **Prioridade Baixa** — mantida: a tela já aponta o tipo, e ligar a fonte está a um clique no `ctx-sources`.
+- **Origem:** redação do roteiro de tela de 2026-09-10, ao medir as fontes do DEV; ampliada por [PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO](../work/done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md), achado B132 (2026-09-11).
+
+### [produto] DT-DRYRUN-CONNECTOR-AFFINITY-1 — a simulação não conhece a afinidade de conector
+
+- **Tipo:** Decisão de produto (o fix é conhecido; falta escolher entre duas respostas legítimas).
+- **O que acontece:** `dryRunRule` monta a amostra com `SELECT.from(Events)` na janela pedida, sem filtro de fonte e sem o filtro de afinidade. Uma regra marcada `CF_EVENTS` num tenant cujos eventos são quase todos `AUDITLOG` responde "N eventos casariam com esta definição"; a detecção real devolve 0, porque o classificador descarta a entrada antes de compilar o predicado.
+- **Por que não foi corrigido aqui:** a decisão de não filtrar é a premissa **P10** do PLAN e é do operador. O que a revisão derrubou foi a justificativa que a acompanhava ("quem escolhe a janela escolhe a fonte") — a action não oferece escolha de fonte nenhuma. A P10 foi reescrita para dizer o que a simulação realmente responde.
+- **As duas saídas:** (a) filtrar a amostra pelas fontes compatíveis, e a simulação passa a prever o motor; (b) manter a amostra e **avisar na tela** quando a regra tem fonte e a amostra tem eventos de outra — a simulação continua respondendo sobre a condição, com o limite dito em voz alta.
+- **Origem:** revisão adversarial multi-lente de 2026-09-09 (lente `guarda-inerte`, confirmada por 2/2 verificadores).
+
+## §25 — M6: packs de Audit Log por área (PROMPT_CTX_PACKS_AUDITLOG_POR_AREA)
+
+### [conteúdo] DT-CTX-PACK-REGRA-SEM-EVIDENCIA-service-binding-created — a regra ficou fora do pack de SECURITY por falta de registro real
+
+- **Tipo:** Conteúdo não evidenciado (a detecção existe no catálogo de referência; falta o payload do conector).
+- **O que acontece:** a linha não entra em `srv/packs/btp-auditlog-security.v1.json`, e nenhum tenant recebe essa detecção. Provocável (criar e apagar uma service key numa instância do DEV), mas sem nenhum evento na janela de 30 dias.
+- **O que a sonda mediu (2026-09-11, tenant do DEV):** contagem 0 na janela; a regra `service-binding-emitted` da baseline descontinuada fica sem sucessora nas áreas.
+- **Por que não entrou assim mesmo:** a P5 do PLAN proíbe regra sem payload real positivo — alarme mudo instalado é o pior modo de falha (ADR-0022).
+- **Gatilho para reabrir:** a sonda medir ≥ 1 evento do portão com registro cru: `cat scripts/probe-areas-runtime.js | cf ssh mav-ctx-srv -c "cat > /tmp/probe-areas.js && cd /home/vcap/app && CDS_ENV=production NODE_ENV=production PROBE_TENANT=<tenant> /home/vcap/deps/0/bin/node /tmp/probe-areas.js --gates"` → a linha de `service-binding-created` com decisão diferente de `fechado` e um bloco `RAW`.
+- **Prioridade Média.**
+- **Origem:** ETAPA 0.4 do [PROMPT_CTX_PACKS_AUDITLOG_POR_AREA](../work/PROMPT_CTX_PACKS_AUDITLOG_POR_AREA.md) (portões declarados no PLAN §4.1.5).
+
+### [conteúdo] DT-CTX-PACK-REGRA-SEM-EVIDENCIA-service-binding-deleted — a regra ficou fora do pack de SECURITY por falta de registro real
+
+- **Tipo:** Conteúdo não evidenciado (a detecção existe no catálogo de referência; falta o payload do conector).
+- **O que acontece:** a linha não entra em `srv/packs/btp-auditlog-security.v1.json`, e nenhum tenant recebe essa detecção. Idem — provocável, sem evento na janela.
+- **O que a sonda mediu (2026-09-11, tenant do DEV):** contagem 0 na janela.
+- **Por que não entrou assim mesmo:** a P5 do PLAN proíbe regra sem payload real positivo — alarme mudo instalado é o pior modo de falha (ADR-0022).
+- **Gatilho para reabrir:** a sonda medir ≥ 1 evento do portão com registro cru: `cat scripts/probe-areas-runtime.js | cf ssh mav-ctx-srv -c "cat > /tmp/probe-areas.js && cd /home/vcap/app && CDS_ENV=production NODE_ENV=production PROBE_TENANT=<tenant> /home/vcap/deps/0/bin/node /tmp/probe-areas.js --gates"` → a linha de `service-binding-deleted` com decisão diferente de `fechado` e um bloco `RAW`.
+- **Prioridade Média.**
+- **Origem:** ETAPA 0.4 do [PROMPT_CTX_PACKS_AUDITLOG_POR_AREA](../work/PROMPT_CTX_PACKS_AUDITLOG_POR_AREA.md) (portões declarados no PLAN §4.1.5).
+
+### [conteúdo] DT-CTX-PACK-REGRA-SEM-EVIDENCIA-plat-saas-subscription-created — a regra ficou fora do pack de BASIS por falta de registro real
+
+- **Tipo:** Conteúdo não evidenciado (a detecção existe no catálogo de referência; falta o payload do conector).
+- **O que acontece:** a linha não entra em `srv/packs/btp-auditlog-platform.v1.json`, e nenhum tenant recebe essa detecção. Assinar app SaaS é ato do operador; a execução não provoca.
+- **O que a sonda mediu (2026-09-11, tenant do DEV):** contagem 0 na janela.
+- **Por que não entrou assim mesmo:** a P5 do PLAN proíbe regra sem payload real positivo — alarme mudo instalado é o pior modo de falha (ADR-0022).
+- **Gatilho para reabrir:** a sonda medir ≥ 1 evento do portão com registro cru: `cat scripts/probe-areas-runtime.js | cf ssh mav-ctx-srv -c "cat > /tmp/probe-areas.js && cd /home/vcap/app && CDS_ENV=production NODE_ENV=production PROBE_TENANT=<tenant> /home/vcap/deps/0/bin/node /tmp/probe-areas.js --gates"` → a linha de `plat-saas-subscription-created` com decisão diferente de `fechado` e um bloco `RAW`.
+- **Prioridade Média.**
+- **Origem:** ETAPA 0.4 do [PROMPT_CTX_PACKS_AUDITLOG_POR_AREA](../work/PROMPT_CTX_PACKS_AUDITLOG_POR_AREA.md) (portões declarados no PLAN §4.1.5).
+
+### [conteúdo] DT-CTX-PACK-REGRA-SEM-EVIDENCIA-plat-saas-unsubscribed — a regra ficou fora do pack de BASIS por falta de registro real
+
+- **Tipo:** Conteúdo não evidenciado (a detecção existe no catálogo de referência; falta o payload do conector).
+- **O que acontece:** a linha não entra em `srv/packs/btp-auditlog-platform.v1.json`, e nenhum tenant recebe essa detecção. Idem.
+- **O que a sonda mediu (2026-09-11, tenant do DEV):** contagem 0 na janela.
+- **Por que não entrou assim mesmo:** a P5 do PLAN proíbe regra sem payload real positivo — alarme mudo instalado é o pior modo de falha (ADR-0022).
+- **Gatilho para reabrir:** a sonda medir ≥ 1 evento do portão com registro cru: `cat scripts/probe-areas-runtime.js | cf ssh mav-ctx-srv -c "cat > /tmp/probe-areas.js && cd /home/vcap/app && CDS_ENV=production NODE_ENV=production PROBE_TENANT=<tenant> /home/vcap/deps/0/bin/node /tmp/probe-areas.js --gates"` → a linha de `plat-saas-unsubscribed` com decisão diferente de `fechado` e um bloco `RAW`.
+- **Prioridade Média.**
+- **Origem:** ETAPA 0.4 do [PROMPT_CTX_PACKS_AUDITLOG_POR_AREA](../work/PROMPT_CTX_PACKS_AUDITLOG_POR_AREA.md) (portões declarados no PLAN §4.1.5).
+
+### [conteúdo] DT-CTX-PACK-REGRA-SEM-EVIDENCIA-personal-data-read-burst — a regra ficou fora do pack de COMPLIANCE por falta de registro real
+
+- **Tipo:** Conteúdo não evidenciado (a detecção existe no catálogo de referência; falta o payload do conector).
+- **O que acontece:** a linha não entra em `srv/packs/btp-auditlog-compliance.v1.json`, e nenhum tenant recebe essa detecção. Leitura de dado pessoal é ato de terceiro; a regra exige ator humano.
+- **O que a sonda mediu (2026-09-11, tenant do DEV):** eventos na janela só de ator técnico (`RAW-NEGATIVO` na sonda).
+- **Por que não entrou assim mesmo:** a P5 do PLAN proíbe regra sem payload real positivo — alarme mudo instalado é o pior modo de falha (ADR-0022).
+- **Gatilho para reabrir:** a sonda medir ≥ 1 evento do portão com registro cru: `cat scripts/probe-areas-runtime.js | cf ssh mav-ctx-srv -c "cat > /tmp/probe-areas.js && cd /home/vcap/app && CDS_ENV=production NODE_ENV=production PROBE_TENANT=<tenant> /home/vcap/deps/0/bin/node /tmp/probe-areas.js --gates"` → a linha de `personal-data-read-burst` com decisão diferente de `fechado` e um bloco `RAW`.
+- **Prioridade Média.**
+- **Origem:** ETAPA 0.4 do [PROMPT_CTX_PACKS_AUDITLOG_POR_AREA](../work/PROMPT_CTX_PACKS_AUDITLOG_POR_AREA.md) (portões declarados no PLAN §4.1.5).
+
+### [conteúdo] DT-CTX-PACK-REGRA-SEM-EVIDENCIA-personal-data-modified — a regra ficou fora do pack de COMPLIANCE por falta de registro real
+
+- **Tipo:** Conteúdo não evidenciado (a detecção existe no catálogo de referência; falta o payload do conector).
+- **O que acontece:** a linha não entra em `srv/packs/btp-auditlog-compliance.v1.json`, e nenhum tenant recebe essa detecção. Idem.
+- **O que a sonda mediu (2026-09-11, tenant do DEV):** contagem 0 na janela.
+- **Por que não entrou assim mesmo:** a P5 do PLAN proíbe regra sem payload real positivo — alarme mudo instalado é o pior modo de falha (ADR-0022).
+- **Gatilho para reabrir:** a sonda medir ≥ 1 evento do portão com registro cru: `cat scripts/probe-areas-runtime.js | cf ssh mav-ctx-srv -c "cat > /tmp/probe-areas.js && cd /home/vcap/app && CDS_ENV=production NODE_ENV=production PROBE_TENANT=<tenant> /home/vcap/deps/0/bin/node /tmp/probe-areas.js --gates"` → a linha de `personal-data-modified` com decisão diferente de `fechado` e um bloco `RAW`.
+- **Prioridade Média.**
+- **Origem:** ETAPA 0.4 do [PROMPT_CTX_PACKS_AUDITLOG_POR_AREA](../work/PROMPT_CTX_PACKS_AUDITLOG_POR_AREA.md) (portões declarados no PLAN §4.1.5).
+
+### [teste] DT-CTX-PACK-FOLHA-SEM-NEGATIVO-01 — cinco folhas sem payload que as discrimine
+
+- **Tipo:** Cobertura de conteúdo (a regra tem positivo real; folhas específicas não têm negativo de 1 diferença).
+- **O que acontece:** trocar o literal de uma dessas folhas não derruba o TC-AREA-8. São as 4 folhas de `audit-service-metering-empty` (`connections`, `"new":"[]"`, `objectType`, `objectIdType`) e as folhas da `auth-client-auth-failed-burst-severe`, hoje guardada pela amarra ao `burst` (TC-AREA-2), que fixa a condição inteira mas não dá payload por folha.
+- **Por que ficou assim:** o catálogo de referência publica um registro só para cada uma dessas famílias, e a Diretiva 15 proíbe inventar valor — um negativo aqui exigiria payload que nenhum arquivo publica.
+- **Gatilho:** registro novo dessas famílias no DEV ou no catálogo (a sonda `--gates` o mostra).
+- **Prioridade Baixa.**
+- **Origem:** ETAPA 10 do PROMPT (lente "conteúdo × payload", findings F36 em diante).
+
+### [conteúdo] DT-CTX-PACK-TEXTO-INSTALADO-DEFASADO-01 — a correção de texto não chega ao tenant que já instalou
+
+- **Tipo:** Limite conhecido do sync (não é defeito: `name` e `description` não são dimensão de sincronização).
+- **O que acontece:** as regras já instaladas no DEV (`user-created`, `user-deleted`, `auth-client-auth-failed-burst-severe`) e a descrição da matriz gerenciada da conformidade ficam com o texto anterior à ETAPA 10; o swap de leitura por idioma só substitui texto que o catálogo conhece.
+- **Por que ficou assim:** `CONTENT_FIELDS` do `pack-sync` não inclui `name` nem `description` (ADR-0022: o sync atualiza condição, criticidade sugerida e `notify`), e os packs de área seguem em `1.0.0`.
+- **Correção conhecida:** UPDATE pontual das linhas de `Rules` do tenant, ou incluir o texto numa dimensão de sync — decisão de produto, não desta frente.
+- **Gatilho:** primeiro tenant de cliente com os packs instalados.
+- **Prioridade Baixa.**
+- **Origem:** ETAPA 10 do PROMPT (verificação independente, rodadas 2 e 3).
+
+### [validação] DT-VALIDATION-RUNTIME-PENDING-14 — a 2ª visita do assistente e o digest da matriz de área não foram observados
+
+- **Tipo:** Validação de runtime pendente (ato do operador — exige sessão de usuário no navegador e um achado real numa matriz de área ativa).
+- **Comando exato:** no Work Zone do assinante, tile do assistente, numa mesma carga da página, com a aba Rede filtrada por `Sources|JobRuns|installContentPack|listContentPacks`: (1) o passo 1 lista a destination já conectada com o selo de "já conectada" e continua **sem** `POST Sources`; (2) o passo 2 lista 5 packs, com a área instalada pré-selecionada e o selo `installed`; (3) escolher **outra** área → o botão troca para instalar → `installContentPack` responde `skipped:false` e o passo 3 configura a matriz **dessa** área; (4) o passo 5 ativa **essa** matriz pelo botão do rodapé **"Ativar monitoramento"** (`apps/ctx-onboarding/webapp/i18n/i18n.properties:38`; o `en` correspondente é *Turn on monitoring*; `webapp/view/Wizard.view.xml:690`) e o polling emite `GET …/JobRuns?$top=1&…`; (5) com o JWT da mesma sessão, `POST /odata/v4/main/installContentPack {"packId":"btp-audit-baseline"}` → 409; (6) com a matriz do passo 4 ativa e um destinatário cadastrado, esperar um evento real e a cadência do digest, e ler a última linha de `Notifications` dessa matriz no contêiner do `mav-ctx-srv`.
+- **Precondição do passo (4) — ler o último SCAN antes de apertar:** `GET /odata/v4/main/JobRuns?$top=1&$orderby=createdAt desc&$filter=source_ID eq <guid da fonte> and kind eq 'SCAN'` (é a mesma leitura do laço, `apps/ctx-onboarding/webapp/controller/Wizard.controller.js:1289-1291`). O desfecho do polling depende dela, e **só um deles observa a cadência**:
+  - **SCAN aberto** (nem `COMPLETED` nem `FAILED`): a tela repete o `GET` a cada **5 s** (`POLL_INTERVAL_MS`, `:22`) até o teto de 5 min (`SCAN_WAIT_MAX_MS`, `:29`) — é o único desfecho em que "a cada 5 s" é observável;
+  - **último SCAN já `COMPLETED` e com achado na matriz**: `_finishRun` no 1º ciclo (`:1315`, `:1330-1333`) — **um** `GET` e o laço para; é o resultado correto, não defeito;
+  - **último SCAN `FAILED`**: o laço para no 1º ciclo (`:1304-1312`) e a tela mostra o `lastError`;
+  - **`COMPLETED` sem achado**: a tela fica em "classificando" e o laço dura no máximo os **60 s** de graça (`CLASSIFY_GRACE_MS`, `:35`; orçamento em `:1255-1258`).
+- **Não medido:** o estado do último SCAN da fonte adotada no DEV não foi medido — por isso o roteiro manda **ler** antes de apertar, em vez de afirmar qual desfecho vem.
+- **Output esperado:** (1) nenhum `POST Sources`; (2) exatamente 5 entradas, sem `btp-audit-baseline` nem `btp-auditlog-corpus`; (3) `skipped:false` e a matriz da área nova; (4) `setMatrixActive` sobre o ID dessa matriz e o desfecho que a precondição previu — o `GET` repetido a cada 5 s só é exigível com o SCAN aberto; (5) HTTP 409 com `code: content_pack_deprecated` e os 4 ids das áreas na `message`; (6) linha entregue com `deliveryId` de provedor.
+- **Bloqueador:** o JWT de usuário só sai de login interativo (o `xs-security.json` não concede Admin a token `client_credentials`), nenhuma superfície foi aberta em navegador, e o digest só entrega para matriz ativa com destinatário e achado real — que a sonda apaga de propósito no `finally`.
+- **Ordem:** rodar **depois** dos elos 4–6 da cadeia: o assistente ativa uma área no passo 4 e pode republicá-la no passo 3, e a `E4a` da sonda exige as 4 matrizes de área inativas em v1.
+- **Prioridade Média.**
+- **Origem:** ETAPA 9 do PROMPT (elos 3, 7 e 8 da cadeia de observação do PLAN §5.2); é o critério de aceite da `DT-CTX-ONBOARDING-SEGUNDA-VISITA-01`. Desfechos do polling declarados por `PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO`, achado B16.
+
+## §26 — Revisão de módulos de maior risco (PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO)
+
+### [rev] DT-CTX-COPILOT-BIFURCADA-SEM-AVISO-01 — a bifurcada de origem excluída reabre sem cartão e sem aviso
+
+- **Tipo:** Decisão de produto (o mecanismo existe e é intencional; falta escolher entre avisar e não prometer).
+- **O que acontece:** a prosa de `srv/ai-service.cds:296-298` e `db/schema.cds:1074-1076` promete que, excluída a origem, a tela diz "(conversa de origem excluída)" por texto herdado presente somado a ponteiro nulo. Exclusão e expurgo anulam `branchOf_ID` (`srv/ai-service.js:1676-1677`, `srv/lib/retention.js:175`, com o TC-BRC-8 exigindo `null`), a projeção expõe a própria FK como `branchOfId` e o app só monta o cartão quando o ponteiro é verdadeiro (`Copilot.controller.js:992`). Pelo caminho que a prosa descreve, a bifurcada reabre **sem** cartão e **sem** aviso, enquanto o `branchContext` herdado continua indo ao modelo. O aviso só apareceria com ponteiro pendurado — origem excluída entre a validação na tx de estado e o INSERT da tx2, que o DDL não impede por não haver FK.
+- **O que a revisão mediu (2026-09-11):** `cds.compile.to.sql` devolve `AiConversations_0.branchOf_ID AS branchOfId`; `test/lib/test-ia-conversa.js:3988` exige `null`; `Copilot.controller.js:992` condiciona o cartão a `oRow.branchOfId`.
+- **Por que não foi corrigido aqui:** as duas saídas são legítimas e a escolha é do operador — (a) a projeção passa a expor um sinal próprio de origem excluída, e a tela avisa; (b) a prosa deixa de prometer o aviso, e o comportamento silencioso fica declarado.
+- **Critério de aceite:** com uma bifurcada cuja origem foi excluída, ou a tela mostra o aviso (saída a), ou `grep -n "origem excluída" srv/ai-service.cds db/schema.cds` devolve vazio (saída b).
+- **Prioridade Média.**
+- **Origem:** PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO, achado A17 (classe D3).
+
+### [rev] DT-CTX-EXTRATO-CUSTO-POR-OPERACAO-01 — `operationGroup` é gravado e nunca lido, e o extrato não separa custo por operação
+
+- **Tipo:** Coluna sem consumidor (decisão entre dar leitor ou remover).
+- **O que acontece:** `AiConsumptionCounters.operationGroup` é gravada em `srv/lib/ai/metering.js:79` e não tem nenhum leitor. O único leitor da linha rica em `srv/` soma `totalTokens` para o gate (`metering.js:118`), e o extrato de crédito lê apenas `ConsumptionCounters` (`srv/service.js:1338-1341`; `srv/lib/credit.js:282`). Não há projeção em `srv/*.cds` nem uso no shell. A prosa que promete custo separável por operação fica sem cumprimento, e a coluna não carrega marca `PENDENTE-CONSUMIDOR`.
+- **O que a revisão mediu (2026-09-11):** fora do produto, só `scripts/probe-copilot-titulo-runtime.js:151-153` e as suítes leem a linha por operação, e nenhum deles lê `operationGroup`.
+- **Por que não foi corrigido aqui:** dar leitor é entrega de produto (extrato por operação na tela ou na API); remover a coluna é mudança de schema. As duas passam por decisão.
+- **Critério de aceite:** `grep -rn "operationGroup" srv mtx db app` mostra ao menos um leitor de produto, **ou** a coluna sai do schema e do `metering.js`.
+- **Prioridade Média.**
+- **Origem:** PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO, achado A34 (classe D9, faceta D1).
+
+### [rev] DT-CTX-CREDENCIAL-ESCOPO-DE-ESCRITA-01 — a recusa de credencial com escopo de escrita não existe no código
+
+- **Tipo:** Garantia vendida sem implementação (dependente de dado externo para fechar).
+- **O que acontece:** o ADR-0010 r.2 apresenta como verificável por teste a recusa de credencial de fonte com escopo de escrita. `checkSourceDestination` não tem nenhuma lógica de escopo (`srv/connectors/check.js:284`), o TC-CTX-23a mede só a metade GET-only, e o adiamento é circular entre `docs/work/done/PLAN_CTX_INGESTAO.md:56` e `docs/work/PLAN_CTX_INGESTAO_S4_PUSH.md:214`.
+- **O que a revisão mediu (2026-09-11):** `grep -n -i 'scope|escrita|write' srv/connectors/check.js` só encontra orçamento; nenhuma DT registrava a lacuna.
+- **Por que não foi corrigido aqui:** recusar exige saber o que o Destination Service expõe sobre os escopos da credencial, e isso só se observa na subaccount do assinante (a §4.3 da revisão registra o item como não medido).
+- **Gatilho para reabrir:** ler o payload de `getDestination` de uma destination de credencial de escrita na subaccount do assinante e registrar se os escopos vêm no retorno — vindo, a recusa é implementável e esta DT vira entrega.
+- **Prioridade Média.**
+- **Origem:** PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO, achado A41 (classe D13).
+
+### [rev] DT-CTX-DEGRADACAO-IA-SEM-CREDITO-01 — com crédito esgotado a IA continua gastando; só a varredura degrada
+
+- **Tipo:** Divergência entre decisão de arquitetura e implementação.
+- **O que acontece:** o ADR-0021 r.5 fixa a ordem de degradação "a IA cai primeiro, depois a cadência de varredura", invocando o ADR-0011 §4, que exige teto de token por assinatura. O único gate de IA é `checkBudget` (chamado em `srv/lib/ai/orchestration.js:228`), que lê apenas `AI_MONTHLY_TOKEN_CAP`, cujo default é `0` — ou seja, sem teto (`srv/lib/tenant-settings-registry.js:52`). O crédito `EXHAUSTED` degrada somente a cadência do SCAN (`srv/lib/credit.js:296`, `:310`; `srv/connectors/scan.js:281`). Com o saldo esgotado, a IA segue consumindo.
+- **O que a revisão mediu (2026-09-11):** `srv/lib/ai/metering.js:127-139` não consulta saldo; nenhum caminho de IA lê o estado de crédito.
+- **Por que não foi corrigido aqui:** ligar o gate de IA ao saldo é decisão de produto com efeito comercial direto (quem paga por token e quando o serviço para), e o ADR-0011 §4 pede um teto por assinatura que hoje não existe.
+- **Critério de aceite:** com um tenant em `EXHAUSTED`, uma chamada de `explainFinding` ou de chat é recusada com erro tipado, e `AiConsumptionCounters` não sobe.
+- **Prioridade Média.**
+- **Origem:** PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO, achado A42 (classe D13).
+
+### [rev] DT-CTX-LIMITE-POR-TENANT-SEM-CODIGO-01 — o "ajustável por tenant" que justifica os tetos não tem código
+
+- **Tipo:** Justificativa declarada sem mecanismo.
+- **O que acontece:** a ADR-0021 d.1 diz que não há gate artificial de "X regras" ou "N jobs". O teto de 10 fontes do STANDARD (409 `tier_limit_exceeded` na 11ª, `srv/service.js:539-551`) e o teto diário de 20 extrações (`:209`, `:2509-2514`) são divergências declaradas como trilho de segurança em `docs/work/done/PLAN_CTX_GTM_STORE.md:135`, `:138`, reafirmadas em `done/PLAN_CTX_CREDITO_CONSUMO.md:43` e em `docs/api/02_Ingestao_e_Fontes.md:219`. A declaração se apoia em "ajustável por tenant via TenantSettings", e nenhum código cumpre isso: `limitsFor` lê só `defaultsForTier(plan)` e nunca `listTenantSettings` (`srv/lib/tenant-plan.js:147-151`).
+- **O que a revisão mediu (2026-09-11):** `grep -n 'listTenantSettings' srv/lib/tenant-plan.js` → vazio; não existe tier acima do STANDARD.
+- **Por que não foi corrigido aqui:** ou o código passa a ler o override por tenant, ou a justificativa muda — e a segunda é decisão comercial.
+- **Critério de aceite:** gravar `MAX_SOURCES` em `TenantSettings` de um tenant e criar a 11ª fonte sem 409, **ou** os três documentos deixarem de alegar ajuste por tenant.
+- **Prioridade Média.**
+- **Origem:** PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO, achado A44 (classe D13, faceta D15).
+
+### [rev] DT-CTX-SCAN-JOB-UNICO-SEM-UNIQUE-01 — "um único job vivo" depende da tx do request, sem UNIQUE no banco
+
+- **Tipo:** Estrutural (garantia de unicidade sem arbitragem de banco).
+- **O que acontece:** a garantia de um único job de SCAN vivo por fonte é sustentada por ler e inserir dentro da tx do request (`hasLiveScanJob` seguido de `enqueue`, `srv/service.js:676-678`, `:705-706`). `Jobs` não tem UNIQUE, e `recovery` e `scheduleNext` rodam em outras transações, que não enxergam o job ainda não comitado.
+- **O que a revisão mediu (2026-09-11):** `db/schema.cds` tem 8 `@assert.unique`, nenhuma em `Jobs` (a 9ª ocorrência do grep é citação em comentário, `:1132`) — contagem idêntica na cópia congelada.
+- **Por que não foi corrigido aqui:** a correção é uma restrição de banco com efeito em migração e no caminho de recuperação; não cabe junto dos ajustes de texto e guarda desta onda.
+- **Critério de aceite:** `grep -c "@assert.unique" db/schema.cds` acusa a anotação em `Jobs`, e um caso com dois enqueues concorrentes na mesma fonte deixa exatamente um job vivo.
+- **Prioridade Baixa.**
+- **Origem:** PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO, achado A61 (classe D1).
+
+### [rev] DT-CTX-EXPORT-PAGINACAO-OFFSET-01 — a lista de quando o offset repete ou pula evento está incompleta
+
+- **Tipo:** Custo aceito com premissa curta.
+- **O que acontece:** o cabeçalho de `srv/lib/extract/exporter.js:40-44` declara que a paginação por offset só repete ou pula evento quando um SCAN insere na sobreposição de janela. A revisão encontrou outros três caminhos que produzem o mesmo efeito: o replay do arquivo insere com `occurredAt` antigo (`srv/connectors/archive.js:430-440`), a porta push aceita `time` arbitrário, e a retenção apaga durante o export (`srv/lib/retention.js:599-600`), com jobs concorrentes em `srv/worker/index.js:142`.
+- **O que a revisão mediu (2026-09-11):** as três âncoras acima reproduzem; o custo do offset continua aceito, mas a lista de gatilhos no comentário está curta.
+- **Por que não foi corrigido aqui:** trocar offset por cursor estável é mudança de desenho da exportação; declarar os três caminhos no cabeçalho é paliativo e entra como ajuste de texto no par sucessor.
+- **Critério de aceite:** ou a exportação passa a paginar por chave estável, ou um caso prova o comportamento em cada um dos três caminhos e o cabeçalho os nomeia.
+- **Prioridade Baixa.**
+- **Origem:** PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO, achado A69 (classe D1).
+
+### [rev] DT-CTX-HANDLERS-SEM-APPLY-01 — dois serviços com toda a lógica nos `*-service.js`, contra a norma, sem exceção declarada
+
+- **Tipo:** Estrutural (refactor não-trivial).
+- **O que acontece:** `docs/standards/cap-backend.md` §2.1-2.2 manda, a partir do 2º serviço, que a lógica viva em `srv/lib/apply-<dominio>-service-handlers.js`, com prefixo `_` nas pastas sem CDS. O MCE tem dois serviços com tudo nos arquivos de serviço (`srv/service.js:1-2905`, `srv/ai-service.js:1-1708`), nenhum `srv/lib/apply-*`, `srv/worker/` e `srv/connectors/` sem `.cds`, e nenhum documento declara a exceção — o checklist §12 da própria norma reprova por construção.
+- **O que a revisão mediu (2026-09-11):** `ls srv/lib/apply-*` → não existe; `grep apply- docs` → só `cap-backend.md`.
+- **Por que não foi corrigido aqui:** partir 4.600 linhas em módulos de handlers é refactor de porte próprio, com risco alto e nenhum ganho funcional imediato.
+- **Critério de aceite:** ou `srv/lib/apply-main-service-handlers.js` e `apply-ai-service-handlers.js` existem e os `*-service.js` só registram, ou a norma ganha a exceção declarada com o motivo.
+- **Prioridade Baixa.**
+- **Origem:** PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO, achado A123 (classe D11).
+
+### [rev] DT-CTX-RULEVERSIONS-GARANTIA-TRIGGER-01 — o schema atribui a uma frente que trata de outra entidade
+
+- **Tipo:** Promessa de schema sem dono.
+- **O que acontece:** `db/schema.cds:425-426` diz que a garantia estrutural de `RuleVersions` por trigger HDI é entrega da IA-F4, com o caso TC-CTX-24c. Pelo ROTEIRO (`docs/ROTEIRO_IMPLEMENTACAO.md:141`, `:355`) a IA-F4 trata do trigger de `AiRuleChangeLog`; não existe trigger, não existe TC-CTX-24c, e nenhuma frente planeja um para `RuleVersions`.
+- **O que a revisão mediu (2026-09-11):** `grep -rn TC-CTX-24c test` → 0; `find db db-platform -iname '*trigger*'` → vazio.
+- **Por que não foi corrigido aqui:** ou alguém assume o trigger (entrega nova), ou o comentário do schema para de prometê-lo; a escolha é de roadmap.
+- **Critério de aceite:** `find db db-platform -iname '*trigger*'` acha o artefato e `grep -rn TC-CTX-24c test` acha o caso, **ou** `db/schema.cds` não cita mais a IA-F4 nesse ponto.
+- **Prioridade Baixa.**
+- **Origem:** PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO, achado A127 (classe D13).
+
+### [rev] DT-CTX-PLANNER-NAO-RECUSA-ADR0012-01 — o planner corrige a consulta em vez de recusar
+
+- **Tipo:** Divergência entre ADR e implementação.
+- **O que acontece:** o ADR-0012 r.5 manda que falha de validação na consulta em linguagem natural gere recusa, nunca correção automática. O planner nunca recusa: degrada para FALLBACK e clampa período e limite (`srv/lib/ai/analysis-planner.js:35-41`, `:429`, `:887`), e nenhum PLAN do copiloto cita a ADR-0012.
+- **O que a revisão mediu (2026-09-11):** `sed -n 35,41p srv/lib/ai/analysis-planner.js` traz "NUNCA é bloqueada" e o FALLBACK; os marcadores de clamp (`period_clamped`) estão nas âncoras citadas.
+- **Por que não foi corrigido aqui:** recusar muda o comportamento que o usuário vê no copiloto e conflita com a experiência que as entregas anteriores desenharam; é decisão de produto sobre qual das duas regras vale.
+- **Critério de aceite:** consulta com validação falha devolve recusa tipada, **ou** o ADR-0012 r.5 é revisado com a decisão registrada.
+- **Prioridade Baixa.**
+- **Origem:** PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO, achado A130 (classe D13).
+
+### [rev] DT-CTX-PROVISIONAMENTO-SEM-SEED-01 — tenant novo nasce sem conteúdo de detecção
+
+- **Tipo:** Lacuna entre ADR e hooks de provisionamento.
+- **O que acontece:** o ADR-0007 r.2 inclui "seed" e "content pack" nos hooks do provisionamento automático (`docs/architecture/adr/ADR-0007-operacao-provider-sem-servico-interno.md:14`). O sidecar não tem seed (nenhum CSV em `db/` ou `db-platform/`) e não instala content pack — `installContentPack` só existe como action chamada pelo assistente (`srv/service.js:1478`). O tenant assinado nasce sem nenhuma regra de detecção até alguém abrir o assistente.
+- **O que a revisão mediu (2026-09-11):** `mtx/sidecar/lib/lifecycle.js:68-194` tem `upsertOnSubscribe` (`:90`), `setPlan` (`:93`), `aiRg` (`:115`) e `subscribe` (`:119`), e nenhum seed ou pack; `find db db-platform -name '*.csv'` → vazio.
+- **Por que não foi corrigido aqui:** instalar pack no subscribe muda a decisão de ativação (ADR-0022/ADR-0024: publicar não é ativar) e precisa do aval do operador sobre o que um tenant novo recebe sem pedir.
+- **Critério de aceite:** num tenant recém-assinado, antes de abrir o assistente, `SELECT count(*)` de `ContentPacks`, `Rules` e `RuleMatrices` no container devolve valores maiores que zero — **ou** o ADR-0007 r.2 deixa de incluir seed e pack.
+- **Prioridade Baixa.**
+- **Origem:** PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO, achado A132 (classe D13).
+
+### [rev] DT-CTX-KNOBS-SEM-SCRIPT-VERSIONADO-01 — knob por tenant se edita por script local que não existe no repositório
+
+- **Tipo:** Operação sem artefato versionado.
+- **O que acontece:** o ADR-0007 r.3 define operação por runbooks e scripts versionados, com knobs por tenant "editados por script" (`ADR-0007-operacao-provider-sem-servico-interno.md:15`). Nenhum arquivo versionado edita `TenantSettings`: o único que a toca é `scripts/probe-admin-upsert.js`, que sonda e limpa a linha (`:5`, `:14`). O `docs/operations/runbooks/RUNBOOK_DEV_HANA_FREE.md:147-148` manda fazer INSERT por um `diag.js` local, "até a F6 expor API".
+- **O que a revisão mediu (2026-09-11):** `grep -rln TenantSettings scripts` → só `probe-admin-upsert.js`; `find diag*.js` → vazio.
+- **Por que não foi corrigido aqui:** o script de operação precisa de decisão sobre quem o executa e com que credencial, e a alternativa (expor API) é entrega de produto.
+- **Critério de aceite:** existe em `scripts/` um arquivo versionado que grava e lê `TenantSettings` por tenant, citado pelo runbook no lugar do `diag.js` local.
+- **Prioridade Baixa.**
+- **Origem:** PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO, achado A133 (classe D13).
+
+### [rev] DT-CTX-LINT-DIVERGE-TEMPLATE-01 — duas guardas do `lint:docs` divergem do template sem registro
+
+- **Tipo:** Divergência de golden path não retropropagada.
+- **O que acontece:** duas guardas do `lint:docs` existem no MCE e não no `mav-cap-template` 1.5.0: o mapa de roteamento de ADRs (`scripts/lint-adr-principle.js:92-101`, `:103`) e a regra de âncora numerada externa com MVP (`scripts/lint-doc-links.js:122-140`, `:202-209`), ambas nascidas em `544025b`. O `TEMPLATE_VERSION` só declara pendente a metodologia 1.6.0, e nenhuma DT registrava a diferença.
+- **O que a revisão mediu (2026-09-11):** `diff` template × MCE acusa `+checkAdrRoutingMap` e `+ancora-numerada-externa`; `git log -S` aponta `544025b` nas duas; `grep retropropag docs/debt` → vazio.
+- **Por que não foi corrigido aqui:** retropropagar para o template é trabalho em outro repositório, fora do perímetro desta revisão.
+- **Gatilho para reabrir:** a próxima versão do `mav-cap-template` — ou as duas guardas sobem para o template e o `TEMPLATE_VERSION` passa a declará-las, ou o MCE registra a divergência como intencional.
+- **Prioridade Baixa.**
+- **Origem:** PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO, achado A142 (classe D15).
+
+### [rev] DT-CTX-NAV-USHELL-SEM-GARANTIA-01 — a degradação da navegação por intenção não é garantida no Work Zone
+
+- **Tipo:** Premissa de plataforma sem medida (depende de sessão no launchpad).
+- **O que acontece:** `toApp` conta com duas rejeições que o `sap.ushell.d.ts` não garante — `getServiceAsync` rejeitar para serviço inexistente e a navegação rejeitar quando falha, documentada como "might never reject or resolve" (`:1139`, `:6127`, `:4405`). A degradação para a URL direta, prometida em `apps/ctx-sources/webapp/ext/lib/nav.js:30-32` e implementada em `:133-147`, portanto não é garantida no Work Zone; `tools/test-nav.js:68-81` cobre só a superfície sem launchpad.
+- **O que a revisão mediu (2026-09-11):** o ramo "Launchpad mais antigo" (`nav.js:137-141`) só se exercita num FLP abaixo de 1.120, que o `minUI5Version` 1.136.0 exclui.
+- **Por que não foi corrigido aqui:** saber o que acontece exige um tenant com o `ctx-sources` no Work Zone e um usuário sem o app de destino atribuído — ato do operador, registrado na §4.3 da revisão.
+- **Gatilho para reabrir:** abrir o `ctx-sources` no Work Zone com um Admin sem o `ctx-onboarding` atribuído, clicar "Conectar um sistema" e registrar se aparece o warning e a ida para `/ctx-onboarding/`, ou se a promessa fica pendente.
+- **Prioridade Baixa.**
+- **Origem:** PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO, achado B75 (classe D2).
+
+### [rev] DT-CTX-NOTIFY-BINDINGS-SEM-DESTROY-01 — bindings do `ctx-notify` criados a cada leitura e nunca destruídos
+
+- **Tipo:** Consumo de recurso sem medida (a permanência no modelo é inferida).
+- **O que acontece:** cada `_loadAll` cria dois `bindList` e cada action um `bindContext`, sem nenhum `destroy` — seis chamadores (`apps/ctx-notify/webapp/controller/Settings.controller.js:165-192`, em especial `:173-174`; `:269-301`; `:502-511`, em especial `:503`). O único `destroy` do arquivo (`:96`) é de fragmentos. Além disso, `_loadAll` troca `_oSettingsList` na hora, mas `_oSettingsCtx` só quando a leitura resolve: se a releitura falha, `_setDigest` continua usando o contexto da lista abandonada.
+- **O que a revisão mediu (2026-09-11):** `grep` de `bindList|bindContext|destroy(` devolve `:173`, `:174`, `:503` e o único `destroy` em `:96`; `_loadAll` é chamado em `:79`, `:275`, `:280`, `:315`, `:320` e `:398`. A permanência dos bindings no `ODataModel` V4 **não foi medida** — é o que decide o tamanho do problema.
+- **Por que não foi corrigido aqui:** sem a medida de permanência não se sabe se é vazamento ou ruído; e o defeito do contexto abandonado tem correção própria, registrada como item do par sucessor.
+- **Gatilho para reabrir:** contar bindings do modelo (ou tirar um heap snapshot) depois de N alternâncias do Switch no `ctx-notify` — crescendo com N, a DT vira correção.
+- **Prioridade Baixa.**
+- **Origem:** PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO, achado B84 (classe D3).

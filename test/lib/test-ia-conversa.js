@@ -473,14 +473,23 @@ cds.db = { run: async (q) => executar(BANCO, q) };
 const MAX_TOKENS_PLANO = policy.policyOf('copilot.plan').model_params.max_tokens;
 const MAX_TOKENS_CHAT = policy.policyOf('copilot.chat').model_params.max_tokens;
 const MAX_TOKENS_EXPLAIN = policy.policyOf('finding.explain').model_params.max_tokens;
-assert.ok(new Set([MAX_TOKENS_PLANO, MAX_TOKENS_CHAT, MAX_TOKENS_EXPLAIN]).size === 3,
-  'as três operações precisam de tetos DISTINTOS para o dublê saber qual geração está atendendo');
+const MAX_TOKENS_TITULO = policy.policyOf('copilot.title').model_params.max_tokens;
+const MAX_TOKENS_BRANCH = policy.policyOf('copilot.branch').model_params.max_tokens;
+assert.ok(new Set([MAX_TOKENS_PLANO, MAX_TOKENS_CHAT, MAX_TOKENS_EXPLAIN, MAX_TOKENS_TITULO, MAX_TOKENS_BRANCH]).size === 5,
+  'as CINCO operações precisam de tetos DISTINTOS para o dublê saber qual geração está atendendo');
 
 let chamadas = [];
 let spansHttp = [];       // nº de transações ABERTAS no instante de cada POST
 
 const USO_PLANO = { prompt: 120, completion: 40 };
 const USO_CHAT = { prompt: 700, completion: 120 };
+// Números PRÓPRIOS, e distintos dos outros dois: é assim que um caso prova que
+// o consumo do título foi somado ao trace do turno — com uso igual ao do plano,
+// a soma certa e a soma errada dariam o mesmo total.
+const USO_TITULO = { prompt: 60, completion: 12 };
+// O resumo da bifurcação é gerado no PREPARO, fora de turno — não há trace onde
+// somá-lo; o que os casos medem é a linha rica da operação e o texto que voltou.
+const USO_BRANCH = { prompt: 90, completion: 30 };
 
 function corpoOk(texto, { finishReason = 'stop', uso }) {
   return {
@@ -532,7 +541,7 @@ function armarHttp(roteiro = {}) {
       spansHttp.push(txAbertas);
       const mods = config.data.orchestration_config.module_configurations;
       // Quem identifica a geração é o TETO DE SAÍDA da política — o
-      // `model_name` é o mesmo nas três operações. Teto desconhecido significa
+      // `model_name` é o mesmo nas quatro operações. Teto desconhecido significa
       // operação fora do registry: falha alta, nunca classificação silenciosa
       // que faria dois casos medirem a mesma chamada.
       const maxTokens = mods.llm_module_config.model_params.max_tokens;
@@ -540,6 +549,8 @@ function armarHttp(roteiro = {}) {
         [MAX_TOKENS_PLANO]: 'copilot.plan',
         [MAX_TOKENS_CHAT]: 'copilot.chat',
         [MAX_TOKENS_EXPLAIN]: 'finding.explain',
+        [MAX_TOKENS_TITULO]: 'copilot.title',
+        [MAX_TOKENS_BRANCH]: 'copilot.branch',
       };
       const operacao = porTeto[maxTokens];
       if (!operacao) throw new Error(`teto de saída fora do registry de política: ${maxTokens}`);
@@ -554,6 +565,19 @@ function armarHttp(roteiro = {}) {
       if (operacao === 'copilot.plan') {
         const f = roteiro.plano || (() => '{"view":"findings"}');
         return corpoOk(await f(config, n), { uso: USO_PLANO });
+      }
+      // TÍTULO: texto puro, não envelope JSON. O roteiro pode LANÇAR (falha de
+      // transporte) ou devolver texto — os dois desfechos caem no fallback do
+      // produto, e é isso que o TC-TIT-3 mede.
+      if (operacao === 'copilot.title') {
+        const f = roteiro.titulo || (() => 'Achados críticos no ambiente');
+        return corpoOk(await f(config, n), { finishReason: roteiro.finishReasonTitulo || 'stop', uso: USO_TITULO });
+      }
+      // RESUMO da bifurcação: texto puro, como o título. O roteiro pode LANÇAR
+      // ou devolver `-`/vazio — os desfechos caem no trecho literal (TC-BRC-2).
+      if (operacao === 'copilot.branch') {
+        const f = roteiro.resumo || (() => 'O usuário investigava falhas de login; as respostas apontaram achados críticos; ficou em aberto quem é o ator.');
+        return corpoOk(await f(config, n), { finishReason: 'stop', uso: USO_BRANCH });
       }
       const f = roteiro.chat || (() => JSON.stringify({ answer: 'Resposta padrão.', anchorIds: [], followUps: [] }));
       return corpoOk(await f(config, n), { finishReason: roteiro.finishReasonChat || 'stop', uso: USO_CHAT });
@@ -571,6 +595,8 @@ function armarHttp(roteiro = {}) {
 
 const deChat = () => chamadas.filter((c) => c.operacao === 'copilot.chat');
 const dePlano = () => chamadas.filter((c) => c.operacao === 'copilot.plan');
+const deTitulo = () => chamadas.filter((c) => c.operacao === 'copilot.title');
+const deResumo = () => chamadas.filter((c) => c.operacao === 'copilot.branch');
 
 /** Texto INTEIRO que viajou ao provedor numa chamada (system + histórico + user). */
 const textoDoPrompt = (c) => c.template.map((m) => m.content).join('\n');
@@ -579,9 +605,20 @@ const textoDoPrompt = (c) => c.template.map((m) => m.content).join('\n');
 function contextoDoPrompt(c) {
   const user = c.template[c.template.length - 1].content;
   const i = user.indexOf('CONTEXT:');
-  const j = user.indexOf('\n\nQUESTION:');
-  assert.ok(i >= 0 && j > i, 'o prompt de resposta perdeu a moldura CONTEXT:/QUESTION:');
+  // v2: entre o CONTEXT e a QUESTION mora o bloco herdado da bifurcação — vazio
+  // na conversa comum, mas presente como moldura em TODO turno.
+  const j = user.indexOf('\n\nINHERITED CONTEXT:');
+  assert.ok(i >= 0 && j > i, 'o prompt de resposta perdeu a moldura CONTEXT:/INHERITED CONTEXT:/QUESTION:');
   return JSON.parse(user.slice(i + 'CONTEXT:'.length, j).trim());
+}
+
+/** O bloco HERDADO como o modelo o recebeu — string vazia na conversa comum. */
+function herancaDoPrompt(c) {
+  const user = c.template[c.template.length - 1].content;
+  const i = user.indexOf('INHERITED CONTEXT:');
+  const j = user.indexOf('\n\nQUESTION:');
+  assert.ok(i >= 0 && j > i, 'o prompt de resposta perdeu a moldura INHERITED CONTEXT:/QUESTION:');
+  return user.slice(i + 'INHERITED CONTEXT:'.length, j).trim();
 }
 
 /** A pergunta como o modelo a recebeu. */
@@ -1043,7 +1080,15 @@ const CAO_DE_GUARDA = setTimeout(() => {
     const conversas = banco.linhas(ENT.CONVERSATIONS);
     assert.strictEqual(conversas.length, 1);
     const c = conversas[0];
-    assert.strictEqual(c.title, 'Como está este sistema?', 'título = 1ª mensagem truncada e sem quebras');
+    // O título é GERADO (o default do dublê), não a 1ª pergunta: é o que a
+    // operação `copilot.title` existe para fazer. As duas asserções juntas —
+    // o texto exato E a diferença — impedem que um fallback silencioso passe:
+    // sozinha, "é diferente" seria satisfeita por qualquer truncamento.
+    assert.strictEqual(c.title, 'Achados críticos no ambiente',
+      `título = o GERADO pela operação copilot.title — veio ${JSON.stringify(c.title)}`);
+    assert.notStrictEqual(c.title, 'Como está este sistema?',
+      'o título gerado não pode ser a 1ª pergunta crua (seria o fallback disfarçado de sucesso)');
+    assert.strictEqual(deTitulo().length, 1, 'o 1º turno gera o título UMA vez');
     assert.strictEqual(c.system_ID, SYS_A, 'o escopo declarado tem de ficar gravado na conversa');
     assert.strictEqual(c.source_ID, null);
     assert.strictEqual(c.turns, 1, 'o token de concorrência tem de subir para 1');
@@ -1390,24 +1435,35 @@ const CAO_DE_GUARDA = setTimeout(() => {
     const ricas = banco.linhas(ENT.AI_COUNTERS);
     const plano = ricas.find((l) => l.operation === 'copilot.plan');
     const resposta = ricas.find((l) => l.operation === 'copilot.chat');
-    assert.ok(plano && resposta, `as duas operações têm de ter linha própria: ${ricas.map((l) => l.operation).join(',')}`);
+    // O TÍTULO TEM LINHA PRÓPRIA, e é isso que faz o custo dele ser separável
+    // no extrato sem precisar de trace próprio (o trace é do TURNO).
+    const titulo = ricas.find((l) => l.operation === 'copilot.title');
+    assert.ok(plano && resposta && titulo,
+      `as três operações do 1º turno têm de ter linha própria: ${ricas.map((l) => l.operation).join(',')}`);
     assert.strictEqual(plano.calls, 1);
+    assert.strictEqual(titulo.calls, 1, 'o título é UMA chamada por conversa nova');
     assert.strictEqual(plano.totalTokens, USO_PLANO.prompt + USO_PLANO.completion);
     assert.strictEqual(resposta.totalTokens, USO_CHAT.prompt + USO_CHAT.completion);
+    assert.strictEqual(titulo.totalTokens, USO_TITULO.prompt + USO_TITULO.completion);
 
     const espelho = banco.linhas(ENT.COUNTERS).find((l) => l.metric === 'aiTokens');
     assert.ok(espelho, 'o espelho mensal aiTokens é o emissor que o extrato espera');
     assert.strictEqual(espelho.value,
-      USO_PLANO.prompt + USO_PLANO.completion + USO_CHAT.prompt + USO_CHAT.completion,
-      'o espelho tem de somar as DUAS gerações do turno');
+      USO_PLANO.prompt + USO_PLANO.completion
+      + USO_CHAT.prompt + USO_CHAT.completion
+      + USO_TITULO.prompt + USO_TITULO.completion,
+      'o espelho tem de somar as TRÊS gerações do 1º turno');
 
-    // O contrato publicado (docs/api/07_IA_Copiloto.md) diz "Totais do turno:
-    // plano + resposta somados". Medir só a resposta esconderia o custo do
-    // planner justamente na régua criada para vigiá-lo (PLAN §6-R8).
+    // O contrato publicado (docs/api/07_IA_Copiloto.md) diz "Totais do turno".
+    // Medir só a resposta esconderia o custo do planner e o do título
+    // justamente na régua criada para vigiá-los (PLAN §6-R8). Os três dublês
+    // têm números DIFERENTES de propósito: com números iguais, a soma certa e a
+    // soma errada dariam o mesmo total.
     const t = banco.linhas(ENT.TRACES)[0];
-    assert.strictEqual(t.promptTokens, USO_PLANO.prompt + USO_CHAT.prompt,
-      'o trace tem de somar os tokens de prompt do plano E da resposta');
-    assert.strictEqual(t.completionTokens, USO_PLANO.completion + USO_CHAT.completion);
+    assert.strictEqual(t.promptTokens, USO_PLANO.prompt + USO_CHAT.prompt + USO_TITULO.prompt,
+      'o trace tem de somar os tokens de prompt do plano, da resposta E do título');
+    assert.strictEqual(t.completionTokens,
+      USO_PLANO.completion + USO_CHAT.completion + USO_TITULO.completion);
   });
 
   // ══ TC-IAC2-14 ══════════════════════════════════════════════════════════
@@ -3569,8 +3625,400 @@ const CAO_DE_GUARDA = setTimeout(() => {
   });
 
   // ── fecho ────────────────────────────────────────────────────────────────
+  // ══ TC-TIT-1 ════════════════════════════════════════════════════════════
+  await it('TC-TIT-1: 1º turno grava o título GERADO, devolve-o no resultado e soma o custo dele no trace', async () => {
+    const banco = montar(semear(), { titulo: () => 'Falhas de login no IAS' });
+    const r = await turno('quantas falhas de login tivemos esta semana?');
+
+    const c = banco.linhas(ENT.CONVERSATIONS)[0];
+    assert.strictEqual(c.title, 'Falhas de login no IAS',
+      `o título gravado é o GERADO — veio ${JSON.stringify(c.title)}`);
+    assert.notStrictEqual(c.title, SERVICO.testables.tituloDe('quantas falhas de login tivemos esta semana?'),
+      'o título gerado não pode coincidir com o fallback (seria o fallback disfarçado de sucesso)');
+    assert.strictEqual(r.title, c.title,
+      `o ChatResult devolve o MESMO título que foi gravado — veio ${JSON.stringify(r.title)}`);
+    assert.strictEqual(deTitulo().length, 1, 'UMA geração de título por conversa nova');
+
+    // O CUSTO DO TÍTULO ENTRA NO TRACE DO TURNO, como o do planner. Os três
+    // dublês têm números distintos: com números iguais, somar dois ou três
+    // daria o mesmo total e o caso não discriminaria nada.
+    const t = banco.linhas(ENT.TRACES)[0];
+    assert.strictEqual(t.promptTokens, USO_PLANO.prompt + USO_CHAT.prompt + USO_TITULO.prompt,
+      `o trace tem de somar plano + resposta + título — veio ${t.promptTokens}`);
+    assert.strictEqual(t.completionTokens,
+      USO_PLANO.completion + USO_CHAT.completion + USO_TITULO.completion);
+    assert.strictEqual(banco.linhas(ENT.TRACES).length, 1,
+      'o título NÃO cria trace próprio: o trace é do TURNO (ADR-0038 r.4)');
+
+    // O QUE SAIU para o provedor: o prompt do título carrega a pergunta, e o
+    // `system` dele carrega o locale da sessão.
+    const chamada = deTitulo()[0];
+    assert.ok(textoDoPrompt(chamada).includes('quantas falhas de login'),
+      'a pergunta não chegou ao prompt do título');
+    assert.strictEqual(chamada.params.max_tokens, MAX_TOKENS_TITULO,
+      'a chamada do título tem de usar o teto da política dela');
+  });
+
+  // ══ TC-TIT-2 ════════════════════════════════════════════════════════════
+  await it('TC-TIT-2: o título nasce UMA vez — o 2º turno não gera, e o resultado dele traz title nulo', async () => {
+    const banco = montar(semear(), { titulo: () => 'Primeiro assunto' });
+    const r1 = await turno('primeira pergunta');
+    assert.strictEqual(deTitulo().length, 1, 'o 1º turno gera o título');
+
+    const r2 = await turno('segunda pergunta', { conversation: r1.conversationId });
+    assert.strictEqual(deTitulo().length, 1,
+      `o 2º turno NÃO pode gerar título — vieram ${deTitulo().length} chamadas no total`);
+    assert.strictEqual(r2.title, null,
+      `o 2º turno devolve title nulo — veio ${JSON.stringify(r2.title)}`);
+
+    // E o título GRAVADO não se mexeu: regerá-lo por turno cobraria o cliente
+    // por conversa em vez de por criação, e ainda por cima sobrescreveria um
+    // rename feito no meio da conversa.
+    const c = banco.linhas(ENT.CONVERSATIONS)[0];
+    assert.strictEqual(c.title, 'Primeiro assunto', 'o título da conversa mudou no 2º turno');
+    assert.strictEqual(c.turns, 2, 'anti-vacuidade: os dois turnos aconteceram mesmo');
+  });
+
+  // ══ TC-TIT-3 ════════════════════════════════════════════════════════════
+  await it('TC-TIT-3: título que falha, vem vazio ou vem imprestável cai no fallback — e o turno responde igual', async () => {
+    const PERGUNTA = 'como está o ambiente?';
+    const ESPERADO = SERVICO.testables.tituloDe(PERGUNTA);
+
+    // Os quatro desfechos que o `catch`/higiene de `gerarTitulo` cobre. Um só
+    // deles passaria com a guarda meio-feita: quem trata exceção pode não
+    // tratar vazio, e quem trata vazio pode não tratar o `-` do prompt.
+    const casos = [
+      ['a geração LANÇA', () => { throw new Error('transporte caiu'); }],
+      ['a geração devolve vazio', () => ''],
+      ['a geração devolve só espaço', () => '   '],
+      ['a geração devolve o "-" que o prompt manda quando não há o que nomear', () => '-'],
+    ];
+    for (const [nome, fn] of casos) {
+      const banco = montar(semear(), { titulo: fn });
+      const r = await turno(PERGUNTA);
+      const c = banco.linhas(ENT.CONVERSATIONS)[0];
+      assert.strictEqual(c.title, ESPERADO, `${nome}: o título tinha de cair no fallback — veio ${JSON.stringify(c.title)}`);
+      assert.strictEqual(r.title, ESPERADO, `${nome}: o ChatResult tem de trazer o título que foi GRAVADO`);
+      // O TURNO NÃO CAI. É o invariante que separa esta entrega da classe da
+      // `DT-CTX-AI-TURNO-PAGO-E-PERDIDO-01`: falha no título derrubaria um
+      // turno cujo planner e cuja resposta já foram pagos.
+      assert.strictEqual(r.outcome, 'OK', `${nome}: o turno tinha de responder normalmente`);
+      assert.strictEqual(r.content, 'Resposta padrão.', `${nome}: a resposta do turno se perdeu`);
+      assert.strictEqual(banco.linhas(ENT.MESSAGES).length, 2, `${nome}: o transcript ficou incompleto`);
+    }
+  });
+
+  // ══ TC-TIT-4 ════════════════════════════════════════════════════════════
+  await it('TC-TIT-4: AI_CHAT_TITLE_GENERATED=false devolve o comportamento de hoje, sem chamada nenhuma', async () => {
+    const anterior = process.env.AI_CHAT_TITLE_GENERATED;
+    try {
+      process.env.AI_CHAT_TITLE_GENERATED = 'false';
+      const banco = montar(semear(), { titulo: () => 'NÃO DEVERIA SER GERADO' });
+      const r = await turno('pergunta com o interruptor desligado');
+
+      assert.strictEqual(deTitulo().length, 0,
+        `desligado, NENHUMA chamada de título pode sair — vieram ${deTitulo().length}`);
+      const c = banco.linhas(ENT.CONVERSATIONS)[0];
+      assert.strictEqual(c.title, SERVICO.testables.tituloDe('pergunta com o interruptor desligado'),
+        `desligado, o título é a 1ª pergunta truncada — veio ${JSON.stringify(c.title)}`);
+      assert.strictEqual(r.title, c.title, 'o resultado devolve o título gravado, gerado ou não');
+      // E o custo do título não entra no trace, porque não houve custo.
+      const t = banco.linhas(ENT.TRACES)[0];
+      assert.strictEqual(t.promptTokens, USO_PLANO.prompt + USO_CHAT.prompt,
+        'desligado, o trace volta a somar só plano + resposta');
+    } finally {
+      if (anterior === undefined) delete process.env.AI_CHAT_TITLE_GENERATED;
+      else process.env.AI_CHAT_TITLE_GENERATED = anterior;
+    }
+
+    // ANTI-VACUIDADE: religado, o título volta a ser gerado NO MESMO PROCESSO.
+    // Sem esta metade, um knob lido uma vez na carga do módulo passaria no caso
+    // acima e o desligamento nunca teria sido provado reversível.
+    const banco2 = montar(semear(), { titulo: () => 'De volta ao ar' });
+    await turno('pergunta com o interruptor religado');
+    assert.strictEqual(deTitulo().length, 1, 'religado, o título tinha de voltar a ser gerado');
+    assert.strictEqual(banco2.linhas(ENT.CONVERSATIONS)[0].title, 'De volta ao ar');
+  });
+
+  // ══ TC-TIT-5 ════════════════════════════════════════════════════════════
+  await it('TC-TIT-5: o provedor vê o PSEUDÔNIMO; o título gravado carrega o valor real', async () => {
+    const EMAIL = 'joao.silva@cliente.com';
+    // Só a mensagem do USUÁRIO, nunca o template inteiro: o `# system` do
+    // `chat-title.v1` ENSINA o formato do pseudônimo com um exemplo literal
+    // (`email_9f3c1a77b2`), e um regex sobre o template todo casaria o EXEMPLO.
+    // Foi o que aconteceu na primeira execução deste caso: o dublê ecoou o
+    // exemplo do prompt, a reversão não tinha o que reverter, e a asserção de
+    // "o pseudônimo chegou" passava por vácuo. Medir o papel `user` é o que
+    // separa o que o TURNO mandou do que o PROMPT já dizia.
+    const doUsuario = (c) => c.template.filter((m) => m.role === 'user').map((m) => m.content).join('\n');
+    // O dublê ECOA o pseudônimo que recebeu: é assim que o caso prova a volta
+    // sem depender de saber qual HMAC saiu.
+    const banco = montar(semear(), {
+      titulo: (config) => {
+        const texto = doUsuario({
+          template: config.data.orchestration_config.module_configurations
+            .templating_module_config.template,
+        });
+        const m = texto.match(/email_[0-9a-f]+/);
+        return `Falhas de ${m ? m[0] : 'NENHUM_PSEUDONIMO'}`;
+      },
+    });
+    await turno(`quais falhas do usuário ${EMAIL}?`);
+
+    // ① O que SAIU: nenhuma chamada de título pode conter o valor cru.
+    const saiu = textoDoPrompt(deTitulo()[0]);
+    assert.ok(!saiu.includes(EMAIL),
+      'o e-mail CRU viajou no prompt do título — a redação foi pulada (ADR-0038 r.3)');
+    assert.ok(/email_[0-9a-f]+/.test(doUsuario(deTitulo()[0])),
+      'o pseudônimo do TURNO não chegou à mensagem de usuário do prompt do título');
+
+    // ② O que FICOU: o título gravado tem o valor real, revertido DENTRO do
+    //    perímetro. Um título com pseudônimo na lista seria inútil ao usuário.
+    const c = banco.linhas(ENT.CONVERSATIONS)[0];
+    assert.ok(c.title.includes(EMAIL),
+      `o título gravado tinha de ter o valor revertido — veio ${JSON.stringify(c.title)}`);
+    assert.ok(!/email_[0-9a-f]+/.test(c.title),
+      `sobrou pseudônimo no título gravado — veio ${JSON.stringify(c.title)}`);
+  });
+
+  // ══ TC-TIT-6 ════════════════════════════════════════════════════════════
+  await it('TC-TIT-6: higiene do título — sem aspas, sem ponto final, cortado em 60, no idioma da sessão', async () => {
+    const banco = montar(semear(), { titulo: () => '  "Um título com aspas e ponto final."  ' });
+    await turno('pergunta qualquer');
+    const c = banco.linhas(ENT.CONVERSATIONS)[0];
+    assert.strictEqual(c.title, 'Um título com aspas e ponto final',
+      `aspas/ponto/espaço tinham de sair — veio ${JSON.stringify(c.title)}`);
+
+    // O TETO É 60, e não os 120 da coluna: acima disso o item da lista vira
+    // reticências, e um título que não cabe não cumpre a função que justificou
+    // gerá-lo.
+    const banco2 = montar(semear(), { titulo: () => 'x'.repeat(200) });
+    await turno('outra pergunta');
+    const c2 = banco2.linhas(ENT.CONVERSATIONS)[0];
+    assert.strictEqual(c2.title.length, 60,
+      `o título tinha de ser cortado em 60 — veio ${c2.title.length}`);
+
+    // O IDIOMA vem da sessão (ADR-0038 r.5), e chega ao modelo pelo `system`.
+    assert.ok(textoDoPrompt(deTitulo()[0]).includes('pt'),
+      'o locale da sessão não chegou ao prompt do título');
+  });
+
+  // ══ TC-BRC — BIFURCAÇÃO (PLAN_CTX_COPILOT_BIFURCAR_CONVERSA §5.1) ═══════════
+  const preparar = (data, opts = {}) => SERVICO.h.on.prepareBranch(pedido({ data, ...opts }));
+  const conversaDoBanco = (banco, id) => banco.linhas(ENT.CONVERSATIONS).find((c) => c.ID === id);
+  const NAO_EXISTE = '00000000-0000-4000-8000-000000000000';
+
+  await it('TC-BRC-1: prepareBranch devolve o resumo GERADO, revertido, com a origem e o ambiente dela — e não grava nada', async () => {
+    const RESUMO = 'Investigava falhas de login; as respostas apontaram achados críticos; ficou em aberto o ator.';
+    const banco = montar(semear(), { resumo: () => RESUMO });
+    const r1 = await turno('quais falhas de login tivemos?');
+    await turno('e os críticos?', { conversation: r1.conversationId });
+    const p = await preparar({ conversation: r1.conversationId });
+
+    assert.strictEqual(p.generated, true, 'o resumo veio do modelo');
+    assert.strictEqual(p.summary, RESUMO);
+    assert.strictEqual(p.sourceTitle, conversaDoBanco(banco, r1.conversationId).title,
+      'o preview nomeia a conversa de origem pelo título dela');
+    assert.deepStrictEqual(p.scope, { system: SYS_A, source: null, matrix: null },
+      'o ambiente da origem volta para pré-preencher os seletores');
+    assert.strictEqual(deResumo().length, 1, 'UMA geração de resumo por preparo');
+    const texto = textoDoPrompt(deResumo()[0]);
+    assert.ok(texto.includes('User: quais falhas de login tivemos?') && texto.includes('Copilot: Resposta padrão.'),
+      'o transcript da origem não chegou ao prompt do resumo');
+    assert.ok(texto.includes('SCOPE:') && texto.includes('TRANSCRIPT:'), 'moldura do prompt do resumo');
+    assert.strictEqual(deResumo()[0].params.max_tokens, MAX_TOKENS_BRANCH,
+      'a chamada do resumo tem de usar o teto da política dela');
+    assert.strictEqual(banco.linhas(ENT.CONVERSATIONS).length, 1, 'o preparo NÃO grava conversa');
+    assert.strictEqual(banco.linhas(ENT.TRACES).length, 2, 'o preparo não cria trace — não há turno');
+  });
+
+  await it('TC-BRC-2: sem modelo (lança, "-", vazio, flag desligada) o resumo cai no trecho literal — e o preparo responde igual', async () => {
+    const PERGUNTA = 'quais falhas de login tivemos?';
+    const casos = [
+      ['a geração LANÇA', () => { throw new Error('transporte caiu'); }],
+      ['a geração devolve "-"', () => '-'],
+      ['a geração devolve vazio', () => ''],
+    ];
+    for (const [nome, resumo] of casos) {
+      montar(semear(), { resumo });
+      const r1 = await turno(PERGUNTA);
+      const p = await preparar({ conversation: r1.conversationId });
+      assert.strictEqual(p.generated, false, `${nome}: generated tinha de ser false`);
+      assert.ok(p.summary.startsWith('Conversa «'), `${nome}: o trecho literal abre nomeando a conversa — veio ${p.summary.slice(0, 40)}`);
+      assert.ok(p.summary.includes(`— Você: ${PERGUNTA}`) && p.summary.includes('— Copiloto: Resposta padrão.'),
+        `${nome}: o trecho literal não trouxe as mensagens`);
+      assert.ok(p.summary.length <= SERVICO.testables.BRANCH_CONTEXT_MAX_CHARS, `${nome}: acima do teto`);
+    }
+    // Flag desligada: NENHUMA chamada sai, e o preparo responde do mesmo jeito.
+    process.env.AI_CHAT_BRANCH_SUMMARY_GENERATED = 'false';
+    try {
+      montar(semear(), { resumo: () => 'não deveria ser chamado' });
+      const r1 = await turno(PERGUNTA);
+      const p = await preparar({ conversation: r1.conversationId });
+      assert.strictEqual(deResumo().length, 0, 'com a flag desligada nenhuma geração de resumo pode sair');
+      assert.strictEqual(p.generated, false);
+      assert.ok(p.summary.includes(`— Você: ${PERGUNTA}`));
+    } finally {
+      delete process.env.AI_CHAT_BRANCH_SUMMARY_GENERATED;
+    }
+  });
+
+  await it('TC-BRC-3: o preparo é só do DONO — outro usuário recebe forbidden, conversa inexistente not_found, e nada é gerado', async () => {
+    montar(semear());
+    const r1 = await turno('pergunta');
+    const e = await falha(preparar({ conversation: r1.conversationId }, { user: OUTRO }));
+    assert.strictEqual(e && e.code, 'ai_conversation_forbidden', `veio ${e && e.code}`);
+    const e2 = await falha(preparar({ conversation: NAO_EXISTE }));
+    assert.strictEqual(e2 && e2.code, 'ai_conversation_not_found', `veio ${e2 && e2.code}`);
+    const e3 = await falha(preparar({}));
+    assert.ok(e3, 'sem `conversation` o preparo tem de recusar');
+    assert.strictEqual(deResumo().length, 0, 'a recusa acontece ANTES de qualquer geração');
+  });
+
+  await it('TC-BRC-4: o 1º turno bifurcado grava origem e texto herdado; a origem fica INTACTA; origem inexistente ou alheia é recusada sem criar nada', async () => {
+    const banco = montar(semear(), { resumo: () => 'Resumo da origem.' });
+    const rA = await turno('quais falhas?');
+    const antes = { ...conversaDoBanco(banco, rA.conversationId) };
+    const p = await preparar({ conversation: rA.conversationId });
+
+    const rB = await chat({
+      message: 'e no outro sistema?', scope: { system: SYS_B }, clientTurnId: turnoId(),
+      branchOf: rA.conversationId, branchContext: p.summary,
+    });
+    assert.notStrictEqual(rB.conversationId, rA.conversationId, 'a bifurcação é conversa NOVA');
+    const B = conversaDoBanco(banco, rB.conversationId);
+    assert.strictEqual(B.branchOf_ID, rA.conversationId, 'a bifurcada registra de onde veio');
+    assert.strictEqual(B.branchContext, p.summary, 'o texto gravado é o texto exibido');
+    assert.strictEqual(B.system_ID, SYS_B, 'o escopo da bifurcada é o escolhido, não o da origem');
+    const depois = conversaDoBanco(banco, rA.conversationId);
+    assert.strictEqual(depois.turns, antes.turns, 'a origem ganhou turno — o servidor aceitou a bifurcação como continuação');
+    assert.strictEqual(depois.lastAt, antes.lastAt, 'a origem foi tocada');
+    assert.strictEqual(depois.branchOf_ID ?? null, null, 'a origem não vira bifurcada');
+
+    // Origem INEXISTENTE: recusada, e nada é criado (senão o retry depositaria lixo).
+    const n = banco.linhas(ENT.CONVERSATIONS).length;
+    const e = await falha(chat({
+      message: 'x', scope: ESCOPO_A, clientTurnId: turnoId(), branchOf: NAO_EXISTE, branchContext: 'y',
+    }));
+    assert.strictEqual(e && e.code, 'ai_conversation_not_found', `veio ${e && e.code}`);
+    assert.strictEqual(banco.linhas(ENT.CONVERSATIONS).length, n, 'origem inexistente não pode criar conversa');
+
+    // Origem de OUTRO dono: recusada pelo mesmo erro de continuar conversa alheia.
+    const rO = await chat({ message: 'de outro', scope: ESCOPO_A, clientTurnId: turnoId() }, { user: OUTRO });
+    const e2 = await falha(chat({
+      message: 'x', scope: ESCOPO_A, clientTurnId: turnoId(), branchOf: rO.conversationId, branchContext: 'y',
+    }));
+    assert.strictEqual(e2 && e2.code, 'ai_conversation_forbidden', `veio ${e2 && e2.code}`);
+  });
+
+  await it('TC-BRC-5: o bloco herdado vai ao modelo em TODO turno da bifurcada, PSEUDONIMIZADO — e vazio na conversa comum', async () => {
+    const banco = montar(semear());
+    const rA = await turno('quem é o ator?');
+    const CONTEXTO = `Investigava o ator ${EMAIL}; ficou em aberto o horário.`;
+    const rB = await chat({
+      message: 'e no outro sistema?', scope: { system: SYS_B }, clientTurnId: turnoId(),
+      branchOf: rA.conversationId, branchContext: CONTEXTO,
+    });
+    await chat({ message: 'e depois?', conversation: rB.conversationId, clientTurnId: turnoId() });
+
+    const chats = deChat();
+    assert.strictEqual(chats.length, 3, `três respostas (A, B1, B2) — vieram ${chats.length}`);
+    assert.strictEqual(herancaDoPrompt(chats[0]), '', 'a conversa comum leva o bloco VAZIO');
+    for (const c of chats.slice(1)) {
+      const h = herancaDoPrompt(c);
+      assert.ok(h.includes('Investigava o ator') && h.includes('ficou em aberto'),
+        `o bloco herdado não chegou ao prompt deste turno: ${JSON.stringify(h)}`);
+      assert.ok(!h.includes(EMAIL), 'o nome REAL do contexto herdado vazou ao provedor');
+      assert.ok(/email_[0-9a-f]{6,}/.test(h), `o e-mail do contexto herdado não virou pseudônimo: ${h}`);
+    }
+    assert.strictEqual(conversaDoBanco(banco, rB.conversationId).branchContext, CONTEXTO,
+      'no banco o texto é LEGÍVEL, como as mensagens — a pseudonimização é do que sai');
+    assert.ok(chats[1].template[0].content.includes('INHERITED CONTEXT block'),
+      'a regra "não é evidência" do bloco herdado não está no system prompt v2');
+  });
+
+  await it('TC-BRC-6: contexto herdado acima do teto é recusado ANTES de qualquer geração; no teto exato, passa', async () => {
+    const banco = montar(semear());
+    const rA = await turno('pergunta');
+    const TETO = SERVICO.testables.BRANCH_CONTEXT_MAX_CHARS;
+    const n = banco.linhas(ENT.CONVERSATIONS).length;
+    const marca = chamadas.length;
+    const e = await falha(chat({
+      message: 'x', scope: ESCOPO_A, clientTurnId: turnoId(),
+      branchOf: rA.conversationId, branchContext: 'a'.repeat(TETO + 1),
+    }));
+    assert.strictEqual(e && e.code, 'ai_branch_context_too_long', `veio ${e && e.code}`);
+    assert.strictEqual(chamadas.length, marca, 'nenhuma geração pode sair antes da recusa');
+    assert.strictEqual(banco.linhas(ENT.CONVERSATIONS).length, n, 'nada gravado');
+    const ok = await chat({
+      message: 'x', scope: ESCOPO_A, clientTurnId: turnoId(),
+      branchOf: rA.conversationId, branchContext: 'a'.repeat(TETO),
+    });
+    assert.ok(ok.conversationId, 'no teto exato a bifurcação passa');
+  });
+
+  await it('TC-BRC-7: numa CONTINUAÇÃO branchOf/branchContext são IGNORADOS — a conversa não muda de origem', async () => {
+    const banco = montar(semear());
+    const rA = await turno('pergunta');
+    const r2 = await chat({
+      message: 'segunda', conversation: rA.conversationId, clientTurnId: turnoId(),
+      branchOf: NAO_EXISTE, branchContext: 'forjado',
+    });
+    assert.strictEqual(r2.conversationId, rA.conversationId, 'a continuação seguiu na mesma conversa');
+    const A = conversaDoBanco(banco, rA.conversationId);
+    assert.strictEqual(A.branchOf_ID ?? null, null, 'a continuação gravou uma origem');
+    assert.strictEqual(A.branchContext ?? null, null, 'a continuação gravou um contexto herdado');
+    assert.strictEqual(herancaDoPrompt(deChat()[1]), '', 'o texto forjado foi ao modelo');
+  });
+
+  await it('TC-BRC-8: excluir a origem ANULA o ponteiro da bifurcada e preserva o texto herdado — ela continua respondendo', async () => {
+    const banco = montar(semear(), { resumo: () => 'Resumo da origem.' });
+    const rA = await turno('pergunta A');
+    const p = await preparar({ conversation: rA.conversationId });
+    const rB = await chat({
+      message: 'pergunta B', scope: { system: SYS_B }, clientTurnId: turnoId(),
+      branchOf: rA.conversationId, branchContext: p.summary,
+    });
+    assert.strictEqual(conversaDoBanco(banco, rB.conversationId).branchOf_ID, rA.conversationId, 'anti-vacuidade: apontava para a origem');
+    await excluir({ conversation: rA.conversationId });
+    assert.ok(!conversaDoBanco(banco, rA.conversationId), 'anti-vacuidade: a origem foi mesmo excluída');
+
+    const B = conversaDoBanco(banco, rB.conversationId);
+    assert.ok(B, 'a exclusão da origem NÃO pode levar a bifurcada junto (LIMPA seria apagar uma conversa por causa de outra)');
+    assert.strictEqual(B.branchOf_ID ?? null, null,
+      'o ponteiro para a origem tem de ser ANULADO (aresta do mapa de integridade) — ponteiro pendurado é órfã');
+    assert.strictEqual(B.branchContext, p.summary, 'o texto herdado é coluna da bifurcada e FICA');
+
+    const r3 = await chat({ message: 'continua?', conversation: rB.conversationId, clientTurnId: turnoId() });
+    assert.strictEqual(r3.conversationId, rB.conversationId, 'a bifurcada parou de responder depois da exclusão da origem');
+    assert.ok(herancaDoPrompt(deChat().slice(-1)[0]).includes('Resumo da origem.'),
+      'o bloco herdado deixou de ir ao modelo depois da exclusão da origem');
+  });
+
+  await it('TC-BRC-9: retrocompat — a conversa comum nasce com as colunas NULAS, bloco vazio, sem resumo, e o trace diz v2', async () => {
+    const banco = montar(semear());
+    const r = await turno('pergunta');
+    const c = conversaDoBanco(banco, r.conversationId);
+    assert.strictEqual(c.branchOf_ID ?? null, null);
+    assert.strictEqual(c.branchContext ?? null, null);
+    assert.strictEqual(herancaDoPrompt(deChat()[0]), '');
+    assert.strictEqual(deResumo().length, 0, 'conversa comum não gera resumo');
+    const t = banco.linhas(ENT.TRACES)[0];
+    assert.strictEqual(t.promptId, 'chat-scoped');
+    assert.strictEqual(t.promptVersion, 'v2', 'o trace da conversa carrega a versão nova do prompt');
+    assert.strictEqual(banco.linhas(ENT.TRACES).length, 1, 'um turno, um trace');
+  });
+
+  await it('TC-BRC-10: o explainFinding não muda de prompt — só a conversa subiu a v2', async () => {
+    const banco = montar(semear());
+    await explain({ finding: ACHADO_A1 });
+    const t = banco.linhas(ENT.TRACES)[0];
+    assert.strictEqual(t.promptId, 'explain-finding');
+    assert.strictEqual(t.promptVersion, 'v1', 'a explicação de achado não pode ter mudado de versão');
+  });
+
   clearTimeout(CAO_DE_GUARDA);
-  const ESPERADOS = 63;
+  const ESPERADOS = 79;
   if (passed + failures !== ESPERADOS) {
     console.error(`ERRO DE VACUIDADE: esperados ${ESPERADOS} casos, executados ${passed + failures}`);
     process.exit(1);

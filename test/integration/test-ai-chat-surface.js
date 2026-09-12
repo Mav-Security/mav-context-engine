@@ -54,6 +54,10 @@ const ROOT = path.resolve(__dirname, '../..');
 const orchestration = require('../../srv/lib/ai/orchestration.js');
 const destinations = require('../../srv/lib/destinations.js');
 const metering = require('../../srv/lib/ai/metering.js');
+// O registry de política é a FONTE dos tetos que classificam cada geração
+// (`tipoDe`). Ler daqui, e não repetir os números, é o que faz o dublê seguir o
+// produto quando um teto mudar — em vez de classificar errado em silêncio.
+const policy = require('../../srv/lib/ai/model-policy.js');
 
 // ── dublês de fronteira ─────────────────────────────────────────────────────
 const DEST = { name: 'mav-ctx-aicore', url: 'https://api.ai.example' };
@@ -63,10 +67,14 @@ const DEST = { name: 'mav-ctx-aicore', url: 'https://api.ai.example' };
  *  duas chamadas pagas por turno — PLAN §6-R8). */
 const PLAN_TOKENS = Object.freeze({ prompt: 40, completion: 12 });
 const CHAT_TOKENS = Object.freeze({ prompt: 700, completion: 120 });
+const TITLE_TOKENS = Object.freeze({ prompt: 60, completion: 8 });
+const BRANCH_TOKENS = Object.freeze({ prompt: 90, completion: 30 });
 
 let chamadas = [];             // [{ tipo, template, maxTokens, corpo }]
 let respostaPlan = null;       // função(config) → resposta ou throw
 let respostaChat = null;
+let respostaTitle = null;      // 1º turno apenas — geração do título da conversa
+let respostaBranch = null;     // `prepareBranch` — o resumo herdado da bifurcação
 
 // ── relógio LÓGICO e spans de transação (TC-IAC2-15) ────────────────────────
 //
@@ -95,15 +103,34 @@ function maxTokensDe(config) {
   return llm && llm.model_params && llm.model_params.max_tokens;
 }
 /**
- * Planner ou resposta? O discriminador é o MARCADOR do template do usuário
- * (`SCOPE:` em plan-analysis.v1, `CONTEXT:` em chat-scoped.v1) — as duas
- * chamadas vão para a MESMA URL de completion, e distingui-las pela ordem de
- * chegada quebraria em qualquer caso que não chame as duas.
+ * Qual geração está sendo atendida? O discriminador é o TETO DE SAÍDA da
+ * política — TODAS vão para a MESMA URL de completion, e distingui-las pela
+ * ordem de chegada quebraria em qualquer caso que não chame todas.
+ *
+ * Era o marcador do template (`SCOPE:` do plan-analysis contra o resto), e
+ * deixou de servir quando o título entrou: o `chat-title.v1` também abre por
+ * `SCOPE:`, e a classificação por prefixo passaria a chamar o título de plano.
+ *
+ * AS QUATRO OPERAÇÕES ESTÃO AQUI, e não só as três do turno: este dublê também
+ * serve o `explainFinding` (TC-IAC2-15 exercita os dois caminhos). Mapear só as
+ * do chat fazia a chamada de explicação cair em "teto fora do registry" —
+ * medido na primeira execução desta bancada. O teto é o mesmo critério do dublê
+ * unitário (`porTeto` em `test/lib/test-ia-conversa.js`), e o registry garante
+ * que os quatro sejam distintos. Teto desconhecido é falha ALTA — nunca
+ * classificação silenciosa que faria dois casos medirem a mesma chamada.
  */
 function tipoDe(config) {
-  const tpl = templateDe(config);
-  const ultima = tpl[tpl.length - 1];
-  return String((ultima && ultima.content) || '').startsWith('SCOPE:') ? 'plan' : 'chat';
+  const teto = maxTokensDe(config);
+  const porTeto = {
+    [policy.policyOf('copilot.plan').model_params.max_tokens]: 'plan',
+    [policy.policyOf('copilot.chat').model_params.max_tokens]: 'chat',
+    [policy.policyOf('copilot.title').model_params.max_tokens]: 'title',
+    [policy.policyOf('finding.explain').model_params.max_tokens]: 'explain',
+    [policy.policyOf('copilot.branch').model_params.max_tokens]: 'branch',
+  };
+  const tipo = porTeto[teto];
+  if (!tipo) throw new Error(`teto de saída fora do registry de política: ${teto}`);
+  return tipo;
 }
 
 function armarTransporte() {
@@ -123,6 +150,25 @@ function armarTransporte() {
         corpo: JSON.stringify(config.data),
       });
       try {
+        // O título tem default PRÓPRIO: ele nasce em todo 1º turno, e um caso
+        // que fala de outra coisa não deveria ter de armá-lo.
+        // `completionOk(texto, tokens)` JÁ devolve a função `(config) =>
+        // resposta` — embrulhá-la noutra arrow entregaria a FUNÇÃO ao
+        // orchestrate no lugar da resposta HTTP, a geração falharia e o título
+        // cairia no fallback em silêncio. Foi o que aconteceu na primeira
+        // execução desta bancada, e quem acusou foi a asserção de tokens.
+        if (tipo === 'title') {
+          return (respostaTitle || completionOk('Achados do ambiente', TITLE_TOKENS))(config);
+        }
+        // O resumo da bifurcação tem default próprio pelo mesmo motivo do título:
+        // nasce em todo `prepareBranch`, e um caso que fala de outra coisa não
+        // deveria ter de armá-lo.
+        if (tipo === 'branch') {
+          return (respostaBranch || completionOk('Resumo herdado de teste', BRANCH_TOKENS))(config);
+        }
+        // `explain` segue em `respostaChat` como sempre — ele ganhou tipo
+        // próprio para não ser classificado junto com a resposta do chat, mas o
+        // dublê que o atende continua sendo o mesmo.
         return (tipo === 'plan' ? respostaPlan : respostaChat)(config);
       } finally {
         janela.fim = tick();
@@ -185,13 +231,17 @@ async function falha(promise) {
 }
 const codeDe = (e) => String(e?.code ?? e?.error?.code ?? e?.reason?.code ?? '');
 
-/** Extrai o bloco CONTEXT do template renderizado (`chat-scoped.v1` `# user`). */
+/**
+ * Extrai o bloco CONTEXT do template renderizado (`chat-scoped.v2` `# user`).
+ * O v2 traz o bloco INHERITED CONTEXT entre o CONTEXT e a QUESTION — vazio na
+ * conversa comum, mas presente como moldura em todo turno.
+ */
 function contextoDoPrompt(template) {
   const ultima = template[template.length - 1];
   const texto = String((ultima && ultima.content) || '');
-  const fim = texto.lastIndexOf('\n\nQUESTION:');
+  const fim = texto.indexOf('\n\nINHERITED CONTEXT:');
   assert.ok(texto.startsWith('CONTEXT:') && fim > 0,
-    'a última mensagem não é o template de resposta (CONTEXT/QUESTION)');
+    'a última mensagem não é o template de resposta (CONTEXT/INHERITED CONTEXT/QUESTION)');
   return JSON.parse(texto.slice(texto.indexOf('\n') + 1, fim));
 }
 
@@ -357,19 +407,32 @@ function contextoDoPrompt(template) {
     // turno paga DUAS gerações e a régua soma as duas. Somar só a resposta
     // esconderia o custo do planner exatamente na tela criada para vigiá-lo
     // (PLAN §6-R8) — e é por isso que os dois dublês têm números diferentes.
-    assert.strictEqual(r1.promptTokens, CHAT_TOKENS.prompt + PLAN_TOKENS.prompt,
-      `promptTokens do turno = planner + resposta — veio ${r1.promptTokens}`);
-    assert.strictEqual(r1.completionTokens, CHAT_TOKENS.completion + PLAN_TOKENS.completion,
-      `completionTokens do turno = planner + resposta — veio ${r1.completionTokens}`);
+    // No 1º turno são TRÊS gerações: planner, resposta e título. A régua soma
+    // as três — o título é geração paga como as outras, e escondê-la seria o
+    // mesmo defeito que esconder o planner.
+    assert.strictEqual(r1.promptTokens, CHAT_TOKENS.prompt + PLAN_TOKENS.prompt + TITLE_TOKENS.prompt,
+      `promptTokens do turno = planner + resposta + título — veio ${r1.promptTokens}`);
+    assert.strictEqual(r1.completionTokens,
+      CHAT_TOKENS.completion + PLAN_TOKENS.completion + TITLE_TOKENS.completion,
+      `completionTokens do turno = planner + resposta + título — veio ${r1.completionTokens}`);
+    // O TÍTULO CHEGA NO RESULTADO do 1º turno: é assim que o cabeçalho da tela
+    // o mostra sem esperar a lista recarregar.
+    assert.strictEqual(r1.title, 'Achados do ambiente',
+      `o 1º turno devolve o título gerado — veio ${JSON.stringify(r1.title)}`);
 
-    // Turno 1: o dublê viu DUAS chamadas pagas (planner + resposta) e o
-    // template da resposta ainda NÃO tem histórico (a conversa acabou de nascer).
+    // Turno 1: o dublê viu as três gerações. A ORDEM das duas pagas do caminho
+    // crítico continua plan→chat; o título é paralelo e pode chegar em qualquer
+    // posição entre elas — afirmar posição dele seria afirmar o escalonamento do
+    // event loop, que não é contrato.
     const doTurno1 = chamadas.slice();
-    assert.deepStrictEqual(doTurno1.map((c) => c.tipo), ['plan', 'chat'],
-      `esperava plan→chat — veio ${doTurno1.map((c) => c.tipo).join('→')}`);
-    assert.strictEqual(doTurno1[0].maxTokens, 300, 'o planner tem teto próprio de saída (copilot.plan)');
-    assert.strictEqual(doTurno1[1].maxTokens, 700, 'a resposta tem teto próprio de saída (copilot.chat)');
-    assert.deepStrictEqual(doTurno1[1].template.map((m) => m.role), ['system', 'user'],
+    const pagasDoTurno1 = doTurno1.filter((c) => c.tipo !== 'title');
+    assert.deepStrictEqual(pagasDoTurno1.map((c) => c.tipo), ['plan', 'chat'],
+      `esperava plan→chat — veio ${pagasDoTurno1.map((c) => c.tipo).join('→')}`);
+    assert.strictEqual(pagasDoTurno1[0].maxTokens, 300, 'o planner tem teto próprio de saída (copilot.plan)');
+    assert.strictEqual(pagasDoTurno1[1].maxTokens, 700, 'a resposta tem teto próprio de saída (copilot.chat)');
+    assert.strictEqual(doTurno1.filter((c) => c.tipo === 'title').length, 1,
+      `o 1º turno gera o título UMA vez — veio ${doTurno1.filter((c) => c.tipo === 'title').length}`);
+    assert.deepStrictEqual(pagasDoTurno1[1].template.map((m) => m.role), ['system', 'user'],
       'o 1º turno não pode levar histórico nenhum');
 
     const marca = chamadas.length;
@@ -381,6 +444,14 @@ function contextoDoPrompt(template) {
     }));
     assert.strictEqual(r2.conversationId, r1.conversationId);
     assert.strictEqual(r2.seq, 4, `a resposta do 2º turno é seq 4 — veio ${r2.seq}`);
+    // O TÍTULO É DO 1º TURNO, E SÓ DELE: nenhuma geração de título depois da
+    // marca, e o resultado do 2º turno não carrega `title`. Sem esta asserção,
+    // um título gerado a cada turno passaria — e cobraria o cliente por conversa
+    // em vez de por criação.
+    assert.strictEqual(chamadas.slice(marca).filter((c) => c.tipo === 'title').length, 0,
+      'o 2º turno NÃO pode gerar título — ele já existe desde o 1º');
+    assert.strictEqual(r2.title, null,
+      `o 2º turno devolve title nulo (a tela não pode sobrescrever o do cabeçalho) — veio ${JSON.stringify(r2.title)}`);
 
     // ── A prova do histórico: o corpo que o transporte recebeu ──────────────
     const chat2 = chamadas.slice(marca).find((c) => c.tipo === 'chat');
@@ -411,7 +482,14 @@ function contextoDoPrompt(template) {
       'o trace do turno tem de nomear a operação e o prompt da conversa');
     const conv = (await conversasDe('dialogo@teste'))[0];
     assert.strictEqual(conv.turns, 2, `o token de concorrência tem de valer 2 — veio ${conv.turns}`);
-    assert.strictEqual(conv.title, P1, 'o título é a 1ª mensagem truncada, sem geração extra');
+    // O TÍTULO É GERADO, e por isso NÃO é a 1ª pergunta: era exatamente esse o
+    // ponto de gerá-lo. Afirmar o texto do dublê (e não só "é diferente")
+    // impede que um fallback silencioso — geração que falha e cai em
+    // `tituloDe` — passe como sucesso: a diferença sozinha seria satisfeita
+    // por qualquer truncamento.
+    assert.strictEqual(conv.title, 'Achados do ambiente',
+      `o título do 1º turno é o GERADO — veio ${JSON.stringify(conv.title)}`);
+    assert.notStrictEqual(conv.title, P1, 'o título gerado não pode ser a 1ª pergunta crua');
     assert.strictEqual(conv.system_ID, seed.system, 'o escopo declarado tem de ficar gravado na conversa');
   });
 
@@ -433,7 +511,7 @@ function contextoDoPrompt(template) {
     }));
     const conversa = r1.conversationId;
     const chamadasApos1 = chamadas.length;
-    assert.strictEqual(chamadasApos1, 2, 'o 1º turno paga planner + resposta');
+    assert.strictEqual(chamadasApos1, 3, 'o 1º turno paga planner + resposta + título');
 
     // ── Variante B: retry do PRIMEIRO turno, SEM `conversation` ─────────────
     // É o caso traiçoeiro: a resposta que informaria o `conversationId` foi
@@ -449,8 +527,14 @@ function contextoDoPrompt(template) {
     assert.strictEqual(bSemConversa.content, r1.content, 'o replay tem de devolver o MESMO texto');
     assert.strictEqual(bSemConversa.durationMs, 0, 'nada foi executado: o replay não cobra latência');
     assert.strictEqual(bSemConversa.promptTokens, 0, 'nada foi gerado: o replay não cobra tokens');
+    // O REPLAY DO 1º TURNO DEVOLVE O TÍTULO. É o caso que motiva o campo: a
+    // resposta que se perdeu era justamente a que carregava o título para o
+    // cabeçalho. Um replay sem ele deixaria a tela que reenviou pior do que a
+    // que não reenviou — e sem nada acusando.
+    assert.strictEqual(bSemConversa.title, r1.title,
+      `o replay tem de devolver o MESMO título — veio ${JSON.stringify(bSemConversa.title)}`);
     assert.strictEqual(chamadas.length, chamadasApos1,
-      'o retry TOCOU o modelo — nem o planner pode rodar (custo ZERO é contrato)');
+      'o retry TOCOU o modelo — nem o planner nem o título podem rodar (custo ZERO é contrato)');
     assert.strictEqual((await conversasDe(DONO)).length, 1,
       'o retry sem conversation criou uma conversa duplicada');
     assert.strictEqual((await contarMensagens(conversa)).length, 2, 'o retry criou mensagem nova');
@@ -465,7 +549,9 @@ function contextoDoPrompt(template) {
     }));
     assert.strictEqual(r2.replayed, false);
     const chamadasApos2 = chamadas.length;
-    assert.strictEqual(chamadasApos2, 4, 'o 2º turno paga planner + resposta');
+    // 3 do 1º turno (planner + resposta + título) + 2 do 2º: o título NÃO
+    // reaparece, porque a conversa já tem um.
+    assert.strictEqual(chamadasApos2, 5, 'o 2º turno paga planner + resposta, e nenhum título');
 
     const aComConversa = await eu((tx) => tx.send('chat', {
       conversation: conversa, message: P2, clientTurnId: TURNO_2,
@@ -705,13 +791,16 @@ function contextoDoPrompt(template) {
     assert.strictEqual(st.truncated, 0, `truncated — veio ${st.truncated}`);
     assert.ok(Number.isFinite(st.avgDurationMs) && st.avgDurationMs >= 0,
       `avgDurationMs inválido: ${st.avgDurationMs}`);
-    // O extrato da conversa soma os TOTAIS de cada turno (planner + resposta),
-    // porque é o custo do turno que a aba Desempenho publica: dois turnos, duas
-    // gerações cada. O metering por operação continua separando `copilot.plan` de
-    // `copilot.chat` — separar lá e somar aqui é o desenho, não uma divergência.
-    assert.strictEqual(st.promptTokens, 2 * (CHAT_TOKENS.prompt + PLAN_TOKENS.prompt),
+    // O extrato da conversa soma os TOTAIS de cada turno, porque é o custo do
+    // turno que a aba Desempenho publica. Dois turnos: o 1º paga TRÊS gerações
+    // (planner + resposta + título), o 2º paga duas — o título nasce uma vez
+    // por conversa. O metering por operação continua separando `copilot.plan`,
+    // `copilot.chat` e `copilot.title` — separar lá e somar aqui é o desenho.
+    assert.strictEqual(st.promptTokens,
+      2 * (CHAT_TOKENS.prompt + PLAN_TOKENS.prompt) + TITLE_TOKENS.prompt,
       `promptTokens — veio ${st.promptTokens}`);
-    assert.strictEqual(st.completionTokens, 2 * (CHAT_TOKENS.completion + PLAN_TOKENS.completion),
+    assert.strictEqual(st.completionTokens,
+      2 * (CHAT_TOKENS.completion + PLAN_TOKENS.completion) + TITLE_TOKENS.completion,
       `completionTokens — veio ${st.completionTokens}`);
     const somaGeral = (await bruto((tx) => tx.run(SELECT.from('mav.context.AiTraces')
       .where({ createdBy: DONO })))).reduce((s, t) => s + (Number(t.promptTokens) || 0), 0);

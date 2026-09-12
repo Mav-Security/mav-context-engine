@@ -34,7 +34,11 @@ const ROOT = path.resolve(__dirname, '../..');
 const REGISTRO = path.join(ROOT, 'docs/runtime/ENVIRONMENT_PARAMS.md');
 
 const E1 = /process\.env\.([A-Z][A-Z0-9_]+)/g;
-const E2 = /(?:readPositiveIntEnv|positiveIntEnv)\(\s*'([A-Z][A-Z0-9_]+)'/g;
+// `readBoolEnv` entra aqui pelo mesmo motivo que `readPositiveIntEnv`: env lida
+// por helper é INVISÍVEL a E1 (`process.env.X` não aparece no call site), e uma
+// env que o espelho não vê é uma env que o registro não cobra — ela poderia
+// sumir do doc sem nada acusar. O helper nasceu com `AI_CHAT_TITLE_GENERATED`.
+const E2 = /(?:readPositiveIntEnv|positiveIntEnv|readBoolEnv)\(\s*'([A-Z][A-Z0-9_]+)'/g;
 // O lookbehind é o que separa E3 de E1: sem ele, `\benv\.` casa DENTRO de
 // `process.env.X` (o \b bate entre o ponto e o `e`), E3 vira superconjunto de
 // E1 e a promessa de "três estratégias, cada uma vendo o que as outras não

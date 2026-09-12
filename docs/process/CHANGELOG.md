@@ -6,6 +6,24 @@ Registro versionado da evolução da metodologia PLAN/PROMPT/DT deste template; 
 
 Mudança de metodologia (regra nova, formato alterado, correção de processo) entra aqui como nova entrada **no topo**, no formato `## X.Y.Z (AAAA-MM-DD)`, dizendo o que mudou e por quê. Na mesma mudança: o arquivo [`TEMPLATE_VERSION`](../../TEMPLATE_VERSION) é atualizado para o mesmo valor e os guias/templates afetados são atualizados junto — o CHANGELOG registra a evolução, não substitui os guias. Projetos instanciados absorvem mudanças comparando o seu `TEMPLATE_VERSION` com o do template.
 
+## 1.6.2 (2026-09-12)
+
+**A regra de consumidor ganha leitor, condição de saída e portão executável** — correção de processo ORIGINADA neste repositório, medida sobre a própria regra: desde 2026-08-07 nove marcadores entraram no código e cinco foram consumidos em dias, mas os três vivos pertencem a frentes já arquivadas ou nunca abertas, e a revisão de 2026-09-11 achou coluna gravada e nunca lida sem marcador. A regra cobria só o código antecipado; o código morto real vinha de sobre-exportação, de coluna com escritor sem leitor e de sobra. O que passou a valer:
+
+- **[../standards/cap-backend.md §4 regra 6](../standards/cap-backend.md)** (sede) e **[../../AGENTS.md](../../AGENTS.md) invariante 11** — consumidor de coluna é **leitor**, não escritor; o marcador **morre com a frente** que o nomeia (consumido ou removido antes de o par ir para `done/`); a guarda `scripts/check-exports-sem-consumidor.js`, especificada na onda de guardas do PLAN de ajustes da revisão (§4.3.4, regras d–f), acusa export sem leitor, coluna sem leitor e marcador de frente arquivada, com `--diff HEAD` como triagem da entrega.
+- **[templates/TEMPLATE_PROMPT.md](templates/TEMPLATE_PROMPT.md) N+1.0** e **[PROMPT_GUIDE §6.10](PROMPT_GUIDE.md)** — a última ETAPA de todo PROMPT roda o inventário e decide cada marcador e cada símbolo novo sem consumidor: call site, marcador ou remoção. Nada é herdado.
+- **[PLAN_GUIDE §3.4](PLAN_GUIDE.md)** — a marca do PLAN é a mesma palavra do código, `PENDENTE-CONSUMIDOR`; a marca `PROJETADA` (zero usos em 45 PLANs arquivados) sai.
+- **`mav-context-engine-shell/docs/qualidade-ui.md §22`** — a regra chega ao shell, para membro de controller, caminho de modelo, chave i18n e dependência AMD, com as guardas da mesma onda.
+- Retropropagada ao `mav-cap-template` na mesma data (1.5.1: invariante 8 lá, cap-backend §4 regra 6, PROMPT_GUIDE §6.10, PLAN_GUIDE §3.4, TEMPLATE_PROMPT N+1.0).
+
+## 1.6.1 (2026-09-12)
+
+**O PLAN de revisão nomeia o sucessor, e o anexo abre pelo objetivo** — correção de processo ORIGINADA neste repositório, depois que o operador abriu o par arquivado da revisão dos módulos de maior risco e não encontrou a especificação do que seria implementado: ela vivia no PLAN de ajustes sucessor, nomeado só no último parágrafo da nota de fecho, e o `README.txt` do anexo começava pelo índice. O que passou a valer:
+
+- **[REVIEW_GUIDE §6](REVIEW_GUIDE.md)** — o PLAN de revisão não implementa nenhum destino; a especificação é de um PLAN de ajustes `PLAN_<DOMINIO>_AJUSTES_<SLUG>` derivado da §5, e o TL;DR da revisão e o README do anexo o nomeiam antes de qualquer índice. Item novo no checklist do §8 — vale para revisões criadas a partir desta versão; o par arquivado de 2026-09-11 que a motivou recebeu só o README do anexo.
+- **[../work/README.md §5](../work/README.md)** — sede da convenção de anexos de um par: `anexos/<NOME_DO_PLAN>/`, `README.txt` obrigatório que abre pelo objetivo do PLAN, `.txt`/`.json` durante a execução e `.md` na publicação, backup fora de `docs/`.
+- **[templates/TEMPLATE_PLAN_REVISAO.md](templates/TEMPLATE_PLAN_REVISAO.md)** — o TL;DR já nasce com a frase do sucessor.
+
 ## 1.6.0 (2026-09-07)
 
 **PLAN de revisão, catálogo de discrepâncias e endurecimento em quatro sedes** — mecanismo ORIGINADO neste repositório, a partir da revisão adversarial das duas entregas do copiloto (2026-09-06/07), que encontrou nove classes de discrepância com a suíte verde. O que passou a valer:

@@ -8,6 +8,7 @@ Onde vivem os pares PLAN/PROMPT em andamento, como nomeá-los e quando (e como) 
 
 - **Pares PLAN/PROMPT com trabalho aberto** — planejamento em curso, execução em andamento ou resíduo pendente. Se a pasta está vazia, não há execução em aberto.
 - [`done/`](./done/DIVIDA_TECNICA_RESOLVIDA.md) — pares **concluídos** (arquivados) e o registro histórico [`DIVIDA_TECNICA_RESOLVIDA.md`](./done/DIVIDA_TECNICA_RESOLVIDA.md).
+- `anexos/<NOME_DO_PLAN>/` — a evidência de um par que não cabe no PLAN (§5).
 
 O que **não** vive aqui: registries de DT ativa (ficam em [`../debt/`](../debt/README.md)) e guias de processo (ficam em [`../process/`](../process/DT_GUIDE.md)).
 
@@ -63,6 +64,17 @@ Se a validação em runtime não pôde rodar, abre-se `DT-VALIDATION-RUNTIME-PEN
 - [ ] Registries de DT sincronizados: resíduos registrados, fechadas removidas dos ativos.
 - [ ] Nenhuma `DT-VALIDATION-RUNTIME-PENDING-*` aberta para esta entrega.
 - [ ] PLAN e PROMPT movidos juntos para `done/`, nomes intactos.
+- [ ] Anexos publicados como `.md` e o `README.txt` do anexo em dia (§5).
+
+---
+
+## 5. Anexos de um par
+
+Evidência que não cabe no PLAN — saída integral de uma medição, catálogo de mutações, vereditos de uma passada cética, linha de base de bateria — vive em `anexos/<NOME_DO_PLAN>/`, ao lado do par, e fica lá mesmo depois de o par ir para `done/` (os links do par mudam de profundidade: `anexos/` → `../anexos/`).
+
+- **`README.txt` obrigatório, e a primeira coisa que ele diz é o objetivo do PLAN** — o que o PLAN produz e onde vive o que ele não produz. Num PLAN de revisão isso é "diagnóstico; a especificação dos ajustes está em `PLAN_<DOMINIO>_AJUSTES_<SLUG>`" ([`../process/REVIEW_GUIDE.md §6`](../process/REVIEW_GUIDE.md)). Quem abre o diretório procurando o que será implementado precisa ser mandado ao lugar certo antes do índice, não depois. Só então vem o índice: um arquivo por linha, com o comando ou a etapa que o produziu.
+- **`.txt`/`.json` durante a execução, `.md` na publicação.** `gen-index` e `lint-doc-links` ignoram `.txt`/`.json` e indexam e conferem todo `.md`; anexo publicado como `.md` entra no contrato editorial de todo `.md` ([AGENTS.md](../../AGENTS.md), invariante 6: título, parágrafo-resumo, links resolvíveis) — regex de comando em texto corrido é lido como link e quebra o lint, então vai entre crases.
+- **O que não entra:** backup (`*.bak`) de arquivo em edição — dentro de `docs/` vira documento indexado; o lugar dele é fora do repositório.
 
 ---
 

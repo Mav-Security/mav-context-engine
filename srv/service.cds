@@ -229,6 +229,9 @@ service MainService {
     // field/operator/value (guard de modo no service).
     definition      : LargeString,
     criticality     : String(10),
+    // Afinidade de conector (conteúdo). Vazio/ausente = não altera; limpar é
+    // `PATCH Rules {connectorType: null}` — a action descarta null (service.js).
+    connectorType   : String(30),
     cooldownMinutes : Integer,
     notify          : Boolean,
     enabled         : Boolean

@@ -5,7 +5,15 @@
     "en": "BTP Audit — security baseline"
   },
   "area": "SECURITY",
-  "version": "1.0.2",
+  "version": "2.0.0",
+  "deprecated": {
+    "replacedBy": [
+      "btp-auditlog-identity",
+      "btp-auditlog-security",
+      "btp-auditlog-compliance",
+      "btp-auditlog-platform"
+    ]
+  },
   "baselineProtected": true,
   "description": {
     "pt": "Regras mínimas de vigilância sobre o Audit Log do SAP BTP: autenticação, confiança, autorização e credenciais. Instalada como baseline protegida — não removível nem desativável.",

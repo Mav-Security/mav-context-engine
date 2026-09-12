@@ -110,8 +110,37 @@ service AiAssistService {
    *
    * Sem efeito de estado sobre o produto (master §11.1): lê evidência e grava
    * apenas o registro interno da própria conversa.
+   *
+   * `branchOf` e `branchContext` (PLAN_CTX_COPILOT_BIFURCAR_CONVERSA) só valem no
+   * 1º turno, junto do `scope`: a conversa nova nasce de `branchOf` e herda o
+   * `branchContext` que a tela EXIBIU — "o que você viu é o que foi enviado".
+   * Com `conversation` presente os dois são IGNORADOS, como o `scope`. O texto
+   * é entrada do usuário: passa pela redação e pelo teto (2.000 chars →
+   * `ai_branch_context_too_long`, 400), e vai ao modelo em TODO turno da conversa
+   * bifurcada como contexto de fundo, nunca como evidência.
    */
-  action chat(conversation : UUID, message : LargeString, scope : ScopeInput, clientTurnId : UUID) returns ChatResult;
+  action chat(conversation : UUID, message : LargeString, scope : ScopeInput, clientTurnId : UUID,
+              branchOf : UUID, branchContext : LargeString) returns ChatResult;
+
+  /**
+   * Prepara a BIFURCAÇÃO de uma conversa: devolve o resumo que a conversa nova
+   * herdará, para o usuário ler ANTES de perguntar. Só lê e gera — nada é
+   * gravado; quem grava é o primeiro `chat` da conversa nova, com `branchOf` e o
+   * `branchContext` que a tela exibiu. Dono apenas, como continuar.
+   *
+   * `generated` diz de onde o resumo saiu: `true` = modelo (operação
+   * `copilot.branch`, linha rica no metering, sem trace porque não há turno);
+   * `false` = trecho literal das últimas mensagens (kill-switch
+   * `AI_CHAT_BRANCH_SUMMARY_GENERATED=false`, ou a geração falhou).
+   */
+  action prepareBranch(conversation : UUID) returns BranchPreview;
+
+  type BranchPreview {
+    summary     : LargeString;   // legível; ≤ 2.000 caracteres
+    sourceTitle : String(120);   // título da conversa de origem
+    scope       : ScopeInput;    // ambiente da origem, para pré-preencher os seletores
+    generated   : Boolean;       // true = modelo; false = fallback determinístico
+  }
 
   /** Recorte da conversa. Os três são opcionais; nenhum deles = tenant inteiro. */
   type ScopeInput {
@@ -122,6 +151,11 @@ service AiAssistService {
 
   type ChatResult {
     conversationId   : UUID;          // devolvido SEMPRE — é como o 1º turno informa o id
+    // Título da conversa, no turno que a CRIOU (e no replay dele); nulo nos
+    // seguintes. Aditivo: existe para o cabeçalho da tela mostrar o título
+    // gerado sem esperar a lista recarregar. Um nulo aqui não significa "sem
+    // título" — significa "não mudou", e a tela não pode apagar o que já exibe.
+    title            : String(120);   // = `AiConversations.title`
     seq              : Integer;       // posição da resposta no transcript
     content          : LargeString;   // o texto; nulo quando outcome != 'OK'
     anchors          : LargeString;   // JSON array: SÓ âncoras conferidas contra CITABLE_IDS
@@ -256,8 +290,13 @@ service AiAssistService {
     source.ID           as sourceId   : UUID,
     source.destinationName as sourceName : String(200),
     matrix.ID           as matrixId   : UUID,
-    matrix.name         as matrixName : String(200)
-  } excluding { system, source, matrix };
+    matrix.name         as matrixName : String(200),
+    // Bifurcação: o id da origem e o TÍTULO dela achatados pelo mesmo motivo dos
+    // três acima (sem porta lateral navegável); `branchContext` vem do `*`.
+    // Origem excluída depois → `branchOfTitle` nulo, e a tela diz isso.
+    branchOf.ID         as branchOfId    : UUID,
+    branchOf.title      as branchOfTitle : String(120)
+  } excluding { system, source, matrix, branchOf };
 
   /**
    * Transcript persistido no servidor. Ordem de leitura é `seq` — carimbo de

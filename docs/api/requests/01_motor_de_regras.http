@@ -60,6 +60,7 @@ Content-Type: application/json
   "operator": "EQ",
   "value": "authentication.failed",
   "criticality": "MEDIUM",
+  "connectorType": "AUDITLOG",
   "cooldownMinutes": 30,
   "notify": true
 }
@@ -67,6 +68,9 @@ Content-Type: application/json
 # O escopo por fonte NÃO é mais da regra (ADR-0024): quem aponta fontes é a
 # MATRIZ, por MatrixSources. Regra criada aqui fica no catálogo, inerte, até
 # ser vinculada a uma matriz publicada e ativa.
+#
+# `connectorType` diz de que TIPO DE FONTE a regra trata (a condição é escrita
+# sobre o vocabulário de um conector). Omitir = vale para qualquer fonte.
 
 @ruleId = {{upsertRegra.response.body.ID}}
 
@@ -76,6 +80,21 @@ Authorization: Bearer {{token}}
 Content-Type: application/json
 
 { "name": "regex proibido", "field": "eventType", "operator": "REGEX", "value": ".*" }
+
+### Conector fora do catálogo de tipos → 400 field_invalid_value
+POST {{host}}/main/UpsertSimpleRule
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "name": "conector inventado", "field": "eventType", "operator": "EQ", "value": "user.created",
+  "connectorType": "XPTO" }
+
+### Tirar a afinidade: a action descarta `null`, então quem limpa é o PATCH
+PATCH {{host}}/main/Rules({{ruleId}})
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "connectorType": null }
 
 ### Simular ANTES de publicar (definition inline — não precisa de regra salva)
 POST {{host}}/main/dryRunRule
@@ -118,78 +137,121 @@ Content-Type: application/json
 
 ### ── Content packs ─────────────────────────────────────────────────
 
-### Catálogo + estado de instalação
+### Catálogo + estado de instalação → 5 packs: as 4 áreas de Audit Log e a
+### connectivity-baseline. Os descontinuados (btp-audit-baseline e
+### btp-auditlog-corpus) não aparecem.
 GET {{host}}/main/listContentPacks()
 Authorization: Bearer {{token}}
 
-### Instalar a baseline de segurança do BTP (idempotente)
+### Instalar a área de Gestão de acessos — 13 regras + matriz gerenciada INATIVA
+POST {{host}}/main/installContentPack
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "packId": "btp-auditlog-identity" }
+
+### Repetir a instalação → {"rulesCreated": 0, "skipped": true} (idempotente)
+POST {{host}}/main/installContentPack
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "packId": "btp-auditlog-identity" }
+
+### Instalar a área de Segurança da informação — 17 regras (uma chamada por área)
+POST {{host}}/main/installContentPack
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "packId": "btp-auditlog-security" }
+
+### Instalar a área de Auditoria e conformidade — 7 regras protegidas, 5 delas gêmeas
+POST {{host}}/main/installContentPack
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "packId": "btp-auditlog-compliance" }
+
+### Instalar a área de Operação de plataforma — 8 regras
+POST {{host}}/main/installContentPack
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "packId": "btp-auditlog-platform" }
+
+### Pack descontinuado → 409 content_pack_deprecated, com os substitutos (`replacedBy`) na message
+### Vale com o pack instalado ou não, e o mesmo para btp-auditlog-corpus: no
+### tenant que já o tem, o pack-sync esvazia a matriz dele sem tocar `active`.
 POST {{host}}/main/installContentPack
 Authorization: Bearer {{token}}
 Content-Type: application/json
 
 { "packId": "btp-audit-baseline" }
 
-### Repetir a instalação → {"rulesCreated": 0, "skipped": true}
-POST {{host}}/main/installContentPack
-Authorization: Bearer {{token}}
-Content-Type: application/json
-
-{ "packId": "btp-audit-baseline" }
-
-### Regras da baseline (protegidas)
-GET {{host}}/main/Rules?$filter=origin eq 'PACK'&$select=name,criticality,baselineProtected,currentVersionNo
-Authorization: Bearer {{token}}
-
-### Instalar o corpus de Audit Log — 32 regras + matriz AUDITLOG, INATIVA
-POST {{host}}/main/installContentPack
-Authorization: Bearer {{token}}
-Content-Type: application/json
-
-{ "packId": "btp-auditlog-corpus" }
-
-### A matriz gerenciada nasce inativa e com a afinidade do pack
+### As matrizes das áreas nascem inativas e SEM afinidade própria
+### (connectorType null): quem declara o conector é cada regra
 GET {{host}}/main/RuleMatrices?$filter=origin eq 'MAV'&$select=name,active,connectorType,publishedVersion
 Authorization: Bearer {{token}}
 
-### As 4 regras de LIMIAR do corpus
+### Regras de uma área — todas com connectorType AUDITLOG
 ### `definition` é LargeString (NCLOB no HANA) e NÃO se filtra — nem por
-### `contains`, nem por igualdade (pitfalls §3.1b). Traga as regras do pack e
-### confira o bloco `aggregate` na resposta, do lado do cliente.
-GET {{host}}/main/Rules?$filter=pack_packId eq 'btp-auditlog-corpus'&$select=ruleKey,criticality,cooldownMinutes,currentVersionNo
+### `contains`, nem por igualdade (pitfalls §3.1b). Para achar as regras de
+### LIMIAR, traga as regras do pack e confira o bloco `aggregate` na resposta.
+GET {{host}}/main/Rules?$filter=pack_packId eq 'btp-auditlog-identity'&$select=ruleKey,criticality,cooldownMinutes,connectorType,currentVersionNo
 Authorization: Bearer {{token}}
 
-### Ligar o corpus — a partir daqui os eventos NOVOS passam a ser avaliados
+### Regras protegidas: só as da área de conformidade
+GET {{host}}/main/Rules?$filter=pack_packId eq 'btp-auditlog-compliance'&$select=ruleKey,baselineProtected,currentVersionNo
+Authorization: Bearer {{token}}
+
+### Ligar uma área — a partir daqui os eventos NOVOS passam a ser avaliados
 ### (semear evento ANTES de ativar mede vácuo: a matriz inativa não avalia nada)
 POST {{host}}/main/setMatrixActive
 Authorization: Bearer {{token}}
 Content-Type: application/json
 
-{ "matrix": "<ID-da-matriz-do-corpus>", "active": true }
+{ "matrix": "<ID-da-matriz-da-área>", "active": true }
 
-### Silenciar UMA regra do corpus (permitido: o pack não é protegido)
-### (substitua <ID> por uma regra com pack_packId = 'btp-auditlog-corpus')
+### Silenciar UMA regra de área não protegida (permitido)
+### (substitua <ID> por uma regra com pack_packId = 'btp-auditlog-identity')
 PATCH {{host}}/main/Rules(<ID>)
 Authorization: Bearer {{token}}
 Content-Type: application/json
 
 { "enabled": false }
 
-### Reverter uma regra do corpus → 403 rule_pack_content_immutable
+### Reverter uma regra de área não protegida → 403 rule_pack_content_immutable
 ### Conteúdo de pack é imutável no tenant: para voltar a uma versão anterior,
 ### use copyRule e reverta NA CÓPIA (origin USER).
 POST {{host}}/main/revertRule
 Authorization: Bearer {{token}}
 Content-Type: application/json
 
-{ "rule": "<ID-de-regra-do-corpus>", "toVersionNo": 1 }
+{ "rule": "<ID-de-regra-de-btp-auditlog-identity>", "toVersionNo": 1 }
 
-### Tentar desativar uma regra de baseline → 403 rule_baseline_protected
-### (substitua <ID> por um ID devolvido na consulta acima)
+### Tentar desativar uma regra protegida → 403 rule_baseline_protected
+### (substitua <ID> por uma regra com pack_packId = 'btp-auditlog-compliance')
 PATCH {{host}}/main/Rules(<ID>)
 Authorization: Bearer {{token}}
 Content-Type: application/json
 
 { "enabled": false }
+
+### Trocar a afinidade de uma regra de pack → 403 rule_pack_content_immutable
+### `connectorType` é dimensão CONTEÚDO (CONTENT_FIELDS): quem customiza, copia.
+PATCH {{host}}/main/Rules(<ID-de-regra-de-btp-auditlog-identity>)
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "connectorType": "CF_EVENTS" }
+
+### Vincular regra de um conector a matriz de OUTRO → 400 rule_connector_mismatch
+### A regra seria publicada, avaliada a cada varredura e permanentemente MUDA —
+### por isso a recusa é na escrita, não na detecção.
+POST {{host}}/main/MatrixRules
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "matrix_ID": "<ID-de-matriz-do-cliente-com-connectorType-AUDITLOG>", "rule_ID": "<ID-de-regra-CF_EVENTS>", "sortOrder": 0 }
 
 ### ── Eventos (leitura — ingestão é da F4) ──────────────────────────
 

@@ -165,6 +165,10 @@ async function publishMatrixVersion(db, cds, matrixId, { publishedBy = 'pack-syn
   if (ruleIds.length) {
     const rules = await db.run(
       SELECT.from(RULES)
+        // SEM `connectorType`: a afinidade da entrada sai da `definition`
+        // congelada abaixo, não da linha viva (`matrices.frozenConnectorType`).
+        // Trazê-la aqui só voltaria a oferecer ao snapshot um valor que pode
+        // discordar da condição gravada ao lado dele.
         .columns('ID', 'name', 'ruleKey', 'criticality', 'cooldownMinutes', 'notify', 'currentVersionNo')
         .where({ ID: { in: ruleIds } })
     );
@@ -231,12 +235,20 @@ async function publishMatrixVersion(db, cds, matrixId, { publishedBy = 'pack-syn
  * @param {object} cds
  * @param {object} pack  linha de `ContentPacks` (ou o pack do catálogo, no install)
  * @param {object} opts { now, by, logger }
- * @returns {Promise<{matrixId:string, created:boolean}>}
+ * @returns {Promise<{matrixId:string|null, created:boolean}>} `matrixId` nulo só
+ *   para pack descontinuado sem matriz
  */
 async function ensureManagedMatrix(db, cds, pack, { now, by, logger = console } = {}) {
   const { SELECT, INSERT, UPDATE } = cds.ql;
   const packId = pack?.packId;
   const catalogPack = packs.byId(packId);
+
+  // Pack descontinuado sem matriz (tenant pré-ADR-0024 que nunca sincronizou):
+  // não há o que criar — criar seria ressuscitar o conteúdo que o sync está
+  // aposentando. Com matriz, o caminho normal do `syncInstalledPacks` remove os
+  // vínculos das regras desativadas e republica — a matriz fica vazia e o
+  // `active` intocado.
+  if (catalogPack?.deprecated && !pack?.matrix_ID) return { created: false, matrixId: null };
 
   if (pack?.matrix_ID) {
     // MIGRAÇÃO — a matriz gerenciada já existe (tenant instalado antes de o
@@ -445,7 +457,13 @@ async function syncInstalledPacks(db, { cds, logger = console, now: nowIn } = {}
     total.packs++;
     const rules = await db.run(
       SELECT.from(RULES)
-        .columns('ID', 'name', 'ruleKey', 'origin', 'enabled', 'field', 'operator', 'value', 'criticality')
+        // ESTE SELECT TEM DE TRAZER TODA `CONTENT_FIELDS`. O diff do `syncPlan`
+        // compara campo a campo contra o catálogo; coluna ausente aqui chega
+        // como `undefined` e o campo aparece como "mudado" em TODA passada — o
+        // sync republicaria as mesmas regras a cada bump, poluindo a trilha com
+        // versões idênticas. Medido: sem `definition`, as 32 regras de árvore do
+        // corpus entravam em `toUpdate` mesmo com conteúdo igual.
+        .columns('ID', 'name', 'ruleKey', 'origin', 'enabled', 'field', 'operator', 'value', 'criticality', 'definition', 'connectorType')
         .where({ pack_packId: inst.packId })
     );
     const plan = packs.syncPlan(catalogPack, rules, inst);
@@ -477,6 +495,9 @@ async function syncInstalledPacks(db, { cds, logger = console, now: nowIn } = {}
         // simples fica com null aqui — um modo por linha.
         definition: packs.normalizeValue(rule.definition),
         criticality: rule.criticality || 'MEDIUM',
+        // Efetiva: a da regra manda, o cabeçalho do pack é o default (mesmo
+        // ponto único que o diff e o install usam).
+        connectorType: packs.effectiveConnectorType(rule, catalogPack),
         cooldownMinutes: rule.cooldownMinutes ?? 60,
         notify: rule.notify !== false,
         enabled: true,
@@ -498,10 +519,12 @@ async function syncInstalledPacks(db, { cds, logger = console, now: nowIn } = {}
       // Desativa, nunca deleta: achados históricos apontam para esta regra.
       await db.run(UPDATE(RULES).set({ enabled: false }).where({ ID: gone.ID }));
       total.deactivated++;
-      logger.info?.(`[pack-sync] regra '${gone.name}' desativada (saiu do catálogo — ${noteBase})`);
+      logger.info?.(`[pack-sync] regra '${gone.name}' desativada (${catalogPack.deprecated ? 'pack descontinuado' : 'saiu do catálogo'} — ${noteBase})`);
     }
 
-    const outcome = `v${catalogPack.version}: ${plan.toUpdate.length} atualizada(s), `
+    // Descontinuado: o prefixo diz para ONDE o conteúdo foi (cabe em String(500)).
+    const prefixo = catalogPack.deprecated ? `descontinuado → ${catalogPack.deprecated.replacedBy.join(', ')}: ` : '';
+    const outcome = `${prefixo}v${catalogPack.version}: ${plan.toUpdate.length} atualizada(s), `
       + `${plan.toCreate.length} criada(s), ${plan.toDeactivate.length} desativada(s)`;
 
     // A matriz gerenciada acompanha o catálogo: criada agora (já nasce com as
@@ -509,7 +532,12 @@ async function syncInstalledPacks(db, { cds, logger = console, now: nowIn } = {}
     const ensured = await ensureManagedMatrix(db, cds, inst, { now, by: 'pack-sync-migration', logger });
     if (ensured.created) {
       total.matrices++;
-    } else {
+    } else if (ensured.matrixId) {
+      // Sem matrixId (descontinuado sem matriz) não há composição: nenhum
+      // vínculo a remover e nenhuma matriz a republicar. A guarda deixa isso
+      // explícito — sem ela o bloco rodaria em vão (o DELETE com `matrix_ID`
+      // nulo não afeta linha, `touched` fica false e nada é publicado).
+      //
       // Conteúdo de regra republicado NÃO chega ao motor sozinho: ele lê o
       // snapshot da matriz. Republicar é o que fecha o elo.
       let touched = plan.toUpdate.length > 0;

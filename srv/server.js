@@ -17,7 +17,12 @@
 
 const cds = require('@sap/cds');
 const { mountEmWebhook } = require('./connectors/push');
+const packs = require('./lib/content-packs');
 
 cds.on('bootstrap', (app) => mountEmWebhook(app));
+// Catálogo conferido no BOOT: gêmea divergente ou `replacedBy` inexistente
+// derrubam o processo nomeando pack/regra — conteúdo errado no repositório
+// nunca chega a tenant (ADR-0022 r.1). Lazy, isso só apareceria na 1ª request.
+cds.on('bootstrap', () => packs.catalog());
 
 module.exports = cds.server;

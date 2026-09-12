@@ -1,0 +1,342 @@
+{
+  "packId": "btp-auditlog-compliance",
+  "name": {
+    "pt": "BTP Audit Log — Auditoria e conformidade",
+    "en": "BTP Audit Log — Audit and compliance"
+  },
+  "area": "COMPLIANCE",
+  "version": "1.0.0",
+  "baselineProtected": true,
+  "description": {
+    "pt": "Integridade da trilha de auditoria (fonte silenciosa, serviço de auditoria sem conexões) e, como gêmeas das outras áreas, as detecções críticas que entram no relatório de conformidade: autoatribuição e autorrevogação, exclusão de subconta (unitária e em massa) e backup de keystore do CPI. Protegido: as regras não podem ser removidas nem desligadas no catálogo. Para auditoria interna e compliance.",
+    "en": "Audit-trail integrity (silent source, audit service without connections) and, as twins of the other areas, the critical detections that go into the compliance report: self-assignment and self-revocation, subaccount deletion (single and mass) and CPI keystore backup. Protected: rules cannot be removed nor disabled in the catalog. For internal audit and compliance."
+  },
+  "rules": [
+    {
+      "ruleKey": "mass-subaccount-delete-prod",
+      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=MASS_SUBACCOUNT_DELETE_PROD_AUDITLOG",
+      "twinOf": "btp-auditlog-platform/mass-subaccount-delete-prod",
+      "connectorType": "AUDITLOG",
+      "name": {
+        "pt": "Exclusão em massa de subcontas",
+        "en": "Mass subaccount deletion"
+      },
+      "description": {
+        "pt": "Mesmo ator humano exclui 2 ou mais subcontas em 1 hora, agrupado por ator, contando toda exclusão não marcada explicitamente como não-produtiva. Excluir subconta apaga um tenant inteiro e sua trilha; em massa, o padrão é de sabotagem.",
+        "en": "Same human actor deletes 2 or more subaccounts within 1 hour, grouped by actor, counting every deletion not explicitly tagged as non-production. Deleting a subaccount wipes an entire tenant and its trail; in bulk it reads as sabotage."
+      },
+      "criticality": "CRITICAL",
+      "cooldownMinutes": 15,
+      "notify": true,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "objectType",
+              "op": "eq",
+              "value": "DELETE"
+            },
+            {
+              "field": "objectEntity",
+              "op": "eq",
+              "value": "com.sap.core.commercial.service.accounts.model.Subaccount"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            },
+            {
+              "field": "attributes",
+              "op": "notContains",
+              "value": "NOT_USED_FOR_PRODUCTION"
+            }
+          ]
+        },
+        "aggregate": {
+          "window": "1h",
+          "groupBy": [
+            "actorId"
+          ],
+          "metric": "count",
+          "threshold": {
+            "op": "gte",
+            "value": 2
+          }
+        }
+      }
+    },
+    {
+      "ruleKey": "access-principal-grant-self",
+      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=ACCESS_PRINCIPAL_GRANT_SELF_AUDITLOG",
+      "twinOf": "btp-auditlog-identity/access-principal-grant-self",
+      "connectorType": "AUDITLOG",
+      "name": {
+        "pt": "Autoatribuição de grupo de autorização",
+        "en": "Self-granted role collection"
+      },
+      "description": {
+        "pt": "Um ator humano atribui um grupo de autorização a si mesmo — quem concede e quem recebe são o mesmo identificador. Não há aprovador independente, e o padrão é típico de escalada após comprometimento de conta.",
+        "en": "A human actor grants a role collection to themselves — the granting and the receiving identifiers are the same. No independent approver is involved, and the pattern is typical of escalation after an account compromise."
+      },
+      "criticality": "CRITICAL",
+      "cooldownMinutes": 15,
+      "notify": true,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "objectTypeNorm",
+              "op": "eq",
+              "value": "xsrolecollection2user"
+            },
+            {
+              "field": "crudType",
+              "op": "eq",
+              "value": "CREATE"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            },
+            {
+              "field": "onBehalfOf",
+              "op": "exists"
+            },
+            {
+              "field": "targetUserId",
+              "op": "exists"
+            },
+            {
+              "field": "onBehalfOf",
+              "op": "eq",
+              "valueField": "targetUserId"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "ruleKey": "access-principal-revoke-self",
+      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=ACCESS_PRINCIPAL_REVOKE_SELF_AUDITLOG",
+      "twinOf": "btp-auditlog-identity/access-principal-revoke-self",
+      "connectorType": "AUDITLOG",
+      "name": {
+        "pt": "Autorrevogação de grupo de autorização",
+        "en": "Self-revoked role collection"
+      },
+      "description": {
+        "pt": "Um ator humano remove a si mesmo de um grupo de autorização — quem revoga e quem perde o privilégio são o mesmo identificador. Pode ser break-glass legítimo ou remoção da própria trilha; a regra não separa os dois.",
+        "en": "A human actor removes themselves from a role collection — the revoking and the losing identifiers are the same. It can be legitimate break-glass cleanup or someone erasing their own trail; the rule does not separate the two."
+      },
+      "criticality": "CRITICAL",
+      "cooldownMinutes": 15,
+      "notify": true,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "objectTypeNorm",
+              "op": "eq",
+              "value": "xsrolecollection2user"
+            },
+            {
+              "field": "crudType",
+              "op": "eq",
+              "value": "DELETE"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            },
+            {
+              "field": "onBehalfOf",
+              "op": "exists"
+            },
+            {
+              "field": "targetUserId",
+              "op": "exists"
+            },
+            {
+              "field": "onBehalfOf",
+              "op": "eq",
+              "valueField": "targetUserId"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "ruleKey": "plat-subaccount-delete",
+      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=PLAT_SUBACCOUNT_DELETE_AUDITLOG",
+      "twinOf": "btp-auditlog-platform/plat-subaccount-delete",
+      "connectorType": "AUDITLOG",
+      "name": {
+        "pt": "Subconta excluída permanentemente",
+        "en": "Subaccount permanently deleted"
+      },
+      "description": {
+        "pt": "Evento DELETE da entidade de subconta, por ator humano, na trilha de auditoria de configuração. A remoção é irreversível: dados, instâncias, bindings e os próprios logs de auditoria somem — o que também apaga a trilha.",
+        "en": "A DELETE event on the subaccount entity, by a human actor, in the configuration audit trail. Removal is irreversible: data, service instances, bindings and the subaccount's own audit logs are gone — which also erases the trail."
+      },
+      "criticality": "CRITICAL",
+      "cooldownMinutes": 15,
+      "notify": true,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "objectType",
+              "op": "eq",
+              "value": "DELETE"
+            },
+            {
+              "field": "objectEntity",
+              "op": "eq",
+              "value": "com.sap.core.commercial.service.accounts.model.Subaccount"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "ruleKey": "audit-source-silent",
+      "source": "srv/packs/connectivity-baseline.v1.json ruleKey=source-silent; sentinel rules-catalog/INFRASTRUCTURE/AUDIT_GAP_DETECTED/AUDITLOG.md:5-10",
+      "connectorType": "AUDITLOG",
+      "name": {
+        "pt": "Trilha de auditoria silenciosa",
+        "en": "Audit trail gone silent"
+      },
+      "description": {
+        "pt": "Uma fonte habilitada de Audit Log — ou de conector ainda desconhecido, antes da 1ª varredura bem-sucedida — não produziu nenhum evento dentro da janela esperada. Para a conformidade, auditoria silenciada é o incidente — não a ausência dele.",
+        "en": "An enabled Audit Log source — or one whose connector is still unknown, before its first successful scan — produced no events within the expected window. For compliance, a silenced audit trail IS the incident — not the absence of one."
+      },
+      "criticality": "HIGH",
+      "cooldownMinutes": 0,
+      "notify": true,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "eventType",
+              "op": "eq",
+              "value": "source.silent"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "ruleKey": "int-keystore-backup",
+      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=INT_KEYSTORE_BACKUP_AUDITLOG",
+      "twinOf": "btp-auditlog-security/int-keystore-backup",
+      "connectorType": "AUDITLOG",
+      "name": {
+        "pt": "Backup de keystore do CPI",
+        "en": "CPI keystore backup"
+      },
+      "description": {
+        "pt": "Detecta backup do material de segurança do keystore do CPI. O backup consolida as chaves privadas do tenant num único artefato baixável: uma cópia que saia do tenant vale por todas as chaves de uma vez.",
+        "en": "Detects a backup of the CPI keystore security material. The backup consolidates the tenant's private keys into a single downloadable artifact, so one copy leaving the tenant is worth every key at once."
+      },
+      "criticality": "HIGH",
+      "cooldownMinutes": 30,
+      "notify": true,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.security-events"
+            },
+            {
+              "field": "secData",
+              "op": "contains",
+              "value": "\"objectType\":\"Backup "
+            }
+          ]
+        }
+      }
+    },
+    {
+      "ruleKey": "audit-service-metering-empty",
+      "source": "sentinel rules-catalog/INFRASTRUCTURE/AUDIT_SVC_DEACTIVATED/AUDITLOG.md:9-64 (AUDIT_SVC_METERING_EMPTY_SAP_ALS)",
+      "connectorType": "AUDITLOG",
+      "name": {
+        "pt": "Serviço de auditoria sem conexões",
+        "en": "Audit service without connections"
+      },
+      "description": {
+        "pt": "A telemetria diária do Audit Log Service passou de conexões presentes para nenhuma. Heurística fraca: indica que o serviço deixou de ser alimentado — confirme com o estado das instâncias.",
+        "en": "The Audit Log Service daily telemetry went from connections present to none. Weak heuristic: it suggests the service stopped being fed — confirm against the instance state."
+      },
+      "criticality": "MEDIUM",
+      "cooldownMinutes": 60,
+      "notify": true,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "objectType",
+              "op": "eq",
+              "value": "Tenant Metering"
+            },
+            {
+              "field": "objectIdType",
+              "op": "eq",
+              "value": "METERING"
+            },
+            {
+              "field": "attributes",
+              "op": "contains",
+              "value": "\"connections\""
+            },
+            {
+              "field": "attributes",
+              "op": "contains",
+              "value": "\"new\":\"[]\""
+            },
+            {
+              "field": "attributes",
+              "op": "notContains",
+              "value": "\"old\":\"\""
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -15,7 +15,10 @@
 //      `syncManagedTemplate`) contra um sqlite `:memory:` REAL, com o schema
 //      do produto deployado. Aqui não cabe stub: o que se prova é o estado que
 //      fica GRAVADO (matriz inativa, v1 congelada, vínculo preservado) — um
-//      duplo de banco só provaria que o duplo concorda com o teste.
+//      duplo de banco só provaria que o duplo concorda com o teste. O pack
+//      desta metade é o `harness-baseline` de `test/fixtures/packs/`, lido por
+//      `packs._setPacksDir` no `main()`: reorganizar o conteúdo do produto não
+//      reescreve TC-M13..M15.
 //
 // Discriminadores das mutações (ETAPA 6 do PROMPT):
 //   M-B3 (syncPlan casar por `name` mesmo com `ruleKey`)  → 'TC-B5 …'  FALHA
@@ -89,7 +92,10 @@ check('TC-F5-4: estado do cliente NUNCA entra no plano (só CONTENT_FIELDS)', ()
   for (const proibido of ['enabled', 'notify', 'cooldownMinutes']) {
     assert.ok(!campos.includes(proibido), `'${proibido}' é estado do cliente e vazou para o plano`);
   }
-  assert.deepStrictEqual(campos.sort(), ['criticality', 'field', 'operator', 'value']);
+  // `connectorType` é conteúdo (a regra declara de que fonte trata) e por isso
+  // está SEMPRE no plano — inclusive como `null`, que é o que faz o diff
+  // convergir a regra que herda o cabeçalho do pack.
+  assert.deepStrictEqual(campos.sort(), ['connectorType', 'criticality', 'field', 'operator', 'value']);
 });
 
 check('TC-F5-4b: contentOf DESCARTA estado mesmo quando presente na entrada (mutação M4)', () => {
@@ -103,9 +109,40 @@ check('TC-F5-4b: contentOf DESCARTA estado mesmo quando presente na entrada (mut
   };
   assert.deepStrictEqual(
     Object.keys(packs.contentOf(comEstado)).sort(),
-    ['criticality', 'field', 'operator', 'value'],
+    ['connectorType', 'criticality', 'field', 'operator', 'value'],
     'contentOf deixou passar campo que é do cliente (ou metadado) — ADR-0022 violado'
   );
+});
+
+check('TC-F5-4c: connectorType efetivo — a regra manda, o cabeçalho é o default', () => {
+  const pack = { packId: 'p', name: 'P', area: 'SECURITY', version: '1', connectorType: 'AUDITLOG', rules: [] };
+  // Sem pack, a linha do banco vale por si (é assim que o `before` do diff lê).
+  assert.strictEqual(packs.effectiveConnectorType({ connectorType: 'CF_EVENTS' }), 'CF_EVENTS');
+  assert.strictEqual(packs.effectiveConnectorType({}), null);
+  // Com pack: herda o cabeçalho, e a declaração da regra vence.
+  assert.strictEqual(packs.effectiveConnectorType({}, pack), 'AUDITLOG');
+  assert.strictEqual(packs.effectiveConnectorType({ connectorType: 'CF_EVENTS' }, pack), 'CF_EVENTS');
+  // Aparado: espaço de borda deixaria de casar por igualdade em todo consumidor.
+  assert.strictEqual(packs.effectiveConnectorType({ connectorType: '  AUDITLOG  ' }), 'AUDITLOG');
+  assert.strictEqual(packs.effectiveConnectorType({ connectorType: '   ' }), null);
+});
+
+check('TC-F5-4d: diff do connectorType converge UMA vez e depois é no-op', () => {
+  const catalogo = {
+    packId: 'p', name: 'P', area: 'SECURITY', version: '2', connectorType: 'AUDITLOG',
+    rules: [{ ruleKey: 'k', name: 'R', field: 'eventType', operator: 'EQ', value: 'x', criticality: 'HIGH' }],
+  };
+  const instalada = (tipo) => ([{
+    ID: 'r1', name: 'R', ruleKey: 'k', origin: 'PACK', enabled: true,
+    field: 'eventType', operator: 'EQ', value: 'x', criticality: 'HIGH', connectorType: tipo,
+  }]);
+  // 1ª passada: a regra herda o cabeçalho e a coluna ainda está vazia.
+  const antes = packs.syncPlan(catalogo, instalada(null));
+  assert.strictEqual(antes.toUpdate.length, 1, 'o default do cabeçalho não entrou no diff');
+  assert.strictEqual(antes.toUpdate[0].content.connectorType, 'AUDITLOG');
+  // 2ª passada: nada mudou de fato — sync que republica a cada tick polui a trilha.
+  assert.strictEqual(packs.syncPlan(catalogo, instalada('AUDITLOG')).toUpdate.length, 0,
+    'o sync voltou a "atualizar" uma regra idêntica — o default não está sendo resolvido dos dois lados');
 });
 
 check('TC-F5-4: regra nova do catálogo é criada', () => {
@@ -123,6 +160,18 @@ check('TC-F5-6: cópia do cliente (origin USER) é INTOCADA pelo sync', () => {
   const plan = packs.syncPlan(packV2, instaladas());
   const todas = [...plan.toUpdate, ...plan.toDeactivate].map((r) => r.name);
   assert.ok(!todas.some((n) => n.startsWith('Cópia')), 'cópia do cliente entrou no plano de sync');
+});
+
+check('TC-F5-6c: pack DESCONTINUADO desativa só as regras PACK — a linha USER com pack_packId fica fora do plano', () => {
+  // O SELECT do pack-sync filtra só por pack_packId: uma linha USER criada com o
+  // pack_packId do pack chega ao syncPlan, e o ramo do descontinuado não pode
+  // desligá-la.
+  const plan = packs.syncPlan({ ...packV2, deprecated: { replacedBy: ['p2'] } }, instaladas());
+  assert.deepStrictEqual(plan.toDeactivate.map((r) => r.ID).sort(), ['r1', 'r2', 'r9'],
+    `o descontinuado desativaria ${plan.toDeactivate.map((r) => r.ID).join(', ')}`);
+  assert.ok(!plan.toDeactivate.some((r) => r.ID === 'u1'), 'o descontinuado desativaria a cópia do CLIENTE');
+  assert.deepStrictEqual([plan.toCreate.length, plan.toUpdate.length, plan.toKey.length], [0, 0, 0],
+    'o descontinuado criou, atualizou ou migrou regra');
 });
 
 check('TC-F5-4: 2º sync sobre o estado já atualizado não gera trabalho (idempotente)', () => {
@@ -210,13 +259,29 @@ check('TC-B5c: assertValid exige ruleKey presente e único', () => {
 });
 
 check('TC-F5-5: CONTENT_FIELDS é a fonte única da dimensão conteúdo', () => {
-  assert.deepStrictEqual(packs.CONTENT_FIELDS, ['field', 'operator', 'value', 'criticality', 'definition']);
+  assert.deepStrictEqual(packs.CONTENT_FIELDS, ['field', 'operator', 'value', 'criticality', 'definition', 'connectorType']);
   // O guard do service e o sync leem a MESMA lista — se alguém adicionar um
   // campo de conteúdo só num dos lados, este teste denuncia.
   const svc = require('node:fs').readFileSync(require('node:path').join(__dirname, '../../srv/service.js'), 'utf8');
   assert.match(svc, /CONTENT_FIELDS/, 'o guard do service não usa CONTENT_FIELDS');
   assert.ok(!/\['field',\s*'operator',\s*'value',\s*'criticality'\]/.test(svc),
     'service.js duplica a lista de campos de conteúdo em vez de importar CONTENT_FIELDS');
+});
+
+check('TC-F5-5b: o SELECT do sync traz TODA a dimensão conteúdo', () => {
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '../../srv/lib/pack-sync.js'), 'utf8');
+  // Coluna de conteúdo que falte no SELECT das regras instaladas chega ao diff
+  // como `undefined` e o campo aparece como "mudado" em TODA passada: o sync
+  // republica versões idênticas para sempre, e a trilha de auditoria vira ruído.
+  // O caso é estrutural de propósito — o pack real do harness abaixo não tem
+  // regra de árvore, então nenhum caso funcional daqui discriminaria a falta de
+  // `definition`.
+  const linha = src.split('\n').find((l) => /\.columns\(.*'ruleKey'.*'origin'/.test(l));
+  assert.ok(linha, 'o SELECT de regras instaladas do sync mudou de forma — reveja este teste');
+  for (const campo of packs.CONTENT_FIELDS) {
+    assert.ok(linha.includes(`'${campo}'`),
+      `o SELECT do sync não traz '${campo}' — diff eterno nesse campo`);
+  }
 });
 
 check('TC-F5-4: pack inválido não gera plano (falha alto antes de escrever)', () => {
@@ -232,11 +297,14 @@ check('normalizeValue: array do catálogo vira JSON string (comparável ao banco
 
 // ── Conferência do catálogo real (o bump que corrige o tenant DEV) ──────────
 
-check('baseline foi bumpado para 1.0.2 com ruleKey em todas as regras (Frente B)', () => {
+check('baseline descontinuada em 2.0.0, substituída pelas 4 áreas, com ruleKey em todas as regras', () => {
   packs._resetCache();
   const pack = packs.byId('btp-audit-baseline');
   assert.ok(pack, 'pack baseline sumiu do catálogo');
-  assert.strictEqual(pack.version, '1.0.2', 'sem bump de versão o pack-sync não propaga a chave aos tenants');
+  assert.strictEqual(pack.version, '2.0.0', 'sem bump de versão o pack-sync não esvazia a baseline dos tenants');
+  assert.deepStrictEqual(pack.deprecated?.replacedBy,
+    ['btp-auditlog-identity', 'btp-auditlog-security', 'btp-auditlog-compliance', 'btp-auditlog-platform'],
+    'a baseline descontinuada não aponta para as 4 áreas — o 409 do install devolveria o destino errado');
   // O catálogo é bilíngue; o canônico que o banco grava é o en ([ADR-0032]).
   const regra = pack.rules.find((r) => /service key/i.test(packs.canonicalText(r.name)));
   assert.ok(regra, 'regra de service key não encontrada');
@@ -298,7 +366,7 @@ async function reset(db) {
 }
 
 const NOW = '2026-08-08T10:00:00.000Z';
-const CATALOG = () => packs.byId('btp-audit-baseline');
+const CATALOG = () => packs.byId('harness-baseline');
 /** ruleKey → posição editorial no arquivo do pack (a ordem que vira `sortOrder`). */
 const catalogKeys = () => CATALOG().rules.map((r) => r.ruleKey);
 
@@ -353,6 +421,9 @@ async function seedInstalledPack(db, { version, matrixId = null } = {}) {
 }
 
 async function main() {
+  // Catálogo da APLICAÇÃO: a fixture do harness (PLAN §3.8). A metade DECISÃO
+  // já rodou acima, no nível do módulo, sobre packs inline e o catálogo real.
+  packs._setPacksDir(path.join(ROOT, 'test', 'fixtures', 'packs'));
   const db = await bootDb();
   const { SELECT, INSERT, UPDATE } = cds.ql;
   const pack = CATALOG();

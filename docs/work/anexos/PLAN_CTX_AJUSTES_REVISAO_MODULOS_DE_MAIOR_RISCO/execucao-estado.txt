@@ -1,0 +1,110 @@
+Estado de partida — PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_FRONTEIRA (onda 0)
+registrado em: 2026-09-12T02:31:41-0300
+
+## backend (mav-context-engine)
+HEAD aa93281
+ M TEMPLATE_VERSION
+ M _i18n/messages.properties
+ M _i18n/messages_en.properties
+ M _i18n/messages_pt.properties
+ M db/schema.cds
+ M docs/INDEX.md
+ M docs/ROTEIRO_IMPLEMENTACAO.md
+ M docs/api/00_Contrato_de_Erro.md
+ M docs/api/01_Motor_de_Regras.md
+ M docs/api/03_Classificacao_e_Notificacao.md
+ M docs/api/05_Autorizacao_e_Onboarding.md
+ M docs/api/07_IA_Copiloto.md
+ M docs/api/openapi/ai-assist.v1.json
+ M docs/api/requests/01_motor_de_regras.http
+ M docs/api/requests/ia.http
+ M docs/api/requests/onboarding.http
+ M docs/debt/DIVIDAS_PENDENTES.md
+ M docs/debt/DIVIDAS_REPRESADAS.md
+ M docs/debt/DIVIDA_TECNICA_CONSOLIDADA.md
+ M docs/features/01_Regras_Versoes_Matrizes.md
+ M docs/features/02_Content_Packs.md
+ M docs/process/CHANGELOG.md
+ M docs/process/REVIEW_GUIDE.md
+ M docs/process/templates/TEMPLATE_PLAN_REVISAO.md
+ M docs/runtime/ENVIRONMENT_PARAMS.md
+ M docs/standards/pitfalls.md
+ D docs/work/PLAN_CTX_COPILOT_MANUTENCAO_CONVERSAS.md
+ M docs/work/PLAN_CTX_PACKS_AUDITLOG_POR_AREA.md
+ D docs/work/PROMPT_CTX_COPILOT_MANUTENCAO_CONVERSAS.md
+ M docs/work/README.md
+ M docs/work/done/DIVIDA_TECNICA_RESOLVIDA.md
+ M docs/work/done/PLAN_CTX_COPILOT_ESCOPO_E_NAVEGACAO.md
+ M docs/work/done/PROMPT_CTX_COPILOT_ESCOPO_E_NAVEGACAO.md
+ M docs/work/done/PROMPT_CTX_COPILOT_REFINO.md
+ M srv/ai-service.cds
+ M srv/ai-service.js
+ M srv/connectors/scan.js
+ M srv/connectors/watchdog.js
+ M srv/lib/ai/context-builder-scoped.js
+ M srv/lib/ai/model-policy.js
+ M srv/lib/classifier.js
+ M srv/lib/content-packs.js
+ M srv/lib/destinations.js
+ M srv/lib/errors.js
+ M srv/lib/matrices.js
+ M srv/lib/pack-sync.js
+ M srv/lib/referential-integrity.js
+ M srv/lib/retention.js
+ M srv/lib/rule-definition.js
+ M srv/packs/btp-audit-baseline.v1.json
+ M srv/packs/btp-auditlog-corpus.v1.json
+ M srv/server.js
+ M srv/service.cds
+ M srv/service.js
+ M srv/worker/index.js
+ M test/fixtures/auditlog-payloads-referencia.json
+ M test/integration/test-ai-chat-surface.js
+ M test/integration/test-error-locale.js
+ M test/integration/test-rule-motor.js
+ M test/lib/test-env-registry.js
+ M test/lib/test-ia-conversa.js
+ M test/lib/test-matrices.js
+ M test/lib/test-pack-corpus.js
+ M test/lib/test-pack-sync.js
+ M test/lib/test-retention-coverage.js
+ M test/lib/test-retention.js
+ M test/lib/test-rule-dsl.js
+?? docs/operations/runbooks/RUNBOOK_DESCONTINUACAO_DE_PACK.md
+?? docs/work/PLAN_CTX_AFINIDADE_CONECTOR_POR_REGRA.md
+?? docs/work/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO.md
+?? docs/work/PROMPT_CTX_AFINIDADE_CONECTOR_POR_REGRA.md
+?? docs/work/PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_FRONTEIRA.md
+?? docs/work/PROMPT_CTX_PACKS_AUDITLOG_POR_AREA.md
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/
+?? docs/work/anexos/PLAN_CTX_COPILOT_OUTRO_AMBIENTE_E_TITULO/
+?? docs/work/anexos/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO/
+?? docs/work/done/DIVIDA_TECNICA_RESOLVIDA.md.antes-do-fecho.bak
+?? docs/work/done/PLAN_CTX_COPILOT_BIFURCAR_CONVERSA.md
+?? docs/work/done/PLAN_CTX_COPILOT_MANUTENCAO_CONVERSAS.md
+?? docs/work/done/PLAN_CTX_COPILOT_OUTRO_AMBIENTE_E_TITULO.md
+?? docs/work/done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md
+?? docs/work/done/PROMPT_CTX_COPILOT_BIFURCAR_CONVERSA.md
+?? docs/work/done/PROMPT_CTX_COPILOT_MANUTENCAO_CONVERSAS.md
+?? docs/work/done/PROMPT_CTX_COPILOT_OUTRO_AMBIENTE_E_TITULO.md
+?? docs/work/done/PROMPT_REVISAO_MODULOS_DE_MAIOR_RISCO.md
+?? scripts/medir-risco-revisao.js
+?? scripts/probe-afinidade-runtime.js
+?? scripts/probe-areas-runtime.js
+?? scripts/probe-copilot-titulo-runtime.js
+?? srv/ai/prompts/chat-branch.v1.md
+?? srv/ai/prompts/chat-scoped.v2.md
+?? srv/ai/prompts/chat-title.v1.md
+?? srv/packs/btp-auditlog-compliance.v1.json
+?? srv/packs/btp-auditlog-identity.v1.json
+?? srv/packs/btp-auditlog-platform.v1.json
+?? srv/packs/btp-auditlog-security.v1.json
+?? test/fixtures/packs/
+?? test/integration/test-rule-affinity.js
+?? test/lib/test-pack-areas.js
+
+## shell (mav-context-engine-shell)
+HEAD 146810e
+ M apps/ctx-onboarding/webapp/controller/Wizard.controller.js
+ M apps/shared/css/base.css
+ M tools/test-verbos-runtime.js

@@ -20,8 +20,9 @@ A separação regra × matriz resolve a dor de "editei uma condição e mudei o 
 ## Conceitos e vocabulário
 
 - **Regra** — definição de monitoramento no catálogo do tenant. Sozinha, não detecta nada: só é avaliada quando vinculada a uma matriz publicada e ativa.
+- **Fonte de dados da regra** — o tipo de sistema que aquela regra lê (Audit Log do BTP, eventos do Cloud Foundry…). A condição é escrita sobre o vocabulário daquele conector, então a regra diz a qual deles pertence; deixar em branco significa "qualquer fonte".
 - **Versão publicada (da regra)** — snapshot congelado do conteúdo da regra; publicar congela, editar cria rascunho novo.
-- **Matriz** — a unidade de ativação: conjunto de regras + fontes + destinatários de notificação. É ela que se publica e se ativa.
+- **Matriz** — a unidade de ativação: conjunto de regras + fontes + destinatários de notificação. É ela que se publica e se ativa. A matriz é a **área** (gestão de acessos, segurança, conformidade) e pode reunir, ao mesmo tempo, as variantes da mesma detecção para fontes diferentes.
 - **Versão da matriz** — snapshot congelado da composição da matriz no momento da publicação.
 - **Dormente** — matriz que nunca foi publicada: não avalia nada, nem em rascunho.
 
@@ -47,6 +48,8 @@ A separação regra × matriz resolve a dor de "editei uma condição e mudei o 
 - **Publicar ≠ ativar** — dois atos distintos, sempre; a ativação é exclusiva do cliente (fixo do produto, [ADR-0024](../architecture/adr/ADR-0024-matrizes-de-regras-como-unidade-de-ativacao.md)).
 - **Nome de matriz é único** no tenant (constraint de banco).
 - **Achado é por (evento, regra, matriz)**: o mesmo evento casando com a mesma regra em duas matrizes gera **dois achados** — deliberado, cada matriz tem seu público e seu relatório.
+- **Cada regra é avaliada só nas fontes do tipo que ela declara.** Numa varredura de Audit Log, as regras marcadas para eventos do Cloud Foundry ficam de fora, e vice-versa; regra sem fonte declarada é avaliada em todas. Quando o produto não sabe o tipo da fonte, avalia tudo — deixar de detectar por causa de um filtro é pior que avaliar a mais.
+- **A fonte da regra é conteúdo, não interruptor**: trocá-la só muda a detecção depois de publicar a regra e a matriz. Vincular uma regra a uma matriz restrita a outro tipo de fonte é recusado na hora, porque ali ela nunca seria avaliada.
 - Versão publicada é **imutável**; reverter é republicar conteúdo anterior como versão nova.
 
 ## Onde vive tecnicamente (ponte)

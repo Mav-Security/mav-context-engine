@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 'use strict';
 
-// TC-I18N-1/2/6/7a/7b/8/9/10/11 — o idioma da TELA chega ao backend, por
-// request HTTP real (cds.test), e o banco continua monolíngue.
+// TC-I18N-1/2/6/7a/7b/8/9/10/11 + TC-AREA-18 — o idioma da TELA chega ao
+// backend, por request HTTP real (cds.test), e o banco continua monolíngue.
 //
 // O que esta suíte protege, e por que cada bloco existe:
 //
@@ -31,6 +31,11 @@
 //   e) RENOMEAÇÃO DO CLIENTE É DO CLIENTE. TC-I18N-8 é o caso que a mutação
 //      M-I18N-4 (swap incondicional) derruba: traduzir por cima do texto que o
 //      cliente escolheu seria sobrescrever conteúdo dele na tela.
+//
+//   f) A IDENTIDADE DO TEXTO É (pack, ruleKey). A mesma `ruleKey` existe em
+//      mais de um pack; TC-AREA-18 serve duas linhas com a mesma chave, de
+//      packs diferentes, e exige o texto do pack de cada uma — com e sem
+//      `$select`. É o caso que a mutação M-AREA-11 (índice por chave nua) derruba.
 //
 // cds.test captura console.* (pitfall §6.5) → saída direta no fd 2.
 
@@ -164,7 +169,7 @@ const PT_ONLY = /[ãõçáéíóúâêôàÃÕÇÁÉÍÓÚÂÊÔÀ]/;
   });
 
   // ══ TC-I18N-7/8/9: texto de pack ═════════════════════════════════════════
-  const PACK = 'btp-audit-baseline';
+  const PACK = 'btp-auditlog-identity';
   const catalogo = packs.byId(PACK);
   const primeira = catalogo.rules[0];
 
@@ -295,6 +300,57 @@ const PT_ONLY = /[ãõçáéíóúâêôàÃÕÇÁÉÍÓÚÂÊÔÀ]/;
     // E o caso legítimo continua passando (a guarda não ficou paranoica).
     const ok = { ...duplicado, rules: [duplicado.rules[0], { ...duplicado.rules[1], name: { pt: 'Outro', en: 'Other name' } }] };
     assert.strictEqual(packs.assertValid(ok), true, 'pack válido foi recusado');
+  });
+
+  // ══ TC-AREA-18: texto por (pack, ruleKey) ════════════════════════════════
+  // No fim da suíte de propósito: instalar a security acrescenta uma segunda
+  // matriz `origin MAV`, e TC-I18N-9b conta com a da identity sozinha.
+  await check('TC-AREA-18: a mesma ruleKey em dois packs — cada linha recebe o texto pt do SEU pack', async () => {
+    // `trust-config-changed` existe na baseline descontinuada e na security. A
+    // baseline ordena ANTES da security por packId: com índice por ruleKey nua a
+    // security sobrescreveria a entrada, e a linha da baseline — cujo texto
+    // gravado a security não conhece — voltaria em inglês (M-AREA-11).
+    const KEY = 'trust-config-changed';
+    const security = packs.byId('btp-auditlog-security');
+    const baseline = packs.byId('btp-audit-baseline');
+    const regraSecurity = security?.rules.find((r) => r.ruleKey === KEY);
+    const regraBaseline = baseline?.rules.find((r) => r.ruleKey === KEY);
+    assert.ok(regraSecurity && regraBaseline, `fixture: '${KEY}' tem de existir na security e na baseline`);
+    assert.notStrictEqual(regraSecurity.name.pt, regraBaseline.name.pt,
+      'fixture: com o mesmo nome pt nos dois packs o caso não discriminaria');
+
+    await POST('/main/installContentPack', { packId: 'btp-auditlog-security' });
+    // Tenant que instalou a baseline antes da descontinuação: o install dela
+    // agora é 409, então a linha de instalação e a regra entram pelo banco.
+    await db.run(cds.ql.INSERT.into('mav.context.ContentPacks').entries({
+      packId: 'btp-audit-baseline', version: '2.0.0', area: 'SECURITY',
+      name: baseline.name.en, installedAt: '2026-09-11T00:00:00.000Z',
+    }));
+    await db.run(cds.ql.INSERT.into(R).entries({
+      ID: cds.utils.uuid(), origin: 'PACK', pack_packId: 'btp-audit-baseline', ruleKey: KEY,
+      name: regraBaseline.name.en, description: regraBaseline.description.en,
+      field: 'eventType', operator: 'CONTAINS', value: 'trust', criticality: 'CRITICAL',
+    }));
+
+    const filtro = '/main/Rules?$filter=' + encodeURIComponent(`ruleKey eq '${KEY}'`);
+    const linhas = (await GET(filtro, 'pt-BR')).data.value;
+    assert.strictEqual(linhas.length, 2, `esperava a linha da security e a da baseline, vieram ${linhas.length}`);
+    assert.deepStrictEqual(
+      Object.fromEntries(linhas.map((l) => [l.pack_packId, l.name])),
+      { 'btp-auditlog-security': regraSecurity.name.pt, 'btp-audit-baseline': regraBaseline.name.pt },
+      'alguma linha não recebeu o nome pt do próprio pack — o índice voltou a casar por ruleKey nua (M-AREA-11)');
+    assert.deepStrictEqual(
+      Object.fromEntries(linhas.map((l) => [l.pack_packId, l.description])),
+      { 'btp-auditlog-security': regraSecurity.description.pt, 'btp-audit-baseline': regraBaseline.description.pt },
+      'alguma linha não recebeu a descrição pt do próprio pack');
+
+    // Sob `$select` a projeção não traz `pack_packId`: o `before` o acrescenta
+    // para o swap achar o pack, e o `after` o remove da resposta.
+    const sel = (await GET(`${filtro}&$select=name,description`, 'pt-BR')).data.value;
+    assert.deepStrictEqual(sel.map((l) => l.name).sort(), [regraSecurity.name.pt, regraBaseline.name.pt].sort(),
+      'sob $select=name,description alguma linha não recebeu o nome pt do próprio pack');
+    const vazou = sel.filter((l) => Object.prototype.hasOwnProperty.call(l, 'pack_packId'));
+    assert.strictEqual(vazou.length, 0, 'o after não removeu o pack_packId que o before acrescentou ao $select');
   });
 
   process.exit(failures === 0 ? 0 : 1);

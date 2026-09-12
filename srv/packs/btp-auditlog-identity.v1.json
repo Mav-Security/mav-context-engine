@@ -1,0 +1,629 @@
+{
+  "packId": "btp-auditlog-identity",
+  "name": {
+    "pt": "BTP Audit Log — Gestão de acessos",
+    "en": "BTP Audit Log — Access management"
+  },
+  "area": "IDENTITY",
+  "version": "1.0.0",
+  "baselineProtected": false,
+  "description": {
+    "pt": "Quem ganhou ou perdeu acesso no SAP BTP, e quem fez isso: grupos de autorização, atribuições a usuários, autoatribuição e ações em massa sobre identidades. Para quem gere identidades e acessos.",
+    "en": "Who gained or lost access in SAP BTP, and who did it: authorization groups, user assignments, self-assignment and mass actions on identities. For whoever manages identities and access."
+  },
+  "rules": [
+    {
+      "ruleKey": "mass-role-revoke",
+      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=MASS_ROLE_REVOKE_AUDITLOG",
+      "connectorType": "AUDITLOG",
+      "name": {
+        "pt": "Revogação em massa de grupos de autorização",
+        "en": "Mass role collection revocation"
+      },
+      "description": {
+        "pt": "Um mesmo ator humano remove grupos de autorização de 3 ou mais principals distintos em 5 minutos, agrupado por ator. A revogação em massa deixa pessoas sem acesso e pode isolar quem reagiria a um ataque em curso.",
+        "en": "One human actor removes role collections from 3 or more distinct principals within 5 minutes, grouped by actor. Mass revocation locks people out and can isolate whoever would react to an attack in progress."
+      },
+      "criticality": "MEDIUM",
+      "cooldownMinutes": 60,
+      "notify": true,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "objectTypeNorm",
+              "op": "eq",
+              "value": "xsrolecollection2user"
+            },
+            {
+              "field": "crudType",
+              "op": "eq",
+              "value": "DELETE"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        },
+        "aggregate": {
+          "window": "5m",
+          "groupBy": [
+            "actorId"
+          ],
+          "metric": "distinctCount",
+          "threshold": {
+            "op": "gte",
+            "value": 3
+          },
+          "distinctField": "targetUserId"
+        }
+      }
+    },
+    {
+      "ruleKey": "mass-user-delete",
+      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=MASS_USER_DELETE_AUDITLOG",
+      "connectorType": "AUDITLOG",
+      "name": {
+        "pt": "Exclusão em massa de usuários",
+        "en": "Mass user deletion"
+      },
+      "description": {
+        "pt": "Mesmo ator humano com 3 ou mais exclusões de usuário em 5 minutos, agrupado por ator. Exclusão em massa corta o acesso da equipe e apaga contas que o atacante criou e usou, dificultando identificar o responsável.",
+        "en": "Same human actor with 3 or more user deletions in 5 minutes, grouped by actor. Mass deletion cuts off team access and erases accounts an attacker created and used, making attribution harder."
+      },
+      "criticality": "MEDIUM",
+      "cooldownMinutes": 60,
+      "notify": true,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "objectTypeNorm",
+              "op": "eq",
+              "value": "scim user"
+            },
+            {
+              "field": "crudType",
+              "op": "eq",
+              "value": "DELETE"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        },
+        "aggregate": {
+          "window": "5m",
+          "groupBy": [
+            "actorId"
+          ],
+          "metric": "count",
+          "threshold": {
+            "op": "gte",
+            "value": 3
+          }
+        }
+      }
+    },
+    {
+      "ruleKey": "access-principal-grant-self",
+      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=ACCESS_PRINCIPAL_GRANT_SELF_AUDITLOG",
+      "connectorType": "AUDITLOG",
+      "name": {
+        "pt": "Autoatribuição de grupo de autorização",
+        "en": "Self-granted role collection"
+      },
+      "description": {
+        "pt": "Um ator humano atribui um grupo de autorização a si mesmo — quem concede e quem recebe são o mesmo identificador. Não há aprovador independente, e o padrão é típico de escalada após comprometimento de conta.",
+        "en": "A human actor grants a role collection to themselves — the granting and the receiving identifiers are the same. No independent approver is involved, and the pattern is typical of escalation after an account compromise."
+      },
+      "criticality": "CRITICAL",
+      "cooldownMinutes": 15,
+      "notify": true,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "objectTypeNorm",
+              "op": "eq",
+              "value": "xsrolecollection2user"
+            },
+            {
+              "field": "crudType",
+              "op": "eq",
+              "value": "CREATE"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            },
+            {
+              "field": "onBehalfOf",
+              "op": "exists"
+            },
+            {
+              "field": "targetUserId",
+              "op": "exists"
+            },
+            {
+              "field": "onBehalfOf",
+              "op": "eq",
+              "valueField": "targetUserId"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "ruleKey": "access-principal-revoke-self",
+      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=ACCESS_PRINCIPAL_REVOKE_SELF_AUDITLOG",
+      "connectorType": "AUDITLOG",
+      "name": {
+        "pt": "Autorrevogação de grupo de autorização",
+        "en": "Self-revoked role collection"
+      },
+      "description": {
+        "pt": "Um ator humano remove a si mesmo de um grupo de autorização — quem revoga e quem perde o privilégio são o mesmo identificador. Pode ser break-glass legítimo ou remoção da própria trilha; a regra não separa os dois.",
+        "en": "A human actor removes themselves from a role collection — the revoking and the losing identifiers are the same. It can be legitimate break-glass cleanup or someone erasing their own trail; the rule does not separate the two."
+      },
+      "criticality": "CRITICAL",
+      "cooldownMinutes": 15,
+      "notify": true,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "objectTypeNorm",
+              "op": "eq",
+              "value": "xsrolecollection2user"
+            },
+            {
+              "field": "crudType",
+              "op": "eq",
+              "value": "DELETE"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            },
+            {
+              "field": "onBehalfOf",
+              "op": "exists"
+            },
+            {
+              "field": "targetUserId",
+              "op": "exists"
+            },
+            {
+              "field": "onBehalfOf",
+              "op": "eq",
+              "valueField": "targetUserId"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "ruleKey": "access-group-delete",
+      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=ACCESS_GROUP_DELETE_AUDITLOG",
+      "connectorType": "AUDITLOG",
+      "name": {
+        "pt": "Exclusão de grupo de autorização",
+        "en": "Role collection deleted"
+      },
+      "description": {
+        "pt": "Um ator humano exclui um grupo de autorização, levando junto todas as atribuições de principals. Pode derrubar o acesso de administradores legítimos ou apagar a trilha de um grupo criado pelo próprio atacante.",
+        "en": "A human actor deletes a role collection, taking every principal assignment with it. It can lock out legitimate administrators or erase the trail of a collection the attacker created."
+      },
+      "criticality": "CRITICAL",
+      "cooldownMinutes": 15,
+      "notify": true,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "objectTypeNorm",
+              "op": "eq",
+              "value": "xsrolecollection"
+            },
+            {
+              "field": "crudType",
+              "op": "eq",
+              "value": "DELETE"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "ruleKey": "access-group-role-add",
+      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=ACCESS_GROUP_ROLE_ADD_AUDITLOG",
+      "connectorType": "AUDITLOG",
+      "name": {
+        "pt": "Inclusão de role em grupo de autorização",
+        "en": "Role added to role collection"
+      },
+      "description": {
+        "pt": "Um ator humano faz uma role passar a compor um grupo de autorização existente. Amplia os privilégios de todos os membros de uma vez, sem gerar nenhum evento de concessão individual — o caminho clássico de escalada.",
+        "en": "A human actor adds a role to an existing role collection. It widens privileges for every member at once without producing a single individual grant event — the classic escalation path."
+      },
+      "criticality": "HIGH",
+      "cooldownMinutes": 30,
+      "notify": true,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "objectTypeNorm",
+              "op": "eq",
+              "value": "xsrolecollection2role"
+            },
+            {
+              "field": "crudType",
+              "op": "eq",
+              "value": "CREATE"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "ruleKey": "access-group-role-remove",
+      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=ACCESS_GROUP_ROLE_REMOVE_AUDITLOG",
+      "connectorType": "AUDITLOG",
+      "name": {
+        "pt": "Remoção de role de grupo de autorização",
+        "en": "Role removed from role collection"
+      },
+      "description": {
+        "pt": "Um ator humano faz uma role deixar de compor um grupo de autorização. Pode quebrar operação legítima e pode ocultar privilégio: o principal continua no grupo, mas o privilégio some sem evento de revogação.",
+        "en": "A human actor removes a role from a role collection. It can break legitimate operations and can hide privilege: the principal stays in the collection while the privilege disappears with no revocation event."
+      },
+      "criticality": "HIGH",
+      "cooldownMinutes": 30,
+      "notify": true,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "objectTypeNorm",
+              "op": "eq",
+              "value": "xsrolecollection2role"
+            },
+            {
+              "field": "crudType",
+              "op": "eq",
+              "value": "DELETE"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "ruleKey": "access-principal-grant",
+      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=ACCESS_PRINCIPAL_GRANT_AUDITLOG",
+      "connectorType": "AUDITLOG",
+      "name": {
+        "pt": "Atribuição de grupo de autorização a principal",
+        "en": "Role collection granted to a principal"
+      },
+      "description": {
+        "pt": "Um ator humano dá a um principal os privilégios agregados em um grupo de autorização. É a concessão direta de privilégio — as demais regras de grupo de autorização são preparação para esta ou consequência dela.",
+        "en": "A human actor gives a principal the privileges bundled in a role collection. This is the direct grant of privilege — every other role collection rule is either preparation for it or a consequence of it."
+      },
+      "criticality": "HIGH",
+      "cooldownMinutes": 30,
+      "notify": true,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "objectTypeNorm",
+              "op": "eq",
+              "value": "xsrolecollection2user"
+            },
+            {
+              "field": "crudType",
+              "op": "eq",
+              "value": "CREATE"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "ruleKey": "access-group-create",
+      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=ACCESS_GROUP_CREATE_AUDITLOG",
+      "connectorType": "AUDITLOG",
+      "name": {
+        "pt": "Criação de grupo de autorização",
+        "en": "Role collection created"
+      },
+      "description": {
+        "pt": "Um ator humano cria um grupo de autorização. É o primeiro passo para montar um perfil de privilégios fora da governança e precondição de escalada: criar o grupo, agregar roles e atribuí-lo a si mesmo.",
+        "en": "A human actor creates a role collection. It is the first step in assembling a privilege profile outside governance and a precondition for escalation: create it, add roles, then grant it to yourself."
+      },
+      "criticality": "MEDIUM",
+      "cooldownMinutes": 60,
+      "notify": true,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "objectTypeNorm",
+              "op": "eq",
+              "value": "xsrolecollection"
+            },
+            {
+              "field": "crudType",
+              "op": "eq",
+              "value": "CREATE"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "ruleKey": "access-principal-revoke",
+      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=ACCESS_PRINCIPAL_REVOKE_AUDITLOG",
+      "connectorType": "AUDITLOG",
+      "name": {
+        "pt": "Revogação de grupo de autorização de principal",
+        "en": "Role collection revoked from a principal"
+      },
+      "description": {
+        "pt": "Um ator humano tira de um principal os privilégios agregados em um grupo de autorização. É o fim normal de um offboarding, mas também expõe o caso inverso: remover um administrador legítimo para abrir caminho à ação seguinte.",
+        "en": "A human actor takes the privileges bundled in a role collection away from a principal. It is the normal end of offboarding, but it also exposes the inverse case: removing a legitimate administrator to clear the way for the next action."
+      },
+      "criticality": "MEDIUM",
+      "cooldownMinutes": 60,
+      "notify": true,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "objectTypeNorm",
+              "op": "eq",
+              "value": "xsrolecollection2user"
+            },
+            {
+              "field": "crudType",
+              "op": "eq",
+              "value": "DELETE"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "ruleKey": "user-created",
+      "source": "srv/packs/btp-audit-baseline.v1.json ruleKey=user-created; sentinel rules-catalog/ACCESS/ACCESS_USER_CREATE/README.md:53",
+      "connectorType": "AUDITLOG",
+      "name": {
+        "pt": "Usuário criado",
+        "en": "User created"
+      },
+      "description": {
+        "pt": "Identidade criada no subaccount por uma pessoa (objeto scim user ou users do XSUAA). Acompanha onboarding legítimo e também persistência de invasor.",
+        "en": "Identity created in the subaccount by a person (XSUAA scim user or users object). It follows legitimate onboarding and also attacker persistence."
+      },
+      "criticality": "MEDIUM",
+      "cooldownMinutes": 60,
+      "notify": true,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "any": [
+                {
+                  "field": "objectTypeNorm",
+                  "op": "eq",
+                  "value": "scim user"
+                },
+                {
+                  "field": "objectTypeNorm",
+                  "op": "eq",
+                  "value": "users"
+                }
+              ]
+            },
+            {
+              "field": "crudType",
+              "op": "eq",
+              "value": "CREATE"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "ruleKey": "user-deleted",
+      "source": "sentinel rules-catalog/BEHAVIOR/MASS_USER_DELETE/AUDITLOG.md:200 (ACCESS_USER_DELETE, unitária)",
+      "connectorType": "AUDITLOG",
+      "name": {
+        "pt": "Usuário excluído",
+        "en": "User deleted"
+      },
+      "description": {
+        "pt": "Identidade removida do subaccount por uma pessoa. Offboarding legítimo é a rotina; fora dela, é apagamento de rastro ou sabotagem — a versão em massa é a regra mass-user-delete.",
+        "en": "Identity removed from the subaccount by a person. Legitimate offboarding is routine; outside it, it is trail wiping or sabotage — the mass version is the mass-user-delete rule."
+      },
+      "criticality": "MEDIUM",
+      "cooldownMinutes": 60,
+      "notify": true,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "any": [
+                {
+                  "field": "objectTypeNorm",
+                  "op": "eq",
+                  "value": "scim user"
+                },
+                {
+                  "field": "objectTypeNorm",
+                  "op": "eq",
+                  "value": "users"
+                }
+              ]
+            },
+            {
+              "field": "crudType",
+              "op": "eq",
+              "value": "DELETE"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "ruleKey": "access-group-update",
+      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=ACCESS_GROUP_UPDATE_AUDITLOG",
+      "connectorType": "AUDITLOG",
+      "name": {
+        "pt": "Alteração de grupo de autorização",
+        "en": "Role collection changed"
+      },
+      "description": {
+        "pt": "Um ator humano altera um grupo de autorização — o objeto em si, não seus vínculos de role ou de principal. Qualquer alteração dispara, sem dizer qual campo mudou; renomear um grupo mascara privilégio.",
+        "en": "A human actor changes a role collection — the object itself, not its role or principal bindings. Any change fires the rule without telling which field moved; renaming a collection masks privilege."
+      },
+      "criticality": "LOW",
+      "cooldownMinutes": 60,
+      "notify": false,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "objectTypeNorm",
+              "op": "eq",
+              "value": "xsrolecollection"
+            },
+            {
+              "field": "crudType",
+              "op": "eq",
+              "value": "UPDATE"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

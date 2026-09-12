@@ -68,13 +68,15 @@ Erros (envelope padrão — [00_Contrato_de_Erro.md](00_Contrato_de_Erro.md)): `
 | `message` | **sim** | A pergunta, texto livre. Acima de `AI_CHAT_INPUT_MAX_CHARS` → `ai_input_too_long` (400) antes de qualquer geração |
 | `scope` | não | `{ system, source, matrix }`, todos opcionais e independentes; nenhum = tenant inteiro. **Ignorado quando `conversation` vem** — o escopo é imutável depois da criação (§3.1). O app `ctx-copilot` declara **`system` e `source`**; `matrix` continua parte do contrato e é honrado como teto em toda conversa que o tenha gravado ([ADR-0038](../architecture/adr/ADR-0038-conversa-persistida-turno-deterministico.md) r.1) — chave ausente e chave vazia são o mesmo caso para o servidor |
 | `clientTurnId` | **sim** | UUID gerado pelo cliente **por envio** e reusado no retry — é a chave de idempotência do turno (§3.5) |
+| `branchOf` | não | **Bifurcação** (§3.8): a conversa de origem cujo contexto esta conversa herda. Só no 1º turno; com `conversation` presente é ignorado, como o `scope`. Tem de existir e ser do mesmo dono — senão `ai_conversation_not_found` / `ai_conversation_forbidden`, e nada é criado |
+| `branchContext` | não | O texto herdado, **exatamente como a tela o exibiu** (o `summary` de `prepareBranch`). Entrada do usuário: passa pela redação e pelo teto de 2.000 caracteres (`ai_branch_context_too_long`, 400). Só faz sentido com `branchOf` — sem origem validada, nada é gravado |
 
 O idioma da resposta vem da sessão do usuário (`Accept-Language`, propagado pelo shell), nunca de opção dentro do chat: conversa é diálogo na língua de trabalho de quem pergunta, e o turno registra em qual respondeu ([ADR-0038](../architecture/adr/ADR-0038-conversa-persistida-turno-deterministico.md) r.5).
 
 ### 3.0 `ChatResult`, campo a campo
 
 ```json
-{ "conversationId": "…", "seq": 4,
+{ "conversationId": "…", "title": null, "seq": 4,
   "content": "Nos últimos 7 dias houve 312 achados críticos, 37% acima…",
   "anchors": "[\"agg:criticality:CRITICAL\",\"series:current\",\"series:previous\"]",
   "outcome": "OK", "code": null, "message": null,
@@ -91,6 +93,7 @@ O idioma da resposta vem da sessão do usuário (`Accept-Language`, propagado pe
 | Campo | Significado |
 |---|---|
 | `conversationId` | A conversa — **devolvido inclusive no replay** do 1º turno, que é o único jeito de o cliente descobri-lo quando a primeira resposta se perdeu (§3.5) |
+| `title` | O título da conversa — **preenchido só no turno que a CRIOU** (e no replay dele); `null` nos seguintes. Existe para o cabeçalho da tela mostrar o título gerado sem esperar a lista recarregar. Um `null` aqui significa **não mudou**, nunca "sem título": o cliente não pode apagar o que já exibe |
 | `seq` | Posição na ordem total da conversa. Cada turno ocupa duas posições consecutivas em `AiMessages`: a pergunta do usuário e a resposta do assistente |
 | `content` | O texto da resposta. **Nulo** quando `outcome != 'OK'` |
 | `anchors` | JSON array (serializado) dos ids citáveis que a resposta usou — **já filtrados** contra a evidência do turno (§3.4) |
@@ -181,12 +184,31 @@ Envelope padrão — [00_Contrato_de_Erro.md](00_Contrato_de_Erro.md). Nenhum de
 | Código | Status | Quando |
 |---|---|---|
 | `ai_input_too_long` | 400 | `message` acima de `AI_CHAT_INPUT_MAX_CHARS`. Recusado antes de qualquer geração — nada persistido, nada cobrado |
+| `ai_branch_context_too_long` | 400 | `branchContext` acima de 2.000 caracteres (§3.8). Recusado antes de qualquer geração — nada persistido |
 | `ai_conversation_forbidden` | 403 | Tentativa de **continuar** conversa de outro dono. `Admin`/`TenantAdmin` leem todas, mas continuar segue sendo só das próprias (§4) |
 | `ai_scope_not_found` | 404 | `scope` aponta para `System`/`Source`/`RuleMatrix` inexistente no tenant. Verificado antes de gerar |
 | `ai_conversation_not_found` | 404 | `conversation` inexistente no tenant |
 | `ai_conversation_busy` | 409 | Outro turno concluiu entre as fases deste (§3.5). Recarregar a conversa e reenviar |
 
 Herdados da IA-F0: `ai_budget_exhausted` (429) e `ai_call_failed` (502).
+
+### 3.8 Bifurcar: `prepareBranch` e o contexto herdado
+
+`POST /ai/prepareBranch` · escopo `AI.Read`
+
+```json
+{ "conversation": "<uuid>" }
+```
+
+→ `{ "summary": "…", "sourceTitle": "…", "scope": { "system": "<uuid>", "source": null, "matrix": null }, "generated": true }`
+
+Bifurcar é abrir uma conversa **nova** que herda um resumo da atual. A atual não muda, e o escopo de cada uma continua imutável (§3.1) — a bifurcação não é escopo mutável, é outra unidade de auditoria com um registro de onde veio. O preparo só lê e gera, nada grava: pseudonimiza os últimos turnos da origem (`AI_CHAT_BRANCH_TURNS`), pede o resumo ao modelo (operação `copilot.branch`, teto de saída 200 tokens, prompt `chat-branch.v1`) e o devolve revertido, legível. `generated: false` quando a geração falhou, devolveu nada, ou `AI_CHAT_BRANCH_SUMMARY_GENERATED=false`: o resumo passa a ser o trecho literal das últimas mensagens, e a bifurcação funciona igual. Só o dono prepara — os mesmos erros de continuar a conversa.
+
+**O que a tela exibe é o que ela devolve.** O 1º `chat` da conversa nova leva `branchOf` e `branchContext` (§3), e o servidor os grava na conversa (`AiConversations.branchOf`, `branchContext`; na projeção, `branchOfId`, `branchOfTitle` e `branchContext`). Origem excluída depois deixa `branchOfTitle` nulo e a conversa bifurcada íntegra — o registro de origem não tem constraint, por decisão.
+
+Em **todo** turno da conversa bifurcada o texto herdado vai ao modelo pseudonimizado com o dicionário do turno, no bloco `INHERITED CONTEXT` do prompt `chat-scoped.v2` — como **fundo**, nunca como evidência: a regra do prompt proíbe tirar números, nomes ou datas dele. Na conversa comum o bloco vai vazio; é o estado normal.
+
+**Custo.** A geração do resumo acontece no preparo, fora de qualquer turno — não há trace onde somá-la; a linha rica `copilot.branch` em `AiConsumptionCounters` é a sede desse custo no extrato. O turno da conversa bifurcada paga o de sempre (plano + resposta, mais o título no 1º); o resumo entra como ~150 tokens de entrada por turno.
 
 ## 4. Ler a conversa: `conversationStats` e as projeções
 
@@ -201,7 +223,7 @@ Herdados da IA-F0: `ai_budget_exhausted` (429) e `ai_call_failed` (502).
 
 A function existe para que o painel de desempenho **nunca precise arrastar o texto das mensagens** para contar tokens: somar no banco custa uma consulta; paginar `LargeString` para somar no cliente custa a conversa inteira na rede a cada abertura de tela.
 
-`GET /ai/AiConversations` · `@readonly` — uma linha por conversa: `title` (a 1ª mensagem truncada em 120 chars — título gerado por IA seria custo por conversa para valor cosmético), `turns`, `lastAt`, `createdBy`, `createdAt` e o escopo achatado em `systemId`/`systemName`, `sourceId`/`sourceName`, `matrixId`/`matrixName`.
+`GET /ai/AiConversations` · `@readonly` — uma linha por conversa: `title` (**gerado por IA no 1º turno** a partir da pergunta: uma linha, ≤ 60 chars, no idioma da sessão, nomeando o assunto em vez de repetir a pergunta — operação `copilot.title`, teto de saída 40 tokens, em paralelo ao turno. Falha, filtro ou título imprestável caem na 1ª pergunta truncada em 120 chars, e `AI_CHAT_TITLE_GENERATED=false` devolve esse comportamento por completo. O usuário corrige pelo `renameConversation`), `turns`, `lastAt`, `createdBy`, `createdAt` e o escopo achatado em `systemId`/`systemName`, `sourceId`/`sourceName`, `matrixId`/`matrixName`.
 
 `GET /ai/AiMessages` · `@readonly` — `conversationId`, `seq`, `role` (`user` \| `assistant`), `content`, `traceId`, `clientTurnId`, `createdAt`.
 
@@ -297,9 +319,9 @@ A escrita é interna do handler: o serviço não tem caminho de escrita, e a pro
 
 Os templates vivem no repositório (`srv/ai/prompts/<id>.<versão>.md`) e o par (id, versão) é **imutável**: mudar o texto de um prompt publicado é criar `v2`, nunca editar o `v1`. A versão é chave do cache e do trace — editar no lugar faria explicações antigas serem servidas como se tivessem nascido do texto novo, e o trace mentiria sobre como o texto foi produzido.
 
-Hoje: `explain-finding.v1` (§2), `plan-analysis.v2` (o tradutor de pergunta em `AnalysisSpec`, §3.2 — é a versão que os turnos usam, e é a que anuncia a vista `inventory`) e `chat-scoped.v1` (a resposta da conversa, §3.3/§3.4).
+Hoje: `explain-finding.v1` (§2), `plan-analysis.v2` (o tradutor de pergunta em `AnalysisSpec`, §3.2 — é a versão que os turnos usam, e é a que anuncia a vista `inventory`), `chat-scoped.v2` (a resposta da conversa, §3.3/§3.4 — v2 = v1 + o bloco `INHERITED CONTEXT` da bifurcação, §3.8) e `chat-branch.v1` (o resumo herdado, §3.8; sem envelope JSON, como o `chat-title.v1`).
 
-`plan-analysis.v1` continua no repositório e continua carregável: cada trace grava a versão com que foi produzido, e um par (id, versão) que sumisse do disco deixaria os traces antigos apontando para um texto inexistente — a auditoria de um turno é lê-lo com o prompt que o gerou, não com o de hoje.
+`plan-analysis.v1` e `chat-scoped.v1` continuam no repositório e continuam carregáveis: cada trace grava a versão com que foi produzido, e um par (id, versão) que sumisse do disco deixaria os traces antigos apontando para um texto inexistente — a auditoria de um turno é lê-lo com o prompt que o gerou, não com o de hoje.
 
 ## 10. Contrato de skill (OpenAPI)
 

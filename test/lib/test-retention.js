@@ -20,6 +20,8 @@
 //                  deep-delete da Composition já encontra vazio.
 //   TC-RET-12      o campo novo `createdAt` prova seu valor: FAILED sem sentAt.
 //   TC-RET-13      counters: cutoff lexicográfico e período corrente intocável.
+//   TC-RET-14      bifurcação: expurgar a origem ANULA `branchOf` da bifurcada
+//                  (aresta do mapa de integridade) e a deixa viva com o texto.
 //
 // cds.test captura console.* (pitfall §6.5) → saída direta no fd 2.
 
@@ -234,6 +236,29 @@ const DIA = 86_400_000;
     }
     assert.strictEqual(await count(E.events, { ID: livre }), 0, 'evento livre não foi expurgado — o cursor não alcançou o fim');
     assert.ok(durou < 20000, `o laço demorou ${durou}ms — suspeita de giro em vazio`);
+  });
+
+  await check('TC-RET-14: expurgar a ORIGEM de uma bifurcação anula o ponteiro da bifurcada e a deixa viva', async () => {
+    const CONV = 'mav.context.AiConversations';
+    const origem = uuid();
+    const bifurcada = uuid();
+    const velho = iso(now - 400 * DIA);
+    await db.run(INSERT.into(CONV).entries([
+      { ID: origem, title: 'origem vencida', turns: 0, lastAt: velho, createdBy: 'ana@mav.com.br', createdAt: velho },
+      // A bifurcada é mais nova por construção — e é ela que ficaria com o
+      // ponteiro pendurado se o expurgo apagasse a origem sem anular.
+      { ID: bifurcada, title: 'bifurcada viva', turns: 0, lastAt: iso(now), createdBy: 'ana@mav.com.br', createdAt: iso(now),
+        branchOf_ID: origem, branchContext: 'Resumo herdado da origem.' },
+    ]));
+
+    await rodar(janelas());
+
+    assert.strictEqual(await count(CONV, { ID: origem }), 0, 'anti-vacuidade: a origem vencida tinha de ser expurgada');
+    const viva = await db.run(SELECT.one.from(CONV).columns('ID', 'branchOf_ID', 'branchContext').where({ ID: bifurcada }));
+    assert.ok(viva, 'a bifurcada foi expurgada junto com a origem — LIMPA onde o mapa diz ANULA');
+    assert.strictEqual(viva.branchOf_ID ?? null, null, 'o ponteiro para a origem expurgada ficou pendurado');
+    assert.strictEqual(viva.branchContext, 'Resumo herdado da origem.', 'o texto herdado é coluna da bifurcada e tem de ficar');
+    await db.run(DELETE.from(CONV).where({ ID: bifurcada }));
   });
 
   say('\n── TC-RET-7/8: janelas e política ──');

@@ -57,6 +57,21 @@
             "format": "uuid",
             "type": "string"
           },
+          "branchContext": {
+            "nullable": true,
+            "type": "string"
+          },
+          "branchOfId": {
+            "example": "01234567-89ab-cdef-0123-456789abcdef",
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "branchOfTitle": {
+            "maxLength": 120,
+            "nullable": true,
+            "type": "string"
+          },
           "createdAt": {
             "example": "2017-04-13T15:51:04.0000000Z",
             "format": "date-time",
@@ -269,6 +284,33 @@
         "title": "AiTraces",
         "type": "object"
       },
+      "AiAssistService.BranchPreview": {
+        "properties": {
+          "generated": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "scope": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AiAssistService.ScopeInput"
+              }
+            ],
+            "nullable": true
+          },
+          "sourceTitle": {
+            "maxLength": 120,
+            "nullable": true,
+            "type": "string"
+          },
+          "summary": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "title": "BranchPreview",
+        "type": "object"
+      },
       "AiAssistService.ChatResult": {
         "properties": {
           "anchors": {
@@ -345,6 +387,11 @@
             "format": "int32",
             "nullable": true,
             "type": "integer"
+          },
+          "title": {
+            "maxLength": 120,
+            "nullable": true,
+            "type": "string"
           },
           "truncated": {
             "nullable": true,
@@ -632,6 +679,8 @@
                   "createdBy desc",
                   "createdAt",
                   "createdAt desc",
+                  "branchContext",
+                  "branchContext desc",
                   "systemId",
                   "systemId desc",
                   "systemName",
@@ -643,7 +692,11 @@
                   "matrixId",
                   "matrixId desc",
                   "matrixName",
-                  "matrixName desc"
+                  "matrixName desc",
+                  "branchOfId",
+                  "branchOfId desc",
+                  "branchOfTitle",
+                  "branchOfTitle desc"
                 ],
                 "type": "string"
               },
@@ -665,12 +718,15 @@
                   "lastAt",
                   "createdBy",
                   "createdAt",
+                  "branchContext",
                   "systemId",
                   "systemName",
                   "sourceId",
                   "sourceName",
                   "matrixId",
-                  "matrixName"
+                  "matrixName",
+                  "branchOfId",
+                  "branchOfTitle"
                 ],
                 "type": "string"
               },
@@ -729,12 +785,15 @@
                   "lastAt",
                   "createdBy",
                   "createdAt",
+                  "branchContext",
                   "systemId",
                   "systemName",
                   "sourceId",
                   "sourceName",
                   "matrixId",
-                  "matrixName"
+                  "matrixName",
+                  "branchOfId",
+                  "branchOfTitle"
                 ],
                 "type": "string"
               },
@@ -1184,6 +1243,16 @@
             "application/json": {
               "schema": {
                 "properties": {
+                  "branchContext": {
+                    "nullable": true,
+                    "type": "string"
+                  },
+                  "branchOf": {
+                    "example": "01234567-89ab-cdef-0123-456789abcdef",
+                    "format": "uuid",
+                    "nullable": true,
+                    "type": "string"
+                  },
                   "clientTurnId": {
                     "example": "01234567-89ab-cdef-0123-456789abcdef",
                     "format": "uuid",
@@ -1358,6 +1427,52 @@
           }
         },
         "summary": "Invokes action explainFinding",
+        "tags": [
+          "Service Operations"
+        ]
+      }
+    },
+    "/prepareBranch": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "conversation": {
+                    "example": "01234567-89ab-cdef-0123-456789abcdef",
+                    "format": "uuid",
+                    "nullable": true,
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "description": "Action parameters"
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/AiAssistService.BranchPreview"
+                    }
+                  ],
+                  "nullable": true
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "$ref": "#/components/responses/error"
+          }
+        },
+        "summary": "Invokes action prepareBranch",
         "tags": [
           "Service Operations"
         ]

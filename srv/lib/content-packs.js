@@ -23,6 +23,10 @@ const ruleAttributes = require('./rule-attributes');
 const systemTypes = require('./system-types');
 
 const PACKS_DIR = path.join(__dirname, '..', 'packs');
+// Diretório LIDO por catalog(): variável de módulo para a costura de teste
+// `_setPacksDir` (harness de sync sobre fixture própria — nenhuma reorganização
+// de conteúdo do produto reescreve TC-M13..M15). Produção nunca a chama.
+let packsDir = PACKS_DIR;
 
 /** Vocabulário avaliável do produto (ADR-0034) — o default do gate. */
 function vocabularioAvaliavel() {
@@ -81,21 +85,44 @@ let cache = null;
 
 /**
  * Lê e devolve o catálogo (memoizado — os arquivos são estáticos no droplet).
+ *
+ * Conferido ANTES de memoizar, em duas camadas: a estrutura de CADA pack
+ * (`assertValid` — a mesma do install e do sync) e a consistência entre packs
+ * (`assertCatalogConsistent`). Catálogo reprovado nunca entra em cache, e toda
+ * chamada seguinte falha de novo nomeando o mesmo pack/regra. O boot do srv e
+ * do worker chamam catalog(): pack que o install ou o sync recusariam derruba o
+ * boot, em vez de cair no tenant (ADR-0022 r.1).
+ *
  * @returns {Array<object>} packs em ordem estável por packId
  */
 function catalog() {
   if (cache) return cache;
-  if (!fs.existsSync(PACKS_DIR)) return (cache = []);
-  const files = fs.readdirSync(PACKS_DIR).filter((f) => f.endsWith('.json')).sort();
-  cache = files.map((file) => {
-    const raw = fs.readFileSync(path.join(PACKS_DIR, file), 'utf8');
+  if (!fs.existsSync(packsDir)) return (cache = []);
+  const files = fs.readdirSync(packsDir).filter((f) => f.endsWith('.json')).sort();
+  const lidos = files.map((file) => {
+    const raw = fs.readFileSync(path.join(packsDir, file), 'utf8');
     try {
-      return JSON.parse(raw);
+      return { file, pack: JSON.parse(raw) };
     } catch (e) {
       throw invalidPack(`${file}: JSON malformado (${e.message})`);
     }
-  }).sort((a, b) => String(a.packId).localeCompare(String(b.packId)));
-  return cache;
+  }).sort((a, b) => String(a.pack?.packId).localeCompare(String(b.pack?.packId)));
+  // Pack que só o install ou o sync recusariam passaria pelo boot e derrubaria,
+  // no tenant, a passada inteira da política pack-sync. A mensagem do
+  // assertValid nomeia a regra; o prefixo nomeia o pack (ou o arquivo, quando
+  // o que falta é o próprio packId).
+  for (const { file, pack } of lidos) {
+    try {
+      assertValid(pack);
+    } catch (e) {
+      if (e.code !== 'content_pack_invalid') throw e;
+      const quem = typeof pack?.packId === 'string' && pack.packId ? pack.packId : file;
+      throw invalidPack(String(e.detail).startsWith(`${quem}:`) ? e.detail : `${quem}: ${e.detail}`);
+    }
+  }
+  const loaded = lidos.map((x) => x.pack);
+  assertCatalogConsistent(loaded);
+  return (cache = loaded);
 }
 
 /** Pack pelo id, ou `undefined`. */
@@ -138,6 +165,17 @@ function assertValid(pack, opts = {}) {
       throw invalidPack(`'connectorType' inválido: ${JSON.stringify(pack.connectorType)} (conhecidos: ${conhecidos.join(', ')})`);
     }
   }
+  // Pack DESCONTINUADO: continua no catálogo (o arquivo é a fixture histórica e o
+  // índice de texto das matrizes já instaladas), mas não é oferecido nem instalado,
+  // e o sync esvazia o que houver instalado. `replacedBy` aponta para onde o
+  // conteúdo foi — é o que o 409 devolve ao cliente.
+  if (pack.deprecated !== undefined) {
+    const rb = pack.deprecated?.replacedBy;
+    if (!Array.isArray(rb) || !rb.length || rb.some((id) => typeof id !== 'string' || !id)) {
+      throw invalidPack(`${pack.packId}: 'deprecated.replacedBy' obrigatório e não-vazio`);
+    }
+    if (rb.includes(pack.packId)) throw invalidPack(`${pack.packId}: 'deprecated.replacedBy' aponta para o próprio pack`);
+  }
   const names = new Set();
   const keys = new Set();
   pack.rules.forEach((rule, i) => {
@@ -151,6 +189,35 @@ function assertValid(pack, opts = {}) {
     if (!rule.ruleKey || typeof rule.ruleKey !== 'string') throw invalidPack(`regra '${nome}' sem 'ruleKey'`);
     if (keys.has(rule.ruleKey)) throw invalidPack(`ruleKey duplicado: '${rule.ruleKey}'`);
     keys.add(rule.ruleKey);
+    // GÊMEA: `twinOf` tem forma "<packId>/<ruleKey>" e aponta para OUTRO pack; a
+    // PARIDADE é conferida em catalog() (precisa dos dois packs).
+    if (rule.twinOf !== undefined) {
+      const m = /^([^/]+)\/([^/]+)$/.exec(String(rule.twinOf));
+      if (!m) throw invalidPack(`regra '${nome}': 'twinOf' deve ter a forma "<packId>/<ruleKey>"`);
+      if (m[1] === pack.packId) throw invalidPack(`regra '${nome}': gêmea no próprio pack`);
+    }
+    // ── AFINIDADE DE CONECTOR POR REGRA (a sede canônica) ──────────────────
+    // A matriz é a ÁREA e pode reunir variantes de vários conectores; quem diz
+    // de que fonte a regra trata é a REGRA. O cabeçalho do pack continua
+    // valendo como DEFAULT (e como afinidade da matriz gerenciada).
+    //
+    // Valor inventado seria pior que ausente pelo mesmo motivo do cabeçalho: a
+    // regra instalaria com um tipo que nenhuma fonte casa e nunca seria
+    // avaliada — alarme instalado e mudo.
+    if (rule.connectorType !== undefined && rule.connectorType !== null) {
+      const conhecidos = systemTypes.knownConnectorTypes();
+      const tipo = String(rule.connectorType).trim();
+      if (!tipo || !conhecidos.includes(tipo)) {
+        throw invalidPack(`regra '${nome}': 'connectorType' inválido: ${JSON.stringify(rule.connectorType)} (conhecidos: ${conhecidos.join(', ')})`);
+      }
+      // Cabeçalho tipado ⇒ matriz gerenciada tipada: uma regra de OUTRO tipo
+      // dentro dela nunca seria avaliada (é o que a guarda de vínculo do
+      // service recusa). Recusar no catálogo é achar isso no CI, e não no tenant.
+      const doPack = pack.connectorType ? String(pack.connectorType).trim() : null;
+      if (doPack && tipo !== doPack) {
+        throw invalidPack(`regra '${nome}': connectorType '${tipo}' ≠ cabeçalho do pack '${doPack}'`);
+      }
+    }
     // ── Um modo por regra, e a árvore SÓ dentro de `definition` (ADR-0033 r.2)
     // `when`/`aggregate` no TOPO compila (é uma árvore válida) e passaria daqui,
     // mas o install lê a árvore de `definition` e essa fica vazia: a regra
@@ -193,7 +260,7 @@ function assertValid(pack, opts = {}) {
  * FONTE ÚNICA: o guard do service, o diff do sync e o teste leem desta lista.
  * Campo novo entra aqui **ou** vira estado do cliente — nunca fica implícito.
  */
-const CONTENT_FIELDS = ['field', 'operator', 'value', 'criticality', 'definition'];
+const CONTENT_FIELDS = ['field', 'operator', 'value', 'criticality', 'definition', 'connectorType'];
 
 /**
  * `value` do catálogo pode ser array (IN_LIST) e `definition` pode ser objeto
@@ -205,10 +272,97 @@ function normalizeValue(value) {
   return String(value);
 }
 
-/** Extrai só a dimensão conteúdo, normalizada para comparação/escrita. */
-function contentOf(rule) {
+/**
+ * Afinidade de conector EFETIVA de uma regra de catálogo: a da regra manda; sem
+ * ela, o cabeçalho do pack é o default. Aparada — valor com espaço de borda
+ * deixa de casar por igualdade em todo consumidor (o filtro do classificador, o
+ * diff daqui, a guarda de vínculo do service) e a regra fica muda sem erro.
+ *
+ * PONTO ÚNICO: install, sync e diff leem daqui. Duas implementações da mesma
+ * resolução divergiriam, e a divergência apareceria como sync que "atualiza" as
+ * mesmas regras a cada tick.
+ *
+ * @param {object} rule  regra do catálogo (ou linha do banco, sem `pack`)
+ * @param {object} [pack] pack do catálogo, quando o default do cabeçalho vale
+ * @returns {string|null}
+ */
+function effectiveConnectorType(rule, pack = null) {
+  const bruto = rule?.connectorType ?? pack?.connectorType ?? null;
+  if (bruto === null || bruto === undefined) return null;
+  return String(bruto).trim() || null;
+}
+
+/**
+ * Consistência do catálogo INTEIRO — o que `assertValid` não enxerga, porque
+ * olha um pack por vez (a forma de `twinOf` e o "outro pack" ficam lá):
+ * `replacedBy` do descontinuado existe e é um pack vivo, e toda gêmea
+ * (`twinOf`) resolve para uma regra-casa que existe, não é gêmea, tem a mesma
+ * `ruleKey`, vive num pack vivo (quando a gêmea é viva) e tem a mesma condição
+ * nos dois modos (`definition`, ou `field`/`operator`/`value` na v1) e o mesmo
+ * `connectorType` efetivo. Lança `content_pack_invalid` nomeando pack/regra;
+ * roda dentro de catalog() antes de memoizar.
+ *
+ * @param {Array<object>} packs  catálogo lido (todos os packs)
+ */
+function assertCatalogConsistent(packs) {
+  const byId = new Map(packs.map((p) => [p.packId, p]));
+  for (const p of packs) {
+    for (const id of p.deprecated?.replacedBy ?? []) {
+      if (!byId.has(id)) throw invalidPack(`${p.packId}: replacedBy '${id}' não existe no catálogo`);
+      // O 409 manda instalar `replacedBy`: apontar outro descontinuado seria
+      // mandar o cliente para uma segunda recusa.
+      if (byId.get(id).deprecated) throw invalidPack(`${p.packId}: replacedBy '${id}' é descontinuado`);
+    }
+    for (const r of p.rules ?? []) {
+      if (!r.twinOf) continue;
+      const [homeId, homeKey] = String(r.twinOf).split('/');
+      const homePack = byId.get(homeId);
+      const home = homePack?.rules?.find((h) => h.ruleKey === homeKey);
+      if (!home) throw invalidPack(`${p.packId}/${r.ruleKey}: twinOf '${r.twinOf}' não existe`);
+      if (home.twinOf) throw invalidPack(`${p.packId}/${r.ruleKey}: gêmea de gêmea`);
+      // A gêmea conta pela chave (achados, co-disparos, texto por pack): chave
+      // diferente seria outra regra com a condição da casa.
+      if (r.ruleKey !== homeKey) throw invalidPack(`${p.packId}/${r.ruleKey}: ruleKey difere da casa '${r.twinOf}'`);
+      // Casa descontinuada é desligada pelo sync; a gêmea viva seguiria
+      // detectando sobre um arquivo congelado.
+      if (!p.deprecated && homePack.deprecated) {
+        throw invalidPack(`${p.packId}/${r.ruleKey}: casa '${r.twinOf}' em pack descontinuado`);
+      }
+      // PARIDADE DA CONDIÇÃO nos dois modos da ADR-0033: só `definition`
+      // aceitaria gêmea v1 com outro `value` (as duas ausentes normalizam a null).
+      const divergente = ['field', 'operator', 'value', 'definition']
+        .find((f) => normalizeValue(r[f]) !== normalizeValue(home[f]));
+      if (divergente) {
+        throw invalidPack(`${p.packId}/${r.ruleKey}: ${divergente} diverge da casa '${r.twinOf}'`);
+      }
+      // PARIDADE DO TIPO: os dois públicos precisam avaliar a MESMA fonte.
+      if (effectiveConnectorType(r, p) !== effectiveConnectorType(home, homePack)) {
+        throw invalidPack(`${p.packId}/${r.ruleKey}: connectorType diverge da casa '${r.twinOf}'`);
+      }
+    }
+  }
+}
+
+/**
+ * Extrai só a dimensão conteúdo, normalizada para comparação/escrita.
+ *
+ * @param {object} rule   regra do catálogo, ou a linha instalada
+ * @param {object} [pack] pack do catálogo — só para resolver o default de
+ *                        `connectorType` do lado do CATÁLOGO. A linha do banco
+ *                        já carrega o valor efetivo e não recebe pack.
+ */
+function contentOf(rule, pack = null) {
   const out = {};
   for (const f of CONTENT_FIELDS) {
+    if (f === 'connectorType') {
+      // SEMPRE presente, nunca `continue`: é assim que o diff enxerga a regra
+      // que herda o cabeçalho do pack. Omitir a chave quando a regra não a
+      // declara faria o sync jamais convergir o campo — a regra instalada
+      // ficaria sem tipo para sempre, e o filtro do motor a avaliaria em toda
+      // fonte (silenciosamente errado, nunca visível).
+      out[f] = effectiveConnectorType(rule, pack);
+      continue;
+    }
     if (rule[f] === undefined) continue;
     out[f] = (f === 'value' || f === 'definition') ? normalizeValue(rule[f]) : rule[f];
   }
@@ -230,6 +384,9 @@ function contentOf(rule) {
  * para atualizar, nem para desativar; pack inteiro `origin: USER` devolve plano
  * vazio (o sync não alcança conteúdo do cliente, ADR-0022).
  *
+ * Pack descontinuado: tudo que está instalado sai de cena (desativado, vínculo
+ * removido pelo aplicador), nada é criado nem atualizado.
+ *
  * @param {object} catalogPack        pack do catálogo (versão nova)
  * @param {Array<object>} installed   regras do tenant já vinculadas ao pack
  * @param {object} [installedPack]    linha de `ContentPacks` do tenant (origin)
@@ -239,6 +396,14 @@ function syncPlan(catalogPack, installed = [], installedPack = null) {
   assertValid(catalogPack);
   if (installedPack && installedPack.origin === 'USER') {
     return { toUpdate: [], toCreate: [], toDeactivate: [], toKey: [] };
+  }
+  if (catalogPack.deprecated) {
+    // Tudo que está instalado deste pack sai de cena — inclusive o que o cliente
+    // já desligou, porque o VÍNCULO dele também sai (o snapshot não lê
+    // Rules.enabled) e desativar de novo é no-op. Desativar, nunca deletar:
+    // achados históricos apontam para estas regras. Sem toCreate/toUpdate/toKey.
+    const gone = installed.filter((r) => r.origin === 'PACK').map((r) => ({ ID: r.ID, name: r.name }));
+    return { toUpdate: [], toCreate: [], toDeactivate: gone, toKey: [] };
   }
 
   const managed = installed.filter((r) => r.origin === 'PACK');
@@ -268,7 +433,10 @@ function syncPlan(catalogPack, installed = [], installedPack = null) {
       continue;
     }
     matched.add(current.ID);
-    const next = contentOf(wanted);
+    // O pack entra para resolver o default do cabeçalho (`effectiveConnectorType`).
+    // Sem ele, toda regra que herda o tipo do cabeçalho apareceria como "sem
+    // tipo" no lado do catálogo e o diff nunca convergiria o campo.
+    const next = contentOf(wanted, catalogPack);
     // Só entra no plano o que MUDOU de fato — sync sem diff republicaria
     // versão idêntica a cada tick, poluindo a trilha de auditoria.
     const changed = Object.keys(next).some((f) => String(current[f] ?? '') !== String(next[f] ?? ''));
@@ -311,12 +479,19 @@ function _resetCache() {
   cache = null;
 }
 
+/** Só para teste: troca o diretório do catálogo (`null` restaura o default) e descarta o cache. */
+function _setPacksDir(dir) {
+  packsDir = dir || PACKS_DIR;
+  cache = null;
+}
+
 /**
  * Índice de texto localizado do catálogo — o insumo do swap na LEITURA
  * ([ADR-0032], decisão 4).
  *
- * Chaveado por `ruleKey` (identidade estável) para as regras, mais uma entrada
- * `pack:<packId>` para o texto do próprio pack e uma entrada
+ * Chaveado por `rule:<packId>/<ruleKey>` para as regras — a identidade de texto
+ * é o par (pack, ruleKey), porque a chave se repete entre packs —, mais uma
+ * entrada `pack:<packId>` para o texto do próprio pack e uma entrada
  * `matrix:<texto>` **por idioma conhecido** para a matriz gerenciada, que não
  * tem FK de pack: o casamento dela é pelo texto gravado, e o gravado pode ser
  * o canônico (en) ou o legado (pt, dos tenants do ADR-0031).
@@ -337,14 +512,17 @@ function localizedTextIndex() {
     // textos conhecidos do nome, para casar tanto o canônico quanto o legado.
     for (const t of knownTexts(pack.name)) idx.set(`matrix:${t}`, { name: pack.name, description: pack.description });
     for (const rule of pack.rules || []) {
-      if (rule.ruleKey) idx.set(rule.ruleKey, { name: rule.name, description: rule.description });
+      // A identidade de texto é (pack, ruleKey): a chave se repete entre packs por
+      // desenho (re-alojada × corpus, gêmea × casa, nova × baseline) e com chave
+      // nua o último pack na ordem sobrescrevia o texto dos outros.
+      if (rule.ruleKey) idx.set(`rule:${pack.packId}/${rule.ruleKey}`, { name: rule.name, description: rule.description });
     }
   }
   return idx;
 }
 
 module.exports = {
-  PACKS_DIR, catalog, byId, assertValid, invalidPack, _resetCache,
-  CONTENT_FIELDS, contentOf, normalizeValue, syncPlan, catalogOrder,
+  PACKS_DIR, catalog, byId, assertValid, assertCatalogConsistent, invalidPack, _resetCache, _setPacksDir,
+  CONTENT_FIELDS, contentOf, normalizeValue, syncPlan, catalogOrder, effectiveConnectorType,
   canonicalText, knownTexts, localizedTextIndex,
 };

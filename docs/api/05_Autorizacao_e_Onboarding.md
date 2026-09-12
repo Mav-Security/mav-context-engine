@@ -222,7 +222,7 @@ Ordem que o app segue, e o motivo de cada passo existir:
 |---|---|---|---|
 | 0 | Sistema | `listSystemTypes()` → `POST Systems` | O cliente pensa "vou conectar meu IAS", não "vou criar uma fonte AUDITLOG" ([ADR-0027](../architecture/adr/ADR-0027-sistemas-como-ancora-de-fontes.md)) |
 | 1 | Fonte | `listSourceCandidates()` → `checkSourceDestination(name)` → `POST Sources` (com `system`) | Criar a fonte habilitada **dispara a primeira varredura na hora** — e uma conexão que não funciona só se revelaria ali, com o cliente já fora da tela (§4) |
-| 2 | Conteúdo | `listContentPacks()` → `installContentPack` | Instala a matriz gerenciada, que **nasce inativa** ([ADR-0024](../architecture/adr/ADR-0024-matrizes-de-regras-como-unidade-de-ativacao.md)) |
+| 2 | Conteúdo | `listContentPacks()` → `installContentPack` | Instala a matriz gerenciada, que **nasce inativa** ([ADR-0024](../architecture/adr/ADR-0024-matrizes-de-regras-como-unidade-de-ativacao.md)); pack descontinuado não aparece na lista, e o install dele responde 409 `content_pack_deprecated` |
 | 3 | Destinatários | `POST MatrixNotificationTargets` | Quem recebe o resumo **desta** matriz |
 | 4 | Cadências | `PATCH Sources.scanEveryMinutes` · `PATCH RuleMatrices.digestEveryMinutes` | Varredura e resumo têm ritmos independentes ([ADR-0026](../architecture/adr/ADR-0026-cadencia-de-digest-por-matriz.md)) |
 | 5 | Ativação | `setMatrixActive(matrix, true)` | **Publicar não ativa**: ligar a detecção é ato próprio |

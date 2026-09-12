@@ -1,9 +1,9 @@
 {
-  "_comentario": "Payloads de audit log REAIS documentados no catálogo de origem, um por regra do pack btp-auditlog-corpus. Cópia adaptada com fonte citada (campo `origem`) — nunca leitura cross-repo em runtime. `casa` é o veredito ESPERADO da regra sobre este payload: false marca exemplo NEGATIVO (o catálogo documenta o caso que a regra deve recusar).",
+  "_comentario": "Payloads de audit log REAIS, pelo menos um positivo por regra dos 4 packs de área (btp-auditlog-identity, -security, -compliance, -platform). Cópia adaptada com fonte citada (campo `origem`: arquivo do catálogo de origem com a faixa de linhas do bloco, cerca a cerca, `test/lib/test-normalize.js` ou `DEV <tenant> <data>`; cópia adaptada nomeia o caso-irmão e o campo trocado) — nunca leitura cross-repo em runtime. `casa` é o veredito ESPERADO da regra sobre este payload: false marca exemplo NEGATIVO (o não-caso que a regra deve recusar). Único caso sem `raw`: `audit-source-silent` traz `normalized` na forma do `sweep` de srv/connectors/watchdog.js — evento sintético do produto, `eventType` em SYNTHETIC_EVENT_TYPES.",
   "casos": [
     {
       "ruleKey": "access-group-create",
-      "origem": "ACCESS/ACCESS_GROUP_CREATE/AUDITLOG.md",
+      "origem": "ACCESS/ACCESS_GROUP_CREATE/AUDITLOG.md:9-24",
       "casa": true,
       "raw": {
         "category": "audit.configuration",
@@ -22,7 +22,7 @@
     },
     {
       "ruleKey": "access-group-delete",
-      "origem": "ACCESS/ACCESS_GROUP_DELETE/AUDITLOG.md",
+      "origem": "ACCESS/ACCESS_GROUP_DELETE/AUDITLOG.md:5-20",
       "casa": true,
       "raw": {
         "category": "audit.configuration",
@@ -41,7 +41,7 @@
     },
     {
       "ruleKey": "access-group-role-add",
-      "origem": "ACCESS/ACCESS_GROUP_ROLE_ADD/AUDITLOG.md",
+      "origem": "ACCESS/ACCESS_GROUP_ROLE_ADD/AUDITLOG.md:5-23",
       "casa": false,
       "raw": {
         "category": "audit.configuration",
@@ -63,7 +63,7 @@
     },
     {
       "ruleKey": "access-group-role-remove",
-      "origem": "ACCESS/ACCESS_GROUP_ROLE_REMOVE/AUDITLOG.md",
+      "origem": "ACCESS/ACCESS_GROUP_ROLE_REMOVE/AUDITLOG.md:5-22",
       "casa": true,
       "raw": {
         "category": "audit.configuration",
@@ -84,7 +84,7 @@
     },
     {
       "ruleKey": "access-group-update",
-      "origem": "ACCESS/ACCESS_GROUP_UPDATE/AUDITLOG.md",
+      "origem": "ACCESS/ACCESS_GROUP_UPDATE/AUDITLOG.md:5-20",
       "casa": true,
       "raw": {
         "category": "audit.configuration",
@@ -103,7 +103,7 @@
     },
     {
       "ruleKey": "access-principal-grant",
-      "origem": "ACCESS/ACCESS_PRINCIPAL_GRANT/AUDITLOG.md",
+      "origem": "ACCESS/ACCESS_PRINCIPAL_GRANT/AUDITLOG.md:5-21",
       "casa": true,
       "raw": {
         "category": "audit.configuration",
@@ -123,7 +123,7 @@
     },
     {
       "ruleKey": "access-principal-revoke",
-      "origem": "ACCESS/ACCESS_PRINCIPAL_REVOKE/AUDITLOG.md",
+      "origem": "ACCESS/ACCESS_PRINCIPAL_REVOKE/AUDITLOG.md:19-35",
       "casa": true,
       "raw": {
         "category": "audit.configuration",
@@ -143,7 +143,7 @@
     },
     {
       "ruleKey": "auth-client-auth-failed-burst",
-      "origem": "ACCESS/AUTH_CLIENT_AUTH_FAILED_BURST/AUDITLOG.md",
+      "origem": "ACCESS/AUTH_CLIENT_AUTH_FAILED_BURST/AUDITLOG.md:9-25",
       "casa": true,
       "raw": {
         "category": "audit.security-events",
@@ -163,7 +163,7 @@
     },
     {
       "ruleKey": "auth-idp-create",
-      "origem": "ACCESS/AUTH_IDP_CREATE/AUDITLOG.md",
+      "origem": "ACCESS/AUTH_IDP_CREATE/AUDITLOG.md:9-33",
       "casa": true,
       "raw": {
         "category": "audit.configuration",
@@ -191,7 +191,7 @@
     },
     {
       "ruleKey": "auth-idp-delete",
-      "origem": "ACCESS/AUTH_IDP_DELETE/AUDITLOG.md",
+      "origem": "ACCESS/AUTH_IDP_DELETE/AUDITLOG.md:9-33",
       "casa": true,
       "raw": {
         "category": "audit.configuration",
@@ -219,7 +219,7 @@
     },
     {
       "ruleKey": "auth-idp-update",
-      "origem": "ACCESS/AUTH_IDP_UPDATE/AUDITLOG.md",
+      "origem": "ACCESS/AUTH_IDP_UPDATE/AUDITLOG.md:9-34",
       "casa": true,
       "raw": {
         "category": "audit.configuration",
@@ -248,7 +248,7 @@
     },
     {
       "ruleKey": "conn-dest-create",
-      "origem": "CONNECTIVITY/CONN_DEST_CREATE/AUDITLOG.md",
+      "origem": "CONNECTIVITY/CONN_DEST_CREATE/AUDITLOG.md:22-48",
       "casa": true,
       "raw": {
         "time": "2026-04-15T20:04:42.509Z",
@@ -278,7 +278,7 @@
     },
     {
       "ruleKey": "conn-dest-delete",
-      "origem": "CONNECTIVITY/CONN_DEST_DELETE/AUDITLOG.md",
+      "origem": "CONNECTIVITY/CONN_DEST_DELETE/AUDITLOG.md:19-45",
       "casa": true,
       "raw": {
         "time": "2026-04-15T20:13:03.975Z",
@@ -308,7 +308,7 @@
     },
     {
       "ruleKey": "conn-dest-update",
-      "origem": "CONNECTIVITY/CONN_DEST_UPDATE/AUDITLOG.md",
+      "origem": "CONNECTIVITY/CONN_DEST_UPDATE/AUDITLOG.md:21-49",
       "casa": true,
       "raw": {
         "time": "2026-04-15T20:08:58.007Z",
@@ -343,7 +343,7 @@
     },
     {
       "ruleKey": "cred-dest-cert-upload",
-      "origem": "CREDENTIALS/CRED_DEST_CERT_UPLOAD/AUDITLOG.md",
+      "origem": "CREDENTIALS/CRED_DEST_CERT_UPLOAD/AUDITLOG.md:9-31",
       "casa": true,
       "raw": {
         "category": "audit.configuration",
@@ -371,7 +371,7 @@
     },
     {
       "ruleKey": "cred-dest-secret-change",
-      "origem": "CREDENTIALS/CRED_DEST_SECRET_CHANGE/AUDITLOG.md",
+      "origem": "CREDENTIALS/CRED_DEST_SECRET_CHANGE/AUDITLOG.md:11-36",
       "casa": true,
       "raw": {
         "time": "2026-04-15T20:08:58.007Z",
@@ -403,7 +403,7 @@
     },
     {
       "ruleKey": "cred-oauth-client-create",
-      "origem": "CREDENTIALS/CRED_OAUTH_CLIENT_CREATE/AUDITLOG.md",
+      "origem": "CREDENTIALS/CRED_OAUTH_CLIENT_CREATE/AUDITLOG.md:9-34",
       "casa": true,
       "raw": {
         "category": "audit.configuration",
@@ -432,7 +432,7 @@
     },
     {
       "ruleKey": "cred-oauth-client-delete",
-      "origem": "CREDENTIALS/CRED_OAUTH_CLIENT_DELETE/AUDITLOG.md",
+      "origem": "CREDENTIALS/CRED_OAUTH_CLIENT_DELETE/AUDITLOG.md:9-31",
       "casa": true,
       "raw": {
         "category": "audit.configuration",
@@ -460,7 +460,7 @@
     },
     {
       "ruleKey": "int-iflow-deploy",
-      "origem": "INTEGRATION/INT_IFLOW_DEPLOY/AUDITLOG.md",
+      "origem": "INTEGRATION/INT_IFLOW_DEPLOY/AUDITLOG.md:13-36",
       "casa": true,
       "raw": {
         "time": "2026-03-23T19:04:07.609Z",
@@ -518,7 +518,7 @@
     },
     {
       "ruleKey": "mass-role-revoke",
-      "origem": "BEHAVIOR/MASS_ROLE_REVOKE/AUDITLOG.md",
+      "origem": "BEHAVIOR/MASS_ROLE_REVOKE/AUDITLOG.md:13-30",
       "casa": true,
       "raw": {
         "category": "audit.configuration",
@@ -539,7 +539,7 @@
     },
     {
       "ruleKey": "mass-subaccount-delete-prod",
-      "origem": "BEHAVIOR/MASS_SUBACCOUNT_DELETE_PROD/AUDITLOG.md",
+      "origem": "BEHAVIOR/MASS_SUBACCOUNT_DELETE_PROD/AUDITLOG.md:11-30",
       "casa": false,
       "raw": {
         "category": "audit.configuration",
@@ -566,7 +566,7 @@
     },
     {
       "ruleKey": "mass-user-delete",
-      "origem": "BEHAVIOR/MASS_USER_DELETE/AUDITLOG.md",
+      "origem": "BEHAVIOR/MASS_USER_DELETE/AUDITLOG.md:11-36",
       "casa": true,
       "raw": {
         "time": "2026-04-07T21:19:36.456Z",
@@ -597,7 +597,7 @@
     },
     {
       "ruleKey": "plat-entitlement-change",
-      "origem": "INFRASTRUCTURE/PLAT_ENTITLEMENT_CHANGE/AUDITLOG.md",
+      "origem": "INFRASTRUCTURE/PLAT_ENTITLEMENT_CHANGE/AUDITLOG.md:13-34",
       "casa": true,
       "raw": {
         "category": "audit.configuration",
@@ -624,7 +624,7 @@
     },
     {
       "ruleKey": "plat-quota-change",
-      "origem": "INFRASTRUCTURE/PLAT_QUOTA_CHANGE/AUDITLOG.md",
+      "origem": "INFRASTRUCTURE/PLAT_QUOTA_CHANGE/AUDITLOG.md:11-31",
       "casa": true,
       "raw": {
         "category": "audit.configuration",
@@ -650,7 +650,7 @@
     },
     {
       "ruleKey": "plat-subaccount-create",
-      "origem": "INFRASTRUCTURE/PLAT_SUBACCOUNT_CREATE/AUDITLOG.md",
+      "origem": "INFRASTRUCTURE/PLAT_SUBACCOUNT_CREATE/AUDITLOG.md:24-46",
       "casa": true,
       "raw": {
         "category": "audit.configuration",
@@ -678,7 +678,7 @@
     },
     {
       "ruleKey": "plat-subaccount-delete",
-      "origem": "INFRASTRUCTURE/PLAT_SUBACCOUNT_DELETE/AUDITLOG.md",
+      "origem": "INFRASTRUCTURE/PLAT_SUBACCOUNT_DELETE/AUDITLOG.md:22-44",
       "casa": true,
       "raw": {
         "category": "audit.configuration",
@@ -706,7 +706,7 @@
     },
     {
       "ruleKey": "int-credential-change",
-      "origem": "INTEGRATION/INT_CREDENTIAL_CHANGE/AUDITLOG.md",
+      "origem": "INTEGRATION/INT_CREDENTIAL_CHANGE/AUDITLOG.md:11-20",
       "casa": true,
       "raw": {
         "time": "2026-05-03T19:59:06.406Z",
@@ -719,7 +719,7 @@
     },
     {
       "ruleKey": "int-jdbc-datasource-change",
-      "origem": "INTEGRATION/INT_JDBC_DATASOURCE_CHANGE/AUDITLOG.md",
+      "origem": "INTEGRATION/INT_JDBC_DATASOURCE_CHANGE/AUDITLOG.md:11-20",
       "casa": true,
       "raw": {
         "time": "2026-05-03T20:00:45.469Z",
@@ -732,7 +732,7 @@
     },
     {
       "ruleKey": "int-security-material-change",
-      "origem": "INTEGRATION/INT_SECURITY_MATERIAL_CHANGE/AUDITLOG.md",
+      "origem": "INTEGRATION/INT_SECURITY_MATERIAL_CHANGE/AUDITLOG.md:13-26",
       "casa": true,
       "raw": {
         "time": "2026-05-03T19:44:47.625Z",
@@ -750,6 +750,631 @@
           },
           "attributes": [],
           "data": "{\"action\":\"Create\",\"objectType\":\"X.509 Key-Pair\",\"objectId\":\"test\",\"attributes\":{\"Subject CN\":\"teste\",\"Issuer CN\":\"teste\",\"Keystore Name\":\"system\",\"Serial Number\":\"3518711922\"},\"changedAttributes\":{}}"
+        }
+      }
+    },
+    {
+      "ruleKey": "access-principal-grant-self",
+      "origem": "ACCESS/ACCESS_PRINCIPAL_GRANT_SELF/AUDITLOG.md:16-23 (cópia adaptada do caso access-principal-grant: onBehalfOf = user_id)",
+      "casa": true,
+      "raw": {
+        "category": "audit.configuration",
+        "user": "user/sap.default/admin@empresa.com",
+        "message": {
+          "object": {
+            "type": "xs_rolecollection2user",
+            "id": {
+              "crudType": "CREATE",
+              "onBehalfOf": "c6040023-957e-4fc9-aa1f-00692315e694",
+              "user_id": "c6040023-957e-4fc9-aa1f-00692315e694",
+              "rolecollection_name": "Global Account Administrator"
+            }
+          },
+          "success": true
+        }
+      }
+    },
+    {
+      "ruleKey": "access-principal-revoke-self",
+      "origem": "ACCESS/ACCESS_PRINCIPAL_REVOKE_SELF/AUDITLOG.md:95-103 (cópia adaptada do caso access-principal-revoke: onBehalfOf = user_id, time e rolecollection_name do SELF #1)",
+      "casa": true,
+      "raw": {
+        "category": "audit.configuration",
+        "time": "2026-04-08T15:20:34.290Z",
+        "user": "user/sap.default/admin@empresa.com",
+        "message": {
+          "object": {
+            "type": "xs_rolecollection2user",
+            "id": {
+              "crudType": "DELETE",
+              "onBehalfOf": "b15662f5-...",
+              "user_id": "b15662f5-...",
+              "rolecollection_name": "REALTIME test"
+            }
+          },
+          "success": true
+        }
+      }
+    },
+    {
+      "ruleKey": "int-keystore-backup",
+      "origem": "INTEGRATION/INT_KEYSTORE_BACKUP/AUDITLOG.md:12-19 (R62)",
+      "casa": true,
+      "raw": {
+        "time": "2026-05-03T19:50:15.848Z",
+        "category": "audit.security-events",
+        "message": {
+          "data": "{\"action\":\"Create\",\"objectType\":\"Backup X.509 Certificate\",\"objectId\":\"test certificate\",\"attributes\":{\"Subject CN\":\"DigiCert Global CA G2\",\"Issuer CN\":\"DigiCert Global Root G2\",\"Keystore Name\":\"backup_admin_system\",\"Serial Number\":\"16692601292094917965351216382751144367\"},\"changedAttributes\":{}}"
+        }
+      }
+    },
+    {
+      "ruleKey": "access-group-role-add",
+      "origem": "ACCESS/ACCESS_GROUP_ROLE_ADD/AUDITLOG.md:5-23 (cópia adaptada do negativo: ator humano)",
+      "casa": true,
+      "raw": {
+        "category": "audit.configuration",
+        "user": "user/sap.default/admin@empresa.com",
+        "message": {
+          "object": {
+            "type": "xsrolecollection2role",
+            "id": {
+              "crudType": "CREATE",
+              "role_name": "Auditlog_Auditor",
+              "role_roletemplate_name": "Auditlog_Auditor",
+              "role_roletemplate_app_appid": "auditlog-management!b6316",
+              "rolecollection_name": "Subaccount Viewer"
+            }
+          },
+          "success": true
+        }
+      }
+    },
+    {
+      "ruleKey": "mass-subaccount-delete-prod",
+      "origem": "BEHAVIOR/MASS_SUBACCOUNT_DELETE_PROD/AUDITLOG.md:11-30 (cópia adaptada do negativo: usedForProduction USED_FOR_PRODUCTION)",
+      "casa": true,
+      "raw": {
+        "category": "audit.configuration",
+        "user": "vinicius.asada@mavhub.com",
+        "time": "2026-04-23T01:08:00.537Z",
+        "tenant": "963fdab6-6a19-41e3-9c04-00a2ffa8b2f2",
+        "message": {
+          "object": {
+            "type": "DELETE",
+            "id": {
+              "entity": "com.sap.core.commercial.service.accounts.model.Subaccount"
+            }
+          },
+          "attributes": [
+            {
+              "name": "com.sap.core.commercial.service.accounts.model.Subaccount",
+              "old": "",
+              "new": "{\"id\":...,\"guid\":\"e8a3aebd-...\",\"displayName\":\"TESTE NOVO CLIENTE CRIADO\",\"usedForProduction\":\"USED_FOR_PRODUCTION\",...}"
+            }
+          ],
+          "success": true
+        }
+      }
+    },
+    {
+      "ruleKey": "user-created",
+      "origem": "BEHAVIOR/MASS_USER_DELETE/AUDITLOG.md:11-36 (cópia adaptada: crudType CREATE, snapshot de old movido para new)",
+      "casa": true,
+      "raw": {
+        "time": "2026-04-07T21:19:36.456Z",
+        "user": "user/sap.default/vinicius.asada@mavhub.com",
+        "category": "audit.configuration",
+        "tenant": "067d7fb0-dd24-40dc-8948-a86a147517c6",
+        "identityProvider": "sap.default",
+        "message": {
+          "object": {
+            "type": "scim user",
+            "id": {
+              "crudType": "CREATE",
+              "creationTimestamp": "2026-04-07T21:19:36.456148Z",
+              "origin": "sap.default",
+              "onBehalfOf": "user/sap.default/vinicius.asada@mavhub.com"
+            }
+          },
+          "attributes": [
+            {
+              "name": "complete",
+              "new": "{\"id\":\"bba5dd83-eb3e-4640-b9af-050a2744b845\",\"userName\":\"henrique.soares@mavhub.com\",\"name\":{\"formatted\":\"Henrique Soares\",\"familyName\":\"Soares\",\"givenName\":\"Henrique\"},\"emails\":[{\"value\":\"henrique.soares@mavhub.com\",\"primary\":false}],\"active\":true,\"origin\":\"sap.custom\",\"zoneId\":\"067d7fb0-dd24-40dc-8948-a86a147517c6\",...}"
+            }
+          ],
+          "success": true,
+          "status": "END"
+        }
+      }
+    },
+    {
+      "ruleKey": "user-created",
+      "origem": "test/lib/test-normalize.js:41-52 RAW_CONFIG_USER (cópia adaptada: crudType CREATE, ator humano)",
+      "casa": true,
+      "raw": {
+        "message_uuid": "95c6a515-b676-4e5c-b2d2-000000000002",
+        "time": "2026-08-07T14:01:05.864Z",
+        "tenant": "tenant-uuid",
+        "org_id": "org-uuid",
+        "space_id": "",
+        "app_or_service_id": "xsuaa",
+        "als_service_id": "auditlog",
+        "format_version": "2.2",
+        "user": "user/sap.default/admin@empresa.com",
+        "category": "audit.configuration",
+        "message": "{\"uuid\":\"95c6a515-b676-4e5c-b2d2-000000000002\",\"user\":\"user/sap.default/admin@empresa.com\",\"time\":\"2026-08-07T14:17:13.207Z\",\"id\":\"id2\",\"success\":true,\"object\":{\"type\":\"users\",\"id\":{\"tableName\":\"users\",\"crudType\":\"CREATE\"}},\"attributes\":[{\"name\":\"operation\",\"old\":\"\",\"new\":\"UPDATE\"}],\"status\":\"END\",\"category\":\"audit.configuration\",\"tenant\":\"tenant-uuid\",\"customDetails\":{}}"
+      }
+    },
+    {
+      "ruleKey": "user-created",
+      "origem": "test/lib/test-normalize.js:41-52 RAW_CONFIG_USER (ator técnico sb-…)",
+      "casa": false,
+      "raw": {
+        "message_uuid": "95c6a515-b676-4e5c-b2d2-000000000002",
+        "time": "2026-08-07T14:01:05.864Z",
+        "tenant": "tenant-uuid",
+        "org_id": "org-uuid",
+        "space_id": "",
+        "app_or_service_id": "xsuaa",
+        "als_service_id": "auditlog",
+        "format_version": "2.2",
+        "user": "sb-ut-clone_b6267",
+        "category": "audit.configuration",
+        "message": "{\"uuid\":\"95c6a515-b676-4e5c-b2d2-000000000002\",\"user\":\"sb-ut-clone_b6267\",\"time\":\"2026-08-07T14:17:13.207Z\",\"id\":\"id2\",\"success\":true,\"object\":{\"type\":\"users\",\"id\":{\"tableName\":\"users\",\"crudType\":\"UPDATE\"}},\"attributes\":[{\"name\":\"operation\",\"old\":\"\",\"new\":\"UPDATE\"}],\"status\":\"END\",\"category\":\"audit.configuration\",\"tenant\":\"tenant-uuid\",\"customDetails\":{}}"
+      }
+    },
+    {
+      "ruleKey": "user-deleted",
+      "origem": "BEHAVIOR/MASS_USER_DELETE/AUDITLOG.md:11-36",
+      "casa": true,
+      "raw": {
+        "time": "2026-04-07T21:19:36.456Z",
+        "user": "user/sap.default/vinicius.asada@mavhub.com",
+        "category": "audit.configuration",
+        "tenant": "067d7fb0-dd24-40dc-8948-a86a147517c6",
+        "identityProvider": "sap.default",
+        "message": {
+          "object": {
+            "type": "scim user",
+            "id": {
+              "crudType": "DELETE",
+              "creationTimestamp": "2026-04-07T21:19:36.456148Z",
+              "origin": "sap.default",
+              "onBehalfOf": "user/sap.default/vinicius.asada@mavhub.com"
+            }
+          },
+          "attributes": [
+            {
+              "name": "complete",
+              "old": "{\"id\":\"bba5dd83-eb3e-4640-b9af-050a2744b845\",\"userName\":\"henrique.soares@mavhub.com\",\"name\":{\"formatted\":\"Henrique Soares\",\"familyName\":\"Soares\",\"givenName\":\"Henrique\"},\"emails\":[{\"value\":\"henrique.soares@mavhub.com\",\"primary\":false}],\"active\":true,\"origin\":\"sap.custom\",\"zoneId\":\"067d7fb0-dd24-40dc-8948-a86a147517c6\",...}"
+            }
+          ],
+          "success": true,
+          "status": "END"
+        }
+      }
+    },
+    {
+      "ruleKey": "auth-client-auth-failed-burst-severe",
+      "origem": "ACCESS/AUTH_CLIENT_AUTH_FAILED_BURST/AUDITLOG.md:9-25 (mesmo registro do caso auth-client-auth-failed-burst)",
+      "casa": true,
+      "raw": {
+        "category": "audit.security-events",
+        "user": "UNKNOWN_USER",
+        "tenant": "067d7fb0-dd24-40dc-8948-a86a147517c6",
+        "message": {
+          "user": "UNKNOWN_USER",
+          "tenant": "067d7fb0-dd24-40dc-8948-a86a147517c6",
+          "data": {
+            "level": "INFO",
+            "origin": null,
+            "user": null,
+            "message": "PrincipalAuthenticationFailure ('null'): principal=sb-f40aaaa2-ace1-42df-ad9d-7139da5e8499!b42778, origin=[3.121.35.143], identityZoneId=[067d7fb0-dd24-40dc-8948-a86a147517c6]"
+          }
+        }
+      }
+    },
+    {
+      "ruleKey": "trust-config-changed",
+      "origem": "test/lib/test-normalize.js:55-72 RAW_SECURITY_IDP",
+      "casa": true,
+      "raw": {
+        "message_uuid": "95c6a515-b676-4e5c-b2d2-000000000003",
+        "time": "2026-08-07T14:00:48.768Z",
+        "tenant": "tenant-uuid",
+        "org_id": "",
+        "space_id": "",
+        "app_or_service_id": "xsuaa",
+        "als_service_id": "auditlog",
+        "format_version": "2.2",
+        "user": "admin",
+        "category": "audit.security-events",
+        "message": "{\"uuid\":\"95c6a515-b676-4e5c-b2d2-000000000003\",\"user\":\"admin\",\"time\":\"2026-08-07T14:00:48.768670121Z\",\"ip\":\"10.36.195.10\",\"data\":\"{\\\"version\\\":\\\"1.0\\\",\\\"user\\\":\\\"admin\\\",\\\"origin\\\":\\\"admin\\\",\\\"level\\\":\\\"INFO\\\",\\\"msgId\\\":\\\"msg-uuid\\\",\\\"msgNo\\\":1,\\\"message\\\":\\\"IdentityProviderCreatedEvent ('id=x; type=uaa'): principal=IdentityProvider{...}\\\",\\\"correlationId\\\":\\\"corr-uuid\\\"}\",\"attributes\":[],\"id\":\"id3\",\"category\":\"audit.security-events\",\"tenant\":\"tenant-uuid\",\"customDetails\":{}}"
+      }
+    },
+    {
+      "ruleKey": "trust-config-changed",
+      "origem": "ACCESS/AUTH_IDP_CREATE/AUDITLOG.md:9-33 (caso auth-idp-create: configuração de IdP, coberta pelos auth-idp-*)",
+      "casa": false,
+      "raw": {
+        "category": "audit.configuration",
+        "user": "user/sap.default/vinicius.asada@mavhub.com",
+        "tenant": "067d7fb0-dd24-40dc-8948-a86a147517c6",
+        "message": {
+          "object": {
+            "type": "IdentityProvider",
+            "id": {
+              "crudType": "CREATE",
+              "creationTimestamp": "2026-04-23T00:46:05.131807Z",
+              "origin": "sap.default",
+              "onBehalfOf": "user/sap.default/vinicius.asada@mavhub.com"
+            }
+          },
+          "attributes": [
+            {
+              "name": "complete",
+              "new": "{\"type\":\"saml\",\"name\":\"Sentinel\",\"originKey\":\"sentinel.accounts.ondemand.com\",\"active\":true,\"config\":{\"metaDataLocation\":\"<XML>\",\"addShadowUserOnLogin\":true,\"iasTenant\":{\"host\":\"sentinel.accounts.ondemand.com\"}}}"
+            }
+          ],
+          "success": true
+        }
+      }
+    },
+    {
+      "ruleKey": "plat-quota-decrease",
+      "origem": "INFRASTRUCTURE/PLAT_QUOTA_CHANGE/AUDITLOG.md:11-31 (cópia adaptada: totalAssignedAmount \"-2000000000\", valor publicado em :120)",
+      "casa": true,
+      "raw": {
+        "category": "audit.configuration",
+        "user": "vinicius.asada@mavhub.com",
+        "time": "2026-01-28T11:16:45.837Z",
+        "message": {
+          "object": {
+            "type": "CREATE",
+            "id": {
+              "entity": "com.sap.core.commercial.service.entitlements.model.ServicePlanAssignmentLog"
+            }
+          },
+          "attributes": [
+            {
+              "name": "com.sap.core.commercial.service.entitlements.model.ServicePlanAssignmentLog",
+              "old": "",
+              "new": "{\"id\":124308319,\"parentEntityGUID\":\"963fdab6-...\",\"parentEntityType\":\"GLOBAL_ACCOUNT\",\"operation\":\"AMOUNT_CHANGE\",\"totalAssignedAmount\":\"-2000000000\",\"numberOfAssignedEntities\":1,...}"
+            }
+          ],
+          "success": true
+        }
+      }
+    },
+    {
+      "ruleKey": "plat-quota-decrease",
+      "origem": "INFRASTRUCTURE/PLAT_QUOTA_CHANGE/AUDITLOG.md:11-31 (delta positivo \"1\")",
+      "casa": false,
+      "raw": {
+        "category": "audit.configuration",
+        "user": "vinicius.asada@mavhub.com",
+        "time": "2026-01-28T11:16:45.837Z",
+        "message": {
+          "object": {
+            "type": "CREATE",
+            "id": {
+              "entity": "com.sap.core.commercial.service.entitlements.model.ServicePlanAssignmentLog"
+            }
+          },
+          "attributes": [
+            {
+              "name": "com.sap.core.commercial.service.entitlements.model.ServicePlanAssignmentLog",
+              "old": "",
+              "new": "{\"id\":124308319,\"parentEntityGUID\":\"963fdab6-...\",\"parentEntityType\":\"GLOBAL_ACCOUNT\",\"operation\":\"AMOUNT_CHANGE\",\"totalAssignedAmount\":\"1\",\"numberOfAssignedEntities\":1,...}"
+            }
+          ],
+          "success": true
+        }
+      }
+    },
+    {
+      "ruleKey": "plat-subaccount-update",
+      "origem": "INFRASTRUCTURE/PLAT_SUBACCOUNT_CREATE/AUDITLOG.md:24-46 (cópia adaptada: message.object.type UPDATE)",
+      "casa": true,
+      "raw": {
+        "category": "audit.configuration",
+        "user": "vinicius.asada@mavhub.com",
+        "time": "2026-03-05T19:32:20.619Z",
+        "tenant": "963fdab6-6a19-41e3-9c04-00a2ffa8b2f2",
+        "message": {
+          "object": {
+            "type": "UPDATE",
+            "id": {
+              "entity": "com.sap.core.commercial.service.accounts.model.Subaccount"
+            }
+          },
+          "attributes": [
+            {
+              "name": "com.sap.core.commercial.service.accounts.model.Subaccount",
+              "old": "",
+              "new": "{\"id\":5021888,\"guid\":\"5cc2f69b-61f0-4b18-a674-7bedd46f3870\",\"displayName\":\"MAV Sentinel - DEV\",\"region\":\"br10\",\"entityState\":\"STARTED\",\"contractStatus\":\"ACTIVE\",\"subdomain\":\"mav-sentinel-dev\",\"usedForProduction\":\"NOT_USED_FOR_PRODUCTION\",\"properties\":[{\"category\":\"CUSTOM\",\"key\":\"environment-scope\",\"value\":\"[\\\"platform\\\"]\",...}],...}"
+            }
+          ],
+          "success": true,
+          "status": "END"
+        }
+      }
+    },
+    {
+      "ruleKey": "audit-service-metering-empty",
+      "origem": "INFRASTRUCTURE/AUDIT_SVC_DEACTIVATED/AUDITLOG.md:15-34 (cópia adaptada: attributes[0].old populado)",
+      "casa": true,
+      "raw": {
+        "time": "2026-03-24T02:27:44.483Z",
+        "category": "audit.configuration",
+        "user": "sb-04e9e8dd-8d85-4154-823e-3a7feb3212ac!b410603|auditlog!b3718",
+        "als_service_id": "04e9e8dd-8d85-4154-823e-3a7feb3212ac",
+        "message": {
+          "object": {
+            "type": "Tenant Metering",
+            "id": {
+              "type": "METERING",
+              "description": "Tenant metering request is successful for : mav-auditlog-global"
+            }
+          },
+          "attributes": [
+            {
+              "name": "connections",
+              "old": "[{\"id\":\"connections\",\"value\":\"1\"}]",
+              "new": "[]"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "ruleKey": "audit-service-metering-empty",
+      "origem": "INFRASTRUCTURE/AUDIT_SVC_DEACTIVATED/AUDITLOG.md:15-34 (old \"\", telemetria rotineira)",
+      "casa": false,
+      "raw": {
+        "time": "2026-03-24T02:27:44.483Z",
+        "category": "audit.configuration",
+        "user": "sb-04e9e8dd-8d85-4154-823e-3a7feb3212ac!b410603|auditlog!b3718",
+        "als_service_id": "04e9e8dd-8d85-4154-823e-3a7feb3212ac",
+        "message": {
+          "object": {
+            "type": "Tenant Metering",
+            "id": {
+              "type": "METERING",
+              "description": "Tenant metering request is successful for : mav-auditlog-global"
+            }
+          },
+          "attributes": [
+            {
+              "name": "connections",
+              "old": "",
+              "new": "[]"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "ruleKey": "audit-source-silent",
+      "origem": "srv/connectors/watchdog.js (sweep)",
+      "casa": true,
+      "normalized": {
+        "eventType": "source.silent",
+        "objectType": "source",
+        "sourceId": "3f6b2a1e-8c4d-4e7a-9b15-6d2c0e8f4a71",
+        "silenceSince": "2026-09-11T07:15:00.000Z",
+        "detectedAt": "2026-09-11T10:15:00.000Z",
+        "slotStart": "2026-09-11T09:00:00.000Z",
+        "slotEnd": "2026-09-11T12:00:00.000Z",
+        "expectedEveryMinutes": 60,
+        "cycles": 3,
+        "lastEventAt": null,
+        "scanWatermarkTo": null
+      }
+    },
+    {
+      "ruleKey": "access-principal-grant-self",
+      "origem": "ACCESS/ACCESS_PRINCIPAL_GRANT_SELF/AUDITLOG.md:23 (cópia adaptada do caso access-principal-grant-self: user_id = o do caso access-principal-grant — no evento seguinte ao SELF, onBehalfOf e user_id são diferentes)",
+      "casa": false,
+      "raw": {
+        "category": "audit.configuration",
+        "user": "user/sap.default/admin@empresa.com",
+        "message": {
+          "object": {
+            "type": "xs_rolecollection2user",
+            "id": {
+              "crudType": "CREATE",
+              "onBehalfOf": "c6040023-957e-4fc9-aa1f-00692315e694",
+              "user_id": "10767dad-6be5-4a9b-a9b7-4c4bf4cd5778",
+              "rolecollection_name": "Global Account Administrator"
+            }
+          },
+          "success": true
+        }
+      }
+    },
+    {
+      "ruleKey": "access-principal-revoke-self",
+      "origem": "ACCESS/ACCESS_PRINCIPAL_REVOKE_SELF/AUDITLOG.md:84-89 (cópia adaptada do caso access-principal-revoke-self: user_id = o do caso access-principal-revoke — admin-por-outrem, onBehalfOf ≠ user_id, 22 contados)",
+      "casa": false,
+      "raw": {
+        "category": "audit.configuration",
+        "time": "2026-04-08T15:20:34.290Z",
+        "user": "user/sap.default/admin@empresa.com",
+        "message": {
+          "object": {
+            "type": "xs_rolecollection2user",
+            "id": {
+              "crudType": "DELETE",
+              "onBehalfOf": "b15662f5-...",
+              "user_id": "10767dad-6be5-4a9b-a9b7-4c4bf4cd5778",
+              "rolecollection_name": "REALTIME test"
+            }
+          },
+          "success": true
+        }
+      }
+    },
+    {
+      "ruleKey": "user-deleted",
+      "origem": "test/lib/test-normalize.js:41-52 RAW_CONFIG_USER (cópia adaptada: crudType DELETE, ator humano)",
+      "casa": true,
+      "raw": {
+        "message_uuid": "95c6a515-b676-4e5c-b2d2-000000000002",
+        "time": "2026-08-07T14:01:05.864Z",
+        "tenant": "tenant-uuid",
+        "org_id": "org-uuid",
+        "space_id": "",
+        "app_or_service_id": "xsuaa",
+        "als_service_id": "auditlog",
+        "format_version": "2.2",
+        "user": "user/sap.default/admin@empresa.com",
+        "category": "audit.configuration",
+        "message": "{\"uuid\":\"95c6a515-b676-4e5c-b2d2-000000000002\",\"user\":\"user/sap.default/admin@empresa.com\",\"time\":\"2026-08-07T14:17:13.207Z\",\"id\":\"id2\",\"success\":true,\"object\":{\"type\":\"users\",\"id\":{\"tableName\":\"users\",\"crudType\":\"DELETE\"}},\"attributes\":[{\"name\":\"operation\",\"old\":\"\",\"new\":\"UPDATE\"}],\"status\":\"END\",\"category\":\"audit.configuration\",\"tenant\":\"tenant-uuid\",\"customDetails\":{}}"
+      }
+    },
+    {
+      "ruleKey": "user-created",
+      "origem": "test/lib/test-normalize.js:41-52 RAW_CONFIG_USER (cópia adaptada: crudType CREATE, ator técnico original sb-… — 1 diferença do positivo de users: o ator)",
+      "casa": false,
+      "raw": {
+        "message_uuid": "95c6a515-b676-4e5c-b2d2-000000000002",
+        "time": "2026-08-07T14:01:05.864Z",
+        "tenant": "tenant-uuid",
+        "org_id": "org-uuid",
+        "space_id": "",
+        "app_or_service_id": "xsuaa",
+        "als_service_id": "auditlog",
+        "format_version": "2.2",
+        "user": "sb-ut-clone_b6267",
+        "category": "audit.configuration",
+        "message": "{\"uuid\":\"95c6a515-b676-4e5c-b2d2-000000000002\",\"user\":\"sb-ut-clone_b6267\",\"time\":\"2026-08-07T14:17:13.207Z\",\"id\":\"id2\",\"success\":true,\"object\":{\"type\":\"users\",\"id\":{\"tableName\":\"users\",\"crudType\":\"CREATE\"}},\"attributes\":[{\"name\":\"operation\",\"old\":\"\",\"new\":\"UPDATE\"}],\"status\":\"END\",\"category\":\"audit.configuration\",\"tenant\":\"tenant-uuid\",\"customDetails\":{}}"
+      }
+    },
+    {
+      "ruleKey": "user-deleted",
+      "origem": "test/lib/test-normalize.js:41-52 RAW_CONFIG_USER (cópia adaptada: crudType DELETE, ator técnico original sb-… — 1 diferença do positivo de users: o ator)",
+      "casa": false,
+      "raw": {
+        "message_uuid": "95c6a515-b676-4e5c-b2d2-000000000002",
+        "time": "2026-08-07T14:01:05.864Z",
+        "tenant": "tenant-uuid",
+        "org_id": "org-uuid",
+        "space_id": "",
+        "app_or_service_id": "xsuaa",
+        "als_service_id": "auditlog",
+        "format_version": "2.2",
+        "user": "sb-ut-clone_b6267",
+        "category": "audit.configuration",
+        "message": "{\"uuid\":\"95c6a515-b676-4e5c-b2d2-000000000002\",\"user\":\"sb-ut-clone_b6267\",\"time\":\"2026-08-07T14:17:13.207Z\",\"id\":\"id2\",\"success\":true,\"object\":{\"type\":\"users\",\"id\":{\"tableName\":\"users\",\"crudType\":\"DELETE\"}},\"attributes\":[{\"name\":\"operation\",\"old\":\"\",\"new\":\"UPDATE\"}],\"status\":\"END\",\"category\":\"audit.configuration\",\"tenant\":\"tenant-uuid\",\"customDetails\":{}}"
+      }
+    },
+    {
+      "ruleKey": "plat-quota-decrease",
+      "origem": "INFRASTRUCTURE/PLAT_QUOTA_CHANGE/AUDITLOG.md:11-31 (cópia adaptada do positivo plat-quota-decrease: ator técnico sb-ut-clone_b6267 de test/lib/test-normalize.js:44 — 1 diferença: o ator)",
+      "casa": false,
+      "raw": {
+        "category": "audit.configuration",
+        "user": "sb-ut-clone_b6267",
+        "time": "2026-01-28T11:16:45.837Z",
+        "message": {
+          "object": {
+            "type": "CREATE",
+            "id": {
+              "entity": "com.sap.core.commercial.service.entitlements.model.ServicePlanAssignmentLog"
+            }
+          },
+          "attributes": [
+            {
+              "name": "com.sap.core.commercial.service.entitlements.model.ServicePlanAssignmentLog",
+              "old": "",
+              "new": "{\"id\":124308319,\"parentEntityGUID\":\"963fdab6-...\",\"parentEntityType\":\"GLOBAL_ACCOUNT\",\"operation\":\"AMOUNT_CHANGE\",\"totalAssignedAmount\":\"-2000000000\",\"numberOfAssignedEntities\":1,...}"
+            }
+          ],
+          "success": true
+        }
+      }
+    },
+    {
+      "ruleKey": "plat-quota-decrease",
+      "origem": "INFRASTRUCTURE/PLAT_QUOTA_CHANGE/AUDITLOG.md:11-31 (cópia adaptada do positivo plat-quota-decrease: message.object.id.entity de INFRASTRUCTURE/PLAT_ENTITLEMENT_CHANGE/AUDITLOG.md:13-34 — 1 diferença: a entidade)",
+      "casa": false,
+      "raw": {
+        "category": "audit.configuration",
+        "user": "vinicius.asada@mavhub.com",
+        "time": "2026-01-28T11:16:45.837Z",
+        "message": {
+          "object": {
+            "type": "CREATE",
+            "id": {
+              "entity": "com.sap.core.commercial.service.entitlements.model.AssignedEntitlement"
+            }
+          },
+          "attributes": [
+            {
+              "name": "com.sap.core.commercial.service.entitlements.model.ServicePlanAssignmentLog",
+              "old": "",
+              "new": "{\"id\":124308319,\"parentEntityGUID\":\"963fdab6-...\",\"parentEntityType\":\"GLOBAL_ACCOUNT\",\"operation\":\"AMOUNT_CHANGE\",\"totalAssignedAmount\":\"-2000000000\",\"numberOfAssignedEntities\":1,...}"
+            }
+          ],
+          "success": true
+        }
+      }
+    },
+    {
+      "ruleKey": "plat-subaccount-update",
+      "origem": "INFRASTRUCTURE/PLAT_SUBACCOUNT_CREATE/AUDITLOG.md:24-46 (cópia adaptada do positivo plat-subaccount-update: ator técnico sb-ut-clone_b6267 de test/lib/test-normalize.js:44 — 1 diferença: o ator)",
+      "casa": false,
+      "raw": {
+        "category": "audit.configuration",
+        "user": "sb-ut-clone_b6267",
+        "time": "2026-03-05T19:32:20.619Z",
+        "tenant": "963fdab6-6a19-41e3-9c04-00a2ffa8b2f2",
+        "message": {
+          "object": {
+            "type": "UPDATE",
+            "id": {
+              "entity": "com.sap.core.commercial.service.accounts.model.Subaccount"
+            }
+          },
+          "attributes": [
+            {
+              "name": "com.sap.core.commercial.service.accounts.model.Subaccount",
+              "old": "",
+              "new": "{\"id\":5021888,\"guid\":\"5cc2f69b-61f0-4b18-a674-7bedd46f3870\",\"displayName\":\"MAV Sentinel - DEV\",\"region\":\"br10\",\"entityState\":\"STARTED\",\"contractStatus\":\"ACTIVE\",\"subdomain\":\"mav-sentinel-dev\",\"usedForProduction\":\"NOT_USED_FOR_PRODUCTION\",\"properties\":[{\"category\":\"CUSTOM\",\"key\":\"environment-scope\",\"value\":\"[\\\"platform\\\"]\",...}],...}"
+            }
+          ],
+          "success": true,
+          "status": "END"
+        }
+      }
+    },
+    {
+      "ruleKey": "plat-subaccount-update",
+      "origem": "INFRASTRUCTURE/PLAT_SUBACCOUNT_CREATE/AUDITLOG.md:24-46 (cópia adaptada do positivo plat-subaccount-update: message.object.id.entity de INFRASTRUCTURE/PLAT_ENTITLEMENT_CHANGE/AUDITLOG.md:13-34 — 1 diferença: a entidade)",
+      "casa": false,
+      "raw": {
+        "category": "audit.configuration",
+        "user": "vinicius.asada@mavhub.com",
+        "time": "2026-03-05T19:32:20.619Z",
+        "tenant": "963fdab6-6a19-41e3-9c04-00a2ffa8b2f2",
+        "message": {
+          "object": {
+            "type": "UPDATE",
+            "id": {
+              "entity": "com.sap.core.commercial.service.entitlements.model.AssignedEntitlement"
+            }
+          },
+          "attributes": [
+            {
+              "name": "com.sap.core.commercial.service.accounts.model.Subaccount",
+              "old": "",
+              "new": "{\"id\":5021888,\"guid\":\"5cc2f69b-61f0-4b18-a674-7bedd46f3870\",\"displayName\":\"MAV Sentinel - DEV\",\"region\":\"br10\",\"entityState\":\"STARTED\",\"contractStatus\":\"ACTIVE\",\"subdomain\":\"mav-sentinel-dev\",\"usedForProduction\":\"NOT_USED_FOR_PRODUCTION\",\"properties\":[{\"category\":\"CUSTOM\",\"key\":\"environment-scope\",\"value\":\"[\\\"platform\\\"]\",...}],...}"
+            }
+          ],
+          "success": true,
+          "status": "END"
         }
       }
     }

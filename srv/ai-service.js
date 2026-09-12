@@ -76,6 +76,10 @@ const { buildContext } = require('./lib/ai/context-builder');
 const { buildScopedContext, resolveScopeNames, CITABLE_KEY } = require('./lib/ai/context-builder-scoped');
 const {
   planAnalysis, validateSpec, makeRefLookup, ANALYSIS_OUTCOMES, PLAN_OPERATION,
+  // A inversão do dicionário do turno tem UMA sede: o planner, que já a usa
+  // para reverter valores de filtro. `reverterPseudonimos` a reusa em vez de
+  // reimplementar a mesma regra de colisão de HMAC noutro lugar.
+  inverterDicionario,
 } = require('./lib/ai/analysis-planner');
 const {
   redact, redigirTexto, redigirTextoComDicionario, chavesPessoais, pseudonimo, MASKING_PROFILE,
@@ -83,13 +87,13 @@ const {
 const promptRegistry = require('./lib/ai/prompt-registry');
 const { orchestrate } = require('./lib/ai/orchestration');
 const { policyOf } = require('./lib/ai/model-policy');
-const { readPositiveIntEnv } = require('./lib/destinations');
+const { readPositiveIntEnv, readBoolEnv } = require('./lib/destinations');
 const { affectedRows } = require('./lib/job-queue');
 const { resolveLocale } = require('./lib/i18n-content');
 const {
   asError, entityNotFoundById, isUniqueViolation, fieldRequired, msg,
   aiScopeNotFound, aiConversationNotFound, aiConversationForbidden,
-  aiConversationBusy, aiClientTurnIdInUse, aiInputTooLong,
+  aiConversationBusy, aiClientTurnIdInUse, aiInputTooLong, aiBranchContextTooLong,
 } = require('./lib/errors');
 
 /** Operação no registry de política (modelo, params e filtro vivem lá). */
@@ -100,7 +104,29 @@ const PROMPT_VERSION = 'v1';
 /** Idem para o turno de conversa (IA-F1c) — o plano tem operação PRÓPRIA. */
 const CHAT_OPERATION = 'copilot.chat';
 const CHAT_PROMPT_ID = 'chat-scoped';
-const CHAT_PROMPT_VERSION = 'v1';
+// v2 = v1 + o bloco INHERITED CONTEXT da bifurcação (renderizado vazio na
+// conversa comum). O v1 fica no registry, imutável, para quem lê traces
+// antigos — versão de prompt é história, não configuração.
+const CHAT_PROMPT_VERSION = 'v2';
+
+/**
+ * Título da conversa, gerado no 1º turno. Operação PRÓPRIA pelo mesmo motivo do
+ * plano: cada `operation` vira uma linha rica própria no metering, e é isso que
+ * deixa o custo do título separável do da resposta no extrato.
+ */
+const TITLE_OPERATION = 'copilot.title';
+const TITLE_PROMPT_ID = 'chat-title';
+const TITLE_PROMPT_VERSION = 'v1';
+
+/**
+ * Resumo herdado da BIFURCAÇÃO (PLAN_CTX_COPILOT_BIFURCAR_CONVERSA). Operação
+ * própria pelo mesmo motivo do título: linha rica no metering. É gerada no
+ * PREPARO (`prepareBranch`), fora de qualquer turno — por isso não há trace a
+ * somar; a linha rica é a única sede desse custo, e é suficiente para o extrato.
+ */
+const BRANCH_OPERATION = 'copilot.branch';
+const BRANCH_PROMPT_ID = 'chat-branch';
+const BRANCH_PROMPT_VERSION = 'v1';
 
 const ENT_TRACES = 'mav.context.AiTraces';
 const ENT_CONVERSATIONS = 'mav.context.AiConversations';
@@ -120,6 +146,38 @@ const HISTORY_MSG_MAX_CHARS = 2000;   // por mensagem reapresentada
 const TITLE_MAX_CHARS = 120;          // = `AiConversations.title : String(120)`
 const FOLLOW_UPS_MAX = 3;             // §3.5-f
 const FOLLOW_UP_MAX_CHARS = 80;       // §3.5-f
+
+/**
+ * Teto do título GERADO — 60, metade da coluna.
+ *
+ * `TITLE_MAX_CHARS` (120) é o que o banco aceita e o que o fallback usa (a 1ª
+ * pergunta truncada). Este é o que se LÊ de relance na primeira linha do item
+ * da lista: acima disso o item vira reticências, e um título que não cabe não
+ * cumpre a função que justificou gerá-lo.
+ */
+const TITLE_MAX_OUT_CHARS = 60;
+
+/**
+ * Interruptor de custo do título gerado. Lido por FUNÇÃO, não em constante de
+ * módulo: o caso que prova o desligamento (TC-TIT-4) precisa alternar o valor
+ * dentro do mesmo processo, e uma constante congelaria o que a suíte leu na
+ * carga. O custo de ler `process.env` por conversa nova é irrelevante ao lado
+ * de uma chamada HTTP paga.
+ */
+const tituloGerado = () => readBoolEnv('AI_CHAT_TITLE_GENERATED', true);
+
+/**
+ * Knobs da bifurcação. O interruptor é lido por função pelo mesmo motivo do
+ * título (o caso que prova o desligamento alterna o valor no mesmo processo).
+ * Os tetos de texto são CONGELADOS (entram na forma do que o modelo lê e do que
+ * o banco guarda): 2.000 chars é o que cabe num cartão colapsável e custa pouco
+ * por turno reapresentado; 400 por mensagem é o que mantém 6 turnos dentro de
+ * ~1.200 tokens no prompt do resumo.
+ */
+const resumoGerado = () => readBoolEnv('AI_CHAT_BRANCH_SUMMARY_GENERATED', true);
+const BRANCH_SUMMARY_TURNS = readPositiveIntEnv('AI_CHAT_BRANCH_TURNS', 6);
+const BRANCH_CONTEXT_MAX_CHARS = 2000;
+const BRANCH_MSG_MAX_CHARS = 400;
 
 /**
  * Papéis de AUDITORIA.
@@ -306,14 +364,163 @@ function redigirNomesDoEscopo(nomes, { tenant, dicionario }) {
 }
 
 /**
- * Título da conversa = 1ª mensagem truncada (ADR-0038): título gerado por IA
- * custaria uma chamada paga por conversa para valor puramente cosmético. O
- * `\s+ → ' '` existe porque a pergunta chega com quebras de linha e a lista de
- * conversas é uma linha só — sem ele o título carregaria `\n` para a UI.
+ * Título da conversa a partir de um texto qualquer: uma linha, ≤ 120.
+ *
+ * É o FALLBACK do título gerado (`gerarTitulo` abaixo) e a normalização por
+ * onde todo título passa — inclusive o do `renameConversation`. O `\s+ → ' '`
+ * existe porque a pergunta chega com quebras de linha e a lista de conversas é
+ * uma linha só; sem ele o título carregaria `\n` para a UI.
+ *
+ * NUNCA devolve vazio: cai em `'…'`, de propósito, porque o título que nasce da
+ * 1ª pergunta precisa existir mesmo quando a pergunta é só espaço. Quem valida
+ * "título vazio" olha o BRUTO, nunca a saída daqui.
  */
 function tituloDe(texto) {
   const limpo = String(texto ?? '').replace(/\s+/g, ' ').trim();
   return limpo.slice(0, TITLE_MAX_CHARS) || '…';
+}
+
+/**
+ * Devolve ao texto os valores que a redação trocou por pseudônimo — DENTRO do
+ * perímetro, com o dicionário do turno (ADR-0038 r.3).
+ *
+ * A inversão do Map é do `analysis-planner` (`inverterDicionario`), que já a
+ * usa para reverter valores de filtro do plano: uma sede só para "pseudônimo →
+ * bruto". O que esta função acrescenta é a SUBSTITUIÇÃO EM TEXTO LIVRE — o
+ * planner reverte por igualdade exata de um valor, e um título é uma frase com
+ * o rótulo embutido.
+ *
+ * Do pseudônimo MAIS LONGO para o mais curto: os rótulos compartilham prefixo
+ * (`email_9f3c`, `email_9f3c1a77b2`), e substituir o curto primeiro deixaria o
+ * sufixo do longo pendurado no meio da frase.
+ */
+function reverterPseudonimos(texto, dicionario) {
+  const s = String(texto ?? '');
+  if (!s || !dicionario) return s;
+  const inv = inverterDicionario(dicionario);          // pseudônimo → bruto
+  const pares = [...inv.entries()].sort((a, b) => String(b[0]).length - String(a[0]).length);
+  let out = s;
+  for (const [pseudo, bruto] of pares) {
+    if (pseudo) out = out.split(pseudo).join(bruto);
+  }
+  return out;
+}
+
+/**
+ * Título da conversa GERADO por IA a partir da 1ª pergunta (§3.2 do PLAN).
+ *
+ * NUNCA REJEITA. Filtro de conteúdo, transporte, teto mensal, template
+ * inexistente — tudo cai no `catch` e vira `null`, e `null` significa "use
+ * `tituloDe(pergunta)`". Uma rejeição aqui derrubaria um turno cujo planner e
+ * cuja resposta já foram PAGOS, que é a classe da
+ * `DT-CTX-AI-TURNO-PAGO-E-PERDIDO-01`.
+ *
+ * O que sai para o provedor é a pergunta JÁ PSEUDONIMIZADA e os nomes do escopo
+ * já pseudonimizados — os mesmos que o planner recebe. A reversão acontece
+ * aqui, depois da resposta, antes de gravar.
+ */
+async function gerarTitulo({ tenant, perguntaSegura, escopoSeguro, dicionario, locale, usageOut, logger }) {
+  if (!tituloGerado()) return null;
+  try {
+    const tpl = promptRegistry.load(TITLE_PROMPT_ID, TITLE_PROMPT_VERSION);
+    const system = promptRegistry.render(tpl.system, { locale });
+    // `escopoSeguro` é `{ system, source, matrix }` com NULO em cada eixo não
+    // escolhido — as três chaves existem sempre. Por isso o teste é sobre os
+    // VALORES: `Object.keys(...).length` seria sempre 3 e nunca diria "ambiente
+    // inteiro" (medido na ancoragem desta entrega).
+    const eixos = ['system', 'source', 'matrix']
+      .map((d) => escopoSeguro && escopoSeguro[d])
+      .filter((n) => n && n.name);
+    const input = promptRegistry.render(tpl.user, {
+      scope: eixos.length ? eixos.map((n) => n.name).join(' · ') : 'whole environment',
+      question: perguntaSegura,
+    });
+    const r = await orchestrate({
+      tenant, operation: TITLE_OPERATION, input, system, cds, logger,
+    });
+    usageOut.promptTokens += r.usage.promptTokens;
+    usageOut.completionTokens += r.usage.completionTokens;
+    // Higiene: o modelo tende a devolver `"Título."`. A regra está no prompt
+    // (para não gastar tokens de saída com pontuação descartável) E aqui — o
+    // prompt pede, o código garante.
+    const limpo = tituloDe(reverterPseudonimos(r.content, dicionario))
+      .replace(/^["'“”«»\s]+|["'“”«».\s]+$/g, '')
+      .trim();
+    // `'-'` é o que o prompt manda devolver quando não há o que nomear, e `'…'`
+    // é o que `tituloDe` devolve para vazio: os dois significam "sem título".
+    if (!limpo || limpo === '…' || limpo === '-') return null;
+    return limpo.slice(0, TITLE_MAX_OUT_CHARS);
+  } catch (e) {
+    logger.warn?.(`[ai] ${TITLE_OPERATION} falhou — título cai no fallback: ${e && e.message}`);
+    return null;
+  }
+}
+
+/**
+ * Resumo herdado DETERMINÍSTICO — o fallback da bifurcação (PLAN §3.1, P8).
+ *
+ * Últimos turnos, cada mensagem colapsada em espaços e cortada em
+ * `BRANCH_MSG_MAX_CHARS`, sob um cabeçalho que nomeia a conversa e o ambiente
+ * de origem. Não é síntese, e o cartão da tela diz isso ("trecho literal"):
+ * existe para a bifurcação nunca depender do modelo, não para competir com ele.
+ * Recebe as linhas CRUAS (é texto para o usuário, como `AiMessages.content`);
+ * a pseudonimização acontece a cada turno, com o dicionário do turno.
+ */
+function resumoDeterministico({ titulo, escopoTexto, linhas, locale }) {
+  const en = String(locale || '').toLowerCase().startsWith('en');
+  const rotulo = { user: en ? 'You' : 'Você', assistant: en ? 'Copilot' : 'Copiloto' };
+  const ambiente = escopoTexto || (en ? 'whole environment' : 'todo o ambiente');
+  const cabecalho = `${en ? 'Conversation' : 'Conversa'} «${String(titulo ?? '').replace(/\s+/g, ' ').trim() || '…'}» (${ambiente}).`;
+  const partes = [cabecalho];
+  for (const l of Array.isArray(linhas) ? linhas : []) {
+    if (!l || !rotulo[l.role] || typeof l.content !== 'string' || !l.content.trim()) continue;
+    const texto = l.content.replace(/\s+/g, ' ').trim();
+    const curto = texto.length > BRANCH_MSG_MAX_CHARS ? `${texto.slice(0, BRANCH_MSG_MAX_CHARS - 1)}…` : texto;
+    partes.push(`— ${rotulo[l.role]}: ${curto}`);
+  }
+  const out = partes.join('\n');
+  return out.length > BRANCH_CONTEXT_MAX_CHARS ? `${out.slice(0, BRANCH_CONTEXT_MAX_CHARS - 1)}…` : out;
+}
+
+/**
+ * Resumo herdado GERADO por IA a partir do transcript da origem (PLAN §3.1).
+ *
+ * NUNCA REJEITA — o molde é `gerarTitulo`: filtro de conteúdo, transporte, teto
+ * mensal, template inexistente, resposta vazia ou `-` viram `null`, e `null`
+ * significa `resumoDeterministico`. Uma rejeição aqui derrubaria o preparo da
+ * bifurcação por causa do modelo, que é o que a P8 proíbe.
+ *
+ * O que sai para o provedor é o transcript JÁ PSEUDONIMIZADO e os nomes do
+ * escopo já pseudonimizados; a reversão acontece aqui, depois da resposta, com
+ * o dicionário do preparo — e o texto revertido é o que a tela mostra.
+ */
+async function gerarResumoDeBifurcacao({ tenant, transcriptSeguro, escopoSeguro, dicionario, locale, usageOut, logger }) {
+  if (!resumoGerado()) return null;
+  try {
+    const tpl = promptRegistry.load(BRANCH_PROMPT_ID, BRANCH_PROMPT_VERSION);
+    const system = promptRegistry.render(tpl.system, { locale });
+    const eixos = ['system', 'source', 'matrix']
+      .map((d) => escopoSeguro && escopoSeguro[d])
+      .filter((n) => n && n.name);
+    const input = promptRegistry.render(tpl.user, {
+      scope: eixos.length ? eixos.map((n) => n.name).join(' · ') : 'whole environment',
+      transcript: transcriptSeguro,
+    });
+    const r = await orchestrate({
+      tenant, operation: BRANCH_OPERATION, input, system, cds, logger,
+    });
+    usageOut.promptTokens += r.usage.promptTokens;
+    usageOut.completionTokens += r.usage.completionTokens;
+    const limpo = reverterPseudonimos(r.content, dicionario)
+      .replace(/\s+/g, ' ')
+      .replace(/^["'“”«»\s]+|["'“”«»\s]+$/g, '')
+      .trim();
+    if (!limpo || limpo === '-') return null;
+    return limpo.length > BRANCH_CONTEXT_MAX_CHARS ? `${limpo.slice(0, BRANCH_CONTEXT_MAX_CHARS - 1)}…` : limpo;
+  } catch (e) {
+    logger.warn?.(`[ai] ${BRANCH_OPERATION} falhou — o resumo cai no trecho literal: ${e && e.message}`);
+    return null;
+  }
 }
 
 /**
@@ -514,11 +721,16 @@ function historicoParaPrompt(linhas, { tenant, dicionario, maxChars = HISTORY_MS
  * de um turno replayed não redesenha a bolha (o turno já está na tela — PLAN
  * §9.4). Persistir sugestão cosmética no trace inflaria a auditoria sem leitor.
  */
-function chatResultDe({ conversa, mensagem, trace, followUps = [], replayed = false }) {
+function chatResultDe({ conversa, mensagem, trace, followUps = [], replayed = false, title = null }) {
   const t = trace || {};
   const filtrado = t.outcome === 'FILTERED';
   return {
     conversationId: (conversa && conversa.ID) || null,
+    // Preenchido SÓ no turno que CRIOU a conversa (e no replay dele): é como a
+    // tela mostra o título no cabeçalho sem esperar a lista recarregar. Nulo
+    // nos turnos seguintes — e a tela não pode deixar um nulo apagar o título
+    // que já está na tela.
+    title: title ?? null,
     seq: Number((mensagem && mensagem.seq) ?? 0),
     content: (mensagem && mensagem.content) ?? null,
     anchors: t.anchors ?? '[]',
@@ -574,6 +786,8 @@ const _testables = Object.freeze({
   CAMPOS_DE_TEXTO_LIVRE, NENHUMA_CONVERSA, PAPEIS_DE_AUDITORIA,
   CHAT_INPUT_MAX_CHARS, CHAT_HISTORY_MAX_TURNS, HISTORY_MSG_MAX_CHARS,
   TITLE_MAX_CHARS, FOLLOW_UPS_MAX, FOLLOW_UP_MAX_CHARS,
+  reverterPseudonimos, TITLE_MAX_OUT_CHARS,
+  resumoDeterministico, BRANCH_CONTEXT_MAX_CHARS, BRANCH_MSG_MAX_CHARS,
 });
 
 module.exports = cds.service.impl(function () {
@@ -621,7 +835,15 @@ module.exports = cds.service.impl(function () {
       ? await db.run(SELECT.one.from(ENT_TRACES).where({ ID: resposta.trace_ID })) : null;
     return {
       estado: 'replay',
-      resultado: chatResultDe({ conversa, mensagem: resposta, trace, replayed: true }),
+      resultado: chatResultDe({
+        conversa, mensagem: resposta, trace, replayed: true,
+        // O REPLAY DO 1º TURNO devolve o título, como o turno original fez: um
+        // retry de rede tem de entregar o MESMO `ChatResult`, senão a tela que
+        // reenviou fica sem o título que a tela que não reenviou recebeu.
+        // `seqDaPergunta = turnsEsperado * 2 + 1` ⇒ a pergunta do 1º turno é a
+        // de `seq` 1; nos turnos seguintes é 3, 5, … e o título já está na tela.
+        title: Number(daUi.seq) === 1 ? (conversa.title ?? null) : null,
+      }),
     };
   }
 
@@ -813,6 +1035,19 @@ module.exports = cds.service.impl(function () {
       return req.reject(asError(aiInputTooLong(pergunta.length, CHAT_INPUT_MAX_CHARS)));
     }
 
+    // ── BIFURCAÇÃO: só no 1º turno; numa continuação os dois são IGNORADOS,
+    // como o `scope` — a conversa já nasceu, com ou sem herança. O texto é
+    // entrada do usuário e tem teto, pelo mesmo motivo da pergunta.
+    const branchOf = !conversationId && req.data.branchOf ? String(req.data.branchOf) : null;
+    const branchContext = !conversationId && req.data.branchContext != null
+      ? String(req.data.branchContext) : null;
+    if (conversationId && (req.data.branchOf || req.data.branchContext)) {
+      LOG.info(`[ai] chat: branchOf/branchContext ignorados numa continuação (${conversationId})`);
+    }
+    if (branchContext && branchContext.length > BRANCH_CONTEXT_MAX_CHARS) {
+      return req.reject(asError(aiBranchContextTooLong(branchContext.length, BRANCH_CONTEXT_MAX_CHARS)));
+    }
+
     // ── validações de ESTADO (tx curta) — tudo ANTES de qualquer geração ────
     const estado = await cds.tx({ tenant }, async (db) => {
       let conversa = null;
@@ -837,7 +1072,15 @@ module.exports = cds.service.impl(function () {
         const dim = missing[0];
         return { erro: aiScopeNotFound(dim, String(escopo[dim])) };
       }
-      return { conversa, escopo, scopeNames: names };
+      // A ORIGEM da bifurcação é validada como a continuação valida a conversa:
+      // existe e é do dono. Sem origem válida nada é herdado — nem gravado.
+      let origem = null;
+      if (branchOf) {
+        origem = await db.run(SELECT.one.from(ENT_CONVERSATIONS).columns('ID', 'createdBy').where({ ID: branchOf }));
+        if (!origem) return { erro: aiConversationNotFound(branchOf) };
+        if (origem.createdBy !== dono) return { erro: aiConversationForbidden(branchOf) };
+      }
+      return { conversa, escopo, scopeNames: names, origem };
     });
     if (estado.erro) return req.reject(asError(estado.erro));
 
@@ -858,6 +1101,25 @@ module.exports = cds.service.impl(function () {
     // isso que o usuário espera olhando a tela (PLAN §6-R8 mede o custo do
     // plano por este número).
     const t0 = Date.now();
+
+    // ── TÍTULO da conversa: geração PARALELA, fora do caminho crítico ──────
+    //
+    // Disparada AQUI, antes do planner, e aguardada só na hora de gravar. Ela
+    // corre junto com as duas gerações do turno e termina antes delas (40
+    // tokens de saída contra 300 e 700), então o 1º turno não paga latência
+    // por ela — que era exatamente o custo que a decisão original de
+    // `tituloDe` recusava.
+    //
+    // NÃO MOVER O `await` PARA CÁ. Aguardar aqui serializa a chamada e devolve
+    // a latência: o teste que protege isso é o elo 7 da cadeia (durationMs com
+    // o knob ligado × desligado).
+    //
+    // Só no 1º turno: a conversa já existente tem título, e regerá-lo cobraria
+    // o cliente por conversa em vez de por criação.
+    const usoDoTitulo = { promptTokens: 0, completionTokens: 0 };
+    const pTitulo = estado.conversa ? Promise.resolve(null) : gerarTitulo({
+      tenant, perguntaSegura, escopoSeguro, dicionario, locale, usageOut: usoDoTitulo, logger: LOG,
+    });
 
     // ── planner FORA de transação (chamada HTTP paga) ──────────────────────
     // Nunca propaga exceção nem bloqueia a resposta: plano imprestável degrada
@@ -917,7 +1179,21 @@ module.exports = cds.service.impl(function () {
       source_ID: estado.escopo.source || null,
       matrix_ID: estado.escopo.matrix || null,
       turns: 0,
+      // Bifurcação: gravados JUNTO com o 1º turno, na tx2 (`...conversa`). Só
+      // com origem validada — e o texto herdado só com origem, porque contexto
+      // sem "de onde" não é auditável.
+      branchOf_ID: estado.origem ? estado.origem.ID : null,
+      branchContext: estado.origem && branchContext ? branchContext : null,
     };
+
+    // ── CONTEXTO HERDADO — em TODO turno da conversa bifurcada ─────────────
+    // Redigido com o dicionário DESTE turno, como a pergunta e o histórico: o
+    // texto é legível no banco e pseudonimizado no provedor (P6). Na
+    // continuação ele vem da linha lida na tx de estado (`SELECT *`). Vazio na
+    // conversa comum: o bloco existe no prompt v2, e vazio é o estado normal.
+    const heranca = conversa.branchContext
+      ? redigirTextoComDicionario(String(conversa.branchContext), tenant, dicionario).texto
+      : '';
 
     // ── tx1 · evidência + histórico ────────────────────────────────────────
     const preparo = await cds.tx({ tenant }, async (db) => {
@@ -950,7 +1226,7 @@ module.exports = cds.service.impl(function () {
     const tpl = promptRegistry.load(CHAT_PROMPT_ID, CHAT_PROMPT_VERSION);
     const system = promptRegistry.render(tpl.system, { locale });
     const input = promptRegistry.render(tpl.user, {
-      context: JSON.stringify(evidencia, null, 1), question: perguntaSegura,
+      context: JSON.stringify(evidencia, null, 1), inherited: heranca, question: perguntaSegura,
     });
 
     let r;
@@ -985,6 +1261,14 @@ module.exports = cds.service.impl(function () {
     // ── tx2 · persistência ATÔMICA do turno ───────────────────────────────
     const agora = new Date().toISOString();
     const traceId = cds.utils.uuid();
+
+    // O TÍTULO É COLHIDO AQUI, e não antes: a promessa foi disparada lá em cima
+    // e a esta altura já resolveu (40 tokens de saída contra os 700 da resposta
+    // que acabou de voltar). `null` — geração desligada, falha ou título
+    // imprestável — cai no comportamento de sempre.
+    const tituloGeradoDoTurno = await pTitulo;
+    const titulo = tituloGeradoDoTurno || tituloDe(pergunta);
+    if (conversaNova) conversa.title = titulo;
 
     // O QUE FOI ANALISADO É O QUE O EXECUTOR RODOU. `context.analysis` é o
     // bloco que o `buildScopedContext` publica descrevendo o recorte que DE FATO
@@ -1040,8 +1324,16 @@ module.exports = cds.service.impl(function () {
       // desde `t0`; medir tokens só da resposta deixaria as duas réguas do mesmo
       // trace falando de janelas diferentes, e o custo do planner ficaria fora
       // do extrato por conversa que a aba Desempenho publica.
-      promptTokens: (outcome === 'OK' ? r.usage.promptTokens : 0) + usoDoPlano.promptTokens,
-      completionTokens: (outcome === 'OK' ? r.usage.completionTokens : 0) + usoDoPlano.completionTokens,
+      // TRÊS gerações somadas no 1º turno (plano + resposta + título), duas nos
+      // seguintes. O título segue o molde do planner: ele NÃO tem trace próprio
+      // — o trace é do TURNO (ADR-0038 r.4) —, e o que separa o custo dele no
+      // extrato é a `operation` própria, que vira linha rica no metering.
+      // `usoDoTitulo` fica zerado quando não houve geração, então a soma é a
+      // mesma expressão nos dois casos.
+      promptTokens: (outcome === 'OK' ? r.usage.promptTokens : 0)
+        + usoDoPlano.promptTokens + usoDoTitulo.promptTokens,
+      completionTokens: (outcome === 'OK' ? r.usage.completionTokens : 0)
+        + usoDoPlano.completionTokens + usoDoTitulo.completionTokens,
       durationMs,
       truncated: outcome === 'OK' ? !!r.truncated : false,
       createdBy: dono, createdAt: agora,
@@ -1192,6 +1484,10 @@ module.exports = cds.service.impl(function () {
     return chatResultDe({
       conversa, mensagem: mensagemDoAssistente,
       trace: traceDoTurno, followUps, replayed: false,
+      // Só o turno que criou a conversa devolve título — nos seguintes ele já
+      // existe, e reenviá-lo faria a tela reescrever o cabeçalho a cada turno
+      // (inclusive por cima de um rename feito no meio da conversa).
+      title: conversaNova ? titulo : null,
     });
   });
 
@@ -1244,6 +1540,77 @@ module.exports = cds.service.impl(function () {
     }
     return { conversa };
   };
+
+  // ══ prepareBranch — o resumo que a conversa bifurcada herdará ═══════════════
+
+  /**
+   * Prepara a BIFURCAÇÃO (PLAN_CTX_COPILOT_BIFURCAR_CONVERSA §3.2): lê a
+   * conversa de origem (dono apenas, como continuar), pseudonimiza os últimos
+   * turnos com um dicionário PRÓPRIO do preparo, pede o resumo ao modelo e o
+   * devolve revertido — é o texto que a tela exibe e que o primeiro `chat` da
+   * conversa nova recebe de volta em `branchContext`. Nada é gravado aqui.
+   *
+   * Falha do modelo, flag desligada ou transcript vazio caem no trecho literal
+   * (`generated: false`). O custo da geração entra no metering pela operação
+   * `copilot.branch`; sem turno, não há trace onde somá-lo.
+   */
+  this.on('prepareBranch', async (req) => {
+    const tenant = req.tenant;
+    const locale = resolveLocale(req.locale);
+    const dono = idDe(req);
+    const conversationId = req.data.conversation;
+    if (!conversationId) return req.reject(asError(fieldRequired('conversation')));
+
+    const estado = await cds.tx({ tenant }, async (db) => {
+      const conversa = await db.run(SELECT.one.from(ENT_CONVERSATIONS).where({ ID: conversationId }));
+      if (!conversa) return { erro: aiConversationNotFound(String(conversationId)) };
+      if (conversa.createdBy !== dono) return { erro: aiConversationForbidden(String(conversationId)) };
+      const escopo = escopoNormalizado({
+        system: conversa.system_ID, source: conversa.source_ID, matrix: conversa.matrix_ID,
+      });
+      // Eixo excluído depois da conversa fica sem nome — o preview segue com o
+      // id (a tela já sabe dizer "ambiente excluído"); não é motivo para recusar.
+      const { names } = await resolveScopeNames(db, cds, escopo);
+      const recentes = await db.run(SELECT.from(ENT_MESSAGES)
+        .columns('seq', 'role', 'content')
+        .where({ conversation_ID: conversa.ID })
+        .orderBy('seq desc').limit(BRANCH_SUMMARY_TURNS * 2));
+      return { conversa, escopo, names, linhas: (recentes || []).slice().reverse() };
+    });
+    if (estado.erro) return req.reject(asError(estado.erro));
+
+    // Dicionário do PREPARO: o transcript e os nomes do escopo saem
+    // pseudonimizados pelo mesmo mapa, e o resumo volta revertido por ele.
+    const dicionario = new Map();
+    const historico = historicoParaPrompt(estado.linhas, { tenant, dicionario, maxChars: BRANCH_MSG_MAX_CHARS });
+    const transcriptSeguro = historico
+      .map((m) => `${m.role === 'user' ? 'User' : 'Copilot'}: ${m.content}`)
+      .join('\n');
+    const escopoSeguro = redigirNomesDoEscopo(estado.names, { tenant, dicionario });
+    const uso = { promptTokens: 0, completionTokens: 0 };
+    const gerado = transcriptSeguro
+      ? await gerarResumoDeBifurcacao({
+        tenant, transcriptSeguro, escopoSeguro, dicionario, locale, usageOut: uso, logger: LOG,
+      })
+      : null;
+
+    const nomesReais = ['system', 'source', 'matrix']
+      .map((d) => estado.names && estado.names[d] && estado.names[d].name)
+      .filter(Boolean);
+    const summary = gerado ?? resumoDeterministico({
+      titulo: estado.conversa.title, escopoTexto: nomesReais.join(' · '), linhas: estado.linhas, locale,
+    });
+    return {
+      summary,
+      sourceTitle: estado.conversa.title,
+      scope: {
+        system: estado.escopo.system || null,
+        source: estado.escopo.source || null,
+        matrix: estado.escopo.matrix || null,
+      },
+      generated: gerado !== null,
+    };
+  });
 
   /**
    * `renameConversation` — escreve a coluna `title` e NENHUMA outra.
@@ -1303,10 +1670,16 @@ module.exports = cds.service.impl(function () {
   const apagarArvoreDaConversa = async (db, conversationId) => {
     const mensagens = await db.run(DELETE.from(ENT_MESSAGES).where({ conversation_ID: conversationId }));
     const traces = await db.run(DELETE.from(ENT_TRACES).where({ conversation_ID: conversationId }));
+    // A aresta `branchOf` é ANULA (mapa de integridade): quem bifurcou daqui
+    // perde o ponteiro, nunca o texto herdado nem a própria conversa. Antes do
+    // DELETE, para a árvore nunca ter um instante com ponteiro pendurado.
+    const bifurcadas = await db.run(UPDATE(ENT_CONVERSATIONS)
+      .set({ branchOf_ID: null }).where({ branchOf_ID: conversationId }));
     const conversa = await db.run(DELETE.from(ENT_CONVERSATIONS).where({ ID: conversationId }));
     return {
       mensagens: affectedRows(mensagens, LOG),
       traces: affectedRows(traces, LOG),
+      bifurcadas: affectedRows(bifurcadas, LOG),
       conversa: affectedRows(conversa, LOG),
     };
   };

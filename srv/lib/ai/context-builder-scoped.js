@@ -964,11 +964,15 @@ async function inventario(db, cds, { scope, notas, spec }) {
   if (tipoDaFonte && !s.matrix) altMatrizes = porTipo(tipoDaFonte);
   if (tipoDaMatriz && !s.source) altFontes = porTipo(tipoDaMatriz);
 
-  // Os DOIS eixos no escopo, os dois tipos conhecidos e DIFERENTES — a mesma
-  // condição do motor (`db/schema.cds`: só pula quando os dois lados são
-  // conhecidos e diferem). Cada coleção continua correta, porque cada eixo é o
-  // teto da sua; o que não existe é o RECORTE: aquela matriz nunca avalia aquela
-  // fonte. Sem esta nota o contexto entregaria as duas listas como se o par
+  // Os DOIS eixos no escopo, os dois tipos conhecidos e DIFERENTES — a regra de
+  // leitura do motor (`db/schema.cds`: só pula quando os dois lados são
+  // conhecidos e diferem), aplicada ao nível da MATRIZ. Quando ela dispara, o
+  // par é mesmo inoperante. O que ela NÃO alcança é o segundo nível: desde a
+  // afinidade por REGRA, uma matriz sem tipo próprio pode conter só regras de um
+  // conector e ser igualmente muda naquela fonte, sem esta nota disparar
+  // (`DT-COPILOT-AFINIDADE-POR-REGRA-1`). Cada coleção continua correta, porque
+  // cada eixo é o teto da sua; o que não existe é o RECORTE: aquela matriz nunca
+  // avalia aquela fonte. Sem esta nota o contexto entregaria as duas listas como se o par
   // fosse operante, e o modelo responderia com convicção sobre uma combinação
   // que jamais produz achado. Ela é o que permite declarar a incompatibilidade
   // ANTES do número (regra das notas em `chat-scoped.v1`) — e é o que distingue

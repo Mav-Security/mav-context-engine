@@ -5,7 +5,15 @@
     "en": "BTP Audit Log Corpus"
   },
   "area": "SECURITY",
-  "version": "1.0.0",
+  "version": "2.0.0",
+  "deprecated": {
+    "replacedBy": [
+      "btp-auditlog-identity",
+      "btp-auditlog-security",
+      "btp-auditlog-compliance",
+      "btp-auditlog-platform"
+    ]
+  },
   "connectorType": "AUDITLOG",
   "baselineProtected": false,
   "description": {

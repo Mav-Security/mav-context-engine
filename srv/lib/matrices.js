@@ -38,6 +38,29 @@ function compareBindings(a, b) {
 }
 
 /**
+ * Afinidade de conector CONGELADA — a que a versão publicada da regra carrega
+ * (`rule-definition.js` a grava na `definition`), e não a da linha viva.
+ *
+ * A distinção decide detecção. A `definition` da entrada já vem congelada; ler
+ * o tipo da linha viva ao lado dela poria, na MESMA entrada, uma condição de
+ * uma versão e um tipo de outra. Bastaria alguém republicar a MATRIZ — por
+ * qualquer motivo, um `sortOrder` que mudou — para um rascunho de regra nunca
+ * publicado passar a valer e calar a regra na fonte em que ela detectava.
+ *
+ * `try/catch` não é enfeite: `buildSnapshot` não fazia parse nenhum da
+ * `definition`, e uma linha ilegível viraria exceção que derruba a publicação
+ * inteira (no pack-sync, a passada inteira da política).
+ */
+function frozenConnectorType(definition) {
+  try {
+    const d = typeof definition === 'string' ? JSON.parse(definition) : definition;
+    return d && typeof d === 'object' && d.connectorType ? d.connectorType : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Monta o snapshot de uma matriz.
  *
  * @param {Array<object>} bindings  linhas de MatrixRules (com `rule_ID`)
@@ -56,6 +79,7 @@ function buildSnapshot(bindings = [], rulesById = new Map(), definitionByRuleId 
     if (!rule || !rule.currentVersionNo) continue;
     const definition = definitionByRuleId.get(ruleId);
     if (!definition) continue;
+    const connectorType = frozenConnectorType(definition);
 
     const entry = {
       rule_ID: ruleId,
@@ -66,6 +90,15 @@ function buildSnapshot(bindings = [], rulesById = new Map(), definitionByRuleId 
       criticality: rule.criticality ?? 'MEDIUM',
       notify: rule.notify !== false,
       cooldownMinutes: Number(rule.cooldownMinutes ?? 60),
+      // Afinidade de conector da REGRA — de que tipo de fonte ela trata. É o que
+      // o motor lê para pular a entrada numa fonte de outro conector, e por isso
+      // vive no SNAPSHOT: mudar o tipo de uma regra só vale depois de republicar,
+      // como qualquer edição de condição. Vem da MESMA `definition` congelada da
+      // linha acima, nunca da linha viva — ver `frozenConnectorType`. Só quando
+      // presente: entrada de regra sem tipo é byte a byte a de hoje (o
+      // `snapshotHash` de republicação sem mudança real não pode mexer por causa
+      // de uma chave nova).
+      ...(connectorType ? { connectorType } : {}),
     };
     for (const f of BINDING_FIELDS) entry[f] = b[f] ?? null;
     out.push(entry);

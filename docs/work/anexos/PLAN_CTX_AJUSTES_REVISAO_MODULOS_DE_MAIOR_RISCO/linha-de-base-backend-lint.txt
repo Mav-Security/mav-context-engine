@@ -1,0 +1,30 @@
+
+> mav-context-engine@1.0.0 lint
+> eslint .
+
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\docs\work\anexos\PLAN_CTX_WORKZONE_URLS_RELATIVAS\check-urls.js
+  250:68  warning  'e' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\scripts\gen-index.js
+  193:67  warning  '_e' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\scripts\lint-doc-links.js
+  169:62  warning  '_e' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\srv\lib\extract\exporter.js
+  452:9  warning  'now' is assigned a value but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\srv\service.js
+  155:12  warning  'e' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\test\integration\test-ai-surface.js
+  111:9   warning  'db' is assigned a value but never used      no-unused-vars
+  112:27  warning  'DELETE' is assigned a value but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\test\lib\test-pack-sync.js
+  214:40  warning  'ruleKey' is defined but never used  no-unused-vars
+
+✖ 8 problems (0 errors, 8 warnings)
+
+exit=0

@@ -1,0 +1,12 @@
+
+> mav-context-engine@1.0.0 lint:docs
+> node scripts/lint-doc-links.js && node scripts/lint-adr-principle.js && node scripts/lint-regra-uma-sede.js && node scripts/gen-index.js --check && node scripts/gen-openapi.js --check
+
+[lint:doc-links] OK — 2860 link(s) relativo(s) válidos em 221 arquivo(s) .md (109 ignorado(s): esquema/âncora).
+[lint:adr-archived] OK — nenhuma ADR substituída no diretório ativo (invariante 12).
+[lint:adr-mapa] OK — as 32 ADR(s) ativas estão no mapa de roteamento do OVERVIEW §7.
+[lint:adr-principle] OK — 32 ADR(s) verificadas como princípio puro (0 pré-norma puladas, allowlist congelada <= 0000).
+[lint:regra-uma-sede] OK — 1064 regra(s) em 48 documento(s); nenhuma reenunciada sem referência à sede.
+[gen-index] OK — docs/INDEX.md em dia (109 documento(s) + 91 em work/done/).
+[gen-openapi] OK — contrato OpenAPI em dia com o CDS.
+exit=0

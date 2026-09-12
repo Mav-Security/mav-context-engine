@@ -23,8 +23,8 @@ const {
   fieldRequired, fieldInvalidValue, entityNotFoundById,
   cadenceBelowFloor, cadenceAboveCeiling, overlapExceedsInterval,
   ruleDefinitionInvalid, ruleVersionConflict, ruleVersionNotFound,
-  ruleNotPublished, ruleBaselineProtected,
-  contentPackNotFound, contentPackInvalid, isUniqueViolation,
+  ruleNotPublished, ruleBaselineProtected, ruleConnectorMismatch,
+  contentPackNotFound, contentPackInvalid, contentPackDeprecated, isUniqueViolation,
   rulePackContentImmutable, notificationTargetInvalid,
   matrixVersionNotFound, matrixManagedComposition,
   templateManagedImmutable, templateInvalid,
@@ -720,7 +720,8 @@ module.exports = cds.service.impl(function () {
    * produto: são o discriminador (quem é gerenciado) e a identidade no catálogo.
    */
   const I18N_DISCRIMINADOR = {
-    'MainService.Rules': ['origin', 'ruleKey', 'name', 'description'],
+    // A identidade da regra no catálogo é (pack, ruleKey): a chave se repete entre packs.
+    'MainService.Rules': ['origin', 'ruleKey', 'pack_packId', 'name', 'description'],
     'MainService.RuleMatrices': ['origin', 'name', 'description'],
   };
 
@@ -740,7 +741,7 @@ module.exports = cds.service.impl(function () {
     const nomeDe = (c) => (typeof c === 'string' ? c : c.ref?.[c.ref.length - 1]);
     const presentes = new Set(cols.map(nomeDe).filter(Boolean));
     if (cols.some((c) => c === '*' || nomeDe(c) === '*')) return;
-    const faltando = alvo.filter((f) => !presentes.has(f) && (f === 'origin' || f === 'ruleKey'));
+    const faltando = alvo.filter((f) => !presentes.has(f) && (f === 'origin' || f === 'ruleKey' || f === 'pack_packId'));
     if (!faltando.length) return;
     for (const f of faltando) cols.push({ ref: [f] });
     req._i18nAdded = faltando;
@@ -766,10 +767,12 @@ module.exports = cds.service.impl(function () {
       if (!linha || typeof linha !== 'object') continue;
       const gerenciada = ehMatriz ? linha.origin === 'MAV' : linha.origin === 'PACK';
       if (gerenciada) {
-        // Regra casa por `ruleKey` (identidade estável); matriz não tem FK de
-        // pack, então casa pelo TEXTO gravado — e o índice registra a matriz
-        // sob todos os idiomas conhecidos, para o legado casar também.
-        const entrada = ehMatriz ? idx.get(`matrix:${linha.name}`) : idx.get(linha.ruleKey);
+        // Regra casa por (pack, ruleKey) — a identidade estável no catálogo; a
+        // `ruleKey` sozinha se repete entre packs e serviria o texto do pack
+        // errado. Matriz não tem FK de pack, então casa pelo TEXTO gravado — e o
+        // índice registra a matriz sob todos os idiomas conhecidos, para o legado
+        // casar também.
+        const entrada = ehMatriz ? idx.get(`matrix:${linha.name}`) : idx.get(`rule:${linha.pack_packId}/${linha.ruleKey}`);
         if (entrada) {
           for (const campo of ['name', 'description']) {
             if (linha[campo] === undefined || entrada[campo] === undefined) continue;
@@ -883,6 +886,24 @@ module.exports = cds.service.impl(function () {
       if (origin !== undefined && !ORIGIN_VALUES.includes(origin)) {
         return req.reject(fieldInvalidValue('origin', origin, ORIGIN_VALUES));
       }
+
+      // ── Afinidade de conector: aparada, vazia vira NULL, valor conferido ──
+      // O trim é a parte que não pode faltar: gravado com espaço de borda, o
+      // valor deixa de casar por IGUALDADE em todo consumidor (o filtro do
+      // classificador, o diff do pack-sync, a guarda de vínculo) e a regra fica
+      // muda sem nenhum erro — o mesmo defeito que `Sources.connectorType` já
+      // pagou (TC-PORT-19). `entradasDe` devolve as próprias entradas de
+      // `req.data`, então o valor aparado é o que persiste.
+      if (entrada.connectorType !== undefined) {
+        const aparado = entrada.connectorType === null ? null : String(entrada.connectorType).trim();
+        entrada.connectorType = aparado || null;
+        if (entrada.connectorType !== null) {
+          const conhecidos = systemTypes.knownConnectorTypes();
+          if (!conhecidos.includes(entrada.connectorType)) {
+            return req.reject(fieldInvalidValue('connectorType', entrada.connectorType, conhecidos));
+          }
+        }
+      }
     }
   });
 
@@ -947,6 +968,24 @@ module.exports = cds.service.impl(function () {
     }
     if (payload.criticality && !CRITICALITY_VALUES.includes(payload.criticality)) {
       return req.reject(fieldInvalidValue('criticality', payload.criticality, CRITICALITY_VALUES));
+    }
+    // Afinidade de conector — mesmo tratamento do `before` da entidade (aparar,
+    // conferir contra o catálogo). O `payload` já descartou `null`, então esta
+    // action NUNCA limpa o campo: quem limpa é `PATCH Rules {connectorType: null}`,
+    // e é isso que a doc da action promete. String vazia é ausência de escolha,
+    // não escolha de vazio — sai do payload em vez de virar NULL por um caminho
+    // que não é o documentado.
+    if (payload.connectorType !== undefined) {
+      const aparado = String(payload.connectorType).trim();
+      if (!aparado) {
+        delete payload.connectorType;
+      } else {
+        const conhecidos = systemTypes.knownConnectorTypes();
+        if (!conhecidos.includes(aparado)) {
+          return req.reject(fieldInvalidValue('connectorType', aparado, conhecidos));
+        }
+        payload.connectorType = aparado;
+      }
     }
 
     let ruleId = ID;
@@ -1051,6 +1090,16 @@ module.exports = cds.service.impl(function () {
         criticality: definition.criticality,
         cooldownMinutes: definition.cooldownMinutes,
         notify: definition.notify,
+        // A afinidade de conector faz parte do CONTEÚDO revertido, e por isso
+        // entra no MESMO espelhamento — pelo mesmo motivo que `definition`
+        // entrou: a versão publicada diria um tipo e a LINHA outro, e o
+        // `publishMatrix` seguinte, que monta o snapshot da matriz LENDO A
+        // LINHA, desfaria a reversão sozinho, sem erro nenhum.
+        // `?? null` é deliberado: reverter para uma versão anterior ao campo
+        // (ou de uma regra que nunca teve tipo) LIMPA a coluna — é o conteúdo
+        // daquela versão, e herdar o tipo atual seria inventar conteúdo que a
+        // versão revertida não tem.
+        connectorType: definition.connectorType ?? null,
       }).where({ ID: ruleId });
     }
     return result;
@@ -1442,6 +1491,10 @@ module.exports = cds.service.impl(function () {
       return req.reject(contentPackInvalid(packId, e.detail || e.message));
     }
 
+    // Pack descontinuado não instala — instalado ou não: `skipped:true` entregaria
+    // ao assistente uma matriz que o sync já esvaziou.
+    if (pack.deprecated) return req.reject(contentPackDeprecated(packId, pack.deprecated.replacedBy));
+
     const already = await SELECT.one.from(ContentPacks).where({ packId });
     // Reinstalação devolve a matriz que já existe: o chamador precisa do mesmo
     // ponteiro nas duas passadas para saber o que ativar (a instalação é
@@ -1474,6 +1527,12 @@ module.exports = cds.service.impl(function () {
         // install que divergia.
         definition: rule.definition,
         criticality: rule.criticality || 'MEDIUM',
+        // Afinidade EFETIVA (regra > cabeçalho do pack), pelo mesmo ponto único
+        // que o sync usa. Está dentro de `conteudo` de propósito: é daqui que
+        // sai TANTO a linha de `Rules` quanto o snapshot v1 da `RuleVersions` —
+        // gravar num e esquecer no outro faria a regra e a própria versão dela
+        // nascerem discordando.
+        connectorType: packs.effectiveConnectorType(rule, pack),
         cooldownMinutes: rule.cooldownMinutes ?? 60,
         notify: rule.notify !== false,
       };
@@ -1590,6 +1649,11 @@ module.exports = cds.service.impl(function () {
       // CÓPIA. Uma cópia vazia transformaria a única saída num beco.
       definition: rule.definition,
       criticality: rule.criticality,
+      // A afinidade de conector ACOMPANHA a cópia: a condição copiada é a
+      // mesma, escrita sobre o vocabulário do mesmo conector. Zerar aqui faria
+      // a cópia ser avaliada em fontes que a original nunca avaliou — e ela
+      // seria muda em todas elas, porque a condição não mudou.
+      connectorType: rule.connectorType ?? null,
       cooldownMinutes: rule.cooldownMinutes,
       notify: rule.notify,
       enabled: rule.enabled,
@@ -1706,13 +1770,19 @@ module.exports = cds.service.impl(function () {
    * publicação/ativação é produto das actions — aceitar `publishedBy` do
    * payload seria deixar o cliente assinar a auditoria no lugar do sistema.
    */
-  this.before('CREATE', RuleMatrices, (req) => {
+  this.before('CREATE', RuleMatrices, async (req) => {
     const rows = Array.isArray(req.data) ? req.data : [req.data];
     for (const row of rows) {
       const bad = validateDigestCadence(row);
       if (bad) return req.reject(bad);
       const badChannel = validateNotificationChannel(row);
       if (badChannel) return req.reject(badChannel);
+      const badType = normalizeMatrixConnectorType(row);
+      if (badType) return req.reject(badType);
+      // Depois do trim: a comparação da guarda é por IGUALDADE, e conferir
+      // ` AUDITLOG ` recusaria a regra CERTA. A matriz ainda não tem linha, por
+      // isso a guarda recebe a afinidade do próprio payload.
+      if (await assertDeepBindingsCompatible(req, row, row.name, null)) return;
       Object.assign(row, MATRIX_SYSTEM_FIELDS);
     }
   });
@@ -1755,6 +1825,32 @@ module.exports = cds.service.impl(function () {
   }
 
   /**
+   * Afinidade de conector da MATRIZ — o escopo grosso opcional que compõe por E
+   * com a afinidade da REGRA. Apara em `row` e devolve o envelope de erro ou
+   * null (mesmo contrato das duas guardas acima).
+   *
+   * A matriz é o lado que faltava: `Rules.connectorType` e `Sources.connectorType`
+   * já aparam e conferem contra o catálogo, e sem isto aqui a MESMA coluna aceita
+   * ` AUDITLOG ` ou `XPTO` pela porta da matriz. O estrago é mudo, que é o pior
+   * feitio: o filtro do classificador compara por IGUALDADE, então a matriz com
+   * espaço de borda deixa de casar QUALQUER fonte e cala inteira sem um erro; e
+   * um valor fora do catálogo cala do mesmo jeito, para sempre, porque nenhuma
+   * fonte jamais terá aquele tipo. Vazio vira NULL — "qualquer fonte" é ausência
+   * de escolha, e string vazia gravada não casaria nada.
+   */
+  function normalizeMatrixConnectorType(row) {
+    if (!row || row.connectorType === undefined) return null;
+    const aparado = row.connectorType === null ? null : String(row.connectorType).trim();
+    row.connectorType = aparado || null;
+    if (row.connectorType === null) return null;
+    const conhecidos = systemTypes.knownConnectorTypes();
+    if (!conhecidos.includes(row.connectorType)) {
+      return fieldInvalidValue('connectorType', row.connectorType, conhecidos);
+    }
+    return null;
+  }
+
+  /**
    * Guard de composição da matriz gerenciada (P5) + draft-flip do cabeçalho.
    *
    * A divisão é a do ADR-0024: a MAV é dona de QUAIS regras a matriz contém
@@ -1769,9 +1865,11 @@ module.exports = cds.service.impl(function () {
     for (const row of Array.isArray(req.data) ? req.data : [req.data]) {
       const badChannel = validateNotificationChannel(row);
       if (badChannel) return req.reject(badChannel);
+      const badType = normalizeMatrixConnectorType(row);
+      if (badType) return req.reject(badType);
     }
 
-    const targets = await targetsOf(req, ['ID', 'name', 'origin', 'status', 'publishedVersion']);
+    const targets = await targetsOf(req, ['ID', 'name', 'origin', 'status', 'publishedVersion', 'connectorType']);
 
     const blocked = MATRIX_MANAGED_FIELDS.filter((f) => req.data[f] !== undefined);
     if (blocked.length) {
@@ -1788,6 +1886,12 @@ module.exports = cds.service.impl(function () {
     // pior — apontaria `publishedVersion` para uma versão REVOGADA sem rollback.
     // Mesma política do CREATE: o servidor FORÇA em vez de aceitar o payload;
     // o warn existe para o operador ver a tentativa (nunca silêncio).
+    // Afinidade pelo endereço DEEP. Vem por alvo porque o UPDATE pode chegar por
+    // where-clause ou em lote — `req.data.ID` nem sempre existe.
+    for (const m of targets) {
+      if (await assertDeepBindingsCompatible(req, req.data, m.name, m.connectorType)) return;
+    }
+
     const forged = Object.keys(MATRIX_SYSTEM_FIELDS).filter((f) => req.data[f] !== undefined);
     if (forged.length) {
       for (const field of forged) delete req.data[field];
@@ -1818,6 +1922,78 @@ module.exports = cds.service.impl(function () {
   });
 
   /**
+   * Afinidade de conector entre a REGRA e a MATRIZ (guarda de vínculo).
+   *
+   * A condição de uma regra é escrita sobre o vocabulário de UM conector
+   * (ADR-0034). Vincular uma regra tipada a uma matriz restrita a outro tipo
+   * produz uma regra publicada, avaliada a cada varredura e permanentemente
+   * MUDA — e nenhuma suíte de comportamento pega isso, porque não existe evento
+   * que a dispare. Recusar na escrita é o que transforma o silêncio em erro.
+   *
+   * Só a combinação IMPOSSÍVEL é recusada: matriz sem afinidade aceita qualquer
+   * regra (é o caso normal — a matriz é a ÁREA e pode reunir variantes de vários
+   * conectores), e regra sem tipo cabe em qualquer matriz.
+   *
+   * Segue o padrão de `recusaConteudoManaged`: rejeita e devolve `true` para o
+   * chamador sair na hora.
+   *
+   * @returns {Promise<boolean>} true se REJEITOU
+   */
+  async function assertConnectorCompatible(req, matrixId, ruleIds) {
+    if (!matrixId) return false;
+    const matrix = await SELECT.one.from(RuleMatrices)
+      .columns('ID', 'name', 'connectorType').where({ ID: matrixId });
+    if (!matrix) return false;
+    return rejectIfMismatch(req, matrix.connectorType, matrix.name, ruleIds);
+  }
+
+  /**
+   * O núcleo da guarda acima, sem depender de a matriz já existir no banco: o
+   * CREATE com `bindings` no corpo vincula regras a uma matriz que ainda não tem
+   * linha, e um SELECT dela devolveria nada e liberaria a combinação impossível.
+   * Recebe a afinidade EFETIVA — a que a matriz terá depois desta escrita.
+   *
+   * @returns {Promise<boolean>} true se REJEITOU
+   */
+  async function rejectIfMismatch(req, matrixConnectorType, matrixName, ruleIds) {
+    if (!matrixConnectorType) return false;
+    const ids = [...new Set((ruleIds || []).filter(Boolean))];
+    if (!ids.length) return false;
+    const rules = await SELECT.from(Rules)
+      .columns('ID', 'name', 'connectorType').where({ ID: { in: ids } });
+    const conflito = rules.find((r) => r.connectorType && r.connectorType !== matrixConnectorType);
+    if (!conflito) return false;
+
+    req.reject(ruleConnectorMismatch(
+      conflito.name, conflito.connectorType, matrixName, matrixConnectorType,
+    ));
+    return true;
+  }
+
+  /**
+   * A MESMA guarda pelo endereço DEEP — `bindings` no corpo da matriz, que é a
+   * mesma mudança de composição por outra porta (a que `MATRIX_DEEP_FIELDS` já
+   * reconhece). Guardar só a entidade filha deixaria a via aberta: medido, um
+   * `PATCH RuleMatrices(M) {bindings:[…]}` gravava o vínculo impossível com 200 e
+   * a matriz ficava travada em rascunho, porque só `publishMatrix` recusava —
+   * e a doc de API promete recusa NA ESCRITA.
+   *
+   * @param {object} row payload da matriz (o CREATE traz o cabeçalho junto)
+   * @param {string|null} tipoAtual afinidade já gravada, ou null no CREATE
+   * @returns {Promise<boolean>} true se REJEITOU
+   */
+  async function assertDeepBindingsCompatible(req, row, nome, tipoAtual) {
+    const bindings = row?.bindings;
+    if (!Array.isArray(bindings) || !bindings.length) return false;
+    // Afinidade EFETIVA, não a gravada: um PATCH único
+    // `{connectorType:'AUDITLOG', bindings:[<regra CF>]}` numa matriz do cliente
+    // seria conferido contra a afinidade VELHA (tipicamente null) e escaparia
+    // inteiro — os dois campos chegam na mesma escrita.
+    const efetivo = row.connectorType !== undefined ? row.connectorType : tipoAtual;
+    return rejectIfMismatch(req, efetivo, row.name ?? nome, bindings.map((b) => b?.rule_ID));
+  }
+
+  /**
    * Vínculos: add/remove são COMPOSIÇÃO (proibidos na matriz gerenciada);
    * `enabled`, `sortOrder` e overrides são estado operacional do cliente e
    * passam mesmo na baseline.
@@ -1831,6 +2007,21 @@ module.exports = cds.service.impl(function () {
       return req.reject(matrixManagedComposition(managed.name, req.event === 'CREATE'
         ? msg('detail_matrix_rule_add_pack_only')
         : msg('detail_matrix_rule_remove_pack_only')));
+    }
+
+    // Afinidade só no CREATE: remover vínculo nunca cria incompatibilidade, e
+    // barrar o DELETE prenderia o cliente numa composição que ele quer desfazer.
+    // Agrupado por matriz porque o CREATE pode vir em lote.
+    if (req.event === 'CREATE') {
+      const porMatriz = new Map();
+      for (const e of entradasDe(req)) {
+        if (!e.matrix_ID || !e.rule_ID) continue;
+        if (!porMatriz.has(e.matrix_ID)) porMatriz.set(e.matrix_ID, []);
+        porMatriz.get(e.matrix_ID).push(e.rule_ID);
+      }
+      for (const [mId, rIds] of porMatriz) {
+        if (await assertConnectorCompatible(req, mId, rIds)) return;
+      }
     }
   });
 
@@ -1858,6 +2049,16 @@ module.exports = cds.service.impl(function () {
    * vigilância sem ninguém ter pedido — é a mutação M-M1.
    */
   async function publishVia(req, matrixId, comment) {
+    // Afinidade (guarda de vínculo), aqui e não nos dois handlers: `publishVia`
+    // é o ponto único de publicação do service — `publishMatrix` e
+    // `rollbackMatrix` passam os dois por aqui. O rollback é o caso que exige a
+    // checagem NESTE ponto: ele restaura os vínculos de uma versão antiga, que
+    // podem ter virado incompatíveis depois que a matriz ganhou afinidade.
+    // Congelar num snapshot um vínculo que o motor nunca avaliaria é publicar
+    // silêncio com aparência de cobertura.
+    const vinculos = await SELECT.from(MatrixRules).columns('rule_ID').where({ matrix_ID: matrixId });
+    if (await assertConnectorCompatible(req, matrixId, vinculos.map((b) => b.rule_ID))) return undefined;
+
     const publishedBy = req.user?.id ?? 'anonymous';
     const publishedAt = new Date().toISOString();
     try {
@@ -2598,15 +2799,17 @@ module.exports = cds.service.impl(function () {
     // exige o locale já normalizado — `i18n-content.js`) e texto servido no
     // idioma da tela (ADR-0032).
     const lang = resolveLocale(req.locale);
-    return packs.catalog().map((p) => ({
-      packId: p.packId,
-      name: pickText(p.name, lang),
-      area: p.area,
-      version: p.version,
-      baselineProtected: p.baselineProtected === true,
-      ruleCount: p.rules.length,
-      installed: installedIds.has(p.packId),
-    }));
+    return packs.catalog()
+      .filter((p) => !p.deprecated)   // some do catálogo oferecido (assistente); o instalado continua em ContentPacks
+      .map((p) => ({
+        packId: p.packId,
+        name: pickText(p.name, lang),
+        area: p.area,
+        version: p.version,
+        baselineProtected: p.baselineProtected === true,
+        ruleCount: p.rules.length,
+        installed: installedIds.has(p.packId),
+      }));
   });
 
   // ══ F8a — repasse do AUDIT_TRAIL (P15) ══════════════════════════════════

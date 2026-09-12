@@ -1,0 +1,363 @@
+{
+  "packId": "btp-auditlog-platform",
+  "name": {
+    "pt": "BTP Audit Log — Operação de plataforma",
+    "en": "BTP Audit Log — Platform operations"
+  },
+  "area": "BASIS",
+  "version": "1.0.0",
+  "baselineProtected": false,
+  "description": {
+    "pt": "O que mudou no perímetro e na capacidade, e o que foi entregue: subcontas, entitlements, quotas e deploy de integrações. Para o time de plataforma.",
+    "en": "What changed in the perimeter and the capacity, and what was delivered: subaccounts, entitlements, quotas and integration deployments. For the platform team."
+  },
+  "rules": [
+    {
+      "ruleKey": "mass-subaccount-delete-prod",
+      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=MASS_SUBACCOUNT_DELETE_PROD_AUDITLOG",
+      "connectorType": "AUDITLOG",
+      "name": {
+        "pt": "Exclusão em massa de subcontas",
+        "en": "Mass subaccount deletion"
+      },
+      "description": {
+        "pt": "Mesmo ator humano exclui 2 ou mais subcontas em 1 hora, agrupado por ator, contando toda exclusão não marcada explicitamente como não-produtiva. Excluir subconta apaga um tenant inteiro e sua trilha; em massa, o padrão é de sabotagem.",
+        "en": "Same human actor deletes 2 or more subaccounts within 1 hour, grouped by actor, counting every deletion not explicitly tagged as non-production. Deleting a subaccount wipes an entire tenant and its trail; in bulk it reads as sabotage."
+      },
+      "criticality": "CRITICAL",
+      "cooldownMinutes": 15,
+      "notify": true,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "objectType",
+              "op": "eq",
+              "value": "DELETE"
+            },
+            {
+              "field": "objectEntity",
+              "op": "eq",
+              "value": "com.sap.core.commercial.service.accounts.model.Subaccount"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            },
+            {
+              "field": "attributes",
+              "op": "notContains",
+              "value": "NOT_USED_FOR_PRODUCTION"
+            }
+          ]
+        },
+        "aggregate": {
+          "window": "1h",
+          "groupBy": [
+            "actorId"
+          ],
+          "metric": "count",
+          "threshold": {
+            "op": "gte",
+            "value": 2
+          }
+        }
+      }
+    },
+    {
+      "ruleKey": "plat-subaccount-delete",
+      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=PLAT_SUBACCOUNT_DELETE_AUDITLOG",
+      "connectorType": "AUDITLOG",
+      "name": {
+        "pt": "Subconta excluída permanentemente",
+        "en": "Subaccount permanently deleted"
+      },
+      "description": {
+        "pt": "Evento DELETE da entidade de subconta, por ator humano, na trilha de auditoria de configuração. A remoção é irreversível: dados, instâncias, bindings e os próprios logs de auditoria somem — o que também apaga a trilha.",
+        "en": "A DELETE event on the subaccount entity, by a human actor, in the configuration audit trail. Removal is irreversible: data, service instances, bindings and the subaccount's own audit logs are gone — which also erases the trail."
+      },
+      "criticality": "CRITICAL",
+      "cooldownMinutes": 15,
+      "notify": true,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "objectType",
+              "op": "eq",
+              "value": "DELETE"
+            },
+            {
+              "field": "objectEntity",
+              "op": "eq",
+              "value": "com.sap.core.commercial.service.accounts.model.Subaccount"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "ruleKey": "plat-subaccount-create",
+      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=PLAT_SUBACCOUNT_CREATE_AUDITLOG",
+      "connectorType": "AUDITLOG",
+      "name": {
+        "pt": "Nova subconta provisionada",
+        "en": "New subaccount provisioned"
+      },
+      "description": {
+        "pt": "Evento CREATE da entidade de subconta na trilha de auditoria de configuração. Cada subconta nova é um limite de isolamento próprio, com entitlements e usuários; uma criada fora do processo opera fora do monitoramento existente.",
+        "en": "A CREATE event on the subaccount entity in the configuration audit trail. Every new subaccount is a fresh isolation boundary with its own entitlements and users; one created off-process operates outside existing monitoring."
+      },
+      "criticality": "HIGH",
+      "cooldownMinutes": 30,
+      "notify": true,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "objectType",
+              "op": "eq",
+              "value": "CREATE"
+            },
+            {
+              "field": "objectEntity",
+              "op": "eq",
+              "value": "com.sap.core.commercial.service.accounts.model.Subaccount"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "ruleKey": "plat-quota-decrease",
+      "source": "sentinel rules-catalog/INFRASTRUCTURE/PLAT_QUOTA_CHANGE/AUDITLOG.md:79-98 (PLAT_QUOTA_DECREASE)",
+      "connectorType": "AUDITLOG",
+      "name": {
+        "pt": "Quota reduzida",
+        "en": "Quota decreased"
+      },
+      "description": {
+        "pt": "Uma pessoa reduziu a quota de um plano de serviço na conta. Redução é risco de indisponibilidade: o serviço pode parar de escalar ou de provisionar.",
+        "en": "A person decreased a service-plan quota in the account. A decrease is an availability risk: the service may stop scaling or provisioning."
+      },
+      "criticality": "HIGH",
+      "cooldownMinutes": 30,
+      "notify": true,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "objectEntity",
+              "op": "eq",
+              "value": "com.sap.core.commercial.service.entitlements.model.ServicePlanAssignmentLog"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            },
+            {
+              "field": "attributes",
+              "op": "contains",
+              "value": "\\\"totalAssignedAmount\\\":\\\"-"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "ruleKey": "plat-entitlement-change",
+      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=PLAT_ENTITLEMENT_CHANGE_AUDITLOG",
+      "connectorType": "AUDITLOG",
+      "name": {
+        "pt": "Entitlement atribuído ou alterado",
+        "en": "Entitlement assigned or changed"
+      },
+      "description": {
+        "pt": "Qualquer mudança em atribuição de entitlement — plano concedido ou quantidade alterada — por ator humano. Entitlements definem quais serviços o alvo pode consumir, então cada mudança redesenha o perímetro de capacidades.",
+        "en": "Any change on an entitlement assignment — plan granted or amount altered — by a human actor. Entitlements decide which services the target may consume, so every change redraws the capability perimeter."
+      },
+      "criticality": "MEDIUM",
+      "cooldownMinutes": 60,
+      "notify": true,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "objectEntity",
+              "op": "eq",
+              "value": "com.sap.core.commercial.service.entitlements.model.AssignedEntitlement"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "ruleKey": "plat-quota-change",
+      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=PLAT_QUOTA_CHANGE_AUDITLOG",
+      "connectorType": "AUDITLOG",
+      "name": {
+        "pt": "Quota de serviço alterada",
+        "en": "Service quota changed"
+      },
+      "description": {
+        "pt": "Realocação de quota de serviço registrada no log de atribuição de plano, por ator humano. Aumentar a quota pode preceder abuso de recursos; reduzi-la abaixo do uso atual deixa cargas em execução sem recursos.",
+        "en": "A service quota reallocation recorded on the plan assignment log, by a human actor. Raising quota can precede resource abuse; cutting it below what is already in use starves running workloads."
+      },
+      "criticality": "MEDIUM",
+      "cooldownMinutes": 60,
+      "notify": true,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "objectEntity",
+              "op": "eq",
+              "value": "com.sap.core.commercial.service.entitlements.model.ServicePlanAssignmentLog"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "ruleKey": "int-iflow-deploy",
+      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=INT_IFLOW_DEPLOY_AUDITLOG",
+      "connectorType": "AUDITLOG",
+      "name": {
+        "pt": "Deploy de iFlow no runtime do CPI",
+        "en": "iFlow deployment on the CPI runtime"
+      },
+      "description": {
+        "pt": "Detecta o deploy de um artefato de integração (iFlow) como bundle no runtime do CPI. O artefato passa a processar tráfego de mensagens e a ler credenciais em execução, então um deploy indevido expõe os sistemas conectados.",
+        "en": "Detects an integration artifact (iFlow) deployed as a bundle on the CPI runtime. The artifact then processes message traffic and reads credentials at runtime, so an unauthorized deploy exposes the connected systems."
+      },
+      "criticality": "MEDIUM",
+      "cooldownMinutes": 60,
+      "notify": true,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "objectType",
+              "op": "eq",
+              "value": "Deployment"
+            },
+            {
+              "field": "objectIdType",
+              "op": "eq",
+              "value": "BUNDLE"
+            },
+            {
+              "field": "attributes",
+              "op": "contains",
+              "value": "\"name\":\"runtimeLocationId\""
+            },
+            {
+              "field": "attributes",
+              "op": "contains",
+              "value": "\"new\":\"cloudintegration\""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "ruleKey": "plat-subaccount-update",
+      "source": "sentinel rules-catalog/Candidatos_Regras.md:286 (PLAT_SUBACCOUNT_UPDATE); INFRASTRUCTURE/PLAT_SUBACCOUNT_CREATE/AUDITLOG.md:80",
+      "connectorType": "AUDITLOG",
+      "name": {
+        "pt": "Subconta alterada",
+        "en": "Subaccount changed"
+      },
+      "description": {
+        "pt": "Propriedades de uma subconta foram alteradas por uma pessoa (nome, região, uso produtivo, rótulos). Baixa severidade: fica no relatório para compor a linha do tempo da subconta.",
+        "en": "A person changed a subaccount's properties (name, region, production flag, labels). Low severity: it stays in the report to build the subaccount's timeline."
+      },
+      "criticality": "LOW",
+      "cooldownMinutes": 60,
+      "notify": true,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "objectType",
+              "op": "eq",
+              "value": "UPDATE"
+            },
+            {
+              "field": "objectEntity",
+              "op": "eq",
+              "value": "com.sap.core.commercial.service.accounts.model.Subaccount"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

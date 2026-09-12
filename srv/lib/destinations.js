@@ -70,6 +70,25 @@ function readPositiveIntEnv(name, defaultValue) {
   return Number.isInteger(v) && v > 0 ? v : defaultValue;
 }
 
+// ── Leitura ESTRITA de env booleana ─────────────────────────────────
+// Mesma família da acima, e pelo mesmo motivo: `Boolean('false')` é `true`, e
+// um interruptor que não desliga quando alguém escreve `false` no manifest é
+// pior que não existir — ele promete uma válvula que não fecha.
+//
+// AUSENTE ou VAZIA vale o default (a env não declarada não é "desligado"); o
+// desligamento é EXPLÍCITO e por vocabulário fechado. Qualquer outro valor
+// ('true', '1', 'sim', lixo) mantém o default — para uma flag cujo default é
+// `true`, errar para o lado de LIGADO é o comportamento conservador: a
+// funcionalidade continua, e quem quis desligar confere o valor.
+function readBoolEnv(name, defaultValue) {
+  const raw = process.env[name];
+  if (typeof raw !== 'string' || raw.trim() === '') return defaultValue;
+  const s = raw.trim().toLowerCase();
+  if (['false', '0', 'off', 'no'].includes(s)) return false;
+  if (['true', '1', 'on', 'yes'].includes(s)) return true;
+  return defaultValue;
+}
+
 // Timeout POR REQUISIÇÃO DE PÁGINA do conector (consumido por auditlog.js):
 // executeHttpRequest NÃO tem timeout por default — socket pendurado = job
 // RUNNING eterno. Ao estourar, o axios rejeita com code 'ECONNABORTED'
@@ -467,6 +486,7 @@ module.exports = {
   additionalProperties,
   getDestinationWithTimeout,
   readPositiveIntEnv,
+  readBoolEnv,
   uaaDomain,
   CONNECTOR_HTTP_TIMEOUT_MS,
   CONNECTOR_DESTINATION_TIMEOUT_MS,

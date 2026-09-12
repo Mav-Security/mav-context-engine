@@ -51,6 +51,8 @@ async function main() {
   // mostra o defeito (pitfall §3.1; finding F10 da F4, visto em runtime real).
   if (!cds.model) cds.model = await cds.load('*');
   await cds.connect.to('db');
+  // Mesmo gate do srv: o worker é processo próprio e é ele quem roda o pack-sync.
+  require('../lib/content-packs').catalog();
 
   const reader = createPlatformReader({ logger: LOG });
 

@@ -168,6 +168,15 @@ const CHILD_EDGES = [
       // declaração é o que faz o guard exigir uma decisão para cada uma.
       { entity: 'mav.context.AiMessages', fk: 'conversation_ID', mode: LIMPA, label: 'AiMessages' },
       { entity: 'mav.context.AiTraces', fk: 'conversation_ID', mode: LIMPA, label: 'AiTraces' },
+      // A conversa BIFURCADA aponta para a origem (`branchOf`,
+      // PLAN_CTX_COPILOT_BIFURCAR_CONVERSA §2). ANULA, pelo mesmo motivo das
+      // três arestas de escopo acima: a bifurcada é diálogo com valor próprio, e
+      // BLOQUEIA faria "alguém bifurcou daqui" virar impedimento de excluir a
+      // origem. O que ela HERDOU fica — `branchContext` é coluna dela, não
+      // ponteiro —, então o modelo continua recebendo o contexto e a tela sabe
+      // dizer "(conversa de origem excluída)" pela combinação texto presente +
+      // ponteiro nulo. LIMPA seria apagar uma conversa por causa de OUTRA.
+      { entity: 'mav.context.AiConversations', fk: 'branchOf_ID', mode: ANULA, label: 'AiConversations' },
     ],
   },
 ];

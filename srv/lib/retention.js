@@ -79,6 +79,8 @@ const monthsEnv = (v, d) => (Number.isFinite(Number(v)) && String(v).trim() !== 
  *   `knob`        knob por tenant (REGISTRY) que dimensiona a janela
  *   `where`       guarda: o que NUNCA entra no lote (estados vivos)
  *   `antiJoin`    linha sobrevive se referenciada por outra entidade
+ *   `nullify`     arestas ANULA do mapa de integridade: `[{ entity, fk }]` cujo
+ *                 `fk` é zerado para as linhas do lote antes do DELETE
  *   `cursor`      pagina por (key, ID) — obrigatório quando o anti-join pode
  *                 reter o lote INTEIRO (senão o laço gira no mesmo lote)
  *   `unit`/`env`  janela em meses, vinda de env de plataforma (não do tenant)
@@ -163,6 +165,14 @@ const RETENTION_OWNED = Object.freeze({
     knob: 'RETENTION_FINDINGS_DAYS',
     antiJoin: { entity: 'mav.context.AiMessages', fk: 'conversation_ID' },
     cursor: true,
+    // A conversa BIFURCADA aponta para a origem (`branchOf`), e a origem pode
+    // vencer antes dela — a bifurcada é mais nova por construção. A aresta é
+    // ANULA no mapa de integridade (`srv/lib/referential-integrity.js`): o
+    // expurgo zera o ponteiro de quem apontava para o lote ANTES de apagá-lo,
+    // e a bifurcada segue viva com o texto herdado. Sem isto o housekeeper
+    // fabricaria ponteiro pendurado a cada janela — a órfã que o mapa existe
+    // para impedir, produzida pelo próprio processo que limpa órfãs.
+    nullify: [{ entity: 'mav.context.AiConversations', fk: 'branchOf_ID' }],
   },
 
   // `NEW` fica: é trabalho pendente que o digest ainda vai entregar.
@@ -424,7 +434,7 @@ function cutoffPredicates(spec, { cutoffIso, cutoffPeriod, now }) {
  * expurgo que talvez não tenha acontecido.
  */
 async function purgeEntity(db, cds, entity, spec, { predicado, batch, signal, logger }) {
-  const { SELECT, DELETE } = cds.ql;
+  const { SELECT, DELETE, UPDATE } = cds.ql;
 
   // Entidade sem chave surrogate (PK composta): DELETE direto pelo predicado.
   // Só é aceitável porque `bulk` é declarado no mapa apenas para entidade de
@@ -485,6 +495,11 @@ async function purgeEntity(db, cds, entity, spec, { predicado, batch, signal, lo
     }
 
     if (ids.length) {
+      // Arestas ANULA (`spec.nullify`): quem aponta para o que vai sumir perde
+      // o ponteiro ANTES do DELETE — a árvore nunca tem um instante com órfã.
+      for (const ref of spec.nullify || []) {
+        await db.run(UPDATE(ref.entity).set({ [ref.fk]: null }).where({ [ref.fk]: { in: ids } }));
+      }
       const res = await db.run(DELETE.from(entity).where({ ID: { in: ids } }));
       const n = affectedRows(res, logger);
       if (n !== ids.length) {

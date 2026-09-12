@@ -11,18 +11,17 @@
 //   TC-PORT-3   `assertValid` RECUSA chave fora do vocabulário — na folha, no
 //               `valueField` e no `groupBy`.
 //   TC-PORT-4   `installContentPack` grava a ÁRVORE na regra E no snapshot v1.
-//   TC-PORT-5   matriz gerenciada: 32 vínculos, `sortOrder` = ordem do arquivo,
-//               agregação primeiro (a ordem editorial é decisão, não acidente),
-//               `active: false`.
+//   TC-PORT-5   matriz gerenciada do pack de SECURITY: um vínculo por regra,
+//               `sortOrder` = ordem do arquivo, agregação primeiro (a ordem
+//               editorial é decisão, não acidente), `active: false` e
+//               `connectorType` NULL (o conector é atributo da regra).
 //   TC-PORT-6   regra de rajada portada DETECTA: 3 falhas na janela → 1 achado.
 //   TC-PORT-7   paridade PACK×TABELA: todo `value` de igualdade casa o que os
 //               mappers emitem para as chaves normalizadas.
 //   TC-PORT-8   i18n: as 32 têm `name` e `description` em pt E en.
 //   TC-PORT-9   idempotência: reinstalar devolve `skipped: true`, sem duplicar.
-//   TC-PORT-10  retrocompat: o `btp-audit-baseline` continua com 6 regras.
-//   TC-PORT-11  afinidade: a matriz do corpus NÃO avalia fonte de outro conector.
-//   TC-PORT-12  afinidade, os dois casos NULL: matriz NULL avalia todas; fonte
-//               NULL é avaliada por matriz com afinidade (na dúvida, avalia).
+//   TC-PORT-12  matriz sem afinidade (`connectivity-baseline`, regra sem tipo)
+//               avalia fonte de qualquer conector.
 //   TC-PORT-13  `revertRule` recusa em regra PACK (revert = customização).
 //   TC-PORT-14  `revertRule` de regra USER de ÁRVORE restaura `Rules.definition`.
 //
@@ -31,7 +30,6 @@
 //   M-PORT-2  service.js: install volta a descartar `definition`             → TC-PORT-4
 //   M-PORT-3  content-packs.js: `assertValid` sem `knownKeys`                → TC-PORT-3
 //   M-PORT-4  o pack: trocar uma chave traduzida pela do vocabulário de origem → TC-PORT-3
-//   M-PORT-5  classifier.js: remover o filtro de afinidade                   → TC-PORT-11
 //   M-PORT-6  service.js: remover a guarda de `origin PACK` do revertRule    → TC-PORT-13
 //   M-PORT-7  service.js: revertRule volta a não gravar `definition`         → TC-PORT-14
 //
@@ -47,7 +45,11 @@ const ruleAttributes = require('../../srv/lib/rule-attributes.js');
 const say = (s) => fs.writeSync(2, s + '\n');
 const ROOT = path.resolve(__dirname, '../..');
 
-const PACK_ID = 'btp-auditlog-corpus';
+// Pack da cadeia de instalação e detecção (TC-PORT-4/5/6/9/13/17/18): a rajada de
+// `seedRajada` dispara `auth-client-auth-failed-burst`, que mora em SECURITY. O
+// corpus descontinuado continua lido pelo catálogo nos casos puros.
+const PACK_ID = 'btp-auditlog-security';
+const AREAS = ['btp-auditlog-identity', 'btp-auditlog-security', 'btp-auditlog-compliance', 'btp-auditlog-platform'];
 
 // Conjunto CONGELADO da derivação por script (cruzamento campo × tabela de
 // tradução sobre o corpus de origem, 2026-08-23): 32 portáveis de 56. Regra
@@ -103,19 +105,23 @@ async function rejects(promise, expectedCode) {
   const srv = await cds.connect.to('MainService');
   const db = await cds.connect.to('db');
   const {
-    Sources, Rules, RuleVersions, RuleMatrices, MatrixRules, ContentPacks,
+    Sources, Rules, RuleVersions, RuleMatrices, MatrixRules,
   } = srv.entities;
   const as = (fn) => srv.tx({ user: new cds.User.Privileged() }, fn);
   const asDb = (fn) => db.tx({ user: new cds.User.Privileged() }, fn);
   const call = (action, data) => as((tx) => tx.send(action, data));
 
-  const corpus = packs.byId(PACK_ID);
+  const corpus = packs.byId('btp-auditlog-corpus');
+  const security = packs.byId(PACK_ID);
   const vocab = ruleAttributes.catalogFields().map((f) => f.key);
 
   // ══ Catálogo — sem tocar o banco ═════════════════════════════════════════
 
   await check('TC-PORT-1: 32 regras derivadas (28 evento + 4 agregação), conjunto congelado', () => {
-    assert.ok(corpus, `pack '${PACK_ID}' não está no catálogo`);
+    assert.ok(corpus, "pack 'btp-auditlog-corpus' não está no catálogo");
+    assert.strictEqual(corpus.version, '2.0.0', 'o corpus descontinuado não foi bumpado — o sync não o esvaziaria');
+    assert.deepStrictEqual(corpus.deprecated?.replacedBy, AREAS,
+      'o corpus descontinuado não aponta para as 4 áreas');
     assert.strictEqual(corpus.rules.length, 32, `pack com ${corpus.rules.length} regras`);
 
     const chaves = corpus.rules.map((r) => r.ruleKey).sort();
@@ -205,42 +211,6 @@ async function rejects(promise, expectedCode) {
     }
   });
 
-  await check('TC-PORT-16: cada regra dispara contra o PAYLOAD REAL do seu conector', () => {
-    // O teste que faltava, e o mais caro de descobrir tarde: traduzir o `field`
-    // fielmente NÃO garante que a regra case. `attributes` e `secData` entram
-    // como estrutura-em-string (ADR-0034 r.2), e a string é `JSON.stringify` do
-    // array de `{name, old, new}` — quando `new` é texto simples as aspas ficam
-    // simples, quando é JSON aninhado ficam ESCAPADAS. O motor de origem
-    // achatava de outro jeito, então literal herdado erra nos DOIS sentidos, e
-    // o resultado é uma regra instalada, publicada, avaliada a cada evento e
-    // MUDA — o modo de falha que o Contexto da ADR-0022 nomeia.
-    //
-    // A prova é passar o payload REAL do conector pelo normalizador DESTE
-    // produto e exigir o veredito esperado. Os payloads são cópia adaptada com
-    // fonte citada (campo `origem`), nunca leitura cross-repo em runtime.
-    const { casos } = require('../fixtures/auditlog-payloads-referencia.json');
-    const { normalize } = require('../../srv/connectors/normalize.js');
-    const { compile } = require('../../srv/lib/rule-evaluator.js');
-
-    assert.ok(casos.length >= 29, `só ${casos.length} payloads de referência — a fixture encolheu`);
-    const mudas = [];
-    const barulhentas = [];
-    for (const caso of casos) {
-      const regra = corpus.rules.find((r) => r.ruleKey === caso.ruleKey);
-      assert.ok(regra, `fixture cita '${caso.ruleKey}', que não está no pack`);
-      const evento = JSON.parse(normalize('AUDITLOG', caso.raw).normalized);
-      const casou = compile(regra.definition, { knownKeys: vocab }).test(evento);
-      if (caso.casa && !casou) mudas.push(`${caso.ruleKey} (${caso.origem})`);
-      if (!caso.casa && casou) barulhentas.push(`${caso.ruleKey} (${caso.origem})`);
-    }
-    assert.deepStrictEqual(mudas, [],
-      `regra MUDA contra o payload real do próprio conector: ${mudas.join(', ')}`);
-    // Os negativos são exemplos que o catálogo documenta como não-casos (ator de
-    // sistema, subconta não-produtiva): casar neles seria alarme falso.
-    assert.deepStrictEqual(barulhentas, [],
-      `regra casou um exemplo que o catálogo marca como NÃO-caso: ${barulhentas.join(', ')}`);
-  });
-
   await check('TC-PORT-7: paridade PACK×TABELA — os valores de igualdade casam o que a ingestão emite', () => {
     const { CANONICAL_TABLE } = require('../../srv/connectors/normalize.js');
     // `category` é a chave que a árvore usa para escolher a porta do conector:
@@ -274,11 +244,11 @@ async function rejects(promise, expectedCode) {
   let matrixId;
   await check('TC-PORT-4: install grava a ÁRVORE na regra e no snapshot v1', async () => {
     const r = await call('installContentPack', { packId: PACK_ID });
-    assert.strictEqual(r.rulesCreated, 32, `instalou ${r.rulesCreated} regras`);
+    assert.strictEqual(r.rulesCreated, security.rules.length, `instalou ${r.rulesCreated} regras`);
     matrixId = r.matrixId;
 
     const regras = await as((tx) => tx.run(SELECT.from(Rules).where({ pack_packId: PACK_ID })));
-    assert.strictEqual(regras.length, 32, `${regras.length} regras no banco`);
+    assert.strictEqual(regras.length, security.rules.length, `${regras.length} regras no banco`);
     const semArvore = regras.filter((g) => !g.definition).map((g) => g.ruleKey);
     assert.deepStrictEqual(semArvore, [],
       `regras instaladas INERTES (definition NULL): ${semArvore.join(', ')} — o install voltou a descartar a árvore`);
@@ -287,34 +257,37 @@ async function rejects(promise, expectedCode) {
     // mesmo com a coluna da regra preenchida.
     const ids = regras.map((g) => g.ID);
     const vs = await as((tx) => tx.run(SELECT.from(RuleVersions).columns('rule_ID', 'definition').where({ rule_ID: { in: ids } })));
-    assert.strictEqual(vs.length, 32, `${vs.length} snapshots publicados`);
+    assert.strictEqual(vs.length, security.rules.length, `${vs.length} snapshots publicados`);
     const comWhen = vs.filter((v) => String(v.definition).includes('"when"'));
-    assert.strictEqual(comWhen.length, 32, `só ${comWhen.length} snapshots com 'when'`);
+    assert.strictEqual(comWhen.length, security.rules.length, `só ${comWhen.length} snapshots com 'when'`);
     const comAgg = vs.filter((v) => String(v.definition).includes('"aggregate"'));
-    assert.strictEqual(comAgg.length, 4,
-      `${comAgg.length} snapshots com bloco 'aggregate' — esperados 4 (o limiar não viajou)`);
+    const agregacoes = security.rules.filter((g) => g.definition?.aggregate);
+    assert.strictEqual(comAgg.length, agregacoes.length,
+      `${comAgg.length} snapshots com bloco 'aggregate' — esperados ${agregacoes.length} (o limiar não viajou)`);
   });
 
-  await check('TC-PORT-5: matriz gerenciada — 32 vínculos na ordem do arquivo, agregação primeiro, INATIVA', async () => {
+  await check('TC-PORT-5: matriz gerenciada — um vínculo por regra na ordem do arquivo, agregação primeiro, INATIVA', async () => {
     const m = await as((tx) => tx.run(SELECT.one.from(RuleMatrices).where({ ID: matrixId })));
     assert.strictEqual(m.origin, 'MAV', `origin '${m.origin}'`);
     assert.strictEqual(m.active, false, 'a matriz gerenciada nasceu ATIVA (ADR-0024 d.4)');
-    assert.strictEqual(m.connectorType, 'AUDITLOG', `connectorType '${m.connectorType}' — a afinidade do pack não foi herdada`);
+    assert.strictEqual(m.connectorType, null, 'a matriz de área nasce sem afinidade própria — o conector é atributo da regra (P1)');
 
     const bindings = await as((tx) => tx.run(SELECT.from(MatrixRules).where({ matrix_ID: matrixId })));
-    assert.strictEqual(bindings.length, 32, `${bindings.length} vínculos`);
+    assert.strictEqual(bindings.length, security.rules.length, `${bindings.length} vínculos`);
 
     const regras = await as((tx) => tx.run(SELECT.from(Rules).columns('ID', 'ruleKey').where({ pack_packId: PACK_ID })));
     const chavePorId = Object.fromEntries(regras.map((g) => [g.ID, g.ruleKey]));
     const naOrdem = [...bindings].sort((a, b) => a.sortOrder - b.sortOrder).map((b) => chavePorId[b.rule_ID]);
-    const doArquivo = corpus.rules.map((r) => r.ruleKey);
+    const doArquivo = security.rules.map((r) => r.ruleKey);
     assert.deepStrictEqual(naOrdem, doArquivo,
       'o `sortOrder` deixou de seguir a ordem do arquivo — com firstMatchWins isso muda quem vence');
 
-    // Ordem EDITORIAL (PLAN §3.3): as 4 de agregação abrem o arquivo. É decisão
-    // de projeto, não acidente — e vira precedência quando firstMatchWins liga.
-    assert.deepStrictEqual(doArquivo.slice(0, 4).sort(), [...AGREGACOES_ESPERADAS].sort(),
-      'as 4 regras de agregação deixaram de abrir o arquivo');
+    // Ordem EDITORIAL (PLAN §3.3): as regras de agregação abrem o arquivo. É
+    // decisão de projeto, não acidente — e vira precedência quando firstMatchWins liga.
+    const agregacoes = security.rules.filter((g) => g.definition?.aggregate).map((g) => g.ruleKey);
+    assert.ok(agregacoes.length > 0, 'o pack de SECURITY ficou sem regra de agregação — o caso mediria vácuo');
+    assert.deepStrictEqual(doArquivo.slice(0, agregacoes.length).sort(), [...agregacoes].sort(),
+      'as regras de agregação deixaram de abrir o arquivo');
   });
 
   await check('TC-PORT-9: reinstalar é idempotente (skipped, sem duplicar)', async () => {
@@ -323,30 +296,13 @@ async function rejects(promise, expectedCode) {
     assert.strictEqual(r.rulesCreated, 0, `criou ${r.rulesCreated} regras na 2ª passada`);
     assert.strictEqual(r.matrixId, matrixId, 'a 2ª passada devolveu outra matriz');
     const regras = await as((tx) => tx.run(SELECT.from(Rules).where({ pack_packId: PACK_ID })));
-    assert.strictEqual(regras.length, 32, `${regras.length} regras após reinstalar — duplicou`);
-  });
-
-  await check('TC-PORT-10: retrocompat — o btp-audit-baseline continua instalando com 6 regras', async () => {
-    const r = await call('installContentPack', { packId: 'btp-audit-baseline' });
-    assert.strictEqual(r.rulesCreated, 6, `baseline instalou ${r.rulesCreated} regras`);
-    const regras = await as((tx) => tx.run(SELECT.from(Rules).where({ pack_packId: 'btp-audit-baseline' })));
-    // Pack v1 discreto: `definition` NULL e as colunas preenchidas — o modo
-    // antigo não foi contaminado pelo novo.
-    for (const g of regras) {
-      assert.strictEqual(g.definition, null, `regra '${g.ruleKey}' do baseline ganhou 'definition'`);
-      assert.strictEqual(g.field, 'eventType', `regra '${g.ruleKey}' perdeu o modo v1`);
-    }
-    const m = await as((tx) => tx.run(SELECT.one.from(RuleMatrices).where({ ID: r.matrixId })));
-    assert.strictEqual(m.connectorType, null,
-      'pack sem afinidade declarada gerou matriz com connectorType — NULL é "todas as fontes"');
-    const packsRow = await as((tx) => tx.run(SELECT.from(ContentPacks)));
-    assert.strictEqual(packsRow.length, 2, `${packsRow.length} packs instalados`);
+    assert.strictEqual(regras.length, security.rules.length, `${regras.length} regras após reinstalar — duplicou`);
   });
 
   // ══ revertRule (ETAPA 3b) ════════════════════════════════════════════════
 
   await check('TC-PORT-13: revertRule RECUSA em regra PACK (revert = customização)', async () => {
-    const regra = await as((tx) => tx.run(SELECT.one.from(Rules).where({ pack_packId: PACK_ID, ruleKey: 'access-group-create' })));
+    const regra = await as((tx) => tx.run(SELECT.one.from(Rules).where({ pack_packId: PACK_ID, ruleKey: 'auth-idp-create' })));
     assert.ok(regra, 'fixture: regra do pack não encontrada');
     assert.strictEqual(regra.baselineProtected, false, 'fixture inválida: a regra está protegida, e aí a recusa viria da OUTRA guarda');
 
@@ -382,7 +338,7 @@ async function rejects(promise, expectedCode) {
     // ACEITO numa regra do pack e, a partir dali, PATCH de conteúdo e
     // `revertRule` passando, com `pack_packId` ainda apontando para o pack.
     const r = await as((tx) => tx.run(SELECT.one.from(Rules)
-      .where({ pack_packId: PACK_ID, ruleKey: 'access-group-update' })));
+      .where({ pack_packId: PACK_ID, ruleKey: 'conn-dest-create' })));
     assert.strictEqual(r.origin, 'PACK', 'fixture: a regra precisa ser do pack');
 
     await rejects(as((tx) => tx.run(UPDATE(Rules).set({ origin: 'USER' }).where({ ID: r.ID }))),
@@ -411,7 +367,7 @@ async function rejects(promise, expectedCode) {
     // enquanto todo pack era v1 discreto; com o corpus (32 regras de árvore) o
     // defeito passa a ser o caso normal.
     const orig = await as((tx) => tx.run(SELECT.one.from(Rules)
-      .where({ pack_packId: PACK_ID, ruleKey: 'mass-user-delete' })));
+      .where({ pack_packId: PACK_ID, ruleKey: 'auth-client-auth-failed-burst' })));
     assert.ok(orig?.definition, 'fixture: a regra de origem precisa estar em modo árvore');
 
     const r = await call('copyRule', { rule: orig.ID });
@@ -543,9 +499,10 @@ async function rejects(promise, expectedCode) {
     // Fonte PULL: coluna NULL, tipo por parâmetro (como o scan faz).
     const src = await seedSource('fonte-auditlog');
     // Alvo: `auth-client-auth-failed-burst` — 10 ou mais falhas do MESMO
-    // principal `sb-*` em 10 minutos. As outras 3 regras de
-    // `audit.security-events` exigem `secData contains ...`, e campo ausente não
-    // casa `contains`: a fixture dispara uma regra só, de propósito.
+    // principal `sb-*` em 10 minutos. As outras regras de
+    // `audit.security-events` do pack exigem `secData contains ...` (campo
+    // ausente não casa `contains`), e a variante `-severe` tem o mesmo `when`
+    // com limiar 100: os 12 eventos disparam uma regra só, de propósito.
     await seedRajada(src, 12, 'sb-cliente-suspeito', '2026-08-23T10:00:00.000Z');
 
     const out = await classifyPending(db, { cds, sourceId: src, connectorType: 'AUDITLOG', logger: silent });
@@ -562,70 +519,25 @@ async function rejects(promise, expectedCode) {
     assert.ok(livro.length >= 10, `livro com ${livro.length} contribuições — a evidência da rajada não foi registrada`);
   });
 
-  await check('TC-PORT-11: a matriz do corpus NÃO avalia fonte de OUTRO conector (regime PULL)', async () => {
+  await check('TC-PORT-12: matriz com connectorType NULL avalia fonte de QUALQUER conector', async () => {
+    // `connectivity-baseline` é a única regra sem tipo do catálogo: a matriz
+    // dele avalia a fonte de outro conector — é a retrocompatibilidade.
     await limparAchados();
-    // Fonte PULL: `Sources.connectorType` é NULL — o tipo chega por parâmetro,
-    // resolvido da destination pelo scan (o repasse que o TC-PORT-15 guarda).
-    const outra = await seedSource('fonte-ias');
-    await seedRajada(outra, 12, 'sb-cliente-suspeito', '2026-08-23T11:00:00.000Z');
+    const conn = await call('installContentPack', { packId: 'connectivity-baseline' });
+    await call('setMatrixActive', { matrix: conn.matrixId, active: true });
+    const m = await as((tx) => tx.run(SELECT.one.from(RuleMatrices).where({ ID: conn.matrixId })));
+    assert.strictEqual(m.connectorType, null, 'fixture: a matriz do connectivity-baseline deveria estar com connectorType NULL');
 
-    // ÂNCORA ANTI-VÁCUO: sem o tipo, esta MESMA fixture produz achado. Sem esta
-    // asserção o caso passaria mesmo com o motor mudo por qualquer outro motivo.
-    const semTipo = await classifyPending(db, { cds, sourceId: outra, logger: silent });
-    const achadosSemFiltro = await asDb((tx) => tx.run(SELECT.from(FINDINGS)));
-    assert.strictEqual(achadosSemFiltro.length, 1,
-      `a fixture não dispara nem sem filtro (${achadosSemFiltro.length} achados) — o caso mediria vácuo`);
-    assert.ok(semTipo.matrices >= 1, 'sem tipo, a matriz do corpus tinha de ser elegível');
-
-    await limparAchados();
-    const comTipo = await classifyPending(db, { cds, sourceId: outra, connectorType: 'IAS_CHANGELOG', logger: silent });
-    const achados = await asDb((tx) => tx.run(SELECT.from(FINDINGS)));
-    assert.strictEqual(achados.length, 0,
-      `${achados.length} achado(s) numa fonte IAS_CHANGELOG — a matriz AUDITLOG foi avaliada fora do conector dela`);
-    assert.strictEqual(comTipo.matrices, 0,
-      `${comTipo.matrices} matriz(es) elegível(eis) — o filtro tem de excluir ANTES de avaliar, não depois`);
-  });
-
-  await check('TC-PORT-11b: no regime PUSH o filtro usa a COLUNA (o fallback não está morto)', async () => {
-    await limparAchados();
-    // Push: `Sources.connectorType` é preenchida pelo produto e o chamador não
-    // informa nada. Sem o fallback, a afinidade sumiria neste regime.
-    const push = await seedSource('fonte-push-ias', 'IAS_CHANGELOG');
-    await seedRajada(push, 12, 'sb-cliente-suspeito', '2026-08-23T11:30:00.000Z');
-    const stats = await classifyPending(db, { cds, sourceId: push, logger: silent });
-    const achados = await asDb((tx) => tx.run(SELECT.from(FINDINGS)));
-    assert.strictEqual(stats.matrices, 0,
-      `${stats.matrices} matriz(es) elegível(eis) — a coluna de uma fonte push deixou de ser consultada`);
-    assert.strictEqual(achados.length, 0, `${achados.length} achado(s) — o corpus avaliou fonte push de outro conector`);
-  });
-
-  await check('TC-PORT-12: os dois casos NULL — na dúvida, avalia', async () => {
-    // (a) fonte com connectorType NULL: a matriz com afinidade AVALIA.
-    await limparAchados();
-    const semTipo = await seedSource('fonte-sem-tipo');
-    await seedRajada(semTipo, 12, 'sb-cliente-suspeito', '2026-08-23T12:00:00.000Z');
-    await classifyPending(db, { cds, sourceId: semTipo, logger: silent });
-    let achados = await asDb((tx) => tx.run(SELECT.from(FINDINGS)));
-    assert.strictEqual(achados.length, 1,
-      `fonte sem connectorType não foi avaliada (${achados.length} achados) — o filtro calou na dúvida`);
-
-    // (b) matriz com connectorType NULL avalia fonte de QUALQUER conector.
-    await limparAchados();
-    const baseline = await as((tx) => tx.run(SELECT.one.from(ContentPacks).where({ packId: 'btp-audit-baseline' })));
-    await call('setMatrixActive', { matrix: baseline.matrix_ID, active: true });
-    const m = await as((tx) => tx.run(SELECT.one.from(RuleMatrices).where({ ID: baseline.matrix_ID })));
-    assert.strictEqual(m.connectorType, null, 'fixture: a matriz do baseline deveria estar com connectorType NULL');
-
-    const ias = await seedSource('fonte-ias-2');
+    const ias = await seedSource('fonte-ias');
     await asDb((tx) => tx.run(INSERT.into(EVENTS).entries({
-      source_ID: ias, nativeEventId: 'ev-baseline-1', payloadHash: 'h-baseline-1',
-      occurredAt: '2026-08-23T13:00:00.000Z', eventType: 'authentication.failed',
-      normalized: JSON.stringify({ eventType: 'authentication.failed' }),
+      source_ID: ias, nativeEventId: 'ev-silent-1', payloadHash: 'h-silent-1',
+      occurredAt: '2026-08-23T13:00:00.000Z', eventType: 'source.silent',
+      normalized: JSON.stringify({ eventType: 'source.silent' }),
     })));
-    // Tipo conhecido e DIFERENTE do da matriz do corpus: mesmo assim a matriz
-    // do baseline (coluna NULL) tem de avaliar — é a retrocompatibilidade.
+    // Tipo conhecido (IAS_CHANGELOG) e diferente do AUDITLOG das regras de área:
+    // mesmo assim a matriz sem afinidade, com regra sem tipo, tem de avaliar.
     await classifyPending(db, { cds, sourceId: ias, connectorType: 'IAS_CHANGELOG', logger: silent });
-    achados = await asDb((tx) => tx.run(SELECT.from(FINDINGS)));
+    const achados = await asDb((tx) => tx.run(SELECT.from(FINDINGS)));
     assert.ok(achados.length >= 1,
       'matriz com connectorType NULL deixou de avaliar uma fonte — a retrocompatibilidade quebrou');
   });

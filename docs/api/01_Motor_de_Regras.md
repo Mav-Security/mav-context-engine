@@ -67,47 +67,64 @@ Consequências que valem a pena ter em mente:
 - **A mesma regra em duas matrizes gera dois achados** do mesmo evento (um por matriz), cada um com a criticidade efetiva daquela matriz — é isso que faz o relatório por matriz fechar.
 - `firstMatchWins` é **por matriz**: com ele ligado, a matriz para no primeiro vínculo (por `sortOrder`) que casar.
 
-### Afinidade de conector: `RuleMatrices.connectorType`
+### Afinidade de conector: quem declara é a REGRA
 
-Uma regra é sempre específica de um conector — a folha que casa um evento de Audit Log jamais casa um changelog de IAS. `RuleMatrices.connectorType` declara para qual **tipo de fonte** a matriz faz sentido, e o classificador a pula nas demais.
+Uma regra é sempre específica de um conector — a folha que casa um evento de Audit Log jamais casa um changelog de IAS. Quem declara isso é `Rules.connectorType`: de que **tipo de fonte** aquela regra trata. `NULL` significa "qualquer fonte".
 
-| `connectorType` da matriz | `connectorType` da fonte | A matriz é avaliada? |
+A matriz, por sua vez, é a **área** (gestão de acessos, segurança da informação, conformidade), e por isso pode conter — ao mesmo tempo — a variante de Audit Log e a variante de CF da mesma detecção, cada uma com a sua condição. Ao avaliar uma fonte, o motor compila só as entradas do conector dela:
+
+| `connectorType` da regra | `connectorType` da fonte | A entrada é avaliada? |
 |---|---|---|
-| `NULL` | qualquer (inclusive `NULL`) | **sim** — NULL na matriz significa "todas as fontes" |
+| `NULL` | qualquer (inclusive `NULL`) | **sim** — NULL na regra significa "qualquer fonte" |
 | `AUDITLOG` | `AUDITLOG` | sim |
-| `AUDITLOG` | `NULL` (destination sem `MAV.connectorType`) | **sim** — na dúvida, avalia-se |
-| `AUDITLOG` | `IAS_CHANGELOG` | não |
+| `AUDITLOG` | `NULL` (tipo da fonte desconhecido) | **sim** — na dúvida, avalia-se |
+| `AUDITLOG` | `CF_EVENTS` | não |
 
 A regra de leitura é uma só: **pula-se apenas quando os dois lados são conhecidos e diferem**. Um falso negativo por filtro seria pior que uma avaliação a mais — quem decide se o evento casa continua sendo o `when` da regra.
 
-A coluna é **preenchida pelo pack**: a matriz gerenciada herda o `connectorType` declarado no catálogo, e a cópia de uma matriz (`copyMatrix`) leva a afinidade junto. Numa matriz gerenciada (`origin: MAV`) a coluna não é editável por PATCH — ela vem do catálogo e o sync a restauraria; numa matriz do cliente é campo normal.
+**O tipo da fonte** vem, nesta ordem: do parâmetro que a varredura passa (ela já resolveu a destination — [ADR-0023](../architecture/adr/ADR-0023-destinations-de-fonte-na-subaccount-do-tenant.md)); da coluna `Sources.connectorType`, preenchida no push e gravada no fecho da primeira varredura bem-sucedida do pull; ou de lugar nenhum, e aí é desconhecido.
+
+**É conteúdo, não interruptor.** `connectorType` viaja na versão publicada da regra e no snapshot da matriz — trocar o tipo só muda a detecção depois de republicar a regra **e** a matriz, como qualquer edição de condição. Publicar só a matriz não promove o rascunho: cada entrada do snapshot tira o tipo da mesma versão congelada de onde tira a condição, nunca da linha viva. Em regra `origin: PACK` o campo é imutável no tenant, e `copyRule` o leva junto para a cópia.
+
+`RuleMatrices.connectorType` continua existindo como **escopo grosso opcional** da matriz: quando preenchido, a matriz inteira é pulada nas fontes de outro tipo, antes de qualquer entrada. Os dois níveis compõem por **E**. A matriz gerenciada de um pack herda o `connectorType` declarado no cabeçalho do catálogo (e nela a coluna não é editável por PATCH — o sync a restauraria); a matriz do cliente é campo normal, e `copyMatrix` leva a afinidade junto. Os packs de área (§ Content packs do produto) não declaram `connectorType` no cabeçalho: a matriz gerenciada deles nasce sem afinidade própria, e quem declara o conector é cada regra.
+
+Vincular uma regra tipada a uma matriz restrita a outro conector é **recusado na escrita** (`rule_connector_mismatch`, 400) e na publicação — a regra seria publicada, avaliada a cada varredura e permanentemente muda. A recusa na escrita cobre os dois endereços: o `POST MatrixRules` e o `bindings` no corpo da própria matriz (`POST`/`PATCH RuleMatrices`), este último conferido contra a afinidade que a matriz terá **depois** da escrita — os dois campos podem chegar juntos.
+
+Nos dois níveis o valor é aparado e conferido contra o catálogo de tipos: espaço de borda ou valor inventado seriam gravados sem erro e calariam a regra (ou a matriz inteira) em todas as fontes, porque a comparação do filtro é por igualdade. String vazia significa "qualquer fonte" e é gravada como `NULL`.
+
+**No catálogo de packs**, o tipo é declarado por regra; o `connectorType` do cabeçalho é o **default** das regras que não o declaram (e a afinidade da matriz gerenciada). Uma regra que declare tipo diferente do cabeçalho é recusada na validação do pack. Convenção de `ruleKey` para variantes: `<detecção>.<conector>` (ex.: `admin-access-grant.auditlog`, `admin-access-grant.cf-events`).
 
 ## Content packs do produto
 
-Packs são catálogo built-in ([ADR-0022](../architecture/adr/ADR-0022-content-packs-built-in-sync-e-copia.md)): instalar é uma action por tenant, e cada pack vira **uma matriz gerenciada**, publicada e inativa.
+Packs são catálogo built-in ([ADR-0022](../architecture/adr/ADR-0022-content-packs-built-in-sync-e-copia.md)): instalar é uma action por tenant, e cada pack vira **uma matriz gerenciada**, publicada e inativa. O conteúdo de Audit Log é dividido por **área**: cada área é um público, que recebe o resumo da sua matriz com os destinatários e a cadência dela ([ADR-0024](../architecture/adr/ADR-0024-matrizes-de-regras-como-unidade-de-ativacao.md)).
 
-| `packId` | Regras | Modo | `connectorType` | `baselineProtected` |
+| `packId` | Regras | Modo | `baselineProtected` | Público |
 |---|---|---|---|---|
-| `btp-audit-baseline` | 6 | v1 discreto | — (todas as fontes) | **sim** — conteúdo e composição imutáveis |
-| `connectivity-baseline` | 1 | v1 discreto | — | sim |
-| `btp-auditlog-corpus` | **32** (28 de evento + 4 de limiar) | árvore (`definition`) | `AUDITLOG` | **não** — o cliente desativa ou remove regra a regra |
+| `btp-auditlog-identity` | 13 (2 de limiar) | árvore (`definition`) | não | gestão de identidades e acessos |
+| `btp-auditlog-security` | 17 (2 de limiar) | árvore | não | segurança da informação (SOC) |
+| `btp-auditlog-compliance` | 7 (5 gêmeas; 1 de limiar) | árvore | **sim** — as regras não se removem nem se desligam no catálogo (`Rules.enabled`); o cliente desliga cada uma na matriz (`MatrixRules.enabled`) ou desativa a matriz da área (`setMatrixActive`) | auditoria interna e compliance |
+| `btp-auditlog-platform` | 8 (1 de limiar) | árvore | não | operação de plataforma (Basis, integração) |
+| `connectivity-baseline` | 1 | v1 discreto | não | quem opera as fontes (silêncio de ingestão, em qualquer conector) |
+| `btp-audit-baseline` | 6 | v1 discreto | sim | **descontinuado** (`2.0.0`) — `replacedBy` = as 4 áreas; 409 no install; o sync esvazia a matriz instalada sem tocar `active` |
+| `btp-auditlog-corpus` | 32 | árvore | não | **descontinuado** (`2.0.0`) — `replacedBy` = as 4 áreas; 409 no install; o sync esvazia a matriz instalada sem tocar `active` |
 
-O **corpus de Audit Log** cobre seis famílias, nesta ordem no arquivo (que é o `sortOrder` do vínculo e, com `firstMatchWins`, a precedência):
+O que cada área cobre. A ordem das regras no arquivo é o `sortOrder` do vínculo e, com `firstMatchWins`, a precedência: limiar primeiro, depois criticidade decrescente.
 
-1. **Limiar** (4) — rajada de autenticação de cliente OAuth, revogação em massa de grupos de autorização, exclusão em massa de usuários e de subcontas.
-2. **Acesso** (9) — ciclo de vida de grupos de autorização e atribuição de principals, incluindo autoatribuição e autorrevogação.
-3. **Credenciais** (4) — certificado e segredo embarcados em destination, OAuth clients do XSUAA.
-4. **Confiança** (3) — provedores de identidade.
-5. **Conectividade** (3) — destinations.
-6. **Integração** (5) — iFlows e material de segurança do CPI.
-7. **Plataforma** (4) — subcontas, entitlements e quotas.
+- **Gestão de acessos** — revogação em massa de grupos de autorização (3 usuários distintos pelo mesmo autor em 5 min) e exclusão em massa de usuários (3 em 5 min); autoatribuição e autorrevogação; criação, alteração e exclusão de grupos de autorização, inclusão e remoção de roles neles, atribuição e revogação a principals; criação e exclusão de usuários.
+- **Segurança da informação** — rajada de falhas de autenticação do mesmo cliente OAuth (10 em 10 min) e a severa (100 em 10 min); provedores de identidade e configuração de confiança; OAuth clients do XSUAA e credencial ou certificado embarcado em destination; destinations criadas, alteradas ou removidas por ator humano; backup de keystore, material de segurança, credenciais e data sources do CPI.
+- **Auditoria e conformidade** — trilha de auditoria silenciosa e serviço de auditoria sem conexões; e, como gêmeas, autoatribuição, autorrevogação, exclusão de subconta, exclusão em massa de subcontas e backup de keystore do CPI.
+- **Operação de plataforma** — exclusão em massa de subcontas (2 pelo mesmo autor em 1 h, fora as marcadas como não produtivas); criação, alteração e exclusão de subcontas; entitlements e quotas, com a redução de quota como regra própria; deploy de iFlow no runtime do CPI.
 
-Duas propriedades valem a pena saber antes de ativar:
+Propriedades que valem a pena saber antes de instalar e ativar:
 
-- **O cooldown é calibrado por criticidade** — `CRITICAL` 15 min, `HIGH` 30 min, `MEDIUM`/`LOW` 60 min — e é ajustável **por vínculo**, sem tocar a regra.
-- **As 32 nascem ligadas, a matriz não.** Instalar não muda a detecção; ativar a matriz é o ato que faz as 32 valerem, e vale para os eventos que chegarem **depois**.
+- **O conector é declarado por regra; a matriz de área nasce sem afinidade.** Nenhum dos 4 packs de área declara `connectorType` no cabeçalho, e as 45 regras deles declaram `AUDITLOG`. A matriz gerenciada nasce com `connectorType` nulo, e em cada fonte o motor compila só as regras do conector dela (§ Afinidade de conector) — a variante de outro conector entra depois na mesma área, na mesma matriz.
+- **Gêmeas declaradas (`twinOf`).** A mesma detecção serve a dois públicos: a regra da área de conformidade declara `twinOf: "<packId>/<ruleKey>"`, apontando a regra-casa em outro pack. Gêmea e casa têm a mesma `ruleKey`, a mesma condição (`definition` na regra de árvore, `field`/`operator`/`value` na v1) e o mesmo conector efetivo, conferidos no carregamento do catálogo; criticidade, cooldown e `notify` são livres por pack. Instalada, a gêmea é uma linha própria de `Rules`: com as duas matrizes ativas, o mesmo evento gera um achado em cada uma. As 5 de hoje: `access-principal-grant-self` e `access-principal-revoke-self` (casa em `btp-auditlog-identity`), `int-keystore-backup` (casa em `btp-auditlog-security`), `plat-subaccount-delete` e `mass-subaccount-delete-prod` (casa em `btp-auditlog-platform`).
+- **O catálogo é lido no boot do `srv` e do worker.** Cada pack passa pela mesma validação estrutural do install e do sync (`assertValid`: `ruleKey`, forma de `deprecated` e de `twinOf`, regras compiláveis), e o catálogo inteiro pela consistência entre packs: `replacedBy` que não existe ou aponta outro pack descontinuado; gêmea sem casa, gêmea de gêmea, gêmea com `ruleKey` diferente da casa, gêmea viva com casa num pack descontinuado, ou gêmea com condição ou conector diferente da casa. Qualquer um lança `content_pack_invalid` nomeando pack e regra já no boot: o `srv` sai com código 1 antes de escutar a porta, com a pilha `Error: content pack inválido: …` no log; o worker sai com código 1 e `[worker] falha no boot: …`; nenhum dos dois responde `/health`. O catálogo reprovado não fica em cache — a chamada seguinte falha de novo.
+- **Pack descontinuado** — cabeçalho `"deprecated": { "replacedBy": [...] }`, com bump de versão. Sai de `listContentPacks`; `installContentPack` responde 409 `content_pack_deprecated` com `replacedBy`, instalado ou não; e no tenant que já o tem, a passada seguinte do `pack-sync` desativa todas as regras de pack dele — inclusive as já desligadas —, remove os vínculos da matriz gerenciada e a republica vazia, sem tocar `RuleMatrices.active`. O `lastSyncOutcome` passa a começar por `descontinuado →` seguido dos substitutos. Sem matriz gerenciada (pack instalado antes do ADR-0024), o sync não cria uma. O arquivo continua no catálogo com as regras. Procedimento para retirar um pack com tenant instalado: [runbook de descontinuação](../operations/runbooks/RUNBOOK_DESCONTINUACAO_DE_PACK.md).
+- **O cooldown é calibrado por criticidade** — `CRITICAL` 15 min, `HIGH` 30 min, `MEDIUM`/`LOW` 60 min — e é ajustável **por vínculo**, sem tocar a regra. A exceção é `audit-source-silent` (`HIGH`, cooldown 0), como a `source-silent` da `connectivity-baseline`.
+- **As regras nascem ligadas, a matriz não.** Instalar não muda a detecção; ativar a matriz é o ato que faz as regras valerem, e vale para os eventos que chegarem **depois**.
 
-Cada regra do corpus carrega o campo `source` citando o identificador de origem no corpus de referência — proveniência de porte, ignorada por instalação e sync.
+Cada regra dos packs de área carrega o campo `source` citando a origem (identificador do catálogo de referência, pack de origem ou vocabulário do produto) — proveniência, ignorada por instalação e sync.
 
 ## Cadastro de sistema-fonte: a destination é o cadastro
 
@@ -141,12 +158,12 @@ POST /main/Sources
 
 | Nome | Parâmetros | Retorno | Efeito | Idempotência |
 |---|---|---|---|---|
-| `UpsertSimpleRule` | `ID?`, `name`, `description?`, `field?`, `operator?`, `value?`, `definition?`, `criticality?`, `cooldownMinutes?`, `notify?`, `enabled?` | `Rules` | cria/atualiza a regra no catálogo — modo simples (`field`+`operator`) **ou** árvore (`definition`, quando `field`/`operator` são dispensados). **Não publica e não liga detecção** — o escopo por fonte deixou de ser da regra (é da matriz, por `MatrixSources`) | sim, por `ID` |
+| `UpsertSimpleRule` | `ID?`, `name`, `description?`, `field?`, `operator?`, `value?`, `definition?`, `criticality?`, `connectorType?`, `cooldownMinutes?`, `notify?`, `enabled?` | `Rules` | cria/atualiza a regra no catálogo — modo simples (`field`+`operator`) **ou** árvore (`definition`, quando `field`/`operator` são dispensados). **Não publica e não liga detecção** — o escopo por fonte deixou de ser da regra (é da matriz, por `MatrixSources`). `connectorType` é aparado e conferido contra o catálogo de tipos de sistema; a action **não limpa** o campo (ela descarta `null` do corpo) — para tirar a afinidade, `PATCH Rules(<id>) {"connectorType": null}` | sim, por `ID` |
 | `publishRule` | `rule: UUID`, `note?` | `{rule, versionNo, publishedAt}` | congela o estado atual como `RuleVersions(N+1)` e atualiza `currentVersionNo` | não — cada chamada cria versão |
 | `revertRule` | `rule: UUID`, `toVersionNo: Integer` | `{rule, versionNo, publishedAt}` | republica o snapshot da versão alvo como versão nova (`note: revert-to-N`) e realinha a regra | não — cada chamada cria versão |
 | `dryRunRule` | `rule?`, `definition?` (JSON), `windowFrom?`, `windowTo?`, `maxEvents?` | `{evaluated, matched, sample[]}` | simula contra `Events` já ingeridos. **Não persiste nada** | sim |
-| `installContentPack` | `packId` | `{packId, rulesCreated, skipped, matrix}` | cria as regras do pack (`origin: PACK`, `baselineProtected` herdada) + versão 1 de cada **e a matriz gerenciada** (publicada na v1, **inativa**) | **sim** — pack já instalado devolve `{rulesCreated: 0, skipped: true}` |
-| `listContentPacks` *(function)* | — | `many PackCatalogEntry` | catálogo dos arquivos `srv/packs/*.json` + estado de instalação | sim |
+| `installContentPack` | `packId` | `{packId, rulesCreated, skipped, matrixId}` | cria as regras do pack (`origin: PACK`, `baselineProtected` herdada) + versão 1 de cada **e a matriz gerenciada** (publicada na v1, **inativa**). Pack descontinuado → 409 `content_pack_deprecated`, sem criar nada | **sim** — pack já instalado devolve `{rulesCreated: 0, skipped: true}` |
+| `listContentPacks` *(function)* | — | `many PackCatalogEntry` | catálogo dos arquivos `srv/packs/*.json` + estado de instalação, **sem** os packs descontinuados | sim |
 | `listRuleAttributes` *(function)* | — | `many RuleAttribute` | catálogo dos atributos avaliáveis (`key`, `label`, `description`, `example`, `values`) — **gerado** da UNIÃO dos vocabulários de todas as portas de ingestão (ADR-0034), no idioma do request (allowlist `{pt, en}`); `values` vazio = texto livre | sim |
 | `publishMatrix` | `matrix: UUID`, `comment?` | `{matrix, version, snapshotHash, publishedBy, publishedAt}` | congela a composição atual como `MatrixVersions(N+1)`. **Nunca altera `active`** | não — cada chamada cria versão |
 | `setMatrixActive` | `matrix: UUID`, `active: Boolean` | `RuleMatrices` | liga/desliga a matriz e grava a trilha (`activeChangedBy/At`). Permitido em qualquer matriz, inclusive a baseline | sim |
@@ -170,8 +187,11 @@ Uma regra tem **exatamente um** de dois modos ([ADR-0033](../architecture/adr/AD
     { "field": "eventType", "op": "contains", "value": "rolecollection" },
     { "not": { "field": "actorId", "op": "startsWith", "value": "sb-" } }
   ] },
-  "criticality": "HIGH", "cooldownMinutes": 60, "notify": true, "sources": [] }
+  "criticality": "HIGH", "cooldownMinutes": 60, "notify": true,
+  "connectorType": "AUDITLOG", "sources": [] }
 ```
+
+`connectorType` aparece entre `notify` e `sources` **somente quando a regra tem afinidade declarada** — regra sem tipo publica exatamente a string que sempre publicou, e nenhum `snapshotHash` já gravado muda por causa do campo.
 
 Nos dois modos `field` é **chave plana** do evento normalizado (`normalized`), resolvida por lookup direto — o catálogo do que existe vem de `listRuleAttributes`. Não há dot-path.
 
@@ -286,8 +306,7 @@ Como a contagem se comporta:
 1. **Conectar fonte** — o cliente cadastra a destination com `MAV.connectorType` na própria subaccount → cria `Sources` apontando para ela → guards de cadência aprovam ou rejeitam com 400 tipado.
 2. **Escrever e publicar regra** — `UpsertSimpleRule` (não muda comportamento) → `dryRunRule` com `definition` inline para conferir o alcance → `publishRule` → a versão passa a valer para tudo que vier depois.
 3. **Reverter** — `RuleVersions` mostra o histórico → `revertRule(rule, toVersionNo)` cria a versão nova com o snapshot antigo e a regra volta ao modo daquela versão; a v1 permanece intacta. **Só vale em regra do cliente** (`origin: USER`): reverter uma regra de pack é reescrever conteúdo gerenciado e responde `403 rule_pack_content_immutable`. Para recuperar uma versão antiga de uma regra de pack, use `copyRule` e reverta **na cópia** — o histórico da regra original continua registrado.
-4. **Adotar baseline** — `listContentPacks` → `installContentPack('btp-audit-baseline')` → 6 regras protegidas, já publicadas em v1.
-5. **Adotar o corpus de Audit Log** — `installContentPack('btp-auditlog-corpus')` → 32 regras (28 de evento + 4 de limiar) e uma matriz gerenciada `AUDITLOG`, publicada e **inativa** → `setMatrixActive(matrix, true)` quando quiser que passem a valer. As 32 **não** são protegidas: cada uma pode ser desativada ou removida sem copiar o pack.
+4. **Adotar uma área** — `listContentPacks` → `installContentPack('btp-auditlog-<área>')` (`identity`, `security`, `compliance` ou `platform`) → as regras da área e a matriz gerenciada, publicada, **inativa** e sem afinidade própria → `setMatrixActive(matrix, true)` quando quiser que passem a valer. Cada área é uma chamada; só as regras de `btp-auditlog-compliance` são protegidas. Um pack descontinuado responde 409 `content_pack_deprecated`.
 
 ## Exemplos
 
@@ -322,8 +341,9 @@ Formato do payload: [`00_Contrato_de_Erro.md`](00_Contrato_de_Erro.md). Códigos
 | `rule_not_published` | 409 | `dryRunRule(rule)` numa regra sem versão | publicar antes, ou simular com `definition` inline |
 | `rule_version_conflict` | 409 | duas publicações da mesma regra ao mesmo tempo | repetir a chamada (a sequência de versões nunca fica com buraco) |
 | `rule_version_not_found` | 404 | `revertRule` para versão inexistente | listar versões via navegação `Rules(<id>)/versions` |
-| `rule_baseline_protected` | 403 | tentativa de remover/desativar/editar regra de baseline | baseline sai com o pack (desinstalação — futura) |
+| `rule_baseline_protected` | 403 | tentativa de remover/desativar/editar regra de baseline | regra de baseline não se remove: quando o pack é descontinuado, o sync a desliga e ela fica no tenant, protegida; para customizar, `copyRule` |
 | `content_pack_not_found` / `content_pack_invalid` | 404 / 400 | `packId` fora do catálogo, ou arquivo do pack quebrado | `listContentPacks`; pack inválido não instala nada (tudo-ou-nada) |
+| `content_pack_deprecated` | 409 | pack descontinuado (`deprecated` no catálogo), instalado ou não | instalar um dos packs em `replacedBy` |
 | `entity_has_children` | 409 | `DELETE` de regra com vínculos/achados, ou de **matriz com histórico** (achados, notificações, extrações, pack) | **matriz com histórico não se exclui — desativa-se** (`setMatrixActive(false)`); regra: desvincular das matrizes antes. A mensagem traz a contagem por dependente |
 | `entity_duplicate_key` | 409 | CREATE que colide com uma constraint do modelo (ex.: `RuleMatrices.name` repetido) | recarregar a lista antes de repetir — outro usuário pode ter criado o registro |
 | `payload_property_unknown` | 400 | campo fora do modelo no payload (typo), na raiz **ou** dentro de uma Composition | conferir a grafia; a operação é recusada por inteiro, nada é gravado |
@@ -341,7 +361,7 @@ Formato do payload: [`00_Contrato_de_Erro.md`](00_Contrato_de_Erro.md). Códigos
 - Sem autorização por role nas entidades/actions (chega na F7 com a UI).
 - `RuleVersions` é imutável **por contrato** (`@readonly` + ausência de handler de escrita); a garantia estrutural por trigger HDI é entrega da IA-F4.
 - `dryRunRule` lê no máximo 5000 eventos por chamada e devolve amostra de 20.
-- Desinstalar content pack não existe — baseline instalada permanece.
+- Desinstalar content pack não existe; pack descontinuado é esvaziado pelo sync e a matriz permanece, inativável pelo cliente.
 - `MAV.*` da destination não é validado nesta frente (a F4 valida ao conectar).
 
 ### Planos futuros

@@ -191,3 +191,30 @@ Content-Type: application/json
 # significa exclusão parcial — e a mensagem órfã continua ocupando o
 # clientTurnId da UNIQUE global do tenant.
 GET {{ai}}/AiMessages?$filter=conversationId eq <uuid-da-conversa-do-request-7>&$top=5
+
+### 18. PREPARAR a bifurcação — o resumo que a conversa nova herdará (nada é gravado)
+# Dono apenas. `generated: true` = resumo do modelo (operação copilot.branch,
+# linha rica própria no extrato, sem trace); `false` = trecho literal das
+# últimas mensagens (AI_CHAT_BRANCH_SUMMARY_GENERATED=false, ou a geração
+# falhou). `scope` é o ambiente da origem, para pré-preencher os seletores.
+POST {{ai}}/prepareBranch
+Content-Type: application/json
+Accept-Language: pt-BR
+
+{ "conversation": "<uuid-da-conversa-do-request-7>" }
+
+### 19. 1º turno da conversa BIFURCADA — outro ambiente, com o contexto herdado
+# `branchOf` = a origem; `branchContext` = o `summary` do request 18, EXATAMENTE
+# como a tela o exibiu. Só no 1º turno (sem `conversation`). Acima de 2.000
+# chars → 400 ai_branch_context_too_long. A origem fica intacta; a nova nasce
+# com branchOfId/branchOfTitle/branchContext — confira com
+# GET {{ai}}/AiConversations(<uuid-da-nova>)?$select=branchOfId,branchOfTitle,branchContext
+POST {{ai}}/chat
+Content-Type: application/json
+Accept-Language: pt-BR
+
+{ "message": "E neste sistema, como está?",
+  "scope": { "system": "<uuid-de-OUTRO-system>" },
+  "branchOf": "<uuid-da-conversa-do-request-7>",
+  "branchContext": "<summary do request 18>",
+  "clientTurnId": "11111111-1111-4111-8111-111111111119" }

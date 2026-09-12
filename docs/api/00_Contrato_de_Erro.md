@@ -191,8 +191,10 @@ Famílias do **motor de regras e content packs** (F2/F5 — ADR-0022/0024; consu
 | `rule_version_not_found` | `revertRule` para versão inexistente | 404 | `{rule}`, `{versionNo}` |
 | `rule_not_published` | Operação que exige versão publicada numa regra que ainda só tem rascunho | 409 | `{rule}` |
 | `rule_baseline_protected` | Alteração/remoção de regra de baseline protegida — a baseline é conteúdo da MAV, customização é por cópia | 403 | `{name}` |
+| `rule_connector_mismatch` | Vínculo (`MatrixRules`) ou publicação (`publishMatrix`/`rollbackMatrix`) com regra e matriz de conectores conhecidos e diferentes — a regra nunca seria avaliada ali | 400 | `{name}`, `{ruleType}`, `{matrix}`, `{matrixType}` |
 | `content_pack_not_found` | `packId` inexistente no catálogo built-in | 404 | `{packId}` |
 | `content_pack_invalid` | Pack do catálogo reprovado na validação estrutural (`assertValid`). O `{detail}` nomeia o campo | 400 | `{packId}`, `{detail}` |
+| `content_pack_deprecated` | Pack descontinuado no catálogo: substituído pelos packs em `{replacedBy}` — não instala, instalado ou não; o sync esvazia a matriz gerenciada de quem já o tinha | 409 | `{packId}`, `{replacedBy}` |
 
 Famílias de **extração e evidência** (F6 — ADR-0008/0009; consumidor: [04_Extracao_e_Evidencia.md](04_Extracao_e_Evidencia.md)):
 
@@ -238,6 +240,7 @@ Família da **conversa do copiloto** (IA-F1c — [ADR-0038](../architecture/adr/
 | `ai_conversation_busy` | Token otimista do turno: outro turno da mesma conversa concluiu entre a montagem da evidência e a persistência (`turns` mudou, ou a UNIQUE `[conversation, seq]` arbitrou a janela residual). **Nada fica meio-gravado** — a persistência do turno é uma transação atômica. A geração já foi paga: é o custo raro de dois envios simultâneos, e a UI evita o caso desabilitando o envio em voo | 409 | `{conversation}` |
 | `ai_client_turn_id_in_use` | O `clientTurnId` do pedido já está gravado numa conversa de **outro dono**. O id vem do cliente (a UI gera um por envio e o REUSA no retry) e a UNIQUE que o guarda é **global no tenant** — é o que faz o retry do primeiro turno casar sem `conversationId` —, então a colisão entre dois usuários existe e é **terminal**: enquanto o id não mudar, toda tentativa morre na mesma chave. Chave própria, e nunca `ai_conversation_busy`: aquele manda recarregar e perguntar de novo, instrução que aqui vira laço infinito (cada volta pagaria duas gerações e depositaria uma conversa nova). A saída é gerar um id de turno novo, e é isso que a mensagem diz. O id ecoado é o do próprio pedido — nada da conversa alheia (id, dono ou conteúdo) atravessa a recusa | 409 | `{clientTurnId}` |
 | `ai_input_too_long` | Pergunta acima de `AI_CHAT_INPUT_MAX_CHARS`. Recusada antes da chamada — o teto existe para o custo por turno não ser escolhido pelo tamanho do texto colado. A mensagem carrega os dois números para o `TextArea` espelhar o limite | 400 | `{length}`, `{max}` |
+| `ai_branch_context_too_long` | O `branchContext` do 1º turno de uma conversa **bifurcada** acima de 2.000 caracteres. O texto vem do cliente ("o que você viu é o que foi enviado" — [07_IA_Copiloto.md](07_IA_Copiloto.md) §3.8), então é entrada do usuário como a pergunta e é recusado antes de qualquer geração. O preparo (`prepareBranch`) já devolve o resumo dentro do teto; a saída é bifurcar de novo | 400 | `{length}`, `{max}` |
 
 Família da **parametrização governada** (ADMIN_CONSUMO — `setTenantParameter`; consumidor: [05_Autorizacao_e_Onboarding.md](05_Autorizacao_e_Onboarding.md)):
 

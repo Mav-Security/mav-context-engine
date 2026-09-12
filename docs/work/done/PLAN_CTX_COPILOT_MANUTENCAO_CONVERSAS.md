@@ -1,13 +1,13 @@
 # PLAN — Copiloto: manutenção de conversas (renomear, excluir) e a integridade que ela obriga a consertar
 
 **TL;DR:** Onda 2 de duas. Cada conversa da lista ganha um segundo alvo de clique com **Renomear** e **Excluir** — e com ele nascem as **duas primeiras actions de escrita de estado do `/ai`**, uma delas destrutiva e irreversível sobre uma árvore de três entidades sem cascade nem constraint de banco. A onda carrega junto a correção de **dois defeitos já em produção** que ela esbarraria em cheio. (a) Hoje excluir um Sistema, Conector ou Matriz **apaga** as conversas daquele escopo e deixa mensagens e traces pendurados, contra o que o schema e o comentário da própria linha prometem por escrito. (b) A lista do copiloto mostrava, a quem tem papel de auditoria, as conversas dos colegas misturadas às do usuário — comportamento que **nenhuma tela decidiu**, e que o operador reportou em 2026-09-08 ao levar 403 tentando conversar numa delas. A leitura das três projeções passa a ser **do dono, sem exceção de papel**; auditar vira porta própria, especificada para nascer com o app que a consumir. Vem junto o conserto do composer, cujo botão de enviar cobre a área de digitação. Medição que fecha a pergunta óbvia: **o extrato de créditos não é tocado** — o metering grava em `ConsumptionCounters` no fecho de cada chamada, e `AiTraces` não participa nem do extrato nem do cache de explicação.
-**Status:** Planejado *(aprovado pelo operador em 2026-09-08, junto com os dois defeitos relatados no mesmo dia — a conversa alheia que só recusa no envio e o botão do composer sobre o campo)*
-**Dependências:** [PLAN_CTX_COPILOT_ESCOPO_E_NAVEGACAO](done/PLAN_CTX_COPILOT_ESCOPO_E_NAVEGACAO.md) (**onda 1 — pré-requisito**: reescreve o `conversationItem` da lista, que esta onda passa a dar um SEGUNDO alvo de clique, e instala no `montarChat` a extensão de bancada que esta onda estende. O `masterBar` é vizinho e serve de âncora na ETAPA 0, mas **não é tocado** por nenhuma etapa desta onda — o §9.2 o põe fora de escopo) · [done/PLAN_CTX_IA_CONVERSA](done/PLAN_CTX_IA_CONVERSA.md) (IA-F1c — a guarda de dono, a ordem de expurgo) · [ADR-0038](../architecture/adr/ADR-0038-conversa-persistida-turno-deterministico.md) r.1 (escopo imutável) e r.7 (perda de acesso jamais apaga) · [ADR-0018](../architecture/adr/ADR-0018-auditoria-via-cap-audit-logging.md) (trilha de dado pessoal — lida e deliberadamente não acionada, P5)
+**Status:** Executado *(2026-09-09 — entregue, deployado e validado em tela pelo operador; par arquivado)*
+**Dependências:** [PLAN_CTX_COPILOT_ESCOPO_E_NAVEGACAO](PLAN_CTX_COPILOT_ESCOPO_E_NAVEGACAO.md) (**onda 1 — pré-requisito**: reescreve o `conversationItem` da lista, que esta onda passa a dar um SEGUNDO alvo de clique, e instala no `montarChat` a extensão de bancada que esta onda estende. O `masterBar` é vizinho e serve de âncora na ETAPA 0, mas **não é tocado** por nenhuma etapa desta onda — o §9.2 o põe fora de escopo) · [done/PLAN_CTX_IA_CONVERSA](PLAN_CTX_IA_CONVERSA.md) (IA-F1c — a guarda de dono, a ordem de expurgo) · [ADR-0038](../../architecture/adr/ADR-0038-conversa-persistida-turno-deterministico.md) r.1 (escopo imutável) e r.7 (perda de acesso jamais apaga) · [ADR-0018](../../architecture/adr/ADR-0018-auditoria-via-cap-audit-logging.md) (trilha de dado pessoal — lida e deliberadamente não acionada, P5)
 **Escopo:** Service (`/ai` — duas actions) | Integridade referencial | App UI5 (shell) | Testes (dois repos) | Docs. **Sem schema change.** Entrega como frente única porque a action e o botão que a chama não se validam separados: uma exclusão sem tela é um `curl`, e um botão sem action é inerte.
 **Arquivos afetados:**
 
 - **Backend** (`mav-context-engine`): `srv/ai-service.cds` (as duas actions + o parágrafo de abertura), `srv/ai-service.js` (handlers + a função de apagar a árvore), `srv/lib/referential-integrity.js` (modo `ANULA` + as três arestas de `AiConversations`), `test/lib/test-ia-conversa.js` (ramo `DELETE` no motor do dublê + casos), `test/lib/test-referential-map.js`, `test/lib/support/csn.js` + `test/lib/test-model-coverage.js`, `docs/api/07_IA_Copiloto.md`, `docs/api/requests/ia.http`, `docs/api/openapi/ai-assist.v1.json` (regenerado)
-- **Shell** (`mav-context-engine-shell`): `apps/ctx-copilot/webapp/service/Api.js` (dois verbos), `controller/Copilot.controller.js`, `view/Copilot.view.xml`, `view/fragments/ConversationActionsDialog.fragment.xml` e `RenameConversationDialog.fragment.xml` (**NOVOS**), `webapp/i18n/i18n*.properties`, `tools/test-verbos-runtime.js`, rebuild do `dist/` e do `.mtar`
+- **Shell** (`mav-context-engine-shell`): `apps/ctx-copilot/webapp/service/Api.js` (dois verbos), `controller/Copilot.controller.js`, `view/Copilot.view.xml`, `view/fragments/ConversationActionsSheet.fragment.xml` e `RenameConversationDialog.fragment.xml` (**NOVOS**), `webapp/i18n/i18n*.properties`, `tools/test-verbos-runtime.js`, rebuild do `dist/` e do `.mtar`
 
 ---
 
@@ -148,7 +148,13 @@ O alvo anuncia **"Editar"** e um atalho **Ctrl+E**; atrás dele está um menu qu
 
 **O padrão que isto rompe, e por quê.** A §1.1 mediu que o shell nunca põe botão dentro de item clicável: onde há botão, o item é inerte. Este item rompe o padrão deliberadamente, porque a alternativa que o preservaria — o botão pronto da biblioteca — é justamente a que dá o nome acessível errado. O padrão existia para evitar que os dois alvos disputassem o clique, e essa disputa **não acontece**: quem a impede é o `setMarked()` do próprio `sap.m.Button`, verificado em fonte. Um padrão que protege de um risco já eliminado não vale o defeito de acessibilidade que preservá-lo custaria.
 
-**As ações:** dois botões diretos num `Dialog` pequeno, e **não** um `ActionSheet` — `ActionSheet` e `Menu` têm zero ocorrência no repositório, o que os tornaria superfície inédita a exigir dublê de bancada próprio; dois botões reusam o molde de diálogo que a onda 1 já instalou. O diálogo nomeia a conversa no título.
+**As ações:** um `ActionSheet` ancorado ao ⋮, com Renomear (lápis) e Excluir (lixeira, `type="Reject"`).
+
+A primeira entrega usou um `Dialog` com dois botões, pelo argumento de que `ActionSheet` e `Menu` tinham **zero ocorrência** no repositório e seriam superfície inédita a exigir dublê próprio. O argumento estava certo sobre o custo e errado sobre o que se compra com ele: em tela, o resultado foi uma caixa grande no MEIO da tela para escolher entre duas coisas — o peso do controle não correspondia ao peso da decisão, e o operador recusou. O `ActionSheet` abre ancorado ao botão, do tamanho das opções que tem, ao lado do item de que fala.
+
+O custo real da superfície nova foi **um método no dublê da bancada** (`openBy`, registrando a âncora). Registrar a âncora não é detalhe de dublê: é o que permite ao caso afirmar que a folha sai do botão daquele item, e não solta no centro — que era exatamente o desfecho recusado.
+
+**O controller não fecha a folha:** `ActionSheet` liga `_buttonSelected` ao `press` de cada botão e esse handler chama `close()` (`sap/m/ActionSheet.js`). Um fechamento nosso seria mecanismo inerte, e os dois `close()` que o `Dialog` exigia saíram do controller junto com ele.
 
 **Efeito na tela ao excluir:** o FCL desta view não navega (`layout` literal, sem binding, sem rota de coluna) — não há decisão de layout a tomar. A decisão é de estado: excluído o id que está aberto, a tela chama `onNewConversation()` antes de recarregar a lista; excluído outro, só recarrega.
 
@@ -168,21 +174,23 @@ O `ctx-copilot` é a tela de quem **conversa**: alguém perguntando sobre o pró
 
 O default passa a ser **restritivo**: tela nova nasce vendo só o que é do usuário, e ver mais exige um ato deliberado.
 
-**A porta de auditoria, quando o app nascer.** Ela é uma **projeção nova**, nunca um `if` de papel devolvido a estes handlers — que é exatamente o desenho que se está desfazendo. O contrato dela está escrito em [`docs/api/07_IA_Copiloto.md` §4.2](../api/07_IA_Copiloto.md): entidade própria e `@readonly`, com `@requires` de `Admin`/`TenantAdmin` **mais estrito que o do serviço que a hospeda**, sem o filtro de dono (a ausência dele é a funcionalidade, e por isso ela precisa de nome próprio), com as irmãs de transcript e traces se a tela abrir o diálogo, e `createdBy` visível — lista de auditoria sem a coluna de dono esconde o que a torna auditoria. **Nenhuma escrita nova:** `renameConversation`/`deleteConversation` já existem e já aceitam o auditor, e é dali que aquela tela as chama.
+**A porta de auditoria, quando o app nascer.** Ela é uma **projeção nova**, nunca um `if` de papel devolvido a estes handlers — que é exatamente o desenho que se está desfazendo. O contrato dela está escrito em [`docs/api/07_IA_Copiloto.md` §4.2](../../api/07_IA_Copiloto.md): entidade própria e `@readonly`, com `@requires` de `Admin`/`TenantAdmin` **mais estrito que o do serviço que a hospeda**, sem o filtro de dono (a ausência dele é a funcionalidade, e por isso ela precisa de nome próprio), com as irmãs de transcript e traces se a tela abrir o diálogo, e `createdBy` visível — lista de auditoria sem a coluna de dono esconde o que a torna auditoria. **Nenhuma escrita nova:** `renameConversation`/`deleteConversation` já existem e já aceitam o auditor, e é dali que aquela tela as chama.
 
 Criá-la antes do app seria publicar superfície que ninguém consome.
 
 **O que esta decisão apaga do escopo desta onda.** Com a lista trazendo só conversas do usuário, não existe conversa alheia para abrir nesta tela — e portanto não há modo somente-leitura a construir aqui. O `ctx-copilot` não guarda veredito de continuidade, e a view não tem faixa de aviso: mecanismo que nenhum caso consegue alcançar não se valida, e o que não se valida apodrece. A necessidade migra inteira para o app de auditoria, onde ela tem sujeito.
 
-### 3.9 O composer — o Enviar é irmão do campo numa linha, e o bloco não tem CSS
+### 3.9 O composer — campo em cima, barra de ações embaixo
 
-O campo de pergunta e o botão de enviar ficam **lado a lado numa linha de flex**: `HBox` de largura cheia, `TextArea` com `growFactor="1"` ocupando o que sobra, `Button` ao lado. É o molde de campo-mais-botão que o `ctx-rules` já roda em produção (`CreateRuleDialog.fragment.xml:37-44`), e o bloco do composer fica **sem uma regra de CSS própria**.
+O campo de pergunta ocupa a faixa inteira; **abaixo dele vem uma `OverflowToolbar` própria, com o Enviar à direita**. Duas faixas empilhadas, não duas colunas. É o floorplan de composer de chat que o operador tomou como referência.
 
-**A razão da escolha é estrutural, não estética.** Irmãos numa linha de flex não se sobrepõem — em nenhuma largura, tamanho de fonte, tema ou dispositivo. Tirar o botão do fluxo com `position: absolute` transfere a correção para um deslocamento, e o deslocamento depende de uma altura que não é estável: o container é mais alto que o `textarea` porque o `showExceededText` desenha o contador embaixo, e o botão é mais alto que essa linha. Qualquer valor escolhido vale para um estado do campo e falha noutro.
+**A barra existe para crescer.** Ela nasce com um item só, e é justamente por isso que é uma barra e não um botão solto: anexar, ditar ou trocar de modelo entram nela sem redesenhar o bloco. Um botão solto teria de virar barra depois, e a troca é exatamente o tipo de mexida que já custou três rodadas neste bloco.
 
-**O invariante:** o botão de enviar é irmão do campo no mesmo container de linha, e nenhuma regra de CSS do app tira o composer do fluxo. O alinhamento vertical (`alignItems`) é escolha visual de uma propriedade, livre para mudar; a fraternidade na linha, não.
+`OverflowToolbar` e não `Toolbar` (norma §17): em coluna estreita o `Toolbar` cru esconde ações em silêncio. O Enviar leva `OverflowToolbarLayoutData priority="NeverOverflow"` — é a ação que não pode sumir de nenhuma largura, o mesmo tratamento que a busca da coluna da esquerda recebe.
 
-O preço é o que a decisão anterior queria evitar: o botão ocupa largura que o campo poderia ter. É largura de um ícone, e ela é fixa e previsível — ao contrário da sobreposição, que é intermitente e depende do dispositivo de quem digita.
+**O invariante, e por que ele é mais forte assim:** o botão de enviar está numa **faixa separada** do campo, em fluxo normal. Não existe largura, tamanho de fonte, tema ou dispositivo em que ele encoste no texto — e, diferente da forma lado-a-lado, ele também não disputa largura com quem digita. Nenhuma regra de CSS do app pode tirar o composer do fluxo; o bloco continua **sem uma regra própria**.
+
+**O histórico importa, porque ele é o argumento.** Três formas anteriores falharam em tela: botão absoluto com deslocamento no rodapé; botão absoluto com faixa reservada; botão irmão do campo na mesma linha. As duas primeiras mantinham o botão fora do fluxo e trocavam só o número — e o número depende de uma altura que muda com o tema e o estado do campo, porque o `showExceededText` desenha o contador embaixo do `textarea`. A terceira resolveu a sobreposição e deixou o botão baixo demais, ao lado do contador. A conclusão que a §3.9 registra: **posicionamento de composer é decisão de layout, não de valor de CSS.**
 
 ### 3.10 Diagrama
 
@@ -274,7 +282,7 @@ Ramo `q.DELETE` no motor do dublê de `test-ia-conversa.js`, ao lado de `q.UPDAT
 | R7 | Editar `webapp/` e não rebuildar o `dist/` | tela velha, ou metade nova | `check-dist` + conferência de CONTEÚDO no `dist` |
 | R8 | Inverter o default esconder conversa de alguém que dependia de vê-la | um `TenantAdmin` que usava o copiloto para auditar perde a visão | é a correção pedida: aquela visão nunca foi decidida para esta tela. Nada consome a projeção com papel de auditoria hoje (medido: o único consumidor é o `ctx-copilot`), e a porta de auditoria fica especificada para o app que a substituir |
 | R9 | A regra ganhar uma SEGUNDA sede no cliente | a do cliente erra primeiro (identidades de origens diferentes) e esconde as conversas do próprio usuário | TC-MAN-14 mede que a tela **não** monta filtro de dono; a mutação que o acrescenta reprova |
-| R10 | Conserto do composer virar ajuste de número mágico | a sobreposição volta noutro tamanho de fonte ou estado do campo | o botão é IRMÃO do campo na linha, e irmãos em flex não se sobrepõem — não há offset a calibrar porque não há offset (§3.9); TC-MAN-15 tranca a construção |
+| R10 | Conserto do composer virar ajuste de número mágico | a sobreposição volta noutro tamanho de fonte ou estado do campo | o Enviar mora numa FAIXA separada do campo, em fluxo — não há offset a calibrar porque não há offset (§3.9); TC-MAN-15 tranca a construção, com mutação para cada uma das três formas que já falharam |
 
 ---
 
@@ -306,7 +314,7 @@ Ramo `q.DELETE` no motor do dublê de `test-ia-conversa.js`, ao lado de `q.UPDAT
 | 4 | Bancada do shell: `confirm` no alvo do `montarChat` | shell |
 | 5 | **Porta**: verificar o segundo alvo em navegador e decidir pelo P9 | shell |
 | 6 | Porta de dados, diálogos, i18n | shell |
-| 6b | O composer (Enviar irmão do campo, sem CSS) | shell |
+| 6b | O composer (campo + barra de ações embaixo) | shell |
 | 7 | TC-MAN-9/10/11 e TC-MAN-14/15 + a guarda de handlers do XML do `ctx-copilot` | shell |
 | 8 | Docs, `ia.http`, OpenAPI regenerado | backend |
 | 9 | Rebuild com conferência de CONTEÚDO; suítes e lints dos dois repos | — |
@@ -337,6 +345,29 @@ Duas actions novas, POST com CSRF no molde do `chat`, erro tipado verbatim. Nenh
 
 Diagrama no §3.10. Confirmação destrutiva por `this.confirm()` do core, com o rótulo do botão sendo o verbo real ("Excluir", não "OK") e a mensagem **nomeando a conversa** e dizendo que é irreversível — e que o consumo já cobrado permanece no extrato (é o que o usuário não adivinha). Diálogo de rename que permanece aberto na recusa. Botões-ícone com tooltip. Sucesso com toast.
 
+**A barra do composer leva o contador de caracteres à esquerda e o Enviar à direita.** O contador é NOSSO (`formatCharsLeft`) porque o `showExceededText` do `TextArea` desenha o dele numa faixa própria embaixo do campo — uma terceira linha só para um número, ocupando justamente o canto de onde o Enviar precisa sair. Na barra, os dois dividem a linha que já existia. Ele nunca vai a negativo e fica mudo sem teto: "-12 caracteres restantes" e "NaN caracteres restantes" não descrevem nada que o usuário possa fazer.
+
+**O texto do contador chega pelo BINDING (`i18n>charsLeft`), não pelo `_t`.** Um formatter roda na primeira renderização, e o `_t` do copiloto lê um bundle atribuído dentro de uma promessa do `onInit`: a tela exibia a chave crua "charsLeft" até a primeira tecla. Vindo do modelo de recurso, o binding se reavalia sozinho quando o bundle chega, e a janela fecha por construção. É a **terceira** regressão desta família (`DT-CTX-COPILOT-HELPER-T-DUPLICADO-01`), e a que finalmente a paga: onde há formatter, o texto vem do modelo.
+
+**A lista conta MENSAGENS, em singular e plural separados** — "1 mensagem", "4 mensagens", nunca "1 mensagem(ns)". O bundle do UI5 não tem forma plural, então são duas chaves e quem escolhe é o controller; a forma com parênteses é o tipo de texto que denuncia software na cara do usuário. O número contado continua sendo o de turnos (uma pergunta com a resposta dela): chamá-lo de "mensagem" é decisão do operador por clareza, e está registrada no bundle para quem for conferir contando bolhas.
+
+**O "?" diz quatro coisas, e nada além.** De onde vêm as respostas (o limite do que ele enxerga), que a IA **apenas lê** os sistemas conectados — a fronteira do [ADR-0010](../../architecture/adr/ADR-0010-fronteira-de-acao-da-ia.md), Plano B —, que a escolha vale para a conversa inteira, e que texto de IA pode errar e precisa ser conferido. O texto anterior tinha sete frases e explicava a ARQUITETURA ("é isso que torna o diálogo auditável") a quem só queria saber o que o campo faz. **O que ele deliberadamente não afirma** é que a IA age dentro do próprio produto (Plano A): é verdade do produto e não deste chat, que hoje só lê — prometer agência que a tela não tem é o mesmo defeito de rótulo que mente sobre o destino.
+
+**A ressalva de IA saiu da faixa fixa e foi para o "?"** (decisão do operador). Ela não deixou de existir: mudou de lugar. Isto ajusta a mitigação R2 do [PLAN_CTX_IA_COPILOTO](PLAN_CTX_IA_COPILOTO.md) — "aviso fixo de conteúdo de IA" —, cujas outras duas pernas (âncoras citando só o contexto tipado, régua de desempenho) continuam de pé.
+
+**Cinco sugestões, e cinco é teto.** Acima disso o trilho ganha barra de rolagem horizontal, e a sugestão deixa de ser oferta para virar gaveta. CP13 tranca o número.
+
+**A tela fala a língua de quem a usa, não a de quem a construiu** (diretriz do operador, 2026-09-09). "Recorte", "turno" e "evidência" saíram de todo texto visível; o que ficou foram os substantivos do PRODUTO — achado, matriz, conector, grupo de fontes —, que têm tela própria e rótulo igual nos outros oito apps. Trocá-los só aqui deixaria o copiloto falando uma língua e o resto do produto outra, que é pior do que o termo ser técnico. A guarda é o TC-MAN-18, que varre os VALORES do bundle (não os comentários, que citam os termos de propósito para registrar por que saíram).
+
+**O item da lista tem DUAS linhas: título e data.** O escopo saiu dele por decisão do operador (2026-09-09) — ele é longo, levava o item a três linhas e repete o que o cabeçalho da conversa aberta já mostra. O `scopeLabel` continua no modelo, com dois leitores: esse cabeçalho e o filtro da busca, que segue casando por recorte.
+
+**O título não quebra.** Ele nasce da primeira pergunta do usuário e pode ser longo; quebrando, era ele quem inchava o item. Cortado com reticências, toda conversa tem a mesma altura — e é a altura constante que faz uma lista ser varrida com o olho em vez de lida.
+
+Duas armadilhas de flexbox que este item pagou, e que ficam registradas porque a segunda não é óbvia:
+
+- **Margem horizontal em container de `width="100%"` soma por fora** e empurra o último filho para além da borda. Foi o que cortou o botão de ações à direita. Margem de filho consome espaço por dentro; margem de container, não.
+- **Item de flex nasce com `min-width: auto`**, o que o proíbe de encolher abaixo do próprio conteúdo. Sem `minWidth="0"`, um título sem quebra empurra a linha inteira em vez de virar reticências — ou seja, a defesa contra o título longo só funciona com as duas propriedades juntas.
+
 ### 9.5 Fluxo inicial do usuário
 
 Inalterado até o item da lista; a partir dele, o segundo alvo oferece Renomear e Excluir.
@@ -351,7 +382,21 @@ Renomear e excluir são do dono **ou** do `Admin`/`TenantAdmin` (P2); a UI ofere
 
 **Criar:** `webapp/view/fragments/ConversationActionsDialog.fragment.xml` e `RenameConversationDialog.fragment.xml`. **Modificar:** `webapp/service/Api.js`, `controller/Copilot.controller.js`, `view/Copilot.view.xml`, `webapp/css/style.css` (o composer, §3.9), os dois `i18n*.properties`, `tools/test-verbos-runtime.js`. **Sem mudança** em manifest, datasources, rotas, approuter, cdm/tile. **Rebuild do `dist/` é parte da entrega.**
 
-### 9.9 Nota de fecho (2026-09-08)
+### 9.9 Nota de fecho (2026-09-09)
+
+**Validado em tela pelo operador em 2026-09-09, e é por isso que o par fecha.** Os cinco elos de comportamento na palavra dele: só as próprias conversas aparecem; renomear, excluir e conversar funcionam; a conversa fica presa ao escopo escolhido; **excluir um conector não deixa a conversa órfã** — o modo `ANULA` visto em tela, e não só em suíte; e cancelar depois de clicar em Excluir não apaga nada. Mais os quatro pontos de layout: composer, item da lista, ações ancoradas, linguagem e `?`.
+
+**O comportamento estava certo no primeiro deploy; a aparência levou cinco rodadas.** Vale registrar porque é o dado útil para a próxima onda de tela: nenhuma das cinco podia ser fechada pelo agente, porque todas dependiam de olhar a tela. O composer sozinho teve quatro formas — duas com o botão fora do fluxo (o defeito voltava porque a correção era um NÚMERO, não uma construção), uma com o botão ao lado do campo, e a que ficou, com barra própria. A lição virou regra escrita na §3.9: **posicionamento de composer é decisão de layout, não valor de CSS.**
+
+**Três classes de erro se repetiram, e as três foram fechadas por mecanismo, não por atenção.** (i) Molde copiado sem responder por que ele funciona na origem — o `HBox` do `ctx-rules` depende do `SimpleForm` em volta, e fora dele o campo nasceu minúsculo. (ii) Asserção lendo o próprio comentário que explica o que saiu do código — três ocorrências, fechada com `CODIGO_COPILOT`, a view sem comentário, ao lado de `XML_COPILOT` na bancada. (iii) Texto vindo do bundle em cache dentro de um formatter, que roda antes de a promessa do `onInit` resolver — a chave crua `charsLeft` chegou à tela do operador; fechada trazendo o padrão pelo binding do modelo de recurso.
+
+**A PORTA §3.6 foi aberta e reprovou, com dado da biblioteca.** O botão de detalhe do `DetailAndActive` é `IconPool.getIconURI("edit")` — um lápis —, anuncia `LIST_ITEM_EDIT` ("Editar") e oferece um `Ctrl+E` inerte, enquanto o menu atrás dele renomeia **e exclui**. Nome acessível que mente sobre o destino é defeito, e `ObjectListItem` não deixa corrigi-lo. Entrou a saída registrada: `CustomListItem` com botão de overflow e `tooltip` próprio. A reversibilidade da aposta inicial se pagou — o custo de ter errado foi uma propriedade.
+
+**A tela passou a falar a língua de quem a usa.** "Recorte", "turno" e "evidência" saíram de todo texto visível; a lista conta "1 mensagem"/"4 mensagens" em chaves separadas; o `?` caiu de sete frases para quatro e absorveu a ressalva de IA que vivia numa faixa fixa. Ficaram os substantivos do produto — achado, matriz, conector, grupo de fontes —, que têm tela própria e rótulo igual nos outros oito apps.
+
+**53 mutações, todas mordendo o caso certo.** Quatro delas reproduzem literalmente defeitos que o operador viu em tela (botão sobre o texto, campo minúsculo à esquerda, ⋮ cortado, chave crua no contador) — e duas sobreviveram à primeira rodada, expondo asserções que mediam vácuo. **Achado que fica:** mutação que não aplica, ou que erra o alvo, dá o **mesmo sinal** de teste cego.
+
+**O que sai desta onda em DT própria:** `DT-CTX-AI-ORFAS-PREEXISTENTES-01` (as 6 órfãs que o defeito `LIMPA` já tinha produzido — a causa está fechada na RESOLVIDA, o resíduo não) e `DT-CTX-SHELL-ROLAGEM-VERTICAL-01` (barra de rolagem da moldura, medida como **compartilhada pelos nove apps** e por isso fora daqui). A `DT-CTX-AI-CUSTO-SEM-DETECTOR-01` teve o gatilho disparado e a direção decidida com o operador: instrumentar o ponto da falha, sem depender de conversa.
 
 **A correção mais importante desta onda não estava no PLAN original.** Ela veio de uma pergunta do operador depois do primeiro deploy: *"não havia sido decidido que o usuário não pode ler conversas de outros usuários?"* A medição separou as duas coisas — a decisão do **serviço** (auditor lê tudo) estava escrita e era deliberada; o comportamento da **tela** (a lista misturar as conversas dos colegas) nunca foi decidido por ninguém. Caiu como consequência de a tela pedir a coleção sem filtro.
 
@@ -363,7 +408,7 @@ E isso desfez parte do trabalho do mesmo dia: o `mine`, o modo somente-leitura e
 
 **O 403 relatado pelo operador tinha o servidor certo e a tela errada.** Diagnóstico fechado por medição: só existem dois emissores de `ai_conversation_forbidden`, nenhum caminho de leitura rejeita, e o backend no ar era byte a byte o fonte. Com a confirmação de que a mensagem vinha **no envio**, o emissor é a guarda do `chat` — correta por desenho. O defeito estava um degrau acima: a conversa alheia não devia estar na lista. A correção não duplicou a regra no cliente, e não poderia — o id que o navegador conhece e o `req.user.id` que o servidor compara têm origens diferentes, e um filtro montado na tela esconderia as conversas do **próprio** usuário no dia em que divergissem. O invariante mede a AUSÊNCIA de qualquer recorte de dono no pedido, porque regra com duas sedes diverge.
 
-**O composer parou de disputar espaço com o texto.** O Enviar virou irmão do campo numa linha de flex, e o bloco ficou sem CSS próprio — a sobreposição deixou de ser possível pela estrutura, e não por um número bem escolhido. Foram DUAS tentativas com o botão fora do fluxo antes desta, as duas reprovadas em tela pelo operador: enquanto o botão for absoluto, alguma altura o devolve para cima do texto.
+**O composer parou de disputar espaço com o texto.** O Enviar desceu para uma barra própria abaixo do campo, e o bloco ficou sem CSS — a sobreposição deixou de ser possível pela estrutura, e não por um número bem escolhido. Foram TRÊS formas reprovadas em tela antes desta (absoluto com deslocamento, absoluto com faixa reservada, e irmão do campo na mesma linha), e a barra ainda dá lugar declarado para as opções que vierem.
 
 **18 mutações, todas mordendo o caso certo** (9 no backend, 9 no shell). Quatro achados foram de **guarda inerte**, e o mais sério é do autor: a recusa de título vazio validava o retorno de `tituloDe`, que **nunca** devolve vazio — a guarda existia e não disparava. O TC-MAN-2 a pegou na primeira execução por exercitar os quatro vazios em vez de um.
 

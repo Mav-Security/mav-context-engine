@@ -116,7 +116,9 @@ Content-Type: application/json
 { "destinationName": "Fonte_Sem_Sistema" }
 
 ### ─────────────────────────────────────────────────────────────
-### 5. Conteúdo — instala a matriz gerenciada (nasce INATIVA)
+### 5. Conteúdo — instala a matriz gerenciada de UMA área (nasce INATIVA)
+###    O catálogo lista 5 packs; outra área é outra chamada (ou outra
+###    execução do assistente).
 GET {{base}}/listContentPacks()
 Authorization: Bearer {{token}}
 
@@ -125,7 +127,7 @@ POST {{base}}/installContentPack
 Authorization: Bearer {{token}}
 Content-Type: application/json
 
-{ "packId": "btp-audit-baseline" }
+{ "packId": "btp-auditlog-identity" }
 
 ### ─────────────────────────────────────────────────────────────
 ### 6. Destinatários DESTA matriz (ADR-0024 — não é do tenant)

@@ -174,6 +174,45 @@ check('TC-M: LIVENESS não viaja no snapshot (ADR-0024 §3.1)', () => {
     'BINDING_FIELDS é a lista fechada do que o vínculo congela');
 });
 
+check('TC-AFN-3: a afinidade da regra viaja na ENTRADA, e só quando existe', () => {
+  // É esta chave que o motor lê para pular a entrada numa fonte de outro
+  // conector. Fora do snapshot, o filtro leria a linha viva e uma edição em
+  // rascunho mudaria a detecção sem publicação nenhuma.
+  const regra = { ID: 't1', name: 'Com tipo', ruleKey: 'k-t', currentVersionNo: 1, criticality: 'HIGH', cooldownMinutes: 30, notify: true };
+  const comTipo = new Map([['t1', regra]]);
+  const defComTipo = new Map([['t1', JSON.stringify({ field: 'eventType', operator: 'EQ', value: 'x', connectorType: 'AUDITLOG' })]]);
+  const [entrada] = buildSnapshot([{ rule_ID: 't1', sortOrder: 0 }], comTipo, defComTipo);
+  assert.strictEqual(entrada.connectorType, 'AUDITLOG');
+
+  // Sem tipo (e com null/vazio) a entrada é byte a byte a de antes desta
+  // frente: nenhum snapshot já publicado muda de hash por causa da chave nova.
+  for (const ausente of [undefined, null, '']) {
+    const defs = new Map([['t1', JSON.stringify({ field: 'eventType', connectorType: ausente })]]);
+    const [e] = buildSnapshot([{ rule_ID: 't1', sortOrder: 0 }], comTipo, defs);
+    assert.ok(!('connectorType' in e),
+      `connectorType=${JSON.stringify(ausente)} emitiu a chave na entrada do snapshot`);
+  }
+});
+
+check('TC-AFN-3b: o tipo vem da versão CONGELADA, nunca da linha viva', () => {
+  // O defeito que este caso trava: com o tipo lido da linha, bastava republicar
+  // a MATRIZ — por um `sortOrder` que mudou, por exemplo — para um rascunho de
+  // regra nunca publicado passar a valer e calar a regra na fonte em que ela
+  // detectava. A entrada teria a condição de uma versão e o tipo de outra.
+  const linhaViva = new Map([['t1', {
+    ID: 't1', name: 'Editada em rascunho', currentVersionNo: 1,
+    criticality: 'HIGH', cooldownMinutes: 30, notify: true, connectorType: 'CF_EVENTS',
+  }]]);
+  const congelada = new Map([['t1', JSON.stringify({ field: 'eventType', connectorType: 'AUDITLOG' })]]);
+  const [e] = buildSnapshot([{ rule_ID: 't1', sortOrder: 0 }], linhaViva, congelada);
+  assert.strictEqual(e.connectorType, 'AUDITLOG',
+    `entrada saiu com '${e.connectorType}' — o snapshot leu a linha viva em vez da versão publicada`);
+
+  // `definition` ilegível não pode derrubar a publicação: entra sem tipo.
+  const [f] = buildSnapshot([{ rule_ID: 't1', sortOrder: 0 }], linhaViva, new Map([['t1', 'nao é json']]));
+  assert.ok(!('connectorType' in f), 'definition ilegível vazou um tipo para a entrada');
+});
+
 check('TC-M: buildSnapshot é PURO — não muta os vínculos recebidos', () => {
   const bindings = [{ rule_ID: 'r-a', sortOrder: 0 }, { rule_ID: 'r-b', sortOrder: 1 }];
   const antes = JSON.stringify(bindings);

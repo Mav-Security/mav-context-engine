@@ -12,15 +12,21 @@
  *
  *   • MODO V1 — regra simples produz o JSON com ESTA ordem de chaves, byte a
  *     byte igual ao publicado desde a F2: {field, operator, value, criticality,
- *     cooldownMinutes, notify, sources}. Mudar a ordem mudaria a string do
- *     snapshot e, com ela, o `snapshotHash` de TODA matriz republicada —
- *     poluição de trilha sem mudança real (TC-DSL-12 e a mutação M-DSL-5
- *     guardam isso).
+ *     cooldownMinutes, notify, connectorType?, sources}. Mudar a ordem mudaria
+ *     a string do snapshot e, com ela, o `snapshotHash` de TODA matriz
+ *     republicada — poluição de trilha sem mudança real (TC-DSL-12 e a mutação
+ *     M-DSL-5 guardam isso).
  *
  *   • MODO ÁRVORE — `when` presente ⇒ as chaves planas NÃO são emitidas
  *     (ADR-0033 r.2: um modo por definição; snapshot com os dois é rejeitado
  *     pela compilação). O shape: {when, criticality, cooldownMinutes, notify,
- *     sources}.
+ *     connectorType?, sources}.
+ *
+ *   • `connectorType` — a afinidade de conector da regra (de que tipo de fonte
+ *     ela trata) é CONTEÚDO e por isso viaja na versão publicada. É emitida
+ *     SOMENTE quando a regra tem valor: regra sem tipo produz a string que já
+ *     produzia, byte a byte, e o hash de toda matriz republicada sem mudança
+ *     real continua igual. Emitir `connectorType: null` quebraria isso.
  *
  *   • `sources` sai sempre vazio desde o ADR-0024: escopo por fonte é da
  *     MATRIZ (`MatrixSources`). O campo permanece porque `[]` já significava
@@ -76,6 +82,10 @@ function buildDefinition(rule, sourceIds = []) {
       criticality: rule.criticality,
       cooldownMinutes: rule.cooldownMinutes,
       notify: rule.notify,
+      // Afinidade de conector é CONTEÚDO e viaja na versão. Só quando presente:
+      // regra sem tipo publica a MESMA string de sempre (TC-DSL-12 — o hash das
+      // republicações sem mudança real não pode mudar por causa de uma chave nova).
+      ...(rule.connectorType ? { connectorType: rule.connectorType } : {}),
       sources: sourceIds,
     };
   }
@@ -86,6 +96,8 @@ function buildDefinition(rule, sourceIds = []) {
     criticality: rule.criticality,
     cooldownMinutes: rule.cooldownMinutes,
     notify: rule.notify,
+    // Idem à forma árvore: chave condicional, nunca `connectorType: null`.
+    ...(rule.connectorType ? { connectorType: rule.connectorType } : {}),
     sources: sourceIds,
   };
 }
