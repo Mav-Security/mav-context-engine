@@ -142,4 +142,5 @@ console.log('F8: chamadas independentes não compartilham estado');
 
 // ── Resultado ────────────────────────────────────────────────────────────────
 console.log(`\nResultado: ${passed} passed, ${failed} failed`);
+console.log(failed === 0 ? `\nOK — ${passed} caso(s), nenhum falhou.\n` : `\n${failed} caso(s) falharam.\n`);
 process.exit(failed > 0 ? 1 : 0);

@@ -65,6 +65,7 @@ service AiAssistService {
    * O idioma da resposta é o do request (`Accept-Language`) e entra na chave do
    * cache: pt e en coexistem para o mesmo achado.
    */
+  @(requires: ['AI.Read'])
   action explainFinding(finding : UUID) returns ExplainResult;
 
   type ExplainResult {
@@ -119,6 +120,7 @@ service AiAssistService {
    * `ai_branch_context_too_long`, 400), e vai ao modelo em TODO turno da conversa
    * bifurcada como contexto de fundo, nunca como evidência.
    */
+  @(requires: ['AI.Read'])
   action chat(conversation : UUID, message : LargeString, scope : ScopeInput, clientTurnId : UUID,
               branchOf : UUID, branchContext : LargeString) returns ChatResult;
 
@@ -133,6 +135,7 @@ service AiAssistService {
    * `false` = trecho literal das últimas mensagens (kill-switch
    * `AI_CHAT_BRANCH_SUMMARY_GENERATED=false`, ou a geração falhou).
    */
+  @(requires: ['AI.Read'])
   action prepareBranch(conversation : UUID) returns BranchPreview;
 
   type BranchPreview {
@@ -193,6 +196,7 @@ service AiAssistService {
    * turno para o cliente (DT-CTX-AI-LEITURA-SEM-TETO-01). Aqui a leitura nomeia
    * as colunas e devolve seis números.
    */
+  @(requires: ['AI.Read'])
   function conversationStats(conversation : UUID) returns ConversationStats;
 
   type ConversationStats {
@@ -220,7 +224,9 @@ service AiAssistService {
    * conversa de quem saiu da empresa e o pedido de titular de dados. Continuar
    * a conversa alheia segue proibido para todos — inclusive para o auditor.
    */
+  @(requires: ['AI.Read'])
   action renameConversation(conversation : UUID, title : String(120));
+  @(requires: ['AI.Read'])
   action deleteConversation(conversation : UUID);
 
   /**

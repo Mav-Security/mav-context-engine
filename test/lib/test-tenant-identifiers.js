@@ -7,8 +7,9 @@ const assert = require('node:assert');
 const { deriveTenantIdentifiers, assertStoragePrefix, PREFIX_RE } = require('../../srv/lib/tenant-identifiers.js');
 
 let failures = 0;
+let passed = 0;
 function check(name, fn) {
-  try { fn(); console.log(`  ok  ${name}`); }
+  try { fn(); passed++; console.log(`  ok  ${name}`); }
   catch (e) { failures++; console.error(`FAIL  ${name}: ${e.message}`); }
 }
 
@@ -40,4 +41,5 @@ check('assertStoragePrefix recusa formato inválido', () => {
   assertStoragePrefix('t_0123456789abcdef');
 });
 
+console.log(failures === 0 ? `\nOK — ${passed} caso(s), nenhum falhou.\n` : `\n${failures} caso(s) falharam.\n`);
 process.exit(failures === 0 ? 0 : 1);

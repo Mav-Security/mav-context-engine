@@ -150,6 +150,10 @@ const cds = require('@sap/cds');
 // `cds.log` é capturado no topo de `ai-service.js`; trocá-lo depois não teria
 // efeito. O logger mudo não esconde defeito: nenhum caso depende de log.
 const MUDO = { trace() {}, debug() {}, info() {}, log() {}, warn() {}, error() {} };
+// `cds.debug` é derivado de `cds.log`: fixar o log MUDO o anula, e sem ele o
+// carregador do modelo (`lib/compile/load.js`) quebra. Guardado aqui, ANTES do
+// silêncio, para ser reposto só enquanto o CSN é lido (ver `carregarCSN`).
+const CDS_DEBUG_REAL = cds.debug;
 Object.defineProperty(cds, 'log', { value: () => MUDO, configurable: true, writable: true });
 
 const orchestration = require('../../srv/lib/ai/orchestration.js');
@@ -245,11 +249,64 @@ const ALIAS_DE_PROJECAO = {
   [ENT.CONVERSATIONS]: { systemId: 'system_ID', sourceId: 'source_ID', matrixId: 'matrix_ID' },
 };
 
+// ── O dublê é estrito contra o CSN ──────────────────────────────────────────
+// Sem isto, um CQN sobre entidade que não existe devolvia `[]` e uma coluna
+// inexistente devolvia `undefined` — e `renameConversation`/`deleteConversation`,
+// que só rodam sob este dublê, ficavam sem prova: trocar o nome da entidade no
+// CQN deles não derrubava caso nenhum (achado A18).
+//
+// A fonte da verdade é o CSN REAL (`cds.load` do schema, 117 ms medidos), nunca
+// uma segunda lista mantida à mão — duas cópias do modelo divergiriam na
+// primeira coluna nova. Do CSN saem o nome do elemento e, para associação, a
+// chave achatada que o banco materializa (`conversation` ⇒ `conversation_ID`).
+let CSN_COLS = null;   // Map<entidade, Set<coluna>>
+
+async function carregarCSN() {
+  // Repõe o `cds.debug` REAL (guardado antes do silêncio) só enquanto o modelo é
+  // lido: forjar um substituto exigiria adivinhar a interface que o carregador
+  // usa (`TRACE?.time`), e adivinhar contrato de lib é o que a Diretiva 7 proíbe.
+  const debugAntes = cds.debug;
+  Object.defineProperty(cds, 'debug', { value: CDS_DEBUG_REAL, configurable: true, writable: true });
+  let csn;
+  try {
+    csn = await cds.load(path.join(__dirname, '..', '..', 'db', 'schema.cds'));
+  } finally {
+    Object.defineProperty(cds, 'debug', { value: debugAntes, configurable: true, writable: true });
+  }
+  CSN_COLS = new Map();
+  for (const [nome, def] of Object.entries(csn.definitions)) {
+    if (def.kind !== 'entity') continue;
+    const cols = new Set();
+    for (const [c, el] of Object.entries(def.elements || {})) {
+      cols.add(c);
+      if (el.type === 'cds.Association' || el.type === 'cds.Composition') cols.add(`${c}_ID`);
+    }
+    CSN_COLS.set(nome, cols);
+  }
+  return CSN_COLS.size;
+}
+
+function exigirEntidade(entidade) {
+  if (!CSN_COLS) return;                       // antes do carregamento: nada a afirmar
+  if (!CSN_COLS.has(entidade)) throw new Error(`entidade fora do CSN do dublê: ${entidade}`);
+}
+
+function exigirColuna(entidade, coluna) {
+  if (!CSN_COLS) return;
+  const cols = CSN_COLS.get(entidade);
+  if (!cols) throw new Error(`entidade fora do CSN do dublê: ${entidade}`);
+  if (!cols.has(coluna)) throw new Error(`coluna fora do CSN do dublê: ${entidade}.${coluna}`);
+}
+
 /** Valor de um `ref` do CQN, atravessando associação quando o ref tem saltos. */
 function valorDe(banco, entidade, linha, ref) {
   if (!linha) return undefined;
   if (!Array.isArray(ref)) return undefined;
-  if (ref.length === 1) return linha[(ALIAS_DE_PROJECAO[entidade] || {})[ref[0]] || ref[0]];
+  if (ref.length === 1) {
+    const coluna = (ALIAS_DE_PROJECAO[entidade] || {})[ref[0]] || ref[0];
+    exigirColuna(entidade, coluna);
+    return linha[coluna];
+  }
   const assoc = (ASSOCS[entidade] || {})[ref[0]];
   if (!assoc) throw new Error(`associação não declarada no dublê: ${entidade}.${ref[0]}`);
   const alvo = (banco.tabelas[assoc.alvo] || []).find((r) => String(r.ID) === String(linha[assoc.fk]));
@@ -305,6 +362,13 @@ function rodarSelect(banco, q) {
   const entidade = S.from.ref.join('.');
   const todas = banco.tabelas[entidade] || [];
   const preds = predicados(S.where);
+  // A coluna do predicado é conferida ANTES do filtro: o banco recusa `WHERE
+  // colunaQueNaoExiste = ?` mesmo com a tabela vazia, e conferir só dentro do
+  // filtro faria a estritura depender de haver linha semeada.
+  for (const p of preds) {
+    if (p.ref.length !== 1) continue;
+    exigirColuna(entidade, (ALIAS_DE_PROJECAO[entidade] || {})[p.ref[0]] || p.ref[0]);
+  }
   let linhas = todas.filter((l) => preds.every((p) => casa(p, banco, entidade, l)));
 
   const temAgregado = (S.columns || []).some((c) => c.func);
@@ -379,11 +443,14 @@ let sabotarInsert = null;
 
 function executar(banco, q) {
   if (q.SELECT) {
-    banco.ops.push({ tipo: 'SELECT', entidade: q.SELECT.from.ref.join('.'), q });
+    const entidade = q.SELECT.from.ref.join('.');
+    exigirEntidade(entidade);
+    banco.ops.push({ tipo: 'SELECT', entidade, q });
     return rodarSelect(banco, q);
   }
   if (q.INSERT) {
     const entidade = q.INSERT.into.ref.join('.');
+    exigirEntidade(entidade);
     banco.ops.push({ tipo: 'INSERT', entidade, q });
     const linhas = banco.tabelas[entidade] || (banco.tabelas[entidade] = []);
     let ultimo = null;
@@ -407,6 +474,7 @@ function executar(banco, q) {
   }
   if (q.UPDATE) {
     const entidade = q.UPDATE.entity.ref.join('.');
+    exigirEntidade(entidade);
     banco.ops.push({ tipo: 'UPDATE', entidade, q });
     const preds = predicados(q.UPDATE.where);
     const alvo = (banco.tabelas[entidade] || []).filter((l) => preds.every((p) => casa(p, banco, entidade, l)));
@@ -425,6 +493,7 @@ function executar(banco, q) {
     // árvore capaz de morder — um `DELETE` a que o handler esqueceu o
     // predicado leva junto a conversa VIZINHA, e o caso mede exatamente isso.
     const entidade = q.DELETE.from.ref.join('.');
+    exigirEntidade(entidade);
     banco.ops.push({ tipo: 'DELETE', entidade, q });
     const preds = predicados(q.DELETE.where);
     const linhas = banco.tabelas[entidade] || (banco.tabelas[entidade] = []);
@@ -1065,6 +1134,39 @@ const CAO_DE_GUARDA = setTimeout(() => {
 }, 60000);
 
 (async () => {
+  // O dublê passa a recusar o que o modelo não tem. Carregado UMA vez, antes do
+  // primeiro caso: daqui em diante, CQN sobre entidade ou coluna fora do CSN
+  // lança, como em produção.
+  const entidadesNoCSN = await carregarCSN();
+
+  await it('TC-IAC2-0a: o dublê recusa CQN sobre entidade fora do CSN', async () => {
+    const banco = montar();
+    assert.ok(entidadesNoCSN > 20, `o CSN carregou só ${entidadesNoCSN} entidades — o schema não foi lido`);
+    assert.throws(
+      () => executar(banco, { SELECT: { from: { ref: ['mav.context.NaoExiste'] } } }),
+      /entidade fora do CSN do dublê: mav\.context\.NaoExiste/,
+      'CQN sobre entidade inexistente tem de lançar, como o CAP faz',
+    );
+  });
+
+  await it('TC-IAC2-0b: o dublê recusa coluna que o modelo não tem', async () => {
+    const banco = montar();
+    assert.throws(
+      () => executar(banco, {
+        SELECT: { from: { ref: [ENT.CONVERSATIONS] }, where: [{ ref: ['colunaQueNaoExiste'] }, '=', { val: 'x' }] },
+      }),
+      /coluna fora do CSN do dublê: mav\.context\.AiConversations\.colunaQueNaoExiste/,
+      'predicado sobre coluna inexistente devolvia undefined e passava em silêncio',
+    );
+  });
+
+  await it('TC-IAC2-0c: entidade declarada e ainda não semeada continua devolvendo lista vazia', async () => {
+    const banco = montar();
+    delete banco.tabelas[ENT.JOBS];
+    const r = executar(banco, { SELECT: { from: { ref: [ENT.JOBS] } } });
+    assert.deepStrictEqual(r, [], 'tabela vazia não é erro — o regime estrito não pode confundir as duas coisas');
+  });
+
   // ══ TC-IAC2-1 ═══════════════════════════════════════════════════════════
   await it('TC-IAC2-1: 1º turno cria conversa com escopo, 2 mensagens e trace do turno', async () => {
     const banco = montar();
@@ -4018,7 +4120,7 @@ const CAO_DE_GUARDA = setTimeout(() => {
   });
 
   clearTimeout(CAO_DE_GUARDA);
-  const ESPERADOS = 79;
+  const ESPERADOS = 82;   // 79 + TC-IAC2-0a/0b/0c (dublê estrito contra o CSN, A18)
   if (passed + failures !== ESPERADOS) {
     console.error(`ERRO DE VACUIDADE: esperados ${ESPERADOS} casos, executados ${passed + failures}`);
     process.exit(1);

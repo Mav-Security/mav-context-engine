@@ -42,13 +42,14 @@ const { snapshotHash } = require('../../srv/lib/matrices.js');
 const { loadEligibleMatrices } = require('../../srv/lib/classifier.js');
 
 let failures = 0;
+let passed = 0;
 function check(name, fn) {
-  try { fn(); console.log(`  ok  ${name}`); }
+  try { fn(); passed++; console.log(`  ok  ${name}`); }
   catch (e) { failures++; console.error(`FAIL  ${name}: ${e.message}`); }
 }
 
 async function checkAsync(name, fn) {
-  try { await fn(); console.log(`  ok  ${name}`); }
+  try { await fn(); passed++; console.log(`  ok  ${name}`); }
   catch (e) { failures++; console.error(`FAIL  ${name}: ${e.message}`); }
 }
 
@@ -741,6 +742,7 @@ async function main() {
     assert.ok(await db.run(SELECT.one.from(E.templates).where({ id: 'MANAGED' })));
   });
 
+  console.log(failures === 0 ? `\nOK — ${passed} caso(s), nenhum falhou.\n` : `\n${failures} caso(s) falharam.\n`);
   process.exit(failures === 0 ? 0 : 1);
 }
 

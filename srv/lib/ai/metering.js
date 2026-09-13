@@ -31,6 +31,9 @@ const { affectedRows } = require('../job-queue');
 const { bumpCounter } = require('../extract/exporter');
 const { clampSetting } = require('../tenant-settings-registry');
 
+const cds = require('@sap/cds');
+const LOG = cds.log('metering');
+
 const AI_COUNTERS = 'mav.context.AiConsumptionCounters';
 const KNOB = 'AI_MONTHLY_TOKEN_CAP';
 const ATTEMPTS = 5;
@@ -46,7 +49,7 @@ let _reader = null;
 function platformReader() {
   if (!_reader) {
     const { createPlatformReader } = require('../platform-reader');
-    _reader = createPlatformReader({ logger: console });
+    _reader = createPlatformReader({ logger: LOG });
   }
   return _reader;
 }
@@ -58,7 +61,7 @@ function _setPlatformReader(r) { _reader = r; }
  * Falha aqui é problema de quem chama decidir (o cliente de orchestration a
  * engole com warn — a resposta nunca é derrubada por contador).
  */
-async function record(db, cds, { operation, group, model, usage, logger = console, nowMs = Date.now() }) {
+async function record(db, cds, { operation, group, model, usage, logger = LOG, nowMs = Date.now() }) {
   const period = currentPeriod(nowMs);
   const { SELECT, INSERT, UPDATE } = cds.ql;
   const key = { period, operation, model };
@@ -124,7 +127,7 @@ async function usedThisMonth(db, cds, { period = currentPeriod() } = {}) {
  * mutação: gate depois do HTTP é defeito, não estilo).
  * @returns {Promise<{exhausted: boolean, cap: number, used: number}>}
  */
-async function checkBudget(db, cds, { tenant, logger = console } = {}) {
+async function checkBudget(db, cds, { tenant, plan, logger = LOG } = {}) {
   let raw;
   try {
     const rows = await platformReader().listTenantSettings(tenant);
@@ -132,7 +135,20 @@ async function checkBudget(db, cds, { tenant, logger = console } = {}) {
   } catch (e) {
     logger.warn?.(`[ai] teto do tenant indisponível (${e.message}) — usando default do registry`);
   }
-  const cap = clampSetting(KNOB, raw, 'FREE', logger);
+  // O TIER é o do tenant, não o literal (A55). O cabeçalho deste arquivo invoca
+  // `capOf` (`srv/lib/credit.js`) como molde, e lá o plano real é passado.
+  // Clampar pelo FREE dá ao assinante de plano pago a faixa do gratuito no dia
+  // em que um tier definir este knob — e o erro seria silencioso, porque hoje
+  // nenhum tier o define e os dois caminhos dão o mesmo número.
+  // O chamador que já resolveu o plano o passa; quem não passou, resolve aqui
+  // pela MESMA fonte das guardas (`limitsFor`), com fallback honesto: plano que
+  // não resolve cai no default do registry, nunca num tier inventado.
+  let tier = plan;
+  if (!tier) {
+    try { ({ plan: tier } = await require('../tenant-plan').limitsFor(tenant, { logger })); }
+    catch (e) { logger.warn?.(`[ai] plano do tenant indisponível (${e.message}) — teto pelo default do registry`); }
+  }
+  const cap = clampSetting(KNOB, raw, tier, logger);
   if (!cap) return { exhausted: false, cap: 0, used: 0 };   // 0 = sem teto (zeroDisables)
   const used = await usedThisMonth(db, cds, {});
   return { exhausted: used >= cap, cap, used };
@@ -140,9 +156,7 @@ async function checkBudget(db, cds, { tenant, logger = console } = {}) {
 
 module.exports = {
   record,
-  usedThisMonth,
   checkBudget,
-  currentPeriod,
   AI_COUNTERS,
   _setPlatformReader,
 };

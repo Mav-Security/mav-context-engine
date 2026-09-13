@@ -73,7 +73,7 @@ const cds = require('@sap/cds');
 const LOG = cds.log('ai-service');
 
 const { buildContext } = require('./lib/ai/context-builder');
-const { buildScopedContext, resolveScopeNames, CITABLE_KEY } = require('./lib/ai/context-builder-scoped');
+const { buildScopedContext, resolveScopeNames, executedPlan, CITABLE_KEY } = require('./lib/ai/context-builder-scoped');
 const {
   planAnalysis, validateSpec, makeRefLookup, ANALYSIS_OUTCOMES, PLAN_OPERATION,
   // A inversão do dicionário do turno tem UMA sede: o planner, que já a usa
@@ -781,13 +781,8 @@ function estatisticasDe(conversa, traces) {
  */
 const _testables = Object.freeze({
   foiFiltrado, separarAncoras, CONTENT_FILTER_MARKERS, respostaDe,
-  parseRespostaChat, filtrarAncoras, caparFollowUps, tituloDe, escopoNormalizado,
-  redigirEvidencia, redigirNomesDoEscopo, historicoParaPrompt, chatResultDe, estatisticasDe,
-  CAMPOS_DE_TEXTO_LIVRE, NENHUMA_CONVERSA, PAPEIS_DE_AUDITORIA,
-  CHAT_INPUT_MAX_CHARS, CHAT_HISTORY_MAX_TURNS, HISTORY_MSG_MAX_CHARS,
-  TITLE_MAX_CHARS, FOLLOW_UPS_MAX, FOLLOW_UP_MAX_CHARS,
-  reverterPseudonimos, TITLE_MAX_OUT_CHARS,
-  resumoDeterministico, BRANCH_CONTEXT_MAX_CHARS, BRANCH_MSG_MAX_CHARS,
+  tituloDe, CHAT_INPUT_MAX_CHARS, CHAT_HISTORY_MAX_TURNS, FOLLOW_UPS_MAX,
+  FOLLOW_UP_MAX_CHARS, BRANCH_CONTEXT_MAX_CHARS,
 });
 
 module.exports = cds.service.impl(function () {
@@ -890,6 +885,9 @@ module.exports = cds.service.impl(function () {
     // duas). E a associação `conversation` está EXCLUÍDA da projeção — de
     // propósito, para o serviço de IA não virar porta de navegação —, então o
     // predicado não pode ser um caminho: é a lista dos ids visíveis.
+    // tx-fronteira-ok -- leitura curta no `before`, ANTES de qualquer geração: a
+    // regra existe para não segurar conexão do pool durante os 2–8 s da chamada
+    // ao modelo, e aqui não há chamada ao modelo nenhuma.
     const minhas = await SELECT.from(ENT_CONVERSATIONS).columns('ID').where({ createdBy: idDe(req) });
     const ids = (minhas || []).map((c) => c.ID);
     req.query.where({ conversationId: { in: ids.length ? ids : [NENHUMA_CONVERSA] } });
@@ -1285,7 +1283,12 @@ module.exports = cds.service.impl(function () {
     // evitar. ADR-0038 r.6: "a auditoria mostra o que FOI analisado, não o que o
     // modelo quis". Tela e trace passam a falar do mesmo objeto: divergir deixa
     // de ser possível.
-    const analiseExecutada = preparo.context && preparo.context.analysis;
+    // Pela FRONTEIRA NOMEADA (A135). Espalhar `context.analysis` por conta
+    // própria deixava `analysisFallback` de fora: a resposta que veio de um
+    // plano DEGRADADO ficava indistinguível da que veio do plano completo,
+    // tanto no `AiTraces.plan` quanto no `ChatResult.plan`. O builder já
+    // publica o marcador; o que faltava era alguém lê-lo por onde ele sai.
+    const analiseExecutada = executedPlan(preparo.context);
     const traceDoTurno = {
       ID: traceId,
       conversation_ID: conversa.ID,
@@ -1358,6 +1361,18 @@ module.exports = cds.service.impl(function () {
     try {
       await cds.tx({ tenant }, async (db) => {
         if (conversaNova) {
+          // RE-CONFERÊNCIA DA ORIGEM, aqui e não na tx de estado (A79). A
+          // origem foi lida lá e só vira ponteiro agora; entre as duas
+          // transações cabe a exclusão dela, e a aresta é ANULA — não há FK no
+          // banco que impeça o ponteiro pendurado. Origem sumida ⇒ ponteiro
+          // NULO com `branchContext` preservado: é o estado que a tela sabe
+          // ler ("conversa de origem excluída"), e o texto herdado continua
+          // sendo o que o usuário viu ao bifurcar.
+          if (conversa.branchOf_ID) {
+            const origemViva = await db.run(SELECT.one.from(ENT_CONVERSATIONS)
+              .columns('ID').where({ ID: conversa.branchOf_ID }));
+            if (!origemViva) conversa.branchOf_ID = null;
+          }
           // A conversa e o seu primeiro turno entram na MESMA transação: ou os
           // dois existem, ou nenhum. `turns` já nasce 1 — a linha e o turno que
           // a justifica são gravados juntos, então não há instante em que ela

@@ -44,10 +44,20 @@ for (const d of DIRS) {
 }
 
 console.log('\n── test-invariante-orgunit ──');
+// Esta suíte é um scanner: o "caso" é um diretório varrido. O piso existe para
+// que uma varredura que não alcançou nada não passe por invariante mantida.
+const varridos = DIRS.filter((d) => fs.existsSync(path.join(ROOT, d)));
+if (varridos.length !== DIRS.length) {
+  console.log(`  FAIL  varredura incompleta: ${varridos.length} de ${DIRS.length} diretório(s) existem — ${DIRS.filter((d) => !varridos.includes(d)).join(', ')} não foram varridos`);
+  console.log(`\n1 caso(s) falharam.\n`);
+  process.exit(1);
+}
 if (achados.length) {
   console.log(`  FAIL  ${achados.length} ocorrência(s) de "orgunit" em ${DIRS.join('/')} — o modelo é de matrizes, sem hierarquia (AGENTS.md invariante 8, ADR-0024):`);
   for (const a of achados) console.log('        ' + a);
+  console.log(`\n1 caso(s) falharam.\n`);
   process.exit(1);
 }
 console.log(`    ok  nenhuma ocorrência de "orgunit" em ${DIRS.join(', ')}`);
 console.log('  OK — invariante 8 mantido.');
+console.log(`\nOK — ${varridos.length} caso(s), nenhum falhou.\n`);

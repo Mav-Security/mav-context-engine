@@ -1,5 +1,8 @@
 'use strict';
 
+const cds = require('@sap/cds');
+const LOG = cds.log('sanitize');
+
 /**
  * sanitize.js — higiene compartilhada do canal de e-mail (harvest §1.5-② do
  * `email-sanitize.js` da referência, adaptado: sem CSV de params, destinatários
@@ -27,7 +30,7 @@ function stripCrLf(value) {
  * Normaliza e valida destinatários (array de endereços ou de `{address}`).
  * Devolve só os válidos, sem duplicatas, respeitando o teto.
  */
-function parseRecipients(raw, { logger = console } = {}) {
+function parseRecipients(raw, { logger = LOG } = {}) {
   const list = Array.isArray(raw) ? raw : (raw ? [raw] : []);
   const seen = new Set();
   const valid = [];
@@ -56,4 +59,4 @@ function escapeHtml(value) {
     .replace(/'/g, '&#39;');
 }
 
-module.exports = { MAX_RECIPIENTS, EMAIL_RE, stripCrLf, parseRecipients, escapeHtml };
+module.exports = { EMAIL_RE, stripCrLf, parseRecipients, escapeHtml };

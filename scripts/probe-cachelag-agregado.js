@@ -15,16 +15,18 @@ process.env.NODE_ENV = 'test';
 const fs = require('node:fs');
 const path = require('node:path');
 const say = (s) => fs.writeSync(2, s + '\n');
-const ROOT = path.resolve(__dirname, '../..');
+const ROOT = path.resolve(__dirname, '..');
 
 (async () => {
   const cds = require('@sap/cds');
+  let CAO_BOOT;
   try {
     await Promise.race([
       cds.test(ROOT),
-      new Promise((_, rej) => setTimeout(() => rej(new Error('timeout de boot (90s)')), 90000).unref()),
+      new Promise((_, rej) => { CAO_BOOT = setTimeout(() => rej(new Error('timeout de boot (90s)')), 90000); }),
     ]);
   } catch (e) { say(`SKIP boot: ${e.message}`); process.exit(42); }
+  clearTimeout(CAO_BOOT);
 
   const srv = await cds.connect.to('MainService');
   const db = await cds.connect.to('db');
@@ -34,7 +36,7 @@ const ROOT = path.resolve(__dirname, '../..');
   const ESTADOS = 'mav.context.AggregateStates';
   const as = (fn) => srv.tx({ user: new cds.User.Privileged() }, fn);
   const call = (a, d) => as((tx) => tx.send(a, d));
-  const classifier = require('../../srv/lib/classifier.js');
+  const classifier = require('../srv/lib/classifier.js');
   const silencioso = { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} };
   const BASE = Date.parse('2026-08-21T10:01:00Z');
   let seq = 0;

@@ -37,6 +37,8 @@ const {
 // linha de destructuring acima não é reescrita (prova aditiva da F4d).
 const { connectorTypeChanged } = require('../lib/errors');
 
+const LOG = cds.log('scan');
+
 const { SELECT, UPDATE, INSERT } = cds.ql;
 
 const SOURCES = 'mav.context.Sources';
@@ -150,7 +152,7 @@ async function executor(job, ctx, overrides) {
   // sem `classify`/`enqueue`. Substituição parcial é o uso normal — exigir o
   // objeto inteiro transformaria cada dependência nova numa quebra de contrato.
   const deps = overrides ? { ...defaultDeps, ...overrides } : defaultDeps;
-  const { db, logger = console } = ctx;
+  const { db, logger = LOG } = ctx;
   const nowMs = Date.now();
 
   const source = await db.run(SELECT.one.from(SOURCES).where({ ID: job.source }));
@@ -324,7 +326,7 @@ async function hasLiveScanJob(db, sourceId, excludeJobId) {
  * POLÍTICA — fecho agenda o próximo SCAN da fonte em `now + scanEveryMinutes`.
  * Linha NOVA, nunca regrava terminal; não insere se já há OUTRO job vivo.
  */
-async function scheduleNext(db, source, nowMs, overrides, logger = console, currentJobId = undefined, fator = 1) {
+async function scheduleNext(db, source, nowMs, overrides, logger = LOG, currentJobId = undefined, fator = 1) {
   const deps = overrides ? { ...defaultDeps, ...overrides } : defaultDeps;
   if (await hasLiveScanJob(db, source.ID, currentJobId)) return { scheduled: 0 };
   // `fator` ≥ 1 (F8b): saldo esgotado ESPAÇA a próxima varredura — nunca a
@@ -342,7 +344,7 @@ async function scheduleNext(db, source, nowMs, overrides, logger = console, curr
  * quebrada (crash entre watermark e INSERT, FAILED terminal, fonte recém-
  * habilitada) — o caminho comum é o scheduleNext (~0 s após o fecho).
  */
-async function recovery(db, { logger = console, now = Date.now() } = {}, overrides) {
+async function recovery(db, { logger = LOG, now = Date.now() } = {}, overrides) {
   const deps = overrides ? { ...defaultDeps, ...overrides } : defaultDeps;
   // SÓ fontes do regime PULL. Quem tem destination é quem o produto VAI LER;
   // fonte push (F4b) não tem uma — quem entrega é o broker do assinante — e
@@ -368,4 +370,4 @@ async function recovery(db, { logger = console, now = Date.now() } = {}, overrid
 // 10 min) e o hook de criação de fonte — precisam compartilhar EXATAMENTE o
 // mesmo predicado anti-duplicação. Reimplementá-lo no service faria os dois
 // divergirem em silêncio, que é o defeito que este export existe para evitar.
-module.exports = { executor, scheduleNext, recovery, hasLiveScanJob, computeWindow, makeBudget, refillIfDue, BUDGET_CAPACITY, defaultDeps };
+module.exports = { executor, scheduleNext, recovery, hasLiveScanJob, computeWindow, defaultDeps };

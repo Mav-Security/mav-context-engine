@@ -183,8 +183,18 @@ async function listInactive(db) {
  * Trilha idempotente por passo (PROMPT 3.1): um passo OK já registrado para o
  * tenant não é reinserido em retries; FAILED sempre entra (cada tentativa conta).
  */
+/**
+ * Passos cuja linha CARREGA VALOR — para eles a dedupe por (tenant, passo, OK)
+ * é errada (A73). "O container foi criado" é idempotente e uma linha basta;
+ * "o plano mudou de FREE para STANDARD" é um FATO datado, e da segunda mudança
+ * em diante a dedupe apagava a história comercial do assinante da trilha que
+ * existe justamente para guardá-la. Lista explícita: passo novo entra aqui por
+ * decisão, não por acidente.
+ */
+const PASSOS_COM_VALOR = new Set(['plan-changed', 'subscription-payload-keys']);
+
 async function log(db, tenantId, step, status, detail, now) {
-  if (status === 'OK') {
+  if (status === 'OK' && !PASSOS_COM_VALOR.has(step)) {
     const rows = await db.run(
       `SELECT COUNT(*) AS "n" FROM ${T_LOG}
         WHERE tenant = ? AND step = ? AND status = 'OK'`, [tenantId, step]);
@@ -202,5 +212,4 @@ module.exports = {
   derivePrefix, DEFAULT_PURGE_GRACE_DAYS, TIERS,
   upsertOnSubscribe, setPlan, markActive, markUnsubscribed, markPurged,
   closurePackage, listInactive, log,
-  _tables: { T_TENANTS, T_SETTINGS, T_LOG },
 };

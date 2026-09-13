@@ -29,8 +29,9 @@ const {
 } = require('../../srv/lib/matrices.js');
 
 let failures = 0;
+let passed = 0;
 function check(name, fn) {
-  try { fn(); console.log(`  ok  ${name}`); }
+  try { fn(); passed++; console.log(`  ok  ${name}`); }
   catch (e) { failures++; console.error(`FAIL  ${name}: ${e.message}`); }
 }
 
@@ -337,4 +338,5 @@ check('TC-M8: os três effective*() leem a MESMA entrada que buildSnapshot produ
   assert.strictEqual(effectiveCooldownMinutes(semOverride), 30);
 });
 
+console.log(failures === 0 ? `\nOK — ${passed} caso(s), nenhum falhou.\n` : `\n${failures} caso(s) falharam.\n`);
 process.exit(failures === 0 ? 0 : 1);

@@ -13,8 +13,9 @@ const assert = require('node:assert');
 const { affectedRows, backoffSeconds, claim, SQL, TABLE } = require('../../srv/lib/job-queue.js');
 
 let failures = 0;
+let passed = 0;
 function check(name, fn) {
-  try { fn(); console.log(`  ok  ${name}`); }
+  try { fn(); passed++; console.log(`  ok  ${name}`); }
   catch (e) { failures++; console.error(`FAIL  ${name}: ${e.message}`); }
 }
 
@@ -132,7 +133,7 @@ check('TC-F3-1b: todo SQL é parametrizado e aponta a tabela da fila', () => {
 // parseado. Um teste que só checasse `JSON.parse` não pegaria — `JSON.parse`
 // aceita Buffer por coerção; o que quebra é quem discrimina por `typeof`.
 async function checkAsync(name, fn) {
-  try { await fn(); console.log(`  ok  ${name}`); }
+  try { await fn(); passed++; console.log(`  ok  ${name}`); }
   catch (e) { failures++; console.error(`FAIL  ${name}: ${e.message}`); }
 }
 
@@ -175,5 +176,6 @@ async function checkAsync(name, fn) {
     assert.strictEqual(semPayload.payload, null, 'null virou a string "null"');
   });
 
+  console.log(failures === 0 ? `\nOK — ${passed} caso(s), nenhum falhou.\n` : `\n${failures} caso(s) falharam.\n`);
   process.exit(failures === 0 ? 0 : 1);
 })();

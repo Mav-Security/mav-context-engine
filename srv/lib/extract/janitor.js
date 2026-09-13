@@ -57,6 +57,9 @@ const storage = require('../tenant-storage');
 const { extractionIdFromKey } = require('./exporter');
 const { affectedRows } = require('../job-queue');
 
+const cds = require('@sap/cds');
+const LOG = cds.log('janitor');
+
 const REGISTRY = 'mav.context.ObjectRegistry';
 const EXTRACTIONS = 'mav.context.Extractions';
 const JOBS = 'mav.context.Jobs';
@@ -163,7 +166,7 @@ async function sweep(db, ctx, overrides) {
   const deps = overrides ? { ...defaultDeps, ...overrides } : defaultDeps;
   const cds = deps.cds;
   const { SELECT } = cds.ql;
-  const { tenant, logger = console, now = Date.now() } = ctx || {};
+  const { tenant, logger = LOG, now = Date.now() } = ctx || {};
 
   const nowIso = iso(now);
   const graceCutoff = now - graceMinutes() * 60_000;
@@ -325,4 +328,4 @@ const defaultDeps = {
   storage,
 };
 
-module.exports = { sweep, liveExtractions, retire, touchedAt, graceMinutes, defaultDeps };
+module.exports = { sweep,};

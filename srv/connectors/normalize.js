@@ -1017,8 +1017,5 @@ module.exports = {
   S4_FALLBACK,
   deriveCfEventType,
   CF_FALLBACK,
-  mapCfEvent,
-  CONFIG_OBJECT_SLUGS,
-  SECURITY_EVENT_MAP,
   stableStringify,
 };

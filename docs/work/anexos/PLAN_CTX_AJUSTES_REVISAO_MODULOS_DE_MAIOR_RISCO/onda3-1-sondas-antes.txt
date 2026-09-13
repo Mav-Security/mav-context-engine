@@ -1,0 +1,31 @@
+# ONDA 3.1 — saída das sondas ANTES da correção (2026-09-12)
+# Oito reprovam nomeadamente; TC-AJ-PSH-5 passa por desenho (o A82 é ausência de caso,
+# não defeito de código: ele fecha pela mutação M9).
+
+== test/lib/test-retention.js
+FAIL  TC-AJ-RET-1: trace de IA NÃO sobrevive ao achado que ele explica (A63): o trace sobreviveu ao achado que ele explica — trilha apontando para achado inexistente
+FAIL  TC-AJ-RET-2: leitor de env recusa notação que não é inteiro (A116): srv/lib/env-num.js não existe — o leitor de env segue duplicado e permissivo (A116)
+2 caso(s) falharam.
+
+== test/lib/test-archive.js
+FAIL  TC-AJ-ARC-1: a sequência atravessa um dia UTC SEM evento (A1): o watermark parou em 2026-07-11T00:00:00.000Z — o primeiro dia UTC sem evento travou a sequência
+FAIL  TC-AJ-ARC-3: overrides do tenant indisponíveis NÃO viram expiresAt de default (A11): Missing expected rejection: o job ARCHIVE não falhou com a leitura de overrides indisponível
+  ok  TC-AJ-ARC-2: reexecução do MESMO job reconhece o STORED e avança o watermark (A10)
+FALHOU — 2 de 15 caso(s).
+
+== test/lib/test-normalize.js
+FAIL  TC-AJ-PSH-3: evento sem instante utilizável é RECUSADO, nunca carimbado em 1970: evento sem instante entrou com occurredAt na época (1970) — o produtor carimbou em vez de recusar
+1 caso(s) falharam.
+
+== test/lib/test-push-port.js
+FAIL  TC-AJ-PSH-1: o leitor da plataforma é UM por processo, não um por chamada (A8): 3 leitor(es) construído(s) para 3 jobs ARCHIVE — um cliente hdb por job, contra a regra do próprio repositório
+  ok  TC-AJ-PSH-5: fonte push SEM credencial emitida → 401 tipado, nunca 500 (A82)
+  ok  TC-AJ-PSH-2: commit que rejeita → 5xx e nenhum job sobrevivente, nunca 202 (A13+A20)
+FALHOU — 1 de 14 caso(s).
+
+== test/integration/test-aggregate-flow.js
+FAIL  TC-AJ-CLS-1: evento consumido como MATERIAL encerra a ordem em firstMatchWins (A67): a 2ª regra produziu 1 achado(s) para um evento que a 1ª consumiu como material — firstMatchWins não encerrou a ordem
+FAIL  TC-AJ-CLS-2: tenant SEM matriz ativa também passa pelo fecho por inatividade (A68): estado de agregação inativo sobreviveu num tenant sem matriz ativa — e a entidade é isenta de retenção
+FAIL  TC-AJ-CLS-3: conjunto de distintos ilegível reinicia com AVISO e count coerente (A75): o reinício do conjunto foi MUDO — nenhum aviso entre: []
+3 caso(s) falharam.
+

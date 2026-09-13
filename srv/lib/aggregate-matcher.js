@@ -192,7 +192,6 @@ module.exports = {
   chaveDoGrupo,
   cruzaThreshold,
   aplicar,
-  WINDOW_RE,
   MAX_WINDOW_MINUTES,
   DISTINCT_WARN,
   DISTINCT_HARD_CAP,

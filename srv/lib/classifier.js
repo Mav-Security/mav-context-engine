@@ -29,6 +29,9 @@
 const { compile } = require('./rule-evaluator');
 const { isUniqueViolation } = require('./errors');
 const { affectedRows } = require('./job-queue');
+
+const cds = require('@sap/cds');
+const LOG = cds.log('classifier');
 const {
   parseSnapshot,
   compareBindings,
@@ -337,7 +340,7 @@ async function hasAnyActiveMatrix(db, cds) {
  *   existe para distinguir ("a matriz não avaliou nada porque nenhuma regra
  *   dela é desta fonte" × "a matriz não tinha o que avaliar").
  */
-async function loadEligibleMatrices(db, cds, sourceId, logger = console, connectorTypeInformado = null, stats = null) {
+async function loadEligibleMatrices(db, cds, sourceId, logger = LOG, connectorTypeInformado = null, stats = null) {
   const { SELECT } = cds.ql;
   // Acumulado da EXECUÇÃO inteira, e não por matriz: uma matriz cujas entradas
   // foram TODAS descartadas pelo filtro sai do retorno (`if (!entries.length)
@@ -545,6 +548,138 @@ async function loadEligibleMatrices(db, cds, sourceId, logger = console, connect
 }
 
 /**
+ * Fecho do estado de agregação por INATIVIDADE (ADR-0035 r.6).
+ *
+ * Vive numa função porque DOIS caminhos passam por ele: a classificação
+ * normal e o ramo DEFERIDO (tenant sem matriz ativa). O ramo deferido
+ * retornava antes daqui, e era justamente o caso que o critério do fecho diz
+ * alcançar — "estado de matriz desativada, despublicada ou fora do escopo não
+ * é alcançado por execução nenhuma". Como `AggregateStates` é ISENTA de
+ * retenção, ninguém mais o apagaria: o estado ficava imortal (A68).
+ */
+async function fecharAgregadosInativos(db, cds, { sourceId, cutoffInatividade, cds_now, logger }) {
+  const { SELECT, DELETE } = cds.ql;
+  // ── Expurgo do estado morto (ADR-0035 r.6) ────────────────────────────────
+  // Quem apaga é este estágio, nunca um TTL cego: janela encerrada é estado
+  // morto, mas janela VIVA apagada zeraria o contador no meio da contagem —
+  // rajada viraria falso negativo silencioso. É o call site que a entrada
+  // `RETENTION_EXEMPT` de AggregateStates declara.
+  //
+  // O critério é SÓ a inatividade, sem filtrar por matriz elegível e sem exigir
+  // que esta execução tenha regra de agregação: estado de matriz desativada,
+  // despublicada ou fora do escopo desta fonte não é alcançado por execução
+  // nenhuma — e, como a entidade é isenta de retenção, ninguém mais o apagaria.
+  // Filtrar tornaria o estado órfão imortal, que é o oposto do que a isenção
+  // promete.
+  //
+  // TRÊS FASES, e cada uma existe por um motivo diferente:
+  //   1. o ESTADO morre, re-qualificado por inatividade no próprio statement —
+  //      execução concorrente que tenha revivido a chave (replay de evento
+  //      tardio é caminho de primeira classe) tem `lastEventAt` fresco e fica;
+  //   2. o LIVRO DA ERA QUE MORREU some: contribuições das chaves mortas cujo
+  //      `recordedAt` é anterior ao início deste fecho. A re-qualificação por
+  //      instante é o que separa a era velha da nova — se um revive recriar a
+  //      MESMA chave, a contagem dele precisa começar do zero (é o "recomeça do
+  //      zero" que a semântica de janela promete), e sem esta fase o livro
+  //      antigo ressuscitaria junto com o estado;
+  //   3. varredura de ÓRFÃOS: contribuição cuja chave não tem mais estado
+  //      nenhum — autocura de assimetria deixada por crash entre as fases, de
+  //      agora ou de qualquer execução anterior.
+  // Nunca a ordem inversa: livro que sobreviva ao seu estado responderia "já
+  // contou" a uma contagem recomeçada, e a janela ficaria muda para sempre.
+  const inicioDoFecho = cds_now;
+  const candidatas = await db.run(
+    SELECT.from(AGGREGATE_STATES)
+      .columns('matrix_ID', 'rule_ID', 'windowStart', 'groupHash')
+      .where({ lastEventAt: { '<': cutoffInatividade } })
+  );
+  // Fases 1 e 2 andam JUNTAS, chave a chave — e o elo entre elas é o número de
+  // linhas afetadas, não a lista lida. A lista é uma FOTO: entre lê-la e
+  // apagar, uma execução concorrente pode reviver a chave, e aí o estado
+  // sobrevive (o predicado re-qualificado deixa de casar). Iterar a foto para
+  // apagar o livro puniria justamente quem reviveu — estado vivo com o livro
+  // da sua janela apagado, que é falso negativo e recontagem ao mesmo tempo.
+  // Só apaga o livro de quem MORREU de fato, e o banco é quem diz isso.
+  let n = 0;
+  for (const chave of candidatas) {
+    const alvo = {
+      matrix_ID: chave.matrix_ID, rule_ID: chave.rule_ID,
+      windowStart: chave.windowStart, groupHash: chave.groupHash,
+    };
+    const morreu = await db.run(
+      DELETE.from(AGGREGATE_STATES).where({ ...alvo, lastEventAt: { '<': cutoffInatividade } })
+    );
+    if (linhasAfetadas(morreu) !== 1) continue;   // revivida no intervalo: fica intacta
+    n += 1;
+    // O livro da ERA que morreu: a re-qualificação por instante separa a era
+    // velha da nova, para que um revive posterior recomece do zero.
+    await db.run(DELETE.from(AGGREGATE_CONTRIBUTIONS).where({
+      ...alvo, recordedAt: { '<': inicioDoFecho },
+    }));
+  }
+  // Fase 3 — ÓRFÃOS, e só quando pode haver órfão novo.
+  //
+  // Esta varredura é a autocura de assimetria deixada por crash entre as
+  // fases: contribuição cuja chave não tem mais estado nenhum. Ela custa duas
+  // leituras SEM filtro — o conjunto de estados e as chaves distintas do
+  // livro do tenant —, ou seja, cresce com o volume de eventos materiais, não
+  // com o de grupos. Rodá-la em TODA execução fazia todo job pagar esse preço
+  // inclusive quando não classificou um único evento e nada morreu.
+  //
+  // Órfão só nasce quando um estado morre. Por isso a varredura roda apenas
+  // quando esta execução matou alguma chave (`n > 0`). Consequência declarada:
+  // um órfão deixado por crash é curado na PRÓXIMA execução em que alguma
+  // janela morrer — garantia eventual, não imediata. Como janelas morrem
+  // continuamente num tenant ativo, a espera é curta; e a assimetria que ele
+  // representa (livro sem estado) não produz alarme falso nem emudece janela
+  // viva: ela só ocupa espaço até ser varrida.
+  //
+  // Comparação em JS, e não subconsulta correlacionada, porque o `NOT EXISTS` do CQN
+  // exigiria alias correlacionado que o compilador não resolve, e SQL nativo
+  // fora da lib de fila viola a decisão 2 da ADR-0016.
+  const chaveTexto = (k) => [
+    k.matrix_ID, k.rule_ID, new Date(k.windowStart).toISOString(), k.groupHash,
+  ].join('|');
+  let nOrfaos = 0;
+  if (n > 0) {
+  // A ORDEM destas duas leituras é o que fecha a corrida, e ela é o inverso
+  // da intuição: o LIVRO primeiro, os estados DEPOIS. Uma chave só vira
+  // candidata a órfã se estava no livro na primeira leitura E continuava sem
+  // estado na segunda — e como o produto cria o estado ANTES da contribuição,
+  // uma chave revivida no intervalo aparece em `vivas` e é poupada. Lendo os
+  // estados primeiro, um revive que commitasse entre as duas leituras seria
+  // julgado por uma foto obsoleta e teria o livro apagado: contagem viva
+  // destruída, com o contador materializado ainda exibindo o total cheio —
+  // falso negativo silencioso, o pior modo de falha deste motor.
+  const doLivro = await db.run(
+    SELECT.distinct.from(AGGREGATE_CONTRIBUTIONS)
+      .columns('matrix_ID', 'rule_ID', 'windowStart', 'groupHash')
+  );
+  const vivas = new Set((await db.run(
+    SELECT.from(AGGREGATE_STATES).columns('matrix_ID', 'rule_ID', 'windowStart', 'groupHash')
+  )).map(chaveTexto));
+  for (const chave of doLivro) {
+    if (vivas.has(chaveTexto(chave))) continue;
+    // Re-qualificação no statement, como nas fases 1 e 2: entre a leitura dos
+    // estados e este DELETE ainda cabe um revive, e a contribuição dele é
+    // mais nova que o início do fecho. Sem esta cláusula, a autocura de
+    // órfãos levaria junto a contagem que acabou de nascer.
+    const r = await db.run(DELETE.from(AGGREGATE_CONTRIBUTIONS).where({
+      matrix_ID: chave.matrix_ID, rule_ID: chave.rule_ID,
+      windowStart: chave.windowStart, groupHash: chave.groupHash,
+      recordedAt: { '<': inicioDoFecho },
+    }));
+    nOrfaos += linhasAfetadas(r);
+  }
+  }
+  if (n || nOrfaos) {
+    logger.info?.(`[classifier] source=${sourceId} estados de agregação expurgados=${n} (sem atividade desde ${cutoffInatividade})`
+      + (nOrfaos ? `, contribuições do livro removidas=${nOrfaos}` : ''));
+  }
+  return { n, nOrfaos };
+}
+
+/**
  * Classifica os eventos pendentes de uma fonte.
  *
  * @param {object} db conexão no contexto do tenant
@@ -552,7 +687,7 @@ async function loadEligibleMatrices(db, cds, sourceId, logger = console, connect
  * @returns {Promise<{scanned:number, matched:number, suppressed:number, matrices:number, rules:number, skippedByType:number}>}
  */
 async function classifyPending(db, {
-  cds, sourceId, tenant, batch = DEFAULT_BATCH, now = Date.now(), logger = console,
+  cds, sourceId, tenant, batch = DEFAULT_BATCH, now = Date.now(), logger = LOG,
   // Tipo do conector DESTA fonte, quando o chamador já o resolveu — é o caminho
   // do scan, que tem o tipo em escopo desde a resolução da destination
   // (ADR-0023), sem SELECT. Ausente, `loadEligibleMatrices` cai na coluna
@@ -617,6 +752,15 @@ async function classifyPending(db, {
         `[classifier] source=${sourceId} nenhuma matriz ativa no tenant — classificação ADIADA `
         + `(eventos seguem pendentes até a primeira ativação)`
       );
+      // O fecho por inatividade roda MESMO no ramo deferido (A68). Retornar
+      // antes dele deixava `AggregateStates` e `AggregateContributions` sem
+      // apagador justamente no caso que o critério do fecho diz alcançar —
+      // matriz desativada —, e a entidade é ISENTA de retenção: ninguém mais
+      // passaria por ali. A classificação continua adiada; só a limpeza roda.
+      const cutoffInatividade = new Date(now - MAX_WINDOW_MINUTES * 60_000 - AGGREGATE_PURGE_SLACK_MS).toISOString();
+      await fecharAgregadosInativos(db, cds, {
+        sourceId, cutoffInatividade, cds_now: new Date(now).toISOString(), logger,
+      });
       return stats;
     }
 
@@ -718,13 +862,20 @@ async function classifyPending(db, {
               if (entry.predicate.kind === 'aggregate') {
                 const agg = entry.predicate.aggregate;
                 const windowMs = parseWindow(agg.window);
-                if (!windowMs) continue;   // já recusado na escrita; defesa em profundidade
+                // Os cinco ramos de exceção deste bloco saíam por `continue`
+                // puro, e a regra SEGUINTE da matriz avaliava o mesmo evento —
+                // contra o invariante que este arquivo declara ("material conta
+                // como match para a ordem") e que os vizinhos cumprem (A67).
+                // O evento foi consumido como material: o `when` casou. Que ele
+                // não tenha CONTADO é outra história, e não devolve a vez.
+                if (!windowMs) { if (matrix.firstMatchWins) break; continue; }   // já recusado na escrita; defesa em profundidade
 
                 let windowStartIso;
                 try {
                   windowStartIso = new Date(janelaDe(event.occurredAt, windowMs)).toISOString();
                 } catch (e) {
                   logger.warn?.(`[classifier] evento ${event.ID} sem instante utilizável para agregação: ${e.message}`);
+                  if (matrix.firstMatchWins) break;
                   continue;
                 }
                 const groupHash = chaveDoGrupo(normalized, agg.groupBy);
@@ -750,7 +901,9 @@ async function classifyPending(db, {
                   linha = await db.run(
                     SELECT.one.from(AGGREGATE_STATES).columns('count', 'distinctJson', 'fired').where(pk)
                   );
-                  if (!linha) continue;   // sumiu sob nós (expurgo concorrente): próximo evento reabre
+                  // sumiu sob nós (expurgo concorrente): próximo evento reabre.
+                  // Material consumido não devolve a vez (A67).
+                  if (!linha) { if (matrix.firstMatchWins) break; continue; }
                 }
 
                 // ── 2. Contabilizar: o LIVRO arbitra (ADR-0036 r.1) ────────────
@@ -762,7 +915,9 @@ async function classifyPending(db, {
                 let valorAtual;
                 if (agg.metric === 'distinctCount') {
                   const bruto = normalized[agg.distinctField];
-                  if (bruto === undefined || bruto === null || bruto === '') continue;
+                  // Valor ausente não entra no conjunto, mas o evento foi
+                  // consumido como material: a ordem encerra igual (A67).
+                  if (bruto === undefined || bruto === null || bruto === '') { if (matrix.firstMatchWins) break; continue; }
                   const serializado = JSON.stringify(bruto);
 
                   // Merge por COMPARE-AND-SWAP, nunca reescrita do conjunto lido.
@@ -788,12 +943,26 @@ async function classifyPending(db, {
                   for (let tentativa = 0; tentativa <= DISTINCT_CAS_RETRIES; tentativa++) {
                     let distintos;
                     try { distintos = new Set(vistoJson ? JSON.parse(vistoJson) : []); }
-                    catch { distintos = new Set(); }      // conteúdo ilegível reinicia (fail-soft)
+                    catch {
+                      // Conteúdo ilegível reinicia (fail-soft) — mas NUNCA em
+                      // silêncio (A75). Reiniciar o conjunto é perder o livro de
+                      // distintos daquela janela: o contador volta do zero e o
+                      // limiar é reavaliado sobre uma base que não é a que a
+                      // regra descreve. Se acontece, alguém precisa saber.
+                      distintos = new Set();
+                      logger.warn?.(`[classifier] regra ${entry.rule_ID} grupo ${pk.groupHash}: conjunto de distintos ILEGÍVEL na janela ${pk.windowStart} — reiniciado (o contador recomeça do zero)`);
+                    }
                     if (distintos.has(serializado)) { tamanhoConjunto = distintos.size; veredito = 'repetido'; break; }
                     if (distintos.size >= DISTINCT_HARD_CAP) { tamanhoConjunto = distintos.size; veredito = 'teto'; break; }
                     distintos.add(serializado);
                     const gravou = await db.run(UPDATE(AGGREGATE_STATES)
-                      .set({ distinctJson: JSON.stringify([...distintos]), count: vistoCount + 1, lastEventAt: cds_now })
+                      // `count` É o tamanho do conjunto para regra de distintos
+                      // (invariante declarado acima). Gravar `vistoCount + 1`
+                      // divergia justamente quando o conjunto tinha sido
+                      // reiniciado: o token do CAS passava a descrever um
+                      // conjunto que não existe, e o total que decide o limiar
+                      // deixava de ser o do banco (A75).
+                      .set({ distinctJson: JSON.stringify([...distintos]), count: distintos.size, lastEventAt: cds_now })
                       .where({ ...pk, count: vistoCount }));
                     if (linhasAfetadas(gravou) === 1) {
                       if (distintos.size === DISTINCT_WARN + 1) {
@@ -817,7 +986,7 @@ async function classifyPending(db, {
                   // não decidem. `repetido` SEGUE: o valor já está no conjunto,
                   // mas esta apresentação pode ser a retomada de um disparo
                   // interrompido — e o conjunto é idempotente por construção.
-                  if (veredito !== 'contou' && veredito !== 'repetido') continue;
+                  if (veredito !== 'contou' && veredito !== 'repetido') { if (matrix.firstMatchWins) break; continue; }
 
                   // Livro para regra de distintos: evidência de quais eventos
                   // compuseram o grupo e dedupe de reapresentação. O total que
@@ -975,123 +1144,9 @@ async function classifyPending(db, {
       if (pending.length < batch) break;
     }
 
-    // ── Expurgo do estado morto (ADR-0035 r.6) ────────────────────────────────
-    // Quem apaga é este estágio, nunca um TTL cego: janela encerrada é estado
-    // morto, mas janela VIVA apagada zeraria o contador no meio da contagem —
-    // rajada viraria falso negativo silencioso. É o call site que a entrada
-    // `RETENTION_EXEMPT` de AggregateStates declara.
-    //
-    // O critério é SÓ a inatividade, sem filtrar por matriz elegível e sem exigir
-    // que esta execução tenha regra de agregação: estado de matriz desativada,
-    // despublicada ou fora do escopo desta fonte não é alcançado por execução
-    // nenhuma — e, como a entidade é isenta de retenção, ninguém mais o apagaria.
-    // Filtrar tornaria o estado órfão imortal, que é o oposto do que a isenção
-    // promete.
-    //
-    // TRÊS FASES, e cada uma existe por um motivo diferente:
-    //   1. o ESTADO morre, re-qualificado por inatividade no próprio statement —
-    //      execução concorrente que tenha revivido a chave (replay de evento
-    //      tardio é caminho de primeira classe) tem `lastEventAt` fresco e fica;
-    //   2. o LIVRO DA ERA QUE MORREU some: contribuições das chaves mortas cujo
-    //      `recordedAt` é anterior ao início deste fecho. A re-qualificação por
-    //      instante é o que separa a era velha da nova — se um revive recriar a
-    //      MESMA chave, a contagem dele precisa começar do zero (é o "recomeça do
-    //      zero" que a semântica de janela promete), e sem esta fase o livro
-    //      antigo ressuscitaria junto com o estado;
-    //   3. varredura de ÓRFÃOS: contribuição cuja chave não tem mais estado
-    //      nenhum — autocura de assimetria deixada por crash entre as fases, de
-    //      agora ou de qualquer execução anterior.
-    // Nunca a ordem inversa: livro que sobreviva ao seu estado responderia "já
-    // contou" a uma contagem recomeçada, e a janela ficaria muda para sempre.
-    const inicioDoFecho = cds_now;
-    const candidatas = await db.run(
-      SELECT.from(AGGREGATE_STATES)
-        .columns('matrix_ID', 'rule_ID', 'windowStart', 'groupHash')
-        .where({ lastEventAt: { '<': cutoffInatividade } })
-    );
-    // Fases 1 e 2 andam JUNTAS, chave a chave — e o elo entre elas é o número de
-    // linhas afetadas, não a lista lida. A lista é uma FOTO: entre lê-la e
-    // apagar, uma execução concorrente pode reviver a chave, e aí o estado
-    // sobrevive (o predicado re-qualificado deixa de casar). Iterar a foto para
-    // apagar o livro puniria justamente quem reviveu — estado vivo com o livro
-    // da sua janela apagado, que é falso negativo e recontagem ao mesmo tempo.
-    // Só apaga o livro de quem MORREU de fato, e o banco é quem diz isso.
-    let n = 0;
-    for (const chave of candidatas) {
-      const alvo = {
-        matrix_ID: chave.matrix_ID, rule_ID: chave.rule_ID,
-        windowStart: chave.windowStart, groupHash: chave.groupHash,
-      };
-      const morreu = await db.run(
-        DELETE.from(AGGREGATE_STATES).where({ ...alvo, lastEventAt: { '<': cutoffInatividade } })
-      );
-      if (linhasAfetadas(morreu) !== 1) continue;   // revivida no intervalo: fica intacta
-      n += 1;
-      // O livro da ERA que morreu: a re-qualificação por instante separa a era
-      // velha da nova, para que um revive posterior recomece do zero.
-      await db.run(DELETE.from(AGGREGATE_CONTRIBUTIONS).where({
-        ...alvo, recordedAt: { '<': inicioDoFecho },
-      }));
-    }
-    // Fase 3 — ÓRFÃOS, e só quando pode haver órfão novo.
-    //
-    // Esta varredura é a autocura de assimetria deixada por crash entre as
-    // fases: contribuição cuja chave não tem mais estado nenhum. Ela custa duas
-    // leituras SEM filtro — o conjunto de estados e as chaves distintas do
-    // livro do tenant —, ou seja, cresce com o volume de eventos materiais, não
-    // com o de grupos. Rodá-la em TODA execução fazia todo job pagar esse preço
-    // inclusive quando não classificou um único evento e nada morreu.
-    //
-    // Órfão só nasce quando um estado morre. Por isso a varredura roda apenas
-    // quando esta execução matou alguma chave (`n > 0`). Consequência declarada:
-    // um órfão deixado por crash é curado na PRÓXIMA execução em que alguma
-    // janela morrer — garantia eventual, não imediata. Como janelas morrem
-    // continuamente num tenant ativo, a espera é curta; e a assimetria que ele
-    // representa (livro sem estado) não produz alarme falso nem emudece janela
-    // viva: ela só ocupa espaço até ser varrida.
-    //
-    // Comparação em JS, e não subconsulta correlacionada, porque o `NOT EXISTS` do CQN
-    // exigiria alias correlacionado que o compilador não resolve, e SQL nativo
-    // fora da lib de fila viola a decisão 2 da ADR-0016.
-    const chaveTexto = (k) => [
-      k.matrix_ID, k.rule_ID, new Date(k.windowStart).toISOString(), k.groupHash,
-    ].join('|');
-    let nOrfaos = 0;
-    if (n > 0) {
-    // A ORDEM destas duas leituras é o que fecha a corrida, e ela é o inverso
-    // da intuição: o LIVRO primeiro, os estados DEPOIS. Uma chave só vira
-    // candidata a órfã se estava no livro na primeira leitura E continuava sem
-    // estado na segunda — e como o produto cria o estado ANTES da contribuição,
-    // uma chave revivida no intervalo aparece em `vivas` e é poupada. Lendo os
-    // estados primeiro, um revive que commitasse entre as duas leituras seria
-    // julgado por uma foto obsoleta e teria o livro apagado: contagem viva
-    // destruída, com o contador materializado ainda exibindo o total cheio —
-    // falso negativo silencioso, o pior modo de falha deste motor.
-    const doLivro = await db.run(
-      SELECT.distinct.from(AGGREGATE_CONTRIBUTIONS)
-        .columns('matrix_ID', 'rule_ID', 'windowStart', 'groupHash')
-    );
-    const vivas = new Set((await db.run(
-      SELECT.from(AGGREGATE_STATES).columns('matrix_ID', 'rule_ID', 'windowStart', 'groupHash')
-    )).map(chaveTexto));
-    for (const chave of doLivro) {
-      if (vivas.has(chaveTexto(chave))) continue;
-      // Re-qualificação no statement, como nas fases 1 e 2: entre a leitura dos
-      // estados e este DELETE ainda cabe um revive, e a contribuição dele é
-      // mais nova que o início do fecho. Sem esta cláusula, a autocura de
-      // órfãos levaria junto a contagem que acabou de nascer.
-      const r = await db.run(DELETE.from(AGGREGATE_CONTRIBUTIONS).where({
-        matrix_ID: chave.matrix_ID, rule_ID: chave.rule_ID,
-        windowStart: chave.windowStart, groupHash: chave.groupHash,
-        recordedAt: { '<': inicioDoFecho },
-      }));
-      nOrfaos += linhasAfetadas(r);
-    }
-    }
-    if (n || nOrfaos) {
-      logger.info?.(`[classifier] source=${sourceId} estados de agregação expurgados=${n} (sem atividade desde ${cutoffInatividade})`
-        + (nOrfaos ? `, contribuições do livro removidas=${nOrfaos}` : ''));
-    }
+    // Fecho do estado morto por inatividade — a função existe porque o ramo
+    // deferido também precisa passar por aqui (A68).
+    await fecharAgregadosInativos(db, cds, { sourceId, cutoffInatividade, cds_now, logger });
 
     if (stats.scanned) {
       logger.info?.(
@@ -1107,4 +1162,4 @@ async function classifyPending(db, {
   }
 }
 
-module.exports = { classifyPending, loadEligibleMatrices, hasAnyActiveMatrix, DEFAULT_BATCH };
+module.exports = { classifyPending, loadEligibleMatrices, hasAnyActiveMatrix,};

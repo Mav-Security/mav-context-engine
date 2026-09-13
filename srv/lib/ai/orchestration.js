@@ -42,6 +42,9 @@ const { policyOf } = require('./model-policy');
 const metering = require('./metering');
 const { ensureResourceGroup } = require('./resource-groups');
 
+const cds = require('@sap/cds');
+const LOG = cds.log('orchestration');
+
 /** Nome da destination do provider que guarda credencial+endpoint do AI Core. */
 const AI_DESTINATION = 'mav-ctx-aicore';
 /** RG das CHAMADAS na IA-F0 (PLAN §3.3-2) — por decisão, não por fallback. */
@@ -204,7 +207,7 @@ function emTxCurta(cds, tenant, fn) {
  *   - logger
  * @returns {Promise<{content: string, usage: {promptTokens, completionTokens, totalTokens}, model: string}>}
  */
-async function orchestrate({ tenant, operation, input, system, history, cds, timeoutMs = AI_HTTP_TIMEOUT_MS, logger = console }) {
+async function orchestrate({ tenant, operation, input, system, history, cds, timeoutMs = AI_HTTP_TIMEOUT_MS, logger = LOG }) {
   if (!tenant) throw new Error('orchestrate: tenant é obrigatório');
   // `cds.tx` explicitamente na guarda: sem ele o gate de teto e o metering não
   // teriam onde rodar, e a chamada seguiria SEM teto — falha alta é o único
@@ -336,13 +339,13 @@ async function orchestrate({ tenant, operation, input, system, history, cds, tim
 
 module.exports = {
   orchestrate,
-  // Exportada para teste DIRETO: a montagem do diálogo (system → histórico →
-  // pergunta) é decisão desta camada, e grep de source prova que o código
-  // existe, nunca que ele monta a ordem certa.
-  mensagens,
-  AI_DESTINATION,
-  CALL_RESOURCE_GROUP,
-  AI_HTTP_TIMEOUT_MS,
+  // Exportadas para teste DIRETO: grep de source prova que o código existe,
+  // nunca que ele faz a coisa certa (A39). `mensagens` decide a ordem do
+  // diálogo (system → histórico → pergunta); `usageDeErro` decide se o
+  // consumo de uma chamada REPROVADA entra no teto — e é o consumo que o
+  // provedor já cobrou, então ficar cego para ele é cobrar do cliente um teto
+  // que não bate com a fatura.
+  mensagens, usageDeErro,
   _setHttp,
   _clearDeploymentCache,
 };

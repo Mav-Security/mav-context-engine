@@ -1,5 +1,8 @@
 'use strict';
 
+const cds = require('@sap/cds');
+const LOG = cds.log('resource-groups');
+
 /**
  * resource-groups.js — resource group POR TENANT no AI Core (ADR-0011 r.3).
  *
@@ -37,7 +40,7 @@ function _clearConfirmed() { confirmed.clear(); cooldown.clear(); }
  * (o `_setHttp` do orchestration dubla este caminho junto).
  * @returns {Promise<boolean>} true = existe/criado; false = falha tolerada.
  */
-async function ensureResourceGroup({ destination, tenant, http, timeoutMs, logger = console, nowMs = Date.now() }) {
+async function ensureResourceGroup({ destination, tenant, http, timeoutMs, logger = LOG, nowMs = Date.now() }) {
   if (!tenant || confirmed.has(tenant)) return confirmed.has(tenant);
   if ((cooldown.get(tenant) || 0) > nowMs) return false;   // falha recente: não paga de novo agora
   const resourceGroupId = resourceGroupIdOf(tenant);
@@ -64,4 +67,4 @@ async function ensureResourceGroup({ destination, tenant, http, timeoutMs, logge
   }
 }
 
-module.exports = { ensureResourceGroup, resourceGroupIdOf, _clearConfirmed };
+module.exports = { ensureResourceGroup, _clearConfirmed };

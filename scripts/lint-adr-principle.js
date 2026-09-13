@@ -110,10 +110,56 @@ const DETECTORES = [
   },
 ];
 
+/**
+ * Piso anti-vacuidade: menos ADRs verificadas que isto é árvore quebrada
+ * (diretório movido, extensão trocada), não "OK".
+ *
+ * `OK — 0 ADR(s) verificadas` é a saída que se lê como prova e não prova nada:
+ * foi o que a revisão mediu em `check-deps` (`MP22`).
+ */
+const PISO_ADRS = 20;
+
+/**
+ * O lint prova que MORDE antes de julgar (contrato de guarda §4.3).
+ *
+ * Caso positivo: uma linha com data de calendário no corpo — a violação que os
+ * detectores existem para pegar. Controle negativo: a MESMA data numa seção
+ * isenta, que não pode ser acusada; sem ele, endurecer um detector por engano
+ * passaria a reprovar ADR conforme, e a equipe desligaria o lint.
+ */
+function selfTest() {
+  let falhas = 0;
+  const detectaData = DETECTORES.find((d) => d.id === 'data-de-calendario');
+  if (!detectaData) {
+    process.stderr.write('FAIL  self-test: o detector de data sumiu\n');
+    return false;
+  }
+  if (!detectaData.re.test('Decidido em 2026-08-14 pelo time.')) {
+    falhas += 1;
+    process.stderr.write('FAIL  self-test: a data de calendário no corpo NÃO foi detectada\n');
+  }
+  if (detectaData.re.test('A decisão vale enquanto o contrato do provedor valer.')) {
+    falhas += 1;
+    process.stderr.write('FAIL  self-test: prosa sem data foi acusada — falso positivo\n');
+  }
+  if (!SECOES_EXEMPTAS.test('Status') || SECOES_EXEMPTAS.test('Decisão')) {
+    falhas += 1;
+    process.stderr.write('FAIL  self-test: a seção isenta deixou de ser reconhecida\n');
+  }
+  if (falhas) {
+    process.stderr.write(`[lint:adr-principle] self-test FALHOU — ${falhas} caso(s).
+`);
+    return false;
+  }
+  console.log('[lint:adr-principle] self-test OK — 1 mutação detectada, 2 controles negativos limpos');
+  return true;
+}
+
 function main() {
+  if (!selfTest()) { return 1; }
   if (!fs.existsSync(ADR_DIR)) {
-    console.log('[lint:adr-principle] OK — sem diretório de ADRs.');
-    return 0;
+    console.error('[lint:adr-principle] FAIL — sem diretório de ADRs: o lint mediria o vácuo.');
+    return 1;
   }
 
   const arquivos = fs.readdirSync(ADR_DIR, { withFileTypes: true })
@@ -153,6 +199,11 @@ function main() {
     return 1;
   }
 
+  if (verificadas + herdadas < PISO_ADRS) {
+    console.error(`[lint:adr-principle] FAIL — só ${verificadas + herdadas} ADR(s) no corpus, piso ${PISO_ADRS}: ` +
+      'o diretório mudou de lugar ou de convenção de nome, e um "OK" aqui seria lido como prova.');
+    return 1;
+  }
   console.log(`[lint:adr-principle] OK — ${verificadas} ADR(s) verificadas como princípio puro (${herdadas} pré-norma puladas, allowlist congelada <= ${String(GRANDFATHER_MAX).padStart(4, '0')}).`);
   return 0;
 }

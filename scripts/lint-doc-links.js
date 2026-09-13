@@ -138,8 +138,62 @@ function checkAdrRoutingMap() {
   return adrsAtivas().filter((n) => !mapa.includes(`](adr/${n})`));
 }
 
+/**
+ * Piso anti-vacuidade: menos documentos que isto é árvore quebrada, não "OK".
+ * `OK — 0 link(s)` é a saída que se lê como prova e não prova nada.
+ */
+const PISO_DOCS = 50;
+
+/**
+ * O lint prova que MORDE antes de julgar (contrato de guarda §4.3).
+ *
+ * Positivo: um link relativo para arquivo inexistente — o defeito que ele
+ * existe para pegar. Negativos: link com esquema (`https:`) e âncora pura
+ * (`#secao`), que são legítimos e não podem ser acusados; sem eles, endurecer
+ * o extrator passaria a reprovar documento correto.
+ */
+function selfTest() {
+  const alvos = extractTargets([
+    'Ver [x](./nao-existe.md) e [y](https://exemplo) e [z](#secao).',
+    '',
+    '```',
+    '[dentro](./do-bloco.md)',
+    '```',
+  ].join('\n'));
+  const relativos = alvos.map((a) => a.target);
+  let falhas = 0;
+  if (!relativos.includes('./nao-existe.md')) {
+    falhas += 1;
+    process.stderr.write('FAIL  self-test: o link relativo não foi extraído — o lint não veria o quebrado\n');
+  }
+  // A separação de esquema/âncora é do `main`; o que o extrator promete é
+  // ACHAR o alvo. O controle negativo que cabe aqui é o bloco de código: link
+  // dentro de ` fence ` é exemplo, não referência, e acusá-lo reprovaria toda
+  // documentação que mostra um caminho.
+  if (relativos.includes('./do-bloco.md')) {
+    falhas += 1;
+    process.stderr.write('FAIL  self-test: link dentro de bloco de código entrou na conferência — falso positivo\n');
+  }
+  if (alvos.length < 3) {
+    falhas += 1;
+    process.stderr.write('FAIL  self-test: o extrator achou ' + alvos.length + ' alvo(s), esperado 3\n');
+  }
+  if (falhas) {
+    process.stderr.write('[lint:doc-links] self-test FALHOU — ' + falhas + ' caso(s).\n');
+    return false;
+  }
+  console.log('[lint:doc-links] self-test OK — 1 mutação detectada, 2 controles negativos limpos');
+  return true;
+}
+
 function main() {
+  if (!selfTest()) { process.exit(1); }
   const files = listMarkdown(ROOT).sort((a, b) => (relRoot(a) < relRoot(b) ? -1 : 1));
+  if (files.length < PISO_DOCS) {
+    console.error('[lint:doc-links] FAIL — só ' + files.length + ' documento(s) no corpus, piso ' + PISO_DOCS +
+      ': a raiz mudou de lugar, e um "OK" aqui seria lido como prova.');
+    process.exit(1);
+  }
   const broken = [];
   let checked = 0;
   let ignored = 0;

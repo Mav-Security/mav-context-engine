@@ -35,8 +35,9 @@
     "build": "cds build --production && node scripts/check-build-resources.js",
     "test": "node scripts/run-all-tests.js",
     "test:coverage": "c8 --include \"srv/**\" --reporter=text --reporter=text-summary node scripts/run-all-tests.js",
-    "lint": "eslint .",
-    "lint:docs": "node scripts/lint-doc-links.js && node scripts/lint-adr-principle.js && node scripts/lint-regra-uma-sede.js && node scripts/gen-index.js --check && node scripts/gen-openapi.js --check",
+    "lint": "eslint . && npm run lint:guardas",
+    "lint:guardas": "node scripts/check-harness.js && node scripts/check-autoprova.js && node scripts/check-exports-sem-consumidor.js && node scripts/check-env-params.js && node scripts/check-console-logger.js && node scripts/check-tx-fronteira.js && node scripts/check-testables.js && node scripts/check-alias-quotado.js && node scripts/check-escrita-em-conector.js && node scripts/medir-risco-revisao.js --self-test && node scripts/lib/guarda.js --self-test",
+    "lint:docs": "node scripts/lint-doc-links.js && node scripts/check-prompt-validacoes.js && node scripts/lint-adr-principle.js && node scripts/lint-regra-uma-sede.js && node scripts/gen-index.js --check && node scripts/gen-openapi.js --check",
     "gen:index": "node scripts/gen-index.js",
     "init": "node scripts/init-project.js",
     "gen:openapi": "node scripts/gen-openapi.js"

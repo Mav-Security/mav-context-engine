@@ -1,0 +1,91 @@
+
+> mav-context-engine@1.0.0 test
+> node scripts/run-all-tests.js
+
+
+mav-context-engine — suíte completa
+node v24.14.1  •  cwd C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine
+
+══════════════════════════════════════════════════════════════════════════
+Suítes descobertas: 68 (test/**/test-*.js, via node)
+══════════════════════════════════════════════════════════════════════════
+  PASS  test/integration/test-admin-surface.js         3.8s
+  PASS  test/integration/test-aggregate-flow.js        5.4s
+  PASS  test/integration/test-ai-chat-surface.js       2.9s
+  SKIP  test/integration/test-ai-e2e.js                101ms
+        ↳ E2E de IA exige AI_E2E=1 + AICORE_KEY (service key do mav-ctx-aicore) no ambiente
+  PASS  test/integration/test-ai-surface.js            2.5s
+  PASS  test/integration/test-cf-second-reader.js      2.5s
+  PASS  test/integration/test-classifier.js            3.4s
+  PASS  test/integration/test-cud-guardrails.js        4.7s
+  PASS  test/integration/test-error-locale.js          2.2s
+  PASS  test/integration/test-exemplo-service.js       411ms
+  PASS  test/integration/test-extraction-pipeline.js   3.4s
+  PASS  test/integration/test-notify-pipeline.js       3.2s
+  PASS  test/integration/test-provisioning-hooks.js    2.0s
+  PASS  test/integration/test-rule-affinity.js         3.1s
+  PASS  test/integration/test-rule-dsl-service.js      2.4s
+  PASS  test/integration/test-rule-motor.js            2.8s
+  PASS  test/integration/test-scan-pipeline.js         2.5s
+  PASS  test/integration/test-systems.js               3.1s
+  PASS  test/integration/test-worker-lifecycle.js      3.6s
+  PASS  test/integration/test-worker-observability.js  1.5s
+  PASS  test/lib/test-aggregate-matcher.js             594ms
+  PASS  test/lib/test-ai-fundacao.js                   681ms
+  PASS  test/lib/test-archive.js                       1.9s
+  PASS  test/lib/test-authz.js                         1.7s
+  PASS  test/lib/test-cf-events.js                     439ms
+  PASS  test/lib/test-credit.js                        460ms
+  PASS  test/lib/test-destinations.js                  684ms
+  PASS  test/lib/test-env-registry.js                  180ms
+  PASS  test/lib/test-error-contract-sync.js           257ms
+  PASS  test/lib/test-exemplo-unit.js                  118ms
+  PASS  test/lib/test-extract.js                       1.7s
+  PASS  test/lib/test-i18n-content.js                  92ms
+  PASS  test/lib/test-ia-conversa.js                   1.4s
+  PASS  test/lib/test-ia-copiloto.js                   682ms
+  PASS  test/lib/test-invariante-orgunit.js            84ms
+  PASS  test/lib/test-job-queue.js                     70ms
+  PASS  test/lib/test-licoes.js                        711ms
+  PASS  test/lib/test-lint-guard.js                    12.4s
+  PASS  test/lib/test-lint-regra-uma-sede.js           5.5s
+  PASS  test/lib/test-lob-predicate-guard.js           276ms
+  PASS  test/lib/test-matrices.js                      78ms
+  PASS  test/lib/test-messages.js                      118ms
+  PASS  test/lib/test-model-coverage.js                333ms
+  PASS  test/lib/test-normalize.js                     107ms
+  PASS  test/lib/test-pack-areas.js                    5.3s
+  PASS  test/lib/test-pack-corpus.js                   1.9s
+  PASS  test/lib/test-pack-sync.js                     891ms
+  PASS  test/lib/test-platform-reader.js               140ms
+  PASS  test/lib/test-push-port.js                     2.2s
+  PASS  test/lib/test-referential-map.js               292ms
+  PASS  test/lib/test-registry-coverage.js             1.3s
+  PASS  test/lib/test-retention-coverage.js            289ms
+  PASS  test/lib/test-retention.js                     2.0s
+  PASS  test/lib/test-rule-dsl.js                      96ms
+  PASS  test/lib/test-rule-evaluator.js                96ms
+  PASS  test/lib/test-rule-vocabulario.js              94ms
+  PASS  test/lib/test-service-unit.js                  867ms
+  PASS  test/lib/test-settings-registry.js             71ms
+  PASS  test/lib/test-sidecar-lifecycle.js             121ms
+  PASS  test/lib/test-source-check.js                  832ms
+  PASS  test/lib/test-storage-boundary.js              74ms
+  PASS  test/lib/test-system-types.js                  779ms
+  PASS  test/lib/test-tenant-identifiers.js            59ms
+  PASS  test/lib/test-tenant-plan.js                   332ms
+  PASS  test/lib/test-tenant-storage.js                178ms
+  PASS  test/lib/test-watchdog.js                      1.8s
+  PASS  test/lib/test-worker-health.js                 97ms
+  PASS  test/lib/test-worker-telemetry.js              83ms
+
+══════════════════════════════════════════════════════════════════════════
+SUMÁRIO
+══════════════════════════════════════════════════════════════════════════
+  68 suíte(s): 67 pass, 0 fail, 1 skip  106.2s
+
+  SKIP (1) — pré-condição de ambiente ausente, não conta como falha:
+    • test/integration/test-ai-e2e.js  — E2E de IA exige AI_E2E=1 + AICORE_KEY (service key do mav-ctx-aicore) no ambiente
+
+  OK — nenhuma suíte falhou.
+

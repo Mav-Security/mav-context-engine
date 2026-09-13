@@ -331,5 +331,6 @@ main()
   .catch((e) => { failed++; console.error(`FAIL: erro inesperado na suíte\n      ${e.stack || e.message}`); })
   .then(() => {
     try { fs.rmSync(TMP, { recursive: true, force: true }); } catch { /* temp do SO */ }
+    console.log(failed === 0 ? `\nOK — ${passed} caso(s), nenhum falhou.\n` : `\n${failed} caso(s) falharam.\n`);
     process.exit(failed > 0 ? 1 : 0);
   });

@@ -247,10 +247,9 @@ function sair(code) {
   process.exit(code);
 }
 
-/** O driver do banco em memória do `cds.test` (devDependency; `npm ci` o instala). */
-function semSqlite() {
-  try { require.resolve('@cap-js/sqlite'); return false; } catch { return true; }
-}
+// O detector do driver vive em `test/_harness/boot.js`: uma sede só, lida também
+// pelas 24 suítes que discriminam ambiente de defeito no catch do boot.
+const { semSqlite } = require('../_harness/boot.js');
 
 process.on('exit', () => {
   for (const dir of temporarios) {
@@ -842,10 +841,11 @@ const vocab = ruleAttributes.catalogFields().map((f) => f.key);
 
   fase = 'boot';
   const cds = require('@sap/cds');
+  let CAO_BOOT;
   try {
     await Promise.race([
       cds.test(ROOT),
-      new Promise((_, rej) => setTimeout(() => rej(new Error('timeout de boot (90s)')), 90000).unref()),
+      new Promise((_, rej) => { CAO_BOOT = setTimeout(() => rej(new Error('timeout de boot (90s)')), 90000); }),
     ]);
   } catch (e) {
     // Boot recusado não esconde falha: com o catálogo errado, os casos puros já
@@ -860,6 +860,8 @@ const vocab = ruleAttributes.catalogFields().map((f) => f.key);
     say(`FAIL  boot do cds.test recusado — ${e.message}`);
     say(`${passed} passed, ${failures} failed`);
     sair(1);
+  } finally {
+    clearTimeout(CAO_BOOT);
   }
   fase = 'integracao';
 

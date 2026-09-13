@@ -26,7 +26,12 @@ require('../connectors').registerAll();
 
 const LOG = cds.log('worker');
 
-const num = (v, d) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : d);
+// Mesma sede do leitor da retenção (`srv/lib/env-num.js`): cadência, lease e
+// backoff são inteiros positivos por contrato, e o `Number()` de antes aceitava
+// notação exponencial e fração vindas de um runbook (A116).
+const { inteiroPositivo: num } = require('../lib/env-num.js');
+
+const LOG_PADRAO = cds.log('index');
 
 const CONFIG = {
   enabled: (process.env.WORKER_ENABLED ?? 'true') !== 'false',
@@ -39,6 +44,27 @@ const CONFIG = {
   backlogWarnSeconds: num(process.env.WORKER_BACKLOG_WARN_SECONDS, 1800),                   // E3 — 30 min
   backlogWarnCooldownSeconds: num(process.env.WORKER_BACKLOG_WARN_COOLDOWN_SECONDS, 3600),  // E3 — 1 h
 };
+
+/**
+ * Envolve um tick para que um disparo sobreposto ao anterior devolva sem
+ * executar. Sem isto, `setInterval(runTick, WORKER_POLL_INTERVAL_MS)` abre tick
+ * novo sobre a linha já reivindicada — e o tick sobreposto tenta claim de novo,
+ * abrindo transação e disputando com o irmão que ainda está em voo.
+ *
+ * Mora aqui, e não no loop, porque a reentrância é do AGENDADOR: `loop.tick()`
+ * continua sendo uma função pura de ciclo, chamável à vontade pela bancada.
+ */
+function criarTickGuardado(fn, { logger = LOG_PADRAO, nome = 'tick' } = {}) {
+  let emVoo = false;
+  return async (...args) => {
+    if (emVoo) {
+      logger.warn?.(`[worker] ${nome} sobreposto ignorado — o anterior ainda está em voo`);
+      return { skipped: true };
+    }
+    emVoo = true;
+    try { return await fn(...args); } finally { emVoo = false; }
+  };
+}
 
 async function main() {
   // ⚠️ CARREGAR O MODELO É OBRIGATÓRIO E VEM ANTES DO CONNECT.
@@ -82,6 +108,7 @@ async function main() {
   let reaperTimer = null;
   let policyTimer = null;
   let telemetryTimer = null;
+  let beatTimer = null;
 
   /**
    * Estado publicado pelo `/health` (E2). Mora aqui, e não no loop, porque é
@@ -94,12 +121,16 @@ async function main() {
   const state = {
     bootAt: Date.now(),
     lastTickAt: Date.now(),
+    // Batimento do PROCESSO, carimbado por timer próprio (`beatTimer`). É ele
+    // que prova que o event loop está vivo — `lastTickAt` só anda quando o
+    // ciclo FECHA, e um job de 300 s deixa o ciclo aberto por 300 s.
+    lastBeatAt: Date.now(),
     lastReapAt: null,
     lastTelemetry: null,
     cycle: 0,
   };
 
-  const runTick = async () => {
+  const runTick = criarTickGuardado(async () => {
     if (stopping || !CONFIG.enabled) return;
     try {
       const s = await loop.tick();
@@ -116,35 +147,43 @@ async function main() {
       // do trabalho. Tenant com banco quebrado derrubaria o health de todos se
       // o carimbo dependesse do caminho feliz — e a fila já trata falha por
       // tenant sem parar o ciclo.
+      //
+      // O que ele NÃO é: prova de vida do processo. Um ciclo com job longo em
+      // voo fecha só no fim, e usar este carimbo como régua fazia o CF
+      // reiniciar um worker que estava trabalhando (A2). A prova de vida é
+      // `lastBeatAt`; este carimbo diz quando o último ciclo FECHOU.
       state.lastTickAt = Date.now();
     }
-  };
+  }, { logger: LOG, nome: 'poll' });
 
-  const runReaper = async () => {
+  const runReaper = criarTickGuardado(async () => {
     if (stopping || !CONFIG.enabled) return;
     try { await loop.reapTick(); }
     catch (e) { LOG.warn('[worker] reaper falhou:', e.message); }
     finally { state.lastReapAt = Date.now(); }
-  };
+  }, { logger: LOG, nome: 'reaper' });
 
-  const runTelemetry = async () => {
+  const runTelemetry = criarTickGuardado(async () => {
     if (stopping || !CONFIG.enabled) return;
     try { state.lastTelemetry = await loop.telemetryTick(); }
     catch (e) { LOG.warn('[worker] tick de telemetria falhou:', e.message); }
-  };
+  }, { logger: LOG, nome: 'telemetria' });
 
-  const runPolicies = async () => {
+  const runPolicies = criarTickGuardado(async () => {
     if (stopping || !CONFIG.enabled) return;
     try {
       const p = await loop.policyTick();
       if (p.failures) LOG.warn(`[worker] políticas: ${p.failures} falha(s) em ${p.tenants} tenant(s)`);
     } catch (e) { LOG.warn('[worker] tick de políticas falhou:', e.message); }
-  };
+  }, { logger: LOG, nome: 'políticas' });
 
   pollTimer = setInterval(runTick, CONFIG.pollIntervalMs);
   reaperTimer = setInterval(runReaper, CONFIG.reaperIntervalMs);
   policyTimer = setInterval(runPolicies, CONFIG.policyIntervalMs);
   telemetryTimer = setInterval(runTelemetry, CONFIG.telemetryIntervalMs);
+  // Batimento: não chama o loop, só carimba. É de propósito que ele seja a
+  // coisa mais barata do processo — o que ele mede é o event loop respondendo.
+  beatTimer = setInterval(() => { state.lastBeatAt = Date.now(); }, Math.min(CONFIG.pollIntervalMs, 5000));
   setTimeout(runTick, 1000).unref?.();   // primeiro ciclo logo após o boot
   setTimeout(runPolicies, 5000).unref?.();   // recovery logo após o boot (fonte órfã não espera 10 min)
   setTimeout(runTelemetry, 10000).unref?.();   // 1º snapshot ~10 s pós-boot (o /health nasce com dado)
@@ -173,6 +212,7 @@ async function main() {
     clearInterval(reaperTimer);
     clearInterval(policyTimer);
     clearInterval(telemetryTimer);
+    clearInterval(beatTimer);
     try {
       const { released } = await loop.releaseInFlight();
       LOG.info(`[worker] ${released} job(s) devolvido(s) à fila sem consumir tentativa`);
@@ -203,4 +243,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { CONFIG, main };
+module.exports = { criarTickGuardado };

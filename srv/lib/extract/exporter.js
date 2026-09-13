@@ -100,7 +100,10 @@ const evidenceRetentionDays = () => positiveIntEnv('EVIDENCE_RETENTION_DAYS', 30
 const corpusRetentionDays = () => positiveIntEnv('CORPUS_RETENTION_DAYS', evidenceRetentionDays());
 
 /** Ordem do enum `Criticality` — o filtro do pedido é PISO, não igualdade. */
-const CRITICALITY_ORDER = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'];
+const CRITICALITY_ORDER = require('../criticality').ORDEM;
+
+const cds = require('@sap/cds');
+const LOG = cds.log('exporter');
 
 const iso = (ms) => new Date(ms).toISOString();
 
@@ -227,7 +230,7 @@ async function beginObject(db, cds, { extractionId, artifactType, part, objectKe
 }
 
 /** PASSO (3): só depois de o upload ter sido confirmado. */
-async function markStored(db, cds, registryId, { sizeBytes, sha256, now, logger = console }) {
+async function markStored(db, cds, registryId, { sizeBytes, sha256, now, logger = LOG }) {
   const res = await db.run(
     cds.ql.UPDATE(REGISTRY)
       .set({ status: 'STORED', sizeBytes, sha256, modifiedAt: now })
@@ -245,7 +248,7 @@ async function markStored(db, cds, registryId, { sizeBytes, sha256, now, logger 
  * escreve no medidor, que alimenta o upload. `close()` faz (3).
  */
 async function openPart(db, cds, deps, {
-  extractionId, artifactType, part, objectKey, expiresAt, contentType, makeWriter, logger = console,
+  extractionId, artifactType, part, objectKey, expiresAt, contentType, makeWriter, logger = LOG,
 }) {
   // Instante DESTA parte, não o do início do job: numa rotação longa, carimbar
   // todas as partes com a hora do começo faria o janitor contar o grace de uma
@@ -415,7 +418,7 @@ function corpusLine(event) {
  * tentativas registra warn e SEGUE. Derrubar o job aqui reprocessaria a extração
  * inteira — e os objetos já estão no bucket.
  */
-async function bumpCounter(db, cds, { period, metric, delta, logger = console, attempts = 5 }) {
+async function bumpCounter(db, cds, { period, metric, delta, logger = LOG, attempts = 5 }) {
   if (!delta) return true;
   const { SELECT, INSERT, UPDATE } = cds.ql;
   for (let i = 0; i < attempts; i++) {
@@ -609,7 +612,7 @@ async function materialize(db, cds, deps, { extraction, prefix, nowMs, logger, s
 }
 
 /** Aborta uma parte em voo sem deixar a falha original ser substituída por esta. */
-async function discard(part, logger = console) {
+async function discard(part, logger = LOG) {
   if (!part) return;
   try { await part.destroy(); } catch (e) { logger.warn?.(`[export] aborto de ${part.objectKey}: ${e.message}`); }
 }
@@ -626,7 +629,7 @@ async function executor(job, ctx, overrides) {
   // MESMA extração em paralelo, sobre as mesmas chaves e as mesmas linhas do
   // registry (medido em 2026-08-09: `exportRuns` = 2 e `storageBytes` dobrado
   // para UM pedido, com o run abandonado sobrescrevendo o autoritativo).
-  const { db, tenant, logger = console, signal } = ctx;
+  const { db, tenant, logger = LOG, signal } = ctx;
   const cds = deps.cds;
   const { SELECT, UPDATE } = cds.ql;
 
@@ -697,11 +700,15 @@ async function executor(job, ctx, overrides) {
     // histórico continua RUNNING (é retomável), e anunciar falha definitiva ali
     // mandaria o auditor refazer um pedido que ainda está de pé.
     const terminal = Number(job.attempts) >= Number(job.maxAttempts);
+    // O predicado repete o estado esperado, como o fecho de `:678` e o janitor
+    // (`janitor.js:260`): um run que o worker abandonou e que morre ATRASADO
+    // encontra a extração já fechada pelo run autoritativo, e gravar FAILED por
+    // cima desfaria, para o auditor, um artefato entregue.
     await db.run(UPDATE(EXTRACTIONS).set({
       status: terminal ? 'FAILED' : 'RUNNING',
       error: String(e.message || e).slice(0, 1000),
       modifiedAt: iso(Date.now()),
-    }).where({ ID: extractionId }));
+    }).where({ ID: extractionId, status: { in: ['QUEUED', 'RUNNING'] } }));
     throw e;   // a fila decide retry × terminal
   }
 }
@@ -718,24 +725,11 @@ const defaultDeps = {
 module.exports = {
   executor,
   defaultDeps,
-  buildRows,
-  corpusLine,
-  materialize,
-  beginObject,
-  markStored,
-  openPart,
   createMeter,
   readEvents,
-  loadFindings,
-  ensureLabels,
   bumpCounter,
   evidenceKey,
   corpusKey,
   extractionIdFromKey,
-  atOrAbove,
-  parsePayload,
-  KEY_ROOT,
   XLSX_CONTENT_TYPE,
-  NDJSON_CONTENT_TYPE,
-  CRITICALITY_ORDER,
 };

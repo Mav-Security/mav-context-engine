@@ -1,5 +1,8 @@
 'use strict';
 
+const cds = require('@sap/cds');
+const LOG = cds.log('sidecar-ai-rg');
+
 /**
  * ai-rg.js — best-effort do resource group POR TENANT no AI Core (IA-F0,
  * ADR-0011 r.3), lado SIDECAR.
@@ -72,7 +75,7 @@ async function resolveAiDestination(logger) {
 }
 
 /** Cria (best-effort) o RG do tenant. 409 = já existe = sucesso. */
-async function ensure(tenant, logger = console) {
+async function ensure(tenant, logger = LOG) {
   if (!tenant) return false;
   try {
     const d = await resolveAiDestination(logger);
@@ -95,7 +98,7 @@ async function ensure(tenant, logger = console) {
 }
 
 /** Remove (best-effort) o RG no pacote de encerramento. 404 = já não existe. */
-async function remove(tenant, logger = console) {
+async function remove(tenant, logger = LOG) {
   if (!tenant) return false;
   try {
     const d = await resolveAiDestination(logger);
@@ -116,4 +119,4 @@ async function remove(tenant, logger = console) {
   }
 }
 
-module.exports = { ensure, remove, rgIdOf, _destinationServiceCredentials: destinationServiceCredentials };
+module.exports = { ensure, remove,};

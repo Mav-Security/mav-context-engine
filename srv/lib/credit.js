@@ -30,6 +30,9 @@
 const { readPositiveIntEnv } = require('./destinations');
 const { WEIGHTS_VERSION, WEIGHTS, debitOf, groupOf } = require('./credit-weights');
 
+const cds = require('@sap/cds');
+const LOG = cds.log('credit');
+
 const DEGRADE_FACTOR = () => readPositiveIntEnv('CREDIT_DEGRADE_FACTOR', 4);
 const WARN_PCT = () => readPositiveIntEnv('CREDIT_WARN_PCT', 20);
 const STATUS_TTL_TICKS = () => readPositiveIntEnv('CREDIT_STATUS_TTL_TICKS', 2);
@@ -139,7 +142,7 @@ const periodOf = (ms) => new Date(ms).toISOString().slice(0, 7);
  * Métrica fora do mapa de pesos é ignorada COM AVISO — contador desconhecido
  * não inventa preço (o sincronismo é guardado por TC-CRD-10).
  */
-function monthlyDebitsFrom(counterRows, logger = console) {
+function monthlyDebitsFrom(counterRows, logger = LOG) {
   const porPeriodo = new Map();
   for (const row of counterRows || []) {
     const bruto = debitOf(row.metric, row.value);
@@ -161,7 +164,7 @@ function monthlyDebitsFrom(counterRows, logger = console) {
  * @returns {Promise<object>} CreditStatement (ver srv/service.cds)
  */
 async function statement(deps, ctx) {
-  const logger = ctx.logger || console;
+  const logger = ctx.logger || LOG;
   const nowMs = ctx.now ?? Date.now();
   const limitsFor = deps.limitsFor || require('./tenant-plan').limitsFor;
 
@@ -182,7 +185,12 @@ async function statement(deps, ctx) {
   // FREE opera sob COTA (P8): extrato transparente, sem saldo nem degradação.
   // `status`/`degradeFactor` nulos por CONTRATO (ADMIN_CONSUMO §3.2): em QUOTA
   // não existe degradação por crédito, e a UI mostra o cartão de cota.
-  if (!conhecido || plan === 'FREE') {
+  // Plano DESCONHECIDO não é FREE (A45). "Opera sob cota por desenho" e "não
+  // sei qual é o plano deste tenant" são estados diferentes, e juntá-los fazia
+  // o extrato afirmar um regime comercial que ninguém verificou. Desconhecido
+  // segue para o ramo de indisponível abaixo, como já acontece quando as
+  // concessões não podem ser lidas — é o que `06_Credito_e_Consumo.md` descreve.
+  if (conhecido && plan === 'FREE') {
     return { weightsVersion: WEIGHTS_VERSION, mode: 'QUOTA', plan: plan ?? null, balance: null, monthlyCap: 0, monthDebit: null, burn30d: null, projectionDays: null, lines, status: null, degradeFactor: null };
   }
 
@@ -268,7 +276,7 @@ function deriveStatus({ balance, monthDebit, cap, warnPct = WARN_PCT(), degradeF
  * no scheduleNext. Erro de leitura ⇒ REMOVE do cache (fator 1, fail-open).
  */
 async function watch(db, ctx, overrides = {}) {
-  const logger = ctx.logger || console;
+  const logger = ctx.logger || LOG;
   const nowMs = ctx.now ?? Date.now();
   const tenant = ctx.tenant;
   if (!tenant) return { skipped: 'sem tenant' };

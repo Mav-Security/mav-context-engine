@@ -1,0 +1,71 @@
+# ONDA 3.2 — prova por mutação (2026-09-12)
+# 9 de 10 derrubam o caso nomeado. A M9 (A145) NÃO derruba: req.reject(e) e throw e
+# produzem a MESMA resposta para um TypeError — virou DT-CTX-ERRO-NAO-TIPADO-INDISCRIMINAVEL-01.
+
+== LINHA DE BASE (sem mutação)
+   VERDE  test/integration/test-rule-dsl-service.js  exit=0
+   VERDE  test/integration/test-error-locale.js  exit=0
+   VERDE  test/integration/test-admin-surface.js  exit=0
+   VERDE  test/lib/test-credit.js  exit=0
+== M1 — srv/service.js: MP1 — a guarda de modo sai do corpo da action
+   caso alvo : TC-AJ-SVC-1
+   exit      : 1  → DERRUBOU o caso
+   saída     : FAIL  TC-AJ-SVC-1: UpsertSimpleRule recusa árvore + discretas, no CREATE e no UPDATE (A7): esperava rejeição 'rule_definition_invalid', mas a chamada teve sucesso
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=1ee2465614beab79
+== M2 — srv/service.js: ML6 — o copyRule volta a publicar a v1 sem compilar (⚑ nunca executável)
+   caso alvo : TC-AJ-SVC-6
+   exit      : 1  → DERRUBOU o caso
+   saída     : FAIL  TC-AJ-SVC-6: copyRule COMPILA antes de publicar a v1 (A74): esperava rejeição 'rule_definition_invalid', mas a chamada teve sucesso
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=1ee2465614beab79
+== M4 — srv/service.js: `name` sai do complemento do before READ (⚑ nunca rodou)
+   caso alvo : TC-AJ-SVC-5
+   exit      : 1  → DERRUBOU o caso
+   saída     : FAIL  TC-AJ-SVC-5: $select=description SEM name também traduz a matriz (A62): nenhuma matriz veio traduzida com $select=description sozinho — a identidade do catálogo (name) não entrou no complemento. Amostra: [{"description":"Who gained or lost access in SAP BTP, and who did it: authorization groups, user assignments, self-assignment and mass actions on identities. For whoever manages identities and access.","ID":"5480ec5b-6d5d-4040-a024-e85066b5d699"}]
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=1ee2465614beab79
+== M5 — srv/service.js: a autoria volta a ser regravada em toda chamada (⚑ nunca rodou)
+   caso alvo : TC-AJ-SVC-8
+   exit      : 1  → DERRUBOU o caso
+   saída     : FAIL  TC-AJ-SVC-8: setMatrixActive repetido por OUTRO usuário não troca o autor (A118): repetir o MESMO valor trocou o autor da ativação: primeiro@teste → segundo@teste
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=1ee2465614beab79
+== M6 — srv/service.js: MP49 — limpar o connectorType volta a ser aceito
+   caso alvo : TC-AJ-SVC-2
+   exit      : 1  → DERRUBOU o caso
+   saída     : FAIL  TC-AJ-SVC-2: PATCH {connectorType:null} NÃO apaga o pin do SCAN (A35): PATCH {connectorType: null} apagou o pin — a fonte ficou sem regime (null)
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=1ee2465614beab79
+== M7 — srv/service.js: MP50 — estado de executor volta a entrar por PATCH
+   caso alvo : TC-AJ-SVC-3
+   exit      : 1  → DERRUBOU o caso
+   saída     : FAIL  TC-AJ-SVC-3: PATCH de Admin NÃO grava estado de executor (A36): o PATCH moveu o watermark do SCAN para trás (2020-01-01T00:00:00.000Z) — janela já arquivada volta a ser varrida
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=1ee2465614beab79
+== M8 — srv/service.js: a listagem volta a normalizar plano desconhecido para FREE
+   caso alvo : TC-AJ-SVC-7
+   exit      : 1  → DERRUBOU o caso
+   saída     : FAIL  TC-AJ-SVC-7: plano fora do catálogo — listagem e guarda dizem a MESMA coisa (A76): a listagem afirma MAX_SOURCES=1 para um plano que limitsFor não conhece (maxSources=null)
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=1ee2465614beab79
+== M9 — srv/service.js: ML8a/ML8b — o catch volta a converter QUALQUER erro em rejeição tipada
+   caso alvo : TC-AJ-SVC-9
+   exit      : 0  → NÃO derrubou (finding crítico)
+   saída     : (caso não apareceu na saída)
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=1ee2465614beab79
+== M10 — srv/lib/credit.js: desconhecido volta a sair como QUOTA
+   caso alvo : TC-AJ-CRD-1
+   exit      : 1  → DERRUBOU o caso
+   saída     : FAIL  TC-AJ-CRD-1: plano DESCONHECIDO não sai do extrato como QUOTA (A45): plano desconhecido saiu como QUOTA — o extrato afirma um regime comercial que ninguém verificou
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=1e1ab94d133adfef
+== M3 — srv/service.js: o predicado de sobreposição do replayArchive é invertido
+   caso alvo : TC-AJ-SVC-4
+   exit      : 1  → DERRUBOU o caso
+   saída     : FAIL  TC-AJ-SVC-4: replayArchive — sobreposição, janela descoberta e N objetos (A40): ArchiveObject '13429565-1920-4aa4-b3bd-0c85000f19fd [2026-07-10T00:00:00.000Z … 2026-07-12T00:00:00.000Z)' not found.
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=1ee2465614beab79
+== RESUMO
+OK   M1   TC-AJ-SVC-1    exit=1    MP1 — a guarda de modo sai do corpo da action
+OK   M2   TC-AJ-SVC-6    exit=1    ML6 — o copyRule volta a publicar a v1 sem compilar (⚑ nunca executável)
+OK   M4   TC-AJ-SVC-5    exit=1    `name` sai do complemento do before READ (⚑ nunca rodou)
+OK   M5   TC-AJ-SVC-8    exit=1    a autoria volta a ser regravada em toda chamada (⚑ nunca rodou)
+OK   M6   TC-AJ-SVC-2    exit=1    MP49 — limpar o connectorType volta a ser aceito
+OK   M7   TC-AJ-SVC-3    exit=1    MP50 — estado de executor volta a entrar por PATCH
+OK   M8   TC-AJ-SVC-7    exit=1    a listagem volta a normalizar plano desconhecido para FREE
+FALHA M9   TC-AJ-SVC-9    exit=0    ML8a/ML8b — o catch volta a converter QUALQUER erro em rejeição tipada
+OK   M10  TC-AJ-CRD-1    exit=1    desconhecido volta a sair como QUOTA
+OK   M3   TC-AJ-SVC-4    exit=1    o predicado de sobreposição do replayArchive é invertido
+10 mutação(ões); 1 não derrubaram o caso nomeado.

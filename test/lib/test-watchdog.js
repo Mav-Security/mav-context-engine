@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 'use strict';
+const { falhaDeBoot } = require('../_harness/boot.js');
 
 // TC-WDG-1..12 — watchdog de silêncio de fonte contra o MODELO REAL
 // (cds.test, sqlite em memória; contrato 0/42/FAIL).
@@ -62,15 +63,16 @@ const MIN = 60_000;
 
 (async () => {
   const cds = require('@sap/cds');
+  let CAO_BOOT;
   try {
     await Promise.race([
       cds.test(ROOT),
-      new Promise((_, rej) => setTimeout(() => rej(new Error('timeout de boot (90s)')), 90000).unref()),
+      new Promise((_, rej) => { CAO_BOOT = setTimeout(() => rej(new Error('timeout de boot (90s)')), 90000); }),
     ]);
   } catch (e) {
-    say(`SKIP: modelo não bootável localmente via cds.test — ${e.message}`);
-    process.exit(42);
+    falhaDeBoot(e, say, 'modelo');
   }
+  clearTimeout(CAO_BOOT);
 
   const srv = await cds.connect.to('MainService');
   const db = await cds.connect.to('db');

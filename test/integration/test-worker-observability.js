@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 'use strict';
+const { falhaDeBoot } = require('../_harness/boot.js');
 
 // TC-OBS-1/2/6/6b/8/8b/9 — observabilidade do worker contra o BANCO REAL da
 // suíte (sqlite via cds.test): agregado da fila, telemetria com gate de matriz
@@ -47,8 +48,9 @@ const telemetry = require('../../srv/worker/telemetry.js');
 const { createHealthServer } = require('../../srv/worker/health.js');
 
 let failures = 0;
+let passed = 0;
 async function check(name, fn) {
-  try { await fn(); say(`  ok  ${name}`); }
+  try { await fn(); passed++; say(`  ok  ${name}`); }
   catch (e) { failures++; say(`FAIL  ${name}: ${e.message}`); }
 }
 
@@ -67,15 +69,16 @@ function recorder() {
 
 (async () => {
   const cds = require('@sap/cds');
+  let CAO_BOOT;
   try {
     await Promise.race([
       cds.test(ROOT),
-      new Promise((_, rej) => setTimeout(() => rej(new Error('timeout de boot (90s)')), 90000).unref()),
+      new Promise((_, rej) => { CAO_BOOT = setTimeout(() => rej(new Error('timeout de boot (90s)')), 90000); }),
     ]);
   } catch (e) {
-    say(`SKIP: modelo não bootável localmente via cds.test — ${e.message}`);
-    process.exit(42);
+    falhaDeBoot(e, say, 'modelo');
   }
+  clearTimeout(CAO_BOOT);
 
   const db = await cds.connect.to('db');
   const { SELECT, INSERT } = cds.ql;
@@ -315,7 +318,7 @@ function recorder() {
   await check('TC-OBS-9: shutdown fecha o health server e libera a porta', async () => {
     const state = {
       enabled: true, pollIntervalMs: 5000, owner: 'test', platformBinding: true,
-      inFlight: 0, bootAt: Date.now(), lastTickAt: Date.now(), lastReapAt: null,
+      inFlight: 0, bootAt: Date.now(), lastTickAt: Date.now(), lastBeatAt: Date.now(), lastReapAt: null,
       lastTelemetry: null, cycle: 1,
     };
     const h = await createHealthServer({ port: 0, getState: () => state, logger: silent });
@@ -353,5 +356,6 @@ function recorder() {
   });
 
   await clearAll();
+  say(failures === 0 ? `\nOK — ${passed} caso(s), nenhum falhou.\n` : `\n${failures} caso(s) falharam.\n`);
   process.exit(failures === 0 ? 0 : 1);
 })().catch((e) => { say(`FAIL  erro não tratado: ${e.stack}`); process.exit(1); });

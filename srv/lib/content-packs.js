@@ -522,7 +522,7 @@ function localizedTextIndex() {
 }
 
 module.exports = {
-  PACKS_DIR, catalog, byId, assertValid, assertCatalogConsistent, invalidPack, _resetCache, _setPacksDir,
+  PACKS_DIR, catalog, byId, assertValid, _resetCache, _setPacksDir,
   CONTENT_FIELDS, contentOf, normalizeValue, syncPlan, catalogOrder, effectiveConnectorType,
   canonicalText, knownTexts, localizedTextIndex,
 };

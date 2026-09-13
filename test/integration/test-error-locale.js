@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 'use strict';
+const { falhaDeBoot } = require('../_harness/boot.js');
 
 // TC-I18N-1/2/6/7a/7b/8/9/10/11 + TC-AREA-18 — o idioma da TELA chega ao
 // backend, por request HTTP real (cds.test), e o banco continua monolíngue.
@@ -51,8 +52,9 @@ const packs = require('../../srv/lib/content-packs.js');
 const { translationViolations } = require('../../srv/lib/i18n-content.js');
 
 let failures = 0;
+let passed = 0;
 async function check(name, fn) {
-  try { await fn(); say(`  ok  ${name}`); }
+  try { await fn(); passed++; say(`  ok  ${name}`); }
   catch (e) { failures++; say(`FAIL  ${name}: ${e.message}`); }
 }
 
@@ -70,16 +72,17 @@ const PT_ONLY = /[ãõçáéíóúâêôàÃÕÇÁÉÍÓÚÂÊÔÀ]/;
   };
 
   let test;
+  let CAO_BOOT;
   try {
     test = cds.test(ROOT);
     await Promise.race([
       test,
-      new Promise((_, rej) => setTimeout(() => rej(new Error('timeout de boot (90s)')), 90000).unref()),
+      new Promise((_, rej) => { CAO_BOOT = setTimeout(() => rej(new Error('timeout de boot (90s)')), 90000); }),
     ]);
   } catch (e) {
-    say(`SKIP: MainService não bootável localmente via cds.test — ${e.message}`);
-    process.exit(42);
+    falhaDeBoot(e, say, 'MainService');
   }
+  clearTimeout(CAO_BOOT);
 
   const auth = { username: 'probe', password: 'probe' };
   const cfg = (locale) => ({ auth, headers: locale ? { 'accept-language': locale } : {} });
@@ -264,6 +267,28 @@ const PT_ONLY = /[ãõçáéíóúâêôàÃÕÇÁÉÍÓÚÂÊÔÀ]/;
       'a matriz gerenciada deixou de ser gravada no canônico ([ADR-0032])');
   });
 
+  await check('TC-AJ-SVC-5: $select=description SEM name também traduz a matriz (A62)', async () => {
+    // O complemento do before READ acrescenta `origin`, `ruleKey` e
+    // `pack_packId` — mas a identidade da MATRIZ no catálogo é o TEXTO do
+    // `name`, e `name` não entra no complemento. Pedir só `description` devolve
+    // o texto na língua do banco, e a tela lê isso como "a tradução não
+    // funciona" num caso e funciona no outro, sem padrão aparente.
+    const soDescricao = (await GET("/main/RuleMatrices?$select=description&$top=20", 'pt-BR')).data.value;
+    assert.ok(soDescricao.length > 0, 'sem linhas para avaliar');
+    const traduzida = soDescricao.find((m) => m.description === catalogo.description.pt);
+    assert.ok(traduzida,
+      `nenhuma matriz veio traduzida com $select=description sozinho — a identidade do catálogo (name) não entrou no complemento. Amostra: ${JSON.stringify(soDescricao.slice(0, 3))}`);
+
+    // Contrato do $select preservado: só o que foi pedido (mais a chave).
+    const extras = Object.keys(traduzida).filter((k) => !['description', 'ID'].includes(k));
+    assert.deepStrictEqual(extras, [], `o after não removeu o que o before acrescentou — vazou: ${extras.join(', ')}`);
+
+    // Par de controle: com `name` no $select, o que já funcionava continua.
+    const comNome = (await GET("/main/RuleMatrices?$select=name,description&$top=20", 'pt-BR')).data.value;
+    assert.ok(comNome.some((m) => m.description === catalogo.description.pt),
+      'o caminho que já traduzia parou de traduzir');
+  });
+
   // ══ TC-I18N-10/11: paridade e guardas do catálogo ════════════════════════
   await check('TC-I18N-10: NENHUM pack do catálogo tem violação de tradução', async () => {
     // Varre `packs.catalog()` inteiro, e não um `packId` escrito à mão: pack
@@ -353,5 +378,6 @@ const PT_ONLY = /[ãõçáéíóúâêôàÃÕÇÁÉÍÓÚÂÊÔÀ]/;
     assert.strictEqual(vazou.length, 0, 'o after não removeu o pack_packId que o before acrescentou ao $select');
   });
 
+  say(failures === 0 ? `\nOK — ${passed} caso(s), nenhum falhou.\n` : `\n${failures} caso(s) falharam.\n`);
   process.exit(failures === 0 ? 0 : 1);
 })().catch((e) => { say(`FAIL  erro não tratado: ${e.stack}`); process.exit(1); });

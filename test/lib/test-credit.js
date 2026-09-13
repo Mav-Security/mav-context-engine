@@ -127,6 +127,35 @@ const iso = (y, m, d) => new Date(Date.UTC(y, m - 1, d)).toISOString();
     assert.strictEqual(credit.degradeFactorFor('t-free', NOW), 1);
   });
 
+  await check('TC-AJ-CRD-1: plano DESCONHECIDO não sai do extrato como QUOTA (A45)', async () => {
+    // `!conhecido || plan === 'FREE'` junta duas coisas diferentes: "opera sob
+    // cota por desenho" e "não sei qual é o plano deste tenant". O contrato de
+    // `docs/api/06_Credito_e_Consumo.md` manda o segundo sair como extrato
+    // INDISPONÍVEL, como o ramo irmão já faz para concessões indisponíveis —
+    // dizer QUOTA é afirmar um regime comercial que ninguém verificou.
+    credit._clearCache();
+    credit._setPlatformReader({ readCreditGrants: async () => null, listTenantSettings: async () => [] });
+    const deps = {
+      // Plataforma fora e tenant sem linha: é o estado que `limitsFor` declara.
+      limitsFor: async () => ({ plan: null, conhecido: false }),
+      readCounters: async () => [{ period: '2026-08', metric: 'scanRuns', value: 5 }],
+    };
+    const s = await credit.statement(deps, { tenant: 't-desconhecido', logger: silent, now: NOW });
+    assert.notStrictEqual(s.mode, 'QUOTA',
+      'plano desconhecido saiu como QUOTA — o extrato afirma um regime comercial que ninguém verificou');
+    assert.strictEqual(s.balance, null, 'sem plano conhecido não há saldo a afirmar');
+    assert.ok(s.lines.length >= 5, 'as linhas físicas continuam no extrato (transparência)');
+
+    // Par de controle: FREE conhecido CONTINUA em QUOTA — a correção não pode
+    // levar junto o caso que está certo.
+    credit._clearCache();
+    const s2 = await credit.statement(
+      { ...deps, limitsFor: async () => ({ plan: 'FREE', conhecido: true }) },
+      { tenant: 't-free-2', logger: silent, now: NOW }
+    );
+    assert.strictEqual(s2.mode, 'QUOTA', 'FREE conhecido deixou de operar sob cota');
+  });
+
   await check('TC-CRD-7 [M5]: o fator EXPIRA — recarga volta a valer sem reiniciar nada', async () => {
     credit._clearCache();
     credit._setPlatformReader({
@@ -313,7 +342,7 @@ const iso = (y, m, d) => new Date(Date.UTC(y, m - 1, d)).toISOString();
   });
 
   // Anti-vacuidade da suíte: caso removido/engolido tem de derrubar o exit code.
-  const CASOS_ESPERADOS = 13;
+  const CASOS_ESPERADOS = 14;   // +1: TC-AJ-CRD-1 (A45)
   const executados = passed + failures;
   if (executados !== CASOS_ESPERADOS) {
     failures++;

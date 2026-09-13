@@ -175,10 +175,10 @@ function redact(contexto, { tenant }) {
 function _clearCatalog() { _pessoais = null; }
 
 module.exports = {
-  redact, chavesPessoais, pseudonimo, MASKING_PROFILE, _clearCatalog,
+  redact, chavesPessoais, pseudonimo, MASKING_PROFILE,
   // Exportadas para a conversa (PLAN §4.4): a pergunta e cada mensagem do
   // histórico são texto livre do usuário e passam pela MESMA varredura do
   // grounding — é o que faz a pergunta que cita um e-mail e a evidência que
   // contém o e-mail convergirem no mesmo pseudônimo (P7).
-  redigirTexto, redigirTextoComDicionario, PADROES_LIVRES,
+  redigirTexto, redigirTextoComDicionario,
 };

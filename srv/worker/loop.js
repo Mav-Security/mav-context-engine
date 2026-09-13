@@ -19,6 +19,9 @@ const executors = require('./executors');
 const policies = require('./policies');
 const telemetry = require('./telemetry');
 
+const cds = require('@sap/cds');
+const LOG = cds.log('loop');
+
 /** Token de posse: identifica ESTE processo/instância nas escritas com fencing. */
 function makeOwner() {
   const instance = process.env.CF_INSTANCE_INDEX ?? '0';
@@ -47,10 +50,14 @@ function logTerminalFailure(logger, fields) {
  *
  * @param {object} deps
  *   - `listTenants()` → Promise<Array<{tenantId}>>
- *   - `withTenant(tenantId, fn)` → executa `fn(db)` no contexto do tenant
+ *   - `withTenant(tenantId, fn)` → abre UMA transação no contexto do tenant,
+ *     executa `fn(db)` e comita ao fim (rollback se `fn` lançar). O ciclo a
+ *     chama uma vez por unidade de trabalho — claim, renovação de lease,
+ *     execução e fecho —, nunca uma vez por job inteiro: é o commit de cada
+ *     unidade que torna o estado da fila visível fora deste processo.
  *   - `logger`, `owner`, `config`
  */
-function createLoop({ listTenants, withTenant, logger = console, owner = makeOwner(), config = {} }) {
+function createLoop({ listTenants, withTenant, logger = LOG, owner = makeOwner(), config = {} }) {
   const cfg = {
     leaseSeconds: Number(config.leaseSeconds) > 0 ? Number(config.leaseSeconds) : 60,
     backoffBaseSeconds: Number(config.backoffBaseSeconds) > 0 ? Number(config.backoffBaseSeconds) : 30,
@@ -76,6 +83,13 @@ function createLoop({ listTenants, withTenant, logger = console, owner = makeOwn
    * Fecha SEMPRE com fencing; `false` no fecho = posse perdida (o reaper já
    * requeueou e outro dono assumiu) → loga e **não** reporta sucesso.
    *
+   * NÃO recebe `db`: abre uma transação por UNIDADE DE TRABALHO (renovação,
+   * execução, fecho). Enquanto as três corriam na mesma root tx do claim,
+   * (a) a renovação de lease não era visível ao reaper de outro processo, que
+   * requeueava job vivo; (b) o fecho comitava junto com o que o executor já
+   * tinha escrito, então uma falha depois de um efeito parcial persistia esse
+   * efeito; e (c) nenhum observador via o claim enquanto o job corria.
+   *
    * `subdomain` atravessa até o ctx do executor por exigência do ADR-0023: é o
    * que permite resolver a destination da fonte na subaccount DO ASSINANTE. O
    * worker continua sem saber o que é SCAN — só carrega a identidade do tenant.
@@ -84,7 +98,7 @@ function createLoop({ listTenants, withTenant, logger = console, owner = makeOwn
    * re-clampa as janelas do payload, e o clamp precisa do tier para saber quais
    * são os defaults quando um valor está ausente ou fora da faixa.
    */
-  async function runJob(db, tenantId, job, subdomain, plan) {
+  async function runJob(tenantId, job, subdomain, plan) {
     inFlight.set(job.ID, { tenantId, owner: job.owner });
     const controller = new AbortController();
     const startedAt = Date.now();
@@ -97,11 +111,11 @@ function createLoop({ listTenants, withTenant, logger = console, owner = makeOwn
         // Comportamento permanente (P7): kind sem dono falha limpo e some da
         // fila ao esgotar tentativas — nunca fica preso em RUNNING.
         logger.warn(`[worker] sem executor para kind='${job.kind}' (job ${job.ID}) — falhando com retry`);
-        const r = await queue.fail(db, {
+        const r = await withTenant(tenantId, (db) => queue.fail(db, {
           ID: job.ID, owner: job.owner, error: 'no_executor_for_kind', retry: true,
           attempts: job.attempts, maxAttempts: job.maxAttempts,
           backoffBaseSeconds: cfg.backoffBaseSeconds, logger,
-        });
+        }));
         if (r === false) logger.warn(`[worker] posse perdida ao falhar ${job.ID} — ignorando`);
         if (r !== false && r.outcome === 'failed') {
           // `job.attempts` JÁ é a tentativa em curso: o claim incrementa e
@@ -116,10 +130,12 @@ function createLoop({ listTenants, withTenant, logger = console, owner = makeOwn
       }
 
       // Renovação a 1/3 do lease: o reaper só alcança processo morto ou travado.
+      // Em transação PRÓPRIA e curta — renovação presa na transação do executor
+      // não é visível a outro processo, e o reaper de lá requeueia job vivo.
       const renewMs = Math.max(1000, Math.floor((cfg.leaseSeconds * 1000) / 3));
       renewTimer = setInterval(async () => {
         try {
-          const alive = await queue.renewLease(db, { ID: job.ID, owner: job.owner, leaseSeconds: cfg.leaseSeconds, logger });
+          const alive = await withTenant(tenantId, (db) => queue.renewLease(db, { ID: job.ID, owner: job.owner, leaseSeconds: cfg.leaseSeconds, logger }));
           if (!alive) {
             logger.warn(`[worker] posse do job ${job.ID} perdida (lease vencida e requeueada) — abortando execução`);
             controller.abort(new Error('lease_lost'));
@@ -141,12 +157,15 @@ function createLoop({ listTenants, withTenant, logger = console, owner = makeOwn
         capTimer.unref?.();
       });
 
+      // Transação do EXECUTOR: o que ele escreve comita junto, e só isso. Uma
+      // falha no meio desfaz o efeito parcial dele sem levar o fecho junto.
       await Promise.race([
-        executor(job, { tenant: tenantId, subdomain, plan, db, logger, signal: controller.signal }),
+        withTenant(tenantId, (db) => executor(job, { tenant: tenantId, subdomain, plan, db, logger, signal: controller.signal })),
         capped,
       ]);
 
-      const ok = await queue.complete(db, { ID: job.ID, owner: job.owner, logger });
+      // Transação do FECHO, separada: é ela que o observador externo enxerga.
+      const ok = await withTenant(tenantId, (db) => queue.complete(db, { ID: job.ID, owner: job.owner, logger }));
       if (!ok) {
         logger.warn(`[worker] job ${job.ID} concluído mas posse já era de outro dono — sucesso NÃO reportado`);
         return { outcome: 'lost' };
@@ -154,11 +173,14 @@ function createLoop({ listTenants, withTenant, logger = console, owner = makeOwn
       logger.info(`[worker] job ${job.ID} (${job.kind}) concluído em ${Date.now() - startedAt}ms`);
       return { outcome: 'completed' };
     } catch (e) {
-      const r = await queue.fail(db, {
+      // Fecho de falha em transação própria: roda DEPOIS do rollback da
+      // transação do executor, então `attempts+1` e `lastError` sobrevivem ao
+      // que o executor tiver desfeito.
+      const r = await withTenant(tenantId, (db) => queue.fail(db, {
         ID: job.ID, owner: job.owner, error: e, retry: true,
         attempts: job.attempts, maxAttempts: job.maxAttempts,
         backoffBaseSeconds: cfg.backoffBaseSeconds, logger,
-      });
+      }));
       if (r === false) {
         logger.warn(`[worker] posse perdida ao registrar falha de ${job.ID}`);
         return { outcome: 'lost' };
@@ -193,15 +215,17 @@ function createLoop({ listTenants, withTenant, logger = console, owner = makeOwn
       // `subdomain` — daqui ele viaja até o resolvedor de fonte (ADR-0023).
       const subdomain = t?.subdomain;
       try {
-        await withTenant(tenantId, async (db) => {
-          const job = await queue.claim(db, { owner, leaseSeconds: cfg.leaseSeconds, logger });
-          if (!job) return;
-          summary.claimed++;
-          const { outcome } = await runJob(db, tenantId, job, subdomain, t?.plan);
-          if (outcome === 'completed') summary.completed++;
-          else if (outcome === 'lost') summary.lost++;
-          else summary.failed++;
-        });
+        // (1) O claim vive numa transação PRÓPRIA e comita antes de o executor
+        //     começar: é o commit que torna `RUNNING`/`lockedBy`/`attempts+1`
+        //     visível ao reaper de outro processo, ao /health e ao operador.
+        const job = await withTenant(tenantId, (db) => queue.claim(db, { owner, leaseSeconds: cfg.leaseSeconds, logger }));
+        if (!job) continue;
+        summary.claimed++;
+        // (2) Execução e fecho abrem as transações deles (ver `runJob`).
+        const { outcome } = await runJob(tenantId, job, subdomain, t?.plan);
+        if (outcome === 'completed') summary.completed++;
+        else if (outcome === 'lost') summary.lost++;
+        else summary.failed++;
       } catch (e) {
         logger.warn(`[worker] ciclo do tenant ${tenantId} falhou:`, e.message);
       }
@@ -322,4 +346,4 @@ function createLoop({ listTenants, withTenant, logger = console, owner = makeOwn
   return { owner, config: cfg, tick, reapTick, policyTick, telemetryTick, releaseInFlight, inFlight, runJob };
 }
 
-module.exports = { createLoop, makeOwner };
+module.exports = { createLoop,};

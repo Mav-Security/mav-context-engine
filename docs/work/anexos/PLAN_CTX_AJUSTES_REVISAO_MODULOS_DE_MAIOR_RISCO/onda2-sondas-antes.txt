@@ -1,0 +1,28 @@
+# ONDA 2 — saída das sondas ANTES da correção (2026-09-12)
+# Cada bloco é a suíte rodada contra o código atual: a sonda TEM de reprovar.
+
+== test/integration/test-worker-lifecycle.js
+FAIL  TC-AJ-WRK-2: com a tx de produção, o claim é visível durante a execução (A4): nenhuma transação comitou antes de o executor começar (tx.abriu → executor.entrou)
+  ok  TC-AJ-WRK-2b: com a tx de produção, o fecho de falha sobrevive ao crash do executor (A4)
+FAIL  TC-AJ-WRK-3: tick sobreposto não reivindica — 1 claim por tenant (A16): guarda de reentrância ausente em srv/worker/index.js (A16)
+2 caso(s) falharam.
+exit=1
+
+== test/lib/test-worker-health.js
+FAIL  TC-AJ-WRK-1: job longo em voo → 200, e o batimento é quem prova a vida (A2): job longo em voo NÃO pode virar restart do CF
+1 caso(s) falharam.
+exit=0
+
+== test/lib/test-push-port.js
+FAIL  TC-AJ-PSH-2: commit que rejeita → 5xx e nenhum job sobrevivente, nunca 202 (A13+A20): commit que falha tem de virar 5xx para o broker REENTREGAR — veio 202 {"accepted":1,"job":"1c868fa5-b6ee-4620-a17b-bfe781bea337"}
+FALHOU — 1 de 12 caso(s).
+exit=0
+
+== test/lib/test-archive.js
+FAIL  TC-AJ-ARC-2: reexecução do MESMO job reconhece o STORED e avança o watermark (A10): a reexecução não avançou o watermark (null) — a janela fica presa e o expurgo com ela
+FALHOU — 1 de 13 caso(s).
+exit=0
+
+== test/integration/test-extraction-pipeline.js
+FAIL  TC-AJ-EXT-1: o catch do run abandonado NÃO sobrescreve o COMPLETED do autoritativo (A37): AssertionError [ERR_ASSERTION]: o catch do run abandonado sobrescreveu o fecho autoritativo: extração ficou FAILED
+1 caso(s) falharam.

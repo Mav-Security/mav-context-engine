@@ -1,0 +1,196 @@
+== LINHA DE BASE (sem mutação)
+   VERDE  tools/test-verbos-runtime.js  exit=0
+   VERDE  tools/test-write.js  exit=0
+
+== M1 (S34) — apps/shared/odata-transport.js: o texto do PROTOCOLO de volta como mensagem da caixa
+   caso alvo : TC-AJ-SHC-34   suíte: tools/test-write.js
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-AJ-SHC-34: 502 sem corpo tipado NÃO vira texto de caixa (B42/S34): a mensagem do erro é "502 Bad Gateway" — é ela que a caixa mostra, e '502 Bad Gateway' é texto do PROTOCOLO, não do produto; a frase pertence ao bundle
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=ffe7ed387645cb12
+
+== M2 (S37) — apps/shared/odata-transport.js: 2xx não-JSON de volta a `{_raw: texto}`
+   caso alvo : TC-AJ-SHC-37a   suíte: tools/test-write.js
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-AJ-SHC-37a: 200 com HTML é quebra de CONTRATO, não `{_raw}` (B115/S37): a página de login do approuter entrou como DADO ({"_raw":"<!DOCTYPE html><html>Login</html>"}): o diálogo de vincular abre com lista vazia e a tela afirma 'não há nenhum' para uma leitura que nunca chegou ao serviço
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=ffe7ed387645cb12
+
+== M3 (S37) — apps/ctx-sources/webapp/ext/lib/write.js: a segunda cópia do transporte de volta no write.js
+   caso alvo : TC-AJ-SHC-37b   suíte: tools/test-write.js
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-AJ-SHC-37b: o transporte tem UMA sede, e os dois apps a usam (B115/S37): o transporte continua em duas cópias — a correção de contrato precisaria ser feita duas vezes, e é assim que as duas divergem: write.js ainda define function readBody
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=fcb2f7dbcb85f074
+
+== M4 (S35) — apps/ctx-runs/webapp/ext/ExtractionActions.js: refreshList de volta ao try/catch só SÍNCRONO
+   caso alvo : TC-AJ-SHC-35   suíte: tools/test-verbos-runtime.js
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-AJ-SHC-35 repinte que REJEITA não vira rejeição solta (B85/S35):
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=fa26e92ad680671e
+
+== M5 (S36) — apps/ctx-runs/webapp/ext/ExtractionActions.js: ML19 — o 409 sem `onConflict`
+   caso alvo : TC-AJ-SHC-36   suíte: tools/test-verbos-runtime.js
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-AJ-SHC-36 a action de extração é CLICÁVEL, e o 409 recarrega a lista (B89/S36):
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=fa26e92ad680671e
+
+== M6 (S38) — apps/ctx-runs/webapp/ext/ExtractionActions.js: ML25 — a escolha inválida de volta ao MessageBox
+   caso alvo : TC-AJ-SHC-38   suíte: tools/test-verbos-runtime.js
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-AJ-SHC-38 validação do pedido marca o CAMPO, não abre modal (B138/S38):
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=fa26e92ad680671e
+
+== M7 (S39) — apps/shared/base-controller-core.js: o cache de fragmento guardando a promessa REJEITADA
+   caso alvo : TC-AJ-SHC-39   suíte: tools/test-verbos-runtime.js
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-AJ-SHC-39 o cache de fragmento guarda só o SUCESSO (B143/S39): a 2ª chamada recebeu a MESMA rejeição da 1ª (cargas pedidas: 1): a promessa rejeitada ficou no cache e o diálogo está condenado até o usuário recarregar a página — um soluço de rede virou defeito permanente
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=f308cc3258ac3d48
+
+== M8 (S40) — apps/shared/base-controller-core.js: MP19 — a MESMA falta de descarte, medida pelo copiloto
+   caso alvo : TC-AJ-SHC-40   suíte: tools/test-verbos-runtime.js
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-AJ-SHC-40 dois cliques depois de a carga falhar: o 2º abre (B88/S40):
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=f308cc3258ac3d48
+
+== M9 (S41) — apps/shared/date-format.js: entrada ilegível de volta ao texto CRU
+   caso alvo : TC-AJ-SHC-41   suíte: tools/test-verbos-runtime.js
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-AJ-SHC-41 a data tem UM formatador, e ele diz o mesmo nos três (B117/S41):
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=9458a7a69e9e0f25
+
+== M10 (S42) — apps/ctx-notify/webapp/controller/Settings.controller.js: o `_t` local de volta, com o bundle por promessa
+   caso alvo : TC-AJ-SHC-42   suíte: tools/test-verbos-runtime.js
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-AJ-SHC-42 o tradutor do ctx-notify não devolve a CHAVE (B120/S42): o `_t` local ainda decide pelo `_oBundle` preenchido por promessa: antes de ela resolver, a tela mostra `digestOnDone` no lugar do texto — e o corpo comum já tem um `t()` que relê o bundle a cada chamada
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=423679c34652d5ab
+
+== M11 (S43) — apps/ctx-rules/webapp/controller/RuleObjectPage.controller.js: M-B-2 — o ramo do forceSelection reduzido a setSelectedKey
+   caso alvo : TC-AJ-SHC-43   suíte: tools/test-verbos-runtime.js
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-AJ-SHC-43 o ramo do `forceSelection` é EXECUTADO e asseverado (B86/S43): a chave VAZIA foi aplicada por ["setSelectedKey:"]: `setSelectedKey("")` limpa a seleção e deixa o campo em branco — a tela mostra 'campo por preencher' onde o dado diz 'qualquer fonte', que é o default do produto
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=20adc317e8ee5821
+
+== M12 (S44) — apps/shared/base-controller-core.js: MP18 — o null-guard do getBundle do core
+   caso alvo : TC-CEN-12   suíte: tools/test-verbos-runtime.js
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-CEN-12 o `onInit` DE VERDADE — a tela destrava, o gating vem do backend e uma falha não deixa busy preso:
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=f308cc3258ac3d48
+
+== M13 (S45) — apps/ctx-copilot/webapp/controller/Copilot.controller.js: ML2 — o catch de _loadStats mantendo o agregado anterior
+   caso alvo : TC-CEN-6   suíte: tools/test-verbos-runtime.js
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-CEN-6 Desempenho em DIÁLOGO — fechado por default, carregado uma vez, e os números são da conversa aberta:
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=6fd782a9baeeac39
+
+== M14 (S46) — apps/ctx-sources/webapp/ext/controller/SystemsListExt.js: ML21a — guarda de lote do excluir sistema
+   caso alvo : V3f   suíte: tools/test-verbos-runtime.js
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  V3f excluir sistema — guard de lote (2 linhas): avisa em vez de apagar a primeira:
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=14529df9ffdf7e35
+
+== M15 (S46) — apps/ctx-sources/webapp/ext/controller/SourcesListExt.js: ML21b — guarda de lote do vincular sistema
+   caso alvo : V4b   suíte: tools/test-verbos-runtime.js
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  V4b vincular sistema — guard de lote (2 fontes): avisa em vez de abrir para a primeira:
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=b6576f0c80b754fd
+
+== M16 (S46) — apps/ctx-sources/webapp/ext/controller/SourcesListExt.js: ML21c — guarda de lote do desvincular sistema
+   caso alvo : V5e   suíte: tools/test-verbos-runtime.js
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  V5e desvincular sistema — guard de lote (2 fontes): avisa em vez de soltar a primeira:
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=b6576f0c80b754fd
+
+== M17 (S46) — apps/ctx-sources/webapp/ext/controller/SourcesListExt.js: ML21d — guarda de lote do ligar/desligar fonte
+   caso alvo : V6c   suíte: tools/test-verbos-runtime.js
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  V6c ligar/desligar fonte — guard de lote (2 fontes): avisa em vez de alternar a primeira:
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=b6576f0c80b754fd
+
+== M18 (S46) — apps/ctx-sources/webapp/ext/controller/SourcesListExt.js: ML21e — guarda de lote do editar cadência
+   caso alvo : V7b   suíte: tools/test-verbos-runtime.js
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  V7b editar cadência — guard de lote (2 fontes): avisa em vez de abrir para a primeira:
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=b6576f0c80b754fd
+
+== M20 (S47) — apps/ctx-matrices/webapp/service/Backend.js: o id de rota volta a virar URL sem conferência
+   caso alvo : TC-AJ-SHC-47a   suíte: tools/test-verbos-runtime.js
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-AJ-SHC-47a o id inválido é recusado ANTES de virar URL (ctx-matrices/Backend): o id forjado virou chave de URL sem recusa: o app leria e escreveria em OUTRA entidade com o papel do usuário
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=7532349ddb683c89
+
+== M21 (S47) — apps/shared/odata-transport.js: a retentativa de CSRF vira LAÇO
+   caso alvo : TC-AJ-SHC-47b   suíte: tools/test-verbos-runtime.js
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-AJ-SHC-47b a 2ª falha de CSRF NÃO gera terceira tentativa (transporte): o 403 com `Required` gerou 11 requisições: a retentativa virou LAÇO contra o servidor, e cada clique do usuário multiplica por dois
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=ffe7ed387645cb12
+
+== M22 (S47) — apps/shared/base-controller-core.js: o `confirm` do core aceitando CANCELAR como sim
+   caso alvo : TC-AJ-SHC-47c   suíte: tools/test-verbos-runtime.js
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-AJ-SHC-47c `confirm` do corpo comum devolvendo CANCEL ABORTA: `confirm` devolveu true para quem clicou em CANCELAR: todo verbo destrutivo do shell decide por este booleano
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=f308cc3258ac3d48
+
+== M23 (S47) — apps/ctx-matrices/webapp/controller/MatrixObjectPage.controller.js: alterações não salvas deixam de bloquear a saída
+   caso alvo : TC-AJ-SHC-47d   suíte: tools/test-verbos-runtime.js
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-AJ-SHC-47d alterações não salvas BLOQUEIAM a saída (ctx-matrices): a tela saiu com alterações não salvas depois de o usuário CANCELAR a saída: o trabalho em curso foi descartado sem ninguém mandar
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=da5e6568cfe90441
+
+== M24 (S47) — apps/ctx-matrices/webapp/controller/MatrixObjectPage.controller.js: `sortOrder` negativo passa a ser aceito
+   caso alvo : TC-AJ-SHC-47e   suíte: tools/test-verbos-runtime.js
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-AJ-SHC-47e `sortOrder` e cooldown NEGATIVOS são recusados no campo (ctx-matrices):
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=da5e6568cfe90441
+
+== M25 (S47) — apps/ctx-matrices/webapp/controller/MatrixObjectPage.controller.js: cadência ilegível passa a virar PATCH
+   caso alvo : TC-AJ-SHC-47f   suíte: tools/test-verbos-runtime.js
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-AJ-SHC-47f cadência inválida é recusada no campo, e não vira PATCH (ctx-matrices): a cadência ilegível virou PATCH: ["RuleMatrices","ID=M-B",{"digestEveryMinutes":null}]
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=da5e6568cfe90441
+
+== M26 (S47) — apps/ctx-matrices/webapp/model/Lifecycle.js: matriz nunca publicada volta a ser `draft`
+   caso alvo : TC-AJ-SHC-47g   suíte: tools/test-verbos-runtime.js
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-AJ-SHC-47g matriz sem versão publicada é `never`, nunca `draft` (Lifecycle): matriz nunca publicada saiu como 'draft': a tela fala de uma versão publicada que não existe
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=0fd34225e1b5fea1
+
+== M27 (S47) — apps/ctx-onboarding/webapp/controller/Wizard.controller.js: o assistente segue sem candidata escolhida
+   caso alvo : TC-AJ-SHC-47h   suíte: tools/test-verbos-runtime.js
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-AJ-SHC-47h o assistente recusa continuar sem candidata e sem grupo (ctx-onboarding):
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=ddbc0af64de676dc
+
+== M28 (S47) — apps/ctx-notify/webapp/controller/Settings.controller.js: o teto do template deixa de ser cobrado
+   caso alvo : TC-AJ-SHC-47i   suíte: tools/test-verbos-runtime.js
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-AJ-SHC-47i o teto do template do ctx-notify é respeitado, e o token obrigatório também:
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=423679c34652d5ab
+
+== RESUMO
+OK   M1   S34  TC-AJ-SHC-34     exit=1    o texto do PROTOCOLO de volta como mensagem da caixa
+OK   M2   S37  TC-AJ-SHC-37a    exit=1    2xx não-JSON de volta a `{_raw: texto}`
+OK   M3   S37  TC-AJ-SHC-37b    exit=1    a segunda cópia do transporte de volta no write.js
+OK   M4   S35  TC-AJ-SHC-35     exit=1    refreshList de volta ao try/catch só SÍNCRONO
+OK   M5   S36  TC-AJ-SHC-36     exit=1    ML19 — o 409 sem `onConflict`
+OK   M6   S38  TC-AJ-SHC-38     exit=1    ML25 — a escolha inválida de volta ao MessageBox
+OK   M7   S39  TC-AJ-SHC-39     exit=1    o cache de fragmento guardando a promessa REJEITADA
+OK   M8   S40  TC-AJ-SHC-40     exit=1    MP19 — a MESMA falta de descarte, medida pelo copiloto
+OK   M9   S41  TC-AJ-SHC-41     exit=1    entrada ilegível de volta ao texto CRU
+OK   M10  S42  TC-AJ-SHC-42     exit=1    o `_t` local de volta, com o bundle por promessa
+OK   M11  S43  TC-AJ-SHC-43     exit=1    M-B-2 — o ramo do forceSelection reduzido a setSelectedKey
+OK   M12  S44  TC-CEN-12        exit=1    MP18 — o null-guard do getBundle do core
+OK   M13  S45  TC-CEN-6         exit=1    ML2 — o catch de _loadStats mantendo o agregado anterior
+OK   M14  S46  V3f              exit=1    ML21a — guarda de lote do excluir sistema
+OK   M15  S46  V4b              exit=1    ML21b — guarda de lote do vincular sistema
+OK   M16  S46  V5e              exit=1    ML21c — guarda de lote do desvincular sistema
+OK   M17  S46  V6c              exit=1    ML21d — guarda de lote do ligar/desligar fonte
+OK   M18  S46  V7b              exit=1    ML21e — guarda de lote do editar cadência
+OK   M20  S47  TC-AJ-SHC-47a    exit=1    o id de rota volta a virar URL sem conferência
+OK   M21  S47  TC-AJ-SHC-47b    exit=1    a retentativa de CSRF vira LAÇO
+OK   M22  S47  TC-AJ-SHC-47c    exit=1    o `confirm` do core aceitando CANCELAR como sim
+OK   M23  S47  TC-AJ-SHC-47d    exit=1    alterações não salvas deixam de bloquear a saída
+OK   M24  S47  TC-AJ-SHC-47e    exit=1    `sortOrder` negativo passa a ser aceito
+OK   M25  S47  TC-AJ-SHC-47f    exit=1    cadência ilegível passa a virar PATCH
+OK   M26  S47  TC-AJ-SHC-47g    exit=1    matriz nunca publicada volta a ser `draft`
+OK   M27  S47  TC-AJ-SHC-47h    exit=1    o assistente segue sem candidata escolhida
+OK   M28  S47  TC-AJ-SHC-47i    exit=1    o teto do template deixa de ser cobrado
+
+27 mutação(ões); 0 não derrubaram o caso nomeado.

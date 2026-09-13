@@ -42,6 +42,40 @@ const OBRIGATORIOS = [
   },
 ];
 
+/** Piso anti-vacuidade: lista de obrigatórios vazia é guarda sem corpus. */
+const PISO_ARTEFATOS = 1;
+
+/**
+ * A guarda prova que MORDE antes de julgar (contrato de guarda §4.3).
+ *
+ * Positivo: artefato inexistente é acusado. Negativo: artefato presente e
+ * NÃO vazio passa — sem esse controle, endurecer a checagem de tamanho
+ * reprovaria um build correto.
+ */
+function selfTest() {
+  let falhas = 0;
+  const existe = (p) => fs.existsSync(p) && fs.statSync(p).size > 0;
+  if (existe(path.join(ROOT, 'arquivo-que-nao-existe-' + Date.now() + '.tgz'))) {
+    falhas += 1;
+    process.stderr.write('FAIL  self-test: um caminho inexistente passou como artefato presente\n');
+  }
+  if (!existe(path.join(ROOT, 'package.json'))) {
+    falhas += 1;
+    process.stderr.write('FAIL  self-test: um arquivo que EXISTE e não é vazio foi dado como ausente\n');
+  }
+  if (OBRIGATORIOS.length < PISO_ARTEFATOS) {
+    falhas += 1;
+    process.stderr.write('FAIL  self-test: a lista de artefatos obrigatórios está vazia — a guarda mediria o vácuo\n');
+  }
+  if (falhas) {
+    process.stderr.write('[check-build] self-test FALHOU — ' + falhas + ' caso(s).\n');
+    process.exit(1);
+  }
+  console.log('[check-build] self-test OK — 1 mutação detectada, 2 controles negativos limpos');
+}
+
+selfTest();
+
 const faltando = [];
 for (const item of OBRIGATORIOS) {
   const abs = path.join(ROOT, item.caminho);

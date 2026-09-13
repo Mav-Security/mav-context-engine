@@ -57,7 +57,14 @@ const DEFAULT_EVERY_HOURS = 24;
 /** Janela de `ConsumptionCounters` — knob de PLATAFORMA (insumo de billing). */
 const DEFAULT_COUNTERS_MONTHS = 24;
 
-const num = (v, d) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : d);
+// Leitor ESTRITO, numa sede só (`srv/lib/env-num.js`): `'12e5'`, `'1.5'` e
+// `'0x10'` caem no default declarado em vez de virarem 1.200.000, fração e 16.
+// `RETENTION_BATCH_SIZE` chega a `.limit(batch)`, então a permissividade do
+// `Number()` viajava direto para o driver (A116).
+const { inteiroPositivo: num } = require('./env-num.js');
+
+const cds = require('@sap/cds');
+const LOG = cds.log('retention');
 
 /**
  * Meses da janela de counters — aceita QUALQUER inteiro, inclusive 0 e
@@ -78,7 +85,11 @@ const monthsEnv = (v, d) => (Number.isFinite(Number(v)) && String(v).trim() !== 
  *   `fallbackKey` usada quando `key` é NULA na linha
  *   `knob`        knob por tenant (REGISTRY) que dimensiona a janela
  *   `where`       guarda: o que NUNCA entra no lote (estados vivos)
- *   `antiJoin`    linha sobrevive se referenciada por outra entidade
+ *   `antiJoin`    linha sobrevive se referenciada por outra entidade (olha as
+ *                 FILHAS: `{ entity, fk }` onde `fk` aponta para esta entidade)
+ *   `paiVivo`     linha sobrevive enquanto o PAI que ela explica existir — o
+ *                 sentido inverso do `antiJoin`: `{ entity, fk }` onde `fk` é a
+ *                 coluna DESTA entidade que aponta para `entity`
  *   `nullify`     arestas ANULA do mapa de integridade: `[{ entity, fk }]` cujo
  *                 `fk` é zerado para as linhas do lote antes do DELETE
  *   `cursor`      pagina por (key, ID) — obrigatório quando o anti-join pode
@@ -113,9 +124,20 @@ const RETENTION_OWNED = Object.freeze({
   // trace de achado expurgado não explica nada a ninguém, e o efeito de perder
   // um trace é um cache miss, nunca um dado errado. `createdAt` é o carimbo da
   // geração (o trace é sempre mais novo que o achado que ele explica).
+  // O `paiVivo` é o que faz a ordem declarada acima valer de fato (A63). As duas
+  // entradas usam o MESMO knob com chaves temporais DIFERENTES — `createdAt` no
+  // trace, `detectedAt` no achado — e o trace é sempre mais novo que o achado
+  // que ele explica (é o próprio comentário acima que diz isso). Sem o
+  // anti-join, o achado vence primeiro, sai, e o trace fica apontando para um id
+  // que não existe mais: a trilha some justamente do lado que ela deveria
+  // explicar. Com ele, o trace só sai quando o achado já saiu — ou quando nunca
+  // houve achado (trace de chat, com `finding` nulo por desenho do ADR-0038).
+  // `cursor` é obrigatório com anti-join: um lote inteiro pode ser retido.
   'mav.context.AiTraces': {
     key: 'createdAt',
     knob: 'RETENTION_FINDINGS_DAYS',
+    paiVivo: { entity: 'mav.context.Findings', fk: 'finding_ID' },
+    cursor: true,
   },
 
   // A conversa é o último elo da cadeia da IA: sai depois das mensagens e dos
@@ -176,10 +198,18 @@ const RETENTION_OWNED = Object.freeze({
   },
 
   // `NEW` fica: é trabalho pendente que o digest ainda vai entregar.
+  // `cascade` é o outro lado do `paiVivo` do trace, e os dois juntos são o
+  // conserto do A63. Sozinho, o `paiVivo` só INVERTE o defeito: o trace espera o
+  // achado, o achado sai depois dele no mesmo sweep, e o trace fica órfão até o
+  // sweep seguinte. Com o cascade, o acessório sai NO MESMO ATO que o principal
+  // — que é o que a ordem declarada no cabeçalho promete ("cada DELETE encontra
+  // vazio o conjunto que o referenciava") e o que nenhuma das duas janelas
+  // conseguia garantir sozinha, porque as chaves temporais são diferentes.
   'mav.context.Findings': {
     key: 'detectedAt',
     knob: 'RETENTION_FINDINGS_DAYS',
     where: { status: { in: ['NOTIFIED', 'SUPPRESSED'] } },
+    cascade: [{ entity: 'mav.context.AiTraces', fk: 'finding_ID' }],
   },
 
   // `PENDING` fica: notificação em voo. `sentAt` é NULO em PENDING e também no
@@ -212,7 +242,7 @@ const RETENTION_OWNED = Object.freeze({
   'mav.context.Jobs': {
     key: 'modifiedAt',
     knob: 'RETENTION_JOBS_DAYS',
-    where: { status: { in: ['COMPLETED', 'FAILED'] } },
+    where: { status: { in: queue.TERMINAL } },
   },
 
   // `period` é String(7) 'YYYY-MM': cutoff LEXICOGRÁFICO, nunca Timestamp.
@@ -354,7 +384,7 @@ function _setPlatformReader(r) { _reader = r; }
 async function schedule(db, ctx = {}) {
   const cds = require('@sap/cds');
   const { SELECT } = cds.ql;
-  const logger = ctx.logger || console;
+  const logger = ctx.logger || LOG;
   const now = ctx.now ?? Date.now();
 
   const vivo = await db.run(
@@ -459,7 +489,9 @@ async function purgeEntity(db, cds, entity, spec, { predicado, batch, signal, lo
       break;
     }
 
-    let q = SELECT.from(entity).columns('ID', spec.key).limit(batch);
+    const colunas = ['ID', spec.key];
+    if (spec.paiVivo) colunas.push(spec.paiVivo.fk);
+    let q = SELECT.from(entity).columns(...colunas).limit(batch);
     if (spec.where) q = q.where(spec.where);
     if (predicado) q = q.where(predicado);
 
@@ -494,11 +526,33 @@ async function purgeEntity(db, cds, entity, spec, { predicado, batch, signal, lo
       ids = ids.filter((id) => !retidos.has(id));
     }
 
+    if (spec.paiVivo) {
+      // Sentido inverso do `antiJoin`: a linha sobrevive enquanto o PAI que ela
+      // explica existir. 2 passos CQN, como o irmão acima — nunca SQL cru.
+      const paiDe = new Map(rows.map((r) => [r.ID, r[spec.paiVivo.fk] ?? null]));
+      const pais = [...new Set([...paiDe.values()].filter(Boolean))];
+      const vivos = pais.length
+        ? new Set(((await db.run(
+          SELECT.from(spec.paiVivo.entity).columns('ID').where({ ID: { in: pais } })
+        )) || []).map((r) => r.ID))
+        : new Set();
+      // Pai nulo é linha sem pai (trace de chat, ADR-0038): não retém nada.
+      ids = ids.filter((id) => { const p = paiDe.get(id); return !p || !vivos.has(p); });
+    }
+
     if (ids.length) {
       // Arestas ANULA (`spec.nullify`): quem aponta para o que vai sumir perde
       // o ponteiro ANTES do DELETE — a árvore nunca tem um instante com órfã.
       for (const ref of spec.nullify || []) {
         await db.run(UPDATE(ref.entity).set({ [ref.fk]: null }).where({ [ref.fk]: { in: ids } }));
+      }
+      // Arestas CASCADE: o acessório sai no MESMO ato que o principal. Vem
+      // antes do DELETE pela mesma razão do `nullify` — a árvore nunca tem um
+      // instante com órfã, nem sequer entre dois statements.
+      for (const ref of spec.cascade || []) {
+        const resC = await db.run(DELETE.from(ref.entity).where({ [ref.fk]: { in: ids } }));
+        const nC = affectedRows(resC, logger);
+        if (nC) logger.info?.(`[retention] ${ref.entity}: ${nC} linha(s) removida(s) junto com ${entity}`);
       }
       const res = await db.run(DELETE.from(entity).where({ ID: { in: ids } }));
       const n = affectedRows(res, logger);
@@ -525,7 +579,7 @@ async function purgeEntity(db, cds, entity, spec, { predicado, batch, signal, lo
  */
 async function executor(job, ctx = {}) {
   const cds = require('@sap/cds');
-  const { db, logger = console, signal } = ctx;
+  const { db, logger = LOG, signal } = ctx;
   const now = ctx.now ?? Date.now();
 
   // Buffer/NCLOB é `object` mas NÃO é payload parseado (contrato do driver
@@ -625,7 +679,6 @@ module.exports = {
   RETENTION_OWNED,
   RETENTION_EXEMPT,
   resolveWindows,
-  retentionKnobs,
   periodOf,
   schedule,
   executor,

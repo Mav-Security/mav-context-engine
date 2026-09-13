@@ -16,7 +16,7 @@ Severidades: `🔴 Alta` · `🟠 Média` · `🟢 Baixa` · `⚪ n/d`. Áreas e
 
 ---
 
-## 1. ✅ Acionável agora — 54 DTs
+## 1. ✅ Acionável agora — 58 DTs
 
 > Estas são de quem chega: nenhuma depende de decisão de terceiro nem de evento futuro. Ordenar da mais crítica para a menos.
 
@@ -76,6 +76,10 @@ Severidades: `🔴 Alta` · `🟠 Média` · `🟢 Baixa` · `⚪ n/d`. Áreas e
 | DT-CTX-LINT-DIVERGE-TEMPLATE-01 | 🟢 Baixa | [§26](DIVIDA_TECNICA_CONSOLIDADA.md#26--revisão-de-módulos-de-maior-risco-plan_revisao_modulos_de_maior_risco) | Lint / template | Duas guardas do `lint:docs` (mapa de roteamento de ADRs e âncora numerada externa) existem no MCE e não no `mav-cap-template` 1.5.0, sem registro de divergência. |
 | DT-CTX-NAV-USHELL-SEM-GARANTIA-01 | 🟢 Baixa | [§26](DIVIDA_TECNICA_CONSOLIDADA.md#26--revisão-de-módulos-de-maior-risco-plan_revisao_modulos_de_maior_risco) | Front-end / navegação | `toApp` conta com rejeições que o `d.ts` do ushell não garante ("might never reject or resolve"); a degradação para a URL direta não é garantida no Work Zone. |
 | DT-CTX-NOTIFY-BINDINGS-SEM-DESTROY-01 | 🟢 Baixa | [§26](DIVIDA_TECNICA_CONSOLIDADA.md#26--revisão-de-módulos-de-maior-risco-plan_revisao_modulos_de_maior_risco) | Front-end / memória | Seis chamadores criam `bindList`/`bindContext` sem `destroy`, e o contexto da lista abandonada segue em uso quando a releitura falha. A permanência no modelo não foi medida. |
+| DT-CTX-INSTANTE-AUSENTE-NA-PORTA-01 | 🟡 Média | [§26](DIVIDA_TECNICA_CONSOLIDADA.md#26--revisão-de-módulos-de-maior-risco-plan_revisao_modulos_de_maior_risco) | Ingestão / normalize | Evento sem instante entra na época (1970) e nenhum consumidor declara o efeito. A recusa na porta foi implementada e revertida: 16 dos 55 payloads de referência do audit log não trazem `time`, e descarte de evento é irreversível. Falta medir se o Audit Log do BTP emite `time` sempre. |
+| DT-CTX-ERRO-NAO-TIPADO-INDISCRIMINAVEL-01 | 🟢 Baixa | [§26](DIVIDA_TECNICA_CONSOLIDADA.md#26--revisão-de-módulos-de-maior-risco-plan_revisao_modulos_de_maior_risco) | Serviço / contrato de erro | A correção do A145 está aplicada (só erro tipado vira rejeição), mas a mutação que a desfaz NÃO derruba caso nenhum: `req.reject(e)` e `throw e` dão a mesma resposta para um TypeError. Falta um observador do caminho de erro fora da resposta HTTP. |
+| DT-CTX-ESCOPO-CONGELADO-SEM-REGISTRO-01 | 🟠 Média | [§26](DIVIDA_TECNICA_CONSOLIDADA.md#26--revisão-de-módulos-de-maior-risco-plan_revisao_modulos_de_maior_risco) | Copiloto / escopo | O teto do turno sai das três FKs de escopo da conversa, e elas são ANULA: apagado o alvo, o recorte vira o tenant inteiro numa conversa que o contrato declara congelada. Não há onde ler o escopo original — corrigir exige gravar o congelado (schema) ou tirar as arestas do modo ANULA. |
+| DT-CTX-IA-TRES-CORRECOES-SEM-DISCRIMINADOR-01 | 🟠 Média | [§26](DIVIDA_TECNICA_CONSOLIDADA.md#26--revisão-de-módulos-de-maior-risco-plan_revisao_modulos_de_maior_risco) | IA / bancada | A79 (re-conferência da origem na bifurcação), A135 (marcador de fallback no plano) e A39 (corrida de dois cliques) estão aplicados e nenhuma mutação os derruba: dois sem caso escrito, e o terceiro porque o sqlite serializa a corrida e a colisão na UNIQUE nunca acontece. |
 
 ---
 

@@ -1,0 +1,69 @@
+# ONDA 3.3 — prova por mutação (2026-09-12)
+# 6 de 9 derrubam o caso nomeado. As três que não derrubam (A79, A135, A39)
+# viraram DT-CTX-IA-TRES-CORRECOES-SEM-DISCRIMINADOR-01: as correções estão
+# aplicadas e nenhuma mutação as defende.
+
+== LINHA DE BASE (sem mutação)
+   VERDE  test/lib/test-ia-conversa.js  exit=0
+   VERDE  test/integration/test-ai-chat-surface.js  exit=0
+   VERDE  test/lib/test-ia-copiloto.js  exit=0
+   VERDE  test/lib/test-model-coverage.js  exit=0
+   VERDE  test/lib/test-sidecar-lifecycle.js  exit=0
+   VERDE  test/integration/test-ai-surface.js  exit=0
+   VERDE  test/lib/test-platform-reader.js  exit=0
+== M2 — srv/ai-service.js: remover a re-conferência da origem na tx2 (A79)
+   caso alvo : TC-AJ-IA-2
+   exit      : 0  → NÃO derrubou (finding crítico)
+   saída     : (caso não apareceu na saída)
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=40bc0f7dfc442e95
+== M3 — srv/ai-service.js: espalhar context.analysis sem o marcador (A135)
+   caso alvo : TC-AJ-IA-3
+   exit      : 0  → NÃO derrubou (finding crítico)
+   saída     : (caso não apareceu na saída)
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=40bc0f7dfc442e95
+== M4 — srv/lib/ai/context-builder-scoped.js: truthiness de volta na validação de campo (A58)
+   caso alvo : TC-AJ-IA-4
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-AJ-IA-4: chave herdada do protótipo não passa pela validação de campo (A58): chave herdada do protótipo passou pela validação: []
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=7d39f2155db14e71
+== M5 — srv/lib/ai/metering.js: o literal 'FREE' de volta no clamp do teto (A55)
+   caso alvo : TC-AJ-IA-5
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-AJ-IA-5: o teto mensal de tokens é clampado pelo TIER do tenant (A55): o teto veio 0 — clampado pelo tier errado (o literal 'FREE' em vez do plano do tenant)
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=13cdad47d620eace
+== M6 — srv/ai-service.cds: apagar o @requires de renameConversation (A120)
+   caso alvo : C2:
+   exit      : 1  → DERRUBOU
+   saída     : ok  DISCRIMINADOR C2: string, ausência, papel fantasma e @restrict em action são acusados
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=7cb91d5863998527
+== M7 — mtx/sidecar/lib/lifecycle.js: reenvolver upsertOnSubscribe no annotate (A12)
+   caso alvo : TC-AJ-SID-1
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-AJ-SID-1: subscribe cuja criação da linha falha NÃO deixa o tenant ACTIVE sem `Tenants` (A12): a falha de criação da linha foi ENGOLIDA (avisos: ["[lifecycle] anotação 'upsert' falhou: container do tenant indisponível","[ai-rg] binding do Destination Service ausente no VCAP — delegando ao ensure da 1ª chamada"]) — o tenant fica ACTIVE sem linha em Tenants
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=e6d6befd26dea107
+== M8 — mtx/sidecar/lib/platform.js: repor a dedupe cega para plan-changed (A73) — ⚑ nunca rodou
+   caso alvo : TC-AJ-SID-2
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-AJ-SID-2: passo que CARREGA VALOR registra cada ocorrência (A73): a 2ª mudança de plano não foi registrada — a dedupe cega apagou a história do assinante
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=a750f44613c6077b
+== M9 — srv/ai-service.js: MP25/MP26 — o catch da UNIQUE deixa de reler o trace do vencedor (A39)
+   caso alvo : TC-AJ-IAC-1
+   exit      : 0  → NÃO derrubou (finding crítico)
+   saída     : (caso não apareceu na saída)
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=40bc0f7dfc442e95
+== M10 — srv/lib/platform-reader.js: tirar as aspas de um alias (A80)
+   caso alvo : TC-AJ-PLT-1b
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-AJ-PLT-1b: as colunas voltam pelo ALIAS e são lidas com a caixa certa: alias sem aspas duplas — no HANA a coluna volta em MAIÚSCULAS e o leitor lê undefined: AS tenantId
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=f0874dc92dd7badd
+== RESUMO
+FALHA M2   TC-AJ-IA-2     exit=0    remover a re-conferência da origem na tx2 (A79)
+FALHA M3   TC-AJ-IA-3     exit=0    espalhar context.analysis sem o marcador (A135)
+OK   M4   TC-AJ-IA-4     exit=1    truthiness de volta na validação de campo (A58)
+OK   M5   TC-AJ-IA-5     exit=1    o literal 'FREE' de volta no clamp do teto (A55)
+OK   M6   C2:            exit=1    apagar o @requires de renameConversation (A120)
+OK   M7   TC-AJ-SID-1    exit=1    reenvolver upsertOnSubscribe no annotate (A12)
+OK   M8   TC-AJ-SID-2    exit=1    repor a dedupe cega para plan-changed (A73) — ⚑ nunca rodou
+FALHA M9   TC-AJ-IAC-1    exit=0    MP25/MP26 — o catch da UNIQUE deixa de reler o trace do vencedor (A39)
+OK   M10  TC-AJ-PLT-1b   exit=1    tirar as aspas de um alias (A80)
+9 mutação(ões); 3 não derrubaram o caso nomeado.

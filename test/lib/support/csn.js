@@ -132,7 +132,6 @@ function declaredScopes() {
   return (xs.scopes || []).map((s) => String(s.name).replace(/^\$XSAPPNAME\./, ''));
 }
 
-module.exports = {
-  ROOT, skipWithoutCds, loadModel, serviceEntities, serviceOperations, dbEntities,
+module.exports = { skipWithoutCds, loadModel, serviceEntities, serviceOperations, dbEntities,
   declaredRoles, declaredScopes,
 };

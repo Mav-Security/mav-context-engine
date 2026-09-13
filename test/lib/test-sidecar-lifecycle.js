@@ -147,7 +147,15 @@ check('subscribe: upsert ONBOARDING + log idempotente; falha de anotação NÃO 
   assert.ok(ins.params.includes('tz-2') && ins.params.includes('acme'));
   assert.ok(ins.params.includes(platform.derivePrefix('tz-2')), 'storagePrefix não derivado no insert');
 
-  const dbBroken = { async run() { throw new Error('plataforma fora'); } };
+  // Falha de ANOTAÇÃO não derruba a assinatura; falha da CRIAÇÃO DA LINHA
+  // derruba (A12), e são coisas diferentes — este db separa as duas: o
+  // `Tenants` grava, o `ProvisioningLog` não.
+  const dbBroken = {
+    async run(sql, ...r) {
+      if (/ProvisioningLog/i.test(String(sql))) throw new Error('plataforma fora');
+      return /^s*SELECT/i.test(String(sql)) ? [] : { changes: 1 };
+    },
+  };
   const p2 = fakeProvisioning();
   lifecycle.registerHooks({ provisioning: p2, deployment: fakeDeployment(), db: dbBroken, logger: silent });
   const after2 = p2._after.find((h) => h.ev === 'UPDATE' && h.ent === 'tenant');
@@ -244,11 +252,63 @@ check('re-subscribe dentro da grace: UPDATE reativa e limpa unsubscribedAt', asy
   assert.ok(upd && /status = 'ONBOARDING'/.test(upd.sql), 're-subscribe não reativou a linha');
 });
 
+// ══ ONDA 3.3 — provisionamento: a linha que não pode faltar e a trilha ══════
+
+check('TC-AJ-SID-2: passo que CARREGA VALOR registra cada ocorrência (A73)', async () => {
+  // A dedupe por (tenant, passo, OK) é certa para passo IDEMPOTENTE — "o
+  // container foi criado" não precisa de duas linhas. Para `plan-changed` ela
+  // é errada: da SEGUNDA mudança de plano em diante nada é registrado, e a
+  // trilha de provisionamento passa a mentir sobre o histórico comercial do
+  // assinante, que é justamente o que ela existe para guardar.
+  const db = fakeDb([{ needle: 'COUNT(*)', rows: [{ n: 1 }] }]);   // já existe um OK deste passo
+  const r = await platform.log(db, 't-a73', 'plan-changed', 'OK', JSON.stringify({ from: 'FREE', to: 'STANDARD' }), 'T');
+  assert.strictEqual(r.inserted, true,
+    'a 2ª mudança de plano não foi registrada — a dedupe cega apagou a história do assinante');
+
+  // Par legítimo: passo IDEMPOTENTE continua deduplicado.
+  const db2 = fakeDb([{ needle: 'COUNT(*)', rows: [{ n: 1 }] }]);
+  assert.deepStrictEqual(await platform.log(db2, 't-a73', 'container-created', 'OK', null, 'T'), { inserted: false },
+    'passo idempotente deixou de ser deduplicado');
+});
+
+check('TC-AJ-SID-1: subscribe cuja criação da linha falha NÃO deixa o tenant ACTIVE sem `Tenants` (A12)', async () => {
+  // `upsertOnSubscribe` roda dentro do `annotate`, que engole a falha com
+  // `logger.warn`. A assinatura segue ACTIVE na plataforma **sem linha em
+  // Tenants**: nenhum job é agendado para ela, a porta push responde 404 e
+  // `markUnsubscribed` atualiza zero linhas sem lançar. O tenant existe para o
+  // cockpit e não existe para o produto.
+  const original = platform.upsertOnSubscribe;
+  platform.upsertOnSubscribe = async () => { throw new Error('container do tenant indisponível'); };
+  try {
+    const prov = fakeProvisioning();
+    const db = fakeDb();
+    const avisos = [];
+    lifecycle.registerHooks({
+      provisioning: prov, deployment: fakeDeployment(), db,
+      logger: { warn: (...a) => avisos.push(a.join(' ')), info: () => {}, error: () => {} },
+    });
+    const handler = prov._after.find((h) => h.ev === 'UPDATE' && h.ent === 'tenant');
+    assert.ok(handler, 'fixture: o handler de subscribe não foi registrado');
+
+    let subiu = false;
+    try {
+      await handler.h(null, { data: { subscribedTenantId: 't-a12', subscribedSubdomain: 'sub-a12' } });
+    } catch { subiu = true; }
+
+    assert.ok(subiu,
+      `a falha de criação da linha foi ENGOLIDA (avisos: ${JSON.stringify(avisos)}) — o tenant fica ACTIVE sem linha em Tenants`);
+  } finally {
+    platform.upsertOnSubscribe = original;
+  }
+});
+
 (async () => {
   let failures = 0;
+  let passed = 0;
   for (const { name, fn } of checks) {
-    try { await fn(); console.log(`  ok  ${name}`); }
+    try { await fn(); passed++; console.log(`  ok  ${name}`); }
     catch (e) { failures++; console.error(`FAIL  ${name}: ${e.message}`); }
   }
+  console.log(failures === 0 ? `\nOK — ${passed} caso(s), nenhum falhou.\n` : `\n${failures} caso(s) falharam.\n`);
   process.exit(failures === 0 ? 0 : 1);
 })();

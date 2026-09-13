@@ -180,12 +180,49 @@ function normalize(s) {
   return s.replace(/\r\n/g, '\n').replace(/\n+$/, '') + '\n';
 }
 
+/** Piso anti-vacuidade: menos documentos que isto é árvore quebrada, não índice vazio. */
+const PISO_DOCS = 50;
+
+/**
+ * O gerador prova que MORDE antes de gravar (contrato de guarda §4.3).
+ *
+ * Positivo: dois títulos diferentes normalizam para textos diferentes — se
+ * `normalize` achatasse demais, o `--check` diria "em dia" para um índice
+ * defasado, que é a única coisa que ele existe para impedir. Negativo: a
+ * mesma frase com espaçamento diferente normaliza igual, porque quebra de
+ * linha não é mudança de conteúdo.
+ */
+function selfTest() {
+  let falhas = 0;
+  if (normalize('# A\n- x\n') === normalize('# B\n- y\n')) {
+    falhas += 1;
+    process.stderr.write('FAIL  self-test: normalize achatou dois índices DIFERENTES — o --check diria "em dia" para um índice defasado\n');
+  }
+  // O que ele promete normalizar é CRLF e a quebra FINAL — não espaçamento
+  // interno. O controle negativo mede a promessa, não a suposição.
+  if (normalize('# A\r\n- x\r\n') !== normalize('# A\n- x\n\n\n')) {
+    falhas += 1;
+    process.stderr.write('FAIL  self-test: normalize passou a distinguir CRLF ou quebra final — o --check reprovaria índice em dia\n');
+  }
+  if (falhas) {
+    process.stderr.write('[gen-index] self-test FALHOU — ' + falhas + ' caso(s).\n');
+    return false;
+  }
+  console.log('[gen-index] self-test OK — 1 mutação detectada, 1 controle negativo limpo');
+  return true;
+}
+
 function main() {
+  if (!selfTest()) { process.exit(1); }
   if (!fs.existsSync(DOCS_DIR)) {
     fail('pasta docs/ não encontrada — o script espera rodar na raiz do repositório (via npm run).');
   }
   const check = process.argv.includes('--check');
   const { content, warnings, nFiles, nDone } = buildIndex();
+  if (nFiles + nDone < PISO_DOCS) {
+    fail('só ' + (nFiles + nDone) + ' documento(s) no corpus, piso ' + PISO_DOCS +
+      ': a árvore de docs/ mudou de lugar, e um índice vazio gravado por engano apaga o mapa do repositório.');
+  }
   for (const w of warnings) console.error(`[gen-index] aviso — ${w}`);
 
   if (check) {

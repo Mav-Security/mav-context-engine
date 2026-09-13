@@ -158,4 +158,4 @@ function policyOf(operation) {
   return Object.prototype.hasOwnProperty.call(POLICY, operation) ? POLICY[operation] : null;
 }
 
-module.exports = { POLICY, policyOf };
+module.exports = { policyOf };

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 'use strict';
+const { falhaDeBoot } = require('../_harness/boot.js');
 
 // TC-CTX-14/15/20 + TC-E1..E4 (tabela do PLAN_CTX_EVIDENCIA §5) — pipeline de
 // EXTRAÇÃO de evidência contra o banco REAL da suíte (sqlite via cds.test), com
@@ -241,15 +242,16 @@ async function comEnv(vars, fn) {
 (async () => {
   const cds = require('@sap/cds');
 
+  let CAO_BOOT;
   try {
     await Promise.race([
       cds.test(ROOT),
-      new Promise((_, rej) => setTimeout(() => rej(new Error('timeout de boot (90s)')), 90000).unref()),
+      new Promise((_, rej) => { CAO_BOOT = setTimeout(() => rej(new Error('timeout de boot (90s)')), 90000); }),
     ]);
   } catch (e) {
-    say(`SKIP: MainService não bootável localmente via cds.test — ${e.message}`);
-    process.exit(42);
+    falhaDeBoot(e, say, 'MainService');
   }
+  clearTimeout(CAO_BOOT);
 
   const srv = await cds.connect.to('MainService');
   const db = await cds.connect.to('db');
@@ -1258,6 +1260,39 @@ async function comEnv(vars, fn) {
     assert.strictEqual(await counter('storageBytes'), bytes, 'o run atrasado somou os bytes de novo');
   });
 
+  await check('TC-AJ-EXT-1: o catch do run abandonado NÃO sobrescreve o COMPLETED do autoritativo (A37)', async () => {
+    // Irmão do TC-E5 (fecho idempotente), pelo outro lado: lá o run atrasado
+    // chega ao FECHO e é barrado por `status != COMPLETED`; aqui ele chega ao
+    // CATCH, que gravava `where { ID }` sem estado — e desfazia, com FAILED ou
+    // RUNNING, uma extração já entregue ao auditor.
+    await clear();
+    const sourceId = await seedSource('fonte-catch');
+    for (let i = 1; i <= 4; i++) await seedEvent(sourceId, i);
+    const x = await call('requestExtraction', { source: sourceId, windowFrom: WINDOW_FROM, windowTo: WINDOW_TO });
+    await runExport();
+    assert.strictEqual((await readExtraction(x.ID)).status, 'COMPLETED', 'fixture: o run autoritativo deveria ter fechado');
+    const contagemEntregue = Number((await readExtraction(x.ID)).eventCount);
+
+    // O run abandonado: a extração é fechada por fora (o autoritativo) e, logo
+    // depois, ESTE run morre. `maxAttempts` esgotado ⇒ o catch grava FAILED.
+    await db.run(UPDATE(EXTRACTIONS).set({ status: 'RUNNING' }).where({ ID: x.ID }));
+    await queue.enqueue(db, { kind: 'EXPORT', source: sourceId, payload: { extraction: x.ID }, maxAttempts: 1 });
+    const fechaPorForaELanca = async () => {
+      await db.run(UPDATE(EXTRACTIONS).set({ status: 'COMPLETED' }).where({ ID: x.ID }));
+      throw new Error('run abandonado morreu depois do fecho autoritativo');
+    };
+    await assert.rejects(
+      () => runExport({ deps: { readEvents: fechaPorForaELanca } }),
+      /run abandonado morreu depois do fecho autoritativo/
+    );
+
+    const r = await readExtraction(x.ID);
+    assert.strictEqual(r.status, 'COMPLETED',
+      `o catch do run abandonado sobrescreveu o fecho autoritativo: extração ficou ${r.status}`);
+    assert.strictEqual(Number(r.eventCount), contagemEntregue, 'as contagens entregues foram sobrescritas pelo catch');
+    assert.ok(!r.error, `o catch escreveu erro sobre uma extração entregue: ${r.error}`);
+  });
+
   await check('TC-E6 (HANA): payload que chega como BUFFER é entendido igual à string', async () => {
     // O sqlite desta suíte devolve `Jobs.payload` (LargeString) como STRING; o
     // HANA devolve **Buffer**. Como Buffer é `typeof 'object'`, o atalho
@@ -1287,5 +1322,6 @@ async function comEnv(vars, fn) {
   await clear();
   storage._resetClient();
   say(`\nResultado: ${passed} passed, ${failures} failed`);
+  say(failures === 0 ? `\nOK — ${passed} caso(s), nenhum falhou.\n` : `\n${failures} caso(s) falharam.\n`);
   process.exit(failures === 0 ? 0 : 1);
 })().catch((e) => { say(`FAIL  erro não tratado: ${e.stack}`); process.exit(1); });

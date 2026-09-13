@@ -21,6 +21,9 @@
 
 const crypto = require('node:crypto');
 
+const cds = require('@sap/cds');
+const LOG = cds.log('matrices');
+
 /** Campos do vínculo que viajam no snapshot (overrides por matriz). */
 const BINDING_FIELDS = ['sortOrder', 'criticalityOverride', 'notifyOverride', 'cooldownMinutesOverride'];
 
@@ -116,7 +119,7 @@ function snapshotHash(json) {
  * `[]` e um aviso, em vez de derrubar a varredura inteira das outras matrizes
  * (mesma política do classifier para `definition` inválida).
  */
-function parseSnapshot(row, logger = console) {
+function parseSnapshot(row, logger = LOG) {
   if (!row?.snapshotRules) return [];
   try {
     const parsed = JSON.parse(row.snapshotRules);

@@ -182,6 +182,5 @@ async function buildContext(db, cds, { findingId, nowMs = Date.now(), maxAttribu
 }
 
 module.exports = {
-  buildContext, canonical, hashOf, resumoDaDefinicao,
-  CONTEXT_MAX_ATTRIBUTES, HISTORY_DAYS,
+  buildContext, canonical, hashOf,
 };

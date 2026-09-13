@@ -1,0 +1,131 @@
+=== backend ===
+ M docs/INDEX.md
+ M docs/debt/DIVIDAS_PENDENTES.md
+ M docs/debt/DIVIDA_TECNICA_CONSOLIDADA.md
+ M docs/work/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO.md
+ M docs/work/done/DIVIDA_TECNICA_RESOLVIDA.md
+ M mtx/sidecar/lib/lifecycle.js
+ M mtx/sidecar/lib/platform.js
+ M package.json
+ M scripts/medir-risco-revisao.js
+ M scripts/run-all-tests.js
+ M srv/ai-service.cds
+ M srv/ai-service.js
+ M srv/connectors/archive.js
+ M srv/connectors/push.js
+ M srv/lib/ai/context-builder-scoped.js
+ M srv/lib/ai/metering.js
+ M srv/lib/ai/orchestration.js
+ M srv/lib/classifier.js
+ M srv/lib/credit.js
+ M srv/lib/extract/exporter.js
+ M srv/lib/retention.js
+ M srv/service.js
+ M srv/worker/health.js
+ M srv/worker/index.js
+ M srv/worker/loop.js
+ M test/integration/test-admin-surface.js
+ M test/integration/test-aggregate-flow.js
+ M test/integration/test-ai-chat-surface.js
+ M test/integration/test-ai-surface.js
+ M test/integration/test-cf-second-reader.js
+ M test/integration/test-classifier.js
+ M test/integration/test-cud-guardrails.js
+ M test/integration/test-error-locale.js
+ M test/integration/test-exemplo-service.js
+ M test/integration/test-extraction-pipeline.js
+ M test/integration/test-notify-pipeline.js
+ M test/integration/test-provisioning-hooks.js
+ M test/integration/test-rule-affinity.js
+ M test/integration/test-rule-dsl-service.js
+ M test/integration/test-rule-motor.js
+ M test/integration/test-scan-pipeline.js
+ M test/integration/test-systems.js
+ M test/integration/test-worker-lifecycle.js
+ M test/integration/test-worker-observability.js
+ M test/integration/zz-skeptic-cachelag.js
+ M test/lib/test-archive.js
+ M test/lib/test-authz.js
+ M test/lib/test-credit.js
+ M test/lib/test-destinations.js
+ M test/lib/test-exemplo-unit.js
+ M test/lib/test-extract.js
+ M test/lib/test-ia-conversa.js
+ M test/lib/test-ia-copiloto.js
+ M test/lib/test-invariante-orgunit.js
+ M test/lib/test-job-queue.js
+ M test/lib/test-matrices.js
+ M test/lib/test-model-coverage.js
+ M test/lib/test-normalize.js
+ M test/lib/test-pack-areas.js
+ M test/lib/test-pack-corpus.js
+ M test/lib/test-pack-sync.js
+ M test/lib/test-push-port.js
+ M test/lib/test-retention.js
+ M test/lib/test-rule-evaluator.js
+ M test/lib/test-rule-vocabulario.js
+ M test/lib/test-sidecar-lifecycle.js
+ M test/lib/test-tenant-identifiers.js
+ M test/lib/test-tenant-storage.js
+ M test/lib/test-watchdog.js
+ M test/lib/test-worker-health.js
+?? docs/work/PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_COMPORTAMENTO_SHELL_MATRIZES.md
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda1-backend-lint-docs.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda1-backend-lint.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda1-backend-test.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda1-shell-lint.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda2-backend-lint-docs.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda2-backend-lint.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda2-backend-test.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda2-mutacoes.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda2-shell-lint.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda2-sondas-antes.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda3-1-backend-lint-docs.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda3-1-backend-lint.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda3-1-backend-test.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda3-1-mutacoes.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda3-1-shell-lint.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda3-1-sondas-antes.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda3-2-backend-lint-docs.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda3-2-backend-lint.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda3-2-backend-test.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda3-2-mutacoes.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda3-2-shell-lint.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda3-3-backend-lint-docs.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda3-3-backend-lint.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda3-3-backend-test.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda3-3-mutacoes.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda3-3-shell-lint.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda3-4-backend-lint-docs.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda3-4-backend-lint.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda3-4-backend-test.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda3-4-git-status.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda3-4-mutacoes.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda3-4-shell-lint.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda3-4-sondas-antes.txt
+?? docs/work/done/PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_BANCADA.md
+?? docs/work/done/PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_COMPORTAMENTO_IA.md
+?? docs/work/done/PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_COMPORTAMENTO_PIPELINE.md
+?? docs/work/done/PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_COMPORTAMENTO_SERVICO.md
+?? docs/work/done/PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_CONCORRENCIA.md
+?? scripts/check-harness.js
+?? scripts/lib/
+?? srv/lib/env-num.js
+?? test/_harness/
+?? test/lib/test-platform-reader.js
+
+=== shell ===
+ M apps/ctx-matrices/webapp/controller/MatrixList.controller.js
+ M apps/ctx-matrices/webapp/controller/MatrixObjectPage.controller.js
+ M apps/ctx-matrices/webapp/i18n/i18n.properties
+ M apps/ctx-matrices/webapp/i18n/i18n_en.properties
+ M apps/ctx-matrices/webapp/view/MatrixList.view.xml
+ M apps/ctx-matrices/webapp/view/MatrixObjectPage.view.xml
+ M apps/ctx-matrices/webapp/view/fragments/EditBindingDialog.fragment.xml
+ M apps/ctx-rules/webapp/controller/RuleObjectPage.controller.js
+ M apps/ctx-rules/webapp/controller/RulesList.controller.js
+ M apps/ctx-rules/webapp/model/backend.js
+ M apps/shared/odata-paging.js
+ M tools/fe-extension-api-double.js
+ M tools/test-odata-paging.js
+ M tools/test-verbos-runtime.js

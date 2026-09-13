@@ -80,4 +80,4 @@ function resolveTemplate(key, localeOverride) {
 /** Só para testes: derruba os caches (bundle e cds). */
 function _resetForTests() { _bundles = undefined; _cds = undefined; }
 
-module.exports = { resolveTemplate, currentLocale, parseProperties, _resetForTests, I18N_DIR, FILES };
+module.exports = { resolveTemplate, parseProperties, _resetForTests,};

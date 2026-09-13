@@ -67,4 +67,4 @@ function parseUnknownProperty(err) {
   return { property, entity: String(target).split('.').pop() };
 }
 
-module.exports = { PROPERTY_UNKNOWN_RE, parseUnknownProperty };
+module.exports = { parseUnknownProperty };

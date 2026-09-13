@@ -12,9 +12,10 @@
  *                      onPage?, timeoutMs?, logger }) → { records, pages, total, truncated }
  *   — orçamento consumido ANTES de cada página (L7); com onPage, streaming.
  *
- * PENDENTE-CONSUMIDOR(frente ADR-0028): leitor de ESTADO (transição+heartbeat)
- * exigirá passar/receber o estado anterior do ciclo — a extensão do contrato
- * entra com o primeiro leitor de estado, nunca antes (invariante 11).
+ * A extensão deste contrato para leitor de ESTADO (transição+heartbeat) está
+ * desenhada no ADR-0028, que segue Proposta: ela entra com o primeiro leitor de
+ * estado, nunca antes. A sede da decisão e do gatilho é o ADR; aqui não há
+ * símbolo comentado esperando consumidor.
  */
 
 const auditlogClient = require('./auditlog');

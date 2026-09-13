@@ -641,9 +641,8 @@ function evaluate(definition, events, opts) {
   return { evaluated: list.length, matched, sample };
 }
 
-module.exports = {
-  OPERATORS, OPERATOR_NAMES, compile, evaluate, invalidDefinition,
+module.exports = { OPERATOR_NAMES, compile, evaluate, invalidDefinition,
   // Modo árvore (ADR-0033) — consumidores: testes de paridade e catálogo.
-  evaluateWhen, assertShape, assertAggregateShape, WHEN_OPS, VALUE_FIELD_SUPPORTED_OPS,
-  MAX_WHEN_DEPTH, MAX_WHEN_NODES, MAX_REGEX_LEN, MAX_FIELD_NAME_LEN,
+  evaluateWhen, WHEN_OPS, VALUE_FIELD_SUPPORTED_OPS,
+  MAX_WHEN_DEPTH, MAX_WHEN_NODES,
 };

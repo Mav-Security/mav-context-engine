@@ -132,4 +132,4 @@ function valorDoSnapshot(rule) {
   }
 }
 
-module.exports = { buildDefinition, parseWhen, parseAggregate };
+module.exports = { buildDefinition, parseWhen,};

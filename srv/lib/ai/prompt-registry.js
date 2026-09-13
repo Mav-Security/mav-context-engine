@@ -76,4 +76,4 @@ function render(texto, valores = {}) {
 /** Hook de teste: esquece o cache de leitura. */
 function _clearCache() { cache.clear(); }
 
-module.exports = { load, render, PROMPTS_DIR, _clearCache };
+module.exports = { load, render,};

@@ -281,7 +281,6 @@ module.exports = {
   LIMPA,
   ANULA,
   BLOQUEIA_ATIVOS_ANULA_TERMINAIS,
-  edgesOf,
   findBlockers,
   formatBlockers,
   totalBlockers,

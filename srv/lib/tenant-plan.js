@@ -35,6 +35,9 @@
 const { readPositiveIntEnv } = require('./destinations');
 const { TIER_DEFAULTS, defaultsForTier, clampSetting } = require('./tenant-settings-registry');
 
+const cds = require('@sap/cds');
+const LOG = cds.log('tenant-plan');
+
 // NÃO existe "tier de fallback" aqui, e a ausência é deliberada: o fallback
 // desta camada é a AUSÊNCIA de limite comercial (ver `limitsFor`), não o tier
 // mais restritivo. Uma constante `TIER_PADRAO = 'FREE'` convidaria justamente o
@@ -74,7 +77,7 @@ function _clearCache() { cache.clear(); }
  * @returns {Promise<string>} nome do tier (sempre um dos conhecidos)
  */
 async function resolvePlan(tenantId, ctx = {}) {
-  const logger = ctx.logger || console;
+  const logger = ctx.logger || LOG;
   const now = ctx.now ?? Date.now();
   if (!tenantId) return null;
 
@@ -136,7 +139,7 @@ async function limitsFor(tenantId, ctx = {}) {
       // Plano gravado que o produto não conhece: o cockpit criou um tier que o
       // código não acompanhou. Não normalizar em silêncio — avisar e não
       // limitar, pela mesma razão acima.
-      (ctx.logger || console).warn?.(`[tenant-plan] plano '${plan}' fora do catálogo de tiers — nenhum limite comercial aplicado`);
+      (ctx.logger || LOG).warn?.(`[tenant-plan] plano '${plan}' fora do catálogo de tiers — nenhum limite comercial aplicado`);
     }
     return { plan, conhecido: false, maxSources: null, minScanMinutes: 0 };
   }
@@ -152,4 +155,4 @@ async function limitsFor(tenantId, ctx = {}) {
   };
 }
 
-module.exports = { resolvePlan, limitsFor, _setPlatformReader, _clearCache };
+module.exports = { limitsFor, _setPlatformReader, _clearCache };

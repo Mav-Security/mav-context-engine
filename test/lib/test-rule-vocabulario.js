@@ -204,6 +204,7 @@ check('TC-VOC-7: catálogo cobre todo mapper, sem ponto, sem metadado divergente
     () => MAPPERS.AUDITLOG(rawSec()),
     () => MAPPERS.AUDITLOG(rawConfig({ user: 'sb-x' })),
     () => MAPPERS.S4_EVENTS(ceS4),
+    //  obrigatório desde o A14: evento sem instante é recusado na porta.
     () => MAPPERS.S4_EVENTS({ type: 'x.y.z', id: 'i', data: {} }),
   ];
   for (const f of fixtures) for (const k of Object.keys(norm(f()))) produzidas.add(k);
@@ -281,6 +282,9 @@ check('TC-VOC-9: mapS4Event produz ⊆ S4_FIELDS e mantém o contrato de ausênc
     'ausência tem de OMITIR a chave, não materializar vazio');
   assert.strictEqual(n.eventType, 'salesorder.updated');
   // Sem `ce.time` a convenção da época continua valendo (contrato da F4b).
+  // O A14 pediria recusa aqui, e a recusa NÃO entrou: ver
+  // `DT-CTX-INSTANTE-AUSENTE-NA-PORTA-01` — 16 dos 55 payloads de referência do
+  // audit log não trazem instante, e descarte de evento é irreversível.
   assert.strictEqual(minimo.occurredAt, new Date(0).toISOString());
   assert.strictEqual(CANONICAL_TABLE['push.cloudevent'].fallback, 's4.event');
 });

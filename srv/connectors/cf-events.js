@@ -46,6 +46,9 @@ const { executeHttpRequest } = require('@sap-cloud-sdk/http-client');
 const { CONNECTOR_HTTP_TIMEOUT_MS, additionalProperties } = require('../lib/destinations');
 const { asError, destinationMissingProperty } = require('../lib/errors');
 
+const cds = require('@sap/cds');
+const LOG = cds.log('cf-events');
+
 const AUDIT_EVENTS_PATH = '/v3/audit_events';
 
 /**
@@ -114,7 +117,7 @@ function http(destination, config) {
  */
 async function readWindow({
   destination, windowFrom, windowTo, budget, maxPages = 500, onPage,
-  timeoutMs = CONNECTOR_HTTP_TIMEOUT_MS, logger = console,
+  timeoutMs = CONNECTOR_HTTP_TIMEOUT_MS, logger = LOG,
 }) {
   if (!destination) throw new Error('readWindow: destination resolvida é obrigatória');
   if (!budget || typeof budget.consume !== 'function') {
@@ -192,4 +195,4 @@ async function readWindow({
   return { records, pages: pageIndex, total, truncated: false };
 }
 
-module.exports = { readWindow, toCfTime, nextPathOf, AUDIT_EVENTS_PATH, PAGE_SIZE, _setHttp };
+module.exports = { readWindow, _setHttp };

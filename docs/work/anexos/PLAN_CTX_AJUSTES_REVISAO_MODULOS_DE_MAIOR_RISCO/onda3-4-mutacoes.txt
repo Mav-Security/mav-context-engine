@@ -1,0 +1,223 @@
+== LINHA DE BASE (sem mutação)
+   VERDE  tools/test-verbos-runtime.js  exit=0
+(node:25900) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok  TC-CTX-3: cadência — piso, teto e overlap rejeitados com code estável
+  ok  TC-F2-6: enum inválido é recusado server-side (L10 — CAP não valida)
+  ok  TC-CTX-12 (a): Upsert cria a regra sem publicar
+  ok  TC-CTX-12 (b): publish congela snapshot v1 e aponta currentVersionNo
+  ok  TC-CTX-12 (c): dryRun avalia o snapshot publicado sobre eventos reais
+  ok  TC-CTX-12 (d): editar regra NÃO muda a avaliação até publicar
+  ok  TC-CTX-12 (e): revert republica o snapshot antigo como v3 (nunca UPDATE)
+  ok  TC-F2-7: RuleVersions é imutável pela API (@readonly)
+      (corrida: 2 publicação(ões) aceita(s), 0 com 409; versões=1,2,3,4,5)
+  ok  TC-F2-3: publicações concorrentes — uma vence, a outra recebe 409
+  ok  TC-F2-3b: o erro REAL do driver na PK de RuleVersions é classificado como conflito
+  ok  TC-F2-5: dryRun não persiste nada
+  ok  TC-F2-5b: dryRun recusa definição inválida e regra não publicada
+  ok  TC-F2-4: pack instala, é idempotente e a baseline fica protegida
+  ok  TC-F2-4b: catálogo reflete instalação; pack inexistente → 404
+  ok  fixture: regra publicada é CATÁLOGO — sem matriz, 0 avaliações (ADR-0024)
+      (M1: 0 achado(s) dormente → 6 após ativar; stats={"scanned":9,"matched":6,"suppressed":0,"matrices":1,"rules":1,"skippedByType":0})
+  ok  TC-M1: matriz nasce draft/inativa/sem versão; publishMatrix NÃO ativa; setMatrixActive grava a trilha
+  ok  TC-M5: editar vínculo abre rascunho; o motor segue na vN; discardDraft RESTAURA os vínculos da vN
+  ok  TC-AJ-SHM-4: liveness NÃO abre rascunho — `MatrixRules.enabled` e `MatrixSources.active` (B5/S4)
+  ok  TC-M5b: discardDraft preserva o vínculo de regra SEM publicação (ele nunca esteve no snapshot)
+  ok  TC-M6: rollback(v1) com a v2 vigente publica v3 com o conteúdo da v1 (histórico 1,2,3 denso)
+      (corrida: 2 aceita(s), 0 com 409; versões=1,2,3)
+  ok  TC-M17: publicações concorrentes da matriz — uma vence, a outra recebe 409 matrix_version_conflict
+  ok  TC-M11: desativar a matriz MAV/baseline é PERMITIDO (200 + trilha) e a detecção dela cala
+  ok  TC-M12: copyMatrix nasce INERTE com vínculos/fontes/destinatários; copyRule nasce solta e inerte
+  ok  TC-M16: composição da matriz MAV é da MAV (403); o estado operacional continua do cliente (200)
+  ok  TC-M22: linha MANAGED é imutável (403); template sem token → 422; modo inválido → 400
+  ok  TC-M28: digestEveryMinutes valida a faixa [15,1440]; NULL herda o default (ADR-0026)
+  ok  TC-B7: syncInstalledPacks (produção) migra a chave da frota e casa por ruleKey
+  ok  TC-F2-9: idempotência de Events é estrutural (UNIQUE composto)
+  ok  TC-F2-10: auditoria identifica o TITULAR ao ler dado pessoal
+
+29 passed, 0 failed
+
+OK — 29 caso(s), nenhum falhou.
+
+   VERDE  test/integration/test-rule-motor.js  exit=0
+
+== M1 (S1) — apps/ctx-matrices/webapp/controller/MatrixObjectPage.controller.js: repor o `.catch` que engolia a releitura do cabeçalho
+   caso alvo : TC-AJ-SHM-1
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-AJ-SHM-1 releitura do cabeçalho que falha vira AVISO, não silêncio (B1/S1):
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=da5e6568cfe90441
+
+== M2 (S2) — apps/ctx-matrices/webapp/controller/MatrixObjectPage.controller.js: tirar o tratador da cadeia de vínculos (volta a terminar sem catch)
+   caso alvo : TC-AJ-SHM-2
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-AJ-SHM-2 cadeia de vínculos que rejeita chega a fail() (B23/S2): 503 na releitura dos vínculos
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=da5e6568cfe90441
+
+== M3 (S3) — apps/ctx-matrices/webapp/controller/MatrixObjectPage.controller.js: voltar ao `msgSaved` único em todos os caminhos de salvar
+   caso alvo : TC-AJ-SHM-3
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-AJ-SHM-3 salvar SÓ a cadência não anuncia rascunho (B27/S3):
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=da5e6568cfe90441
+(node:5852) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok  TC-CTX-3: cadência — piso, teto e overlap rejeitados com code estável
+  ok  TC-F2-6: enum inválido é recusado server-side (L10 — CAP não valida)
+  ok  TC-CTX-12 (a): Upsert cria a regra sem publicar
+  ok  TC-CTX-12 (b): publish congela snapshot v1 e aponta currentVersionNo
+  ok  TC-CTX-12 (c): dryRun avalia o snapshot publicado sobre eventos reais
+  ok  TC-CTX-12 (d): editar regra NÃO muda a avaliação até publicar
+  ok  TC-CTX-12 (e): revert republica o snapshot antigo como v3 (nunca UPDATE)
+  ok  TC-F2-7: RuleVersions é imutável pela API (@readonly)
+      (corrida: 2 publicação(ões) aceita(s), 0 com 409; versões=1,2,3,4,5)
+  ok  TC-F2-3: publicações concorrentes — uma vence, a outra recebe 409
+  ok  TC-F2-3b: o erro REAL do driver na PK de RuleVersions é classificado como conflito
+  ok  TC-F2-5: dryRun não persiste nada
+  ok  TC-F2-5b: dryRun recusa definição inválida e regra não publicada
+  ok  TC-F2-4: pack instala, é idempotente e a baseline fica protegida
+  ok  TC-F2-4b: catálogo reflete instalação; pack inexistente → 404
+  ok  fixture: regra publicada é CATÁLOGO — sem matriz, 0 avaliações (ADR-0024)
+      (M1: 0 achado(s) dormente → 6 após ativar; stats={"scanned":9,"matched":6,"suppressed":0,"matrices":1,"rules":1,"skippedByType":0})
+  ok  TC-M1: matriz nasce draft/inativa/sem versão; publishMatrix NÃO ativa; setMatrixActive grava a trilha
+  ok  TC-M5: editar vínculo abre rascunho; o motor segue na vN; discardDraft RESTAURA os vínculos da vN
+FAIL  TC-AJ-SHM-4: liveness NÃO abre rascunho — `MatrixRules.enabled` e `MatrixSources.active` (B5/S4): desligar o vínculo abriu rascunho: `enabled` é liveness, não viaja no snapshot, e a tela promete "vale na hora"
++ actual - expected
+
++ 'draft'
+- 'published'
+
+  ok  TC-M5b: discardDraft preserva o vínculo de regra SEM publicação (ele nunca esteve no snapshot)
+  ok  TC-M6: rollback(v1) com a v2 vigente publica v3 com o conteúdo da v1 (histórico 1,2,3 denso)
+      (corrida: 2 aceita(s), 0 com 409; versões=1,2,3)
+  ok  TC-M17: publicações concorrentes da matriz — uma vence, a outra recebe 409 matrix_version_conflict
+  ok  TC-M11: desativar a matriz MAV/baseline é PERMITIDO (200 + trilha) e a detecção dela cala
+  ok  TC-M12: copyMatrix nasce INERTE com vínculos/fontes/destinatários; copyRule nasce solta e inerte
+  ok  TC-M16: composição da matriz MAV é da MAV (403); o estado operacional continua do cliente (200)
+  ok  TC-M22: linha MANAGED é imutável (403); template sem token → 422; modo inválido → 400
+  ok  TC-M28: digestEveryMinutes valida a faixa [15,1440]; NULL herda o default (ADR-0026)
+  ok  TC-B7: syncInstalledPacks (produção) migra a chave da frota e casa por ruleKey
+  ok  TC-F2-9: idempotência de Events é estrutural (UNIQUE composto)
+  ok  TC-F2-10: auditoria identifica o TITULAR ao ler dado pessoal
+
+28 passed, 1 failed
+
+1 caso(s) falharam.
+
+
+== M4 (S4) — srv/service.js: flip de MatrixRules sem filtro de campo
+   caso alvo : TC-AJ-SHM-4
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-AJ-SHM-4: liveness NÃO abre rascunho — `MatrixRules.enabled` e `MatrixSources.active` (B5/S4): desligar o vínculo abriu rascunho: `enabled` é liveness, não viaja no snapshot, e a tela promete "vale na hora"
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=cd22111bbe264180
+
+== M5 (S5) — apps/ctx-matrices/webapp/controller/MatrixObjectPage.controller.js: voltar o `_move` que grava só o par de vínculos
+   caso alvo : TC-AJ-SHM-5
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-AJ-SHM-5 subir vínculo com sortOrder empatado produz a ordem pedida (B30/S5): a gravação deixou empate em sortOrder (B=0, C=0, A=1): a ordem final não é a pedida, é a do desempate do servidor
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=da5e6568cfe90441
+
+== M6 (S6) — apps/ctx-matrices/webapp/controller/MatrixList.controller.js: voltar o texto de vazio único na lista de matrizes
+   caso alvo : TC-AJ-SHM-6
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-AJ-SHM-6 lista vazia SOB FILTRO não afirma ausência total (B39/S6):
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=291ca5be59c2b5f0
+
+== M7 (S7) — apps/ctx-matrices/webapp/controller/MatrixObjectPage.controller.js: remover o zeramento do SearchField na troca de matriz
+   caso alvo : TC-AJ-SHM-7
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-AJ-SHM-7 o termo de busca NÃO atravessa a troca de matriz (B81/S7): a matriz B abriu com o termo da matriz A no campo de busca ("termo da matriz A"): a lista de vínculos e a contagem do cabeçalho saem filtradas por um termo que o usuário não digitou aqui
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=da5e6568cfe90441
+
+== M8 (S8) — apps/ctx-matrices/webapp/controller/MatrixObjectPage.controller.js: catch de `_loadAll` de volta a só `fail(err)`
+   caso alvo : TC-AJ-SHM-8
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-AJ-SHM-8 leitura da matriz B que rejeita NÃO deixa a matriz A na tela (B82/S8):
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=da5e6568cfe90441
+
+== M9 (S9) — apps/ctx-matrices/webapp/controller/MatrixObjectPage.controller.js: remover a checagem de papel do caminho de escrita do vínculo
+   caso alvo : TC-AJ-SHM-9
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-AJ-SHM-9 clique na linha respeita a permissão do botão Ajustar (B94/S9):
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=da5e6568cfe90441
+
+== M10 (S22) — apps/ctx-rules/webapp/controller/RuleObjectPage.controller.js: resumo do cabeçalho ignorando o desconhecimento das versões
+   caso alvo : TC-AJ-SHM-22
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-AJ-SHM-22 versão DESCONHECIDA não sai como 'Avaliando' em verde (B22/S22): o resumo saiu VERDE com as versões desconhecidas — a tela afirma um estado que ninguém leu
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=20adc317e8ee5821
+
+== M11 (S23) — apps/ctx-rules/webapp/model/backend.js: tirar o embrulho de rede do GET
+   caso alvo : TC-AJ-SHM-23
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-AJ-SHM-23 falha de REDE não chega crua à caixa do usuário (B107/S23): a rejeição do fetch atravessou crua (code=undefined, message="Failed to fetch"): é o texto do navegador que aparece na caixa, não o do bundle
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=4627b32a4075f6e7
+
+== M12 (S24) — apps/shared/odata-paging.js: página sem `value` de volta a lista vazia
+   caso alvo : TC-AJ-SHM-24
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-AJ-SHM-24 200 com HTML não é lido como 'não tem nenhum' (B108/S24):
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=1bf3246a8eecdd65
+
+== M12b (S24) — apps/ctx-rules/webapp/model/backend.js: porta aceitando corpo não-JSON de volta
+   caso alvo : TC-AJ-SHM-24
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-AJ-SHM-24 200 com HTML não é lido como 'não tem nenhum' (B108/S24):
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=4627b32a4075f6e7
+
+== M13 (S25) — apps/ctx-rules/webapp/model/backend.js: envelope técnico de volta em `err.message`
+   caso alvo : TC-AJ-SHM-25
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-AJ-SHM-25 500 sem corpo não vira 'HTTP 500' na cara do usuário (B109/S25): a mensagem do erro é "HTTP 500" — é ela que a caixa mostra ao usuário, no lugar da frase do bundle; o envelope técnico pertence a `details`
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=4627b32a4075f6e7
+
+== M14 (S26) — apps/ctx-rules/webapp/controller/RuleObjectPage.controller.js: tratar a falha do próprio PATCH como commit
+   caso alvo : TC-AJ-SHM-26
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-AJ-SHM-26 PATCH que FALHA não descarta a edição em curso (B120/S26):
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=20adc317e8ee5821
+
+== M15 (S27) — apps/ctx-rules/webapp/controller/RuleObjectPage.controller.js: definição ilegível de volta a "sem alterações"
+   caso alvo : TC-AJ-SHM-27
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-AJ-SHM-27 definição ILEGÍVEL responde 'não sei', nunca 'sem alterações' (B66/S27): definição ilegível respondeu 'sem alterações' — a tarja apaga sobre um estado que ninguém leu
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=20adc317e8ee5821
+
+== M16 (S28) — apps/ctx-rules/webapp/controller/RuleObjectPage.controller.js: deixar o item avulso atravessar a troca de regra
+   caso alvo : TC-AJ-SHM-28
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-AJ-SHM-28 o item avulso de fonte NÃO vaza da regra A para a B (B121/S28): o tipo de fonte da regra A continua oferecido na regra B: a tela oferece uma fonte que esta regra nunca teve, e escolhê-la grava o tipo da OUTRA regra
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=20adc317e8ee5821
+
+== M17 (S29) — apps/ctx-rules/webapp/controller/RulesList.controller.js: flag de catálogo gravada só DEPOIS da resposta
+   caso alvo : TC-AJ-SHM-29
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-AJ-SHM-29 reabrir o diálogo antes da resposta não DUPLICA o catálogo (B122/S29): saíram 2 pedidos de catálogo para o mesmo diálogo — a flag de preenchimento só sobe depois da resposta
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=28d9f8440a4e36e6
+
+== M18 (S30) — apps/ctx-rules/webapp/controller/RuleObjectPage.controller.js: id da rota de volta cru na URL
+   caso alvo : TC-AJ-SHM-30
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-AJ-SHM-30 o ruleId da rota NÃO entra cru na URL (B125/S30): o id da rota atravessou até a URL: Rules(x)/../RuleMatrices(11111111-1111-4111-8111-111111111111) — o app leria/escreveria em outra entidade com o papel do usuário
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=20adc317e8ee5821
+
+== RESUMO
+OK   M1   S1   TC-AJ-SHM-1    exit=1    repor o `.catch` que engolia a releitura do cabeçalho
+OK   M2   S2   TC-AJ-SHM-2    exit=1    tirar o tratador da cadeia de vínculos (volta a terminar sem catch)
+OK   M3   S3   TC-AJ-SHM-3    exit=1    voltar ao `msgSaved` único em todos os caminhos de salvar
+OK   M4   S4   TC-AJ-SHM-4    exit=1    flip de MatrixRules sem filtro de campo
+OK   M5   S5   TC-AJ-SHM-5    exit=1    voltar o `_move` que grava só o par de vínculos
+OK   M6   S6   TC-AJ-SHM-6    exit=1    voltar o texto de vazio único na lista de matrizes
+OK   M7   S7   TC-AJ-SHM-7    exit=1    remover o zeramento do SearchField na troca de matriz
+OK   M8   S8   TC-AJ-SHM-8    exit=1    catch de `_loadAll` de volta a só `fail(err)`
+OK   M9   S9   TC-AJ-SHM-9    exit=1    remover a checagem de papel do caminho de escrita do vínculo
+OK   M10  S22  TC-AJ-SHM-22   exit=1    resumo do cabeçalho ignorando o desconhecimento das versões
+OK   M11  S23  TC-AJ-SHM-23   exit=1    tirar o embrulho de rede do GET
+OK   M12  S24  TC-AJ-SHM-24   exit=1    página sem `value` de volta a lista vazia
+OK   M12b S24  TC-AJ-SHM-24   exit=1    porta aceitando corpo não-JSON de volta
+OK   M13  S25  TC-AJ-SHM-25   exit=1    envelope técnico de volta em `err.message`
+OK   M14  S26  TC-AJ-SHM-26   exit=1    tratar a falha do próprio PATCH como commit
+OK   M15  S27  TC-AJ-SHM-27   exit=1    definição ilegível de volta a "sem alterações"
+OK   M16  S28  TC-AJ-SHM-28   exit=1    deixar o item avulso atravessar a troca de regra
+OK   M17  S29  TC-AJ-SHM-29   exit=1    flag de catálogo gravada só DEPOIS da resposta
+OK   M18  S30  TC-AJ-SHM-30   exit=1    id da rota de volta cru na URL
+
+19 mutação(ões); 0 não derrubaram o caso nomeado.

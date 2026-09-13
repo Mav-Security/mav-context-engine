@@ -20,8 +20,8 @@
 //
 //   d) O TRACE É O CACHE. Hit não chama o modelo (TC-IAC-5); evidência
 //      diferente muda o hash e chama (TC-IAC-6); `locale` é parte da chave
-//      (TC-IAC-13); dois cliques simultâneos colidem na UNIQUE e o perdedor
-//      devolve a resposta do vencedor (TC-IAC-7).
+//      (TC-IAC-13). A corrida de dois cliques (colisão na UNIQUE) roda contra
+//      o SERVIÇO, em test/integration/test-ai-surface.js (TC-AJ-IAC-1).
 //
 //   e) FILTRO É DESFECHO, NÃO FALHA. O marcador do content filter foi MEDIDO
 //      (HTTP 400 "Filtering Module … blocked content") e vira `FILTERED` +
@@ -30,7 +30,7 @@
 // Mutações que a bateria discrimina (reverter após cada):
 //   M-IAC-1  comentar a chamada do redact no handler          → TC-IAC-4b
 //   M-IAC-2  `canonical` sem ordenar chaves                    → TC-IAC-1
-//   M-IAC-3  remover o catch de isUniqueViolation do INSERT    → TC-IAC-7
+//   M-IAC-3  remover o catch de isUniqueViolation do INSERT    → TC-AJ-IAC-1 (integração)
 //   M-IAC-4  tirar `locale` da chave do cache                  → TC-IAC-13
 //   M-IAC-5  duplicar a action no MainService                  → TC-IAC-11 (integração)
 //
@@ -234,23 +234,11 @@ function tabelasBase(normalized = NORMALIZED) {
     assert.ok(src.includes('resolveLocale(req.locale)'), 'o locale tem de vir do request, não fixo');
   });
 
-  // ── TC-IAC-7: corrida de dois cliques ────────────────────────────────────
-  await it('TC-IAC-7: colisão na UNIQUE ⇒ perdedor relê e devolve a resposta do vencedor', () => {
-    const src = fs.readFileSync(path.join(RAIZ, 'srv', 'ai-service.js'), 'utf8');
-    const i = src.indexOf('if (!isUniqueViolation(e)) throw e;');
-    assert.ok(i > 0, 'sem catch de UNIQUE o 2º clique simultâneo estoura (M-IAC-3)');
-    const bloco = src.slice(i, i + 300);
-    // O nome da entidade virou a constante `ENT_TRACES` quando a conversa
-    // (IA-F1c) trouxe três tabelas para o mesmo handler — as duas formas provam
-    // a MESMA coisa: o catch relê o trace, não engole.
-    assert.ok(/SELECT\.one\.from\((?:ENT_TRACES|'mav\.context\.AiTraces')\)/.test(bloco),
-      'o catch da UNIQUE tem de RELER o trace do vencedor, não só engolir');
-    assert.ok(bloco.includes('respostaDe(vencedor'),
-      'o perdedor tem de devolver a resposta do vencedor');
-    assert.ok(bloco.includes('cached: true'), 'e marcada como cached');
-  });
-
-  // ── TC-IAC-8: content filter é desfecho, não falha ───────────────────────
+  // TC-IAC-7 virou caso de EXECUÇÃO e mudou de casa: a corrida de dois cliques
+  // agora roda contra o serviço em `test/integration/test-ai-surface.js`
+  // (TC-AJ-IAC-1). Aferir o texto do fonte provava que o código existe, nunca
+  // que ele funciona — uma refatoração que o quebrasse mantendo as palavras
+  // passaria verde (A39).
   await it('TC-IAC-8: a classificação do content filter decide certo (função real, não grep)', () => {
     const { foiFiltrado, CONTENT_FILTER_MARKERS } = require('../../srv/ai-service.js')._testables;
     const { asError, aiCallFailed } = require('../../srv/lib/errors.js');
@@ -362,20 +350,34 @@ function tabelasBase(normalized = NORMALIZED) {
 
   // ── TC-IAC-21: chamada REPROVADA que consumiu tokens é medida ────────────
   await it('TC-IAC-21: usage que vem junto do erro alimenta o metering (teto não fica cego)', () => {
-    const src = fs.readFileSync(path.join(RAIZ, 'srv', 'lib', 'ai', 'orchestration.js'), 'utf8');
-    const i = src.indexOf('function usageDeErro');
-    assert.ok(i > 0, 'sem usageDeErro, tokens de chamada filtrada na SAÍDA somem do teto e do extrato');
-    // Âncora no catch DA GERAÇÃO (o bloco que segue o POST de completion —
-    // não o do lookup de deployment, que aparece antes no arquivo).
-    const posPost = src.indexOf("url: `${deploymentPath}/completion`");
-    assert.ok(posPost > 0, 'o POST de completion não foi encontrado');
-    const catchGeracao = src.slice(src.indexOf('} catch (err) {', posPost));
-    assert.ok(catchGeracao.slice(0, 900).includes('metering.record'),
-      'o catch da geração tem de medir o que foi consumido antes de propagar o erro');
-    assert.ok(catchGeracao.slice(0, 900).includes('usageDeErro'),
-      'o consumo medido tem de vir do corpo do erro');
-  });
+    // EXECUTA o caminho, em vez de aferir o texto do fonte (A39): o que
+    // interessa é que o consumo de uma chamada REPROVADA seja extraído do
+    // corpo do erro — o provedor já cobrou por ele, e ficar cego faz o teto
+    // do tenant divergir da fatura, para menos, em silêncio.
+    const { usageDeErro } = require('../../srv/lib/ai/orchestration.js');
 
+    // As TRÊS formas em que o provedor entrega o uso junto do erro.
+    const formas = [
+      { rotulo: 'usage na raiz', data: { usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 } } },
+      { rotulo: 'module_results.llm', data: { module_results: { llm: { usage: { prompt_tokens: 7, completion_tokens: 3, total_tokens: 10 } } } } },
+      { rotulo: 'orchestration_result', data: { orchestration_result: { usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 } } } },
+    ];
+    for (const { rotulo, data } of formas) {
+      const u = usageDeErro({ response: { data } });
+      assert.ok(u, `forma '${rotulo}' não foi reconhecida — o consumo dela some do teto e da fatura`);
+      assert.ok(u.totalTokens > 0 && Number.isFinite(u.promptTokens),
+        `uso malformado em '${rotulo}': ${JSON.stringify(u)}`);
+    }
+
+    // E o que NÃO pode virar medição: erro sem uso, uso zerado e uso ilegível
+    // — medir zero como se fosse consumo real sujaria o extrato do cliente.
+    assert.strictEqual(usageDeErro({ response: { data: {} } }), null, 'erro sem uso virou medição');
+    assert.strictEqual(usageDeErro({}), null, 'erro sem resposta virou medição');
+    assert.strictEqual(usageDeErro({ response: { data: { usage: { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 } } } }), null,
+      'uso ZERO virou medição — o extrato ganharia linhas de consumo que não houve');
+    assert.strictEqual(usageDeErro({ response: { data: { usage: { prompt_tokens: 'x', completion_tokens: 1, total_tokens: 1 } } } }), null,
+      'uso ilegível virou medição');
+  });
   // ── TC-IAC-22: o marcador do protocolo nunca chega ao usuário ────────────
   await it('TC-IAC-22: linha ANCHORS malformada sai do texto (não vira lixo na tela)', () => {
     const { separarAncoras } = require('../../srv/ai-service.js')._testables;
@@ -461,8 +463,70 @@ function tabelasBase(normalized = NORMALIZED) {
     assert.strictEqual(pol.model_params.max_tokens, 500);
   });
 
-  if (passed + failures !== 22) {
-    console.error(`ERRO DE VACUIDADE: esperados 22 casos, executados ${passed + failures}`);
+  // ══ ONDA 3.3 — chave própria no builder e teto pelo tier real ════════════
+
+  await it('TC-AJ-IA-4: chave herdada do protótipo não passa pela validação de campo (A58)', async () => {
+    // O módulo se declara defesa em profundidade: a 1ª trava está no planner, e
+    // esta é a segunda. Ela usa TRUTHINESS sobre `view.dimensions[campo]`, e
+    // `constructor`/`toString` devolvem FUNÇÃO — passam as duas. A consequência
+    // é uma cláusula CQN construída a partir de uma chave que o catálogo não
+    // tem: o recorte que o modelo recebe deixa de ser o que o escopo declara.
+    const escopado = require('../../srv/lib/ai/context-builder-scoped.js');
+    const notas = [];
+    const view = { dimensions: { eventType: 'normalized.eventType' }, defaultDimensions: [], base: 'X' };
+
+    // Chamada DIRETA, sem o planner — é aqui que a defesa em profundidade vale.
+    const filtros = escopado.filtrosDoSpec
+      ? escopado.filtrosDoSpec(view, { filters: [{ field: 'constructor', op: 'eq', value: 'x' }] }, notas)
+      : null;
+    assert.ok(filtros, 'filtrosDoSpec não é alcançável pelo teste — sem isso a 2ª trava não tem quem a acuse');
+    assert.ok(notas.some((n) => n.code === 'filter_field_not_allowed'),
+      `chave herdada do protótipo passou pela validação: ${JSON.stringify(notas)}`);
+    assert.strictEqual((filtros.clausulas || []).length, 0,
+      'uma cláusula foi gerada a partir de `constructor`');
+
+    const notas2 = [];
+    const dims = escopado.dimensoesDoSpec(view, { groupBy: ['toString'] }, notas2);
+    assert.ok(notas2.some((n) => n.code === 'dimension_not_aggregable'),
+      `'toString' foi aceito como dimensão: ${JSON.stringify(notas2)}`);
+    assert.deepStrictEqual(dims, [], 'dimensão herdada do protótipo entrou no groupBy');
+
+    // Par legítimo: o campo REAL do catálogo continua aceito.
+    const notas3 = [];
+    const ok = escopado.dimensoesDoSpec(view, { groupBy: ['eventType'] }, notas3);
+    assert.deepStrictEqual(ok, ['eventType'], 'a dimensão legítima deixou de passar');
+    assert.deepStrictEqual(notas3, [], `nota indevida sobre campo válido: ${JSON.stringify(notas3)}`);
+  });
+
+  await it('TC-AJ-IA-5: o teto mensal de tokens é clampado pelo TIER do tenant (A55)', async () => {
+    // O cabeçalho de `metering.js` invoca `capOf` (`srv/lib/credit.js`) como
+    // molde, e `capOf` passa o plano REAL. Aqui o 3º argumento é o literal
+    // `'FREE'`: o teto do tenant STANDARD sai clampado pela faixa do gratuito.
+    // Hoje nenhum tier define este knob, então o defeito é LATENTE — o caso
+    // injeta o default de tier para torná-lo observável, que é o único jeito
+    // de a mutação morder.
+    const registryTenant = require('../../srv/lib/tenant-settings-registry.js');
+    const metering = require('../../srv/lib/ai/metering.js');
+    const antes = registryTenant.TIER_DEFAULTS.STANDARD.AI_MONTHLY_TOKEN_CAP;
+    registryTenant.TIER_DEFAULTS.STANDARD.AI_MONTHLY_TOKEN_CAP = '5000';
+    try {
+      metering._setPlatformReader?.({ listTenantSettings: async () => [] });
+      const r = await metering.checkBudget(
+        { run: async () => [] },
+        { ql: { SELECT: { from: () => ({ columns: () => ({ where: () => ({}) }) }) } } },
+        { tenant: 't-standard', plan: 'STANDARD', logger: { warn: () => {}, info: () => {} } }
+      );
+      assert.strictEqual(Number(r.cap), 5000,
+        `o teto veio ${r.cap} — clampado pelo tier errado (o literal 'FREE' em vez do plano do tenant)`);
+    } finally {
+      if (antes === undefined) delete registryTenant.TIER_DEFAULTS.STANDARD.AI_MONTHLY_TOKEN_CAP;
+      else registryTenant.TIER_DEFAULTS.STANDARD.AI_MONTHLY_TOKEN_CAP = antes;
+      metering._setPlatformReader?.(null);
+    }
+  });
+
+  if (passed + failures !== 23) {
+    console.error(`ERRO DE VACUIDADE: esperados 23 casos, executados ${passed + failures}`);
     process.exit(1);
   }
   console.log(failures === 0 ? `\nOK — ${passed} caso(s), nenhum falhou.\n` : `\n${failures} caso(s) falharam.\n`);

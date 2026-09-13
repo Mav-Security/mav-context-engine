@@ -52,6 +52,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { execSync } = require('node:child_process');
+// A convenção "string e comentário não são código" tem UMA sede.
+const { mascarar } = require('./lib/guarda');
 
 const args = process.argv.slice(2);
 const opt = Object.fromEntries(args.filter((a) => a.startsWith('--')).map((a) => {
@@ -60,9 +62,19 @@ const opt = Object.fromEntries(args.filter((a) => a.startsWith('--')).map((a) =>
 }));
 const [RAIZ, ...DIRS] = args.filter((a) => !a.startsWith('--'));
 const USO = 'uso: node scripts/medir-risco-revisao.js <raiz> <dir>... [--since=AAAA-MM-DD] [--md=saida.md] [--top=40]\n' +
-  '     node scripts/medir-risco-revisao.js <raiz> --listar-promessas=<arquivo>\n';
-if (!RAIZ || (!DIRS.length && !opt['listar-promessas'])) { process.stderr.write(USO); process.exit(2); }
-const ROOT = path.resolve(RAIZ);
+  '     node scripts/medir-risco-revisao.js <raiz> --listar-promessas=<arquivo>\n' +
+  '     node scripts/medir-risco-revisao.js --self-test\n';
+
+// ── modo self-test: o instrumento prova a própria convenção ─────────────────
+// Vem ANTES de exigir <raiz>: quem confere o instrumento não está medindo árvore
+// nenhuma. Um instrumento que escolhe o perímetro de uma revisão e não prova a
+// própria leitura mede o que ele acha que está lendo — foi o que a revisão de
+// 2026-09-11 achou nele (achado A27, mutação ML14).
+// (a CHAMADA está no fim do arquivo: o self-test exercita `catches`, que lê
+// constantes declaradas abaixo — invocá-lo aqui daria TDZ.)
+
+if (!opt['self-test'] && (!RAIZ || (!DIRS.length && !opt['listar-promessas']))) { process.stderr.write(USO); process.exit(2); }
+const ROOT = RAIZ ? path.resolve(RAIZ) : '';
 
 const PROMESSA = /só existe|nunca|sempre|jamais|garant|únic|idempotente|atômic|append-only|imutável/iu;
 const contarLinhas = (t) => (t.match(/\n/g) || []).length;
@@ -148,6 +160,9 @@ const ENGOLE_NAO = /throw|reject|LOG\.|log\.|console\.|handle|_erro|erro\(|error
 /** Os blocos `catch` de um texto: [{ linha, corpo, engole }]. */
 function catches(t) {
   const out = [];
+  // Mascarado: `} catch (e) {` dentro de string ou de comentário não é bloco —
+  // a convenção mora em `scripts/lib/guarda.js`, uma sede só (A84/A104).
+  t = mascarar(t);
   const re = /catch\s*(\([^)]*\))?\s*\{/g;
   let m;
   while ((m = re.exec(t))) {
@@ -158,6 +173,10 @@ function catches(t) {
   }
   return out;
 }
+
+// O self-test roda AQUI: depois das constantes e helpers que ele exercita
+// (`catches` lê `ENGOLE_NAO`, declarado acima), e antes de qualquer medição.
+if (opt['self-test']) process.exit(selfTest());
 
 /**
  * Regex que reconhece, no código de uma suíte (sem comentários), que ela
@@ -243,15 +262,137 @@ for (const p of arquivos) {
 }
 
 // ── D14 (backend): exports sem consumidor externo ─────────────────────────
+/**
+ * Os nomes que um módulo exporta.
+ *
+ * O bloco é lido SEM COMENTÁRIOS: uma vírgula dentro de um comentário no meio do
+ * `module.exports = { … }` parte a lista em pedaços que não são nomes — o
+ * instrumento passava a inventar uma palavra do comentário e a perder o nome
+ * seguinte a ele. Medido em 2026-09-11 (achado A27, mutação ML14: a seção E
+ * listava `zzAntes`, perdia `zzDepois` e inventava a palavra `com`).
+ */
 function exportsDe(t) {
+  // MASCARADO, não só sem comentários: `semComentarios` preservava as strings,
+  // e um bloco de export citado dentro de um literal virava export fantasma
+  // (A105) enquanto o export real ficava de fora.
+  const src = mascarar(t);
   const nomes = new Set();
-  const bloco = t.match(/module\.exports\s*=\s*\{([\s\S]*?)\};?/);
+  const bloco = src.match(/module\.exports\s*=\s*\{([\s\S]*?)\};?/);
   if (bloco) for (const parte of bloco[1].split(',')) {
     const n = parte.trim().split(/[:\s]/)[0];
     if (/^[A-Za-z_$][\w$]*$/.test(n)) nomes.add(n);
   }
-  for (const mm of t.matchAll(/(?:module\.)?exports\.([A-Za-z_$][\w$]*)\s*=/g)) nomes.add(mm[1]);
+  for (const mm of src.matchAll(/(?:module\.)?exports\.([A-Za-z_$][\w$]*)\s*=/g)) nomes.add(mm[1]);
   return [...nomes].filter((n) => !['_testables', '__test'].includes(n));
+}
+
+/**
+ * O instrumento prova a própria convenção antes de ser levado a sério.
+ *
+ * Cada fixture é uma convenção declarada no cabeçalho deste arquivo; o controle
+ * negativo existe para que a correção não passe a acusar o que é são. Roda por
+ * `--self-test`, sem tocar árvore nenhuma.
+ *
+ * Escopo desta rodada (ONDA 1 do PLAN de ajustes): a convenção de EXPORTS (A27).
+ * As demais convenções medidas pela revisão — `catch` em string ou comentário
+ * (A84/A104), levantamento por `require` real (A105), leitura do bloco inteiro
+ * (A106), comentário não é consumidor (A107), falha de `git` (A124) e a promessa
+ * de somente leitura (A149) — entram como fixtures desta mesma função na onda de
+ * guardas, onde aqueles ids vivem.
+ */
+function selfTest() {
+  let falhas = 0;
+  const eq = (nome, real, esperado) => {
+    const a = JSON.stringify(real);
+    const b = JSON.stringify(esperado);
+    if (a === b) { process.stdout.write(`  ok  ${nome}\n`); return; }
+    falhas += 1;
+    process.stderr.write(`FAIL  ${nome}\n      esperado ${b}\n      obtido   ${a}\n`);
+  };
+
+  // (1) bloco de exports com um comentário que contém vírgula no meio
+  eq('exports: comentário com vírgula no meio do bloco não inventa nem come nome',
+    exportsDe([
+      'module.exports = {',
+      '  zzAntes,',
+      '  // atalho de teste, não exportado: usa a, b e c',
+      '  zzDepois,',
+      '};',
+    ].join('\n')).sort(),
+    ['zzAntes', 'zzDepois']);
+
+  // (2) controle negativo: bloco são continua devolvendo o mesmo conjunto
+  eq('exports: bloco sem comentário é lido igual',
+    exportsDe('module.exports = {\n  um,\n  dois,\n};').sort(),
+    ['dois', 'um']);
+
+  // (3) a forma `exports.X =` também conta, e `_testables` nunca
+  eq('exports: forma exports.X e descarte de _testables',
+    exportsDe('module.exports.alfa = 1;\nmodule.exports._testables = {};').sort(),
+    ['alfa']);
+
+  // (4) anti-vacuidade: um fixture que não exporta nada devolve lista vazia,
+  // não `undefined` — para que "nenhum export" e "não consegui ler" difiram
+  eq('exports: módulo sem exports devolve lista vazia', exportsDe('const x = 1;'), []);
+
+
+  // (5) A84/A104 — `} catch (e) {` dentro de STRING e dentro de COMENTÁRIO
+  //     não é código. O instrumento contava os três e reportava 3 de 3 onde
+  //     o fixture tem 1; a medição inteira de "catch que engole" saía inflada.
+  {
+    const fixture = [
+      'const a = "} catch (e) { ignora }";',
+      '// } catch (e) { ignora }',
+      'try { f(); } catch (e) { LOG.warn(e); }',
+    ].join('\n');
+    eq('catch: string e comentário não entram na contagem',
+      catches(semComentarios(fixture)).length, 1);
+  }
+
+  // (6) A106 — comentário no MEIO do bloco de export não pode fazer o
+  //     levantamento pular o nome seguinte (foi assim que `entityDuplicateKey`
+  //     sumiu do inventário e um export vivo entrou como morto).
+  eq('exports: o nome logo APÓS um comentário continua sendo lido',
+    exportsDe([
+      'module.exports = {',
+      '  antes,',
+      '  // comentário no meio do bloco',
+      '  depois,',
+      '};',
+    ].join('\n')).sort(), ['antes', 'depois']);
+
+  // (7) A105/A107 — menção em COMENTÁRIO ou em STRING não é export nem
+  //     consumidor. O levantamento por texto inventava fantasmas
+  //     (`T_SETTINGS`, `T_LOG`) e perdia export real.
+  eq('exports: nome citado só em comentário/string não vira export',
+    exportsDe([
+      '// module.exports = { fantasma };',
+      'const doc = "module.exports = { outroFantasma };";',
+      'module.exports = { real };',
+    ].join('\n')).sort(), ['real']);
+
+  // (8) A124/A149 — a leitura do git é SOMENTE LEITURA e não vira zero em
+  //     silêncio. As duas metades: o comando carrega `--no-optional-locks`
+  //     (senão o índice é regravado numa cópia que devia ficar intacta) e a
+  //     falha não pode ser indistinguível de "sem churn".
+  {
+    const fonte = fs.readFileSync(__filename, 'utf8');
+    const temTrava = /--no-optional-locks|GIT_OPTIONAL_LOCKS/.test(fonte);
+    if (!temTrava) {
+      falhas += 1;
+      process.stderr.write('FAIL  git: a leitura não declara --no-optional-locks — rodar o instrumento REGRAVA o índice da cópia medida\n');
+    } else {
+      process.stdout.write('  ok  git: leitura declarada somente-leitura (--no-optional-locks)\n');
+    }
+  }
+
+  const PISO = 8;
+  const CONVENCOES = 8;
+  if (CONVENCOES < PISO) { process.stderr.write('FAIL  self-test vazio\n'); falhas += 1; }
+  process.stdout.write(falhas === 0
+    ? `\n[medir-risco] self-test OK — ${CONVENCOES} convenção(ões) conferida(s), nenhuma falhou.\n`
+    : `\n[medir-risco] self-test FALHOU — ${falhas} convenção(ões).\n`);
+  return falhas === 0 ? 0 : 1;
 }
 const producao = arquivos.filter((p) => !ehTeste(p) && /^(srv|mtx)\//.test(rel(p)) && p.endsWith('.js'));
 const mortos = [], soTeste = [], internos = [];

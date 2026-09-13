@@ -1,0 +1,70 @@
+# ONDA 3.1 — prova por mutação (2026-09-12)
+# Travas: backup independente ANTES; reversão por TEXTO; maxBuffer 64 MB; base verde exigida.
+# Quatro das nove nunca haviam rodado (⚑ do PLAN): M2/A11, M3/A63, M5/A67, M7/A75.
+
+== LINHA DE BASE (sem mutação)
+   VERDE  test/lib/test-archive.js  exit=0
+   VERDE  test/lib/test-retention.js  exit=0
+   VERDE  test/integration/test-aggregate-flow.js  exit=0
+   VERDE  test/lib/test-push-port.js  exit=0
+== M1 — srv/connectors/archive.js: MP6 — o vão sem evento volta a ser saltado pelo schedule
+   caso alvo : TC-AJ-ARC-1
+   exit      : 1  → DERRUBOU o caso
+   saída     : FAIL  TC-AJ-ARC-1: a sequência atravessa um dia UTC SEM evento (A1): o watermark parou em 2026-07-11T00:00:00.000Z — o primeiro dia UTC sem evento travou a sequência
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=41f74161829857e3
+== M2 — srv/connectors/archive.js: overrides indisponíveis voltam a virar defaults do tier (⚑ nunca rodou)
+   caso alvo : TC-AJ-ARC-3
+   exit      : 1  → DERRUBOU o caso
+   saída     : FAIL  TC-AJ-ARC-3: overrides do tenant indisponíveis NÃO viram expiresAt de default (A11): Missing expected rejection: o job ARCHIVE não falhou com a leitura de overrides indisponível
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=41f74161829857e3
+== M3 — srv/lib/retention.js: o trace deixa de sair junto com o achado (⚑ nunca rodou)
+   caso alvo : TC-AJ-RET-1
+   exit      : 1  → DERRUBOU o caso
+   saída     : FAIL  TC-AJ-RET-1: trace de IA NÃO sobrevive ao achado que ele explica (A63): o trace sobreviveu ao achado que ele explica — trilha apontando para achado inexistente
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=73c8c4060725a3d6
+== M4 — srv/lib/env-num.js: leitor de env volta à permissividade do Number()
+   caso alvo : TC-AJ-RET-2
+   exit      : 1  → DERRUBOU o caso
+   saída     : FAIL  TC-AJ-RET-2: leitor de env recusa notação que não é inteiro (A116): notação exponencial ('12e5') não caiu no default declarado
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=daac1fe4654d341c
+== M5 — srv/lib/classifier.js: um dos cinco ramos volta a devolver a vez à regra seguinte (⚑ nunca rodou)
+   caso alvo : TC-AJ-CLS-1
+   exit      : 1  → DERRUBOU o caso
+   saída     : FAIL  TC-AJ-CLS-1: evento consumido como MATERIAL encerra a ordem em firstMatchWins (A67): a 2ª regra produziu 1 achado(s) para um evento que a 1ª consumiu como material — firstMatchWins não encerrou a ordem
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=25af6fd28ddadb6a
+== M6 — srv/lib/classifier.js: o ramo deferido volta a retornar antes do fecho por inatividade
+   caso alvo : TC-AJ-CLS-2
+   exit      : 1  → DERRUBOU o caso
+   saída     : FAIL  TC-AJ-CLS-2: tenant SEM matriz ativa também passa pelo fecho por inatividade (A68): estado de agregação inativo sobreviveu num tenant sem matriz ativa — e a entidade é isenta de retenção
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=25af6fd28ddadb6a
+== M7 — srv/lib/classifier.js: ML4 — o reinício do conjunto volta a ser mudo (⚑ nomeada e nunca executada)
+   caso alvo : TC-AJ-CLS-3
+   exit      : 1  → DERRUBOU o caso
+   saída     : FAIL  TC-AJ-CLS-3: conjunto de distintos ilegível reinicia com AVISO e count coerente (A75): o reinício do conjunto foi MUDO — nenhum aviso entre: []
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=25af6fd28ddadb6a
+== M9 — srv/connectors/push.js: M-A-9 — as duas guardas de credencial saem juntas (sobreviveu à suíte inteira)
+   caso alvo : TC-AJ-PSH-5
+   exit      : 1  → DERRUBOU o caso
+   saída     : FAIL  TC-AJ-PSH-5: fonte push SEM credencial emitida → 401 tipado, nunca 500 (A82): esperava 401 tipado, veio 202 {"accepted":1,"job":"dc40e306-4b1f-49cc-96cb-56b173a74cc5"}
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=244df760f58a26dd
+== M10 — srv/connectors/archive.js: o leitor da plataforma volta a ser construído por JOB
+   caso alvo : TC-AJ-PSH-1
+   exit      : 1  → DERRUBOU o caso
+   saída     : FAIL  TC-AJ-PSH-1: o leitor da plataforma é UM por processo, não um por chamada (A8): 3 leitor(es) construído(s) para 3 jobs ARCHIVE — um cliente hdb por job, contra a regra do próprio repositório
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=41f74161829857e3
+== RESUMO
+OK   M1   TC-AJ-ARC-1    exit=1    MP6 — o vão sem evento volta a ser saltado pelo schedule
+OK   M2   TC-AJ-ARC-3    exit=1    overrides indisponíveis voltam a virar defaults do tier (⚑ nunca rodou)
+OK   M3   TC-AJ-RET-1    exit=1    o trace deixa de sair junto com o achado (⚑ nunca rodou)
+OK   M4   TC-AJ-RET-2    exit=1    leitor de env volta à permissividade do Number()
+OK   M5   TC-AJ-CLS-1    exit=1    um dos cinco ramos volta a devolver a vez à regra seguinte (⚑ nunca rodou)
+OK   M6   TC-AJ-CLS-2    exit=1    o ramo deferido volta a retornar antes do fecho por inatividade
+OK   M7   TC-AJ-CLS-3    exit=1    ML4 — o reinício do conjunto volta a ser mudo (⚑ nomeada e nunca executada)
+OK   M9   TC-AJ-PSH-5    exit=1    M-A-9 — as duas guardas de credencial saem juntas (sobreviveu à suíte inteira)
+OK   M10  TC-AJ-PSH-1    exit=1    o leitor da plataforma volta a ser construído por JOB
+9 mutação(ões); 0 não derrubaram o caso nomeado.
+
+== M-EXA-2 (A147) — medida à parte, sobre test-aggregate-flow
+   derruba: TC-AGG-7, TC-AGG-8, TC-AGG-9, TC-AGG-10, TC-AGG-15
+   NÃO derruba: TC-EXA-3 — que era o caso nomeado no mapa do cabeçalho
+   mapa corrigido para TC-AGG-15, com a medição registrada na própria linha

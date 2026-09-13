@@ -50,7 +50,7 @@ function assert(cond, label) {
   else { failed++; console.error(`  FAIL: ${label}`); }
 }
 function finish() {
-  console.log(`\nResultado: ${passed} passed, ${failed} failed`);
+  console.log(failed === 0 ? `\nOK — ${passed} caso(s), nenhum falhou.\n` : `\n${failed} caso(s) falharam.\n`);
   process.exit(failed > 0 ? 1 : 0);
 }
 
@@ -90,5 +90,6 @@ function finish() {
   finish();
 })().catch((err) => {
   console.error(`FAIL inesperado: ${(err && err.stack) || err}`);
+  console.log(`\n1 caso(s) falharam.\n`);
   process.exit(1);
 });

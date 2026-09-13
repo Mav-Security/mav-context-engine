@@ -166,7 +166,7 @@ A consequência é o que o usuário vê: um chip de "Fontes citadas" sempre apon
 
 Dois degraus, no padrão guarda-mais-árbitro:
 
-1. **Fast-path, antes de qualquer chamada ao modelo** — `clientTurnId` já persistido no tenant devolve o turno pronto com `replayed: true` e **custo zero**; nem o planner roda. A busca é pelo `clientTurnId` sozinho, sem exigir `conversation`, porque o caso mais traiçoeiro é justamente o retry do **primeiro** turno: o cliente nunca soube o `conversationId`, e é o replay que o entrega. Linha de outro dono não casa — segue como turno novo.
+1. **Fast-path, antes de qualquer chamada ao modelo** — `clientTurnId` já persistido no tenant devolve o turno pronto com `replayed: true` e **custo zero**; nem o planner roda. A busca é pelo `clientTurnId` sozinho, sem exigir `conversation`, porque o caso mais traiçoeiro é justamente o retry do **primeiro** turno: o cliente nunca soube o `conversationId`, e é o replay que o entrega. Linha de **outro dono** não é replay e também não segue como turno novo: a chave é única no tenant, e reusá-la devolve `ai_client_turn_id_in_use` (409) — o erro que diz a única coisa que resolve, que é gerar um id de turno novo.
 2. **A UNIQUE global do turno** arbitra o retry que chega enquanto o original ainda está gerando: o perdedor da fase de gravação relê o turno do vencedor e devolve o mesmo resultado.
 
 Janela residual aceita e conhecida: dois requests do mesmo `clientTurnId` gerando em paralelo pagam duas gerações e persistem **uma**. Custo raro, consistência sempre.
@@ -185,10 +185,11 @@ Envelope padrão — [00_Contrato_de_Erro.md](00_Contrato_de_Erro.md). Nenhum de
 |---|---|---|
 | `ai_input_too_long` | 400 | `message` acima de `AI_CHAT_INPUT_MAX_CHARS`. Recusado antes de qualquer geração — nada persistido, nada cobrado |
 | `ai_branch_context_too_long` | 400 | `branchContext` acima de 2.000 caracteres (§3.8). Recusado antes de qualquer geração — nada persistido |
-| `ai_conversation_forbidden` | 403 | Tentativa de **continuar** conversa de outro dono. `Admin`/`TenantAdmin` leem todas, mas continuar segue sendo só das próprias (§4) |
+| `ai_conversation_forbidden` | 403 | Tentativa de **continuar** conversa de outro dono. Ler também é só do dono: os três `before READ` de `/ai` filtram por `createdBy` para **todo** papel (§4) |
 | `ai_scope_not_found` | 404 | `scope` aponta para `System`/`Source`/`RuleMatrix` inexistente no tenant. Verificado antes de gerar |
 | `ai_conversation_not_found` | 404 | `conversation` inexistente no tenant |
 | `ai_conversation_busy` | 409 | Outro turno concluiu entre as fases deste (§3.5). Recarregar a conversa e reenviar |
+| `ai_client_turn_id_in_use` | 409 | O `clientTurnId` já está registrado na conversa de **outro** usuário. A chave é única no tenant: reenviar com o mesmo id nunca grava nada. Gerar um id de turno novo (§3.5) |
 
 Herdados da IA-F0: `ai_budget_exhausted` (429) e `ai_call_failed` (502).
 

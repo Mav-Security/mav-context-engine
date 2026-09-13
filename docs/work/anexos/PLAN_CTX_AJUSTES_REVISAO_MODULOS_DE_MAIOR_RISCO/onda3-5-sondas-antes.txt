@@ -1,0 +1,217 @@
+
+── test-verbos-runtime ──
+    ok  S1: o dublê LANÇA em getView (e a mensagem nomeia o caminho certo)
+    ok  S2: getModel('i18n').getResourceBundle().getText devolve a CHAVE pedida
+    ok  S3: getBindingContext só na ObjectPage; refresh nos dois; `routing` é PROPRIEDADE (não lança)
+    ok  S4: todo handler obrigatório dos dois apps está coberto por um clique
+    ok  S5: os 3 fragmentos referenciam handler no XML (anti-vacuidade da leitura)
+    ok  S6: a conferência do `controller` do fragmento MORDE (mutação)
+    ok  S7: a varredura de `this._x(...)` MORDE (mutação) — e o vazio é o estado CORRETO
+    ok  S8: todo handler do XML dos 3 diálogos tem caso de clique NA VIA DO FRAGMENTO
+    ok  S9: a leitura de handler do XML pega `press=".onX($event)"` (mutação sobre XML sintético)
+    ok  S10: nenhuma DICA do dublê contradiz a superfície sondada
+    ok  S11: a superfície do dublê bate, membro a membro, com a sondagem declarada
+    ok  S12: o dublê produz os 3 regimes que o produto diz tratar
+    ok  B: ctx-sources/SystemsListExt — todo `this._x(...)` é alcançável pelo `this` que o FE injeta
+    ok  B: ctx-sources/SourcesListExt — todo `this._x(...)` é alcançável pelo `this` que o FE injeta
+    ok  B: ctx-runs/NavActions — todo `this._x(...)` é alcançável pelo `this` que o FE injeta
+    ok  B: ctx-runs/ExtractionActions — todo `this._x(...)` é alcançável pelo `this` que o FE injeta
+    ok  V1 criar sistema — ListReport de Systems, sem seleção
+    ok  V1 criar sistema — ListReport de Systems, sem seleção  [bundle assíncrono]
+    ok  V2 renomear sistema — ListReport, linha marcada (arg0 = contexto da COLECAO): ramo da SELEÇÃO
+    ok  V2 renomear sistema — ListReport, linha marcada (arg0 = contexto da COLECAO): ramo da SELEÇÃO  [bundle assíncrono]
+    ok  V2c renomear sistema — ObjectPage com arg0 da LINHA e página em outro registro: ramo do ARGUMENTO
+    ok  V2c renomear sistema — ObjectPage com arg0 da LINHA e página em outro registro: ramo do ARGUMENTO  [bundle assíncrono]
+    ok  V2b renomear sistema — guard de lote (2 linhas): avisa em vez de estourar
+    ok  V2b renomear sistema — guard de lote (2 linhas): avisa em vez de estourar  [bundle assíncrono]
+    ok  V2d renomear sistema — ListReport SEM seleção: avisa, e não abre janela
+    ok  V2d renomear sistema — ListReport SEM seleção: avisa, e não abre janela  [bundle assíncrono]
+    ok  V3 excluir sistema — ObjectPage com arg0 da LINHA e página em outro registro: ramo do ARGUMENTO
+    ok  V3 excluir sistema — ObjectPage com arg0 da LINHA e página em outro registro: ramo do ARGUMENTO  [bundle assíncrono]
+    ok  V3c excluir sistema — ListReport, linha marcada (arg0 = contexto da COLECAO): ramo da SELEÇÃO
+    ok  V3c excluir sistema — ListReport, linha marcada (arg0 = contexto da COLECAO): ramo da SELEÇÃO  [bundle assíncrono]
+    ok  V3c-R1 excluir sistema — ListReport com refresh() REJEITANDO: a exclusão conclui e é anunciada
+    ok  V3c-R1 excluir sistema — ListReport com refresh() REJEITANDO: a exclusão conclui e é anunciada  [bundle assíncrono]
+    ok  V3c-R2 excluir sistema — ListReport com refresh() LANÇANDO: a exclusão conclui e é anunciada
+    ok  V3c-R2 excluir sistema — ListReport com refresh() LANÇANDO: a exclusão conclui e é anunciada  [bundle assíncrono]
+    ok  V3-R3 excluir sistema — ObjectPage com getModel().refresh() LANÇANDO: volta e conclui
+    ok  V3-R3 excluir sistema — ObjectPage com getModel().refresh() LANÇANDO: volta e conclui  [bundle assíncrono]
+    ok  V3b excluir sistema — ObjectPage SEM arg0 e SEM seleção: ramo da PÁGINA
+    ok  V3b excluir sistema — ObjectPage SEM arg0 e SEM seleção: ramo da PÁGINA  [bundle assíncrono]
+    ok  V3d excluir sistema — ListReport SEM seleção: avisa, e não apaga nada
+    ok  V3d excluir sistema — ListReport SEM seleção: avisa, e não apaga nada  [bundle assíncrono]
+    ok  V3e excluir sistema — registro SEM name: usa a chave sem nome, e não estampa "undefined"
+    ok  V3e excluir sistema — registro SEM name: usa a chave sem nome, e não estampa "undefined"  [bundle assíncrono]
+    ok  V4 vincular sistema — ObjectPage com arg0 da LINHA e página em outra fonte: ramo do ARGUMENTO
+    ok  V4 vincular sistema — ObjectPage com arg0 da LINHA e página em outra fonte: ramo do ARGUMENTO  [bundle assíncrono]
+    ok  V5 desvincular sistema — ObjectPage com arg0 da LINHA e página em outra fonte, confirma OK
+    ok  V5 desvincular sistema — ObjectPage com arg0 da LINHA e página em outra fonte, confirma OK  [bundle assíncrono]
+    ok  V5b desvincular sistema — ObjectPage SEM arg0 e SEM seleção: ramo da PÁGINA
+    ok  V5b desvincular sistema — ObjectPage SEM arg0 e SEM seleção: ramo da PÁGINA  [bundle assíncrono]
+    ok  V5c desvincular sistema — fonte PUSH (sem destinationName): chave sem nome
+    ok  V5c desvincular sistema — fonte PUSH (sem destinationName): chave sem nome  [bundle assíncrono]
+    ok  V5d desvincular sistema — fonte JÁ SOLTA: avisa, e não escreve
+    ok  V5d desvincular sistema — fonte JÁ SOLTA: avisa, e não escreve  [bundle assíncrono]
+    ok  V6 ligar/desligar fonte — ListReport, linha marcada (arg0 = contexto da COLECAO): ramo da SELEÇÃO
+    ok  V6 ligar/desligar fonte — ListReport, linha marcada (arg0 = contexto da COLECAO): ramo da SELEÇÃO  [bundle assíncrono]
+    ok  V6b ligar/desligar fonte — ObjectPage com arg0 da LINHA e página em outra fonte: ramo do ARGUMENTO
+    ok  V6b ligar/desligar fonte — ObjectPage com arg0 da LINHA e página em outra fonte: ramo do ARGUMENTO  [bundle assíncrono]
+    ok  V6c ligar/desligar fonte — ListReport SEM seleção: avisa, e não escreve
+    ok  V6c ligar/desligar fonte — ListReport SEM seleção: avisa, e não escreve  [bundle assíncrono]
+    ok  V7 editar cadência — ListReport, linha marcada (arg0 = contexto da COLECAO): ramo da SELEÇÃO
+    ok  V7 editar cadência — ListReport, linha marcada (arg0 = contexto da COLECAO): ramo da SELEÇÃO  [bundle assíncrono]
+    ok  V7b editar cadência — ObjectPage com arg0 da LINHA e página em outra fonte: ramo do ARGUMENTO
+    ok  V7b editar cadência — ObjectPage com arg0 da LINHA e página em outra fonte: ramo do ARGUMENTO  [bundle assíncrono]
+    ok  V7c editar cadência — ListReport SEM seleção: avisa, e não abre janela
+    ok  V7c editar cadência — ListReport SEM seleção: avisa, e não abre janela  [bundle assíncrono]
+    ok  N1 voltar para Fontes — ListReport de Systems
+    ok  N1 voltar para Fontes — ListReport de Systems  [bundle assíncrono]
+    ok  N2 abrir Sistemas — ListReport de Sources
+    ok  N2 abrir Sistemas — ListReport de Sources  [bundle assíncrono]
+    ok  N1r voltar para Fontes — o roteador REJEITA: cai no hash em vez de ficar mudo
+    ok  N1r voltar para Fontes — o roteador REJEITA: cai no hash em vez de ficar mudo  [bundle assíncrono]
+    ok  N2r abrir Sistemas — o roteador REJEITA: cai no hash 'Systems'
+    ok  N2r abrir Sistemas — o roteador REJEITA: cai no hash 'Systems'  [bundle assíncrono]
+    ok  N3 ctx-runs — Execuções: roteador do FE, sem tocar o hash do launchpad
+    ok  N3 ctx-runs — Execuções: roteador do FE, sem tocar o hash do launchpad  [bundle assíncrono]
+    ok  N4 ctx-runs — Achados: roteador do FE, sem tocar o hash do launchpad
+    ok  N4 ctx-runs — Achados: roteador do FE, sem tocar o hash do launchpad  [bundle assíncrono]
+    ok  N5 ctx-runs — Notificações: roteador do FE, sem tocar o hash do launchpad
+    ok  N5 ctx-runs — Notificações: roteador do FE, sem tocar o hash do launchpad  [bundle assíncrono]
+    ok  N6 ctx-runs — Extrações: roteador do FE, sem tocar o hash do launchpad
+    ok  N6 ctx-runs — Extrações: roteador do FE, sem tocar o hash do launchpad  [bundle assíncrono]
+    ok  N4r ctx-runs — Achados com o roteador REJEITANDO: cai no hash 'achados'
+    ok  N4r ctx-runs — Achados com o roteador REJEITANDO: cai no hash 'achados'  [bundle assíncrono]
+    ok  C1 o diálogo é carregado UMA vez por página: 2º clique reabre o mesmo
+    ok  C2 cache que NÃO envenena: carga falha na 1ª, e o 2º clique recomeça
+    ok  C3 duas páginas, dois diálogos: o prefixo de id não se repete
+    ok  D1 confirmar sistema (criar) — botão do SystemDialog  [via fragmento]
+    ok  D1 confirmar sistema (criar) — botão do SystemDialog  [via modulo]
+    ok  D2 confirmar sistema (renomear) — manda só nome e descrição, nunca o tipo  [via fragmento]
+    ok  D2 confirmar sistema (renomear) — manda só nome e descrição, nunca o tipo  [via modulo]
+    ok  D2b confirmar sistema (criar) SEM tipo escolhido — recusa na tela, não grava  [via fragmento]
+    ok  D2b confirmar sistema (criar) SEM tipo escolhido — recusa na tela, não grava  [via modulo]
+    ok  D2c confirmar sistema (criar) SEM nome — recusa na tela, e marca o campo  [via fragmento]
+    ok  D2c confirmar sistema (criar) SEM nome — recusa na tela, e marca o campo  [via modulo]
+    ok  D2d confirmar sistema (renomear) SEM nome — recusa, mesmo sem tipo em jogo  [via fragmento]
+    ok  D2d confirmar sistema (renomear) SEM nome — recusa, mesmo sem tipo em jogo  [via modulo]
+    ok  D3 cancelar sistema — fecha e não escreve  [via fragmento]
+    ok  D3 cancelar sistema — fecha e não escreve  [via modulo]
+    ok  D4 afterClose do SystemDialog não estoura  [via fragmento]
+    ok  D4 afterClose do SystemDialog não estoura  [via modulo]
+    ok  D5 confirmar vínculo — botão do SourceSystemDialog  [via fragmento]
+    ok  D5 confirmar vínculo — botão do SourceSystemDialog  [via modulo]
+    ok  D6 cancelar vínculo — fecha e não escreve  [via fragmento]
+    ok  D6 cancelar vínculo — fecha e não escreve  [via modulo]
+    ok  D7 confirmar cadência — só os três campos da janela  [via fragmento]
+    ok  D7 confirmar cadência — só os três campos da janela  [via modulo]
+    ok  D8 cancelar cadência — fecha e não escreve  [via fragmento]
+    ok  D8 cancelar cadência — fecha e não escreve  [via modulo]
+    ok  SA0: os 2 diálogos do ctx-admin referenciam handler no XML, e todos existem no controller
+    ok  AV1 salvar teto — grava {name, value}, fecha o diálogo e recarrega lista + extrato
+    ok  AV2 salvar teto — valor fora da faixa: recusa na tela, nada é enviado, diálogo aberto
+    ok  AV3 salvar teto — o servidor recusa: erro VERBATIM ao api-error, diálogo aberto, busy solto
+    ok  AV4 alternar modo de arquivo — grava {mode, destinationName}, fecha e aplica a linha devolvida
+    ok  AV5 alternar modo — TENANT_DESTINATION sem destination: recusa na tela, nada é enviado
+    ok  AV6 alternar modo — a sonda do servidor reprova: erro VERBATIM, diálogo aberto, busy solto
+    ok  CP1 enviar — cria a conversa com o ESCOPO, e a resposta vira bolha com tudo o que a sustenta
+    ok  CP2 lista POR CONVERSA — AiConversations, nunca AiTraces; escopo apagado não vira conversa sem recorte
+    ok  CP3 histórico renderizado — abre a conversa, monta o transcript na ordem e congela o recorte dela
+    ok  CP4 escopo congelado — o 2º turno manda `conversation` e NÃO manda escopo; só 'Nova conversa' descongela
+    ok  CP5 recusa — outcome FILTERED em 200 é BOLHA DE AVISO persistente (verbatim), não caixa de erro
+    ok  CP6 resposta cortada — aviso de incompleta DENTRO da bolha, e só quando truncated
+    ok  CP7 chips de análise — presentes com o plano aplicado, AUSENTES no FALLBACK
+    ok  CP8 fontes citadas — as âncoras validadas viram chips VERBATIM, e o que não é lista não vira nada
+    ok  CP9 perguntas seguintes — chips clicáveis que PREENCHEM o campo, e nunca enviam sozinhos
+    ok  TC-CEN-6 Desempenho em DIÁLOGO — fechado por default, carregado uma vez, e os números são da conversa aberta
+    ok  CP11 envio travado em voo — o 2º Enviar não vira 2º turno, e a tela diz que está pensando
+    ok  CP12 markdown SEGURO — negrito, listas e quebras; `<script>` vira TEXTO na tela
+    ok  CP13 estado vazio — sugestões i18n, e duas delas ANALÍTICAS (é o que separa isto de um resumo fixo)
+    ok  CP14 ZERO seletor de idioma e ZERO entrada de achado — as duas AUSÊNCIAS que o redesenho promete
+    ok  CP15 acessibilidade e foco — cada bolha é item de lista com REMETENTE legível, e o foco volta ao campo
+    ok  CP16 sem AI.Read — a tela NÃO chama o serviço para receber um 403 previsível
+    ok  CP17 erros tipados — 409 vira aviso, o resto vira erro VERBATIM, e a pergunta volta ao campo
+    ok  CP18 clientTurnId — a repetição de rede REUSA o id do turno (é o que impede a 2ª geração paga)
+    ok  TC-CPR-1 pageAi — a página de conversas passa pelo `send` (Accept-Language, 1 requisição) e NÃO pelo paginador
+    ok  TC-CPR-2 listAi com $top — o paginador REAL recusa na entrada, e nada sai na rede
+    ok  CP19 reload do transcript — o TRACE volta com a bolha: resposta cortada continua cortada
+    ok  CP20 cascata do escopo — o sistema filtra os conectores, e o filho inválido é limpo
+    ok  CP21 texto livre no seletor — o que não é item da lista NÃO vira recorte, e o campo diz por quê
+    ok  CP22 o VALOR EXIBIDO no seletor — 'Todos' aparece no campo, e a conversa aberta nunca herda o rótulo da anterior
+    ok  TC-CEN-8 busca de conversas — filtra a PÁGINA CARREGADA por título e por recorte, sem tocar a rede
+    ok  TC-CEN-11 janela PRÉ-BUNDLE — o estado inicial não carrega nenhuma chave de i18n crua
+    ok  TC-CEN-12 o `onInit` DE VERDADE — a tela destrava, o gating vem do backend e uma falha não deixa busy preso
+    ok  TC-CEN-13 validação local — pergunta em branco e pergunta longa marcam o CAMPO, e a marca é limpa ao corrigir
+    ok  CP23 alcance da PORTA — todo verbo que o controller invoca EXISTE no `service/Api.js` real
+    ok  TC-CPR-11 cards de sugestão — título e detalhe ABAIXO do campo, e o clique escreve a PERGUNTA (nunca o rótulo)
+    ok  TC-MAN-9 a PORTA dos dois verbos — método, URL e corpo do rename e do delete
+    ok  TC-MAN-10 o SEGUNDO alvo e as ações — abre sem abrir a conversa, renomeia com o título atual, e CANCELAR não chama o serviço
+    ok  TC-MAN-11 excluir a conversa ABERTA devolve a tela ao estado de conversa nova; excluir outra só recarrega
+    ok  TC-MAN-14 a lista é do DONO — a tela pede a coleção SEM filtro, e quem escopa é o serviço
+    ok  TC-MAN-15 o composer — o Enviar mora numa BARRA abaixo do campo, e nada o tira do fluxo
+    ok  TC-MAN-16 o item da lista — DUAS linhas, título que não empurra o ⋮ para fora
+    ok  TC-MAN-17 o contador de caracteres — conta o que FALTA, e nunca desce de zero
+    ok  TC-MAN-18 linguagem da tela — '1 mensagem'/'N mensagens', e nenhum termo de quem construiu o motor
+    ok  TC-BRC-UI-1 bifurcar — pede o preparo À ORIGEM e abre conversa nova com o cartão herdado, o ambiente da ORIGEM (do preview, não da tela), a ÚLTIMA pergunta no rascunho e o foco no seletor
+    ok  TC-BRC-UI-2 sem turno, sem conversa persistida, sem AI.Read, ou com o preparo FALHANDO, bifurcar não faz nada — e a conversa aberta continua aberta
+    ok  TC-BRC-UI-3 o envio depois da troca é conversa NOVA — `scope.system` novo, `branchOf` = origem e `branchContext` = o texto do cartão, sem `conversation`; a continuação não repete a herança
+    ok  TC-BRC-UI-4 a pergunta vem do TEXTO CRU, e a resposta do assistente nunca vira rascunho
+    ok  TC-BRC-UI-5 a view — Bifurcar e os dois seletores vivem na BARRA DE ENVIO (par rótulo/campo agrupado no overflow, dica explicando o congelamento); o cabeçalho ficou sem header, sem faixa e sem link
+    ok  TC-BRC-UI-6 reabrir uma conversa BIFURCADA remonta o cartão a partir da linha (origem, título, texto; nota 'herdado'); a origem excluída é dita; a conversa comum não herda o cartão da anterior; o `+` o limpa
+    ok  TC-TIT-7 o título do 1º turno chega ao cabeçalho — e o nulo do 2º NÃO o apaga
+    ok  TC-CPR-12 primeira varredura — o último SCAN sai por `read` (GET cru), com o `$top=1` intacto
+    ok  TC-CPR-13 erro do polling — sem `status` o laço PARA e mostra; com `status: 0` (rede) ele continua
+    ok  TC-ONB-1 trocar de pack depois da retomada DESCARTA a matriz resolvida — o 'Continuar' volta a instalar
+    ok  TC-ONB-2 controle — escolher de novo o MESMO pack mantém a matriz resolvida e o 'Continuar' sem instalar
+    ok  TC-ONB-3 trocar de pack apaga o aviso 'sem matriz' do pack anterior; o MESMO pack o mantém
+    ok  TC-ONB-4 retomada em voo — a resposta atrasada da área anterior não volta ao modelo depois da troca
+    ok  TC-ONB-5 a retomada FALHA depois da troca — a escolha nova continua de pé; sem troca, a falha limpa a pré-seleção
+    ok  TC-ONB-6 a área nova sem digest mostra o default do produto, não o digest da área retomada
+    ok  TC-ONB-7 trocar de área depois de ATIVAR a anterior — nada de 'ativada' para a matriz nova, e o polling da anterior para
+    ok  TC-RUL-AFN-1 trocar SÓ a fonte de dados acende a tarja de alterações não publicadas
+    ok  TC-RUL-AFN-2 regra SEM fonte não acende tarja falsa (a versão OMITE a chave)
+    ok  TC-RUL-AFN-3 regra restrita a um tipo sem fonte no tenant NÃO é pintada de verde
+    ok  TC-RUL-AFN-4 o diagnóstico fala do tipo PUBLICADO, e a matriz desatualizada vence o 'sem fonte'
+    ok  TC-AJ-SHM-22 versão DESCONHECIDA não sai como 'Avaliando' em verde (B22/S22)
+    ok  TC-AJ-SHM-27 definição ILEGÍVEL responde 'não sei', nunca 'sem alterações' (B66/S27)
+    ok  TC-AJ-SHM-30 o ruleId da rota NÃO entra cru na URL (B125/S30)
+    ok  TC-AJ-SHM-26 PATCH que FALHA não descarta a edição em curso (B120/S26)
+    ok  TC-AJ-SHM-28 o item avulso de fonte NÃO vaza da regra A para a B (B121/S28)
+    ok  TC-AJ-SHM-29 reabrir o diálogo antes da resposta não DUPLICA o catálogo (B122/S29)
+    ok  TC-AJ-SHM-23 falha de REDE não chega crua à caixa do usuário (B107/S23)
+    ok  TC-AJ-SHM-24 200 com HTML não é lido como 'não tem nenhum' (B108/S24)
+    ok  TC-AJ-SHM-25 500 sem corpo não vira 'HTTP 500' na cara do usuário (B109/S25)
+    ok  TC-AJ-SHM-1 releitura do cabeçalho que falha vira AVISO, não silêncio (B1/S1)
+    ok  TC-AJ-SHM-2 cadeia de vínculos que rejeita chega a fail() (B23/S2)
+    ok  TC-AJ-SHM-3 salvar SÓ a cadência não anuncia rascunho (B27/S3)
+    ok  TC-AJ-SHM-5 subir vínculo com sortOrder empatado produz a ordem pedida (B30/S5)
+    ok  TC-AJ-SHM-6 lista vazia SOB FILTRO não afirma ausência total (B39/S6)
+    ok  TC-AJ-SHM-7 o termo de busca NÃO atravessa a troca de matriz (B81/S7)
+    ok  TC-AJ-SHM-8 leitura da matriz B que rejeita NÃO deixa a matriz A na tela (B82/S8)
+    ok  TC-AJ-SHM-9 clique na linha respeita a permissão do botão Ajustar (B94/S9)
+  FAIL  TC-AJ-SHA-10 contagem que FALHOU não vira '0 eventos, 0 achados' (B2/S10): 
+          a tela afirmou o resultado com as contagens que não chegaram: resultText="run.result(0,0)" — zero por erro ficou indistinguível de zero por verdade, na primeira tela que o cliente vê
+          a falha da contagem não passou por ApiError.handle: o assistente terminou sem dizer que não conseguiu contar
+  FAIL  TC-AJ-SHA-15 o polling não devolve o SCAN ANTERIOR à ativação (B24/S15): a leitura do último SCAN não tem janela de tempo no filtro (source_ID eq 11111111-2222-3333-4444-555555555555 and kind eq 'SCAN'): na retomada de uma fonte adotada ela devolve o SCAN ANTERIOR, e o painel anuncia como da ativação uma varredura que a ativação não agendou
+  FAIL  TC-AJ-SHA-17 'Eventos analisados' não sai VERDE com o laço esperando (B29/S17): a linha 'Eventos analisados' saiu "Success"/"sap-icon://accept" com o laço ainda esperando: a tela dá por concluída uma classificação que ela mesma vai continuar consultando
+  FAIL  TC-AJ-SHA-20 'Verificar agora' reentra com a graça ZERADA (B78/S20): o ciclo novo começou com a graça do anterior (_scanClosedAt preservado): o orçamento de espera vence de imediato e o run fecha na hora, exibindo as contagens do ciclo velho como se fossem do novo
+  FAIL  TC-AJ-SHA-11 a fonte ADOTADA não recebe os textos de CRIAÇÃO (B3/S11): 
+          o rodapé anunciou 'criando a fonte' para quem ADOTOU uma fonte que já existe (busyText="busy.creatingSource")
+  FAIL  TC-AJ-SHA-14 matriz JÁ ATIVA não pede ativação no passo 5 (B10/S14): a retomada trouxe a matriz ATIVA e `/activated` continuou false: o passo 5 exibe o aviso de pré-ativação e o botão 'Ativar monitoramento' para uma matriz que já está vigiando
+  FAIL  TC-AJ-SHA-19 a candidata ADOTADA sobrevive ao Continuar do passo 0 (B77/S19): recarregar a lista apagou a candidata ADOTADA: o passo 1 volta a falar de criação e o passo 2 abre sem matriz, a cada 'Continuar' do passo 0
+  FAIL  TC-AJ-SHA-13 escopo NÃO LIDO não é lido como 'não é Admin' (B8/S13): 
+          com o escopo DESCONHECIDO a fonte foi criada sem verificação e sem confirmação ("Sources"): a decisão foi tomada com o dado que não chegou — 'não sei' virou 'não é Admin'
+  FAIL  TC-AJ-SHA-16 a escolha NOVA de grupo não é ignorada em silêncio (B28/S16): a escolha nova foi ignorada: `/system` continua "Grupo A" — a fonte nasce no grupo que o usuário acabou de trocar, sem nada na tela dizendo que a troca não valeu
+  FAIL  TC-AJ-SHA-12 o piso da cadência não é literal de view (B4/S12): 
+          o piso da cadência é o literal min="15" na view: ele é o piso do plano PAGO, e o tenant FREE (piso 60) preenche 15–59, passa pela validação do controle e colhe `cadence_below_floor` do servidor
+          a ajuda afirma um mínimo fixo de 15 minutos, que é falso para o plano FREE
+  FAIL  TC-AJ-SHA-18 a restauração do conteúdo corre DENTRO do envelope de busy (B76/S18): a restauração leu 2 vez(es) com /busy=false (ContentPacks?$select=packId,matrix_ID&$filter=packId%20eq%20…): o passo 2 fica interativo durante a leitura, e o clique nesse intervalo escolhe por cima do que vai chegar
+  FAIL  TC-AJ-SHA-21 destinatário em BRANCO responde no campo (B153/S21): 
+          confirmar com o endereço em branco não respondeu nada: o diálogo fica aberto, o botão parece morto e a norma §13 manda a resposta ir NO CAMPO
+  FAIL  TC-AJ-SHA-31 a resposta do turno de A não cai na conversa B (B11/S31): 
+          o id da conversa aberta virou "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee": a resposta de A reescreveu a identidade de B, e o Enviar seguinte vai para a conversa errada
+          a bolha do turno de A foi escrita na conversa B
+  FAIL  TC-AJ-SHA-32 transcript que NÃO carregou não é conversa vazia (B80/S32): a leitura do transcript falhou e a tela concluiu CONVERSA VAZIA (hasTurns=false): o estado vazio e as sugestões aparecem para uma conversa que tem turnos, e o campo promete um começo que não é o começo
+  FAIL  TC-AJ-SHA-33 Bifurcar recusa com o turno EM VOO (B93/S33): Bifurcar foi aceito com o turno em voo (prepareBranch chamado para "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"): a resposta do turno cai na conversa que a bifurcação acabou de abrir — o `enabled` da view já recusa, e o handler não
+  66 clique(s) (33 × 2 modos de bundle) + 22 de diálogo (11 × 2 vias) + 3 de cache/id + 12 de sanidade + 4 de alcance do módulo + 7 de verbos freestyle do ctx-admin + 45 de verbos freestyle do ctx-copilot + 9 de verbos freestyle do ctx-onboarding + 13 de diagnóstico do ctx-rules + 8 de diagnóstico do ctx-matrices + 15 de ajustes do assistente e do copiloto = 204 caso(s).
+  FALHA — 15 caso(s) falharam.

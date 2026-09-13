@@ -49,6 +49,10 @@ const { catalogFields } = require('../rule-attributes');
 const { readPositiveIntEnv } = require('../destinations');
 const promptRegistry = require('./prompt-registry');
 const { orchestrate } = require('./orchestration');
+const { ORDEM: CRITICALITY_ORDER } = require('../criticality');
+
+const cds = require('@sap/cds');
+const LOG = cds.log('analysis-planner');
 
 // ── operação, prompt e tetos ────────────────────────────────────────────────
 
@@ -160,7 +164,7 @@ const ANALYSIS_VIEWS = deepFreeze({
     timeField: 'detectedAt',
     attributeSource: 'event.normalized',
     dimensions: {
-      criticality: { path: 'criticality', domain: ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'] },
+      criticality: { path: 'criticality', domain: CRITICALITY_ORDER },
       status: { path: 'status', domain: ['NEW', 'SUPPRESSED', 'NOTIFIED'] },
       rule: { path: 'rule_ID', ref: { entity: 'mav.context.Rules', nameColumn: 'name' } },
       matrix: { path: 'matrix_ID', scopeKey: 'matrix', ref: { entity: 'mav.context.RuleMatrices', nameColumn: 'name' } },
@@ -355,7 +359,7 @@ function extrairJson(bruto) {
  *   - logger
  * @returns {Promise<object|null>}
  */
-async function planAnalysis({ tenant, question, scopeNames, cds, db, usageOut = null, logger = console }) {
+async function planAnalysis({ tenant, question, scopeNames, cds, db, usageOut = null, logger = LOG }) {
   try {
     if (!tenant || typeof question !== 'string' || !question.trim()) return null;
 
@@ -938,9 +942,8 @@ async function validateSpec(spec, {
 module.exports = {
   planAnalysis, validateSpec, makeRefLookup,
   ANALYSIS_VIEWS, DEFAULT_SPEC, ANALYSIS_OUTCOMES, FILTER_OPS,
-  camposFiltraveis, camposAgrupaveis, campoDaVista, motivoDoCampoRecusado,
-  atributosDoCatalogo, extrairJson, inverterDicionario,
-  PLAN_OPERATION, PLAN_PROMPT_ID, PLAN_PROMPT_VERSION,
-  SPEC_MAX_DAYS, SPEC_MAX_ROWS, DEFAULT_PERIOD_DAYS, DEFAULT_LIMIT, MAX_FILTERS, MAX_GROUP_BY,
-  _clearCatalog,
+  camposFiltraveis, camposAgrupaveis, campoDaVista,
+  atributosDoCatalogo, inverterDicionario,
+  PLAN_OPERATION,
+  SPEC_MAX_DAYS, SPEC_MAX_ROWS, DEFAULT_PERIOD_DAYS,
 };

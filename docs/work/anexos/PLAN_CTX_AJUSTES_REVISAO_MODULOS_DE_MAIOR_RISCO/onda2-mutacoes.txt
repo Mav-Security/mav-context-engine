@@ -1,0 +1,55 @@
+# ONDA 2 — prova por mutação (2026-09-12)
+# Script: scratchpad/mutar-onda2.js — roda na árvore real, uma mutação por vez.
+# Travas: recusa arquivo com marcador residual; backup independente ANTES da mutação;
+#         reversão conferida por TEXTO contra o backup; maxBuffer 64 MB; base verde exigida.
+
+== LINHA DE BASE (sem mutação)
+   VERDE  test/lib/test-worker-health.js  exit=0
+   VERDE  test/integration/test-worker-lifecycle.js  exit=0
+   VERDE  test/lib/test-push-port.js  exit=0
+   VERDE  test/lib/test-archive.js  exit=0
+   VERDE  test/integration/test-extraction-pipeline.js  exit=0
+== M1a — srv/worker/health.js: régua volta a ignorar o job em voo (a forma anterior ao A2)
+   caso alvo : TC-AJ-WRK-1
+   exit      : 1  → DERRUBOU o caso
+   saída     : FAIL  TC-AJ-WRK-1: job longo em voo → 200, e o batimento é quem prova a vida (A2): job longo em voo NÃO pode virar restart do CF
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=c475818d5f0bf649
+== M1b — srv/worker/health.js: régua deixa de olhar o batimento do processo
+   caso alvo : TC-AJ-WRK-1
+   exit      : 1  → DERRUBOU o caso
+   saída     : FAIL  TC-AJ-WRK-1: job longo em voo → 200, e o batimento é quem prova a vida (A2): batimento parado é processo pendurado — 503
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=c475818d5f0bf649
+== M2 — srv/worker/loop.js: claim e execução voltam à MESMA transação (a forma anterior ao A4)
+   caso alvo : TC-AJ-WRK-2
+   exit      : -1  → DERRUBOU o caso
+   saída     : FAIL  TC-AJ-WRK-2: com a tx de produção, o claim é visível durante a execução (A4): nenhuma transação comitou antes de o executor começar (tx.abriu → tx.abriu → executor.entrou)
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=a0e94c7a7427832a
+== M3 — srv/worker/index.js: guarda de reentrância removida do tick
+   caso alvo : TC-AJ-WRK-3
+   exit      : 1  → DERRUBOU o caso
+   saída     : FAIL  TC-AJ-WRK-3: tick sobreposto não reivindica — 1 claim por tenant (A16): o tick sobreposto EXECUTOU sobre a linha já reivindicada
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=dcf84c51382ef5af
+== M5 — srv/connectors/push.js: MP32 — o 202 volta para dentro do callback da transação
+   caso alvo : TC-AJ-PSH-2
+   exit      : 1  → DERRUBOU o caso
+   saída     : FAIL  TC-AJ-PSH-2: commit que rejeita → 5xx e nenhum job sobrevivente, nunca 202 (A13+A20): commit que falha tem de virar 5xx para o broker REENTREGAR — veio 202 {"accepted":1,"job":"ed678805-882b-4d01-a364-ac3b36944092"}
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=ffdfe58eac6ecd41
+== M6 — srv/connectors/archive.js: MP7 — `isSupplement` volta a ser derivado do estado (`part > 1`)
+   caso alvo : TC-AJ-ARC-2
+   exit      : 1  → DERRUBOU o caso
+   saída     : FAIL  TC-AJ-ARC-2: reexecução do MESMO job reconhece o STORED e avança o watermark (A10): a reexecução não avançou o watermark (null) — a janela fica presa e o expurgo com ela
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=9244ed80897de41b
+== M7 — srv/lib/extract/exporter.js: MP48 — o catch volta a gravar sem repetir o estado esperado
+   caso alvo : TC-AJ-EXT-1
+   exit      : 1  → DERRUBOU o caso
+   saída     : FAIL  TC-AJ-EXT-1: o catch do run abandonado NÃO sobrescreve o COMPLETED do autoritativo (A37): AssertionError [ERR_ASSERTION]: o catch do run abandonado sobrescreveu o fecho autoritativo: extração ficou FAILED
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=6107ea3fd54de004
+== RESUMO
+OK   M1a  TC-AJ-WRK-1    exit=1   régua volta a ignorar o job em voo (a forma anterior ao A2)
+OK   M1b  TC-AJ-WRK-1    exit=1   régua deixa de olhar o batimento do processo
+OK   M2   TC-AJ-WRK-2    exit=-1  claim e execução voltam à MESMA transação (a forma anterior ao A4)
+OK   M3   TC-AJ-WRK-3    exit=1   guarda de reentrância removida do tick
+OK   M5   TC-AJ-PSH-2    exit=1   MP32 — o 202 volta para dentro do callback da transação
+OK   M6   TC-AJ-ARC-2    exit=1   MP7 — `isSupplement` volta a ser derivado do estado (`part > 1`)
+OK   M7   TC-AJ-EXT-1    exit=1   MP48 — o catch volta a gravar sem repetir o estado esperado
+7 mutação(ões); 0 não derrubaram o caso nomeado.

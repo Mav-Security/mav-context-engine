@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 'use strict';
+const { falhaDeBoot } = require('../_harness/boot.js');
 
 // TC-IAC2-1/2/3/4/6/8/15/16/18/25/26 — a CONVERSA (`chat`, `conversationStats`
 // e as projeções de leitura) contra o SERVIÇO REAL (`cds.test`, perfil
@@ -247,15 +248,16 @@ function contextoDoPrompt(template) {
 
 (async () => {
   const cds = require('@sap/cds');
+  let CAO_BOOT;
   try {
     await Promise.race([
       cds.test(ROOT),
-      new Promise((_, rej) => setTimeout(() => rej(new Error('timeout de boot (90s)')), 90000).unref()),
+      new Promise((_, rej) => { CAO_BOOT = setTimeout(() => rej(new Error('timeout de boot (90s)')), 90000); }),
     ]);
   } catch (e) {
-    say(`SKIP: serviços não bootáveis localmente via cds.test — ${e.message}`);
-    process.exit(42);
+    falhaDeBoot(e, say, 'servi');
   }
+  clearTimeout(CAO_BOOT);
 
   // ── instrumentação de `cds.tx` (TC-IAC2-15) ───────────────────────────────
   //

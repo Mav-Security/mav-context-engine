@@ -1,0 +1,118 @@
+== LINHA DE BASE (sem mutação)
+   VERDE  tools/test-verbos-runtime.js  exit=0
+
+== M1 (S10) — apps/ctx-onboarding/webapp/service/Api.js: contagem ausente de volta a ZERO (a decisão DENTRO da porta)
+   caso alvo : TC-AJ-SHA-10b
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-AJ-SHA-10b `Api.count` distingue AUSENTE de zero (B2/S10): resposta SEM `@odata.count` virou contagem ZERO: é desse zero que sai '0 eventos, 0 achados' na primeira tela que o cliente vê
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=6a228f9dbfc005b8
+
+== M1b (S10) — apps/ctx-onboarding/webapp/controller/Wizard.controller.js: a contagem que REJEITA volta a terminar em silêncio, com zero na tela
+   caso alvo : TC-AJ-SHA-10
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-AJ-SHA-10 contagem que FALHOU não vira '0 eventos, 0 achados' (B2/S10):
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=ddbc0af64de676dc
+
+== M2 (S11) — apps/ctx-onboarding/webapp/controller/Wizard.controller.js: rodapé único no Continuar do passo 1
+   caso alvo : TC-AJ-SHA-11
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-AJ-SHA-11 a fonte ADOTADA não recebe os textos de CRIAÇÃO (B3/S11):
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=ddbc0af64de676dc
+
+== M3 (S12) — apps/ctx-onboarding/webapp/view/Wizard.view.xml: piso literal de volta na view
+   caso alvo : TC-AJ-SHA-12
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-AJ-SHA-12 o piso da cadência não é literal de view (B4/S12):
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=0b6825e555aa2a35
+
+== M4 (S13) — apps/ctx-onboarding/webapp/controller/Wizard.controller.js: "não sei" de volta a "não é Admin"
+   caso alvo : TC-AJ-SHA-13
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-AJ-SHA-13 escopo NÃO LIDO não é lido como 'não é Admin' (B8/S13):
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=ddbc0af64de676dc
+
+== M5 (S14) — apps/ctx-onboarding/webapp/controller/Wizard.controller.js: a retomada deixa de herdar a matriz ATIVA
+   caso alvo : TC-AJ-SHA-14
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-AJ-SHA-14 matriz JÁ ATIVA não pede ativação no passo 5 (B10/S14): a retomada trouxe a matriz ATIVA e `/activated` continuou false: o passo 5 exibe o aviso de pré-ativação e o botão 'Ativar monitoramento' para uma matriz que já está vigiando
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=ddbc0af64de676dc
+
+== M6 (S15) — apps/ctx-onboarding/webapp/controller/Wizard.controller.js: leitura do último SCAN sem janela de tempo
+   caso alvo : TC-AJ-SHA-15
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-AJ-SHA-15 o polling não devolve o SCAN ANTERIOR à ativação (B24/S15): a leitura do último SCAN não tem janela de tempo no filtro (source_ID eq 11111111-2222-3333-4444-555555555555 and kind eq 'SCAN'): na retomada de uma fonte adotada ela devolve o SCAN ANTERIOR, e o painel anuncia como da ativação uma varredura que a ativação não agendou
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=ddbc0af64de676dc
+
+== M7 (S16) — apps/ctx-onboarding/webapp/controller/Wizard.controller.js: o grupo já resolvido volta a vencer a escolha nova
+   caso alvo : TC-AJ-SHA-16
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-AJ-SHA-16 a escolha NOVA de grupo não é ignorada em silêncio (B28/S16): a escolha nova foi ignorada: `/system` continua "Grupo A" — a fonte nasce no grupo que o usuário acabou de trocar, sem nada na tela dizendo que a troca não valeu
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=ddbc0af64de676dc
+
+== M8 (S17) — apps/ctx-onboarding/webapp/controller/Wizard.controller.js: "Eventos analisados" verde sem o ciclo encerrado
+   caso alvo : TC-AJ-SHA-17
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-AJ-SHA-17 'Eventos analisados' não sai VERDE com o laço esperando (B29/S17): a linha 'Eventos analisados' saiu "Success"/"sap-icon://pending" com o laço ainda esperando: a tela dá por concluída uma classificação que ela mesma vai continuar consultando
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=ddbc0af64de676dc
+
+== M9 (S18) — apps/ctx-onboarding/webapp/controller/Wizard.controller.js: restauração de volta para fora do envelope de busy
+   caso alvo : TC-AJ-SHA-18
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-AJ-SHA-18 a restauração do conteúdo corre DENTRO do envelope de busy (B76/S18): a restauração leu 2 vez(es) com /busy=false (ContentPacks?$select=packId,matrix_ID&$filter=packId%20eq%20…): o passo 2 fica interativo durante a leitura, e o clique nesse intervalo escolhe por cima do que vai chegar
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=ddbc0af64de676dc
+
+== M10 (S19) — apps/ctx-onboarding/webapp/controller/Wizard.controller.js: a candidata volta a ser zerada a cada recarregamento
+   caso alvo : TC-AJ-SHA-19
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-AJ-SHA-19 a candidata ADOTADA sobrevive ao Continuar do passo 0 (B77/S19): recarregar a lista apagou a candidata ADOTADA: o passo 1 volta a falar de criação e o passo 2 abre sem matriz, a cada 'Continuar' do passo 0
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=ddbc0af64de676dc
+
+== M11 (S20) — apps/ctx-onboarding/webapp/controller/Wizard.controller.js: "Verificar agora" reentra com a graça do ciclo anterior
+   caso alvo : TC-AJ-SHA-20
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-AJ-SHA-20 'Verificar agora' reentra com a graça ZERADA (B78/S20): o ciclo novo começou com a graça do anterior (_scanClosedAt preservado): o orçamento de espera vence de imediato e o run fecha na hora, exibindo as contagens do ciclo velho como se fossem do novo
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=ddbc0af64de676dc
+
+== M12 (S21) — apps/ctx-onboarding/webapp/controller/Wizard.controller.js: endereço em branco volta ao return mudo
+   caso alvo : TC-AJ-SHA-21
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-AJ-SHA-21 destinatário em BRANCO responde no campo (B153/S21):
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=ddbc0af64de676dc
+
+== M13 (S31) — apps/ctx-copilot/webapp/controller/Copilot.controller.js: o turno volta a ser gravado na conversa ABERTA, não na dele
+   caso alvo : TC-AJ-SHA-31
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-AJ-SHA-31 a resposta do turno de A não cai na conversa B (B11/S31):
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=6fd782a9baeeac39
+
+== M14 (S32) — apps/ctx-copilot/webapp/controller/Copilot.controller.js: transcript não lido volta a ser conversa VAZIA
+   caso alvo : TC-AJ-SHA-32
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-AJ-SHA-32 transcript que NÃO carregou não é conversa vazia (B80/S32): a leitura do transcript falhou e a tela concluiu CONVERSA VAZIA (hasTurns=false): o estado vazio e as sugestões aparecem para uma conversa que tem turnos, e o campo promete um começo que não é o começo
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=6fd782a9baeeac39
+
+== M15 (S33) — apps/ctx-copilot/webapp/controller/Copilot.controller.js: Bifurcar volta a aceitar com o turno em voo
+   caso alvo : TC-AJ-SHA-33
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-AJ-SHA-33 Bifurcar recusa com o turno EM VOO (B93/S33): Bifurcar foi aceito com o turno em voo (prepareBranch chamado para "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"): a resposta do turno cai na conversa que a bifurcação acabou de abrir — o `enabled` da view já recusa, e o handler não
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=6fd782a9baeeac39
+
+== RESUMO
+OK   M1   S10  TC-AJ-SHA-10b  exit=1    contagem ausente de volta a ZERO (a decisão DENTRO da porta)
+OK   M1b  S10  TC-AJ-SHA-10   exit=1    a contagem que REJEITA volta a terminar em silêncio, com zero na tela
+OK   M2   S11  TC-AJ-SHA-11   exit=1    rodapé único no Continuar do passo 1
+OK   M3   S12  TC-AJ-SHA-12   exit=1    piso literal de volta na view
+OK   M4   S13  TC-AJ-SHA-13   exit=1    "não sei" de volta a "não é Admin"
+OK   M5   S14  TC-AJ-SHA-14   exit=1    a retomada deixa de herdar a matriz ATIVA
+OK   M6   S15  TC-AJ-SHA-15   exit=1    leitura do último SCAN sem janela de tempo
+OK   M7   S16  TC-AJ-SHA-16   exit=1    o grupo já resolvido volta a vencer a escolha nova
+OK   M8   S17  TC-AJ-SHA-17   exit=1    "Eventos analisados" verde sem o ciclo encerrado
+OK   M9   S18  TC-AJ-SHA-18   exit=1    restauração de volta para fora do envelope de busy
+OK   M10  S19  TC-AJ-SHA-19   exit=1    a candidata volta a ser zerada a cada recarregamento
+OK   M11  S20  TC-AJ-SHA-20   exit=1    "Verificar agora" reentra com a graça do ciclo anterior
+OK   M12  S21  TC-AJ-SHA-21   exit=1    endereço em branco volta ao return mudo
+OK   M13  S31  TC-AJ-SHA-31   exit=1    o turno volta a ser gravado na conversa ABERTA, não na dele
+OK   M14  S32  TC-AJ-SHA-32   exit=1    transcript não lido volta a ser conversa VAZIA
+OK   M15  S33  TC-AJ-SHA-33   exit=1    Bifurcar volta a aceitar com o turno em voo
+
+16 mutação(ões); 0 não derrubaram o caso nomeado.

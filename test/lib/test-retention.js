@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 'use strict';
+const { falhaDeBoot } = require('../_harness/boot.js');
 
 // TC-RET-3..10/12/13 — comportamento do expurgo contra o MODELO REAL
 // (cds.test, sqlite em memória; contrato 0/42/FAIL).
@@ -46,15 +47,16 @@ const DIA = 86_400_000;
   const cds = require('@sap/cds');
   const retention = require(path.join(ROOT, 'srv/lib/retention.js'));
 
+  let CAO_BOOT;
   try {
     await Promise.race([
       cds.test(ROOT),
-      new Promise((_, rej) => setTimeout(() => rej(new Error('timeout de boot (90s)')), 90000).unref()),
+      new Promise((_, rej) => { CAO_BOOT = setTimeout(() => rej(new Error('timeout de boot (90s)')), 90000); }),
     ]);
   } catch (e) {
-    say(`SKIP: modelo não bootável localmente via cds.test — ${e.message}`);
-    process.exit(42);
+    falhaDeBoot(e, say, 'modelo');
   }
+  clearTimeout(CAO_BOOT);
 
   const db = await cds.connect.to('db');
   const uuid = () => cds.utils.uuid();
@@ -91,6 +93,62 @@ const DIA = 86_400_000;
   // Fonte compartilhada (Events.source é not null).
   const srcId = uuid();
   await db.run(INSERT.into('mav.context.Sources').entries({ ID: srcId, destinationName: 'ret-test' }));
+
+  say('\n── ONDA 3.1: trace órfão e leitor de env ──');
+
+  await check('TC-AJ-RET-1: trace de IA NÃO sobrevive ao achado que ele explica (A63)', async () => {
+    // As duas entradas usam o mesmo knob com chaves temporais diferentes
+    // (`createdAt` no trace, `detectedAt` no achado), e o próprio comentário do
+    // mapa admite que o trace é mais novo. Sem anti-join, o achado sai e o
+    // trace fica apontando para um id que não existe mais.
+    const velho = iso(now - 200 * DIA);
+    const recente = iso(now - 1 * DIA);
+    const evId = uuid();
+    await db.run(INSERT.into(E.events).entries({
+      ID: evId, source_ID: srcId, nativeEventId: 'ret-a63', payloadHash: 'h-a63',
+      occurredAt: velho, classifiedAt: velho, normalized: '{}',
+    }));
+    const ruleId = uuid();
+    await db.run(INSERT.into('mav.context.Rules').entries({
+      ID: ruleId, name: 'ret-a63', eventType: 'x', field: 'f', operator: 'EQUALS', value: 'v', criticality: 'LOW',
+    }));
+    const fId = uuid();
+    await db.run(INSERT.into(E.findings).entries({
+      ID: fId, event_ID: evId, rule_ID: ruleId, versionNo: 1, criticality: 'LOW', status: 'NOTIFIED', detectedAt: velho,
+    }));
+    // O trace explica o achado vencido, mas nasceu DENTRO da janela.
+    const tId = uuid();
+    await db.run(INSERT.into('mav.context.AiTraces').entries({
+      ID: tId, finding_ID: fId, createdAt: recente,
+      operation: 'finding.explain', promptId: 'explain-finding', promptVersion: 'v1',
+      model: 'm-test', contextHash: 'c'.repeat(64), maskingProfile: 'catalog-v1',
+      locale: 'en', outcome: 'OK', createdBy: 'ret-a63@test',
+    }));
+
+    await rodar(janelas());
+
+    assert.strictEqual(await count(E.findings, { ID: fId }), 0, 'fixture: o achado vencido deveria ter saído');
+    assert.strictEqual(await count('mav.context.AiTraces', { ID: tId }), 0,
+      'o trace sobreviveu ao achado que ele explica — trilha apontando para achado inexistente');
+  });
+
+  await check('TC-AJ-RET-2: leitor de env recusa notação que não é inteiro (A116)', async () => {
+    // `RETENTION_BATCH_SIZE` chega a `.limit(batch)`: aceitar '12e5' pede
+    // 1.200.000 linhas num lote, e '1.5' entrega fração ao driver. O leitor
+    // vive numa sede só porque hoje ele é DUAS cópias idênticas (aqui e em
+    // `srv/worker/index.js`), que é como uma delas endurece e a outra não.
+    let inteiroPositivo = null;
+    try { ({ inteiroPositivo } = require(path.join(ROOT, 'srv/lib/env-num.js'))); } catch { /* nasce na correção */ }
+    assert.strictEqual(typeof inteiroPositivo, 'function',
+      'srv/lib/env-num.js não existe — o leitor de env segue duplicado e permissivo (A116)');
+
+    for (const [valor, rotulo] of [['12e5', 'notação exponencial'], ['1.5', 'fração'], ['0x10', 'hexadecimal'], ['', 'vazio'], ['-3', 'negativo']]) {
+      assert.strictEqual(inteiroPositivo(valor, 500), 500,
+        `${rotulo} ('${valor}') não caiu no default declarado`);
+    }
+    assert.strictEqual(inteiroPositivo('750', 500), 750, 'inteiro legítimo foi recusado');
+    assert.strictEqual(inteiroPositivo(undefined, 500), 500, 'ausente não caiu no default');
+  });
 
   say('\n── TC-RET-3/4: caminho feliz e as guardas ──');
 

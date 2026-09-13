@@ -22,6 +22,8 @@
 const cds = require('@sap/cds');
 const { hasAnyActiveMatrix } = require('../lib/classifier');
 
+const LOG = cds.log('telemetry');
+
 const JOBS = 'mav.context.Jobs';
 const EVENTS = 'mav.context.Events';
 
@@ -56,7 +58,7 @@ async function collect(db, { now = Date.now() } = {}) {
  * Idade `null` (backlog vazio OU pausa por ausência de matriz ativa) e idade
  * abaixo do limiar limpam o estado: recuperar e estourar de novo warna na hora.
  */
-function makeBacklogSensor({ warnSeconds = 1800, cooldownSeconds = 3600, logger = console, now = Date.now } = {}) {
+function makeBacklogSensor({ warnSeconds = 1800, cooldownSeconds = 3600, logger = LOG, now = Date.now } = {}) {
   const lastWarnAt = new Map();   // tenantId → epoch ms do último warn
   return {
     observe(tenantId, ageSeconds) {

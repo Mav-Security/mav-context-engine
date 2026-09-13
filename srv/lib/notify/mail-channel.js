@@ -33,6 +33,9 @@ const destinations = require('../destinations');
 const { channelDestinationInvalid, asError, msg } = require('../errors');
 const { stripCrLf, parseRecipients } = require('./sanitize');
 
+const cds = require('@sap/cds');
+const LOG = cds.log('mail-channel');
+
 /** Nome da Mail Destination do provider (knob de operação). */
 const MAIL_DESTINATION = process.env.NOTIFY_MAIL_DESTINATION || 'SMTP_MAIL';
 
@@ -123,7 +126,7 @@ async function assertMailDestination(name) {
  * @returns {Promise<{outcome, deliveryId, reason, recipients, raw}>}
  * @throws erro tipado quando a destination não serve (config, não entrega)
  */
-async function send({ subject, html, text, recipients }, { destinationName = MAIL_DESTINATION, from = MAIL_FROM, logger = console } = {}) {
+async function send({ subject, html, text, recipients }, { destinationName = MAIL_DESTINATION, from = MAIL_FROM, logger = LOG } = {}) {
   const to = parseRecipients(recipients, { logger });
   if (!to.length) throw asError(channelDestinationInvalid(destinationName, msg('detail_channel_no_valid_recipient')));
 
@@ -152,5 +155,4 @@ async function send({ subject, html, text, recipients }, { destinationName = MAI
 
 module.exports = {
   send, verdictOf, assertMailDestination,
-  MAIL_DESTINATION, MAIL_FROM, SEND_TIMEOUT_MS,
 };

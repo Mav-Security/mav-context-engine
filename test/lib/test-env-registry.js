@@ -38,7 +38,11 @@ const E1 = /process\.env\.([A-Z][A-Z0-9_]+)/g;
 // por helper é INVISÍVEL a E1 (`process.env.X` não aparece no call site), e uma
 // env que o espelho não vê é uma env que o registro não cobra — ela poderia
 // sumir do doc sem nada acusar. O helper nasceu com `AI_CHAT_TITLE_GENERATED`.
-const E2 = /(?:readPositiveIntEnv|positiveIntEnv|readBoolEnv)\(\s*'([A-Z][A-Z0-9_]+)'/g;
+// O `(?:env,\s*)?` cobre a chamada do SIDECAR, que passa o objeto de ambiente
+// antes do nome (`positiveIntEnv(env, 'PURGE_SWEEP_INTERVAL_MS', 6 * …)`) — ele
+// é outro pacote e não tem `process.env` implícito no helper. Sem essa metade,
+// trocar `Number(env.X)` pelo leitor estrito fazia o knob virar "fantasma".
+const E2 = /(?:readPositiveIntEnv|positiveIntEnv|nonNegativeIntEnv|intEnvEntre|readBoolEnv)\(\s*(?:env\s*,\s*)?'([A-Z][A-Z0-9_]+)'/g;
 // O lookbehind é o que separa E3 de E1: sem ele, `\benv\.` casa DENTRO de
 // `process.env.X` (o \b bate entre o ponto e o `e`), E3 vira superconjunto de
 // E1 e a promessa de "três estratégias, cada uma vendo o que as outras não

@@ -606,6 +606,34 @@ module.exports = cds.service.impl(function () {
         return req.reject(fieldRequired(campoNaEntrada('destinationName', i, entradas.length)));
       }
 
+      // A35 — LIMPAR o tipo é recusa, não omissão. A guarda acima só olha tipo
+      // PREENCHIDO; `null` e `''` passavam e apagavam o pin que o SCAN gravou
+      // (`srv/connectors/scan.js` só regrava onde `connectorType` é nulo), e a
+      // fonte push ficava sem regime: a porta passa a responder 404 e o
+      // agendador do pull não a adota, porque ela não tem destination.
+      if (req.event === 'UPDATE'
+        && Object.prototype.hasOwnProperty.call(entrada, 'connectorType')
+        && !preencheu(entrada.connectorType)) {
+        return req.reject(fieldInvalidValue(
+          campoNaEntrada('connectorType', i, entradas.length),
+          String(entrada.connectorType ?? 'null'), 'um tipo conhecido (limpar o vínculo é ato do executor)'
+        ));
+      }
+
+      // A36 — estado de EXECUTOR não entra por PATCH. Estas colunas são
+      // escritas pelos executores sob anti-retrocesso no WHERE
+      // (`archive.js`, `scan.js`); pelo CRUD elas entram sem guarda nenhuma, e
+      // uma marca movida para trás refaz janela já arquivada, movida para
+      // frente pula evento — em silêncio, nos dois casos.
+      for (const campo of ['scanWatermarkTo', 'archiveWatermarkTo', 'apiBudgetTokens', 'apiBudgetRefillAt']) {
+        if (Object.prototype.hasOwnProperty.call(entrada, campo)) {
+          return req.reject(fieldInvalidValue(
+            campoNaEntrada(campo, i, entradas.length), String(entrada[campo]),
+            'somente leitura — estado escrito pelos executores'
+          ));
+        }
+      }
+
     // O pedido MEXE na cadência? Se não mexe, não é ele que responde por um
     // valor gravado que hoje está fora da faixa.
     //
@@ -741,7 +769,15 @@ module.exports = cds.service.impl(function () {
     const nomeDe = (c) => (typeof c === 'string' ? c : c.ref?.[c.ref.length - 1]);
     const presentes = new Set(cols.map(nomeDe).filter(Boolean));
     if (cols.some((c) => c === '*' || nomeDe(c) === '*')) return;
-    const faltando = alvo.filter((f) => !presentes.has(f) && (f === 'origin' || f === 'ruleKey' || f === 'pack_packId'));
+    // `name` entra para as MATRIZES porque é ele que as identifica no catálogo
+    // (`idx.get('matrix:' + linha.name)`), do mesmo jeito que `(pack, ruleKey)`
+    // identifica a regra. Sem ele, `$select=description` sozinho chegava ao
+    // `after` sem a chave de busca e a descrição voltava na língua do banco —
+    // a mesma classe de defeito que o complemento existe para evitar (A62).
+    const identidade = req.target?.name === 'MainService.RuleMatrices'
+      ? ['origin', 'name']
+      : ['origin', 'ruleKey', 'pack_packId'];
+    const faltando = alvo.filter((f) => !presentes.has(f) && identidade.includes(f));
     if (!faltando.length) return;
     for (const f of faltando) cols.push({ ref: [f] });
     req._i18nAdded = faltando;
@@ -822,6 +858,23 @@ module.exports = cds.service.impl(function () {
     return true;
   }
 
+  /**
+   * Um modo por linha (ADR-0033): árvore OU condições discretas, nunca as duas.
+   *
+   * Vive numa função porque DOIS caminhos escrevem em `Rules` — o `before` da
+   * entidade e o corpo de `UpsertSimpleRule`, que grava direto em `cds.db` e
+   * por isso não passa pelo `before` (A7). Enquanto a regra existia só num
+   * deles, o estado que o PATCH recusava entrava pela action, e o mesmo pedido
+   * respondia coisas diferentes conforme o caminho.
+   */
+  const MSG_MODO_MISTO = "'definition' (árvore) e 'field'/'operator'/'value' na mesma regra — um modo por linha (ADR-0033)";
+  const modoMisto = (ef) => {
+    const temArvore = ef.definition !== undefined && ef.definition !== null && String(ef.definition).trim() !== '';
+    const temDiscretas = [ef.field, ef.operator, ef.value]
+      .some((v) => v !== undefined && v !== null && String(v).trim() !== '');
+    return temArvore && temDiscretas;
+  };
+
   /** Enums e obrigatórios de `Rules` (L10 — o CAP não valida enum em runtime). */
   this.before(['CREATE', 'UPDATE'], Rules, async (req) => {
     const entradas = entradasDe(req);
@@ -845,13 +898,8 @@ module.exports = cds.service.impl(function () {
         ? alvos.map((a) => ({ ...a, ...entrada }))
         : [entrada];
       for (const ef of efetivos) {
+        if (modoMisto(ef)) return req.reject(ruleDefinitionInvalid(MSG_MODO_MISTO));
         const temArvore = ef.definition !== undefined && ef.definition !== null && String(ef.definition).trim() !== '';
-        const temDiscretas = [ef.field, ef.operator, ef.value]
-          .some((v) => v !== undefined && v !== null && String(v).trim() !== '');
-        if (temArvore && temDiscretas) {
-          return req.reject(ruleDefinitionInvalid(
-            "'definition' (árvore) e 'field'/'operator'/'value' na mesma regra — um modo por linha (ADR-0033)"));
-        }
         if (req.event === 'CREATE') {
           if (name === undefined || name === null || String(name).trim() === '') {
             return req.reject(fieldRequired(campoNaEntrada('name', i, entradas.length)));
@@ -996,10 +1044,16 @@ module.exports = cds.service.impl(function () {
       // mesmo pedido devolveria códigos diferentes por caminho.
       if (recusaConteudoManaged(req, current, payload)) return;
       if (current.baselineProtected) return req.reject(ruleBaselineProtected(current.name));
+      // Um modo por linha, no ESTADO EFETIVO (A7) — a action grava em `cds.db`
+      // e não passa pelo `before` da entidade. Vem DEPOIS de conteúdo e
+      // baseline, na mesma ordem do PATCH: trocar a ordem faria o mesmo pedido
+      // devolver códigos diferentes conforme o caminho, que é o defeito irmão.
+      if (modoMisto({ ...current, ...payload })) return req.reject(ruleDefinitionInvalid(MSG_MODO_MISTO));
       if (Object.keys(payload).length) await UPDATE(Rules).set(payload).where({ ID: ruleId });
     } else {
       // Modo árvore (ADR-0033): `definition` dispensa as discretas — o guard de
       // modo e a compilação do fecho garantem o resto.
+      if (modoMisto(payload)) return req.reject(ruleDefinitionInvalid(MSG_MODO_MISTO));
       const exige = payload.definition ? ['name'] : ['name', 'field', 'operator'];
       for (const key of exige) {
         if (!payload[key]) return req.reject(fieldRequired(key));
@@ -1354,17 +1408,37 @@ module.exports = cds.service.impl(function () {
   };
 
   /** Visão `TenantParameter` de UMA chave: registry + tier + override. */
+  /**
+   * O que `limitsFor` aplica quando o tier NÃO é reconhecido (A76): ausência de
+   * limite comercial. Espelha `srv/lib/tenant-plan.js` — se um limite novo
+   * nascer lá, ele entra aqui, e o teste que compara listagem × guarda acusa a
+   * divergência antes do cliente.
+   */
+  const LIMITES_SEM_TIER = { MAX_SOURCES: null, MIN_SCAN_MINUTES: 0 };
+
   const tenantParameterOf = (name, plan, overrides) => {
     const { REGISTRY, TIER_DEFAULTS, clampSetting, isClientWritable } = require('./lib/tenant-settings-registry');
     const spec = REGISTRY[name];
     const raw = overrides.find((r) => r.paramName === name)?.paramValue ?? null;
-    // Mesma normalização de tier do clampSetting: tier desconhecido = FREE.
-    const tier = Object.prototype.hasOwnProperty.call(TIER_DEFAULTS, plan) ? plan : 'FREE';
+    // Plano fora do catálogo NÃO é FREE (A76). `limitsFor` devolve
+    // `{ conhecido: false, maxSources: null, minScanMinutes: 0 }` — ausência de
+    // limite comercial — e a listagem que normalizava para FREE dizia o oposto
+    // do que a guarda de escrita aplica: a tela mostrava "máximo 1 fonte" e o
+    // CREATE aceitava a segunda. Sem tier reconhecido, a listagem cai no
+    // DEFAULT do registry e diz isso no `source`, em vez de inventar um tier.
+    const tierConhecido = Object.prototype.hasOwnProperty.call(TIER_DEFAULTS, plan);
+    const tier = tierConhecido ? plan : 'FREE';
     const source = raw !== null ? 'OVERRIDE'
-      : Object.prototype.hasOwnProperty.call(TIER_DEFAULTS[tier], name) ? 'TIER' : 'DEFAULT';
+      : (tierConhecido && Object.prototype.hasOwnProperty.call(TIER_DEFAULTS[tier], name)) ? 'TIER' : 'DEFAULT';
     return {
       name, value: raw,
-      effective: clampSetting(name, raw, tier, LOG),
+      // Sem tier reconhecido e sem override, o efetivo é o que `limitsFor`
+      // aplica — e para as chaves de limite comercial isso é "sem limite"
+      // (`maxSources: null`, `minScanMinutes: 0`), nunca o FREE, que é o mais
+      // restritivo de todos. É a mesma fonte que a guarda de escrita lê.
+      effective: (raw === null && !tierConhecido)
+        ? (LIMITES_SEM_TIER[name] !== undefined ? LIMITES_SEM_TIER[name] : clampSetting(name, raw, tier, LOG))
+        : clampSetting(name, raw, tier, LOG),
       source, min: spec.min, max: spec.max,
       clientWritable: isClientWritable(name),
     };
@@ -1383,7 +1457,8 @@ module.exports = cds.service.impl(function () {
     } catch (e) {
       LOG.warn(`[settings] overrides indisponíveis (${e.message}) — listando defaults do tier`);
     }
-    return Object.keys(REGISTRY).map((name) => tenantParameterOf(name, plan ?? 'FREE', overrides));
+    // `plan` vai CRU: normalizar para FREE aqui era a origem do A76.
+    return Object.keys(REGISTRY).map((name) => tenantParameterOf(name, plan, overrides));
   });
 
   this.on('setTenantParameter', async (req) => {
@@ -1435,7 +1510,7 @@ module.exports = cds.service.impl(function () {
     try {
       const { plan } = await limitsFor(req.tenant, { logger: LOG });
       const overrides = await settingsReader().listTenantSettings(req.tenant);
-      return tenantParameterOf(name, plan ?? 'FREE', overrides);
+      return tenantParameterOf(name, plan, overrides);
     } catch (e) {
       LOG.warn(`[settings] re-leitura pós-escrita falhou (${e.message}) — respondendo com o valor gravado`);
       return tenantParameterOf(name, 'FREE', [{ paramName: name, paramValue: normalizado }]);
@@ -1622,6 +1697,18 @@ module.exports = cds.service.impl(function () {
     const rule = await SELECT.one.from(Rules).where({ ID: ruleId });
     if (!rule) return req.reject(entityNotFoundById('Rule', ruleId));
 
+    // A v1 da cópia é uma VERSÃO PUBLICADA, e versão publicada é sempre
+    // avaliável — é o que `publishRule` garante compilando antes de gravar.
+    // Aqui não se compilava: uma definição ilegível (o `IN_LIST` cujo `value`
+    // não é lista, caso degenerado que `valorDoSnapshot` declara e repassa)
+    // virava v1 e só caía no classificador, que a descarta com `warn`. A regra
+    // ficava publicada e muda — o pior estado possível para uma vigilância (A74).
+    try {
+      compile(buildDefinition(rule), { knownKeys: chavesDoVocabulario() });
+    } catch (e) {
+      return req.reject(ruleDefinitionInvalid(e.detail || e.message));
+    }
+
     const pack = rule.pack_packId ? await SELECT.one.from(ContentPacks).where({ packId: rule.pack_packId }) : null;
     const now = new Date().toISOString();
     const by = req.user?.id || 'anonymous';
@@ -1737,6 +1824,36 @@ module.exports = cds.service.impl(function () {
     }
     const rows = await targetsOf(req, ['matrix_ID']);
     return [...new Set(rows.map((r) => r.matrix_ID).filter(Boolean))];
+  }
+
+  /**
+   * Campos de LIVENESS das composições — os que o motor lê ao vivo e que
+   * `matrices.js` mantém FORA do snapshot de propósito.
+   *
+   * Mexer neles não muda o conteúdo congelado, então não há o que republicar:
+   * flipar para rascunho aqui cobrava do cliente uma publicação que não muda
+   * snapshot nenhum, e acendia a tarja de "alterações não publicadas" para
+   * quem só desligou um aviso barulhento — contra o que a própria tela promete
+   * ("vale na hora, sem precisar publicar").
+   */
+  const MATRIX_RULE_LIVE_FIELDS = ['enabled'];
+  const MATRIX_SOURCE_LIVE_FIELDS = ['active'];
+
+  /**
+   * O UPDATE mexeu SÓ em liveness (ou em nada)?
+   *
+   * As chaves saem da conta porque o CAP as repõe no `req.data` do UPDATE por
+   * where-clause: contá-las faria todo update parecer mudança de conteúdo.
+   *
+   * @param {object} data payload do UPDATE
+   * @param {string[]} vivos campos de liveness da entidade
+   * @param {string[]} chaves campos de chave, que nunca são conteúdo
+   * @returns {boolean} true quando NÃO há campo de conteúdo no payload
+   */
+  function soLiveness(data, vivos, chaves) {
+    return Object.keys(data || {})
+      .filter((f) => !chaves.includes(f))
+      .every((f) => vivos.includes(f));
   }
 
   /** A primeira matriz gerenciada entre os IDs (ou null) — alvo do guard P5. */
@@ -1999,7 +2116,12 @@ module.exports = cds.service.impl(function () {
    * passam mesmo na baseline.
    */
   this.before(['CREATE', 'UPDATE', 'DELETE'], MatrixRules, async (req) => {
-    req._matricesToFlip = await matricesTouchedBy(req);
+    // add/remove de vínculo é COMPOSIÇÃO e sempre flipa; o UPDATE só flipa se
+    // tocar campo que viaja no snapshot (`sortOrder` e os overrides).
+    req._matricesToFlip = req.event === 'UPDATE'
+      && soLiveness(req.data, MATRIX_RULE_LIVE_FIELDS, ['matrix_ID', 'rule_ID'])
+      ? []
+      : await matricesTouchedBy(req);
     if (req.event === 'UPDATE') return;
 
     const managed = await managedAmong(req._matricesToFlip);
@@ -2034,7 +2156,10 @@ module.exports = cds.service.impl(function () {
    * gerenciada — aqui só resolvemos o alvo do draft-flip.
    */
   this.before(['CREATE', 'UPDATE', 'DELETE'], MatrixSources, async (req) => {
-    req._matricesToFlip = await matricesTouchedBy(req);
+    req._matricesToFlip = req.event === 'UPDATE'
+      && soLiveness(req.data, MATRIX_SOURCE_LIVE_FIELDS, ['matrix_ID', 'source_ID'])
+      ? []
+      : await matricesTouchedBy(req);
   });
 
   this.after(['CREATE', 'UPDATE', 'DELETE'], MatrixSources, async (_result, req) => {
@@ -2220,15 +2345,22 @@ module.exports = cds.service.impl(function () {
     if (!matrixId) return req.reject(fieldRequired('matrix'));
     if (active === undefined || active === null) return req.reject(fieldRequired('active'));
 
-    const matrix = await SELECT.one.from(RuleMatrices).columns('ID', 'name').where({ ID: matrixId });
+    const matrix = await SELECT.one.from(RuleMatrices).columns('ID', 'name', 'active').where({ ID: matrixId });
     if (!matrix) return req.reject(entityNotFoundById('RuleMatrix', matrixId));
 
     const by = req.user?.id ?? 'anonymous';
-    await UPDATE(RuleMatrices).set({
-      active,
-      activeChangedBy: by,
-      activeChangedAt: new Date().toISOString(),
-    }).where({ ID: matrixId });
+    // A AUTORIA é da TRANSIÇÃO, não da chamada (A118). O assistente do shell
+    // envia `active: true` a cada visita do passo, e regravar sempre fazia o
+    // autor da vigilância virar o último que passou pela tela — a pergunta
+    // "quem pôs isto no ar?" deixava de ter resposta. Repetir o mesmo valor
+    // continua respondendo 200 com a matriz; o que não acontece mais é a
+    // reescrita do par autor/instante.
+    const transicao = matrix.active !== active;
+    await UPDATE(RuleMatrices).set(
+      transicao
+        ? { active, activeChangedBy: by, activeChangedAt: new Date().toISOString() }
+        : { active }
+    ).where({ ID: matrixId });
 
     LOG.info('matriz', matrix.name, active ? 'ATIVADA' : 'DESATIVADA', 'por', by);
     return await SELECT.one.from(RuleMatrices).where({ ID: matrixId });
@@ -2747,7 +2879,13 @@ module.exports = cds.service.impl(function () {
         isAvailable: (t) => systemTypes.isAvailable(t),
       });
     } catch (e) {
-      return req.reject(e);
+      // Só o erro TIPADO vira rejeição (A145). `catch (e) { return req.reject(e) }`
+      // convertia QUALQUER erro — inclusive um TypeError — em resposta de
+      // negócio: o cliente via algo que parecia regra, o alerta não disparava e
+      // o defeito de programação seguia vivo. Molde do irmão desta mesma classe
+      // no arquivo: com `code` E `status` é contrato; sem eles, é defeito e sobe.
+      if (e && e.code && e.status) return req.reject({ code: e.code, status: e.status, message: e.message });
+      throw e;
     }
   });
 
@@ -2788,7 +2926,13 @@ module.exports = cds.service.impl(function () {
     try {
       return await check.checkSourceDestination(destinationName, { subdomain, logger: LOG });
     } catch (e) {
-      return req.reject(e);
+      // Só o erro TIPADO vira rejeição (A145). `catch (e) { return req.reject(e) }`
+      // convertia QUALQUER erro — inclusive um TypeError — em resposta de
+      // negócio: o cliente via algo que parecia regra, o alerta não disparava e
+      // o defeito de programação seguia vivo. Molde do irmão desta mesma classe
+      // no arquivo: com `code` E `status` é contrato; sem eles, é defeito e sobe.
+      if (e && e.code && e.status) return req.reject({ code: e.code, status: e.status, message: e.message });
+      throw e;
     }
   });
 

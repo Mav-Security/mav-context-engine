@@ -1,0 +1,80 @@
+== LINHA DE BASE (sem mutação)
+   VERDE  test/lib/test-messages.js  exit=0
+FAIL  TC-I18N-3b: TODA chave de MESSAGES está nos 3 bundles, com o EN byte a byte igual: messages.properties divergiu do mapa em: ai_conversation_forbidden
++ actual - expected
+
++ [
++   'ai_conversation_forbidden'
++ ]
+- []
+
+FAIL  TC-I18N-5: sem locale, a saída é o mapa embutido byte a byte (idioma padrão): regressão de texto embutido em 'ai_conversation_forbidden'
++ actual - expected
+
++ "Conversation '«conversation»' belongs to another user. Only the owner reads and continues it — start your own conversation with the same scope."
+- "Conversation '«conversation»' belongs to another user. Administrators read every conversation of the tenant for auditing, but only the owner can continue one."
+
+FAIL  TC-AJ-TXT-5: o 403 de conversa alheia não promete leitura de auditoria (A5): a mensagem promete leitura de auditoria que os before READ não permitem: "Conversation '{conversation}' belongs to another user. Administrators read every conversation of the tenant for auditing, but only the owner can continue one."
+
+2 !== 0
+
+
+== M1 (A5) — srv/lib/errors.js: a promessa de leitura de auditoria de volta no catálogo
+   caso alvo : TC-AJ-TXT-5
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-AJ-TXT-5: o 403 de conversa alheia não promete leitura de auditoria (A5): a mensagem promete leitura de auditoria que os before READ não permitem: "Conversation '{conversation}' belongs to another user. Administrators read every conversation of the tenant for auditing, but only the owner can continue one."
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=97c8a37c9c19f63d
+FAIL  TC-I18N-3b: TODA chave de MESSAGES está nos 3 bundles, com o EN byte a byte igual: messages_en.properties divergiu do mapa em: ai_conversation_forbidden
++ actual - expected
+
++ [
++   'ai_conversation_forbidden'
++ ]
+- []
+
+FAIL  TC-I18N-5: sem locale, a saída é o mapa embutido byte a byte (idioma padrão): regressão de texto embutido em 'ai_conversation_forbidden'
++ actual - expected
+
++ "Conversation '«conversation»' belongs to another user. Administrators read every conversation of the tenant for auditing, but only the owner can continue one."
+- "Conversation '«conversation»' belongs to another user. Only the owner reads and continues it — start your own conversation with the same scope."
+
+FAIL  TC-AJ-TXT-5: o 403 de conversa alheia não promete leitura de auditoria (A5): messages_en.properties ainda promete leitura de auditoria: Conversation '{conversation}' belongs to another user. Administrators read every conversation of the tenant for auditing, but only the owner can continue one.
+
+2 !== 0
+
+
+== M1b (A5) — _i18n/messages_en.properties: a mesma promessa, agora só no BUNDLE (a outra fonte do texto)
+   caso alvo : TC-AJ-TXT-5
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-AJ-TXT-5: o 403 de conversa alheia não promete leitura de auditoria (A5): messages_en.properties ainda promete leitura de auditoria: Conversation '{conversation}' belongs to another user. Administrators read every conversation of the tenant for auditing, but only the owner can continue one.
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=49d7182a850fab92
+FAIL  TC-I18N-3d: anti-órfã — toda chave detail_* tem call site, e todo call site tem chave: fragmento no bundle SEM call site em srv/ (peso morto fingindo cobertura): detail_duplicate_entity, detail_duplicate_entity_unknown
++ actual - expected
+
++ [
++   'detail_duplicate_entity',
++   'detail_duplicate_entity_unknown'
++ ]
+- []
+
+FAIL  TC-AJ-TXT-9: o 409 genérico não mistura idiomas na mesma frase (A9): a frase em inglês tem português dentro (["um registro","um registro em"]): "um registro em 'Rules' with 'name' repeated already exists. Reload the list — another user may have created the record moments ago."
+
+2 !== 0
+
+
+== M2 (A9) — srv/lib/errors.js: os fragmentos em português de volta como literais no call site
+   caso alvo : TC-AJ-TXT-9
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-AJ-TXT-9: o 409 genérico não mistura idiomas na mesma frase (A9): a frase em inglês tem português dentro (["um registro","um registro em"]): "um registro em 'Rules' with 'name' repeated already exists. Reload the list — another user may have created the record moments ago."
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=97c8a37c9c19f63d
+
+== RESUMO
+OK   M1   A5   TC-AJ-TXT-5    exit=1    a promessa de leitura de auditoria de volta no catálogo
+OK   M1b  A5   TC-AJ-TXT-5    exit=1    a mesma promessa, agora só no BUNDLE (a outra fonte do texto)
+OK   M2   A9   TC-AJ-TXT-9    exit=1    os fragmentos em português de volta como literais no call site
+
+A30 e A31 são TEXTO DE DOCUMENTO, sem execução: a validação deles é
+estática (grep do código citado × frase escrita), e está declarada na
+ETAPA 3 do PROMPT — mutação que não mede nada não entra nesta tabela.
+
+3 mutação(ões); 0 não derrubaram o caso nomeado.

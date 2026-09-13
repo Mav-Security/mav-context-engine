@@ -27,6 +27,9 @@
 const { executeHttpRequest } = require('@sap-cloud-sdk/http-client');
 const { CONNECTOR_HTTP_TIMEOUT_MS } = require('../lib/destinations');
 
+const cds = require('@sap/cds');
+const LOG = cds.log('auditlog');
+
 const RETRIEVAL_PATH = '/auditlog/v2/auditlogrecords';
 
 /**
@@ -86,7 +89,7 @@ function normalizeItems(resp) {
  */
 async function readWindow({
   destination, windowFrom, windowTo, budget, maxPages = 500, onPage,
-  timeoutMs = CONNECTOR_HTTP_TIMEOUT_MS, logger = console,
+  timeoutMs = CONNECTOR_HTTP_TIMEOUT_MS, logger = LOG,
 }) {
   if (!destination) throw new Error('readWindow: destination resolvida é obrigatória');
   if (!budget || typeof budget.consume !== 'function') {
@@ -153,4 +156,4 @@ async function readWindow({
   return { records, pages: pageIndex, total, truncated: false };
 }
 
-module.exports = { readWindow, toAuditLogTime, extractNextHandle, normalizeItems, RETRIEVAL_PATH };
+module.exports = { readWindow,};

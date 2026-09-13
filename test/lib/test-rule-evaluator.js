@@ -13,8 +13,9 @@ const { OPERATOR_NAMES, compile, evaluate } = require('../../srv/lib/rule-evalua
 const { isUniqueViolation, ruleVersionConflict, cadenceBelowFloor, MESSAGES } = require('../../srv/lib/errors.js');
 
 let failures = 0;
+let passed = 0;
 function check(name, fn) {
-  try { fn(); console.log(`  ok  ${name}`); }
+  try { fn(); passed++; console.log(`  ok  ${name}`); }
   catch (e) { failures++; console.error(`FAIL  ${name}: ${e.message}`); }
 }
 
@@ -158,4 +159,5 @@ check('TC-F2-8: códigos novos existem e são snake_case com template', () => {
   assert.ok(!e.message.includes('{'), 'placeholder literal sobrou na mensagem');
 });
 
+console.log(failures === 0 ? `\nOK — ${passed} caso(s), nenhum falhou.\n` : `\n${failures} caso(s) falharam.\n`);
 process.exit(failures === 0 ? 0 : 1);

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 'use strict';
+const { falhaDeBoot } = require('../_harness/boot.js');
 
 // TC-AGG-7..13 — o FLUXO da agregação (ADR-0035) contra o SERVIÇO REAL
 // (cds.test, perfil test/sqlite; contrato 0/42/FAIL).
@@ -34,7 +35,9 @@
 //   M-AGG-10 expurgo filtrado pelas matrizes elegíveis          → TC-AGG-18
 //   M-AGG-11 sobrescrever o conjunto de distintos (sem CAS)     → TC-AGG-20
 //   M-EXA-1  decidir sem registrar a contribuição               → TC-EXA-1/2
-//   M-EXA-2  decidir pelo contador materializado                → TC-EXA-3
+//   M-EXA-2  decidir pelo contador materializado                → TC-AGG-15
+//            (medido em 2026-09-12: derruba TC-AGG-7/8/9/10/15; o TC-EXA-3,
+//            que este mapa nomeava, fica VERDE sob ela — A147)
 //   M-EXA-3  purgar só o estado (livro sobrevive)               → TC-EXA-6
 //   M-EXA-4  duplicata não reavalia o limiar                    → TC-EXA-4
 //   M-EXA-6  remover a escrita de serialização                  → TC-EXA-2
@@ -62,15 +65,16 @@ async function check(name, fn) {
 (async () => {
   const cds = require('@sap/cds');
 
+  let CAO_BOOT;
   try {
     await Promise.race([
       cds.test(ROOT),
-      new Promise((_, rej) => setTimeout(() => rej(new Error('timeout de boot (90s)')), 90000).unref()),
+      new Promise((_, rej) => { CAO_BOOT = setTimeout(() => rej(new Error('timeout de boot (90s)')), 90000); }),
     ]);
   } catch (e) {
-    say(`SKIP: MainService não bootável localmente via cds.test — ${e.message}`);
-    process.exit(42);
+    falhaDeBoot(e, say, 'MainService');
   }
+  clearTimeout(CAO_BOOT);
 
   const srv = await cds.connect.to('MainService');
   const db = await cds.connect.to('db');
@@ -131,6 +135,129 @@ async function check(name, fn) {
   const falha = (principal, minuto) => ({ minuto, normalized: { eventType: 'authentication.failed', principalRef: principal } });
 
   // ═════════════════════════════════════════════════════════════════════════
+  // ══ ONDA 3.1 — ordem em firstMatchWins e livro de distintos ═══════════════
+
+  await check('TC-AJ-CLS-1: evento consumido como MATERIAL encerra a ordem em firstMatchWins (A67)', async () => {
+    // O invariante declarado no classificador é "material conta como match para
+    // a ordem", e os vizinhos o cumprem com `break`. Os cinco ramos do bloco de
+    // agregação saem por `continue`: a regra seguinte da matriz avalia o MESMO
+    // evento e produz um achado que a matriz diz não existir.
+    const dest = 'agg-fmw-a67';
+    await as((tx) => tx.run(INSERT.into(Sources).entries({ destinationName: dest, scanEveryMinutes: 60 })));
+    const fonte = await as((tx) => tx.run(SELECT.one.from(Sources).where({ destinationName: dest })));
+
+    // (1) agregação por distintos cujo evento traz o campo VAZIO: cai num dos
+    //     cinco ramos que saem por `continue` — o evento foi consumido como
+    //     material (o `when` casou), mas não contou. O caminho feliz da
+    //     agregação já encerra a ordem; são estes ramos de exceção que não.
+    await as((tx) => tx.run(INSERT.into(Rules).entries({
+      name: 'a67-agregada', criticality: 'HIGH', notify: false,
+      definition: JSON.stringify({
+        when: { field: 'eventType', op: 'eq', value: 'authentication.failed' },
+        aggregate: { window: '10m', groupBy: ['principalRef'], metric: 'distinctCount', distinctField: 'actorId', threshold: { op: 'gte', value: 2 } },
+      }),
+    })));
+    // (2) regra simples que casa o MESMO evento e dispararia sozinha.
+    await as((tx) => tx.run(INSERT.into(Rules).entries({
+      name: 'a67-simples', criticality: 'LOW', notify: false,
+      definition: JSON.stringify({ when: { field: 'eventType', op: 'eq', value: 'authentication.failed' } }),
+    })));
+    const agregada = await as((tx) => tx.run(SELECT.one.from(Rules).where({ name: 'a67-agregada' })));
+    const simples = await as((tx) => tx.run(SELECT.one.from(Rules).where({ name: 'a67-simples' })));
+    await call('publishRule', { rule: agregada.ID, note: 'a67' });
+    await call('publishRule', { rule: simples.ID, note: 'a67' });
+
+    await as((tx) => tx.run(INSERT.into(RuleMatrices).entries({ name: 'matriz-a67', firstMatchWins: true })));
+    const matriz = await as((tx) => tx.run(SELECT.one.from(RuleMatrices).where({ name: 'matriz-a67' })));
+    await as((tx) => tx.run(INSERT.into(MatrixRules).entries([
+      { matrix_ID: matriz.ID, rule_ID: agregada.ID, enabled: true, sortOrder: 0 },
+      { matrix_ID: matriz.ID, rule_ID: simples.ID, enabled: true, sortOrder: 1 },
+    ])));
+    await as((tx) => tx.run(INSERT.into(srv.entities.MatrixSources).entries({ matrix_ID: matriz.ID, source_ID: fonte.ID })));
+    await call('publishMatrix', { matrix: matriz.ID });
+    await call('setMatrixActive', { matrix: matriz.ID, active: true });
+
+    // `actorId` vazio: o `when` casa (é material), mas o valor não entra no
+    // conjunto de distintos — o ramo sai por `continue`.
+    await semear(fonte.ID, [{ minuto: 0, normalized: { eventType: 'authentication.failed', principalRef: 'a67-p', actorId: '' } }]);
+    await classificar(fonte.ID);
+
+    const daSimples = await db.run(SELECT.from(FINDINGS).where({ rule_ID: simples.ID }));
+    assert.strictEqual(daSimples.length, 0,
+      `a 2ª regra produziu ${daSimples.length} achado(s) para um evento que a 1ª consumiu como material — firstMatchWins não encerrou a ordem`);
+  });
+
+  await check('TC-AJ-CLS-2: tenant SEM matriz ativa também passa pelo fecho por inatividade (A68)', async () => {
+    // `classifyPending` retorna no ramo deferido antes do fecho. Como
+    // `AggregateStates` é ISENTA de retenção, ninguém mais apagaria essas
+    // linhas: o estado órfão fica imortal — o oposto do que a isenção promete.
+    const dest = 'agg-deferido-a68';
+    await as((tx) => tx.run(INSERT.into(Sources).entries({ destinationName: dest, scanEveryMinutes: 60 })));
+    const fonte = await as((tx) => tx.run(SELECT.one.from(Sources).where({ destinationName: dest })));
+
+    // Desativa TODA matriz do tenant: é a condição do ramo deferido.
+    const ativas = await db.run(SELECT.from('mav.context.RuleMatrices').columns('ID').where({ active: true }));
+    await db.run(UPDATE('mav.context.RuleMatrices').set({ active: false }).where({ active: true }));
+    try {
+      const chave = {
+        matrix_ID: cds.utils.uuid(), rule_ID: cds.utils.uuid(),
+        windowStart: new Date(BASE - 400 * 60_000).toISOString(), groupHash: 'a68-grupo',
+      };
+      await db.run(INSERT.into(ESTADOS).entries({
+        ...chave, count: 2, distinctJson: null, fired: false,
+        // O corte é now - MAX_WINDOW_MINUTES(1440 min) - 1 h de folga: 48 h
+        // está confortavelmente além dele.
+        lastEventAt: new Date(Date.now() - 48 * 3600_000).toISOString(),
+      }));
+      await db.run(INSERT.into(LIVRO).entries({
+        ...chave, event_ID: cds.utils.uuid(), recordedAt: new Date(Date.now() - 48 * 3600_000).toISOString(),
+      }));
+
+      const stats = await classificar(fonte.ID);
+      assert.strictEqual(stats.deferred, true, 'fixture: o tenant deveria estar no ramo deferido');
+
+      const estados = await db.run(SELECT.from(ESTADOS).where({ groupHash: 'a68-grupo' }));
+      const livro = await db.run(SELECT.from(LIVRO).where({ groupHash: 'a68-grupo' }));
+      assert.strictEqual(estados.length, 0,
+        'estado de agregação inativo sobreviveu num tenant sem matriz ativa — e a entidade é isenta de retenção');
+      assert.strictEqual(livro.length, 0, 'o livro do estado morto sobreviveu');
+    } finally {
+      for (const m of ativas) await db.run(UPDATE('mav.context.RuleMatrices').set({ active: true }).where({ ID: m.ID }));
+    }
+  });
+
+  await check('TC-AJ-CLS-3: conjunto de distintos ilegível reinicia com AVISO e count coerente (A75)', async () => {
+    // O caminho do `catch` é inalcançável pelo único escritor de hoje: o
+    // conteúdo ilegível é semeado direto na linha, que é a injeção que a §5.3
+    // do PLAN prevê para esta sonda.
+    const avisos = [];
+    const comAviso = { info: () => {}, error: () => {}, debug: () => {}, warn: (m) => avisos.push(String(m)) };
+
+    const { fonte, regra } = await cenario('a75', {
+      when: { field: 'eventType', op: 'eq', value: 'authentication.failed' },
+      aggregate: { window: '10m', groupBy: ['principalRef'], metric: 'distinctCount', distinctField: 'actorId', threshold: { op: 'gte', value: 99 } },
+    });
+
+    await semear(fonte.ID, [{ minuto: 0, normalized: { eventType: 'authentication.failed', principalRef: 'a75-g', actorId: 'ator-1' } }]);
+    await classificar(fonte.ID, { logger: comAviso });
+    const [estado0] = await db.run(SELECT.from(ESTADOS).where({ rule_ID: regra.ID }));
+    assert.ok(estado0, 'fixture: o estado da janela deveria existir');
+
+    // Conteúdo ilegível com `count` alto: é a divergência que o defeito produz.
+    await db.run(UPDATE(ESTADOS).set({ distinctJson: '{isto não é JSON', count: 7 }).where({ ...{ matrix_ID: estado0.matrix_ID, rule_ID: estado0.rule_ID, windowStart: estado0.windowStart, groupHash: estado0.groupHash } }));
+
+    avisos.length = 0;
+    await semear(fonte.ID, [{ minuto: 1, normalized: { eventType: 'authentication.failed', principalRef: 'a75-g', actorId: 'ator-2' } }]);
+    await classificar(fonte.ID, { logger: comAviso });
+
+    const [estado1] = await db.run(SELECT.from(ESTADOS).where({ rule_ID: regra.ID }));
+    const conjunto = JSON.parse(estado1.distinctJson || '[]');
+    assert.ok(avisos.some((m) => /ilegível|reinici/i.test(m)),
+      `o reinício do conjunto foi MUDO — nenhum aviso entre: ${JSON.stringify(avisos)}`);
+    assert.strictEqual(Number(estado1.count), conjunto.length,
+      `count=${estado1.count} contra conjunto de ${conjunto.length} — o contador deixou de ser o tamanho do conjunto`);
+  });
+
   await check('TC-AGG-7: janela repartida entre LOTES soma — o 3º evento cruza no lote seguinte', async () => {
     const { fonte, regra } = await cenario('particao', BURST());
     await semear(fonte.ID, [falha('sb-a', 0), falha('sb-a', 1), falha('sb-a', 2)]);
@@ -1093,5 +1220,6 @@ async function check(name, fn) {
   });
 
   say(`\n${passed} ok, ${failures} fail`);
+  say(failures === 0 ? `\nOK — ${passed} caso(s), nenhum falhou.\n` : `\n${failures} caso(s) falharam.\n`);
   process.exit(failures ? 1 : 0);
 })().catch((e) => { say(`FAIL (fatal): ${e.stack || e.message}`); process.exit(1); });

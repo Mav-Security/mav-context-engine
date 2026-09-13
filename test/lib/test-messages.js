@@ -218,6 +218,67 @@ function arquivosSrv(dir = path.join(ROOT, 'srv'), acc = []) {
     assert.strictEqual(e2.msg('field_required', { field: 'x' }, 'pt'), "O campo 'x' é obrigatório.");
   });
 
+  // ── ONDA 4 (texto): a frase diz o que o código faz ────────────────────────
+
+  await it('TC-AJ-TXT-5: o 403 de conversa alheia não promete leitura de auditoria (A5)', async () => {
+    // O texto prometia que "administradores leem todas as conversas do tenant
+    // para auditoria". Os três `before READ` do `/ai` filtram por dono para
+    // TODO papel — a promessa foi escrita para um caminho que o serviço não
+    // tem. O usuário que a lê pede a um Admin que "audite" o que ninguém pode
+    // ler pela API.
+    const { errors: e2 } = recarrega();
+    const sTemplate = e2.MESSAGES.ai_conversation_forbidden;
+    assert.ok(sTemplate, 'a chave ai_conversation_forbidden sumiu do catálogo');
+
+    const aPromessas = [/[Aa]dministrator/, /[Aa]dministradores?/, /audit/i];
+    const aAchadas = aPromessas.filter((re) => re.test(sTemplate));
+    assert.strictEqual(aAchadas.length, 0,
+      `a mensagem promete leitura de auditoria que os before READ não permitem: ${JSON.stringify(sTemplate)}`);
+
+    // A OUTRA metade: é o código que sustenta a frase. Se um dia o produto
+    // passar a permitir a leitura de auditoria, é esta asserção que muda
+    // primeiro — e aí o texto pode voltar a prometê-la.
+    const sServico = fs.readFileSync(path.join(ROOT, 'srv', 'ai-service.js'), 'utf8');
+    const iInicio = sServico.indexOf("this.before('READ', 'AiConversations'");
+    const sTrecho = sServico.slice(iInicio, iInicio + 1200);
+    assert.ok(/createdBy: idDe\(req\)/.test(sTrecho),
+      'o before READ de AiConversations deixou de filtrar por dono — a mensagem tem de voltar a falar de auditoria');
+    assert.ok(!/podeAuditar|isAdmin/.test(sTrecho),
+      'apareceu exceção de papel nos before READ: a frase do 403 precisa ser revista junto');
+
+    // A chave existe nos TRÊS bundles, com o mesmo conteúdo do mapa embutido.
+    for (const sArq of ['messages.properties', 'messages_en.properties', 'messages_pt.properties']) {
+      const sBundle = fs.readFileSync(path.join(I18N, sArq), 'utf8');
+      const mLinha = new RegExp('^ai_conversation_forbidden=(.*)$', 'm').exec(sBundle);
+      assert.ok(mLinha, `ai_conversation_forbidden ausente em ${sArq}`);
+      assert.strictEqual(aPromessas.filter((re) => re.test(mLinha[1])).length, 0,
+        `${sArq} ainda promete leitura de auditoria: ${mLinha[1]}`);
+    }
+  });
+
+  await it('TC-AJ-TXT-9: o 409 genérico não mistura idiomas na mesma frase (A9)', async () => {
+    // Os fragmentos iam LITERAIS em português dentro de um template declarado
+    // em inglês. Em `en` — o idioma padrão, e o fallback de quem pede um locale
+    // fora da allowlist — o 409 do hook G1 saía como "um registro em 'Rules'
+    // with 'name' repetido already exists…".
+    const { errors: e2 } = recarrega();
+    const sEn = e2.entityDuplicateKey('Rules', 'name').message;
+    const aPalavrasPt = ['um registro', 'repetido', 'esses valores', 'um registro em'];
+    const aVazadas = aPalavrasPt.filter((s) => sEn.indexOf(s) !== -1);
+    assert.strictEqual(aVazadas.length, 0,
+      `a frase em inglês tem português dentro (${JSON.stringify(aVazadas)}): ${JSON.stringify(sEn)}`);
+
+    // O gêmeo LEGÍTIMO: em `pt` a frase continua inteira, e em português.
+    const sPt = e2.msg('entity_duplicate_key', {
+      entity: e2.msg('detail_duplicate_entity', { label: 'Rules' }, 'pt'),
+      key: e2.msg('detail_duplicate_key', { key: 'name' }, 'pt'),
+    }, 'pt');
+    assert.ok(/[Jj]á existe/.test(sPt), `a frase em pt perdeu o sentido: ${JSON.stringify(sPt)}`);
+
+    // E o CÓDIGO não muda: é por ele que o cliente roteia (contrato §1.1).
+    assert.strictEqual(e2.entityDuplicateKey('Rules', 'name').code, 'entity_duplicate_key');
+  });
+
   void interpolate; void msg; void buildError;
 
   console.log(failures === 0 ? `\nOK — ${passed} caso(s), nenhum falhou.\n` : `\n${failures} caso(s) falharam.\n`);

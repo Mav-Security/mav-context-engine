@@ -59,16 +59,16 @@ Quando uma DT é **resolvida**:
 | [§25](#25--m6-packs-de-audit-log-por-área-prompt_ctx_packs_auditlog_por_area) | M6: packs de Audit Log por área (PROMPT_CTX_PACKS_AUDITLOG_POR_AREA) | ativa | 9 |
 | [§26](#26--revisão-de-módulos-de-maior-risco-plan_revisao_modulos_de_maior_risco) | Revisão de módulos de maior risco (PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO) | ativa | 15 |
 
-**Total: 58 DTs ativas** nas seções acima. Este número é **conferível**, e as três contagens têm de fechar entre si:
+**Total: 62 DTs ativas** nas seções acima. Este número é **conferível**, e as três contagens têm de fechar entre si:
 
 ```bash
-grep -c "^### " docs/debt/DIVIDA_TECNICA_CONSOLIDADA.md          # 58 — o corpo
-awk '/^## 1\./{f=1;next} /^## 2\./{f=0} f&&/^\| DT-/{n++} END{print n}' docs/debt/DIVIDAS_PENDENTES.md   # 54 — acionáveis
+grep -c "^### " docs/debt/DIVIDA_TECNICA_CONSOLIDADA.md          # 62 — o corpo
+awk '/^## 1\./{f=1;next} /^## 2\./{f=0} f&&/^\| DT-/{n++} END{print n}' docs/debt/DIVIDAS_PENDENTES.md   # 58 — acionáveis
 awk '/^## 2\./{f=1;next} /^## 3\./{f=0} f&&/^\| DT-/{n++} END{print n}' docs/debt/DIVIDAS_PENDENTES.md   #  1 — aguardando decisão
 grep -c "^| DT-" docs/debt/DIVIDAS_REPRESADAS.md                 #  3 — represadas
 ```
 
-**54 + 1 + 3 = 58.** Uma diferença aqui significa DT em registry só, e é isso que faz uma dívida sumir sem ser resolvida. As seções vazias (`§7`, `§10`, `§13`, `§14`, `§15`) ficam listadas com **0** porque a origem existe e é referenciada pela RESOLVIDA; uma origem sem seção nenhuma sai da tabela.
+**58 + 1 + 3 = 62.** Uma diferença aqui significa DT em registry só, e é isso que faz uma dívida sumir sem ser resolvida. As seções vazias (`§7`, `§10`, `§13`, `§14`, `§15`) ficam listadas com **0** porque a origem existe e é referenciada pela RESOLVIDA; uma origem sem seção nenhuma sai da tabela.
 
 ## §2 — F1 / SaaS multitenant (PROMPT_CTX_SAAS_MTXS)
 
@@ -794,3 +794,47 @@ Entrega de 2026-09-10: `Rules.connectorType` passou a ser a sede canônica da af
 - **Gatilho para reabrir:** contar bindings do modelo (ou tirar um heap snapshot) depois de N alternâncias do Switch no `ctx-notify` — crescendo com N, a DT vira correção.
 - **Prioridade Baixa.**
 - **Origem:** PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO, achado B84 (classe D3).
+
+### [rev] DT-CTX-INSTANTE-AUSENTE-NA-PORTA-01 — evento sem instante entra na época, e recusá-lo descartaria evento real
+
+- **Tipo:** Decisão de produto com medição faltando (a correção está especificada; o que falta é saber se ela descarta dado legítimo).
+- **O que acontece:** os três produtores de `srv/connectors/normalize.js` carimbam `new Date(0)` quando o registro não traz instante (`raw.time`, `ce.time`, `raw.created_at`). O evento entra em 1970 e **nenhum consumidor declara o efeito**: o watchdog dá a fonte por muda (`srv/connectors/watchdog.js`), a agregação junta tudo na janela da época e o arquivamento o manda para uma janela que ninguém vai buscar. Carimbar o relógio de agora é proibido pelo motivo já escrito no arquivo — o mesmo evento reentregue mudaria de `payloadHash` e a dedupe pela UNIQUE deixaria de funcionar.
+- **O que a onda 3.1 mediu (2026-09-12):** a correção do A14 — recusar o evento na porta com erro tipado — foi **implementada e revertida**. Dos **55** payloads de referência do audit log (`test/fixtures/auditlog-payloads-referencia.json`, recortados cerca a cerca do catálogo real, com a linha de origem em cada caso), **16 não trazem `time`** — 29%. Com a recusa aplicada, `test-pack-areas` e `test-rule-vocabulario` reprovaram com `The 'time' field is required.` Descarte de evento é irreversível, e não há como distinguir, pelo fixture, se o instante falta no payload REAL do BTP ou se o recorte do catálogo o perdeu.
+- **Por que não foi corrigido aqui:** a pergunta que decide é externa ao repositório — **o Audit Log do BTP emite `time` em todo registro?** Se emite, a recusa é segura e os 16 fixtures precisam do campo; se não emite, recusar apaga quase um terço dos eventos de auditoria do cliente, e a saída é outra (marcar o instante como desconhecido sem descartar, o que hoje exigiria schema change).
+- **Gatilho para reabrir:** colher uma janela de 24 h do Audit Log do DEV e contar registros sem `time` (`SELECT` no container do tenant ou probe do conector). Zero registros sem instante ⇒ aplicar a recusa e completar os fixtures. Registros sem instante ⇒ decidir a representação do instante desconhecido, que é decisão de produto e provavelmente de schema.
+- **Critério de aceite:** `grep -c "new Date(0).toISOString()" srv/connectors/normalize.js` → 0 **e** nenhuma suíte reprovando por instante ausente **e** a decisão registrada com o número medido no DEV.
+- **Prioridade Média.**
+- **Origem:** PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO, achado A14 (classe D3); medição na onda 3.1 do PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO.
+
+### [rev] DT-CTX-ERRO-NAO-TIPADO-INDISCRIMINAVEL-01 — a correção do A145 está aplicada e NÃO é provável pela bancada
+
+- **Tipo:** Correção aplicada sem discriminador (o mecanismo mudou; o efeito não é observável por onde a suíte olha).
+- **O que foi corrigido:** os dois `catch` de `listSourceCandidates` e `checkSourceDestination` (`srv/service.js`) deixaram de converter **qualquer** erro em rejeição tipada. Agora só o que tem `code` **e** `status` vira resposta de negócio; o resto é relançado, no molde do irmão da mesma classe no próprio arquivo (`publishMatrix`).
+- **O que a onda 3.2 mediu (2026-09-12):** a mutação que desfaz a correção (`ML8a`/`ML8b` — voltar a `catch (e) { return req.reject(e) }`) **NÃO derruba** o caso `TC-AJ-SVC-9`: com um `TypeError` forçado dentro da lib, `req.reject(e)` e `throw e` produzem a **mesma resposta** — mesmo status e a mesma mensagem propagada pelo CAP. O que de fato muda fica fora do alcance da suíte: relançado, o erro sobe como defeito não tratado e é o log/alerta que o vê.
+- **Por que fica como dívida:** o item está no estado que este PLAN chama de "declarado, não provado". A correção é o molde certo e não regride nada — mas nenhuma mutação a defende, e por isso ela pode ser desfeita por acidente sem que a bateria acuse.
+- **Gatilho para reabrir:** quando houver como observar o caminho de erro **fora da resposta HTTP** — um coletor de `error` do serviço na bancada, ou a asserção sobre o que o logger recebeu. Aí o caso passa a discriminar e a DT fecha com a mutação derrubando-o.
+- **Critério de aceite:** a mutação `ML8a`/`ML8b` derruba `TC-AJ-SVC-9`, registrado no anexo da onda com a saída real.
+- **Prioridade Baixa.**
+- **Origem:** PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO, achado A145; medição na onda 3.2 do PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO.
+
+### [rev] DT-CTX-ESCOPO-CONGELADO-SEM-REGISTRO-01 — o escopo da conversa vive só nas FKs, e elas são anuláveis
+
+- **Tipo:** Decisão de produto com consequência de modelo (a correção é clara; falta escolher ONDE o escopo congelado passa a viver).
+- **O que acontece:** o teto de consumo de um turno é montado a partir das FKs de escopo da conversa (`system`, `source`, `matrix` de `AiConversations`). As três são **ANULA** no mapa de integridade (`srv/lib/referential-integrity.js`): apagado o sistema, a fonte ou a matriz, a FK vira nula, a normalização produz `{}` e o teto passa a ser **o tenant inteiro** — numa conversa que `srv/ai-service.cds` declara de escopo congelado e imutável (ADR-0038 r.1). O contrato promete um recorte; o runtime entrega o todo, e em silêncio.
+- **O que a onda 3.3 mediu (2026-09-12):** a correção especificada — recusar o turno, ou preservar o teto congelado — **não é implementável com o modelo atual**. `AiConversations` guarda o escopo APENAS nas três FKs; não há nenhum outro registro dele. `AiTraces` não ajuda: `executedPlan` (`srv/lib/ai/context-builder-scoped.js`) devolve o `analysis`, não o escopo. Com as três FKs nulas, o código não distingue **a conversa que nasceu sem escopo** — teto do tenant inteiro, legítimo e em uso — **da conversa que tinha escopo e cujo alvo foi apagado**. Não há teto congelado a preservar, porque ele nunca foi gravado; e recusar toda conversa com FKs nulas e turnos derrubaria o uso legítimo.
+- **Por que não foi corrigido aqui:** as três saídas custam decisões que esta onda não tem mandato para tomar — (a) gravar o escopo congelado na própria conversa, que é **schema change** e a §2 do PLAN declara "Sem schema change", com a porta do CSN por hash caindo; (b) as três arestas deixarem de ser ANULA, o que muda o que acontece ao excluir sistema/fonte/matriz e é decisão de produto sobre exclusão; (c) deduzir o escopo de um artefato existente, que hoje não existe.
+- **Gatilho para reabrir:** a decisão entre (a) e (b). Escolhida (a), a coluna entra numa onda que admita schema change e a guarda passa a comparar FKs × congelado. Escolhida (b), o mapa de integridade muda e a FK deixa de poder ficar nula.
+- **Critério de aceite:** conversa cujo alvo de escopo foi anulado ou é **recusada** com erro tipado, ou continua com o **teto congelado** — e o caso que prova isso derruba a mutação `MP2`, com a saída no anexo da onda.
+- **Prioridade Média.**
+- **Origem:** PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO, achado A6 (classe D3); medição na onda 3.3 do PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO.
+
+### [rev] DT-CTX-IA-TRES-CORRECOES-SEM-DISCRIMINADOR-01 — A79, A135 e A39 estão aplicados e nenhuma mutação os defende
+
+- **Tipo:** Correções aplicadas sem discriminador (o mecanismo mudou; a bancada não distingue o antes do depois).
+- **O que foi corrigido, e está no código:** (a) **A79** — a tx2 re-confere a origem antes do INSERT da conversa bifurcada (`srv/ai-service.js`); origem sumida ⇒ `branchOf_ID` nulo com `branchContext` preservado, nunca um ponteiro para linha inexistente. (b) **A135** — o plano gravado passa pela fronteira nomeada `executedPlan(context)` em vez de espalhar `context.analysis`, de modo que `analysisFallback` chega ao `AiTraces.plan` e ao `ChatResult.plan`. (c) **A39** — `TC-IAC-21` deixou de aferir texto do fonte e passou a **executar** `usageDeErro` nas três formas em que o provedor entrega o uso junto do erro, e `TC-IAC-7` virou `TC-AJ-IAC-1`, que roda a corrida de dois cliques contra o serviço.
+- **O que a onda 3.3 mediu (2026-09-12):** as três mutações correspondentes **não derrubam caso nenhum**. Para A79 e A135, o motivo é direto: os casos que os discriminariam **não foram escritos** — exercitar a exclusão da origem *entre duas transações* e forçar o fallback de análise *ponta a ponta* exige injeção em ponto que a bancada não expõe hoje. Para A39, a mutação que remove o `catch` da UNIQUE deixa `TC-AJ-IAC-1` **verde**: com `Promise.all` de duas chamadas ao mesmo achado, o sqlite serializa e a segunda vira cache hit — a colisão nunca acontece, e o `catch` não é alcançado. É o mesmo limite de driver que a onda 2 encontrou no observador externo.
+- **Por que fica como dívida:** as três correções são o molde certo e nenhuma regride (a bateria fecha em `68 suíte(s): 67 pass, 0 fail, 1 skip`), mas estão no estado que este PLAN chama de "declarado, não provado": podem ser desfeitas por acidente sem que a bateria acuse.
+- **Gatilho para reabrir:** (a) A79 — um gancho que apague a conversa de origem entre a tx de estado e a tx2 (o ponto existe: o `preparo` e o INSERT são transações distintas); (b) A135 — um caminho que force `analysisFallback` no builder e leia o plano gravado no trace; (c) A39 — um dublê de banco que **produza** a violação de UNIQUE em vez de esperar a corrida acontecer no sqlite.
+- **Critério de aceite:** as três mutações derrubam o caso nomeado, com a saída real no anexo da onda.
+- **Prioridade Média.**
+- **Origem:** PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO, achados A79, A135 e A39; medição na onda 3.3 do PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO.

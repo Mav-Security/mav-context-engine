@@ -46,6 +46,8 @@ const { createPlatformReader } = require('../lib/platform-reader');
 const { clampSetting } = require('../lib/tenant-settings-registry');
 const { isUniqueViolation, asError, entityNotFoundById, fieldInvalidValue, archiveProbeFailed, interpolate, MESSAGES } = require('../lib/errors');
 
+const LOG = cds.log('archive');
+
 const { SELECT, INSERT, UPDATE, DELETE } = cds.ql;
 
 const SOURCES = 'mav.context.Sources';
@@ -73,11 +75,22 @@ const diaDe = (anyIso) => {
 
 // Dependências injetáveis (padrão scan.js): a suíte troca storage/classify/
 // settings de plataforma sem tocar rede.
+// Leitor da plataforma resolvido UMA vez por processo, preguiçosamente (molde
+// de `srv/lib/tenant-plan.js`). Construí-lo dentro do `defaultDeps` abria um
+// cliente `hdb` por JOB — e o único `close()` do processo vive no shutdown do
+// worker, então cada job deixava uma conexão para trás. É a regra que
+// `srv/service.js` enuncia e que este arquivo descumpria (A8).
+let _reader = null;
+function platformReader() {
+  if (!_reader) _reader = createPlatformReader({ logger: LOG });
+  return _reader;
+}
+
 const defaultDeps = {
   storage,
   classify: (db, opts) => classifier.classifyPending(db, opts),
   enqueue: (db, job) => queue.enqueue(db, job),
-  listTenantSettings: (tenant) => createPlatformReader({ logger: console }).listTenantSettings(tenant),
+  listTenantSettings: (tenant) => platformReader().listTenantSettings(tenant),
   resolveDestination: (name, ctx) => destinations.resolveSourceDestination(name, 'ARCHIVE', ctx),
 };
 
@@ -91,13 +104,20 @@ async function readSettings(db) {
 
 /** Dias de retenção do ARQUIVO — TenantSettings com clamp por tier. */
 async function retentionDays(deps, ctx, logger) {
-  let overrides = [];
+  let overrides;
   try {
     overrides = await deps.listTenantSettings(ctx.tenant);
   } catch (e) {
-    // Igual à retenção de tabelas: plataforma indisponível ⇒ defaults do tier
-    // (janela PADRÃO), com aviso — nunca "sem retenção" e nunca silêncio.
-    logger.warn?.(`[archive] overrides do tenant indisponíveis (${e.message}) — defaults do tier`);
+    // FAIL-CLOSED, e aqui isto NÃO é simétrico à retenção de tabelas (A11).
+    // Lá a janela é reavaliada a cada sweep: errar por um ciclo custa um ciclo.
+    // Aqui `expiresAt` é gravado UMA VEZ no registro do objeto e nunca mais
+    // recalculado — é ele que o janitor lê para apagar os bytes do cliente. Um
+    // default de tier persistido sobre um tenant que tinha override menor apaga
+    // cedo; sobre um que tinha override maior, retém além do contratado. Nos
+    // dois casos o erro é durável e silencioso, então o job falha e a fila
+    // decide retry × terminal.
+    logger.warn?.(`[archive] overrides do tenant indisponíveis (${e.message}) — job ARCHIVE recusado (expiresAt não pode sair de default desconhecido)`);
+    throw e;
   }
   const raw = (overrides || []).find((o) => o.paramName === 'ARCHIVE_RETENTION_DAYS')?.paramValue;
   return clampSetting('ARCHIVE_RETENTION_DAYS', raw, ctx.plan, logger);
@@ -165,7 +185,7 @@ async function hasLiveArchiveJob(db, sourceId) {
  */
 async function schedule(db, ctx = {}, overrides) {
   const deps = overrides ? { ...defaultDeps, ...overrides } : defaultDeps;
-  const logger = ctx.logger || console;
+  const logger = ctx.logger || LOG;
   const now = ctx.now ?? Date.now();
   const graceMs = GRACE_HOURS() * 3_600_000;
 
@@ -189,6 +209,25 @@ async function schedule(db, ctx = {}, overrides) {
       if (oldest) {
         const winStart = diaDe(oldest.occurredAt);
         const winEnd = winStart + DIA_MS;
+
+        // (1a) VÃO SEM EVENTO entre a marca e a janela com material. Sem isto o
+        // primeiro dia UTC vazio trava a sequência para SEMPRE: o schedule salta
+        // para a janela do evento seguinte e o executor recusa avançar a marca
+        // porque ela não alcança o início da janela (`marcaOk`). Atrás da marca
+        // ficam presos o expurgo de `Events`, o arquivamento seguinte e o alerta
+        // fail-closed — três caminhos rodando 144 vezes por dia sem alcançar
+        // nada (A1). O vão vai num job só, e o executor o fecha sem criar
+        // objeto: não há material nele, por definição.
+        const marcaMs = source.archiveWatermarkTo ? new Date(source.archiveWatermarkTo).getTime() : null;
+        if (marcaMs !== null && marcaMs < winStart && now >= winStart + graceMs) {
+          await deps.enqueue(db, {
+            kind: 'ARCHIVE', source: source.ID, scheduledAt: now,
+            payload: { mode: 'window', windowFrom: iso(marcaMs), windowTo: iso(winStart) },
+          });
+          summary.enqueued += 1;
+          continue;
+        }
+
         // Fechamento pelo RELÓGIO DE PAREDE, tolerante a origem no futuro: se
         // houver staging da janela com capturedAt já maduro, ela fecha mesmo
         // que occurredAt esteja à frente do relógio.
@@ -248,13 +287,45 @@ async function schedule(db, ctx = {}, overrides) {
 // ── Executor ────────────────────────────────────────────────────────────────
 
 /**
+ * Pós-fecho da janela: mata o staging coberto e avança o watermark. Vive numa
+ * função só porque DOIS caminhos passam por ele — o normal e a retomada de um
+ * job cujo objeto já estava `STORED` —, e duas cópias da regra do watermark
+ * divergiriam na primeira mudança.
+ *
+ * ORDEM (Diretiva 9): confirmado → staging morre → watermark anda.
+ * Devolve quantas linhas de staging saíram.
+ */
+async function fecharJanela(db, source, { windowFrom, windowTo, logger = LOG }) {
+  const del = await db.run(
+    DELETE.from(RAW_STAGING)
+      .where`source_ID = ${source.ID} and occurredAt >= ${windowFrom} and occurredAt < ${windowTo}`
+  );
+  const removido = affectedRows(del, logger);
+
+  // Pela disciplina do schedule esta É a janela mais antiga não coberta —
+  // ainda assim o guard não confia: só avança sem retroceder e sem pular
+  // buraco (watermark anterior precisa alcançar o início desta janela).
+  const marcaOk = !source.archiveWatermarkTo || source.archiveWatermarkTo >= windowFrom
+    || new Date(source.archiveWatermarkTo).getTime() >= diaDe(windowFrom);
+  if (marcaOk) {
+    await db.run(
+      UPDATE(SOURCES).set({ archiveWatermarkTo: windowTo })
+        .where`ID = ${source.ID} and ( archiveWatermarkTo < ${windowTo} or archiveWatermarkTo is null )`
+    );
+  } else {
+    logger.warn?.(`[archive] watermark NÃO avançado: buraco antes de ${windowFrom} (marca em ${source.archiveWatermarkTo})`);
+  }
+  return removido;
+}
+
+/**
  * Modo `window`: consolida a janela em NDJSON.gz (staging + legado sem staging
  * na 1ª parte), confirma no registry, avança o watermark e mata o staging.
  * Modo `replay`: re-ingere um objeto arquivado (dedupe pela UNIQUE).
  */
 async function executor(job, ctx, overrides) {
   const deps = overrides ? { ...defaultDeps, ...overrides } : defaultDeps;
-  const { db, logger = console } = ctx;
+  const { db, logger = LOG } = ctx;
   let payload;
   try { payload = job.payload ? JSON.parse(job.payload) : {}; } catch { payload = {}; }
 
@@ -278,7 +349,25 @@ async function executor(job, ctx, overrides) {
   ) || [];
   const pendente = parts.find((p) => p.status === 'PENDING');
   const part = pendente ? pendente.part : (parts.length ? Math.max(...parts.map((p) => p.part)) + 1 : 1);
-  const isSupplement = part > 1;
+  // Suplemento é o que o SCHEDULE pediu (`:217`), não o que o estado sugere.
+  // Derivar de `part > 1` fazia a REEXECUÇÃO do mesmo job — depois de uma falha
+  // posterior ao fecho do objeto — virar suplemento; e suplemento, por desenho,
+  // não avança o watermark. A janela ficava presa a cada rodada, e com ela o
+  // expurgo, que está bloqueado atrás da marca (A10).
+  const isSupplement = payload.supplement === true;
+
+  // Reexecução depois de o objeto ter fechado: o arquivo da janela existe e
+  // está íntegro (`STORED`); o que faltou foi o pós-fecho. Retoma dali, sem
+  // reescrever o objeto nem abrir parte nova.
+  const storedDaJanela = parts.find((p) => p.status === 'STORED' && p.part === 1);
+  if (!isSupplement && !pendente && storedDaJanela) {
+    const removido = await fecharJanela(db, source, { windowFrom, windowTo, logger });
+    logger.info?.(
+      `[archive] source=${source.ID} window=[${windowFrom} → ${windowTo}] retomada: objeto já STORED ` +
+      `(part ${storedDaJanela.part}) — staging-removido=${removido}`
+    );
+    return;
+  }
 
   // Material da janela: staging pendente + (na 1ª parte) `Events` legados sem
   // staging — o arquivo dessas linhas leva só o normalizado, e diz isso.
@@ -290,6 +379,22 @@ async function executor(job, ctx, overrides) {
   if (isSupplement && !stagingRows.length) {
     logger.info?.(`[archive] suplemento sem staging pendente na janela ${windowFrom} — no-op`);
     return;
+  }
+
+  // Janela SEM MATERIAL NENHUM (nem staging, nem evento legado): é o vão que o
+  // schedule cobriu de uma vez. Não há objeto a criar — o que faltava era a
+  // marca andar, e é só isso que este ramo faz. Sem ele, a janela vazia viraria
+  // um objeto vazio no bucket do cliente a cada dia sem evento (A1).
+  if (!isSupplement && !stagingRows.length) {
+    const legado = await db.run(
+      SELECT.one.from(EVENTS).columns('ID')
+        .where`source_ID = ${source.ID} and occurredAt >= ${windowFrom} and occurredAt < ${windowTo}`
+    );
+    if (!legado) {
+      await fecharJanela(db, source, { windowFrom, windowTo, logger });
+      logger.info?.(`[archive] source=${source.ID} window=[${windowFrom} → ${windowTo}] sem material — marca avançada, sem objeto`);
+      return;
+    }
   }
 
   const dias = await retentionDays(deps, ctx, logger);
@@ -305,6 +410,10 @@ async function executor(job, ctx, overrides) {
   });
 
   const meter = createMeter();
+  // escrita-em-conector-ok -- grava o ARTEFATO DE ARQUIVO sob a chave `ctx-archive/`
+  // do bucket de destino. O recurso é do produto (ou, no modo avançado, o bucket
+  // que o próprio cliente designou para receber o arquivo dele): nada é escrito
+  // no sistema auditado, que é o que o ADR-0010 r.2 proíbe.
   const uploading = deps.storage.putStream({ key: objectKey, body: meter.stream, contentType: 'application/gzip', ...target });
   uploading.catch(() => {});   // a falha é aguardada no fecho — sem unhandledRejection
   const writer = createNdjsonWriter(meter.stream);
@@ -375,27 +484,12 @@ async function executor(job, ctx, overrides) {
   await bumpCounter(db, cds, { period: iso(now).slice(0, 7), metric: 'storageBytes', delta: meter.sizeBytes, logger });
 
   // ORDEM (Diretiva 9): confirmado → staging morre → watermark anda.
-  const del = await db.run(
-    DELETE.from(RAW_STAGING)
-      .where`source_ID = ${source.ID} and occurredAt >= ${windowFrom} and occurredAt < ${windowTo}`
-  );
-  const stagingRemovido = affectedRows(del, logger);
-
-  if (!isSupplement) {
-    // Pela disciplina do schedule esta É a janela mais antiga não coberta —
-    // ainda assim o guard não confia: só avança sem retroceder e sem pular
-    // buraco (watermark anterior precisa alcançar o início desta janela).
-    const marcaOk = !source.archiveWatermarkTo || source.archiveWatermarkTo >= windowFrom
-      || new Date(source.archiveWatermarkTo).getTime() >= diaDe(windowFrom);
-    if (marcaOk) {
-      await db.run(
-        UPDATE(SOURCES).set({ archiveWatermarkTo: windowTo })
-          .where`ID = ${source.ID} and ( archiveWatermarkTo < ${windowTo} or archiveWatermarkTo is null )`
-      );
-    } else {
-      logger.warn?.(`[archive] watermark NÃO avançado: buraco antes de ${windowFrom} (marca em ${source.archiveWatermarkTo})`);
-    }
-  }
+  const stagingRemovido = isSupplement
+    ? affectedRows(await db.run(
+      DELETE.from(RAW_STAGING)
+        .where`source_ID = ${source.ID} and occurredAt >= ${windowFrom} and occurredAt < ${windowTo}`
+    ), logger)
+    : await fecharJanela(db, source, { windowFrom, windowTo, logger });
 
   logger.info?.(
     `[archive] source=${source.ID} window=[${windowFrom} → ${windowTo}] part=${part} ` +
@@ -496,16 +590,23 @@ async function probeDestination(destinationName, ctx, overrides) {
 
   const probeKey = ['ctx-archive', '__probe', cds.utils.uuid()].join('/');
   try {
+    // escrita-em-conector-ok -- a SONDA de conectividade grava e apaga um objeto
+    // próprio (`ctx-archive/__probe/<uuid>`) para provar permissão de escrita no
+    // destino antes de aceitar o arquivamento. É o bucket de arquivo, nunca o
+    // sistema auditado, e o objeto é removido nas duas saídas do try.
     await deps.storage.putStream({ key: probeKey, body: Buffer.from('ctx-archive-probe'), contentType: 'text/plain', ...target });
     const head = await deps.storage.headObject(probeKey, target);
     if (!head) {
       const v = archiveProbeFailed(destinationName, 'probe object written but not found on HEAD');
       return out(false, 'PROBE', v.code, v.message);
     }
+    // escrita-em-conector-ok -- apaga o objeto que a própria sonda acabou de
+    // gravar; a alternativa seria deixar lixo permanente no bucket de arquivo.
     await deps.storage.deleteObject(probeKey, target);
   } catch (e) {
     // Melhor esforço de limpeza: sonda que gravou e falhou depois não pode
     // virar lixo eterno no bucket do cliente.
+    // escrita-em-conector-ok -- mesma limpeza da sonda, no caminho de falha.
     try { await deps.storage.deleteObject(probeKey, target); } catch { /* já reportando a falha original */ }
     const v = archiveProbeFailed(destinationName, e.message);
     return out(false, 'PROBE', v.code, v.message);
@@ -517,11 +618,6 @@ async function probeDestination(destinationName, ctx, overrides) {
 module.exports = {
   schedule,
   executor,
-  hasLiveArchiveJob,
-  readSettings,
-  storageTarget,
-  beginArchiveObject,
   probeDestination,
   defaultDeps,
-  DIA_MS,
 };

@@ -66,6 +66,8 @@ const destinations = require('../lib/destinations');
 const { isUniqueViolation } = require('../lib/errors');
 const { stableStringify } = require('./normalize');
 
+const LOG = cds.log('watchdog');
+
 const { SELECT, INSERT } = cds.ql;
 
 const SOURCES = 'mav.context.Sources';
@@ -183,7 +185,7 @@ async function lastRealEventAt(db, sourceId) {
  * @param {{classify?: Function, cycles?: number, minWindowMinutes?: number}} [overrides]
  */
 async function sweep(db, ctx = {}, overrides = {}) {
-  const logger = ctx.logger || console;
+  const logger = ctx.logger || LOG;
   const now = ctx.now ?? Date.now();
   const params = readParams(overrides);
   const classify = overrides.classify ?? ((d, opts) => classifier.classifyPending(d, opts));
@@ -288,12 +290,5 @@ async function sweep(db, ctx = {}, overrides = {}) {
 
 module.exports = {
   sweep,
-  windowFor,
-  synthEventId,
-  identityHash,
-  hasRealActivity,
   SYNTH_PREFIX,
-  SILENT_EVENT_TYPE,
-  DEFAULT_CYCLES,
-  DEFAULT_MIN_WINDOW_MINUTES,
 };

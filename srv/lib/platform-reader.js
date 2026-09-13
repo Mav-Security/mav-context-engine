@@ -29,12 +29,15 @@
 
 const { promisify } = require('node:util');
 
+const cds = require('@sap/cds');
+const LOG = cds.log('platform-reader');
+
 const T_TENANTS = 'MAV_CONTEXT_PLATFORM_TENANTS';
 const T_TENANT_SETTINGS = 'MAV_CONTEXT_PLATFORM_TENANTSETTINGS';
 const T_CREDIT_GRANTS = 'MAV_CONTEXT_PLATFORM_CREDITGRANTS';
 
 /** Cria o cliente lazy contra o container do provider. */
-function createPlatformDb(credentials, logger = console) {
+function createPlatformDb(credentials, logger = LOG) {
   const hdb = require('hdb');
   let client = null;
 
@@ -79,7 +82,7 @@ function createPlatformDb(credentials, logger = console) {
  *   (binding `mav-ctx-hdi`).
  */
 function createPlatformReader(opts = {}) {
-  const logger = opts.logger || console;
+  const logger = opts.logger || LOG;
   let credentials = opts.credentials;
 
   if (!credentials) {
@@ -252,4 +255,4 @@ function createPlatformReader(opts = {}) {
   };
 }
 
-module.exports = { createPlatformReader, createPlatformDb, T_TENANTS, T_TENANT_SETTINGS, T_CREDIT_GRANTS };
+module.exports = { createPlatformReader, createPlatformDb, T_TENANT_SETTINGS,};

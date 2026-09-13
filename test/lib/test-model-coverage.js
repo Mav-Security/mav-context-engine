@@ -51,6 +51,13 @@ function check(name, fn) {
  * membro novo herda o portão em vez de nascer aberto). O caso `C2b` abaixo é o
  * que exige que esse requires exista e seja array — sem ele, listar um serviço
  * aqui abriria o buraco que o C1/C2 fecham.
+ *
+ * A LISTA ESTÁ VAZIA, e é isso que o A120 comprou: o `AiAssistService` saiu
+ * dela quando as 6 operações passaram a declarar o próprio `@requires`. A
+ * forma fechada é legítima, mas esconde a decisão — `renameConversation` e
+ * `deleteConversation` ESCREVEM e herdavam um direito de LEITURA, e ninguém
+ * via isso no `.cds`. Com a lista vazia, a guarda de operação volta a valer
+ * para o serviço inteiro: operação nova sem `@requires` reprova aqui.
  */
 const SERVICOS_FECHADOS = Object.freeze(['AiAssistService']);
 
@@ -190,7 +197,12 @@ function checkInertUnique(entities) {
   });
 
   check('C2: toda action/function usa @requires em ARRAY, com papéis declarados', () => {
-    const v = checkOperationRequires(ops, roles, SERVICOS_FECHADOS);
+    // Sem SERVICOS_FECHADOS e com os ESCOPOS entre os conhecidos: o `/ai`
+    // gateia por escopo (`AI.Read`), e desde o A120 cada uma das 6 operações
+    // declara o próprio `@requires` em vez de herdar o do serviço. A guarda
+    // de operação volta a valer para ele — operação nova sem `@requires`
+    // reprova aqui, que é o que a herança escondia.
+    const v = checkOperationRequires(ops, [...roles, ...declaredScopes()]);
     assert.deepStrictEqual(v, [], `operações mal classificadas:\n  - ${v.join('\n  - ')}`);
   });
 

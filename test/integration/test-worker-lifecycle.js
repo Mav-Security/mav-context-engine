@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 'use strict';
+const { falhaDeBoot } = require('../_harness/boot.js');
 
 // TC-CTX-13 + TC-F3-3..7 — integração da fila única contra o BANCO REAL da
 // suíte (sqlite via cds.test), exercitando claim/lease/fencing/reaper/shutdown.
@@ -26,8 +27,9 @@ const executors = require('../../srv/worker/executors.js');
 const { createLoop } = require('../../srv/worker/loop.js');
 
 let failures = 0;
+let passed = 0;
 async function check(name, fn) {
-  try { await fn(); say(`  ok  ${name}`); }
+  try { await fn(); passed++; say(`  ok  ${name}`); }
   catch (e) { failures++; say(`FAIL  ${name}: ${e.message}`); }
 }
 
@@ -35,15 +37,16 @@ const silent = { info: () => {}, warn: () => {}, error: () => {} };
 
 (async () => {
   const cds = require('@sap/cds');
+  let CAO_BOOT;
   try {
     await Promise.race([
       cds.test(ROOT),
-      new Promise((_, rej) => setTimeout(() => rej(new Error('timeout de boot (90s)')), 90000).unref()),
+      new Promise((_, rej) => { CAO_BOOT = setTimeout(() => rej(new Error('timeout de boot (90s)')), 90000); }),
     ]);
   } catch (e) {
-    say(`SKIP: modelo não bootável localmente via cds.test — ${e.message}`);
-    process.exit(42);
+    falhaDeBoot(e, say, 'modelo');
   }
+  clearTimeout(CAO_BOOT);
 
   const db = await cds.connect.to('db');
   const T = queue.TABLE;
@@ -278,6 +281,149 @@ const silent = { info: () => {}, warn: () => {}, error: () => {} };
     executors._reset();
   });
 
+  // ── ONDA 2 — concorrência: claim visível e tick não reentrante ──────────
+  //
+  // A transação de PRODUÇÃO, a mesma que `srv/worker/index.js:63` injeta. Os
+  // casos acima usam `withTenant: async (_t, fn) => fn(db)`, que é autocommit:
+  // nele o estado intermediário do claim nunca fica invisível, e por isso a
+  // bancada não conseguia acusar o defeito.
+  const txProd = (tenantId, fn) => cds.tx({ tenant: tenantId }, (tx) => fn(tx));
+
+  /** Corre `p` com prazo: observador bloqueado FALHA o caso, nunca o pendura. */
+  function comPrazo(p, ms, msg) {
+    let t;
+    return Promise.race([
+      p,
+      new Promise((_, rej) => { t = setTimeout(() => rej(new Error(msg)), ms); }),
+    ]).finally(() => clearTimeout(t));
+  }
+
+  await check('TC-AJ-WRK-2: com a tx de produção, o claim é visível durante a execução (A4)', async () => {
+    await clear();
+    executors._reset();
+    const ID = await seed();
+
+    // Linha do tempo das transações: prova a FRONTEIRA (o claim comitou antes
+    // de o executor começar). O observador abaixo prova o EFEITO disso.
+    const linhaDoTempo = [];
+    const withTenantMedido = (tenantId, fn) => {
+      linhaDoTempo.push('tx.abriu');
+      return txProd(tenantId, fn).then(
+        (r) => { linhaDoTempo.push('tx.comitou'); return r; },
+        (e) => { linhaDoTempo.push('tx.falhou'); throw e; }
+      );
+    };
+
+    let releaseNow;
+    const gate = new Promise((r) => { releaseNow = r; });
+    executors.register('SCAN', async () => { linhaDoTempo.push('executor.entrou'); await gate; });
+
+    const loop = createLoop({
+      logger: silent,
+      config: { leaseSeconds: 60, backoffBaseSeconds: 30 },
+      listTenants: async () => [{ tenantId: 't0' }],
+      withTenant: withTenantMedido,
+    });
+
+    const running = loop.tick();
+    try {
+      for (let i = 0; i < 100 && loop.inFlight.size === 0; i++) await new Promise((r) => setTimeout(r, 20));
+      assert.strictEqual(loop.inFlight.size, 1, 'job não entrou em execução');
+
+      const entrou = linhaDoTempo.indexOf('executor.entrou');
+      const comitou = linhaDoTempo.indexOf('tx.comitou');
+      assert.ok(comitou >= 0 && comitou < entrou,
+        `nenhuma transação comitou antes de o executor começar (${linhaDoTempo.join(' → ')})`);
+
+      // O observador externo: lê a linha FORA da transação do tick. É o reaper
+      // de outro processo, o /health e o operador olhando a fila. Com claim e
+      // execução na mesma transação, esta leitura nunca assenta — é o `exit 124`
+      // que a MP29 produziu na revisão, e por isso ela corre com prazo próprio.
+      const row = await comPrazo(read(ID), 5000, 'observador bloqueado — o claim não comitou antes do executor');
+      assert.strictEqual(row.status, 'RUNNING', `observador viu status ${row.status} com o job em execução`);
+      assert.strictEqual(row.lockedBy, loop.owner, 'observador não viu o dono do claim');
+      assert.strictEqual(Number(row.attempts), 1, 'observador não viu o attempts+1 do claim');
+    } finally {
+      // SEMPRE libera o gate: sem isto, um assert que falha deixa a transação
+      // aberta e a SUÍTE INTEIRA pendura no `clear()` do caso seguinte.
+      //
+      // E o fecho do tick espera com PRAZO. Com claim e execução na mesma
+      // transação, o fecho abre uma transação aninhada e o driver síncrono
+      // trava: o caso pendurava sem imprimir nada, que é o `exit 124` da MP29.
+      // Uma mutação que pendura não é uma mutação que prova — ela precisa
+      // DERRUBAR este caso, nomeadamente, e é o prazo que garante isso.
+      releaseNow();
+      await Promise.race([
+        running.catch(() => {}),
+        new Promise((r) => { const t = setTimeout(r, 10000); t.unref?.(); }),
+      ]);
+    }
+
+    assert.strictEqual((await read(ID)).status, 'COMPLETED', 'a fronteira nova quebrou o fecho do caminho feliz');
+    executors._reset();
+  });
+
+  await check('TC-AJ-WRK-2b: com a tx de produção, o fecho de falha sobrevive ao crash do executor (A4)', async () => {
+    // Contraprova do caso acima: separar as transações não pode fazer o
+    // `attempts+1` e o `lastError` do fecho voltarem junto com o rollback do
+    // executor — é o fecho que decide retry × terminal.
+    await clear();
+    executors._reset();
+    const ID = await seed({ maxAttempts: 3 });
+    executors.register('SCAN', async () => { throw new Error('crash do executor'); });
+
+    const loop = createLoop({
+      logger: silent,
+      config: { leaseSeconds: 60, backoffBaseSeconds: 30 },
+      listTenants: async () => [{ tenantId: 't0' }],
+      withTenant: txProd,
+    });
+    const s = await loop.tick();
+    assert.strictEqual(s.claimed, 1, 'o claim não contou');
+
+    const row = await read(ID);
+    assert.strictEqual(row.status, 'QUEUED', `esperava retry, veio ${row.status}`);
+    assert.strictEqual(Number(row.attempts), 1, 'o attempts+1 não sobreviveu ao crash do executor');
+    assert.match(String(row.lastError), /crash do executor/, 'o erro do executor não chegou à linha');
+    executors._reset();
+  });
+
+  await check('TC-AJ-WRK-3: tick sobreposto não reivindica — 1 claim por tenant (A16)', async () => {
+    // `criarTickGuardado` mora no índice do worker porque a guarda é do
+    // AGENDADOR (`setInterval(runTick, 5000)`), não do laço: é o disparo de 5 s
+    // que abre tick novo sobre a linha já reivindicada.
+    const { criarTickGuardado } = require('../../srv/worker/index.js');
+    assert.strictEqual(typeof criarTickGuardado, 'function',
+      'guarda de reentrância ausente em srv/worker/index.js (A16)');
+
+    await clear();
+    executors._reset();
+    await seed();
+    let releaseNow;
+    const gate = new Promise((r) => { releaseNow = r; });
+    let execucoes = 0;
+    executors.register('SCAN', async () => { execucoes++; await gate; });
+
+    const loop = createLoop({
+      logger: silent,
+      config: { leaseSeconds: 60, backoffBaseSeconds: 30 },
+      listTenants: async () => [{ tenantId: 't0' }],
+      withTenant: async (_t, fn) => fn(db),
+    });
+    const tickGuardado = criarTickGuardado(() => loop.tick(), { logger: silent, nome: 'poll' });
+
+    const primeiro = tickGuardado();
+    for (let i = 0; i < 100 && loop.inFlight.size === 0; i++) await new Promise((r) => setTimeout(r, 20));
+    const segundo = await tickGuardado();   // sobreposto ao anterior
+    assert.deepStrictEqual(segundo, { skipped: true }, 'o tick sobreposto EXECUTOU sobre a linha já reivindicada');
+
+    releaseNow();
+    const s = await primeiro;
+    assert.strictEqual(s.claimed, 1, `${s.claimed} claim(s) por tenant no tick — esperado 1`);
+    assert.strictEqual(execucoes, 1, `o executor rodou ${execucoes} vez(es) para o mesmo job`);
+    executors._reset();
+  });
+
   // ── TC-F3-7: kill-switch ────────────────────────────────────────────────
   await check('TC-F3-7: executor de sucesso fecha COMPLETED (caminho feliz)', async () => {
     await clear();
@@ -330,5 +476,6 @@ const silent = { info: () => {}, warn: () => {}, error: () => {} };
   });
 
   await clear();
+  say(failures === 0 ? `\nOK — ${passed} caso(s), nenhum falhou.\n` : `\n${failures} caso(s) falharam.\n`);
   process.exit(failures === 0 ? 0 : 1);
 })().catch((e) => { say(`FAIL  erro não tratado: ${e.stack}`); process.exit(1); });

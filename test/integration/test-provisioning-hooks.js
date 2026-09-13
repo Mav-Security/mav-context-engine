@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 'use strict';
+const { falhaDeBoot } = require('../_harness/boot.js');
 
 // TC-CTX-8p-local — integração dos hooks de ciclo de vida no SIDECAR REAL
 // (perfil test: sqlite em memória; contrato 0/42/FAIL).
@@ -37,8 +38,9 @@ const DDL = [
 ];
 
 let failures = 0;
+let passed = 0;
 async function check(name, fn) {
-  try { await fn(); say(`  ok  ${name}`); }
+  try { await fn(); passed++; say(`  ok  ${name}`); }
   catch (e) { failures++; say(`FAIL  ${name}: ${e.message}`); }
 }
 
@@ -46,16 +48,17 @@ async function check(name, fn) {
   const cds = require('@sap/cds');
 
   // ── Boot do sidecar real (SKIP 42 se o ambiente não sustentar) ────────────
+  let CAO_BOOT;
   try {
     const booted = cds.test(SIDECAR);
     await Promise.race([
       booted,
-      new Promise((_, rej) => setTimeout(() => rej(new Error('timeout de boot (90s)')), 90000).unref()),
+      new Promise((_, rej) => { CAO_BOOT = setTimeout(() => rej(new Error('timeout de boot (90s)')), 90000); }),
     ]);
   } catch (e) {
-    say(`SKIP: sidecar não bootável localmente via cds.test — ${e.message}`);
-    process.exit(42);
+    falhaDeBoot(e, say, 'sidecar');
   }
+  clearTimeout(CAO_BOOT);
 
   const provisioning = cds.services['cds.xt.SaasProvisioningService'];
   const deployment = cds.services['cds.xt.DeploymentService'];
@@ -156,5 +159,6 @@ async function check(name, fn) {
     assert.strictEqual(await contaSettings('itg-due'), 0, 'a reassinatura ressuscitou o override antigo');
   });
 
+  say(failures === 0 ? `\nOK — ${passed} caso(s), nenhum falhou.\n` : `\n${failures} caso(s) falharam.\n`);
   process.exit(failures === 0 ? 0 : 1);
 })().catch((e) => { say(`FAIL  erro não tratado: ${e.stack}`); process.exit(1); });

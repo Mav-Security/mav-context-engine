@@ -32,14 +32,17 @@ const CRIT_COLOR = {
  * Ordem de EXIBIÇÃO (ADR-0025 decisão 2): do menor para o maior — nas linhas da
  * tabela E nas células de resumo. O leitor desce a lista e a gravidade sobe.
  */
-const CRIT_DISPLAY_ORDER = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'];
+const CRIT_DISPLAY_ORDER = require('../criticality').ORDEM;
 
 /**
  * Ordem de SEVERIDADE — existe só para achar o mais grave presente (o que vai
  * no assunto). É constante SEPARADA da de exibição de propósito: usar uma no
  * lugar da outra inverte a tabela ou anuncia o achado mais brando como manchete.
  */
-const CRIT_SEVERITY = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'];
+const CRIT_SEVERITY = require('../criticality').ORDEM_SEVERIDADE;
+
+const cds = require('@sap/cds');
+const LOG = cds.log('renderer');
 
 /** Marcas dos blocos repetíveis do template (ADR-0025 §1, níveis 2 e 3). */
 const ROW_BLOCK = ['<!-- ROW:START -->', '<!-- ROW:END -->'];
@@ -184,7 +187,7 @@ function renderDigest({
   periodFrom,
   periodTo,
   template,
-  logger = console,
+  logger = LOG,
 } = {}) {
   const rows = findings.map(displayOf)
     .sort((a, b) => CRIT_DISPLAY_ORDER.indexOf(a.criticality) - CRIT_DISPLAY_ORDER.indexOf(b.criticality));
@@ -267,7 +270,5 @@ function renderDigest({
 }
 
 module.exports = {
-  renderDigest, shortTime, cutBlock, fill, stripLeadingComment,
-  CRIT_COLOR, CRIT_DISPLAY_ORDER, CRIT_SEVERITY, RAW_TOKENS,
-  EMBEDDED_TEMPLATE, FOOTER,
+  renderDigest, RAW_TOKENS,
 };

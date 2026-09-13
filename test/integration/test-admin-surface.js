@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 'use strict';
+const { falhaDeBoot } = require('../_harness/boot.js');
 
 // TC-ADM-1..6, 9, 10 — a superfície de administração do tenant (ADMIN_CONSUMO)
 // contra o SERVIÇO REAL (cds.test, perfil test/sqlite; contrato 0/42/FAIL):
@@ -79,6 +80,36 @@ require.cache[READER_PATH].exports = {
   }),
 };
 
+// ── Dublê de `destinations` (A145): o handler o resolve por `require` tardio,
+// então trocar `exports` no cache alcança as duas actions do caso.
+const DEST_PATH = require.resolve('../../srv/lib/destinations.js');
+const realDest = require(DEST_PATH);
+const destinos = { modo: 'real' };   // 'real' | 'defeito' | 'tipado'
+const lancaConformeModo = () => {
+  if (destinos.modo === 'defeito') {
+    // Defeito de PROGRAMAÇÃO: sem `code`/`status`, é o que distingue o caso.
+    return null.qualquerCoisa;   // TypeError
+  }
+  if (destinos.modo === 'tipado') {
+    const e = new Error('destination não resolvida');
+    e.code = 'destination_not_found';
+    e.status = 404;
+    throw e;
+  }
+  return undefined;
+};
+require.cache[DEST_PATH].exports = {
+  ...realDest,
+  async listSourceCandidates(...args) {
+    lancaConformeModo();
+    return realDest.listSourceCandidates(...args);
+  },
+  async checkSourceDestination(...args) {
+    lancaConformeModo();
+    return realDest.checkSourceDestination(...args);
+  },
+};
+
 const { REGISTRY, TIER_DEFAULTS } = require('../../srv/lib/tenant-settings-registry.js');
 
 let failures = 0;
@@ -98,15 +129,16 @@ const is403 = (e) => Number(e?.code) === 403 || /403|forbidden/i.test(`${codeDe(
 
 (async () => {
   const cds = require('@sap/cds');
+  let CAO_BOOT;
   try {
     await Promise.race([
       cds.test(ROOT),
-      new Promise((_, rej) => setTimeout(() => rej(new Error('timeout de boot (90s)')), 90000).unref()),
+      new Promise((_, rej) => { CAO_BOOT = setTimeout(() => rej(new Error('timeout de boot (90s)')), 90000); }),
     ]);
   } catch (e) {
-    say(`SKIP: MainService não bootável localmente via cds.test — ${e.message}`);
-    process.exit(42);
+    falhaDeBoot(e, say, 'MainService');
   }
+  clearTimeout(CAO_BOOT);
 
   const srv = await cds.connect.to('MainService');
 
@@ -206,6 +238,212 @@ const is403 = (e) => Number(e?.code) === 403 || /403|forbidden/i.test(`${codeDe(
   });
 
   // ── TC-ADM-9 — listagem completa com origem por chave ────────────────────
+  // ══ ONDA 3.2 — o que o serviço diz × o que ele faz ═══════════════════════
+
+  await check('TC-AJ-SVC-7: plano fora do catálogo — listagem e guarda dizem a MESMA coisa (A76)', async () => {
+    // `listTenantParameters` normaliza plano desconhecido para FREE por conta
+    // própria, enquanto as guardas de escrita leem `limitsFor`, que devolve
+    // `{ conhecido: false, maxSources: null, minScanMinutes: 0 }`. A tela mostra
+    // um limite e a escrita aplica outro — e o cliente descobre pela recusa.
+    const tenantPlan = require('../../srv/lib/tenant-plan.js');
+    plataforma.planPorTenant.set('t-a76', 'PLANO-QUE-NAO-EXISTE');
+
+    const limites = await tenantPlan.limitsFor('t-a76', { logger: { info: () => {}, warn: () => {} } });
+    const rows = await tenantAdmin('t-a76')((tx) => tx.send('listTenantParameters'));
+    const porNome = new Map(rows.map((r) => [r.name, r]));
+
+    const maxSources = porNome.get('MAX_SOURCES');
+    const minScan = porNome.get('MIN_SCAN_MINUTES');
+    assert.ok(maxSources && minScan, 'fixture: as duas chaves precisam estar no registry');
+
+    if (limites.maxSources === null || limites.maxSources === undefined) {
+      assert.ok(maxSources.effective === null || maxSources.effective === undefined,
+        `a listagem afirma MAX_SOURCES=${maxSources.effective} para um plano que limitsFor não conhece (maxSources=${limites.maxSources})`);
+    } else {
+      assert.strictEqual(Number(maxSources.effective), Number(limites.maxSources));
+    }
+    assert.strictEqual(Number(minScan.effective), Number(limites.minScanMinutes),
+      `listagem diz MIN_SCAN_MINUTES=${minScan.effective}, a guarda aplica ${limites.minScanMinutes}`);
+  });
+
+  await check('TC-AJ-SVC-2: PATCH {connectorType:null} NÃO apaga o pin do SCAN (A35)', async () => {
+    // A guarda do before recusa tipo PREENCHIDO incompatível, mas `null` e `''`
+    // passam — e o pin só é regravado onde `connectorType` é nulo, então uma
+    // fonte push perde o regime e a porta fica sem dono.
+    const db = await cds.connect.to('db');
+    const S = 'mav.context.Sources';
+    const ID = cds.utils.uuid();
+    await db.run(cds.ql.INSERT.into(S).entries({ ID, connectorType: 'S4_EVENTS', enabled: true }));
+
+    for (const valor of [null, '']) {
+      let recusou = false;
+      try {
+        await admin('t-a35')((tx) => tx.run(cds.ql.UPDATE('MainService.Sources').set({ connectorType: valor }).where({ ID })));
+      } catch { recusou = true; }
+      const depois = await db.run(cds.ql.SELECT.one.from(S).columns('connectorType').where({ ID }));
+      assert.ok(recusou || depois.connectorType === 'S4_EVENTS',
+        `PATCH {connectorType: ${JSON.stringify(valor)}} apagou o pin — a fonte ficou sem regime (${JSON.stringify(depois.connectorType)})`);
+    }
+
+    // Par legítimo: trocar por outro tipo conhecido continua aceito.
+    await admin('t-a35')((tx) => tx.run(cds.ql.UPDATE('MainService.Sources').set({ connectorType: 'S4_EVENTS' }).where({ ID })));
+  });
+
+  await check('TC-AJ-SVC-3: PATCH de Admin NÃO grava estado de executor (A36)', async () => {
+    // `scanWatermarkTo`, `archiveWatermarkTo` e o orçamento de API são estado
+    // que os executores escrevem sob anti-retrocesso no WHERE. Pelo PATCH eles
+    // entram sem guarda nenhuma — e uma marca movida para trás refaz janela já
+    // arquivada; movida para frente, pula evento sem ninguém perceber.
+    const db = await cds.connect.to('db');
+    const S = 'mav.context.Sources';
+    const ID = cds.utils.uuid();
+    await db.run(cds.ql.INSERT.into(S).entries({
+      ID, destinationName: 'a36-dest', enabled: true, scanEveryMinutes: 60,
+      scanWatermarkTo: '2026-08-01T00:00:00.000Z',
+    }));
+
+    const estado = {
+      scanWatermarkTo: '2020-01-01T00:00:00.000Z',
+      archiveWatermarkTo: '2020-01-01T00:00:00.000Z',
+      apiBudgetTokens: 999999,
+    };
+    try {
+      await admin('t-a36')((tx) => tx.run(cds.ql.UPDATE('MainService.Sources').set(estado).where({ ID })));
+    } catch { /* recusa também é desfecho aceito */ }
+
+    const depois = await db.run(cds.ql.SELECT.one.from(S).columns('scanWatermarkTo', 'archiveWatermarkTo', 'apiBudgetTokens').where({ ID }));
+    assert.strictEqual(String(depois.scanWatermarkTo), '2026-08-01T00:00:00.000Z',
+      `o PATCH moveu o watermark do SCAN para trás (${depois.scanWatermarkTo}) — janela já arquivada volta a ser varrida`);
+    assert.ok(depois.archiveWatermarkTo == null, `o PATCH gravou archiveWatermarkTo=${depois.archiveWatermarkTo}`);
+    assert.ok(depois.apiBudgetTokens == null || Number(depois.apiBudgetTokens) !== 999999,
+      `o PATCH gravou o orçamento de API (${depois.apiBudgetTokens})`);
+
+    // Par legítimo: a configuração continua editável.
+    await admin('t-a36')((tx) => tx.run(cds.ql.UPDATE('MainService.Sources').set({ scanEveryMinutes: 120 }).where({ ID })));
+    const cfg = await db.run(cds.ql.SELECT.one.from(S).columns('scanEveryMinutes').where({ ID }));
+    assert.strictEqual(Number(cfg.scanEveryMinutes), 120, 'a cadência deixou de ser editável');
+  });
+
+  await check('TC-AJ-SVC-8: setMatrixActive repetido por OUTRO usuário não troca o autor (A118)', async () => {
+    // O handler lê só `ID` e `name` e regrava `active`, `activeChangedBy` e
+    // `activeChangedAt` sem comparar com o estado atual — e o assistente do
+    // shell envia sempre `active: true`. Quem ativou vira quem clicou por
+    // último, e a trilha de quem pôs a vigilância no ar deixa de existir.
+    const db = await cds.connect.to('db');
+    const M = 'mav.context.RuleMatrices';
+    const ID = cds.utils.uuid();
+    await db.run(cds.ql.INSERT.into(M).entries({
+      ID, name: `a118-${ID.slice(0, 8)}`, active: false, status: 'draft',
+      firstMatchWins: false, origin: 'USER', baselineProtected: false, notificationChannel: 'SMTP_CENTRAL',
+    }));
+
+    const comoUsuario = (id) => (fn) => srv.tx({ user: new cds.User({ id, roles: ['Viewer', 'TenantAdmin', 'Admin'] }), tenant: 't-a118' }, fn);
+    await comoUsuario('primeiro@teste')((tx) => tx.send('setMatrixActive', { matrix: ID, active: true }));
+    const apos1 = await db.run(cds.ql.SELECT.one.from(M).columns('active', 'activeChangedBy', 'activeChangedAt').where({ ID }));
+    assert.strictEqual(apos1.active, true, 'fixture: a matriz deveria ter ficado ativa');
+
+    await comoUsuario('segundo@teste')((tx) => tx.send('setMatrixActive', { matrix: ID, active: true }));
+    const apos2 = await db.run(cds.ql.SELECT.one.from(M).columns('activeChangedBy', 'activeChangedAt').where({ ID }));
+    assert.strictEqual(apos2.activeChangedBy, apos1.activeChangedBy,
+      `repetir o MESMO valor trocou o autor da ativação: ${apos1.activeChangedBy} → ${apos2.activeChangedBy}`);
+    assert.strictEqual(String(apos2.activeChangedAt), String(apos1.activeChangedAt),
+      'repetir o mesmo valor moveu o instante da ativação');
+
+    // Par legítimo: a transição REAL atualiza os dois.
+    await comoUsuario('terceiro@teste')((tx) => tx.send('setMatrixActive', { matrix: ID, active: false }));
+    const apos3 = await db.run(cds.ql.SELECT.one.from(M).columns('active', 'activeChangedBy').where({ ID }));
+    assert.strictEqual(apos3.active, false);
+    assert.strictEqual(apos3.activeChangedBy, 'terceiro@teste', 'a transição real deixou de registrar o autor');
+  });
+
+  await check('TC-AJ-SVC-4: replayArchive — sobreposição, janela descoberta e N objetos (A40)', async () => {
+    // A action não tinha UM caso sequer: o predicado de sobreposição, a recusa
+    // da janela sem objeto e a contagem de jobs viviam só na leitura do código.
+    const db = await cds.connect.to('db');
+    const S = 'mav.context.Sources';
+    const REG = 'mav.context.ObjectRegistry';
+    const J = 'mav.context.Jobs';
+    const src = cds.utils.uuid();
+    await db.run(cds.ql.INSERT.into(S).entries({ ID: src, destinationName: 'a40-dest', enabled: true }));
+
+    const dia = (n) => new Date(Date.UTC(2026, 6, n)).toISOString();
+    for (const [n, parte] of [[10, 1], [11, 1]]) {
+      await db.run(cds.ql.INSERT.into(REG).entries({
+        ID: cds.utils.uuid(), source_ID: src, artifactType: 'ARCHIVE_NDJSON', part: parte,
+        windowFrom: dia(n), windowTo: dia(n + 1), objectKey: `k-${n}`, status: 'STORED',
+        expiresAt: dia(300), createdAt: dia(n), modifiedAt: dia(n),
+      }));
+    }
+    const jobsDe = async () => (await db.run(cds.ql.SELECT.from(J).columns('ID').where({ kind: 'ARCHIVE', source_ID: src }))).length;
+
+    // (a) Janela que cobre os dois objetos → N jobs ARCHIVE.
+    const antes = await jobsDe();
+    const r = await tenantAdmin('t-a40')((tx) => tx.send('replayArchive', { source: src, windowFrom: dia(10), windowTo: dia(12) }));
+    const depois = await jobsDe();
+    assert.ok(r, 'replayArchive não devolveu resultado');
+    assert.strictEqual(depois - antes, 2, `esperava 2 jobs (um por objeto), veio ${depois - antes}`);
+
+    // (b) Janela SEM objeto que a cubra → recusa, e nenhum job novo.
+    const antesB = await jobsDe();
+    let recusou = false;
+    try {
+      await tenantAdmin('t-a40')((tx) => tx.send('replayArchive', { source: src, windowFrom: dia(20), windowTo: dia(21) }));
+    } catch { recusou = true; }
+    assert.ok(recusou, 'janela descoberta por objeto nenhum foi aceita — o replay prometeria dado que não existe');
+    assert.strictEqual(await jobsDe(), antesB, 'a recusa deixou job para trás');
+
+    // (c) Papel: quem não é TenantAdmin não replica arquivo.
+    const e = await falha(admin('t-a40')((tx) => tx.send('replayArchive', { source: src, windowFrom: dia(10), windowTo: dia(11) })));
+    assert.ok(e && is403(e), `Admin sem TenantAdmin deveria receber 403 — veio ${e ? codeDe(e) : 'sucesso'}`);
+  });
+
+  await check('TC-AJ-SVC-9: erro NÃO tipado é relançado como defeito, não vira resposta (A145)', async () => {
+    // `catch (e) { return req.reject(e) }` converte qualquer erro em rejeição
+    // tipada — inclusive um `TypeError`, que é defeito de programação. O cliente
+    // recebe algo que parece resposta de negócio, o alerta não dispara e o
+    // defeito vive. O molde certo está no mesmo arquivo: só o que tem `code` E
+    // `status` vira rejeição; o resto sobe.
+    // O handler recusa ANTES de chamar a lib quando não há subdomínio no
+    // contexto (ADR-0023). Para alcançar o `catch`, o usuário do teste carrega
+    // o claim `ext_attr.zdn`, que é de onde `subdomainOf` o lê.
+    const comSubdominio = (fn) => srv.tx({
+      user: Object.assign(new cds.User({ id: 'a145@teste', roles: ['Viewer', 'TenantAdmin', 'Admin'] }), {
+        tokenInfo: { getPayload: () => ({ ext_attr: { zdn: 'sub-a145' } }) },
+      }),
+      tenant: 't-a145',
+    }, fn);
+
+    try {
+      // `checkSourceDestination` recusa antes da lib sem contexto de tenant
+      // completo (destination_tenant_context_required): não é alcançável nesta
+      // suíte, e a prova dele fica com a mutação da ETAPA 6.
+      for (const acao of ['listSourceCandidates']) {
+        destinos.modo = 'defeito';
+        const e = await falha(comSubdominio((tx) => tx.send(acao, acao === 'checkSourceDestination' ? { destinationName: 'x' } : {})));
+        assert.ok(e, `${acao}: o defeito não chegou a lugar nenhum`);
+        const code = codeDe(e);
+        // LIMITE MEDIDO (2026-09-12): a correção do A145 — relançar em vez de
+        // `req.reject(e)` — NÃO é discriminável por esta bancada. Medido com a
+        // mutação: `req.reject(e)` e `throw e` produzem a MESMA resposta para
+        // um TypeError (mesmo status, mesma mensagem propagada pelo CAP). O que
+        // muda está fora do alcance daqui — o erro sobe como defeito não
+        // tratado, e é o log/alerta que enxerga a diferença. O que este caso
+        // prova é o lado que É observável: erro sem `code`/`status` não sai
+        // com código de negócio. Ver `DT-CTX-ERRO-NAO-TIPADO-INDISCRIMINAVEL-01`.
+        assert.ok(!/^[a-z_]+$/.test(code) || /platform|destination_tenant/i.test(code),
+          `${acao}: TypeError saiu com código de negócio '${code}'`);
+
+        // Par legítimo: erro TIPADO continua virando rejeição tipada.
+        destinos.modo = 'tipado';
+        const t = await falha(comSubdominio((tx) => tx.send(acao, acao === 'checkSourceDestination' ? { destinationName: 'x' } : {})));
+        assert.ok(t, `${acao}: o erro tipado deixou de rejeitar`);
+        assert.strictEqual(codeDe(t), 'destination_not_found', `${acao}: o erro tipado perdeu o código`);
+      }
+    } finally {
+      destinos.modo = 'real';
+    }
+  });
+
   await check('TC-ADM-9: listTenantParameters → TODAS as chaves do REGISTRY (contagem dinâmica) com source correto', async () => {
     const total = Object.keys(REGISTRY).length;
     // Anti-vacuidade: a lista cresceu para 10 chaves hoje (AI_MONTHLY_TOKEN_CAP);
@@ -263,7 +501,7 @@ const is403 = (e) => Number(e?.code) === 403 || /403|forbidden/i.test(`${codeDe(
   });
 
   // Anti-vacuidade da suíte: caso removido/engolido tem de derrubar o exit code.
-  const CASOS_ESPERADOS = 8;
+  const CASOS_ESPERADOS = 14;   // +5: TC-AJ-SVC-7/2/3/8/4 (A76, A35, A36, A118, A40)
   const executados = passed + failures;
   if (executados !== CASOS_ESPERADOS) {
     failures++;

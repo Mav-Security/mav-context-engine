@@ -18,16 +18,20 @@
 const platform = require('./platform');
 const aiRg = require('./ai-rg');
 
+const cds = require('@sap/cds');
+const LOG = cds.log('sidecar-lifecycle');
+
+const { positiveIntEnv, nonNegativeIntEnv, intEnvEntre } = require('./env');
+
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
 /** Grace efetiva: override por tenant (settings) > env do sidecar > default do registry. */
 function graceDaysFor(override, env = process.env) {
-  for (const candidate of [override, env.PURGE_GRACE_DAYS_DEFAULT]) {
-    if (candidate == null || candidate === '') continue;
-    const n = Number(candidate);
+  if (override != null && override !== '') {
+    const n = Number(override);
     if (Number.isInteger(n) && n >= 0 && n <= 365) return n;
   }
-  return platform.DEFAULT_PURGE_GRACE_DAYS;
+  return intEnvEntre(env, 'PURGE_GRACE_DAYS_DEFAULT', 0, 365, platform.DEFAULT_PURGE_GRACE_DAYS);
 }
 
 function isPurgeDue(unsubscribedAt, graceDays, nowMs) {
@@ -65,7 +69,7 @@ function planoDoCallback(data) {
   return platform.TIERS.includes(nome) ? nome : null;
 }
 
-function registerHooks({ provisioning, deployment, db, cds, logger = console, callbackDelayMs = 5000 }) {
+function registerHooks({ provisioning, deployment, db, cds, logger = LOG, callbackDelayMs = 5000 }) {
   // Falha de anotação NUNCA derruba a assinatura (a plataforma ANOTA o ciclo
   // de vida, não o controla — PLAN §2). Exceção: o override do DELETE, onde
   // perder o registro significaria vazar o container para sempre.
@@ -80,14 +84,21 @@ function registerHooks({ provisioning, deployment, db, cds, logger = console, ca
     if (!tenant || tenant === 't0') return;
     const subdomain = req.data?.subscribedSubdomain ?? '';
     const now = new Date().toISOString();
+    // A CRIAÇÃO DA LINHA NÃO É ANOTAÇÃO (A12). Todo o resto deste bloco é: a
+    // plataforma anota o ciclo de vida e perder um registro é aceitável. A
+    // linha em `Tenants`, não — sem ela o tenant fica ACTIVE para o cockpit e
+    // INEXISTENTE para o produto: nenhum job é agendado, a porta push responde
+    // 404 e `markUnsubscribed` atualiza zero linhas sem lançar. O assinante
+    // paga por um serviço que nunca roda, e nada acusa.
+    const plan = planoDoCallback(req.data);
+    await platform.upsertOnSubscribe(db, { tenantId: tenant, subdomain, plan: plan ?? undefined, now });
+
     await annotate(async () => {
       // F8a — o plano da assinatura decide limites no caminho de escrita, então
       // precisa vir do callback quando ele o traz. O nome do campo NÃO é
       // suposto: `planoDoCallback` lê os candidatos conhecidos e o passo abaixo
       // registra as CHAVES REAIS do payload, que é o que fecha a medição no DEV
       // (a lição da DT-CTX-EM-CONTRACT-01: contrato de plataforma se mede).
-      const plan = planoDoCallback(req.data);
-      await platform.upsertOnSubscribe(db, { tenantId: tenant, subdomain, plan: plan ?? undefined, now });
       if (plan) {
         // Assinatura já existente que mudou de plano: upgrade sem reprovisionar.
         await platform.setPlan(db, tenant, plan, now);
@@ -158,7 +169,7 @@ function registerHooks({ provisioning, deployment, db, cds, logger = console, ca
 }
 
 /** Uma varredura: INACTIVE com grace vencida → deleção via mtxs → PURGED. */
-async function purgeSweep({ deployment, db, cds, nowMs = Date.now(), logger = console }) {
+async function purgeSweep({ deployment, db, cds, nowMs = Date.now(), logger = LOG }) {
   const inactive = await platform.listInactive(db);
   const due = inactive.filter((r) => isPurgeDue(r.unsubscribedAt, graceDaysFor(r.graceOverride), nowMs));
   let purged = 0;
@@ -195,15 +206,13 @@ async function purgeSweep({ deployment, db, cds, nowMs = Date.now(), logger = co
 }
 
 /** Boot + a cada PURGE_SWEEP_INTERVAL_MS (migração para fila única de jobs = DT registrada). */
-function startSweepTimer({ deployment, db, cds, logger = console, env = process.env }) {
+function startSweepTimer({ deployment, db, cds, logger = LOG, env = process.env }) {
   if ((env.PURGE_SWEEP_ENABLED ?? 'true') === 'false') {
     logger.info('[lifecycle] purge-sweep desligado por PURGE_SWEEP_ENABLED=false');
     return null;
   }
-  const intervalMs = Number(env.PURGE_SWEEP_INTERVAL_MS) > 0
-    ? Number(env.PURGE_SWEEP_INTERVAL_MS) : 6 * 60 * 60 * 1000;
-  const initialDelayMs = Number(env.PURGE_SWEEP_INITIAL_DELAY_MS) >= 0
-    ? Number(env.PURGE_SWEEP_INITIAL_DELAY_MS) : 90 * 1000;
+  const intervalMs = positiveIntEnv(env, 'PURGE_SWEEP_INTERVAL_MS', 6 * 60 * 60 * 1000);
+  const initialDelayMs = nonNegativeIntEnv(env, 'PURGE_SWEEP_INITIAL_DELAY_MS', 90 * 1000);
   const run = () => purgeSweep({ deployment, db, cds, logger })
     .catch((e) => logger.warn('[lifecycle] purge-sweep abortou:', e.message));
   const timer = setInterval(run, intervalMs);
@@ -214,4 +223,4 @@ function startSweepTimer({ deployment, db, cds, logger = console, env = process.
   return timer;
 }
 
-module.exports = { registerHooks, purgeSweep, startSweepTimer, graceDaysFor, isPurgeDue, tenantOf, planoDoCallback };
+module.exports = { registerHooks, purgeSweep, startSweepTimer, graceDaysFor, isPurgeDue,};

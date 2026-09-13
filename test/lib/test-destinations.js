@@ -26,10 +26,11 @@ const dest = require('../../srv/lib/destinations.js');
 const mailChannel = require('../../srv/lib/notify/mail-channel.js');
 
 let failures = 0;
+let passed = 0;
 function check(name, fn) {
   const p = (async () => fn())();
   return p.then(
-    () => console.log(`  ok  ${name}`),
+    () => { passed++; console.log(`  ok  ${name}`); },
     (e) => { failures++; console.error(`FAIL  ${name}: ${e.message}`); }
   );
 }
@@ -366,5 +367,6 @@ function spyLookup(impl = async () => okDestination('AUDITLOG')) {
 
   dest._setLookup(null);
   dest._setUaaDomain(null);
+  console.log(failures === 0 ? `\nOK — ${passed} caso(s), nenhum falhou.\n` : `\n${failures} caso(s) falharam.\n`);
   process.exit(failures === 0 ? 0 : 1);
 })();

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 'use strict';
+const { falhaDeBoot } = require('../_harness/boot.js');
 
 // TC-CTX-3/12 + TC-F2-3..10 + TC-B7 + TC-M1/M5/M6/M11/M12/M16/M17/M22 —
 // integração do motor de regras contra o SERVIÇO REAL (cds.test, perfil
@@ -62,15 +63,16 @@ async function rejects(promise, expectedCode) {
 (async () => {
   const cds = require('@sap/cds');
 
+  let CAO_BOOT;
   try {
     await Promise.race([
       cds.test(ROOT),
-      new Promise((_, rej) => setTimeout(() => rej(new Error('timeout de boot (90s)')), 90000).unref()),
+      new Promise((_, rej) => { CAO_BOOT = setTimeout(() => rej(new Error('timeout de boot (90s)')), 90000); }),
     ]);
   } catch (e) {
-    say(`SKIP: MainService não bootável localmente via cds.test — ${e.message}`);
-    process.exit(42);
+    falhaDeBoot(e, say, 'MainService');
   }
+  clearTimeout(CAO_BOOT);
 
   const srv = await cds.connect.to('MainService');
   const db = await cds.connect.to('db');
@@ -599,6 +601,46 @@ async function rejects(promise, expectedCode) {
     assert.strictEqual((await versionsOf(m5)).length, 1, 'descartar rascunho publicou versão');
   });
 
+  await check('TC-AJ-SHM-4: liveness NÃO abre rascunho — `MatrixRules.enabled` e `MatrixSources.active` (B5/S4)', async () => {
+    // Os flags de liveness ficam FORA do snapshot de propósito (`matrices.js`:
+    // "desligar uma regra não pode exigir republicação da matriz"), e a tela
+    // promete isso em letras: "Vale na hora, sem precisar publicar". Flipar
+    // para rascunho ao mexer neles desmentia as duas coisas — a matriz passava
+    // a exigir uma publicação que não muda snapshot nenhum, e a tarja de
+    // "alterações não publicadas" acendia para quem não alterou conteúdo.
+    const m = await newMatrix('S4 — liveness não é conteúdo');
+    await bind(m, ruleAuth, { sortOrder: 1 });
+    await as((tx) => tx.run(INSERT.into(MatrixSources).entries({
+      matrix_ID: m, source_ID: sourceId, processingOrder: 1,
+    })));
+    assert.strictEqual((await call('publishMatrix', { matrix: m, comment: 'v1' })).version, 1);
+    assert.strictEqual((await matrixRow(m)).status, 'published', 'pré-condição: a matriz tinha de estar publicada');
+
+    await as((tx) => tx.run(UPDATE(MatrixRules).set({ enabled: false }).where({ matrix_ID: m, rule_ID: ruleAuth })));
+    let row = await matrixRow(m);
+    assert.strictEqual(row.status, 'published',
+      'desligar o vínculo abriu rascunho: `enabled` é liveness, não viaja no snapshot, e a tela promete "vale na hora"');
+    assert.strictEqual(row.draftVersion ?? null, null, 'desligar o vínculo marcou uma próxima publicação');
+
+    await as((tx) => tx.run(UPDATE(MatrixSources).set({ active: false }).where({ matrix_ID: m, source_ID: sourceId })));
+    row = await matrixRow(m);
+    assert.strictEqual(row.status, 'published',
+      'pausar a fonte no escopo abriu rascunho: `MatrixSources.active` é liveness pela mesma razão');
+
+    // O gêmeo LEGÍTIMO: campo que VIAJA no snapshot continua abrindo rascunho.
+    await as((tx) => tx.run(UPDATE(MatrixRules).set({ sortOrder: 7 }).where({ matrix_ID: m, rule_ID: ruleAuth })));
+    row = await matrixRow(m);
+    assert.strictEqual(row.status, 'draft',
+      'mexer no `sortOrder` NÃO abriu rascunho — ele viaja no snapshot e a guarda barrou o caminho legítimo');
+    assert.strictEqual(row.draftVersion, 2, 'o rascunho legítimo não apontou a próxima publicação');
+
+    // E a composição continua sendo composição: remover vínculo abre rascunho.
+    await call('publishMatrix', { matrix: m, comment: 'v2' });
+    await as((tx) => tx.run(DELETE.from(MatrixRules).where({ matrix_ID: m, rule_ID: ruleAuth })));
+    assert.strictEqual((await matrixRow(m)).status, 'draft',
+      'remover vínculo deixou de abrir rascunho — o filtro por campo vazou para CREATE/DELETE');
+  });
+
   await check('TC-M5b: discardDraft preserva o vínculo de regra SEM publicação (ele nunca esteve no snapshot)', async () => {
     const m5b = await newMatrix('M5b — vínculo fora do snapshot');
     const semVersao = await call('UpsertSimpleRule', {
@@ -1022,5 +1064,6 @@ async function rejects(promise, expectedCode) {
   });
 
   say(`\n${passed} passed, ${failures} failed`);
+  say(failures === 0 ? `\nOK — ${passed} caso(s), nenhum falhou.\n` : `\n${failures} caso(s) falharam.\n`);
   process.exit(failures === 0 ? 0 : 1);
 })().catch((e) => { say(`FAIL  erro não tratado: ${e.stack}`); process.exit(1); });

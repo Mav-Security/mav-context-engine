@@ -16,7 +16,10 @@
 
 const { promisify } = require('node:util');
 
-function createPlatformDb(credentials, logger = console) {
+const cds = require('@sap/cds');
+const LOG = cds.log('sidecar-platform-conn');
+
+function createPlatformDb(credentials, logger = LOG) {
   const hdb = require('hdb');
   let client = null;
 

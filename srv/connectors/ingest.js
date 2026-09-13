@@ -30,6 +30,8 @@ const { normalize } = require('./normalize');
 const classifier = require('../lib/classifier');
 const { isUniqueViolation, asError, entityNotFoundById } = require('../lib/errors');
 
+const LOG = cds.log('ingest');
+
 const { SELECT, INSERT } = cds.ql;
 
 const SOURCES = 'mav.context.Sources';
@@ -51,7 +53,7 @@ const defaultDeps = {
  */
 async function executor(job, ctx, overrides) {
   const deps = overrides ? { ...defaultDeps, ...overrides } : defaultDeps;
-  const { db, logger = console } = ctx;
+  const { db, logger = LOG } = ctx;
   const nowMs = Date.now();
 
   const source = await db.run(SELECT.one.from(SOURCES).columns('ID', 'enabled', 'connectorType').where({ ID: job.source }));
@@ -121,4 +123,4 @@ async function executor(job, ctx, overrides) {
   );
 }
 
-module.exports = { executor, defaultDeps, MAX_EVENTS_PER_JOB };
+module.exports = { executor,};

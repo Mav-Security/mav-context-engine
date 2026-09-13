@@ -194,7 +194,6 @@ function translationViolations(value, fieldPath, options = {}) {
 module.exports = {
   DEFAULT_LOCALE,
   SUPPORTED_LOCALES,
-  normalizeLocale,
   resolveLocale,
   pickText,
   translationViolations,

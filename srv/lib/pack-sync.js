@@ -36,6 +36,9 @@ const { asError, isUniqueViolation, matrixVersionConflict, entityNotFoundById } 
 // formato do publishRule por construção, não por disciplina de cópia.
 const { buildDefinition } = require('./rule-definition');
 
+const cds = require('@sap/cds');
+const LOG = cds.log('pack-sync');
+
 const RULES = 'mav.context.Rules';
 const RULE_VERSIONS = 'mav.context.RuleVersions';
 const CONTENT_PACKS = 'mav.context.ContentPacks';
@@ -238,7 +241,7 @@ async function publishMatrixVersion(db, cds, matrixId, { publishedBy = 'pack-syn
  * @returns {Promise<{matrixId:string|null, created:boolean}>} `matrixId` nulo só
  *   para pack descontinuado sem matriz
  */
-async function ensureManagedMatrix(db, cds, pack, { now, by, logger = console } = {}) {
+async function ensureManagedMatrix(db, cds, pack, { now, by, logger = LOG } = {}) {
   const { SELECT, INSERT, UPDATE } = cds.ql;
   const packId = pack?.packId;
   const catalogPack = packs.byId(packId);
@@ -384,7 +387,7 @@ function latestManagedTemplate() {
  * O `where { id: 'MANAGED' }` é o guard: a linha CUSTOM é do cliente e o sync
  * NUNCA a alcança, nem para "consertar".
  */
-async function syncManagedTemplate(db, cds, { now, logger = console } = {}) {
+async function syncManagedTemplate(db, cds, { now, logger = LOG } = {}) {
   const { SELECT, INSERT, UPDATE } = cds.ql;
   const file = latestManagedTemplate();
   if (!file) {
@@ -424,7 +427,7 @@ async function syncManagedTemplate(db, cds, { now, logger = console } = {}) {
  * @returns {Promise<{packs:number, updated:number, created:number, deactivated:number,
  *                    skipped:number, matrices:number, republished:number, templateSynced:boolean}>}
  */
-async function syncInstalledPacks(db, { cds, logger = console, now: nowIn } = {}) {
+async function syncInstalledPacks(db, { cds, logger = LOG, now: nowIn } = {}) {
   const { SELECT, INSERT, UPDATE, DELETE } = cds.ql;
   const now = isoTime(nowIn);
   const total = {
@@ -582,6 +585,6 @@ async function syncInstalledPacks(db, { cds, logger = console, now: nowIn } = {}
 
 module.exports = {
   syncInstalledPacks, buildDefinition, publish,
-  publishMatrixVersion, ensureManagedMatrix, freeMatrixName, MATRIX_NAME_MAX,
-  syncManagedTemplate, latestManagedTemplate, compareVersions,
+  publishMatrixVersion, ensureManagedMatrix, freeMatrixName,
+  syncManagedTemplate, latestManagedTemplate,
 };

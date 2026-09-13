@@ -1,0 +1,18 @@
+  ok  TC-I18N-3a: os 3 bundles têm EXATAMENTE o mesmo conjunto de chaves
+  ok  TC-I18N-3b: TODA chave de MESSAGES está nos 3 bundles, com o EN byte a byte igual
+  ok  TC-I18N-3c: placeholders idênticos entre pt e en em TODAS as chaves
+  ok  TC-I18N-3d: anti-órfã — toda chave detail_* tem call site, e todo call site tem chave
+  ok  TC-I18N-4a: require de errors.js NÃO toca disco (lazy — P4)
+  ok  TC-I18N-4b: bundle ilegível → código volta ao INGLÊS embutido; fragmento vira chave crua
+  ok  TC-I18N-5: sem locale, a saída é o mapa embutido byte a byte (idioma padrão)
+FAIL  TC-AJ-TXT-5: o 403 de conversa alheia não promete leitura de auditoria (A5): a mensagem promete leitura de auditoria que os before READ não permitem: "Conversation '{conversation}' belongs to another user. Administrators read every conversation of the tenant for auditing, but only the owner can continue one."
+
+2 !== 0
+
+FAIL  TC-AJ-TXT-9: o 409 genérico não mistura idiomas na mesma frase (A9): a frase em inglês tem português dentro (["um registro","repetido","um registro em"]): "um registro em 'Rules' with 'name' repetido already exists. Reload the list — another user may have created the record moments ago."
+
+3 !== 0
+
+
+2 caso(s) falharam.
+

@@ -1,0 +1,38 @@
+
+> mav-context-engine@1.0.0 lint
+> eslint . && npm run lint:guardas
+
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\docs\work\anexos\PLAN_CTX_WORKZONE_URLS_RELATIVAS\check-urls.js
+  250:68  warning  'e' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\scripts\gen-index.js
+  193:67  warning  '_e' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\scripts\lint-doc-links.js
+  169:62  warning  '_e' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\srv\lib\classifier.js
+  695:43  warning  'DELETE' is assigned a value but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\srv\lib\extract\exporter.js
+  452:9  warning  'now' is assigned a value but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\srv\service.js
+  155:12  warning  'e' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\test\integration\test-ai-surface.js
+  113:9   warning  'db' is assigned a value but never used      no-unused-vars
+  114:27  warning  'DELETE' is assigned a value but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\test\lib\test-pack-sync.js
+  215:40  warning  'ruleKey' is defined but never used  no-unused-vars
+
+✖ 9 problems (0 errors, 9 warnings)
+
+
+> mav-context-engine@1.0.0 lint:guardas
+> node scripts/check-harness.js
+
+[check-harness] self-test OK — 6 fixtures, 2 violações detectadas e 4 controles limpos
+[check-harness] OK — 67 suíte(s): todas fecham, e todo boot cds.test tem cão de guarda que segura o processo.

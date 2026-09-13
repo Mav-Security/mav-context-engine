@@ -1,7 +1,7 @@
 # PLAN — Ajustes da revisão: módulos de maior risco, backend e shell
 
 **TL;DR:** Executa os cinco destinos fechados pela revisão dos módulos de maior risco ([PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO §5](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md)): 94 correções de código no `mav-context-engine` e no `mav-context-engine-shell`, 62 guardas executáveis na cadeia do lint dos dois repositórios, 20 endurecimentos de norma nas três sedes (`docs/standards/cap-backend.md`, `docs/standards/testing.md`, `mav-context-engine-shell/docs/qualidade-ui.md`), 72 declarações que põem a prosa no que o código faz e 54 DTs registradas nos dois registries. Cada item cita o id do achado na [§4 da revisão](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados), o `arquivo:linha` do **estado final (2026-09-11)**, o caso que o discrimina e a mutação que **tem de falhar** sem a correção. Resultado observável: a bateria dos dois repositórios recusa cada defeito quando ele é replantado, e nenhum achado da §4 fica sem destino executado ou sem registro.
-**Status:** Planejado (aprovado em 2026-09-12) — ondas executadas: 0 (FRONTEIRA, 2026-09-12)
+**Status:** Planejado (aprovado em 2026-09-12) — ondas executadas: 0 (FRONTEIRA, 2026-09-12), 1 (BANCADA, 2026-09-12), 2 (CONCORRENCIA, 2026-09-12); onda 3 executada: 3.1 (COMPORTAMENTO_PIPELINE, 2026-09-12), 3.2 (COMPORTAMENTO_SERVICO, 2026-09-12), 3.3 (COMPORTAMENTO_IA, 2026-09-12 — backend da onda 3 fechado), 3.4 (COMPORTAMENTO_SHELL_MATRIZES, 2026-09-12), 3.5 (COMPORTAMENTO_SHELL_ASSISTENTE, 2026-09-12), 3.6 (COMPORTAMENTO_SHELL_COMUM, 2026-09-13 — ONDA 3 FECHADA); onda 4 (TEXTO, 2026-09-13)
 **Dependências:**
 - [PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md) e [PROMPT_REVISAO_MODULOS_DE_MAIOR_RISCO](done/PROMPT_REVISAO_MODULOS_DE_MAIOR_RISCO.md) — par que produziu a tabela de achados, a passada cética e os destinos; é a fonte da evidência deste PLAN (P3).
 - Anexos da revisão em [`anexos/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO/`](anexos/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO/) — `onda-a-mutacoes.md` e `onda-b-mutacoes.md` (saída de cada mutação rodada), `onda-a-cetico.md` e `onda-b-cetico.md` (refutações), `delta-final.md` (re-medição no repositório vivo), `medicao-backend-2026-09-11.md` e `medicao-shell-2026-09-11.md` (linha de base do instrumento).
@@ -214,12 +214,25 @@ Três invariantes ordenam as ondas:
 | 0 | `…_FRONTEIRA` | linha de base dos dois repositórios gravada no anexo; as 54 DTs conferidas nos dois registries, com os quatro contadores fechando | — | 54 | 0 de código (anexo + o que faltar nos registries) |
 | 1 | `…_BANCADA` | runner exige linha de fecho e cão de guarda; dublê estrito contra o CSN; regime de falha de refresh no dublê FE; self-test do instrumento | 0 | A3, A18, A27, A38, B85 | 400–700 |
 | 2 | `…_CONCORRENCIA` | claim comitado antes do executor, guarda de reentrância, resposta ao broker depois do commit, reexecução que reconhece o STORED, fecho com estado no WHERE | 1 | A2+A4+A16, A13+A20, A10, A37 | 400–700 |
-| 3 | `…_COMPORTAMENTO` | ~70 correções locais, backend antes do shell | 1, 2 | F2 | 1200–2000 |
+| 3 | `…_COMPORTAMENTO_*` (6 irmãos) | 77 correções locais, backend antes do shell | 1, 2 | F2 | 2000–3000 |
 | 4 | `…_TEXTO` | i18n dos dois repositórios, catálogo de erros, doc de API e coleção de requests na mesma janela (PLAN_GUIDE §5.2) | 3 | F3 (16) | 300–500 |
 | 5 | `…_GUARDAS` | cadeia derivada do diretório, `selfTest()` por guarda, varredura de exports que fecha o símbolo morto | 2, 3, 4 | F5 (48) + F7 (16) | 900–1500 |
 | 6 | `…_NORMA_E_PROSA` | regra na sede certa e comentário no lugar, com o lint de docs como porta | 5 | F6 (20) + F4 (71) | 600–900 (texto) |
 
 Dentro de cada onda, backend antes do shell: os discriminadores do shell dependem do regime de falha do dublê entregue na onda 1, e o par B58+B67+B85 só é mensurável depois dele.
+
+**A onda 3 é a única com mais de um PROMPT irmão**, porque 77 itens não cabem em nenhuma janela de execução e um PROMPT que não cabe fecha declarando, não provando. O corte segue o R1 — primeiro o eixo do **repositório**, depois o eixo do **subsistema**, nunca o eixo do achado — e nenhum agrupamento obrigatório da §3.4 cruza as fronteiras abaixo. Os seis irmãos executam nesta ordem:
+
+| # | PROMPT irmão | Perímetro | Itens |
+|---|---|---|---|
+| 3.1 | `…_COMPORTAMENTO_PIPELINE` | `srv/connectors/`, `srv/lib/retention.js`, `srv/lib/classifier.js`, `srv/lib/platform-reader.js` | A1, A8, A11, A14, A63, A67, A68, A75, A82, A116, A147 (11) |
+| 3.2 | `…_COMPORTAMENTO_SERVICO` | `srv/service.js`, `srv/lib/credit.js`, `srv/lib/tenant-plan.js` | A7, A35, A36, A40, A45, A62, A74, A76, A118, A145 (10) |
+| 3.3 | `…_COMPORTAMENTO_IA` | `srv/ai-service.js`, `srv/ai-service.cds`, `srv/lib/ai/`, `mtx/sidecar/` | A6, A12+A73, A39, A55, A58, A79, A80, A120, A135 (9) |
+| 3.4 | `…_COMPORTAMENTO_SHELL_MATRIZES` | `apps/ctx-matrices/`, `apps/ctx-rules/` | §4.2.1 e §4.2.3 |
+| 3.5 | `…_COMPORTAMENTO_SHELL_ASSISTENTE` | `apps/ctx-onboarding/`, `apps/ctx-copilot/` | §4.2.2 e §4.2.4 |
+| 3.6 | `…_COMPORTAMENTO_SHELL_COMUM` | `apps/ctx-sources/`, `apps/ctx-runs/`, `apps/shared/`, `apps/ctx-notify/`, `tools/` | §4.2.5, §4.2.6 e §4.2.7 |
+
+A onda 3 só entra no `Status` como executada quando os seis fecharem; cada irmão registra o próprio marco na RESOLVIDA.
 
 O `…` da coluna é `PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO`. Cada PROMPT nasce quando a onda anterior fecha, vai para `docs/work/done/` ao atravessar as três portas, e este PLAN permanece em `docs/work/` até o último irmão concluir ([PROMPT_GUIDE §7.2](../process/PROMPT_GUIDE.md)); o cabeçalho registra, ao lado do Status, as ondas já executadas.
 
@@ -269,7 +282,9 @@ ONDA 1  bancada        runner + dublês ...................... A3 · A18 · A27 
    │                   libera: discriminador que pode falhar
 ONDA 2  concorrência   tx, posse, reentrância ............... A2+A4+A16 · A13+A20 · A10 · A37
    │                   libera: bancada com tx de produção
-ONDA 3  comportamento  backend → shell ...................... ~70 itens
+ONDA 3  comportamento  backend → shell ...................... 77 itens em 6 irmãos
+   │                   PIPELINE · SERVICO · IA · SHELL_MATRIZES
+   │                   SHELL_ASSISTENTE · SHELL_COMUM
    │
 ONDA 4  texto          i18n + catálogo + docs/api + .http ... 16 itens, janela única
    │
@@ -2052,13 +2067,13 @@ Ordenada pelas ondas da §3.6. Dentro de cada onda, a sonda nasce antes da corre
 | 13 | 2 | A13+A20 num item: responder 202 só depois do commit | `srv/connectors/push.js:232`, `:238`; caso em `test/lib/test-push-port.js:99` |
 | 14 | 2 | A10 (reciclagem do registro `STORED`) e A37 (run abandonado) | `srv/connectors/archive.js:279-293`, `srv/lib/extract/exporter.js:700-704` |
 | 15 | 2 | Rodar ML10, MP29, MP32, MP7 e MP48 na cópia temporária e registrar o resultado da execução | `docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/` |
-| 16 | 3 | Criar as sondas dos 8 itens sem mutação executada (A11, A62, A63, A67, A73, A74, A75, A118) e gravar a saída de hoje | `test/lib/test-archive.js`, `test/lib/test-classifier.js`, `test/lib/test-retention.js`, `test/lib/test-rule-definition.js`, `test-sidecar-lifecycle` |
-| 17 | 3 | Correções do backend: conectores, `srv/lib/`, `srv/service.js`, `srv/ai-service.js` (§4.1) | `srv/connectors/archive.js:186`, `:202`, `:388-393`, `:95-101`; `srv/lib/retention.js:114-119`; `srv/lib/classifier.js:721`, `:791`; `srv/service.js:744`, `:1669-1672`, `:2223-2231` |
-| 18 | 3 | A12+A73 no mesmo provisionamento (A132 fica como DT da onda 0) | `mtx/sidecar/lib/lifecycle.js:74`, `:90`; `mtx/sidecar/lib/platform.js:186-191` |
-| 19 | 3 | A120: declarar `@requires` nas 6 operações | `srv/ai-service.cds:68`, `:122`, `:136`, `:196`, `:223`, `:224` |
-| 20 | 3 | Correções do shell (§4.2), com B58+B67+B85 num item só | `apps/ctx-matrices/webapp/controller/MatrixObjectPage.controller.js:102-104`, `apps/ctx-runs/webapp/ext/ExtractionActions.js:81-83`, demais `apps/ctx-*/webapp/` e `apps/shared/` |
-| 21 | 3 | Rebuild do artefato servido antes de qualquer observação em tela | `apps/*/dist/` (via `npm run build`, com `tools/check-mbt.js` e `tools/check-dist.js` na cadeia) |
-| 22 | 3 | Rodar as duas baterias e a mutação de cada item da onda | — |
+| 16 | 3.1 | Sondas de A11, A63, A67 e A75 (sem mutação executada) e correções do pipeline: conectores, retenção, classificação, leitor de plataforma | `srv/connectors/archive.js`, `push.js`, `normalize.js`; `srv/lib/retention.js`, `classifier.js`, `platform-reader.js`; `test/lib/test-archive.js`, `test-retention.js`, `test-push-port.js`, `test-watchdog.js`, `test-aggregate-matcher.js`, `test/integration/test-classifier.js`, `test-aggregate-flow.js` |
+| 17 | 3.2 | Sondas de A62, A74 e A118 e correções do serviço: regras, matrizes, fontes, plano e extrato | `srv/service.js`, `srv/service.cds`; `srv/lib/rule-definition.js`, `credit.js`, `tenant-plan.js`; `test/integration/test-rule-dsl-service.js`, `test-admin-surface.js`, `test/lib/test-matrices.js`, `test-credit.js` |
+| 18 | 3.3 | Sonda de A73 e correções de IA e provisionamento: escopo do turno, bifurcação, marcador do plano, chave herdada, teto por tier, `@requires`, A12+A73 (A132 fica como DT da onda 0), e as duas suítes que faltam (A39, A80) | `srv/ai-service.js`, `srv/ai-service.cds`; `srv/lib/ai/`; `mtx/sidecar/lib/lifecycle.js`, `platform.js`; `test/lib/test-ia-conversa.js`, `test-ia-copiloto.js`, `test-sidecar-lifecycle.js`, `test-platform-reader.js` (novo) |
+| 19 | 3.4 | Correções de `ctx-matrices` e `ctx-rules` (§4.2.1 e §4.2.3) | `apps/ctx-matrices/webapp/`, `apps/ctx-rules/webapp/`; `tools/test-verbos-runtime.js` |
+| 20 | 3.5 | Correções de `ctx-onboarding` e `ctx-copilot` (§4.2.2 e §4.2.4) | `apps/ctx-onboarding/webapp/`, `apps/ctx-copilot/webapp/`; `tools/test-verbos-runtime.js` |
+| 21 | 3.6 | Correções de `ctx-sources`, `ctx-runs`, `apps/shared`, `ctx-notify` e bancada (§4.2.5–§4.2.7), com B58+B67+B85 num item só | `apps/ctx-sources/webapp/`, `apps/ctx-runs/webapp/ext/ExtractionActions.js`, `apps/shared/`, `apps/ctx-notify/webapp/`, `tools/` |
+| 22 | 3.4–3.6 | Rebuild do artefato servido antes de qualquer observação em tela, e a mutação de cada item | `apps/*/dist/` (via `npm run build`, com `tools/check-mbt.js` e `tools/check-dist.js` na cadeia) |
 | 23 | 4 | Mensagem e chave i18n nos três bundles, na mesma janela (A5, A9) | `srv/lib/errors.js:163`, `:783-788`; `_i18n/messages.properties`, `_i18n/messages_en.properties`, `_i18n/messages_pt.properties` |
 | 24 | 4 | Doc de API e coleção de requests (A31, A30) | `docs/api/00_Contrato_de_Erro.md`, `docs/api/requests/ia.http` |
 | 25 | 4 | Regerar o contrato OpenAPI depois da mudança de `srv/ai-service.cds` | `npm run gen:openapi` → `docs/api/openapi/` |

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 'use strict';
+const { falhaDeBoot } = require('../_harness/boot.js');
 
 // TC-IAC-11 + TC-IAC-5b/7b/8b — o `AiAssistService` contra o SERVIÇO REAL
 // (cds.test, perfil test/sqlite; contrato 0/42/FAIL).
@@ -96,15 +97,16 @@ const is403 = (e) => Number(e?.code) === 403 || /403|forbidden/i.test(`${codeDe(
 
 (async () => {
   const cds = require('@sap/cds');
+  let CAO_BOOT;
   try {
     await Promise.race([
       cds.test(ROOT),
-      new Promise((_, rej) => setTimeout(() => rej(new Error('timeout de boot (90s)')), 90000).unref()),
+      new Promise((_, rej) => { CAO_BOOT = setTimeout(() => rej(new Error('timeout de boot (90s)')), 90000); }),
     ]);
   } catch (e) {
-    say(`SKIP: serviços não bootáveis localmente via cds.test — ${e.message}`);
-    process.exit(42);
+    falhaDeBoot(e, say, 'servi');
   }
+  clearTimeout(CAO_BOOT);
 
   const ai = await cds.connect.to('AiAssistService');
   const main = await cds.connect.to('MainService');
@@ -171,6 +173,33 @@ const is403 = (e) => Number(e?.code) === 403 || /403|forbidden/i.test(`${codeDe(
     const opsAi = Object.keys(ai.operations ? ai.operations : {});
     assert.ok(opsAi.some((o) => String(o).includes('explainFinding')),
       `a action tem de viver no AiAssistService: ${opsAi.join(', ')}`);
+  });
+
+  await check('TC-AJ-IAC-1: dois cliques SIMULTÂNEOS — o perdedor da UNIQUE devolve a resposta do vencedor (A39)', async () => {
+    // EXECUTA a corrida, em vez de aferir o texto do fonte. O caso antigo lia
+    // `ai-service.js` com `readFileSync` e afirmava que o `catch` da UNIQUE
+    // relê o trace: isso prova que o CÓDIGO existe, nunca que ele funciona —
+    // e uma refatoração que o quebrasse mantendo as palavras passaria verde.
+    const ALVO = finding['corrida'] || finding['escopo'];
+    armarTransporte();
+    respostaCompletion = completionOk('Resposta do vencedor.\nANCHORS: []');
+
+    const antes = chamadasHttp.filter((c) => c.url.includes('/completion')).length;
+    // CONCORRENTES, não sequenciais: é a simultaneidade que produz a colisão
+    // na UNIQUE do cache — em sequência o 2º acha o trace e nem chega lá.
+    const [a, b] = await Promise.all([
+      comAiRead((tx) => tx.send('explainFinding', { finding: ALVO })),
+      comAiRead((tx) => tx.send('explainFinding', { finding: ALVO })),
+    ]);
+
+    assert.ok(a && a.content, 'a 1ª chamada não devolveu conteúdo');
+    assert.ok(b && b.content, 'a 2ª chamada não devolveu conteúdo — o perdedor da corrida ficou sem resposta');
+    assert.strictEqual(a.content, b.content,
+      'os dois cliques devolveram textos DIFERENTES — o perdedor gerou de novo em vez de reler o vencedor');
+
+    const depois = chamadasHttp.filter((c) => c.url.includes('/completion')).length;
+    assert.ok(depois - antes <= 2,
+      `${depois - antes} chamadas ao modelo para 2 cliques do mesmo achado — a colisão não foi absorvida`);
   });
 
   // ── TC-IAC-5b: cache ponta a ponta — 2ª chamada não toca o transporte ────
@@ -275,8 +304,8 @@ const is403 = (e) => Number(e?.code) === 403 || /403|forbidden/i.test(`${codeDe(
   destinations._setLookup(null);
   metering._setPlatformReader(null);
 
-  if (passed + failures !== 6) {
-    say(`ERRO DE VACUIDADE: esperados 6 casos, executados ${passed + failures}`);
+  if (passed + failures !== 7) {
+    say(`ERRO DE VACUIDADE: esperados 7 casos, executados ${passed + failures}`);
     process.exit(1);
   }
   say(failures === 0 ? `\nOK — ${passed} caso(s), nenhum falhou.\n` : `\n${failures} caso(s) falharam.\n`);

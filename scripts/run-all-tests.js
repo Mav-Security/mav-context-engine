@@ -25,6 +25,7 @@
 const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
+const { FECHO_RE } = require('./lib/contrato-suite.js');
 
 const ROOT = path.resolve(__dirname, '..');
 const TEST_DIR = path.join(ROOT, 'test');
@@ -102,6 +103,15 @@ function dumpOutput(r, { tail = 0 } = {}) {
   for (const l of lines) console.log(dim('      │ ') + l);
 }
 
+// ── Linha de fecho ───────────────────────────────────────────────────────────
+// Uma suíte que sai 0 pode não ter executado nada: boot que lança sob `cds.test`
+// sai 0 com `tests 0`, e promessa que nunca assenta sai 0 em silêncio. O código
+// de saída não distingue "passou" de "não rodou" — a linha de fecho distingue,
+// porque só é impressa por quem chegou ao fim contando os casos.
+// O regex vive em `scripts/lib/contrato-suite.js`, que a guarda `check-harness.js`
+// também lê: duas cópias divergiriam na primeira correção que alcançasse só uma.
+const fechou = (r) => FECHO_RE.test(`${r.stdout}\n${r.stderr}`);
+
 // Primeira linha "SKIP: <motivo>" da saída — motivo nunca fica escondido.
 function skipReason(r) {
   const line = `${r.stdout}\n${r.stderr}`.split('\n').find((l) => l.trim().startsWith('SKIP:'));
@@ -128,11 +138,18 @@ function main() {
 
   for (const rel of suites) {
     const r = runSuite(rel);
-    r.verdict = r.status === 0 ? 'PASS' : (r.status === SKIP_EXIT_CODE ? 'SKIP' : 'FAIL');
+    // Exit 0 é condição necessária, não suficiente: sem a linha de fecho a suíte
+    // não provou que chegou ao fim, e isso é FAIL.
+    r.semFecho = r.status === 0 && !fechou(r);
+    r.verdict = r.status === SKIP_EXIT_CODE ? 'SKIP'
+      : r.status !== 0 ? 'FAIL'
+        : r.semFecho ? 'FAIL'
+          : 'PASS';
     results.push(r);
 
     const note = r.timedOut ? red(` TIMEOUT após ${fmtMs(PER_SUITE_TIMEOUT_MS)}`) : '';
     console.log(`  ${TAG[r.verdict]()}  ${rel.padEnd(width)}  ${dim(fmtMs(r.durationMs))}${note}`);
+    if (r.semFecho) console.log(red('        ↳ exit 0 sem linha de fecho — a suíte não chegou ao fim'));
     if (r.verdict === 'SKIP') console.log(dim(`        ↳ ${skipReason(r)}`));
     if (r.spawnError) console.log(red(`        ↳ erro ao iniciar o processo: ${r.spawnError.message}`));
 
@@ -170,7 +187,11 @@ function main() {
   }
 
   console.log(red(bold(`  FALHOU — ${failed.length} suíte(s):`)));
-  for (const r of failed) console.log(red(`    • ${r.rel} (exit ${r.status}${r.timedOut ? ', timeout' : ''})`));
+  for (const r of failed) {
+    const causa = r.semFecho ? 'exit 0 sem linha de fecho — a suíte não chegou ao fim'
+      : `exit ${r.status}${r.timedOut ? ', timeout' : ''}`;
+    console.log(red(`    • ${r.rel} (${causa})`));
+  }
   console.log('');
   console.log(dim('  Reproduza uma suíte isolada:  node <arquivo>'));
   console.log(dim('  Saída completa:               node scripts/run-all-tests.js --verbose'));

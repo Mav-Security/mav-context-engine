@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 'use strict';
+const { falhaDeBoot } = require('../_harness/boot.js');
 
 // TC-S4P-1..10 — porta PUSH (F4b) contra o MODELO REAL (cds.test, sqlite em
 // memória) e contra o webhook REAL montado num express de verdade.
@@ -68,15 +69,16 @@ const CE_VALIDO = (id = 'ce-1') => ({
 
 (async () => {
   const cds = require('@sap/cds');
+  let CAO_BOOT;
   try {
     await Promise.race([
       cds.test(ROOT),
-      new Promise((_, rej) => setTimeout(() => rej(new Error('timeout de boot (90s)')), 90000).unref()),
+      new Promise((_, rej) => { CAO_BOOT = setTimeout(() => rej(new Error('timeout de boot (90s)')), 90000); }),
     ]);
   } catch (e) {
-    say(`SKIP: modelo não bootável localmente via cds.test — ${e.message}`);
-    process.exit(42);
+    falhaDeBoot(e, say, 'modelo');
   }
+  clearTimeout(CAO_BOOT);
 
   const srv = await cds.connect.to('MainService');
   const db = await cds.connect.to('db');
@@ -268,7 +270,9 @@ const CE_VALIDO = (id = 'ce-1') => ({
     assert.strictEqual(linha.nativeEventId, 'x');
     assert.strictEqual(linha.occurredAt, '2026-08-19T10:00:00.000Z');
     // Sem `ce.time` o instante do fato é desconhecido: época, nunca o relógio
-    // de agora (que faria a reentrega ter payload — e hash — diferente).
+    // de agora (que faria a reentrega ter payload — e hash — diferente). O A14
+    // pediria recusa aqui; ela não entrou, e o motivo está medido na
+    // `DT-CTX-INSTANTE-AUSENTE-NA-PORTA-01`.
     const semTime = MAPPERS.S4_EVENTS({ specversion: '1.0', id: 'y', source: '/s', type: 'sap.s4.beh.x.v1.X.Created.v1' });
     assert.strictEqual(semTime.occurredAt, new Date(0).toISOString());
     assert.strictEqual(MAPPERS.S4_EVENTS(CE_VALIDO('x')).payloadHash, linha.payloadHash, 'payloadHash instável');
@@ -345,12 +349,19 @@ const CE_VALIDO = (id = 'ce-1') => ({
     // A promessa do PLAN (P6) era "fonte nova não toca o pipeline", e o
     // runtime a corrigiu: acrescentar um REGIME toca o agendador do outro
     // exatamente uma vez, para ele saber quais fontes são suas. `digest` e
-    // `loop` continuam intocados — o que se prova aqui é que a exceção é
-    // **essa** e não virou porta aberta.
-    const { execFileSync } = require('node:child_process');
-    const tocados = execFileSync('git', ['diff', '--name-only', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).split('\n');
-    for (const intocado of ['srv/lib/notify/digest.js', 'srv/worker/loop.js']) {
-      assert.ok(!tocados.includes(intocado), `a porta push tocou ${intocado} — a extensibilidade não se sustentou`);
+    // `loop` continuam fora do caminho push — o que se prova aqui é que a
+    // exceção é **essa** e não virou porta aberta.
+    //
+    // A medida é o ACOPLAMENTO, não o `git diff HEAD`. O diff da working tree
+    // carrega toda entrega não commitada do repositório, então qualquer uma que
+    // tocasse `loop.js` derrubava este caso mesmo sem relação nenhuma com a
+    // porta push — foi o que aconteceu quando a fronteira de transação do
+    // worker mudou (A4). "Quem edita o arquivo" não é mensurável; "quem depende
+    // dele" é, e é o que a extensibilidade de fato promete.
+    for (const arquivo of ['srv/connectors/push.js', 'srv/connectors/ingest.js']) {
+      const src = fs.readFileSync(path.join(ROOT, arquivo), 'utf8');
+      assert.ok(!/worker\/loop|notify\/digest/.test(src),
+        `${arquivo} passou a depender do pipeline do pull ou do digest — a extensibilidade não se sustentou`);
     }
   });
 
@@ -372,6 +383,109 @@ const CE_VALIDO = (id = 'ce-1') => ({
     assert.ok(enfileirados.includes(pull1), 'o recovery deixou de alcançar a fonte PULL');
     assert.ok(!enfileirados.includes(push1), 'o recovery enfileirou SCAN para fonte PUSH (job em retry eterno)');
     assert.strictEqual(out.sources, 1, `o recovery avaliou ${out.sources} fonte(s) — deveria ver só a pull`);
+  });
+
+  await it('TC-AJ-PSH-1: o leitor da plataforma é UM por processo, não um por chamada (A8)', async () => {
+    // `srv/service.js` enuncia a regra — "um cliente hdb por processo, nunca um
+    // por requisição" — e é o próprio repositório que a descumpre em dois
+    // pontos: o resolvedor de tenants da porta push e o `defaultDeps` do job
+    // ARCHIVE constroem um leitor por CHAMADA. Cada construção é um cliente
+    // `hdb` que ninguém fecha (o único `close()` vive no shutdown do worker).
+    const caminhoReader = require.resolve('../../srv/lib/platform-reader.js');
+    const caminhoArchive = require.resolve('../../srv/connectors/archive.js');
+    const readerOriginal = require.cache[caminhoReader];
+    const archiveOriginal = require.cache[caminhoArchive];
+
+    let construidos = 0;
+    const falso = {
+      createPlatformReader: () => {
+        construidos++;
+        return {
+          listTenantSettings: async () => [],
+          listActiveTenants: async () => [],
+          isAvailable: () => true,
+          close() {},
+        };
+      },
+    };
+
+    try {
+      require.cache[caminhoReader] = { id: caminhoReader, filename: caminhoReader, loaded: true, exports: falso };
+      delete require.cache[caminhoArchive];
+      const archiveFresco = require('../../srv/connectors/archive.js');
+
+      construidos = 0;
+      for (let i = 0; i < 3; i++) await archiveFresco.defaultDeps.listTenantSettings('t1');
+
+      assert.strictEqual(construidos, 1,
+        `${construidos} leitor(es) construído(s) para 3 jobs ARCHIVE — um cliente hdb por job, contra a regra do próprio repositório`);
+    } finally {
+      if (readerOriginal) require.cache[caminhoReader] = readerOriginal; else delete require.cache[caminhoReader];
+      if (archiveOriginal) require.cache[caminhoArchive] = archiveOriginal; else delete require.cache[caminhoArchive];
+    }
+  });
+
+  await it('TC-AJ-PSH-5: fonte push SEM credencial emitida → 401 tipado, nunca 500 (A82)', async () => {
+    // As duas guardas (`credentialMatches` recusa não-string e o handler exige
+    // `source.pushCredentialHash`) existem e estão certas — o que faltava era
+    // quem as acusasse: a mutação que remove as duas sobrevivia à suíte inteira.
+    await clear();
+    const ID = cds.utils.uuid();
+    await db.run(INSERT.into(S).entries({ ID, connectorType: 'S4_EVENTS', enabled: true, pushCredentialHash: null }));
+
+    const r = await call('POST', `/ingest/em/sub/${ID}`, {
+      headers: { authorization: 'Bearer qualquer-segredo' }, json: CE_VALIDO('ce-sem-hash'),
+    });
+
+    assert.strictEqual(r.status, 401, `esperava 401 tipado, veio ${r.status} ${r.raw}`);
+    assert.ok(r.json?.error?.code || r.json?.code, 'a recusa saiu sem código tipado');
+    assert.strictEqual((await jobs()).length, 0, 'fonte sem credencial enfileirou trabalho');
+
+    // E sem credencial NENHUMA no cabeçalho, o desfecho é o mesmo.
+    const semHeader = await call('POST', `/ingest/em/sub/${ID}`, { json: CE_VALIDO('ce-sem-header') });
+    assert.strictEqual(semHeader.status, 401, `sem authorization veio ${semHeader.status} — 500 aqui é defeito exposto ao broker`);
+  });
+
+  await it('TC-AJ-PSH-2: commit que rejeita → 5xx e nenhum job sobrevivente, nunca 202 (A13+A20)', async () => {
+    await clear();
+    const { ID, secret } = await seedPushSource();
+
+    // Porta montada com transação REAL cujo commit rejeita depois do callback.
+    // O dublê `tx: (_t, fn) => fn(db)` das demais suítes é autocommit: nele o
+    // commit não tem como falhar, e por isso a bancada nunca acusou o 202
+    // escrito de dentro da transação.
+    const appFalho = express();
+    push.mountEmWebhook(appFalho, {
+      listTenants: async () => [{ tenantId: 't1', subdomain: 'sub' }],
+      tx: (_tenant, fn) => cds.tx(async (tx) => {
+        await fn(tx);   // o callback conclui — o que falha é o COMMIT, depois dele
+        throw new Error('commit rejeitado pelo banco');
+      }),
+      logger: silent,
+    });
+    const srvFalho = await new Promise((res) => { const s = appFalho.listen(0, () => res(s)); });
+    try {
+      const porta = srvFalho.address().port;
+      const r = await new Promise((res) => {
+        const body = JSON.stringify(CE_VALIDO('ce-commit-falho'));
+        const req = http.request({
+          hostname: 'localhost', port: porta, path: `/ingest/em/sub/${ID}`, method: 'POST',
+          headers: {
+            authorization: `Bearer ${secret}`,
+            'content-type': 'application/cloudevents+json',
+            'content-length': Buffer.byteLength(body),
+          },
+        }, (resp) => { let b = ''; resp.on('data', (c) => (b += c)); resp.on('end', () => res({ status: resp.statusCode, raw: b })); });
+        req.on('error', (e) => res({ status: 0, raw: e.message }));
+        req.write(body); req.end();
+      });
+
+      assert.ok(r.status >= 500, `commit que falha tem de virar 5xx para o broker REENTREGAR — veio ${r.status} ${r.raw}`);
+      assert.notStrictEqual(r.status, 202, 'o 202 saiu antes do commit: o broker dá o evento por entregue e nunca reentrega');
+      assert.strictEqual((await jobs()).length, 0, 'job INGEST sobreviveu a uma transação que fez rollback');
+    } finally {
+      srvFalho.close();
+    }
   });
 
   await it('TC-S4P-10: TC-CTX-23 — nenhuma requisição de saída no caminho push', async () => {

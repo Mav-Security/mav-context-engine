@@ -151,10 +151,19 @@ function reject(res, status, envelope) {
  * Monta o webhook no app do CAP. Injeção de dependência explícita para o teste
  * trocar resolução de tenant e enfileiramento sem tocar rede nem plataforma.
  */
+/** Leitor da plataforma do PROCESSO — preguiçoso, criado no primeiro uso. */
+let _reader = null;
+function platformReader() {
+  if (!_reader) _reader = createPlatformReader({ logger: cds.log('push') });
+  return _reader;
+}
+
 function mountEmWebhook(app, overrides = {}) {
   const deps = {
+    // UM leitor por processo, não um por REQUISIÇÃO (A8): cada POST no webhook
+    // abria um cliente `hdb` que ninguém fecha. Molde de `srv/lib/tenant-plan.js`.
     listTenants: overrides.listTenants
-      || (() => createPlatformReader({ logger: cds.log('push') }).listActiveTenants()),
+      || (() => platformReader().listActiveTenants()),
     enqueue: overrides.enqueue || ((db, job) => queue.enqueue(db, job)),
     tx: overrides.tx || ((tenant, fn) => cds.tx({ tenant }, fn)),
     logger: overrides.logger || cds.log('push'),
@@ -181,7 +190,11 @@ function mountEmWebhook(app, overrides = {}) {
       const tenant = (tenants || []).find((t) => t.subdomain === subdomain);
       if (!tenant) return reject(res, 404, entityNotFoundById('Tenant', subdomain));
 
-      await deps.tx(tenant.tenantId, async (tx) => {
+      // A transação DEVOLVE o que o broker vai receber; a resposta 202 é
+      // escrita depois do commit (abaixo). Escrevê-la aqui dentro dava o evento
+      // por aceito antes de a linha existir: um commit que rejeitasse encontrava
+      // `headersSent` e o broker nunca reentregava (A13+A20).
+      const aceito = await deps.tx(tenant.tenantId, async (tx) => {
         // 2. A fonte, no container DO assinante.
         const source = await tx.run(
           cds.ql.SELECT.one.from(SOURCES)
@@ -229,8 +242,13 @@ function mountEmWebhook(app, overrides = {}) {
           `[push] tenant=${tenant.tenantId} source=${source.ID} type=${source.connectorType} ` +
           `events=${events.length} job=${ID}`
         );
-        res.status(202).json({ accepted: events.length, job: ID });
+        return { accepted: events.length, job: ID };
       });
+
+      // Recusa (4xx) já respondeu de dentro e devolveu `undefined`: a condição é
+      // o VALOR DE RETORNO, nunca `headersSent` — só o caminho que chegou ao
+      // enfileiramento produz corpo, e só ele recebe 202, já comitado.
+      if (aceito) res.status(202).json(aceito);
     } catch (e) {
       // Erro NOSSO devolve 500 para o broker REENTREGAR (é o comportamento
       // desejado: perder evento é pior que reentregar, e a UNIQUE deduplica).
@@ -248,7 +266,4 @@ module.exports = {
   WEBHOOK_PATH,
   generatePushCredential,
   credentialMatches,
-  hashCredential,
-  validateCloudEvent,
-  eventsFromBody,
 };

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 'use strict';
+const { falhaDeBoot } = require('../_harness/boot.js');
 
 // TC-DSL-15 (+ guard de modo em LINHA do TC-DSL-13) — escrita OData do modo
 // árvore (ADR-0033) contra o SERVIÇO REAL (cds.test, perfil test/sqlite;
@@ -48,15 +49,16 @@ async function rejects(promise, expectedCode) {
 (async () => {
   const cds = require('@sap/cds');
 
+  let CAO_BOOT;
   try {
     await Promise.race([
       cds.test(ROOT),
-      new Promise((_, rej) => setTimeout(() => rej(new Error('timeout de boot (90s)')), 90000).unref()),
+      new Promise((_, rej) => { CAO_BOOT = setTimeout(() => rej(new Error('timeout de boot (90s)')), 90000); }),
     ]);
   } catch (e) {
-    say(`SKIP: MainService não bootável localmente via cds.test — ${e.message}`);
-    process.exit(42);
+    falhaDeBoot(e, say, 'MainService');
   }
+  clearTimeout(CAO_BOOT);
 
   const srv = await cds.connect.to('MainService');
   const db = await cds.connect.to('db');
@@ -142,6 +144,68 @@ async function rejects(promise, expectedCode) {
     assert.ok(String(e.message).includes('when.all'), `mensagem não nomeia o nó: ${e.message}`);
   });
 
+  // ══ ONDA 3.2 — a guarda vale nos DOIS caminhos ═══════════════════════════
+
+  await check('TC-AJ-SVC-1: UpsertSimpleRule recusa árvore + discretas, no CREATE e no UPDATE (A7)', async () => {
+    // A action grava direto em `cds.db`, fora do `before` de `Rules` que recusa
+    // a combinação: o mesmo estado que o PATCH rejeita entra por aqui. Um modo
+    // por linha é ADR-0033, e contrato que vale num caminho e não no outro é
+    // pior que contrato nenhum — o cliente aprende a usar o caminho que passa.
+    await rejects(call('UpsertSimpleRule', {
+      name: 'a7-create-misto', field: 'eventType', operator: 'EQ', value: 'x',
+      definition: JSON.stringify(ARVORE),
+    }), 'rule_definition_invalid');
+
+    // UPDATE: regra simples que recebe árvore SEM limpar as discretas.
+    await as((tx) => tx.run(INSERT.into(Rules).entries({
+      name: 'a7-update-misto', field: 'eventType', operator: 'EQ', value: 'user.created',
+    })));
+    const alvo = await as((tx) => tx.run(SELECT.one.from(Rules).where({ name: 'a7-update-misto' })));
+    await rejects(call('UpsertSimpleRule', {
+      ID: alvo.ID, definition: JSON.stringify(ARVORE),
+    }), 'rule_definition_invalid');
+    const depois = await as((tx) => tx.run(SELECT.one.from(Rules).where({ ID: alvo.ID })));
+    assert.ok(!depois.definition, 'a árvore foi gravada sobre uma regra com discretas vivas');
+
+    // Par legítimo (Diretiva 8): os dois modos puros continuam aceitos.
+    const soArvore = await call('UpsertSimpleRule', {
+      name: 'a7-so-arvore', definition: JSON.stringify({ when: { field: 'eventType', op: 'eq', value: 'user.created' } }),
+    });
+    assert.ok(soArvore?.ID, 'regra só com árvore deixou de ser aceita');
+    const soDiscretas = await call('UpsertSimpleRule', {
+      name: 'a7-so-discretas', field: 'eventType', operator: 'EQ', value: 'user.created',
+    });
+    assert.ok(soDiscretas?.ID, 'regra só com discretas deixou de ser aceita');
+  });
+
+  await check('TC-AJ-SVC-6: copyRule COMPILA antes de publicar a v1 (A74)', async () => {
+    // `copyRule` grava a v1 com `buildDefinition` e sem `compile`, enquanto o
+    // `before` da entidade compila sempre que há árvore. Definição ilegível
+    // entra como versão publicada e só cai no classificador, tarde demais.
+    // A regra nasce DISCRETA (o `before` só compila quando há árvore), com o
+    // `value` do `IN_LIST` ilegível — o caso degenerado que `valorDoSnapshot`
+    // declara e deixa passar adiante, porque "quem valida é a escrita".
+    await as((tx) => tx.run(INSERT.into(Rules).entries({
+      name: 'a74-origem-ilegivel', field: 'eventType', operator: 'IN_LIST', value: '{isto não é lista',
+    })));
+    const ruim = await as((tx) => tx.run(SELECT.one.from(Rules).where({ name: 'a74-origem-ilegivel' })));
+
+    await rejects(call('copyRule', { rule: ruim.ID }), 'rule_definition_invalid');
+    const copia = await as((tx) => tx.run(SELECT.one.from(Rules).where({ origin: 'USER' }).orderBy('createdAt desc')));
+    if (copia) {
+      const v1 = await db.run(SELECT.one.from('mav.context.RuleVersions').where({ rule_ID: copia.ID, versionNo: 1 }));
+      assert.ok(!v1, 'a v1 foi publicada com definição que não compila');
+    }
+
+    // Par legítimo: cópia de regra válida continua publicando v1.
+    await as((tx) => tx.run(INSERT.into(Rules).entries({
+      name: 'a74-origem-boa', definition: JSON.stringify({ when: { field: 'eventType', op: 'eq', value: 'user.created' } }),
+    })));
+    const boa = await as((tx) => tx.run(SELECT.one.from(Rules).where({ name: 'a74-origem-boa' })));
+    const ok = await call('copyRule', { rule: boa.ID });
+    assert.ok(ok, 'a cópia de regra válida deixou de funcionar');
+  });
+
   // ── publishRule congela a árvore ─────────────────────────────────────────
   await check('TC-DSL-15: publishRule → RuleVersions.definition com when e SEM chaves planas', async () => {
     await call('publishRule', { rule: arvoreId, note: 'tc-dsl-15' });
@@ -184,5 +248,6 @@ async function rejects(promise, expectedCode) {
   });
 
   say(`\n${passed} ok, ${failures} fail`);
+  say(failures === 0 ? `\nOK — ${passed} caso(s), nenhum falhou.\n` : `\n${failures} caso(s) falharam.\n`);
   process.exit(failures ? 1 : 0);
 })().catch((e) => { say(`FAIL (fatal): ${e.stack || e.message}`); process.exit(1); });

@@ -230,10 +230,67 @@ function verificar(regras) {
 
 // ── Main ─────────────────────────────────────────────────────────────────────
 
+/**
+ * Piso anti-vacuidade da RAIZ PADRÃO: menos documentos normativos que isto é
+ * árvore quebrada, não corpus limpo.
+ *
+ * O piso vale só para a raiz padrão, e por isso anda junto com `RAIZ_EXPLICITA`.
+ * Com `--root <fixture>` quem chama escolheu o corpus — é o que a suíte
+ * guard-do-guard faz, e lá "nenhum documento normativo" é cenário legítimo, que
+ * sai 0 com aviso. Na raiz padrão esse mesmo aviso seria o pior resultado
+ * possível: a varredura não achou nada e o pipeline leria o 0 como prova de que
+ * não há regra reenunciada.
+ */
+const RAIZ_EXPLICITA = iRoot !== -1 && !!args[iRoot + 1];
+const PISO_NORMATIVOS = 20;
+
+/**
+ * O lint prova que MORDE antes de julgar (contrato de guarda §4.3).
+ *
+ * Positivo: duas regras com o mesmo enunciado e sem referência à sede — a
+ * reenunciação que ele existe para pegar. Negativo: a MESMA repetição, agora
+ * com a referência à sede, que é a forma correta e não pode ser acusada.
+ */
+function selfTest() {
+  // O fixture passa pelo EXTRATOR real: montar o objeto de regra à mão faria
+  // o self-test medir a bancada, não o lint.
+  const regra = '- **Porta única** — toda escrita do app sai pela porta única e nunca por fetch direto no handler, sem exceção declarada.';
+  const doA = extrair('a.md', '## Regras\n' + regra + '\n');
+  const doB = extrair('b.md', '## Regras\n' + regra + '\n');
+  const comLink = extrair('b.md', '## Regras\n' + regra.replace('sem exceção declarada.', 'ver [a.md](a.md).') + '\n');
+  if (!doA.length || !doB.length) {
+    process.stderr.write('FAIL  self-test: o extrator não achou a regra do fixture\n');
+    return false;
+  }
+  const semSede = verificar([...doA, ...doB]);
+  const comSede = verificar([...doA, ...comLink]);
+  let falhas = 0;
+  if (!semSede.falhas.length) {
+    falhas += 1;
+    process.stderr.write('FAIL  self-test: regra reenunciada SEM referência à sede não foi acusada\n');
+  }
+  if (comSede.falhas.length) {
+    falhas += 1;
+    process.stderr.write('FAIL  self-test: regra COM referência à sede foi acusada — falso positivo\n');
+  }
+  if (falhas) {
+    process.stderr.write('[lint:regra-uma-sede] self-test FALHOU — ' + falhas + ' caso(s).\n');
+    return false;
+  }
+  console.log('[lint:regra-uma-sede] self-test OK — 1 mutação detectada, 1 controle negativo limpo');
+  return true;
+}
+
 function main() {
+  if (!selfTest()) { return 1; }
   const arquivos = corpus(ROOT);
+  if (!RAIZ_EXPLICITA && arquivos.length < PISO_NORMATIVOS) {
+    console.error('[lint:regra-uma-sede] FAIL — só ' + arquivos.length + ' documento(s) normativo(s) na raiz padrão, piso ' +
+      PISO_NORMATIVOS + ': o corpus sumiu, e um "OK" aqui seria lido como prova.');
+    return 1;
+  }
   if (!arquivos.length) {
-    console.log('[lint:regra-uma-sede] OK — corpus vazio (nenhum documento normativo na raiz).');
+    console.log('[lint:regra-uma-sede] OK — corpus vazio (nenhum documento normativo na raiz informada).');
     return 0;
   }
   const regras = [];

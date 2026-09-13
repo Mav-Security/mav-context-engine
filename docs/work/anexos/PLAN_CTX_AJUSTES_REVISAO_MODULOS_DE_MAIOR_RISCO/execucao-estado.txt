@@ -108,3 +108,17 @@ HEAD 146810e
  M apps/ctx-onboarding/webapp/controller/Wizard.controller.js
  M apps/shared/css/base.css
  M tools/test-verbos-runtime.js
+
+## ONDA 5 (GUARDAS) — estado em 2026-09-13
+
+ETAPAs 0 a 7 fechadas e verdes (as seis ampliações do shell entregues).
+ETAPAs 8 a 11 não iniciadas.
+
+Cadeias no fecho desta sessão:
+  backend  npm test      69 suíte(s): 68 pass, 0 fail, 1 skip
+  backend  npm run lint       exit 0 (eslint + lint:guardas com 9 guardas)
+  backend  npm run lint:docs  exit 0 (com check-prompt-validacoes)
+  backend  CSN de db/schema.cds  752870cb15cc (igual à linha de base da onda 0)
+  shell    npm run check:front / check:deps / check:ws / check:apps  exit 0
+  shell    9 apps rebuildados + .mtar regerado (a cadeia webapp/→dist/→mtar
+           voltou a fechar depois das edições de i18n)

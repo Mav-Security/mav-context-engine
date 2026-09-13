@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 'use strict';
+const { falhaDeBoot } = require('../_harness/boot.js');
 
 // TC-ARC-1..12 — arquivamento contínuo (F6b) contra o MODELO REAL (cds.test,
 // sqlite em memória) com Object Store EM MEMÓRIA (stub que consome streams de
@@ -87,15 +88,16 @@ function memStorage() {
 
 (async () => {
   const cds = require('@sap/cds');
+  let CAO_BOOT;
   try {
     await Promise.race([
       cds.test(ROOT),
-      new Promise((_, rej) => setTimeout(() => rej(new Error('timeout de boot (90s)')), 90000).unref()),
+      new Promise((_, rej) => { CAO_BOOT = setTimeout(() => rej(new Error('timeout de boot (90s)')), 90000); }),
     ]);
   } catch (e) {
-    say(`SKIP: modelo não bootável localmente via cds.test — ${e.message}`);
-    process.exit(42);
+    falhaDeBoot(e, say, 'modelo');
   }
+  clearTimeout(CAO_BOOT);
 
   const db = await cds.connect.to('db');
   const { SELECT, INSERT, UPDATE, DELETE } = cds.ql;
@@ -243,7 +245,15 @@ function memStorage() {
     const mem = memStorage();
     await rodarJanela(src, mem);
     await seedEventComRaw(src, D0 + 30_000, 'd');   // retardatário — part 2 na próxima
-    await rodarJanela(src, mem);
+    // O suplemento vem do SCHEDULE (`archive.js:217` sempre marca
+    // `supplement: true`): sem esse sinal o executor entende reexecução do mesmo
+    // job, que é outro caminho. Rodar sem ele simulava um payload que a
+    // produção nunca emite.
+    await archive.executor(
+      { ID: uuid(), source: src, payload: JSON.stringify({ ...winPayload, supplement: true }) },
+      { ...ctx, db },
+      { storage: mem, listTenantSettings: async () => [] }
+    );
     const regs = await db.run(SELECT.from(REG).where({ source_ID: src }));
     assert.strictEqual(regs.length, 2, `${regs.length} registro(s) — esperado part 1 e 2`);
     assert.deepStrictEqual(regs.map((r) => r.part).sort(), [1, 2]);
@@ -253,6 +263,94 @@ function memStorage() {
     const chamadas = [];
     await archive.schedule(db, ctx, { enqueue: async (_d, j) => { chamadas.push(j); return { ID: uuid() }; } });
     assert.strictEqual(chamadas.length, 0, 'schedule enfileirou com job vivo');
+  });
+
+  await check('TC-AJ-ARC-1: a sequência atravessa um dia UTC SEM evento (A1)', async () => {
+    // O schedule deriva a janela do primeiro evento a partir da marca e o
+    // executor só avança sob `marcaOk`. Com D1 vazio, a marca para no fim de D0
+    // e NUNCA retoma: atrás dela ficam presos o expurgo de Events, o
+    // arquivamento seguinte e o alerta fail-closed.
+    await clear();
+    const src = await seedSource();
+    await seedEventComRaw(src, D0 + 10_000, 'd0');
+    await seedEventComRaw(src, D0 + 2 * DIA + 10_000, 'd2');   // D1 fica VAZIO
+    const mem = memStorage();
+
+    // Roda a sequência como o worker roda: schedule enfileira, executor executa.
+    for (let volta = 0; volta < 6; volta++) {
+      const pedidos = [];
+      await archive.schedule(db, ctx, { enqueue: async (_d, j) => { pedidos.push(j); return { ID: uuid() }; } });
+      if (!pedidos.length) break;
+      for (const j of pedidos) {
+        await archive.executor(
+          { ID: uuid(), source: src, payload: JSON.stringify(j.payload) },
+          { ...ctx, db },
+          { storage: mem, listTenantSettings: async () => [] }
+        );
+      }
+    }
+
+    const [fonte] = await db.run(SELECT.from(S).where({ ID: src }));
+    assert.strictEqual(fonte.archiveWatermarkTo, iso(D0 + 3 * DIA),
+      `o watermark parou em ${fonte.archiveWatermarkTo} — o primeiro dia UTC sem evento travou a sequência`);
+  });
+
+  await check('TC-AJ-ARC-3: overrides do tenant indisponíveis NÃO viram expiresAt de default (A11)', async () => {
+    // O `catch` de `retentionDays` segue com `overrides = []`, e o default do
+    // tier é PERSISTIDO no `expiresAt` do objeto — o valor que o janitor lê
+    // dez minutos depois para apagar bytes do cliente.
+    await clear();
+    const src = await seedSource();
+    await seedEventComRaw(src, D0 + 10_000, 'a11');
+    const mem = memStorage();
+
+    await assert.rejects(
+      () => rodarJanela(src, mem, { listTenantSettings: async () => { throw new Error('plataforma fora'); } }),
+      /plataforma fora|platform/i,
+      'o job ARCHIVE não falhou com a leitura de overrides indisponível'
+    );
+
+    const regs = await db.run(SELECT.from(REG).where({ source_ID: src }));
+    const confirmados = regs.filter((r) => r.status === 'STORED');
+    assert.strictEqual(confirmados.length, 0,
+      `objeto confirmado com expiresAt derivado de default de tier desconhecido: ${JSON.stringify(confirmados.map((r) => r.expiresAt))}`);
+  });
+
+  await check('TC-AJ-ARC-2: reexecução do MESMO job reconhece o STORED e avança o watermark (A10)', async () => {
+    await clear();
+    const src = await seedSource();
+    await seedEventComRaw(src, D0 + 10_000, 'r1');
+    const mem = memStorage();
+
+    // 1ª execução: morre DEPOIS de o objeto fechar. O primeiro DELETE do
+    // executor é o do staging da janela (logo após `markArchiveStored`), então
+    // é ali que a falha entra — o registro já está STORED quando ela acontece.
+    const dbMorreDepoisDoStored = Object.create(db);
+    dbMorreDepoisDoStored.run = async (q, ...resto) => {
+      if (q && q.DELETE) throw new Error('worker morreu depois do STORED');
+      return db.run(q, ...resto);
+    };
+    await assert.rejects(
+      () => archive.executor(
+        { ID: uuid(), source: src, payload: JSON.stringify(winPayload) },
+        { ...ctx, db: dbMorreDepoisDoStored },
+        { storage: mem, listTenantSettings: async () => [] }
+      ),
+      /worker morreu depois do STORED/
+    );
+    const apos1 = await db.run(SELECT.from(REG).where({ source_ID: src }));
+    assert.strictEqual(apos1.length, 1, `esperava 1 registro, veio ${apos1.length}`);
+    assert.strictEqual(apos1[0].status, 'STORED', 'fixture: o objeto deveria ter fechado antes da falha');
+    assert.strictEqual((await db.run(SELECT.from(S).where({ ID: src })))[0].archiveWatermarkTo, null,
+      'fixture: o watermark não podia ter avançado — a falha veio antes dele');
+
+    // 2ª execução: a fila reexecuta o MESMO job (payload sem `supplement`).
+    await rodarJanela(src, mem);
+    const [fonte] = await db.run(SELECT.from(S).where({ ID: src }));
+    assert.strictEqual(fonte.archiveWatermarkTo, iso(D0 + DIA),
+      `a reexecução não avançou o watermark (${fonte.archiveWatermarkTo}) — a janela fica presa e o expurgo com ela`);
+    const regs = await db.run(SELECT.from(REG).where({ source_ID: src }));
+    assert.strictEqual(regs.length, 1, `a reexecução abriu suplemento em vez de reconhecer o STORED: ${regs.length} registro(s)`);
   });
 
   await check('TC-ARC-4: retardatário vira part suplementar e NÃO mexe no watermark [M4]', async () => {

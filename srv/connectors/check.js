@@ -43,6 +43,9 @@
 const destinations = require('../lib/destinations');
 const auditlogClient = require('./auditlog');
 const cfEventsClient = require('./cf-events');
+
+const cds = require('@sap/cds');
+const LOG = cds.log('check');
 const {
   interpolate, destinationMissingContract, connectorNotAvailable,
   sourceCheckReadFailed, sourceCheckTimeout,
@@ -281,7 +284,7 @@ const defaultDeps = {
  *   `destination_tenant_context_required` (sem contexto do assinante) e
  *   `destination_not_found` (a destination não existe na subaccount).
  */
-async function checkSourceDestination(destinationName, { subdomain, deps, now = () => new Date(), logger = console } = {}) {
+async function checkSourceDestination(destinationName, { subdomain, deps, now = () => new Date(), logger = LOG } = {}) {
   const d = deps ? { ...defaultDeps, ...deps } : defaultDeps;
   const checkedAt = now();
   const base = { destinationName, checkedAt };

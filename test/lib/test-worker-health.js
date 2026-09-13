@@ -64,6 +64,7 @@ function stateOf(over = {}) {
     inFlight: 0,
     bootAt: Date.now() - 60000,
     lastTickAt: Date.now(),
+    lastBeatAt: Date.now(),
     lastReapAt: null,
     lastTelemetry: null,
     cycle: 7,
@@ -111,6 +112,44 @@ async function withServer(state, fn) {
     });
   });
 
+  await it('TC-AJ-WRK-1: job longo em voo → 200, e o batimento é quem prova a vida (A2)', async () => {
+    // O tick de um job de 300 s só fecha no fim: se a régua olhar apenas o
+    // fecho do tick, o CF reinicia um worker que está TRABALHANDO. O batimento
+    // (`lastBeatAt`) é carimbado por timer próprio e não espera o tick.
+    const emVoo = stateOf({
+      lastTickAt: Date.now() - stallMs(5000) - 1,   // o ciclo não fecha há mais que a régua
+      lastBeatAt: Date.now(),                        // mas o processo está vivo
+      inFlight: 1,                                   // …porque há job em execução
+    });
+    await withServer(emVoo, async (port) => {
+      const r = await get(port);
+      assert.strictEqual(r.status, 200, 'job longo em voo NÃO pode virar restart do CF');
+      const b = JSON.parse(r.body);
+      assert.strictEqual(b.status, 'ok');
+      assert.strictEqual(typeof b.lastBeatAgeMs, 'number', 'a idade do batimento é o dado que prova o processo vivo');
+    });
+
+    // Contraprova na mesma linha: sem job em voo, o ciclo parado continua 503.
+    // Sem ela, a correção viraria "nunca mais 503" — que é pior que o defeito.
+    await withServer(stateOf({
+      lastTickAt: Date.now() - stallMs(5000) - 1,
+      lastBeatAt: Date.now(),
+      inFlight: 0,
+    }), async (port) => {
+      assert.strictEqual((await get(port)).status, 503, 'laço parado SEM job em voo tem de continuar 503');
+    });
+
+    // E o batimento parado derruba o check mesmo com o resto fresco: é o hang
+    // do event loop, o modo de falha que o check `process` do CF nunca vê.
+    await withServer(stateOf({
+      lastTickAt: Date.now(),
+      lastBeatAt: Date.now() - stallMs(5000) - 1,
+      inFlight: 1,
+    }), async (port) => {
+      assert.strictEqual((await get(port)).status, 503, 'batimento parado é processo pendurado — 503');
+    });
+  });
+
   await it('TC-OBS-5: kill-switch (P6) → 200 paused, mesmo com o loop parado há horas', async () => {
     await withServer(stateOf({ enabled: false, lastTickAt: Date.now() - 6 * 3600 * 1000 }), async (port) => {
       const r = await get(port);
@@ -131,7 +170,7 @@ async function withServer(state, fn) {
       assert.ok(!body.includes('credencial'), 'payload de job vazou no /health');
       const keys = Object.keys(JSON.parse(body)).sort();
       assert.deepStrictEqual(keys, [
-        'cycle', 'enabled', 'inFlight', 'lastReapAt', 'lastTickAgeMs',
+        'cycle', 'enabled', 'inFlight', 'lastBeatAgeMs', 'lastReapAt', 'lastTickAgeMs',
         'owner', 'platformBinding', 'status', 'telemetry', 'uptimeSeconds',
       ], 'o conjunto de campos do /health é contrato — campo novo entra por decisão, não por acidente');
     });

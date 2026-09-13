@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 'use strict';
+const { falhaDeBoot } = require('../_harness/boot.js');
 
 // TC-CTX-5/10/17 + TC-F4-3/4/5 + TC-CTX-23a — integração do pipeline de SCAN
 // contra o banco REAL da suíte (sqlite via cds.test): janela por watermark,
@@ -32,23 +33,25 @@ const policies = require('../../srv/worker/policies.js');
 const { createLoop } = require('../../srv/worker/loop.js');
 
 let failures = 0;
+let passed = 0;
 async function check(name, fn) {
-  try { await fn(); say(`  ok  ${name}`); }
+  try { await fn(); passed++; say(`  ok  ${name}`); }
   catch (e) { failures++; say(`FAIL  ${name}: ${e.message}`); }
 }
 const silent = { info: () => {}, warn: () => {}, error: () => {} };
 
 (async () => {
   const cds = require('@sap/cds');
+  let CAO_BOOT;
   try {
     await Promise.race([
       cds.test(ROOT),
-      new Promise((_, rej) => setTimeout(() => rej(new Error('timeout de boot (90s)')), 90000).unref()),
+      new Promise((_, rej) => { CAO_BOOT = setTimeout(() => rej(new Error('timeout de boot (90s)')), 90000); }),
     ]);
   } catch (e) {
-    say(`SKIP: modelo não bootável localmente via cds.test — ${e.message}`);
-    process.exit(42);
+    falhaDeBoot(e, say, 'modelo');
   }
+  clearTimeout(CAO_BOOT);
 
   const db = await cds.connect.to('db');
   const { SELECT, INSERT, UPDATE, DELETE } = cds.ql;
@@ -655,5 +658,6 @@ const silent = { info: () => {}, warn: () => {}, error: () => {} };
   });
 
   await clear();
+  say(failures === 0 ? `\nOK — ${passed} caso(s), nenhum falhou.\n` : `\n${failures} caso(s) falharam.\n`);
   process.exit(failures === 0 ? 0 : 1);
 })().catch((e) => { say(`FAIL  erro não tratado: ${e.stack}`); process.exit(1); });

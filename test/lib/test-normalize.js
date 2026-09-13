@@ -13,8 +13,9 @@ const {
 } = require('../../srv/connectors/normalize.js');
 
 let failures = 0;
+let passed = 0;
 function check(name, fn) {
-  try { fn(); console.log(`  ok  ${name}`); }
+  try { fn(); passed++; console.log(`  ok  ${name}`); }
   catch (e) { failures++; console.error(`FAIL  ${name}: ${e.message}`); }
 }
 
@@ -177,4 +178,37 @@ check('PACK×TABELA: toda regra do btp-audit-baseline casa tipo que o mapper emi
   }
 });
 
+// ══ ONDA 3.1 — o instante ausente, MEDIDO (A14) ══════════════════════════
+//
+// A correção que o A14 pede — recusar o evento sem instante na porta — NÃO foi
+// aplicada, e este caso registra por quê, com número: dos 55 payloads de
+// referência do audit log (`test/fixtures/auditlog-payloads-referencia.json`,
+// recortados cerca a cerca do catálogo real), **16 não trazem `time`**. Recusar
+// na porta descartaria 29% deles, e descarte de evento é irreversível. Falta
+// medir se o Audit Log do BTP emite `time` sempre e o recorte do catálogo o
+// perdeu, ou se a ausência é do próprio produto — é a pergunta da
+// `DT-CTX-INSTANTE-AUSENTE-NA-PORTA-01`.
+//
+// Até lá, o caso PROTEGE a convenção vigente: a época, nunca o relógio de agora.
+
+check('TC-AJ-PSH-3: instante ausente vira época — jamais o relógio de agora', () => {
+  const semInstante = { ...RAW_CONFIG_ROLECOLLECTION };
+  delete semInstante.time;
+
+  const saida = normalize('AUDITLOG', semInstante);
+  assert.strictEqual(saida.occurredAt, new Date(0).toISOString(),
+    'a convenção do instante desconhecido mudou sem a DT ter sido decidida');
+
+  // O que a época custa, declarado aqui em vez de ficar só na prosa: dois
+  // eventos sem instante, de conteúdos diferentes, caem no MESMO instante — e é
+  // isso que faz o watchdog dar a fonte por muda e a agregação juntar tudo na
+  // janela de 1970.
+  const outro = { ...RAW_CONFIG_ROLECOLLECTION, message_uuid: 'outro-uuid' };
+  delete outro.time;
+  assert.strictEqual(normalize('AUDITLOG', outro).occurredAt, saida.occurredAt);
+  assert.notStrictEqual(normalize('AUDITLOG', outro).payloadHash, saida.payloadHash,
+    'o hash tem de distinguir os dois — é ele que a dedupe usa');
+});
+
+console.log(failures === 0 ? `\nOK — ${passed} caso(s), nenhum falhou.\n` : `\n${failures} caso(s) falharam.\n`);
 process.exit(failures === 0 ? 0 : 1);

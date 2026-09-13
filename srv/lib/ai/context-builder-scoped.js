@@ -422,8 +422,13 @@ function filtrosDoSpec(view, spec, notas) {
   for (const f of brutos) {
     if (!f || typeof f !== 'object') continue;
     const campo = String(f.field ?? f.dimension ?? '');
+    // `Object.hasOwn`, nunca truthiness (A58): `constructor` e `toString`
+    // devolvem FUNÇÃO e passavam pelos dois pontos de validação, gerando
+    // cláusula CQN a partir de chave que o catálogo não tem. Este módulo se
+    // declara defesa em PROFUNDIDADE — a 1ª trava é do planner, e uma trava
+    // que só funciona quando a outra já funcionou não é profundidade nenhuma.
+    if (!Object.hasOwn(view.dimensions, campo)) { notas.push({ code: 'filter_field_not_allowed', field: campo || null }); continue; }
     const coluna = view.dimensions[campo];
-    if (!coluna) { notas.push({ code: 'filter_field_not_allowed', field: campo || null }); continue; }
     const op = String(f.op ?? f.operator ?? 'eq').toLowerCase();
     if (!OPS.includes(op)) { notas.push({ code: 'filter_op_not_allowed', field: campo, op }); continue; }
 
@@ -468,7 +473,7 @@ function dimensoesDoSpec(view, spec, notas) {
   const out = [];
   for (const d of pedidas) {
     if (d === 'day') { if (!out.includes('day')) out.push('day'); continue; }
-    if (!view.dimensions[d]) { notas.push({ code: 'dimension_not_aggregable', dimension: d }); continue; }
+    if (!Object.hasOwn(view.dimensions, d)) { notas.push({ code: 'dimension_not_aggregable', dimension: d }); continue; }   // A58
     if (!out.includes(d)) out.push(d);
   }
   if (out.length > MAX_DIMENSIONS) {
@@ -1414,10 +1419,10 @@ function executedPlan(context) {
 
 module.exports = {
   buildScopedContext, resolveScopeNames, executedPlan,
-  VIEWS, ESCOPO_POR_VISTA, CATALOGOS, OPS, CITABLE_KEY,
-  CONTEXT_MAX_FINDINGS, FINDING_ATTRS, SPEC_MAX_DAYS, SPEC_MAX_ROWS,
-  DEFAULT_PERIOD_DAYS, MAX_BUCKETS, TOP_RULES_SHOWN, MAX_DAY_BUCKETS, MAX_DIMENSIONS,
-  INVENTORY_VIEW, INVENTORY_MAX_ROWS,
-  // reexport para o teste conferir o hash sem reimplementar a canonicalização
-  canonical, hashOf,
+  // Exportadas para que a 2ª trava tenha quem a acuse DIRETAMENTE — sem
+  // passar pelo planner, que é justamente a 1ª. Consumidor: TC-AJ-IA-4.
+  filtrosDoSpec, dimensoesDoSpec,
+  VIEWS, ESCOPO_POR_VISTA, OPS, CITABLE_KEY,
+  CONTEXT_MAX_FINDINGS, SPEC_MAX_DAYS, SPEC_MAX_ROWS,
+  DEFAULT_PERIOD_DAYS, INVENTORY_MAX_ROWS, hashOf,
 };

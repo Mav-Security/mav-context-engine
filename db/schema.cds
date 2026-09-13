@@ -76,8 +76,9 @@ type JobStatus : String(10) enum {
   RUNNING   = 'RUNNING';
   COMPLETED = 'COMPLETED';
   FAILED    = 'FAILED';
-  // PENDENTE-CONSUMIDOR(F6): cancelamento de exportação em curso — nenhum
-  // caminho da fila escreve este estado hoje.
+  // PENDENTE-CONSUMIDOR(IA-F5): cancelar job em execução é ação MODIFICADORA do
+  // catálogo tipado, e é a frente de escrita agêntica que traz o primeiro
+  // escritor deste estado. Nenhum caminho da fila o escreve hoje.
   // CANCELLED = 'CANCELLED';
 }
 
@@ -919,6 +920,8 @@ entity AiConsumptionCounters {
   key period          : String(7);    // 'YYYY-MM' (UTC, como na F8a)
   key operation       : String(40);   // chave do registry de política (ex.: 'ai.ping')
   key model           : String(60);   // model_name EFETIVO da chamada
+      // Gravado desde a IA-F0 e ainda sem leitor: o extrato não separa os dois
+      // grupos. A dívida, com gatilho, é a DT-CTX-EXTRATO-CUSTO-POR-OPERACAO-01.
       operationGroup  : String(12) not null;  // GENERATION | INTERACTIVE (ADR-0011 r.4)
       calls           : Integer64 not null default 0;
       promptTokens    : Integer64 not null default 0;

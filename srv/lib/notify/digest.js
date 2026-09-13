@@ -42,6 +42,10 @@ const { effectiveNotify } = require('../matrices');
 const { CHANNELS } = require('./channels');
 const { asError, notifyUnknownChannel } = require('../errors');
 const { parseRecipients } = require('./sanitize');
+const { readPositiveIntEnv } = require('../destinations');
+
+const cds = require('@sap/cds');
+const LOG = cds.log('digest');
 
 const FINDINGS = 'mav.context.Findings';
 const RULES = 'mav.context.Rules';
@@ -62,15 +66,12 @@ const DELIVERED = ['SENT', 'ACCEPTED_NO_ID'];
 
 /** Teto de achados por e-mail — o excedente flui no ciclo seguinte. */
 function maxFindings() {
-  const v = Number(process.env.DIGEST_MAX_FINDINGS);
-  return Number.isInteger(v) && v > 0 ? v : 50;
+  return readPositiveIntEnv('DIGEST_MAX_FINDINGS', 50);
 }
 
 /** Default de cadência do produto (minutos), com piso — herdável (ADR-0026). */
 function everyMinutes() {
-  const v = Number(process.env.DIGEST_EVERY_MINUTES);
-  const wanted = Number.isInteger(v) && v > 0 ? v : 60;
-  return Math.max(15, wanted);
+  return Math.max(15, readPositiveIntEnv('DIGEST_EVERY_MINUTES', 60));
 }
 
 /**
@@ -108,7 +109,7 @@ async function matrixTargets(db, cds, matrixId) {
  * de sair por causa do template; sem nenhuma das duas linhas, o renderer usa o
  * embutido dele.
  */
-async function loadTemplate(db, cds, { logger = console } = {}) {
+async function loadTemplate(db, cds, { logger = LOG } = {}) {
   const { SELECT } = cds.ql;
   const settings = await db.run(SELECT.one.from(SETTINGS).columns('templateMode').where({ id: 'DEFAULT' }));
   if (settings?.templateMode === 'CUSTOM') {
@@ -281,7 +282,7 @@ function recipientsOf(notification) {
  * ERRADO. Quem sobra fica de fora com warn: perder público em silêncio é o
  * mesmo defeito que a matriz sem lista existe para denunciar.
  */
-function recipientsSnapshot(recipients, { logger = console } = {}) {
+function recipientsSnapshot(recipients, { logger = LOG } = {}) {
   const list = parseRecipients(recipients, { logger });
   const kept = [];
   for (const address of list) {
@@ -314,7 +315,7 @@ function periodOf(findings = []) {
  * Renderiza e entrega UMA notificação (= uma matriz). Lança quando a entrega
  * não aconteceu — o chamador decide o que fazer com os outros grupos.
  */
-async function deliver(db, cds, deps, { notification, template, logger = console }) {
+async function deliver(db, cds, deps, { notification, template, logger = LOG }) {
   const { SELECT, UPDATE } = cds.ql;
   const notificationId = notification.ID;
 
@@ -396,7 +397,7 @@ async function deliver(db, cds, deps, { notification, template, logger = console
  */
 async function executor(job, ctx, overrides) {
   const deps = overrides ? { ...defaultDeps, ...overrides } : defaultDeps;
-  const { db, logger = console } = ctx;
+  const { db, logger = LOG } = ctx;
   const cds = deps.cds;
   const { SELECT, INSERT, UPDATE } = cds.ql;
 
@@ -517,7 +518,7 @@ async function executor(job, ctx, overrides) {
  * que a cadência EFETIVA (`digestEveryMinutes ?? default` — é aqui que a
  * matriz urgente ganha o próprio relógio sem mexer nas demais).
  */
-async function schedule(db, { logger = console, now = Date.now() } = {}, overrides) {
+async function schedule(db, { logger = LOG, now = Date.now() } = {}, overrides) {
   const deps = overrides ? { ...defaultDeps, ...overrides } : defaultDeps;
   const cds = deps.cds;
   const { SELECT } = cds.ql;
@@ -594,9 +595,7 @@ const defaultDeps = {
 };
 
 module.exports = {
-  executor, schedule, deliver,
-  claimableFindings, claimFindings, releaseFindings, loadForRender,
-  notifiableRulesByMatrix, digestEnabled, matrixTargets, loadTemplate,
-  recipientsOf, recipientsSnapshot, RECIPIENTS_MAX_CHARS, periodOf,
-  maxFindings, everyMinutes, effectiveEveryMinutes, defaultDeps,
+  executor, schedule,
+  claimableFindings, claimFindings, releaseFindings, digestEnabled, matrixTargets,
+  recipientsOf, RECIPIENTS_MAX_CHARS, everyMinutes, effectiveEveryMinutes,
 };

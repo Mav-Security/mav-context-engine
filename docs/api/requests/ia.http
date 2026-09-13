@@ -44,6 +44,20 @@ GET {{ai}}/AiTraces?$filter=findingId eq <uuid-de-um-achado>
 # O idioma NÃO é opção do chat: vem da sessão (Accept-Language, que o shell
 # propaga como sap-locale). O turno registra em qual língua respondeu.
 # `clientTurnId` é OBRIGATÓRIO — UUID gerado por ENVIO e REUSADO no retry.
+#
+# ⚠ PRECONDIÇÃO DE EXECUÇÃO — TROQUE OS `clientTurnId` A CADA RODADA.
+# A chave é ÚNICA NO TENANT, não por usuário e não por conversa. Os literais
+# abaixo (1111…, 2222…, 3333…) são placeholders de leitura; reexecutar a
+# coleção sem trocá-los não repete o cenário:
+#   • mesmo usuário, conversa ainda existente → a resposta volta com
+#     `replayed: true` (é o contrato de retry funcionando, não o turno novo
+#     que o request diz criar);
+#   • outro usuário → `409 ai_client_turn_id_in_use`, porque a chave já está
+#     registrada na conversa de outra pessoa;
+#   • depois do request 16 (que apaga a conversa do 7), as chaves ficam
+#     livres de novo — mas os requests 18 e 19 passam a apontar para uma
+#     origem apagada e voltam 404.
+# Em qualquer shell: `uuidgen` (ou `node -e "console.log(crypto.randomUUID())"`).
 
 ### 7. Criar conversa com escopo (1º turno — sem `conversation`)
 # O escopo é o TETO do que esta conversa pode enxergar, e congela aqui: os 3
@@ -186,10 +200,19 @@ Content-Type: application/json
   "conversation": "<uuid-da-conversa-do-request-7>"
 }
 
-### 17. Prova de que a exclusão não deixou órfã (rodar DEPOIS do request 16)
-# As duas coleções têm de voltar VAZIAS para aquele id. Sobrar linha aqui
-# significa exclusão parcial — e a mensagem órfã continua ocupando o
-# clientTurnId da UNIQUE global do tenant.
+### 17. A conversa sumiu da SUA vista (rodar DEPOIS do request 16)
+# ⚠ ISTO NÃO É PROVA DE AUSÊNCIA DE ÓRFÃ, e não pode ser: o before READ de
+# `AiMessages` restringe a leitura às conversas EXISTENTES do usuário
+# (ai-service.js, before READ de AiMessages), então este GET volta vazio com
+# ou sem mensagem órfã — ele não consegue falhar. `AiTraces` filtra por
+# `createdBy` e revelaria trace órfão só ao dono; numa exclusão por
+# Admin/TenantAdmin (que o request 16 admite), nenhuma coleção de `/ai`
+# mostra órfã.
+#
+# O que este request prova: a conversa não aparece mais para quem a leu.
+# A ausência de órfã se prova FORA do serviço, direto no banco do tenant —
+# o caminho está em `docs/debt/DIVIDA_TECNICA_CONSOLIDADA.md` (a medição de
+# `AiMessages`/`AiTraces` sem conversa correspondente).
 GET {{ai}}/AiMessages?$filter=conversationId eq <uuid-da-conversa-do-request-7>&$top=5
 
 ### 18. PREPARAR a bifurcação — o resumo que a conversa nova herdará (nada é gravado)
