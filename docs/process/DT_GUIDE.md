@@ -14,9 +14,16 @@ Dívida técnica, neste projeto, é **todo trabalho conhecido e conscientemente 
 
 Quando uma dessas situações aparecer:
 
-1. Implemente a solução **mais conservadora e segura** possível, para não bloquear o progresso.
-2. Registre o item nos registries (ver §4.1 — nascimento).
-3. Se o finding for **crítico** (risco de regressão ou dado incorreto), interrompa a etapa e informe antes de continuar.
+1. Classifique o finding antes de implementar a solução, usando a definição abaixo.
+2. Finding crítico: interrompa a etapa afetada e apresente a evidência, o impacto e a decisão necessária ao operador. Considere as decisões e autorizações já dadas na sessão; não peça a mesma aprovação novamente.
+3. Finding não crítico: corrija pelo caminho conservador dentro do escopo e contrato aprovados, valide, registre na tabela de findings da entrega e prossiga.
+4. Trabalho residual conhecido entra nos registries conforme §4.1. Registro de dívida documenta a situação; não autoriza introduzir dívida nem ampliar o escopo.
+
+**Finding crítico** é aquele cuja resolução depende de decisão ainda não tomada pelo operador, exige reavaliar o escopo, as premissas ou as decisões do PLAN/PROMPT, ou faria a implementação introduzir dívida técnica ainda não aprovada. Qualquer uma dessas condições basta para a parada.
+
+Uma correção ordinária que elimina o defeito dentro do contrato aprovado e sem deixar dívida segue com validação, mesmo quando o defeito poderia causar regressão ou dado incorreto. A classificação crítica depende das condições acima; o simples fato de encontrar um defeito não a determina. Ajustar redação ou instrução para executar a mesma decisão não equivale a redecidir o PLAN.
+
+Custo recorrente preexistente descoberto durante a execução segue o [PROMPT_GUIDE §6.11](PROMPT_GUIDE.md): registre os custos de curto e longo prazo e mantenha o escopo aprovado. Dívida já aceita segue a decisão registrada; ampliar essa dívida ou introduzir outra exige nova avaliação. **Contrato divergente continua sendo motivo próprio de parada**, conforme [PROMPT_GUIDE §10.2](PROMPT_GUIDE.md), independentemente da classificação do finding.
 
 **O que NÃO é DT:** bug ativo em produção não é DT — vira incidente/issue e é tratado imediatamente. Nos registries ficam: findings em monitoramento, DTs estruturais (refactor não-trivial), DTs dependentes de gatilho, DTs bloqueadas por decisão (produto, comercial, segurança), DTs de calibração/UX, DTs operacionais e DTs de documentação.
 

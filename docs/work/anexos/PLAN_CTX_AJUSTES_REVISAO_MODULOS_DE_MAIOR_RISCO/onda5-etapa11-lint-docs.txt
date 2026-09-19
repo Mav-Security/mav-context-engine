@@ -1,0 +1,21 @@
+
+> mav-context-engine@1.0.0 lint:docs
+> node scripts/lint-doc-links.js && node scripts/check-prompt-validacoes.js && node scripts/lint-adr-principle.js && node scripts/lint-regra-uma-sede.js && node scripts/gen-index.js --check && node scripts/gen-openapi.js --check
+
+[lint:doc-links] self-test OK — 1 mutação detectada, 2 controles negativos limpos
+[lint:doc-links] OK — 3002 link(s) relativo(s) válidos em 240 arquivo(s) .md (122 ignorado(s): esquema/âncora).
+[lint:adr-archived] OK — nenhuma ADR substituída no diretório ativo (invariante 12).
+[lint:adr-mapa] OK — as 32 ADR(s) ativas estão no mapa de roteamento do OVERVIEW §7.
+[check-prompt-validacoes] self-test OK — 4 mutação(ões) detectada(s), 4 controle(s) negativo(s) limpo(s)
+[check-prompt-validacoes] 3 PROMPT(s), 34 validação(ões) estática(s) declarada(s)
+[check-prompt-validacoes] OK — toda validação declarada é conferível, e todo total de mutações casa com a enumeração
+[lint:adr-principle] self-test OK — 1 mutação detectada, 2 controles negativos limpos
+[lint:adr-principle] OK — 32 ADR(s) verificadas como princípio puro (0 pré-norma puladas, allowlist congelada <= 0000).
+[lint:regra-uma-sede] self-test OK — 1 mutação detectada, 1 controle negativo limpo
+[lint:regra-uma-sede] OK — 1080 regra(s) em 48 documento(s); nenhuma reenunciada sem referência à sede.
+[gen-index] self-test OK — 1 mutação detectada, 1 controle negativo limpo
+[gen-index] OK — docs/INDEX.md em dia (109 documento(s) + 102 em work/done/).
+[gen-openapi] self-test OK — 1 mutação detectada, 1 controle negativo limpo
+[gen-openapi] OK — 2 contrato(s) OpenAPI em dia com o CDS.
+
+PROCESS_EXIT=0

@@ -148,7 +148,8 @@ const cds = require('@sap/cds');
 
 // ── silêncio ANTES de qualquer módulo do produto ────────────────────────────
 // `cds.log` é capturado no topo de `ai-service.js`; trocá-lo depois não teria
-// efeito. O logger mudo não esconde defeito: nenhum caso depende de log.
+// efeito. TC-IAC2-43 e TC-IAC2-44 capturam `LOG.error` por `comLogDeErro`
+// e afirmam seu diagnóstico; os outros casos usam o logger mudo.
 const MUDO = { trace() {}, debug() {}, info() {}, log() {}, warn() {}, error() {} };
 // `cds.debug` é derivado de `cds.log`: fixar o log MUDO o anula, e sem ele o
 // carregador do modelo (`lib/compile/load.js`) quebra. Guardado aqui, ANTES do
@@ -544,8 +545,9 @@ const MAX_TOKENS_CHAT = policy.policyOf('copilot.chat').model_params.max_tokens;
 const MAX_TOKENS_EXPLAIN = policy.policyOf('finding.explain').model_params.max_tokens;
 const MAX_TOKENS_TITULO = policy.policyOf('copilot.title').model_params.max_tokens;
 const MAX_TOKENS_BRANCH = policy.policyOf('copilot.branch').model_params.max_tokens;
-assert.ok(new Set([MAX_TOKENS_PLANO, MAX_TOKENS_CHAT, MAX_TOKENS_EXPLAIN, MAX_TOKENS_TITULO, MAX_TOKENS_BRANCH]).size === 5,
-  'as CINCO operações precisam de tetos DISTINTOS para o dublê saber qual geração está atendendo');
+const TETOS_DA_BANCADA = [MAX_TOKENS_PLANO, MAX_TOKENS_CHAT, MAX_TOKENS_EXPLAIN, MAX_TOKENS_TITULO, MAX_TOKENS_BRANCH];
+assert.strictEqual(new Set(TETOS_DA_BANCADA).size, TETOS_DA_BANCADA.length,
+  'todas as operações da bancada precisam de tetos distintos para identificar a geração');
 
 let chamadas = [];
 let spansHttp = [];       // nº de transações ABERTAS no instante de cada POST
@@ -610,7 +612,8 @@ function armarHttp(roteiro = {}) {
       spansHttp.push(txAbertas);
       const mods = config.data.orchestration_config.module_configurations;
       // Quem identifica a geração é o TETO DE SAÍDA da política — o
-      // `model_name` é o mesmo nas quatro operações. Teto desconhecido significa
+      // `model_name` é o mesmo em todas as operações de `porTeto`.
+      // Teto desconhecido significa
       // operação fora do registry: falha alta, nunca classificação silenciosa
       // que faria dois casos medirem a mesma chamada.
       const maxTokens = mods.llm_module_config.model_params.max_tokens;
@@ -621,6 +624,8 @@ function armarHttp(roteiro = {}) {
         [MAX_TOKENS_TITULO]: 'copilot.title',
         [MAX_TOKENS_BRANCH]: 'copilot.branch',
       };
+      const modelos = new Set(Object.values(porTeto).map((op) => policy.policyOf(op).model_name));
+      assert.strictEqual(modelos.size, 1, 'model_name deve ser igual em todas as operações de porTeto');
       const operacao = porTeto[maxTokens];
       if (!operacao) throw new Error(`teto de saída fora do registry de política: ${maxTokens}`);
       const chamada = {

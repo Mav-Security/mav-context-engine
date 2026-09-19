@@ -113,6 +113,7 @@ function verificar(m) {
 }
 
 const LINHA = (forma) => ({ rel: 'srv/x.js', linha: 1, forma, isento: false });
+const fonteFixture = (src) => ({ arquivos: [], itens: usosComoValor(mascarar(src)).map((uso) => ({ ...LINHA(uso.forma), linha: uso.linha })) });
 
 const guarda = criarGuarda({
   nome: 'check-console-logger',
@@ -124,10 +125,10 @@ const guarda = criarGuarda({
   sumario: (m) => `${m.arquivos.length} arquivo(s) de runtime, ${m.itens.length} uso(s) de \`console\` como valor`,
   ok: '`console` não é usado como logger em nenhum módulo de runtime',
   casos: [
-    { nome: 'default de parâmetro (`logger = console`)', modelo: { arquivos: [], itens: [LINHA('atribuição ou default de parâmetro')] }, espera: 'acusa' },
-    { nome: 'valor de propriedade (`{ logger: console }`)', modelo: { arquivos: [], itens: [LINHA('valor de propriedade')] }, espera: 'acusa' },
-    { nome: 'argumento (`f(creds, console)`)', modelo: { arquivos: [], itens: [LINHA('argumento')] }, espera: 'acusa' },
-    { nome: 'controle: nenhum uso como valor', modelo: { arquivos: [], itens: [] }, espera: 'limpo' },
+    { nome: 'default de parâmetro (`logger = console`)', modelo: fonteFixture('const logger = console;'), espera: 'acusa' },
+    { nome: 'valor de propriedade (`{ logger: console }`)', modelo: fonteFixture('const opts = { logger: console };'), espera: 'acusa' },
+    { nome: 'argumento (`f(creds, console)`)', modelo: fonteFixture('f(creds, console);'), espera: 'acusa' },
+    { nome: 'controle: nenhum uso como valor', modelo: fonteFixture('const logger = cds.log("x"); console.log("console"); // console'), espera: 'limpo' },
     { nome: 'controle: isenção COM motivo escrito não é acusada', modelo: { arquivos: [], itens: [{ ...LINHA('argumento'), isento: true }] }, espera: 'limpo' },
   ],
 });

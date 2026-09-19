@@ -1,0 +1,520 @@
+ETAPA 9 — sondas por ID, cópias C:\Users\Vinicius\AppData\Local\Temp\ctx-onda5-sondas-WZ1lsu
+
+{"id":"A26-lint-adr-principle","check":"scripts/lint-adr-principle.js","baseline":0,"mutante":1,"controle":null,"restaurado":true,"passou":true}
+[lint:adr-principle] self-test OK — 1 mutação detectada, 2 controles negativos limpos
+[lint:adr-principle] FAIL — só 0 ADR(s) no corpus, piso 20: o diretório mudou de lugar ou de convenção de nome, e um "OK" aqui seria lido como prova.
+
+{"id":"A26-lint-doc-links","check":"scripts/lint-doc-links.js","baseline":0,"mutante":1,"controle":null,"restaurado":true,"passou":true}
+[lint:doc-links] self-test OK — 1 mutação detectada, 2 controles negativos limpos
+[lint:adr-mapa] FAIL — só 0 ADR(s) no corpus, piso 20: confira o extrator e a raiz.
+
+{"id":"A104","check":"scripts/medir-risco-revisao.js","baseline":0,"mutante":1,"controle":null,"restaurado":true,"passou":true}
+  ok  exports: comentário com vírgula no meio do bloco não inventa nem come nome
+  ok  exports: bloco sem comentário é lido igual
+  ok  exports: forma exports.X e descarte de _testables
+  ok  exports: módulo sem exports devolve lista vazia
+  ok  exports: o nome logo APÓS um comentário continua sendo lido
+  ok  exports: nome citado só em comentário/string não vira export
+  ok  exports: spread e chave calculada vêm do módulo real
+  ok  consumidor: comentário e string não contam como chamada
+  ok  consumidor: chamada executável é lida
+  ok  git: comando real desliga travas opcionais
+  ok  git: falha fica distinguível de churn zero
+
+[medir-risco] self-test FALHOU — 1 convenção(ões).
+FAIL  catch: string e comentário não entram na contagem
+      esperado 1
+      obtido   2
+
+{"id":"A105","check":"scripts/medir-risco-revisao.js","baseline":0,"mutante":1,"controle":null,"restaurado":true,"passou":true}
+  ok  exports: módulo sem exports devolve lista vazia
+  ok  catch: string e comentário não entram na contagem
+  ok  consumidor: comentário e string não contam como chamada
+  ok  consumidor: chamada executável é lida
+  ok  git: comando real desliga travas opcionais
+  ok  git: falha fica distinguível de churn zero
+
+[medir-risco] self-test FALHOU — 6 convenção(ões).
+FAIL  exports: comentário com vírgula no meio do bloco não inventa nem come nome
+      esperado ["zzAntes","zzDepois"]
+      obtido   []
+FAIL  exports: bloco sem comentário é lido igual
+      esperado ["dois","um"]
+      obtido   []
+FAIL  exports: forma exports.X e descarte de _testables
+      esperado ["alfa"]
+      obtido   ["_testables","alfa"]
+FAIL  exports: o nome logo APÓS um comentário continua sendo lido
+      esperado ["antes","depois"]
+      obtido   []
+FAIL  exports: nome citado só em comentário/string não vira export
+      esperado ["real"]
+      obtido   []
+FAIL  exports: spread e chave calculada vêm do módulo real
+      esperado ["alfa","beta"]
+      obtido   []
+
+{"id":"A106","check":"scripts/medir-risco-revisao.js","baseline":0,"mutante":1,"controle":null,"restaurado":true,"passou":true}
+  ok  exports: bloco sem comentário é lido igual
+  ok  exports: forma exports.X e descarte de _testables
+  ok  exports: módulo sem exports devolve lista vazia
+  ok  catch: string e comentário não entram na contagem
+  ok  exports: nome citado só em comentário/string não vira export
+  ok  exports: spread e chave calculada vêm do módulo real
+  ok  consumidor: comentário e string não contam como chamada
+  ok  consumidor: chamada executável é lida
+  ok  git: comando real desliga travas opcionais
+  ok  git: falha fica distinguível de churn zero
+
+[medir-risco] self-test FALHOU — 2 convenção(ões).
+FAIL  exports: comentário com vírgula no meio do bloco não inventa nem come nome
+      esperado ["zzAntes","zzDepois"]
+      obtido   ["zzAntes"]
+FAIL  exports: o nome logo APÓS um comentário continua sendo lido
+      esperado ["antes","depois"]
+      obtido   ["antes"]
+
+{"id":"A107","check":"scripts/medir-risco-revisao.js","baseline":0,"mutante":1,"controle":null,"restaurado":true,"passou":true}
+  ok  exports: comentário com vírgula no meio do bloco não inventa nem come nome
+  ok  exports: bloco sem comentário é lido igual
+  ok  exports: forma exports.X e descarte de _testables
+  ok  exports: módulo sem exports devolve lista vazia
+  ok  catch: string e comentário não entram na contagem
+  ok  exports: o nome logo APÓS um comentário continua sendo lido
+  ok  exports: nome citado só em comentário/string não vira export
+  ok  exports: spread e chave calculada vêm do módulo real
+  ok  consumidor: chamada executável é lida
+  ok  git: comando real desliga travas opcionais
+  ok  git: falha fica distinguível de churn zero
+
+[medir-risco] self-test FALHOU — 1 convenção(ões).
+FAIL  consumidor: comentário e string não contam como chamada
+      esperado 0
+      obtido   2
+
+{"id":"A124-autoprova","check":"scripts/medir-risco-revisao.js","baseline":0,"mutante":1,"controle":null,"restaurado":true,"passou":true}
+  ok  exports: comentário com vírgula no meio do bloco não inventa nem come nome
+  ok  exports: bloco sem comentário é lido igual
+  ok  exports: forma exports.X e descarte de _testables
+  ok  exports: módulo sem exports devolve lista vazia
+  ok  catch: string e comentário não entram na contagem
+  ok  exports: o nome logo APÓS um comentário continua sendo lido
+  ok  exports: nome citado só em comentário/string não vira export
+  ok  exports: spread e chave calculada vêm do módulo real
+  ok  consumidor: comentário e string não contam como chamada
+  ok  consumidor: chamada executável é lida
+  ok  git: comando real desliga travas opcionais
+
+[medir-risco] self-test FALHOU — 1 convenção(ões).
+FAIL  git: falha fica distinguível de churn zero
+      esperado true
+      obtido   false
+
+{"id":"A149-autoprova","check":"scripts/medir-risco-revisao.js","baseline":0,"mutante":1,"controle":null,"restaurado":true,"passou":true}
+  ok  exports: comentário com vírgula no meio do bloco não inventa nem come nome
+  ok  exports: bloco sem comentário é lido igual
+  ok  exports: forma exports.X e descarte de _testables
+  ok  exports: módulo sem exports devolve lista vazia
+  ok  catch: string e comentário não entram na contagem
+  ok  exports: o nome logo APÓS um comentário continua sendo lido
+  ok  exports: nome citado só em comentário/string não vira export
+  ok  exports: spread e chave calculada vêm do módulo real
+  ok  consumidor: comentário e string não contam como chamada
+  ok  consumidor: chamada executável é lida
+  ok  git: falha fica distinguível de churn zero
+
+[medir-risco] self-test FALHOU — 1 convenção(ões).
+FAIL  git: comando real desliga travas opcionais
+      esperado ["--no-optional-locks","status","--porcelain"]
+      obtido   ["status","--porcelain"]
+
+{"id":"A134-status","check":"test/lib/test-error-contract-sync.js","baseline":0,"mutante":1,"controle":null,"restaurado":true,"passou":true}
+
+── TC-GC-3: paridade bidirecional MESSAGES ↔ §6 do contrato ──
+     64 implementadas · 64 documentadas · 11 reservadas (§6.3) · doc com 400 linhas
+  ok  anti-vacuidade: os três corpora têm tamanho plausível
+  ok  todo código implementado está documentado numa tabela do §6
+  ok  toda chave documentada (fora da §6.3) tem implementação
+  ok  §6.3 é EXCLUSIVA: nenhuma reservada ganhou emissor sem mudar de tabela
+  ok  todo código implementado tem ao menos 1 call site em srv/ (fora de errors.js)
+  ok  DISCRIMINADOR: status lê a coluna correta e distingue 200 de 422
+  ok  DISCRIMINADOR: tableCodes lê a 1ª COLUNA, nunca menção em prosa
+  ok  DISCRIMINADOR: implementada sem doc é acusada nominalmente
+  ok  DISCRIMINADOR: documentada sem impl é acusada nominalmente
+  ok  DISCRIMINADOR: reservada que ganhou emissor é acusada
+  ok  DISCRIMINADOR: chave sem call site é acusada, e JSDoc não conta como emissor
+
+1 caso(s) falharam.
+
+FAIL  TC-GC-3: CODE e STATUS de cada fábrica exportada casam com §6: connector_not_available: 421 diverge do contrato
+
+{"id":"A134-filtrado","check":"test/lib/test-error-contract-sync.js","baseline":0,"mutante":1,"controle":null,"restaurado":true,"passou":true}
+
+── TC-GC-3: paridade bidirecional MESSAGES ↔ §6 do contrato ──
+     64 implementadas · 64 documentadas · 11 reservadas (§6.3) · doc com 400 linhas
+  ok  anti-vacuidade: os três corpora têm tamanho plausível
+  ok  todo código implementado está documentado numa tabela do §6
+  ok  toda chave documentada (fora da §6.3) tem implementação
+  ok  §6.3 é EXCLUSIVA: nenhuma reservada ganhou emissor sem mudar de tabela
+  ok  todo código implementado tem ao menos 1 call site em srv/ (fora de errors.js)
+  ok  DISCRIMINADOR: status lê a coluna correta e distingue 200 de 422
+  ok  DISCRIMINADOR: tableCodes lê a 1ª COLUNA, nunca menção em prosa
+  ok  DISCRIMINADOR: implementada sem doc é acusada nominalmente
+  ok  DISCRIMINADOR: documentada sem impl é acusada nominalmente
+  ok  DISCRIMINADOR: reservada que ganhou emissor é acusada
+  ok  DISCRIMINADOR: chave sem call site é acusada, e JSDoc não conta como emissor
+
+1 caso(s) falharam.
+
+FAIL  TC-GC-3: CODE e STATUS de cada fábrica exportada casam com §6: ai_call_failed: desfecho deve ser 200
++ actual - expected
+
+  [
++   502
+-   200
+  ]
+
+
+{"id":"A136","check":"scripts/check-exports-sem-consumidor.js","baseline":0,"mutante":1,"controle":null,"restaurado":true,"passou":true}
+[check-exports-sem-consumidor] self-test OK — 9 mutação(ões) detectada(s), 11 controle(s) negativo(s) limpo(s)
+[check-exports-sem-consumidor] 169 arquivo(s), 468 export(s), 255 coluna(s), 71 arquivo(s) de teste, 3 marcador(es)
+[check-exports-sem-consumidor] FALHA — 1 problema(s):
+    mtx/sidecar/lib/ai-rg.js:123: '_destinationServiceCredentials' é exportado e nenhum módulo que importa este arquivo o cita — tire do `module.exports` (a função continua interna) ou dê a ele o consumidor que justifica a superfície
+
+{"id":"A137","check":"scripts/check-exports-sem-consumidor.js","baseline":0,"mutante":1,"controle":null,"restaurado":true,"passou":true}
+[check-exports-sem-consumidor] self-test OK — 9 mutação(ões) detectada(s), 11 controle(s) negativo(s) limpo(s)
+[check-exports-sem-consumidor] 169 arquivo(s), 468 export(s), 255 coluna(s), 71 arquivo(s) de teste, 3 marcador(es)
+[check-exports-sem-consumidor] FALHA — 1 problema(s):
+    mtx/sidecar/lib/platform.js:216: '_tables' é exportado e nenhum módulo que importa este arquivo o cita — tire do `module.exports` (a função continua interna) ou dê a ele o consumidor que justifica a superfície
+
+{"id":"A138","check":"scripts/check-exports-sem-consumidor.js","baseline":0,"mutante":1,"controle":null,"restaurado":true,"passou":true}
+[check-exports-sem-consumidor] self-test OK — 9 mutação(ões) detectada(s), 11 controle(s) negativo(s) limpo(s)
+[check-exports-sem-consumidor] 169 arquivo(s), 468 export(s), 255 coluna(s), 71 arquivo(s) de teste, 3 marcador(es)
+[check-exports-sem-consumidor] FALHA — 1 problema(s):
+    srv/connectors/archive.js:624: 'markStoredSonda' é exportado e nenhum módulo que importa este arquivo o cita — tire do `module.exports` (a função continua interna) ou dê a ele o consumidor que justifica a superfície
+
+{"id":"A139","check":"test/integration/test-aggregate-flow.js","baseline":0,"mutante":1,"controle":null,"restaurado":true,"passou":true}
+(node:33252) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ok  TC-AJ-CLS-1: evento consumido como MATERIAL encerra a ordem em firstMatchWins (A67)
+  ok  TC-AJ-CLS-2: tenant SEM matriz ativa também passa pelo fecho por inatividade (A68)
+  ok  TC-AJ-CLS-3: conjunto de distintos ilegível reinicia com AVISO e count coerente (A75)
+  ok  TC-AGG-7: janela repartida entre LOTES soma — o 3º evento cruza no lote seguinte
+  ok  TC-AGG-8: fire-once atravessa EXECUÇÕES — 4º evento não gera achado novo (M-AGG-1)
+  ok  TC-AGG-9: quem PERDE a corrida no banco não emite achado (M-AGG-1/M-AGG-4)
+  ok  TC-AGG-10: o achado do disparo é Finding normal, apontando o EVENTO-GATILHO
+  ok  TC-AGG-11: matriz mista — regra de evento continua com o veredito de sempre
+  ok  TC-AGG-12: o fecho expurga janela MORTA e preserva janela VIVA (M-AGG-5)
+  ok  TC-AGG-18: o expurgo alcança estado de matriz DESATIVADA — órfão não é imortal (M-AGG-10)
+  ok  TC-AGG-13: dryRunRule simula a agregação SEM tocar o estado persistido
+  ok  TC-AGG-14a: o corte fica com os MAIS RECENTES — grupo antigo sai, grupo novo cruza
+  ok  TC-AGG-14b: `truncated` distingue "não casa nada" de "não vi a base inteira"
+  ok  TC-AGG-15: o limiar é decidido pelo total do BANCO, não pela parcela da execução (M-AGG-6)
+  ok  TC-AGG-16: evento ATRASADO (replay/backlog) conta e dispara UMA vez só (M-AGG-7)
+  ok  TC-AGG-17: achado que falha DESFAZ o disparo — a janela não fica queimada (M-AGG-8)
+  ok  TC-EXA-3: falha no achado NÃO desfaz a contagem — a retomada emite com `eq` (M-EXA-2)
+  ok  TC-EXA-3b: retomada com o total JÁ ALÉM do alvo ainda emite — travessia, não igualdade (M-EXA-7)
+FAIL  TC-EXA-2b: contador materializado INFLADO não decide — quem decide é o livro (M-EXA-2): 1 evento real não cruza gte 3 — decidir pelo display (5+1) seria alarme falso (veio 1 achado[s])
+
+1 !== 0
+
+  ok  TC-EXA-4: apresentação DUPLICADA ainda reavalia o limiar (M-EXA-4)
+  ok  TC-AGG-20: distinctCount SOMA sob concorrência — o conjunto não é sobrescrito (M-AGG-11)
+  ok  TC-EXA-1: o livro é a evidência do achado — lista os eventos exatos do total (M-EXA-1)
+FAIL  TC-EXA-2: duas execuções sobre os MESMOS pendentes não inflam o total (M-EXA-1): 2 eventos não cruzam gte 3 — inflar o total viraria alarme falso
+
+1 !== 0
+
+FAIL  TC-EXA-5: reapresentação de evento com a janela VIVA não reconta: Expected values to be strictly equal:
+
+1 !== 0
+
+  ok  TC-EXA-6: depois do expurgo, o replay recomeça do ZERO (M-EXA-3)
+  ok  TC-EXA-7: o fecho não deixa órfão em nenhuma direção (M-EXA-3)
+  ok  TC-EXA-7b: revive concorrente ENTRE as fases do fecho sobrevive (M-EXA-9)
+  ok  TC-EXA-7c: revive de execução que COMEÇOU ANTES do purgador também sobrevive (M-EXA-11)
+  ok  TC-EXA-7d: revive na janela da VARREDURA DE ÓRFÃOS não perde o livro (M-EXA-12)
+  ok  TC-EXA-7e: chave revivida ANTES do DELETE mantém o seu livro (M-EXA-13)
+  ok  TC-EXA-9: distinctCount — reapresentação é idempotente e o livro guarda a evidência
+  ok  TC-EXA-4b: retomada vale para distinctCount — `repetido` não engole o disparo (M-EXA-8)
+  ok  TC-EXA-8: lease NUNCA bloqueia a classificação — fora do HANA, degrada em silêncio (P6)
+  ok  TC-EXA-10: migração — o one-shot limpa só a janela NÃO disparada
+
+31 ok, 3 fail
+
+3 caso(s) falharam.
+
+
+{"id":"A140","check":"test/lib/test-retention.js","baseline":0,"mutante":1,"controle":null,"restaurado":true,"passou":true}
+(node:30604) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+FAIL  TC-AJ-RET-TERMINAL: expurgo lê estados novos da sede da fila (A140): estado acrescentado na sede não chegou à varredura de retenção
+
+1 !== 0
+
+
+── ONDA 3.1: trace órfão e leitor de env ──
+  ok  TC-AJ-RET-1: trace de IA NÃO sobrevive ao achado que ele explica (A63)
+  ok  TC-AJ-RET-2: leitor de env recusa notação que não é inteiro (A116)
+
+── TC-RET-3/4: caminho feliz e as guardas ──
+  ok  TC-RET-3: vencidos saem; dentro da janela ficam; contagens conferem
+  ok  TC-RET-4 (PROIBITIVO): não-terminais e referenciados NUNCA são expurgados
+
+── TC-RET-5/6: gate do F6b, lotes e cursor ──
+  ok  TC-RET-5: Events só é varrido quando o knob está LIGADO
+  ok  TC-RET-6: lote 100% retido pelo anti-join avança (sem loop infinito)
+  ok  TC-RET-14: expurgar a ORIGEM de uma bifurcação anula o ponteiro da bifurcada e a deixa viva
+
+── TC-RET-7/8: janelas e política ──
+  ok  TC-RET-7: resolveWindows aplica clamp, defaults do tier e Wn >= Wf
+  ok  TC-RET-8: a política não enfileira 2º sweep com um já vivo
+
+── TC-RET-10/12/13: ordem, campo novo e counters ──
+  ok  TC-RET-10: ordem canônica faz o deep-delete da Composition achar vazio
+  ok  TC-RET-12: FAILED sem sentAt é expurgado pelo fallback createdAt (prova o campo novo)
+  ok  TC-RET-9: linha pré-mudança (sem sentAt E sem createdAt) fica, sem crash
+  ok  TC-RET-13: counters com cutoff lexicográfico; período CORRENTE intocável
+
+1 caso(s) falharam.
+
+
+{"id":"A70","check":"scripts/check-env-params.js","baseline":0,"mutante":1,"controle":0,"restaurado":true,"passou":true}
+[check-env-params] self-test OK — 3 mutação(ões) detectada(s), 2 controle(s) negativo(s) limpo(s)
+[check-env-params] 61 knob(s) no registro, 61 env(s) lida(s) no código
+[check-env-params] FALHA — 2 problema(s):
+    srv/lib/sonda-env70.js:1: `SONDA_ENV_70` é lida por conversão permissiva — use `readPositiveIntEnv`/`positiveIntEnv` — `parseInt('12e5')` devolve 12 e um typo no manifest vira valor silenciosamente errado — ou escreva `leitura permissiva` com o motivo na linha do registro
+    srv/lib/sonda-env70.js:1: `SONDA_ENV_70` é lida por conversão permissiva — use `readPositiveIntEnv`/`positiveIntEnv` — `parseInt('12e5')` devolve 12 e um typo no manifest vira valor silenciosamente errado — ou escreva `leitura permissiva` com o motivo na linha do registro
+
+CONTROLE
+[check-env-params] self-test OK — 3 mutação(ões) detectada(s), 2 controle(s) negativo(s) limpo(s)
+[check-env-params] 61 knob(s) no registro, 61 env(s) lida(s) no código
+[check-env-params] OK — toda âncora aponta para a leitura, e toda leitura numérica é estrita
+
+{"id":"A97","check":"scripts/check-env-params.js","baseline":0,"mutante":1,"controle":null,"restaurado":true,"passou":true}
+[check-env-params] self-test OK — 3 mutação(ões) detectada(s), 2 controle(s) negativo(s) limpo(s)
+[check-env-params] 60 knob(s) no registro, 60 env(s) lida(s) no código
+[check-env-params] FALHA — 2 problema(s):
+    docs/runtime/ENVIRONMENT_PARAMS.md:33: `CONNECTOR_HTTP_TIMEOUT_MS` aponta para srv/lib/destinations.js:96, e a leitura não está lá — a leitura está em srv/lib/destinations.js:97 — corrija a âncora
+    docs/runtime/ENVIRONMENT_PARAMS.md:34: `CONNECTOR_DESTINATION_TIMEOUT_MS` aponta para srv/lib/destinations.js:99, e a leitura não está lá — a leitura está em srv/lib/destinations.js:100 — corrija a âncora
+
+{"id":"A98","check":"scripts/check-env-params.js","baseline":0,"mutante":1,"controle":null,"restaurado":true,"passou":true}
+[check-env-params] self-test OK — 3 mutação(ões) detectada(s), 2 controle(s) negativo(s) limpo(s)
+[check-env-params] 60 knob(s) no registro, 60 env(s) lida(s) no código
+[check-env-params] FALHA — 1 problema(s):
+    docs/runtime/ENVIRONMENT_PARAMS.md:33: `CONNECTOR_HTTP_TIMEOUT_MS` aponta para srv/lib/destinations.js:1, e a leitura não está lá — a leitura está em srv/lib/destinations.js:96 — corrija a âncora
+
+{"id":"A83","check":"scripts/check-prompt-validacoes.js","baseline":0,"mutante":1,"controle":null,"restaurado":true,"passou":true}
+[check-prompt-validacoes] self-test OK — 4 mutação(ões) detectada(s), 4 controle(s) negativo(s) limpo(s)
+[check-prompt-validacoes] FALHA — 1 validação(ões) que não conferem:
+    docs/work/PROMPT_SONDA_ONDA5.md:3: `grep -c "ai_content_filtered" srv/ai-service.js` declara 99999 e devolve 2 — corrija o número declarado ou a entrega — validação que reprova o que a própria onda entregou ensina a equipe a ignorá-la
+
+{"id":"A94","check":"scripts/check-prompt-validacoes.js","baseline":0,"mutante":1,"controle":0,"restaurado":true,"passou":true}
+[check-prompt-validacoes] self-test OK — 4 mutação(ões) detectada(s), 4 controle(s) negativo(s) limpo(s)
+[check-prompt-validacoes] 5 PROMPT(s), 34 validação(ões) estática(s) declarada(s)
+[check-prompt-validacoes] FALHA — 1 problema(s):
+    docs/work/PROMPT_SONDA_ONDA5.md:3: a linha promete 4 mutações e enumera 2 id(s) `M-*` — enumere cada mutação com id, ou corrija o total — número sem enumeração não é prova
+
+CONTROLE
+[check-prompt-validacoes] self-test OK — 4 mutação(ões) detectada(s), 4 controle(s) negativo(s) limpo(s)
+[check-prompt-validacoes] 5 PROMPT(s), 34 validação(ões) estática(s) declarada(s)
+[check-prompt-validacoes] OK — toda validação declarada é conferível, e todo total de mutações casa com a enumeração
+
+{"id":"A95","check":"scripts/check-prompt-validacoes.js","baseline":0,"mutante":1,"controle":0,"restaurado":true,"passou":true}
+[check-prompt-validacoes] self-test OK — 4 mutação(ões) detectada(s), 4 controle(s) negativo(s) limpo(s)
+[check-prompt-validacoes] 5 PROMPT(s), 34 validação(ões) estática(s) declarada(s)
+[check-prompt-validacoes] FALHA — 1 problema(s):
+    docs/work/PROMPT_SONDA_ONDA5.md:3: a linha promete 4 mutações e enumera 2 id(s) `M-*` — enumere cada mutação com id, ou corrija o total — número sem enumeração não é prova
+
+CONTROLE
+[check-prompt-validacoes] self-test OK — 4 mutação(ões) detectada(s), 4 controle(s) negativo(s) limpo(s)
+[check-prompt-validacoes] 5 PROMPT(s), 34 validação(ões) estática(s) declarada(s)
+[check-prompt-validacoes] OK — toda validação declarada é conferível, e todo total de mutações casa com a enumeração
+
+{"id":"A119","check":"scripts/check-console-logger.js","baseline":0,"mutante":1,"controle":null,"restaurado":true,"passou":true}
+[check-console-logger] self-test OK — 3 mutação(ões) detectada(s), 2 controle(s) negativo(s) limpo(s)
+[check-console-logger] 71 arquivo(s) de runtime, 2 uso(s) de `console` como valor
+[check-console-logger] FALHA — 2 problema(s):
+    srv/lib/sonda119.js:1: `console` usado como atribuição ou default de parâmetro — o `no-console` do ESLint só vê acesso membro e passa por aqui — troque por `cds.log('<módulo>')` declarado no topo do arquivo (cap-backend §2.4), ou declare `// logger-console-ok -- <motivo>` na linha
+    srv/lib/sonda119.js:1: `console` usado como argumento — o `no-console` do ESLint só vê acesso membro e passa por aqui — troque por `cds.log('<módulo>')` declarado no topo do arquivo (cap-backend §2.4), ou declare `// logger-console-ok -- <motivo>` na linha
+
+{"id":"A48","check":"scripts/check-tx-fronteira.js","baseline":0,"mutante":1,"controle":null,"restaurado":true,"passou":true}
+[check-tx-fronteira] self-test OK — 4 mutação(ões) detectada(s), 3 controle(s) negativo(s) limpo(s)
+[check-tx-fronteira] 10 handler(s) do /ai, 29 consulta(s) com await
+[check-tx-fronteira] FALHA — 1 problema(s):
+    srv/ai-service.js:1725: `await SELECT` fora de `cds.tx({ tenant })` num handler do /ai — embrulhe em `cds.tx({ tenant }, (tx) => …)` — a transação do request fica presa durante a geração e esgota o pool do tenant — ou declare `// tx-fronteira-ok -- <motivo>` na linha
+
+{"id":"A60","check":"scripts/check-testables.js","baseline":0,"mutante":1,"controle":null,"restaurado":true,"passou":true}
+[check-testables] self-test OK — 2 mutação(ões) detectada(s), 1 controle(s) negativo(s) limpo(s)
+[check-testables] 2 serviço(s) com `_testables`, 18 chave(s) declarada(s)
+[check-testables] FALHA — 1 problema(s):
+    srv/service.js:3051: segunda declaração de `_testables` no mesmo serviço (a primeira está em :3040) — funda as duas: com dois blocos homônimos o último vence em silêncio e a suíte exercita metade do que pensa
+
+{"id":"A19","check":"scripts/check-alias-quotado.js","baseline":0,"mutante":1,"controle":null,"restaurado":true,"passou":true}
+[check-alias-quotado] self-test OK — 1 mutação(ões) detectada(s), 2 controle(s) negativo(s) limpo(s)
+[check-alias-quotado] 94 literal(is) de SQL cru em srv/ e mtx/, 1 alias sem aspas
+[check-alias-quotado] FALHA — 1 problema(s):
+    mtx/sidecar/lib/platform.js:49: alias `AS n` sem aspas em SQL cru — escreva `AS "n"` — o HANA devolve a coluna em MAIÚSCULAS, o consumidor lê `undefined` e o SQLite da suíte não reproduz
+
+{"id":"A131","check":"scripts/check-escrita-em-conector.js","baseline":0,"mutante":1,"controle":null,"restaurado":true,"passou":true}
+[check-escrita-em-conector] self-test OK — 2 mutação(ões) detectada(s), 2 controle(s) negativo(s) limpo(s)
+[check-escrita-em-conector] 12 conector(es), 5 escrita(s) encontrada(s)
+[check-escrita-em-conector] FALHA — 1 problema(s):
+    srv/connectors/sonda131.js:1: escrita a partir de um conector (chamada de SDK: `putStream`) — o produto LÊ do ambiente do cliente (ADR-0010 r.2, invariante 7); se este recurso não é do cliente, declare `// escrita-em-conector-ok -- <qual recurso e por quê>`
+
+{"id":"B145","check":"tools/check-i18n.js","baseline":0,"mutante":1,"controle":0,"restaurado":true,"passou":true}
+[chaves-properties] self-test OK — 5 forma(s) de chave, continuação sem fantasma, linha correta.
+[check-i18n] self-test OK — 4 mutações detectadas, 2 controles negativos limpos
+[check-i18n] 9 app(s) · 1252 chave(s) no total (pt × en)
+[check-i18n] FALHA — 1 problema(s):
+    ctx-matrices/webapp/i18n/i18n.properties:343: 'chaveOrfaSonda145' está nos bundles e nenhuma tela a lê — remova a chave também de ctx-matrices/webapp/i18n/i18n_en.properties, ou dê a ela o leitor
+
+CONTROLE
+[chaves-properties] self-test OK — 5 forma(s) de chave, continuação sem fantasma, linha correta.
+[check-i18n] self-test OK — 4 mutações detectadas, 2 controles negativos limpos
+[check-i18n] 9 app(s) · 1252 chave(s) no total (pt × en)
+[check-i18n] OK — pt e en com exatamente as mesmas chaves em todos os apps
+
+{"id":"B146","check":"tools/check-i18n.js","baseline":0,"mutante":1,"controle":null,"restaurado":true,"passou":true}
+[chaves-properties] self-test OK — 5 forma(s) de chave, continuação sem fantasma, linha correta.
+[check-i18n] self-test OK — 4 mutações detectadas, 2 controles negativos limpos
+[check-i18n] 9 app(s) · 1252 chave(s) no total (pt × en)
+[check-i18n] FALHA — 1 problema(s):
+    ctx-rules/webapp/i18n/i18n.properties:282: 'helpTitle' está nos bundles e nenhuma tela a lê — remova a chave também de ctx-rules/webapp/i18n/i18n_en.properties, ou dê a ela o leitor
+
+{"id":"B62","check":"tools/check-verbos.js","baseline":0,"mutante":1,"controle":null,"restaurado":true,"passou":true}
+FAIL  chavesDe: a linha de CONTINUAÇÃO virou chave fantasma — era a promessa não cumprida do cabeçalho antigo
+FAIL  chavesDe: 6 chave(s), esperado 5 — [comIgual, comDoisPontos, indentada, continuada, segunda parte, que NÃO é chave, depois]
+[chaves-properties] self-test FALHOU — 2 caso(s).
+
+{"id":"B134","check":"tools/check-view-integrity.js","baseline":0,"mutante":1,"controle":0,"restaurado":true,"passou":true}
+[check-view-integrity] self-test OK — 8 mutações detectadas, 5 controle(s) negativo(s) limpo(s)
+[check-view-integrity] 9 app(s) · 49 arquivo(s) varrido(s) — 31 fragmento(s), 3 compartilhado(s)
+[check-view-integrity] FALHA — 1 problema(s):
+    ctx-matrices/view/MatrixList.view.xml:86 — <Table> com items ligados e sem growing/growingThreshold (norma §17): a lista pede a coleção inteira na primeira renderização — declare growing, ou a exceção com OVERRIDE-INTENCIONAL no comentário acima
+
+CONTROLE
+[check-view-integrity] self-test OK — 8 mutações detectadas, 5 controle(s) negativo(s) limpo(s)
+[check-view-integrity] 9 app(s) · 49 arquivo(s) varrido(s) — 31 fragmento(s), 3 compartilhado(s)
+[check-view-integrity] OK — id único por arquivo E por grupo de runtime, árvore fechada e aggregation do sap.f no namespace certo
+
+{"id":"B136","check":"tools/check-view-integrity.js","baseline":0,"mutante":1,"controle":null,"restaurado":true,"passou":true}
+[check-view-integrity] self-test OK — 8 mutações detectadas, 5 controle(s) negativo(s) limpo(s)
+[check-view-integrity] 9 app(s) · 49 arquivo(s) varrido(s) — 31 fragmento(s), 3 compartilhado(s)
+[check-view-integrity] FALHA — 1 problema(s):
+    ctx-rules/view/RuleObjectPage.view.xml:19 — <ObjectPageLayout> liga busy e não declara busyIndicatorDelay="0" (norma §11): o indicador só aparece depois de 1s, e a tela parece travada
+
+{"id":"B139","check":"tools/check-ux.js","baseline":0,"mutante":1,"controle":null,"restaurado":true,"passou":true}
+[check-ux] self-test OK — 16 mutações detectadas
+[check-ux] 9 app(s) · 46 view(s)/fragmento(s) · 35 controller(s)
+[check-ux] FALHA — 1 problema(s):
+    ctx-runs: ext/ExtractionActions.js:403 — MessageToast.show cru (norma §14): use this.toast() do core, ou ApiError.ok() na extensão de Fiori Elements — três nomes para a mesma confirmação é como o usuário deixa de vê-la
+
+{"id":"B103","check":"tools/check-ancoras.js","baseline":0,"mutante":1,"controle":null,"restaurado":true,"passou":true}
+[check-ancoras] self-test OK — 2 mutação(ões) detectada(s), 3 controle(s) negativo(s) limpo(s)
+[check-ancoras] 178 fonte(s) e normas coletadas
+[check-ancoras] FALHA — 1 problema(s):
+    docs/qualidade-ui.md:479: âncora 'apps/ctx-onboarding/webapp/view/Wizard.view.xml:1' não confere o símbolo IllustratedMessage — cite por símbolo, ou declare (símbolo) imediatamente após a âncora e confira a linha
+
+{"id":"B105","check":"tools/check-ancoras.js","baseline":0,"mutante":1,"controle":null,"restaurado":true,"passou":true}
+[check-ancoras] self-test OK — 2 mutação(ões) detectada(s), 3 controle(s) negativo(s) limpo(s)
+[check-ancoras] 178 fonte(s) e normas coletadas
+[check-ancoras] FALHA — 1 problema(s):
+    apps/ctx-onboarding/webapp/model/models.js:218: âncora 'apps/ctx-matrices/webapp/controller/MatrixObjectPage.controller.js:1' não confere o símbolo setSizeLimit — cite por símbolo, ou declare (símbolo) imediatamente após a âncora e confira a linha
+
+{"id":"B128","check":"tools/check-modelo-sem-leitor.js","baseline":0,"mutante":1,"controle":0,"restaurado":true,"passou":true}
+[check-modelo-sem-leitor] self-test OK — 5 mutação(ões) detectada(s), 3 controle(s) negativo(s) limpo(s)
+[check-modelo-sem-leitor] 118 fonte(s) JS/XML
+[check-modelo-sem-leitor] FALHA — 1 problema(s):
+    apps/ctx-onboarding/webapp/controller/Sonda128.js:1: caminho '/naoLido128' escrito sem leitor — remova a escrita, dê-lhe binding/leitura, ou declare MODELO-SEM-LEITOR: motivo ao lado
+
+CONTROLE
+[check-modelo-sem-leitor] self-test OK — 5 mutação(ões) detectada(s), 3 controle(s) negativo(s) limpo(s)
+[check-modelo-sem-leitor] 118 fonte(s) JS/XML
+[check-modelo-sem-leitor] OK — escritas e projeções literais têm leitor
+
+{"id":"B129","check":"tools/check-modelo-sem-leitor.js","baseline":0,"mutante":1,"controle":null,"restaurado":true,"passou":true}
+[check-modelo-sem-leitor] self-test OK — 5 mutação(ões) detectada(s), 3 controle(s) negativo(s) limpo(s)
+[check-modelo-sem-leitor] 118 fonte(s) JS/XML
+[check-modelo-sem-leitor] FALHA — 1 problema(s):
+    apps/ctx-onboarding/webapp/controller/Sonda129.js:1: campo 'sondaSemLeitor129' no $select sem leitor — remova a projeção sem uso, dê-lhe leitor, ou declare SELECT-SEM-LEITOR: motivo ao lado
+
+{"id":"B130","check":"tools/check-modelo-sem-leitor.js","baseline":0,"mutante":1,"controle":0,"restaurado":true,"passou":true}
+[check-modelo-sem-leitor] self-test OK — 5 mutação(ões) detectada(s), 3 controle(s) negativo(s) limpo(s)
+[check-modelo-sem-leitor] 118 fonte(s) JS/XML
+[check-modelo-sem-leitor] FALHA — 2 problema(s):
+    apps/ctx-rules/webapp/controller/Sonda130.js:1: caminho '/totalSonda130' escrito sem leitor — remova a escrita, dê-lhe binding/leitura, ou declare MODELO-SEM-LEITOR: motivo ao lado
+    apps/ctx-rules/webapp/controller/Sonda130.js:1: caminho '/shownSonda130' escrito sem leitor — remova a escrita, dê-lhe binding/leitura, ou declare MODELO-SEM-LEITOR: motivo ao lado
+
+CONTROLE
+[check-modelo-sem-leitor] self-test OK — 5 mutação(ões) detectada(s), 3 controle(s) negativo(s) limpo(s)
+[check-modelo-sem-leitor] 118 fonte(s) JS/XML
+[check-modelo-sem-leitor] OK — escritas e projeções literais têm leitor
+
+{"id":"B131","check":"tools/check-modelo-sem-leitor.js","baseline":0,"mutante":1,"controle":null,"restaurado":true,"passou":true}
+[check-modelo-sem-leitor] self-test OK — 5 mutação(ões) detectada(s), 3 controle(s) negativo(s) limpo(s)
+[check-modelo-sem-leitor] 118 fonte(s) JS/XML
+[check-modelo-sem-leitor] FALHA — 1 problema(s):
+    apps/ctx-rules/webapp/controller/Sonda131.js:1: caminho '/typeHasNoSourceSonda131' escrito sem leitor — remova a escrita, dê-lhe binding/leitura, ou declare MODELO-SEM-LEITOR: motivo ao lado
+
+{"id":"B144","check":"tools/check-amd-unused.js","baseline":0,"mutante":1,"controle":0,"restaurado":true,"passou":true}
+[check-amd-unused] self-test OK — 3 mutação(ões) detectada(s), 2 controle(s) negativo(s) limpo(s)
+[check-amd-unused] 67 fonte(s) JS canônica(s)
+[check-amd-unused] FALHA — 1 problema(s):
+    apps/ctx-onboarding/webapp/controller/Sonda144.js:1: dependência AMD 'sap/ui/model/json/JSONModel' (JSONModel) sem uso — remova a dependência e o parâmetro, ou declare AMD-EFEITO-COLATERAL: motivo ao lado
+
+CONTROLE
+[check-amd-unused] self-test OK — 3 mutação(ões) detectada(s), 2 controle(s) negativo(s) limpo(s)
+[check-amd-unused] 67 fonte(s) JS canônica(s)
+[check-amd-unused] OK — toda dependência AMD nomeada tem consumidor
+
+{"id":"B147","check":"tools/check-membros-sem-uso.js","baseline":0,"mutante":1,"controle":0,"restaurado":true,"passou":true}
+[check-membros-sem-uso] self-test OK — 4 mutação(ões) detectada(s), 5 controle(s) negativo(s) limpo(s)
+[check-membros-sem-uso] 104 fonte(s) JS canônica(s)
+[check-membros-sem-uso] FALHA — 1 problema(s):
+    tools/sonda147.js:1: campo registrado 'campoSemLeitor147' sem leitor — remova a superfície, dê-lhe um consumidor, ou declare MEMBRO-SEM-LEITOR: motivo ao lado
+
+CONTROLE
+[check-membros-sem-uso] self-test OK — 4 mutação(ões) detectada(s), 5 controle(s) negativo(s) limpo(s)
+[check-membros-sem-uso] 104 fonte(s) JS canônica(s)
+[check-membros-sem-uso] OK — superfícies observáveis têm consumidor
+
+{"id":"B148","check":"tools/check-membros-sem-uso.js","baseline":0,"mutante":1,"controle":0,"restaurado":true,"passou":true}
+[check-membros-sem-uso] self-test OK — 4 mutação(ões) detectada(s), 5 controle(s) negativo(s) limpo(s)
+[check-membros-sem-uso] 104 fonte(s) JS canônica(s)
+[check-membros-sem-uso] FALHA — 2 problema(s):
+    tools/sonda148.js:1: campo registrado 'fragmentoSonda148' sem leitor — remova a superfície, dê-lhe um consumidor, ou declare MEMBRO-SEM-LEITOR: motivo ao lado
+    tools/sonda148.js:1: variável coletada 'oDlg' sem leitor — remova a superfície, dê-lhe um consumidor, ou declare MEMBRO-SEM-LEITOR: motivo ao lado
+
+CONTROLE
+[check-membros-sem-uso] self-test OK — 4 mutação(ões) detectada(s), 5 controle(s) negativo(s) limpo(s)
+[check-membros-sem-uso] 104 fonte(s) JS canônica(s)
+[check-membros-sem-uso] OK — superfícies observáveis têm consumidor
+
+{"id":"B150","check":"tools/check-membros-sem-uso.js","baseline":0,"mutante":1,"controle":null,"restaurado":true,"passou":true}
+[check-membros-sem-uso] self-test OK — 4 mutação(ões) detectada(s), 5 controle(s) negativo(s) limpo(s)
+[check-membros-sem-uso] 104 fonte(s) JS canônica(s)
+[check-membros-sem-uso] FALHA — 1 problema(s):
+    tools/sonda150.js:1: método de dublê 'ctxonboarding/service/Api.getBase' sem leitor — remova a superfície, dê-lhe um consumidor, ou declare MEMBRO-SEM-LEITOR: motivo ao lado
+
+{"id":"B151","check":"tools/check-membros-sem-uso.js","baseline":0,"mutante":1,"controle":0,"restaurado":true,"passou":true}
+[check-membros-sem-uso] self-test OK — 4 mutação(ões) detectada(s), 5 controle(s) negativo(s) limpo(s)
+[check-membros-sem-uso] 104 fonte(s) JS canônica(s)
+[check-membros-sem-uso] FALHA — 1 problema(s):
+    apps/ctx-onboarding/webapp/service/Sonda151.js:1: membro só para teste '_resetTokenSonda151' sem leitor — remova a superfície, dê-lhe um consumidor, ou declare MEMBRO-SEM-LEITOR: motivo ao lado
+
+CONTROLE
+[check-membros-sem-uso] self-test OK — 4 mutação(ões) detectada(s), 5 controle(s) negativo(s) limpo(s)
+[check-membros-sem-uso] 105 fonte(s) JS canônica(s)
+[check-membros-sem-uso] OK — superfícies observáveis têm consumidor
+
+{"id":"B152","check":"tools/check-membros-sem-uso.js","baseline":0,"mutante":1,"controle":0,"restaurado":true,"passou":true}
+[check-membros-sem-uso] self-test OK — 4 mutação(ões) detectada(s), 5 controle(s) negativo(s) limpo(s)
+[check-membros-sem-uso] 104 fonte(s) JS canônica(s)
+[check-membros-sem-uso] FALHA — 1 problema(s):
+    tools/sonda152.js:1: variável coletada 'nLinhasSonda152' sem leitor — remova a superfície, dê-lhe um consumidor, ou declare MEMBRO-SEM-LEITOR: motivo ao lado
+
+CONTROLE
+[check-membros-sem-uso] self-test OK — 4 mutação(ões) detectada(s), 5 controle(s) negativo(s) limpo(s)
+[check-membros-sem-uso] 104 fonte(s) JS canônica(s)
+[check-membros-sem-uso] OK — superfícies observáveis têm consumidor

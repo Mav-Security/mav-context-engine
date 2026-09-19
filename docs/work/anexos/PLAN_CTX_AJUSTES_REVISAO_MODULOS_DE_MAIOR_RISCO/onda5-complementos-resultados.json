@@ -1,0 +1,44 @@
+[
+  {
+    "id": "A81",
+    "baseline": 0,
+    "mutante": 1,
+    "restaurado": true,
+    "passou": true
+  },
+  {
+    "id": "A134-422",
+    "baseline": 0,
+    "mutante": 1,
+    "restaurado": true,
+    "passou": true
+  },
+  {
+    "id": "A83-execucao",
+    "baseline": 0,
+    "mutante": 1,
+    "restaurado": true,
+    "passou": true
+  },
+  {
+    "id": "B103-deslocamento",
+    "baseline": 0,
+    "mutante": 1,
+    "restaurado": true,
+    "passou": true
+  },
+  {
+    "id": "B105-deslocamento",
+    "baseline": 0,
+    "mutante": 1,
+    "restaurado": true,
+    "passou": true
+  },
+  {
+    "id": "A149-indice",
+    "baseline": 0,
+    "mutante": 1,
+    "restaurado": true,
+    "passou": true
+  }
+]

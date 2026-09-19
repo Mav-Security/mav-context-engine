@@ -1,0 +1,343 @@
+# Medição de risco — `backend` (srv, mtx, db; churn desde 2026-07-01; 2026-09-14)
+
+Comando: `node scripts/medir-risco-revisao.js C:\Users\Vinicius\AppData\Local\Temp\ctx-onda5-sondas-WZ1lsu\backend srv mtx db --since=2026-07-01` · HEAD `?` · working tree: 0 entrada(s) fora do HEAD.
+Git indisponível: churn e estado da árvore aparecem como `n/d`; ausência de informação não significa zero mudanças.
+
+Convenções: linhas = `wc -l`; suítes = as que exercitam o módulo, lido o código da suíte sem comentários (biblioteca: carregam por `require`/`import`; executável de `scripts/`/`tools/`: citam o caminho; front-end: caminho ou nome); promessas = linhas com um termo da lista `PROMESSA`; `catch` que engole = heurístico. Detalhes no cabeçalho do script.
+
+## A. Código — top 2 por linhas
+
+| arquivo | linhas | funcs | prof | catch total/engole | .then/.catch | env | marcadores | promessas (linhas) | suítes que o exercitam | churn | git |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| `srv/service.js` | 3049 | 86 | 8 | 23/3 | 1/1 | 0 | 0 | 115 | 0 | n/d | n/d |
+| `srv/ai-service.js` | 1723 | 43 | 7 | 8/4 | 0/0 | 0 | 1 | 55 | 0 | n/d | n/d |
+
+## B. Código sem NENHUMA suíte que o exercite (≥ 80 linhas; convenção da coluna de suítes)
+
+- `srv/service.js` (3049 linhas, churn n/d, git n/d)
+- `srv/ai-service.js` (1723 linhas, churn n/d, git n/d)
+- `srv/lib/ai/context-builder-scoped.js` (1428 linhas, churn n/d, git n/d)
+- `srv/lib/classifier.js` (1165 linhas, churn n/d, git n/d)
+- `db/schema.cds` (1139 linhas, churn n/d, git n/d)
+- `srv/connectors/normalize.js` (1021 linhas, churn n/d, git n/d)
+- `srv/lib/errors.js` (988 linhas, churn n/d, git n/d)
+- `srv/lib/ai/analysis-planner.js` (949 linhas, churn n/d, git n/d)
+- `srv/lib/extract/exporter.js` (735 linhas, churn n/d, git n/d)
+- `srv/lib/retention.js` (686 linhas, churn n/d, git n/d)
+- `srv/service.cds` (686 linhas, churn n/d, git n/d)
+- `srv/lib/rule-evaluator.js` (648 linhas, churn n/d, git n/d)
+- `srv/connectors/archive.js` (623 linhas, churn n/d, git n/d)
+- `srv/lib/notify/digest.js` (601 linhas, churn n/d, git n/d)
+- `srv/lib/pack-sync.js` (590 linhas, churn n/d, git n/d)
+- `srv/lib/content-packs.js` (528 linhas, churn n/d, git n/d)
+- `srv/lib/destinations.js` (498 linhas, churn n/d, git n/d)
+- `srv/lib/tenant-storage.js` (429 linhas, churn n/d, git n/d)
+- `srv/connectors/scan.js` (373 linhas, churn n/d, git n/d)
+- `srv/connectors/check.js` (360 linhas, churn n/d, git n/d)
+- `srv/lib/ai/orchestration.js` (351 linhas, churn n/d, git n/d)
+- `srv/worker/loop.js` (349 linhas, churn n/d, git n/d)
+- `srv/lib/job-queue.js` (341 linhas, churn n/d, git n/d)
+- `srv/lib/extract/janitor.js` (331 linhas, churn n/d, git n/d)
+- `srv/lib/credit.js` (328 linhas, churn n/d, git n/d)
+- `srv/ai-service.cds` (325 linhas, churn n/d, git n/d)
+- `srv/connectors/watchdog.js` (294 linhas, churn n/d, git n/d)
+- `srv/lib/referential-integrity.js` (288 linhas, churn n/d, git n/d)
+- `srv/lib/notify/renderer.js` (274 linhas, churn n/d, git n/d)
+- `srv/connectors/push.js` (269 linhas, churn n/d, git n/d)
+- `srv/lib/platform-reader.js` (258 linhas, churn n/d, git n/d)
+- `srv/worker/index.js` (246 linhas, churn n/d, git n/d)
+- `mtx/sidecar/lib/lifecycle.js` (226 linhas, churn n/d, git n/d)
+- `mtx/sidecar/lib/platform.js` (215 linhas, churn n/d, git n/d)
+- `srv/lib/system-types.js` (211 linhas, churn n/d, git n/d)
+- `srv/lib/i18n-content.js` (201 linhas, churn n/d, git n/d)
+- `srv/lib/aggregate-matcher.js` (200 linhas, churn n/d, git n/d)
+- `srv/connectors/cf-events.js` (198 linhas, churn n/d, git n/d)
+- `srv/lib/ai/context-builder.js` (186 linhas, churn n/d, git n/d)
+- `srv/lib/ai/redactor.js` (184 linhas, churn n/d, git n/d)
+- `srv/lib/ai/metering.js` (162 linhas, churn n/d, git n/d)
+- `srv/lib/ai/model-policy.js` (161 linhas, churn n/d, git n/d)
+- `srv/lib/matrices.js` (160 linhas, churn n/d, git n/d)
+- `srv/connectors/auditlog.js` (159 linhas, churn n/d, git n/d)
+- `srv/lib/notify/mail-channel.js` (158 linhas, churn n/d, git n/d)
+- `srv/lib/tenant-plan.js` (158 linhas, churn n/d, git n/d)
+- `srv/lib/tenant-settings-registry.js` (153 linhas, churn n/d, git n/d)
+- `srv/lib/extract/excel.js` (152 linhas, churn n/d, git n/d)
+- `srv/lib/rule-definition.js` (135 linhas, churn n/d, git n/d)
+- `srv/connectors/ingest.js` (126 linhas, churn n/d, git n/d)
+- `mtx/sidecar/lib/ai-rg.js` (122 linhas, churn n/d, git n/d)
+- `srv/lib/rule-attributes.js` (98 linhas, churn n/d, git n/d)
+- `srv/lib/extract/ndjson.js` (95 linhas, churn n/d, git n/d)
+- `srv/connectors/index.js` (91 linhas, churn n/d, git n/d)
+- `srv/worker/health.js` (91 linhas, churn n/d, git n/d)
+- `srv/lib/messages.js` (83 linhas, churn n/d, git n/d)
+
+## C. `catch` que engole — arquivo, linha e as 2 primeiras linhas do corpo (classificar: intencional × silêncio)
+
+- `srv/lib/classifier.js` — 8 de 13
+    - :152 `logger.warn?.(                                                                                        ); ⏎ ret`
+    - :184 `logger.debug?.(                                                                                               `
+    - :198 `logger.debug?.(                                                                                              )`
+    - :294 `logger.warn?.(                                                                                         );`
+    - :839 `await db.run(UPDATE(EVENTS).set({ classifiedAt: cds_now }).where({ ID: event.ID, classifiedAt: null })); ⏎ con`
+    - :876 `logger.warn?.(                                                                                      ); ⏎ if (m`
+    - :946 `distintos = new Set(); ⏎ logger.warn?.(                                                                       `
+    - :1122 `logger.error?.(                                                                                               `
+- `srv/connectors/archive.js` — 6 de 10
+    - :280 `logger.warn?.(                                                               );`
+    - :330 `payload = {};`
+    - :477 `(vazio)`
+    - :578 `const v = env(e); ⏎ return out(false,              , v.code, v.message);`
+    - :586 `const v = env(e); ⏎ return out(false,         , v.code, v.message);`
+    - :610 `(vazio)`
+- `srv/lib/extract/exporter.js` — 5 de 9
+    - :137 `return {};`
+    - :140 `return {};`
+    - :269 `(vazio)`
+    - :391 `return null;`
+    - :617 `logger.warn?.(                                                    );`
+- `srv/lib/extract/janitor.js` — 5 de 5
+    - :99 `payload = {};`
+    - :123 `payload = {};`
+    - :144 `logger.warn?.(                                                                                          ); ⏎ r`
+    - :312 `logger.warn?.(                                                              );`
+    - :317 `logger.warn?.(                                                           );`
+- `srv/worker/loop.js` — 5 de 7
+    - :143 `logger.warn(                                  , e.message);`
+    - :229 `logger.warn(                                              , e.message);`
+    - :253 `logger.warn(                                               , e.message);`
+    - :316 `logger.warn(                                                   , e.message);`
+    - :339 `logger.warn(                                       , e.message);`
+- `srv/ai-service.js` — 4 de 8
+    - :261 `(vazio)`
+    - :453 `logger.warn?.(                                                                            ); ⏎ return null;`
+    - :520 `logger.warn?.(                                                                                     ); ⏎ return`
+    - :555 `return degradado;`
+- `mtx/sidecar/lib/ai-rg.js` — 4 de 4
+    - :36 `return null;`
+    - :43 `dados = texto.slice(0, 200);`
+    - :94 `logger.warn?.(                                                ); ⏎ return false;`
+    - :116 `logger.warn?.(                                                ); ⏎ return false;`
+- `mtx/sidecar/lib/lifecycle.js` — 4 de 4
+    - :78 `logger.warn(                                         , e.message);`
+    - :163 `logger.warn(                                                                       , e.message);`
+    - :190 `if (e?.statusCode === 404 || e?.status === 404) { ⏎ `
+    - :200 `(vazio)`
+- `srv/lib/ai/analysis-planner.js` — 3 de 3
+    - :332 `return null;`
+    - :391 `logger.warn?.(                                                                                          ); ⏎ r`
+    - :930 `nota(notas,                    , { detail: String((e && e.message) || e).slice(0, 200) }); ⏎ return {`
+- `srv/lib/ai/orchestration.js` — 3 de 6
+    - :74 `return String(v).slice(0, n);`
+    - :285 `logger.warn?.(                                                              );`
+    - :320 `logger.warn?.(                                                                                       );`
+- `srv/lib/rule-definition.js` — 3 de 3
+    - :49 `return null;`
+    - :66 `return null;`
+    - :128 `return rule.value;`
+- `srv/service.js` — 3 de 23
+    - :155 `return null;`
+    - :1247 `continue;`
+    - :1266 `continue;`
+- `srv/lib/ai/context-builder.js` — 2 de 2
+    - :79 `return null;`
+    - :127 `norm = null;`
+- `srv/lib/ai/metering.js` — 2 de 3
+    - :135 `logger.warn?.(                                                                              );`
+    - :149 `logger.warn?.(                                                                                  );`
+- `srv/lib/credit.js` — 2 de 2
+    - :239 `logger?.warn?.(                                                                          );`
+    - :307 `statusCache.delete(tenant); ⏎ logger.warn?.(                                                               );`
+- `srv/lib/matrices.js` — 2 de 2
+    - :61 `return null;`
+    - :127 `logger.warn?.(                                                                                                `
+- `srv/lib/messages.js` — 2 de 2
+    - :56 `_bundles = null;`
+    - :64 `_cds = null;`
+- `srv/lib/notify/digest.js` — 2 de 3
+    - :405 `payload = {};`
+    - :494 `firstError = firstError || e; ⏎ logger.error?.(                                                         );`
+- `srv/lib/platform-reader.js` — 2 de 4
+    - :73 `(vazio)`
+    - :92 `(vazio)`
+- `srv/lib/retention.js` — 2 de 2
+    - :409 `logger.warn?.(                                                                                        );`
+    - :596 `payload = {};`
+- `srv/lib/rule-evaluator.js` — 2 de 5
+    - :237 `_warn(ctx,                                           ); ⏎ return false;`
+    - :256 `_warn(ctx,                                           ); ⏎ return false;`
+- `srv/connectors/ingest.js` — 1 de 2
+    - :70 `payload = {};`
+- `srv/connectors/normalize.js` — 1 de 1
+    - :177 `return null;`
+- `srv/connectors/scan.js` — 1 de 2
+    - :300 `logger.warn?.(                                                                                         );`
+- `srv/lib/ai/context-builder-scoped.js` — 1 de 1
+    - :702 `norm = null;`
+- `srv/lib/destinations.js` — 1 de 3
+    - :365 `return null;`
+- `srv/lib/errors.js` — 1 de 1
+    - :336 `(vazio)`
+- `srv/lib/extract/excel.js` — 1 de 1
+    - :71 `text = String(value);`
+- `srv/lib/notify/renderer.js` — 1 de 1
+    - :153 `n = {};`
+- `srv/lib/tenant-plan.js` — 1 de 1
+    - :99 `logger.warn?.( ⏎ +`
+
+Total: 80 bloco(s) — 80 em código de produção, 0 em suítes, `scripts/` e `tools/`.
+
+## D. Dependências AMD declaradas e não usadas (`sap.ui.define`, corpo sem comentários)
+
+Total: 0.
+
+## E. Exports sem consumidor externo (`srv/`, `mtx/`)
+
+### E1. MORTOS — sem chamada em produção, teste ou no próprio módulo (18)
+- `srv/connectors/index.js` → `IMPLEMENTED_CONNECTOR_TYPES`
+- `srv/lib/ai/orchestration.js` → `_clearDeploymentCache`
+- `srv/lib/ai/resource-groups.js` → `_clearConfirmed`
+- `srv/lib/content-packs.js` → `_setPacksDir`
+- `srv/lib/destinations.js` → `uaaDomain`
+- `srv/lib/destinations.js` → `_setLookup`
+- `srv/lib/destinations.js` → `_setListLookup`
+- `srv/lib/destinations.js` → `_setServiceToken`
+- `srv/lib/destinations.js` → `_setUaaDomain`
+- `srv/lib/job-queue.js` → `TABLE`
+- `srv/lib/job-queue.js` → `getById`
+- `srv/lib/messages.js` → `_resetForTests`
+- `srv/lib/platform-reader.js` → `T_TENANT_SETTINGS`
+- `srv/lib/referential-integrity.js` → `COMPOSITION_KEPT`
+- `srv/lib/retention.js` → `RETENTION_EXEMPT`
+- `srv/lib/system-types.js` → `assertCatalogTranslated`
+- `srv/lib/tenant-storage.js` → `_setClient`
+- `srv/lib/tenant-storage.js` → `_resetClient`
+
+### E2. SÓ-TESTE — nenhum consumidor de produção; só suítes o chamam (0)
+
+### E3. INTERNOS — exportados sem consumidor externo, usados só dentro do módulo (94)
+
+### E4. Por arquivo — exports sem consumidor de produção (E1 + E2 + E3)
+
+| arquivo | exports | sem consumidor de produção | mortos | só-teste | internos |
+|---|---|---|---|---|---|
+| `srv/connectors/normalize.js` | 13 | 8 | 0 | 0 | 8 |
+| `srv/lib/notify/digest.js` | 11 | 8 | 0 | 0 | 8 |
+| `srv/lib/ai/analysis-planner.js` | 16 | 7 | 0 | 0 | 7 |
+| `srv/lib/ai/context-builder-scoped.js` | 15 | 6 | 0 | 0 | 6 |
+| `srv/lib/destinations.js` | 15 | 6 | 5 | 0 | 1 |
+| `srv/lib/referential-integrity.js` | 10 | 6 | 1 | 0 | 5 |
+| `srv/lib/rule-evaluator.js` | 9 | 6 | 0 | 0 | 6 |
+| `srv/lib/extract/exporter.js` | 9 | 4 | 0 | 0 | 4 |
+| `srv/lib/job-queue.js` | 13 | 4 | 2 | 0 | 2 |
+| `srv/connectors/check.js` | 4 | 3 | 0 | 0 | 3 |
+| `srv/lib/content-packs.js` | 15 | 3 | 1 | 0 | 2 |
+| `srv/lib/credit.js` | 8 | 3 | 0 | 0 | 3 |
+| `srv/lib/i18n-content.js` | 6 | 3 | 0 | 0 | 3 |
+| `srv/lib/pack-sync.js` | 8 | 3 | 0 | 0 | 3 |
+| `srv/lib/retention.js` | 7 | 3 | 1 | 0 | 2 |
+| `srv/lib/system-types.js` | 9 | 3 | 1 | 0 | 2 |
+| `srv/lib/tenant-storage.js` | 13 | 3 | 2 | 0 | 1 |
+| `mtx/sidecar/lib/lifecycle.js` | 5 | 3 | 0 | 0 | 3 |
+| `srv/connectors/scan.js` | 6 | 2 | 0 | 0 | 2 |
+| `srv/lib/ai/orchestration.js` | 5 | 2 | 1 | 0 | 1 |
+| `srv/lib/errors.js` | 70 | 2 | 0 | 0 | 2 |
+| `srv/lib/extract/excel.js` | 4 | 2 | 0 | 0 | 2 |
+| `srv/lib/messages.js` | 3 | 2 | 1 | 0 | 1 |
+| `srv/lib/notify/mail-channel.js` | 3 | 2 | 0 | 0 | 2 |
+| `srv/lib/rule-attributes.js` | 4 | 2 | 0 | 0 | 2 |
+| `srv/connectors/index.js` | 2 | 1 | 1 | 0 | 0 |
+| `srv/connectors/push.js` | 5 | 1 | 0 | 0 | 1 |
+| `srv/connectors/watchdog.js` | 2 | 1 | 0 | 0 | 1 |
+| `srv/lib/aggregate-matcher.js` | 10 | 1 | 0 | 0 | 1 |
+| `srv/lib/ai/metering.js` | 4 | 1 | 0 | 0 | 1 |
+| `srv/lib/ai/resource-groups.js` | 2 | 1 | 1 | 0 | 0 |
+| `srv/lib/classifier.js` | 3 | 1 | 0 | 0 | 1 |
+| `srv/lib/matrices.js` | 8 | 1 | 0 | 0 | 1 |
+| `srv/lib/notify/renderer.js` | 2 | 1 | 0 | 0 | 1 |
+| `srv/lib/notify/sanitize.js` | 4 | 1 | 0 | 0 | 1 |
+| `srv/lib/platform-reader.js` | 3 | 1 | 1 | 0 | 0 |
+| `srv/lib/rule-definition.js` | 2 | 1 | 0 | 0 | 1 |
+| `srv/lib/tenant-identifiers.js` | 3 | 1 | 0 | 0 | 1 |
+| `srv/worker/health.js` | 2 | 1 | 0 | 0 | 1 |
+| `srv/worker/index.js` | 1 | 1 | 0 | 0 | 1 |
+| `mtx/sidecar/lib/platform.js` | 11 | 1 | 0 | 0 | 1 |
+
+## F. Suítes — top 15 por linhas
+
+
+## G. Working tree — arquivos das pastas medidas fora do HEAD
+
+- n/d `srv/ai-service.cds`
+- n/d `srv/ai-service.js`
+- n/d `srv/connectors/archive.js`
+- n/d `srv/connectors/auditlog.js`
+- n/d `srv/connectors/cf-events.js`
+- n/d `srv/connectors/check.js`
+- n/d `srv/connectors/index.js`
+- n/d `srv/connectors/ingest.js`
+- n/d `srv/connectors/normalize.js`
+- n/d `srv/connectors/push.js`
+- n/d `srv/connectors/readers.js`
+- n/d `srv/connectors/scan.js`
+- n/d `srv/connectors/watchdog.js`
+- n/d `srv/lib/aggregate-matcher.js`
+- n/d `srv/lib/ai/analysis-planner.js`
+- n/d `srv/lib/ai/context-builder-scoped.js`
+- n/d `srv/lib/ai/context-builder.js`
+- n/d `srv/lib/ai/metering.js`
+- n/d `srv/lib/ai/model-policy.js`
+- n/d `srv/lib/ai/orchestration.js`
+- n/d `srv/lib/ai/prompt-registry.js`
+- n/d `srv/lib/ai/redactor.js`
+- n/d `srv/lib/ai/resource-groups.js`
+- n/d `srv/lib/classifier.js`
+- n/d `srv/lib/content-packs.js`
+- n/d `srv/lib/credit-weights.js`
+- n/d `srv/lib/credit.js`
+- n/d `srv/lib/criticality.js`
+- n/d `srv/lib/destinations.js`
+- n/d `srv/lib/env-num.js`
+- n/d `srv/lib/errors.js`
+- n/d `srv/lib/extract/excel.js`
+- n/d `srv/lib/extract/exporter.js`
+- n/d `srv/lib/extract/janitor.js`
+- n/d `srv/lib/extract/ndjson.js`
+- n/d `srv/lib/i18n-content.js`
+- n/d `srv/lib/job-queue.js`
+- n/d `srv/lib/matrices.js`
+- n/d `srv/lib/messages.js`
+- n/d `srv/lib/notify/channels.js`
+- n/d `srv/lib/notify/digest.js`
+- n/d `srv/lib/notify/mail-channel.js`
+- n/d `srv/lib/notify/renderer.js`
+- n/d `srv/lib/notify/sanitize.js`
+- n/d `srv/lib/pack-sync.js`
+- n/d `srv/lib/platform-reader.js`
+- n/d `srv/lib/referential-integrity.js`
+- n/d `srv/lib/retention.js`
+- n/d `srv/lib/rule-attributes.js`
+- n/d `srv/lib/rule-definition.js`
+- n/d `srv/lib/rule-evaluator.js`
+- n/d `srv/lib/strict-payload.js`
+- n/d `srv/lib/system-types.js`
+- n/d `srv/lib/tenant-identifiers.js`
+- n/d `srv/lib/tenant-plan.js`
+- n/d `srv/lib/tenant-settings-registry.js`
+- n/d `srv/lib/tenant-storage.js`
+- n/d `srv/server.js`
+- n/d `srv/service.cds`
+- n/d `srv/service.js`
+- n/d `srv/worker/executors.js`
+- n/d `srv/worker/health.js`
+- n/d `srv/worker/index.js`
+- n/d `srv/worker/loop.js`
+- n/d `srv/worker/policies.js`
+- n/d `srv/worker/telemetry.js`
+- n/d `mtx/sidecar/lib/ai-rg.js`
+- n/d `mtx/sidecar/lib/env.js`
+- n/d `mtx/sidecar/lib/lifecycle.js`
+- n/d `mtx/sidecar/lib/platform-conn.js`
+- n/d `mtx/sidecar/lib/platform.js`
+- n/d `mtx/sidecar/server.js`
+- n/d `db/data-privacy.cds`
+- n/d `db/schema.cds`

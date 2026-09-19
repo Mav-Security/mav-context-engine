@@ -382,17 +382,163 @@
         "title": "DownloadUrl",
         "type": "object"
       },
+      "MainService.DryRunContext": {
+        "properties": {
+          "kind": {
+            "maxLength": 10,
+            "nullable": true,
+            "type": "string"
+          },
+          "ruleVersion": {
+            "format": "int32",
+            "nullable": true,
+            "type": "integer"
+          },
+          "sampleSize": {
+            "format": "int32",
+            "nullable": true,
+            "type": "integer"
+          },
+          "source": {
+            "example": "01234567-89ab-cdef-0123-456789abcdef",
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "windowFrom": {
+            "example": "2017-04-13T15:51:04.0000000Z",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "windowTo": {
+            "example": "2017-04-13T15:51:04.0000000Z",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "title": "DryRunContext",
+        "type": "object"
+      },
+      "MainService.DryRunExplainedNode": {
+        "properties": {
+          "field": {
+            "maxLength": 200,
+            "nullable": true,
+            "type": "string"
+          },
+          "nodeType": {
+            "maxLength": 10,
+            "nullable": true,
+            "type": "string"
+          },
+          "op": {
+            "maxLength": 20,
+            "nullable": true,
+            "type": "string"
+          },
+          "path": {
+            "maxLength": 200,
+            "nullable": true,
+            "type": "string"
+          },
+          "present": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "result": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "valueField": {
+            "maxLength": 200,
+            "nullable": true,
+            "type": "string"
+          },
+          "valueFieldPresent": {
+            "nullable": true,
+            "type": "boolean"
+          }
+        },
+        "title": "DryRunExplainedNode",
+        "type": "object"
+      },
+      "MainService.DryRunExplanation": {
+        "properties": {
+          "event": {
+            "example": "01234567-89ab-cdef-0123-456789abcdef",
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "nodes": {
+            "items": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/MainService.DryRunExplainedNode"
+                }
+              ],
+              "nullable": true
+            },
+            "type": "array"
+          },
+          "result": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "sampleIndex": {
+            "format": "int32",
+            "nullable": true,
+            "type": "integer"
+          }
+        },
+        "title": "DryRunExplanation",
+        "type": "object"
+      },
       "MainService.DryRunResult": {
         "properties": {
+          "context": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MainService.DryRunContext"
+              }
+            ],
+            "nullable": true
+          },
           "evaluated": {
             "format": "int32",
             "nullable": true,
             "type": "integer"
           },
+          "explanations": {
+            "items": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/MainService.DryRunExplanation"
+                }
+              ],
+              "nullable": true
+            },
+            "type": "array"
+          },
           "matched": {
             "format": "int32",
             "nullable": true,
             "type": "integer"
+          },
+          "notified": {
+            "format": "int32",
+            "nullable": true,
+            "type": "integer"
+          },
+          "policy": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MainService.EffectivePolicy"
+              }
+            ],
+            "nullable": true
           },
           "sample": {
             "items": {
@@ -404,6 +550,11 @@
               "nullable": true
             },
             "type": "array"
+          },
+          "suppressed": {
+            "format": "int32",
+            "nullable": true,
+            "type": "integer"
           },
           "truncated": {
             "nullable": true,
@@ -431,9 +582,100 @@
             "format": "date-time",
             "nullable": true,
             "type": "string"
+          },
+          "sampleIndex": {
+            "format": "int32",
+            "nullable": true,
+            "type": "integer"
           }
         },
         "title": "DryRunSample",
+        "type": "object"
+      },
+      "MainService.DryRunSourceOption": {
+        "properties": {
+          "connectorType": {
+            "maxLength": 30,
+            "nullable": true,
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 350,
+            "nullable": true,
+            "type": "string"
+          },
+          "source": {
+            "example": "01234567-89ab-cdef-0123-456789abcdef",
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "sourceName": {
+            "maxLength": 200,
+            "nullable": true,
+            "type": "string"
+          },
+          "system": {
+            "example": "01234567-89ab-cdef-0123-456789abcdef",
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "systemName": {
+            "maxLength": 120,
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "title": "DryRunSourceOption",
+        "type": "object"
+      },
+      "MainService.EffectivePolicy": {
+        "properties": {
+          "cooldownMinutes": {
+            "format": "int32",
+            "nullable": true,
+            "type": "integer"
+          },
+          "cooldownMinutesSource": {
+            "maxLength": 10,
+            "nullable": true,
+            "type": "string"
+          },
+          "criticality": {
+            "maxLength": 10,
+            "nullable": true,
+            "type": "string"
+          },
+          "criticalitySource": {
+            "maxLength": 10,
+            "nullable": true,
+            "type": "string"
+          },
+          "notify": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "notifySource": {
+            "maxLength": 10,
+            "nullable": true,
+            "type": "string"
+          },
+          "suppressionKeyFields": {
+            "items": {
+              "maxLength": 60,
+              "nullable": true,
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "suppressionKeyFieldsSource": {
+            "maxLength": 10,
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "title": "EffectivePolicy",
         "type": "object"
       },
       "MainService.Events": {
@@ -623,6 +865,11 @@
             "format": "uuid",
             "type": "string"
           },
+          "actorId": {
+            "maxLength": 255,
+            "nullable": true,
+            "type": "string"
+          },
           "criticality": {
             "enum": [
               "LOW",
@@ -631,6 +878,11 @@
               "CRITICAL"
             ],
             "maxLength": 10,
+            "type": "string"
+          },
+          "criticalityText": {
+            "maxLength": 10,
+            "nullable": true,
             "type": "string"
           },
           "detectedAt": {
@@ -653,6 +905,11 @@
               }
             ],
             "nullable": true
+          },
+          "matrixName": {
+            "maxLength": 200,
+            "nullable": true,
+            "type": "string"
           },
           "matrix_ID": {
             "example": "01234567-89ab-cdef-0123-456789abcdef",
@@ -677,9 +934,19 @@
           "rule": {
             "$ref": "#/components/schemas/MainService.Rules"
           },
+          "ruleName": {
+            "maxLength": 100,
+            "nullable": true,
+            "type": "string"
+          },
           "rule_ID": {
             "example": "01234567-89ab-cdef-0123-456789abcdef",
             "format": "uuid",
+            "type": "string"
+          },
+          "sourceName": {
+            "maxLength": 200,
+            "nullable": true,
             "type": "string"
           },
           "status": {
@@ -690,6 +957,11 @@
               "NOTIFIED"
             ],
             "maxLength": 12,
+            "type": "string"
+          },
+          "statusText": {
+            "maxLength": 12,
+            "nullable": true,
             "type": "string"
           },
           "versionNo": {
@@ -884,6 +1156,143 @@
         "title": "JobStatusSummary",
         "type": "object"
       },
+      "MainService.MatrixDryRunResult": {
+        "properties": {
+          "active": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "evaluated": {
+            "format": "int32",
+            "nullable": true,
+            "type": "integer"
+          },
+          "firstMatchWins": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "inScope": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "matrix": {
+            "example": "01234567-89ab-cdef-0123-456789abcdef",
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "rules": {
+            "items": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/MainService.MatrixDryRunRule"
+                }
+              ],
+              "nullable": true
+            },
+            "type": "array"
+          },
+          "skippedEntries": {
+            "format": "int32",
+            "nullable": true,
+            "type": "integer"
+          },
+          "source": {
+            "example": "01234567-89ab-cdef-0123-456789abcdef",
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "truncated": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "version": {
+            "format": "int32",
+            "nullable": true,
+            "type": "integer"
+          }
+        },
+        "title": "MatrixDryRunResult",
+        "type": "object"
+      },
+      "MainService.MatrixDryRunRule": {
+        "properties": {
+          "explanations": {
+            "items": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/MainService.DryRunExplanation"
+                }
+              ],
+              "nullable": true
+            },
+            "type": "array"
+          },
+          "matched": {
+            "format": "int32",
+            "nullable": true,
+            "type": "integer"
+          },
+          "name": {
+            "maxLength": 100,
+            "nullable": true,
+            "type": "string"
+          },
+          "notified": {
+            "format": "int32",
+            "nullable": true,
+            "type": "integer"
+          },
+          "policy": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MainService.EffectivePolicy"
+              }
+            ],
+            "nullable": true
+          },
+          "rule": {
+            "example": "01234567-89ab-cdef-0123-456789abcdef",
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "ruleKey": {
+            "maxLength": 60,
+            "nullable": true,
+            "type": "string"
+          },
+          "sample": {
+            "items": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/MainService.DryRunSample"
+                }
+              ],
+              "nullable": true
+            },
+            "type": "array"
+          },
+          "sortOrder": {
+            "format": "int32",
+            "nullable": true,
+            "type": "integer"
+          },
+          "suppressed": {
+            "format": "int32",
+            "nullable": true,
+            "type": "integer"
+          },
+          "versionNo": {
+            "format": "int32",
+            "nullable": true,
+            "type": "integer"
+          }
+        },
+        "title": "MatrixDryRunRule",
+        "type": "object"
+      },
       "MainService.MatrixNotificationTargets": {
         "properties": {
           "ID": {
@@ -1034,6 +1443,11 @@
             "default": 0,
             "format": "int32",
             "type": "integer"
+          },
+          "suppressionKeyFieldsOverride": {
+            "maxLength": 1000,
+            "nullable": true,
+            "type": "string"
           }
         },
         "title": "MatrixRules",
@@ -1079,6 +1493,11 @@
             "default": 0,
             "format": "int32",
             "type": "integer"
+          },
+          "suppressionKeyFieldsOverride": {
+            "maxLength": 1000,
+            "nullable": true,
+            "type": "string"
           }
         },
         "required": [
@@ -1118,6 +1537,11 @@
             "default": 0,
             "format": "int32",
             "type": "integer"
+          },
+          "suppressionKeyFieldsOverride": {
+            "maxLength": 1000,
+            "nullable": true,
+            "type": "string"
           }
         },
         "title": "MatrixRules (for update)",
@@ -1970,6 +2394,10 @@
             "nullable": true,
             "type": "string"
           },
+          "personalData": {
+            "nullable": true,
+            "type": "boolean"
+          },
           "values": {
             "items": {
               "maxLength": 100,
@@ -1980,6 +2408,152 @@
           }
         },
         "title": "RuleAttribute",
+        "type": "object"
+      },
+      "MainService.RuleDefinitionDescription": {
+        "properties": {
+          "errorDetail": {
+            "maxLength": 1000,
+            "nullable": true,
+            "type": "string"
+          },
+          "errorPath": {
+            "maxLength": 200,
+            "nullable": true,
+            "type": "string"
+          },
+          "mode": {
+            "maxLength": 10,
+            "nullable": true,
+            "type": "string"
+          },
+          "referencedFields": {
+            "items": {
+              "maxLength": 60,
+              "nullable": true,
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "summary": {
+            "maxLength": 2000,
+            "nullable": true,
+            "type": "string"
+          },
+          "valid": {
+            "nullable": true,
+            "type": "boolean"
+          }
+        },
+        "title": "RuleDefinitionDescription",
+        "type": "object"
+      },
+      "MainService.RuleDslCapabilities": {
+        "properties": {
+          "aggregateMetrics": {
+            "items": {
+              "maxLength": 20,
+              "nullable": true,
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "listValueOperators": {
+            "items": {
+              "maxLength": 20,
+              "nullable": true,
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "maxDepth": {
+            "format": "int32",
+            "nullable": true,
+            "type": "integer"
+          },
+          "maxFieldNameLength": {
+            "format": "int32",
+            "nullable": true,
+            "type": "integer"
+          },
+          "maxNodes": {
+            "format": "int32",
+            "nullable": true,
+            "type": "integer"
+          },
+          "maxRegexLength": {
+            "format": "int32",
+            "nullable": true,
+            "type": "integer"
+          },
+          "maxWindowMinutes": {
+            "format": "int32",
+            "nullable": true,
+            "type": "integer"
+          },
+          "noValueOperators": {
+            "items": {
+              "maxLength": 20,
+              "nullable": true,
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "numericOperators": {
+            "items": {
+              "maxLength": 20,
+              "nullable": true,
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "regexIgnoreCasePrefix": {
+            "maxLength": 10,
+            "nullable": true,
+            "type": "string"
+          },
+          "thresholdOperators": {
+            "items": {
+              "maxLength": 10,
+              "nullable": true,
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "treeOperators": {
+            "items": {
+              "maxLength": 20,
+              "nullable": true,
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "v1Operators": {
+            "items": {
+              "maxLength": 20,
+              "nullable": true,
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "valueFieldOperators": {
+            "items": {
+              "maxLength": 20,
+              "nullable": true,
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "windowUnits": {
+            "items": {
+              "maxLength": 2,
+              "nullable": true,
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "title": "RuleDslCapabilities",
         "type": "object"
       },
       "MainService.RuleMatrices": {
@@ -2618,6 +3192,11 @@
             "nullable": true,
             "type": "string"
           },
+          "suppressionKeyFields": {
+            "maxLength": 1000,
+            "nullable": true,
+            "type": "string"
+          },
           "value": {
             "maxLength": 1000,
             "nullable": true,
@@ -2732,6 +3311,11 @@
             "nullable": true,
             "type": "string"
           },
+          "suppressionKeyFields": {
+            "maxLength": 1000,
+            "nullable": true,
+            "type": "string"
+          },
           "value": {
             "maxLength": 1000,
             "nullable": true,
@@ -2835,6 +3419,11 @@
           },
           "ruleKey": {
             "maxLength": 60,
+            "nullable": true,
+            "type": "string"
+          },
+          "suppressionKeyFields": {
+            "maxLength": 1000,
             "nullable": true,
             "type": "string"
           },
@@ -5047,7 +5636,19 @@
                   "detectedAt",
                   "detectedAt desc",
                   "notification_ID",
-                  "notification_ID desc"
+                  "notification_ID desc",
+                  "matrixName",
+                  "matrixName desc",
+                  "ruleName",
+                  "ruleName desc",
+                  "actorId",
+                  "actorId desc",
+                  "sourceName",
+                  "sourceName desc",
+                  "statusText",
+                  "statusText desc",
+                  "criticalityText",
+                  "criticalityText desc"
                 ],
                 "type": "string"
               },
@@ -5071,7 +5672,13 @@
                   "criticality",
                   "status",
                   "detectedAt",
-                  "notification_ID"
+                  "notification_ID",
+                  "matrixName",
+                  "ruleName",
+                  "actorId",
+                  "sourceName",
+                  "statusText",
+                  "criticalityText"
                 ],
                 "type": "string"
               },
@@ -5152,7 +5759,13 @@
                   "criticality",
                   "status",
                   "detectedAt",
-                  "notification_ID"
+                  "notification_ID",
+                  "matrixName",
+                  "ruleName",
+                  "actorId",
+                  "sourceName",
+                  "statusText",
+                  "criticalityText"
                 ],
                 "type": "string"
               },
@@ -5496,6 +6109,7 @@
                   "criticality",
                   "connectorType",
                   "cooldownMinutes",
+                  "suppressionKeyFields",
                   "notify",
                   "enabled",
                   "origin",
@@ -6580,7 +7194,9 @@
                   "notifyOverride",
                   "notifyOverride desc",
                   "cooldownMinutesOverride",
-                  "cooldownMinutesOverride desc"
+                  "cooldownMinutesOverride desc",
+                  "suppressionKeyFieldsOverride",
+                  "suppressionKeyFieldsOverride desc"
                 ],
                 "type": "string"
               },
@@ -6602,7 +7218,8 @@
                   "sortOrder",
                   "criticalityOverride",
                   "notifyOverride",
-                  "cooldownMinutesOverride"
+                  "cooldownMinutesOverride",
+                  "suppressionKeyFieldsOverride"
                 ],
                 "type": "string"
               },
@@ -6725,7 +7342,8 @@
                   "sortOrder",
                   "criticalityOverride",
                   "notifyOverride",
-                  "cooldownMinutesOverride"
+                  "cooldownMinutesOverride",
+                  "suppressionKeyFieldsOverride"
                 ],
                 "type": "string"
               },
@@ -6953,6 +7571,7 @@
                   "criticality",
                   "connectorType",
                   "cooldownMinutes",
+                  "suppressionKeyFields",
                   "notify",
                   "enabled",
                   "origin",
@@ -8594,7 +9213,19 @@
                   "detectedAt",
                   "detectedAt desc",
                   "notification_ID",
-                  "notification_ID desc"
+                  "notification_ID desc",
+                  "matrixName",
+                  "matrixName desc",
+                  "ruleName",
+                  "ruleName desc",
+                  "actorId",
+                  "actorId desc",
+                  "sourceName",
+                  "sourceName desc",
+                  "statusText",
+                  "statusText desc",
+                  "criticalityText",
+                  "criticalityText desc"
                 ],
                 "type": "string"
               },
@@ -8618,7 +9249,13 @@
                   "criticality",
                   "status",
                   "detectedAt",
-                  "notification_ID"
+                  "notification_ID",
+                  "matrixName",
+                  "ruleName",
+                  "actorId",
+                  "sourceName",
+                  "statusText",
+                  "criticalityText"
                 ],
                 "type": "string"
               },
@@ -10009,7 +10646,9 @@
                   "notifyOverride",
                   "notifyOverride desc",
                   "cooldownMinutesOverride",
-                  "cooldownMinutesOverride desc"
+                  "cooldownMinutesOverride desc",
+                  "suppressionKeyFieldsOverride",
+                  "suppressionKeyFieldsOverride desc"
                 ],
                 "type": "string"
               },
@@ -10031,7 +10670,8 @@
                   "sortOrder",
                   "criticalityOverride",
                   "notifyOverride",
-                  "cooldownMinutesOverride"
+                  "cooldownMinutesOverride",
+                  "suppressionKeyFieldsOverride"
                 ],
                 "type": "string"
               },
@@ -10890,6 +11530,7 @@
                   "criticality",
                   "connectorType",
                   "cooldownMinutes",
+                  "suppressionKeyFields",
                   "notify",
                   "enabled",
                   "origin",
@@ -11028,6 +11669,8 @@
                   "connectorType desc",
                   "cooldownMinutes",
                   "cooldownMinutes desc",
+                  "suppressionKeyFields",
+                  "suppressionKeyFields desc",
                   "notify",
                   "notify desc",
                   "enabled",
@@ -11071,6 +11714,7 @@
                   "criticality",
                   "connectorType",
                   "cooldownMinutes",
+                  "suppressionKeyFields",
                   "notify",
                   "enabled",
                   "origin",
@@ -11209,6 +11853,7 @@
                   "criticality",
                   "connectorType",
                   "cooldownMinutes",
+                  "suppressionKeyFields",
                   "notify",
                   "enabled",
                   "origin",
@@ -11346,7 +11991,9 @@
                   "notifyOverride",
                   "notifyOverride desc",
                   "cooldownMinutesOverride",
-                  "cooldownMinutesOverride desc"
+                  "cooldownMinutesOverride desc",
+                  "suppressionKeyFieldsOverride",
+                  "suppressionKeyFieldsOverride desc"
                 ],
                 "type": "string"
               },
@@ -11368,7 +12015,8 @@
                   "sortOrder",
                   "criticalityOverride",
                   "notifyOverride",
-                  "cooldownMinutesOverride"
+                  "cooldownMinutesOverride",
+                  "suppressionKeyFieldsOverride"
                 ],
                 "type": "string"
               },
@@ -12799,6 +13447,11 @@
                     "nullable": true,
                     "type": "string"
                   },
+                  "suppressionKeyFields": {
+                    "maxLength": 1000,
+                    "nullable": true,
+                    "type": "string"
+                  },
                   "value": {
                     "maxLength": 1000,
                     "nullable": true,
@@ -13019,6 +13672,50 @@
         ]
       }
     },
+    "/describeRuleDefinition": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "definition": {
+                    "nullable": true,
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "description": "Action parameters"
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/MainService.RuleDefinitionDescription"
+                    }
+                  ],
+                  "nullable": true
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "$ref": "#/components/responses/error"
+          }
+        },
+        "summary": "Invokes action describeRuleDefinition",
+        "tags": [
+          "Service Operations"
+        ]
+      }
+    },
     "/discardDraft": {
       "post": {
         "requestBody": {
@@ -13065,15 +13762,20 @@
         ]
       }
     },
-    "/dryRunRule": {
+    "/dryRunMatrix": {
       "post": {
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
                 "properties": {
-                  "definition": {
-                    "maxLength": 4000,
+                  "explain": {
+                    "nullable": true,
+                    "type": "boolean"
+                  },
+                  "matrix": {
+                    "example": "01234567-89ab-cdef-0123-456789abcdef",
+                    "format": "uuid",
                     "nullable": true,
                     "type": "string"
                   },
@@ -13082,7 +13784,88 @@
                     "nullable": true,
                     "type": "integer"
                   },
+                  "source": {
+                    "example": "01234567-89ab-cdef-0123-456789abcdef",
+                    "format": "uuid",
+                    "nullable": true,
+                    "type": "string"
+                  },
+                  "windowFrom": {
+                    "example": "2017-04-13T15:51:04.0000000Z",
+                    "format": "date-time",
+                    "nullable": true,
+                    "type": "string"
+                  },
+                  "windowTo": {
+                    "example": "2017-04-13T15:51:04.0000000Z",
+                    "format": "date-time",
+                    "nullable": true,
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "description": "Action parameters"
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/MainService.MatrixDryRunResult"
+                    }
+                  ],
+                  "nullable": true
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "$ref": "#/components/responses/error"
+          }
+        },
+        "summary": "Invokes action dryRunMatrix",
+        "tags": [
+          "Service Operations"
+        ]
+      }
+    },
+    "/dryRunRule": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "definition": {
+                    "nullable": true,
+                    "type": "string"
+                  },
+                  "explain": {
+                    "nullable": true,
+                    "type": "boolean"
+                  },
+                  "maxEvents": {
+                    "format": "int32",
+                    "nullable": true,
+                    "type": "integer"
+                  },
                   "rule": {
+                    "example": "01234567-89ab-cdef-0123-456789abcdef",
+                    "format": "uuid",
+                    "nullable": true,
+                    "type": "string"
+                  },
+                  "sampleEvents": {
+                    "nullable": true,
+                    "type": "string"
+                  },
+                  "source": {
                     "example": "01234567-89ab-cdef-0123-456789abcdef",
                     "format": "uuid",
                     "nullable": true,
@@ -13308,6 +14091,47 @@
           }
         },
         "summary": "Invokes function listContentPacks",
+        "tags": [
+          "Service Operations"
+        ]
+      }
+    },
+    "/listDryRunSources": {
+      "get": {
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "@count": {
+                      "$ref": "#/components/schemas/count"
+                    },
+                    "value": {
+                      "items": {
+                        "allOf": [
+                          {
+                            "$ref": "#/components/schemas/MainService.DryRunSourceOption"
+                          }
+                        ],
+                        "nullable": true
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "title": "Collection of DryRunSourceOption",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "$ref": "#/components/responses/error"
+          }
+        },
+        "summary": "Invokes function listDryRunSources",
         "tags": [
           "Service Operations"
         ]
@@ -13891,6 +14715,35 @@
           }
         },
         "summary": "Invokes action rollbackMatrix",
+        "tags": [
+          "Service Operations"
+        ]
+      }
+    },
+    "/ruleDslCapabilities": {
+      "get": {
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/MainService.RuleDslCapabilities"
+                    }
+                  ],
+                  "nullable": true
+                }
+              }
+            },
+            "description": "Success"
+          },
+          "4XX": {
+            "$ref": "#/components/responses/error"
+          }
+        },
+        "summary": "Invokes function ruleDslCapabilities",
         "tags": [
           "Service Operations"
         ]

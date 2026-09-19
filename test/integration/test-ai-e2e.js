@@ -5,8 +5,8 @@
 // (token OAuth → deployment RUNNING → completion → usage) pelo CÓDIGO DO
 // PRODUTO (orchestrate), não pelo probe.
 //
-// Opt-in por DUAS envs (sem elas: SKIP e exit 0 — convenção da casa,
-// test-cf-second-reader.js):
+// Opt-in por DUAS envs (sem elas: SKIP e exit 42, pelo contrato 0/42/FAIL
+// de `docs/standards/testing.md` §2; `test-cf-second-reader.js` faz o mesmo):
 //   AI_E2E=1          — liga a suíte
 //   AICORE_KEY='{…}'  — credentials da service key `mav-ctx-aicore-key`
 //                       (cf service-key mav-ctx-aicore mav-ctx-aicore-key);

@@ -340,12 +340,25 @@ caso('TC-GRD-P3: só a linha de TABELA de mutação cobra caso nomeado', () => {
 });
 
 caso('TC-GRD-P4: `reexecutar` confere o grep declarado contra a árvore de hoje', () => {
-  // O próprio arquivo desta suíte serve de alvo: o número declarado no fixture
-  // tem de bater com o que o `grep -c` devolve agora.
-  const fixture = path.join(ROOT, 'docs', 'work', 'PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_GUARDAS.md');
-  assert.ok(require('node:fs').existsSync(fixture), 'o PROMPT desta onda tem de existir para a triagem valer');
-  assert.deepStrictEqual(prompts.reexecutar(ROOT, path.relative(ROOT, fixture).split(path.sep).join('/')), [],
-    'as validações estáticas deste PROMPT não conferem com a árvore');
+  // Fixture de execução: documentos arquivados preservam a medição histórica
+  // e não são contrato de contagem da árvore atual (testing.md §6).
+  const fs = require('node:fs');
+  const pasta = path.join(ROOT, 'temp');
+  fs.mkdirSync(pasta, { recursive: true });
+  const nome = `reexecutar-${process.pid}`;
+  const alvo = path.join(pasta, `${nome}.txt`);
+  const fixture = path.join(pasta, `${nome}.md`);
+  const rel = path.relative(ROOT, fixture).split(path.sep).join('/');
+  try {
+    fs.writeFileSync(alvo, 'alvo\noutra linha\n');
+    const comando = `grep -c '^alvo$' temp/${nome}.txt`;
+    fs.writeFileSync(fixture, `# Fixture\n\nContagem discriminada.\n\n- [ ] \`${comando}\` → 1\n`);
+    assert.deepStrictEqual(prompts.reexecutar(ROOT, rel), []);
+    fs.writeFileSync(fixture, `# Fixture\n\nContagem discriminada.\n\n- [ ] \`${comando}\` → 2\n`);
+    assert.strictEqual(prompts.reexecutar(ROOT, rel).length, 1, 'contagem incorreta foi aprovada');
+  } finally {
+    for (const arquivo of [fixture, alvo]) if (fs.existsSync(arquivo)) fs.unlinkSync(arquivo);
+  }
 });
 
 caso('TC-GRD-X1: as seis guardas saem LIMPAS na árvore de hoje', () => {

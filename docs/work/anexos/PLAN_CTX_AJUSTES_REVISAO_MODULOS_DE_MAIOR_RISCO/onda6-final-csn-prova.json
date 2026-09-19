@@ -1,0 +1,10 @@
+{
+  "comando": "cmd.exe /d /s /c npx.cmd cds compile db/schema.cds --to csn",
+  "exit": 0,
+  "sha256": "752870cb15cc08ead045896fd57b63bbb0bab6668a566a05c838d418ef15761f",
+  "originalSha256": "752870cb15cc08ead045896fd57b63bbb0bab6668a566a05c838d418ef15761f",
+  "bytes": 83203,
+  "originalBytes": 83203,
+  "identico": true,
+  "stderr": ""
+}

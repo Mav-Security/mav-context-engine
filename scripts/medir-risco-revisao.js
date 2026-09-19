@@ -51,7 +51,8 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { execSync } = require('node:child_process');
+const Module = require('node:module');
+const { execFileSync } = require('node:child_process');
 // A convenção "string e comentário não são código" tem UMA sede.
 const { mascarar } = require('./lib/guarda');
 
@@ -104,10 +105,12 @@ function andar(dir, out) {
   return out;
 }
 const rel = (p) => path.relative(ROOT, p).split(path.sep).join('/');
-const git = (cmd) => {
-  try { return execSync(`git ${cmd}`, { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20, stdio: ['ignore', 'pipe', 'ignore'] }); }
-  catch { return ''; }
-};
+let gitIndisponivel = false;
+function git(cmd, executar = execFileSync) {
+  try { return executar('git', ['--no-optional-locks', ...cmd.split(/\s+/)],
+    { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 << 20, stdio: ['ignore', 'pipe', 'ignore'] }); }
+  catch { gitIndisponivel = true; return ''; }
+}
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** Remove comentários de JS preservando strings (heurístico: regex literal com // pode enganar). */
@@ -134,27 +137,6 @@ function semComentarios(src) {
   return out;
 }
 
-// ── git: churn e working tree ─────────────────────────────────────────────
-const churn = new Map();
-for (const l of git(`log --since=${SINCE} --format= --name-only`).split('\n')) {
-  const f = l.trim(); if (f) churn.set(f, (churn.get(f) || 0) + 1);
-}
-const estado = new Map();
-for (const l of git('status --porcelain --untracked-files=all').split('\n')) {
-  if (!l.trim()) continue;
-  estado.set(l.slice(3).trim().replace(/^"|"$/g, ''), l.slice(0, 2).trim());
-}
-const rastreados = new Set(git('ls-files').split('\n'));
-
-// ── inventário ────────────────────────────────────────────────────────────
-const arquivos = DIRS.flatMap((d) => (fs.existsSync(path.join(ROOT, d)) ? andar(path.join(ROOT, d), []) : []));
-const textos = new Map(arquivos.map((p) => [p, fs.readFileSync(p, 'utf8')]));
-const ehTeste = (p) => /(^|\/)tests?\//.test(rel(p)) || /(^|\/)tools\/test-/.test(rel(p)) || /\.test\.js$/.test(p);
-const ehCopiaSincronizada = (p) => /apps\/ctx-[^/]+\/webapp\/shared\//.test(rel(p));
-const testes = arquivos.filter(ehTeste);
-// A menção em comentário não exercita nada: a coluna de suítes lê só o código.
-const codigoDaSuite = new Map(testes.map((q) => [q, semComentarios(textos.get(q))]));
-
 const ENGOLE_NAO = /throw|reject|LOG\.|log\.|console\.|handle|_erro|erro\(|error\(|falh|FAIL|diga\(|process\.exit|problemas\.push|return\s+req\./i;
 
 /** Os blocos `catch` de um texto: [{ linha, corpo, engole }]. */
@@ -176,7 +158,31 @@ function catches(t) {
 
 // O self-test roda AQUI: depois das constantes e helpers que ele exercita
 // (`catches` lê `ENGOLE_NAO`, declarado acima), e antes de qualquer medição.
-if (opt['self-test']) process.exit(selfTest());
+const resultadoAutoprova = selfTest(!opt['self-test']);
+if (resultadoAutoprova !== 0 || opt['self-test']) process.exit(resultadoAutoprova);
+
+// ── git: churn e working tree ─────────────────────────────────────────────
+const churn = new Map();
+for (const l of (git(`log --since=${SINCE} --format= --name-only`)).split('\n')) {
+  const f = l.trim(); if (f) churn.set(f, (churn.get(f) || 0) + 1);
+}
+const estado = new Map();
+for (const l of (git('status --porcelain --untracked-files=all')).split('\n')) {
+  if (!l.trim()) continue;
+  estado.set(l.slice(3).trim().replace(/^"|"$/g, ''), l.slice(0, 2).trim());
+}
+const rastreados = new Set((git('ls-files')).split('\n'));
+
+// ── inventário ────────────────────────────────────────────────────────────
+const arquivos = DIRS.flatMap((d) => (fs.existsSync(path.join(ROOT, d)) ? andar(path.join(ROOT, d), []) : []));
+const textos = new Map(arquivos.map((p) => [p, fs.readFileSync(p, 'utf8')]));
+const ehTeste = (p) => /(^|\/)tests?\//.test(rel(p)) || /(^|\/)tools\/test-/.test(rel(p)) || /\.test\.js$/.test(p);
+const ehCopiaSincronizada = (p) => /apps\/ctx-[^/]+\/webapp\/shared\//.test(rel(p));
+const testes = arquivos.filter(ehTeste);
+// A menção em comentário não exercita nada: a coluna de suítes lê só o código.
+const codigoDaSuite = new Map(testes.map((q) => [q, semComentarios(textos.get(q))]));
+
+
 
 /**
  * Regex que reconhece, no código de uma suíte (sem comentários), que ela
@@ -240,8 +246,8 @@ function analisar(p) {
     marcadores: (t.match(/\b(TODO|FIXME|HACK|XXX|PENDENTE-CONSUMIDOR|PROJETADO)\b/g) || []).length,
     promessas: t.split('\n').filter((l) => PROMESSA.test(l)).length,
     suites: ref ? testes.filter((q) => q !== p && ref.test(codigoDaSuite.get(q))).length : null,
-    churn: churn.get(r) || 0,
-    git: estado.get(r) || (rastreados.has(r) ? '' : '??')
+    churn: gitIndisponivel ? 'n/d' : churn.get(r) || 0,
+    git: gitIndisponivel ? 'n/d' : estado.get(r) || (rastreados.has(r) ? '' : '??')
   };
 }
 const tabela = arquivos.filter((p) => !ehCopiaSincronizada(p)).map(analisar);
@@ -271,20 +277,15 @@ for (const p of arquivos) {
  * seguinte a ele. Medido em 2026-09-11 (achado A27, mutação ML14: a seção E
  * listava `zzAntes`, perdia `zzDepois` e inventava a palavra `com`).
  */
-function exportsDe(t) {
-  // MASCARADO, não só sem comentários: `semComentarios` preservava as strings,
-  // e um bloco de export citado dentro de um literal virava export fantasma
-  // (A105) enquanto o export real ficava de fora.
-  const src = mascarar(t);
-  const nomes = new Set();
-  const bloco = src.match(/module\.exports\s*=\s*\{([\s\S]*?)\};?/);
-  if (bloco) for (const parte of bloco[1].split(',')) {
-    const n = parte.trim().split(/[:\s]/)[0];
-    if (/^[A-Za-z_$][\w$]*$/.test(n)) nomes.add(n);
-  }
-  for (const mm of src.matchAll(/(?:module\.)?exports\.([A-Za-z_$][\w$]*)\s*=/g)) nomes.add(mm[1]);
-  return [...nomes].filter((n) => !['_testables', '__test'].includes(n));
+function exportsDe(t, carregar) {
+  const arquivo = __filename + '.fixture';
+  const modulo = new Module(arquivo);
+  if (!carregar) modulo._compile(t, arquivo);
+  const valor = carregar ? carregar() : modulo.exports;
+  return Object.keys(valor).filter(n => !['_testables', '__test'].includes(n));
 }
+
+function contarConsumos(texto, re) { return (mascarar(texto).match(re) || []).length; }
 
 /**
  * O instrumento prova a própria convenção antes de ser levado a sério.
@@ -300,12 +301,12 @@ function exportsDe(t) {
  * de somente leitura (A149) — entram como fixtures desta mesma função na onda de
  * guardas, onde aqueles ids vivem.
  */
-function selfTest() {
+function selfTest(silencioso = false) {
   let falhas = 0;
   const eq = (nome, real, esperado) => {
     const a = JSON.stringify(real);
     const b = JSON.stringify(esperado);
-    if (a === b) { process.stdout.write(`  ok  ${nome}\n`); return; }
+    if (a === b) { if (!silencioso) process.stdout.write(`  ok  ${nome}\n`); return; }
     falhas += 1;
     process.stderr.write(`FAIL  ${nome}\n      esperado ${b}\n      obtido   ${a}\n`);
   };
@@ -313,6 +314,7 @@ function selfTest() {
   // (1) bloco de exports com um comentário que contém vírgula no meio
   eq('exports: comentário com vírgula no meio do bloco não inventa nem come nome',
     exportsDe([
+      'const zzAntes = 1, zzDepois = 2;',
       'module.exports = {',
       '  zzAntes,',
       '  // atalho de teste, não exportado: usa a, b e c',
@@ -323,7 +325,7 @@ function selfTest() {
 
   // (2) controle negativo: bloco são continua devolvendo o mesmo conjunto
   eq('exports: bloco sem comentário é lido igual',
-    exportsDe('module.exports = {\n  um,\n  dois,\n};').sort(),
+    exportsDe('const um = 1, dois = 2; module.exports = {\n  um,\n  dois,\n};').sort(),
     ['dois', 'um']);
 
   // (3) a forma `exports.X =` também conta, e `_testables` nunca
@@ -354,6 +356,7 @@ function selfTest() {
   //     sumiu do inventário e um export vivo entrou como morto).
   eq('exports: o nome logo APÓS um comentário continua sendo lido',
     exportsDe([
+      'const antes = 1, depois = 2;',
       'module.exports = {',
       '  antes,',
       '  // comentário no meio do bloco',
@@ -366,30 +369,35 @@ function selfTest() {
   //     (`T_SETTINGS`, `T_LOG`) e perdia export real.
   eq('exports: nome citado só em comentário/string não vira export',
     exportsDe([
+      'const real = 1;',
       '// module.exports = { fantasma };',
       'const doc = "module.exports = { outroFantasma };";',
       'module.exports = { real };',
     ].join('\n')).sort(), ['real']);
+  eq('exports: spread e chave calculada vêm do módulo real',
+    exportsDe('const base={alfa:1}; const nome="beta"; module.exports={...base,[nome]:2};').sort(), ['alfa', 'beta']);
+  eq('consumidor: comentário e string não contam como chamada',
+    contarConsumos('// morto();\nconst doc="morto()";', /\bmorto\b/g), 0);
+  eq('consumidor: chamada executável é lida', contarConsumos('morto();', /\bmorto\b/g), 1);
 
   // (8) A124/A149 — a leitura do git é SOMENTE LEITURA e não vira zero em
   //     silêncio. As duas metades: o comando carrega `--no-optional-locks`
   //     (senão o índice é regravado numa cópia que devia ficar intacta) e a
   //     falha não pode ser indistinguível de "sem churn".
   {
-    const fonte = fs.readFileSync(__filename, 'utf8');
-    const temTrava = /--no-optional-locks|GIT_OPTIONAL_LOCKS/.test(fonte);
-    if (!temTrava) {
-      falhas += 1;
-      process.stderr.write('FAIL  git: a leitura não declara --no-optional-locks — rodar o instrumento REGRAVA o índice da cópia medida\n');
-    } else {
-      process.stdout.write('  ok  git: leitura declarada somente-leitura (--no-optional-locks)\n');
-    }
+    let argumentos;
+    git('status --porcelain', (_bin, argv) => { argumentos = argv; return ''; });
+    eq('git: comando real desliga travas opcionais', argumentos, ['--no-optional-locks', 'status', '--porcelain']);
+    gitIndisponivel = false;
+    git('status --porcelain', () => { throw new Error('git indisponível'); });
+    eq('git: falha fica distinguível de churn zero', gitIndisponivel, true);
+    gitIndisponivel = false;
   }
 
   const PISO = 8;
   const CONVENCOES = 8;
   if (CONVENCOES < PISO) { process.stderr.write('FAIL  self-test vazio\n'); falhas += 1; }
-  process.stdout.write(falhas === 0
+  if (!silencioso || falhas) process.stdout.write(falhas === 0
     ? `\n[medir-risco] self-test OK — ${CONVENCOES} convenção(ões) conferida(s), nenhuma falhou.\n`
     : `\n[medir-risco] self-test FALHOU — ${falhas} convenção(ões).\n`);
   return falhas === 0 ? 0 : 1;
@@ -398,14 +406,14 @@ const producao = arquivos.filter((p) => !ehTeste(p) && /^(srv|mtx)\//.test(rel(p
 const mortos = [], soTeste = [], internos = [];
 const exportsPorArq = new Map();
 for (const p of producao) {
-  const nomes = exportsDe(textos.get(p));
+  const nomes = exportsDe(textos.get(p), () => require(p));
   const resumo = { total: nomes.length, morto: 0, soTeste: 0, interno: 0 };
   for (const n of nomes) {
     const e = esc(n);
     const re = new RegExp('(?<![\\w$.])' + e + '(?![\\w$])|\\.' + e + '(?![\\w$])', 'g');
     let proprio = 0, outros = 0, emTeste = 0;
     for (const [q, tq] of textos) {
-      const k = (tq.match(re) || []).length;
+      const k = contarConsumos(tq, re);
       if (!k) continue;
       if (q === p) proprio += k; else if (ehTeste(q)) emTeste += k; else outros += k;
     }
@@ -427,6 +435,7 @@ const fmt = (x) => `| \`${x.arquivo}\` | ${x.linhas} | ${x.funcs} | ${x.prof} | 
 say(`# Medição de risco — \`${path.basename(ROOT)}\` (${DIRS.join(', ')}; churn desde ${SINCE}; ${new Date().toISOString().slice(0, 10)})`);
 say();
 say(`Comando: \`node scripts/medir-risco-revisao.js ${RAIZ} ${DIRS.join(' ')} --since=${SINCE}\` · HEAD \`${git('rev-parse --short HEAD').trim() || '?'}\` · working tree: ${estado.size} entrada(s) fora do HEAD.`);
+if (gitIndisponivel) say('Git indisponível: churn e estado da árvore aparecem como `n/d`; ausência de informação não significa zero mudanças.');
 say();
 say('Convenções: linhas = `wc -l`; suítes = as que exercitam o módulo, lido o código da suíte sem comentários (biblioteca: carregam por `require`/`import`; executável de `scripts/`/`tools/`: citam o caminho; front-end: caminho ou nome); promessas = linhas com um termo da lista `PROMESSA`; `catch` que engole = heurístico. Detalhes no cabeçalho do script.');
 say();

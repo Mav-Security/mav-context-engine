@@ -78,7 +78,7 @@ grep -c "^| DT-" docs/debt/DIVIDAS_REPRESADAS.md                 #  3 — repres
 - **Arquivos afetados:** `mtx/sidecar/lib/lifecycle.js` (`startSweepTimer`/`purgeSweep`), `mtx/sidecar/server.js`
 - **Contexto:** o expurgo pós-grace roda em `setInterval` in-process no sidecar (boot+90 s, depois 6/6 h; knobs em [docs/runtime/lifecycle.md](../runtime/lifecycle.md)). Idempotente e seguro com `instances: 1`, mas fora da fila única de jobs que o ADR-0016 prescreve — duplicar a lib de claim/lease/fencing agora, antes de a F3 entregá-la, violaria o próprio ADR.
 - **Impacto / Risco:** aceitável em DEV e com sidecar de instância única; escalar o sidecar horizontalmente ANTES da migração criaria corrida de sweep (mitigada pela idempotência das transições, mas sem claim atômico).
-- **Gatilho (conferível) — REESCRITO em 2026-08-08:** ~~`ls docs/work/done/PROMPT_CTX_FILA*.md`~~ (glob nunca casaria: o par da F3 chama-se `PROMPT_CTX_JOB_ORCHESTRATION`). Novo gatilho **VERIFICÁVEL**: existir mecânica de fila aplicável a operações de **provider** — hoje não existe. Concretamente: `grep -rn "job-queue" mtx/sidecar/` → ≥1 hit, **ou** decisão registrada de criar fila de provider.
+- **Gatilho (conferível) — REESCRITO em 2026-08-08:** `ls docs/work/done/PROMPT_CTX_FILA*.md` (glob nunca casaria: o par da F3 chama-se `PROMPT_CTX_JOB_ORCHESTRATION`). Novo gatilho **VERIFICÁVEL**: existir mecânica de fila aplicável a operações de **provider** — hoje não existe. Concretamente: `grep -rn "job-queue" mtx/sidecar/` → ≥1 hit, **ou** decisão registrada de criar fila de provider.
 - **Reavaliação na entrega da F3 (2026-08-08): o gatilho NÃO dispara.** A fila entregue é **por tenant** — `Jobs` vive no container de cada assinante e o worker a percorre com `cds.tx({tenant})`. O purge-sweep é operação de **provider**: roda no sidecar, lê `Tenants` do container do provider e chama `DeploymentService` para deletar containers — não há tenant onde enfileirar esse job, e criar fila de provider só para ele seria uma segunda mecânica (violaria o ADR-0016 tanto quanto duplicar a lib). A DT permanece represada, com o texto acima corrigido.
 - **Origem:** [PROMPT_CTX_SAAS_MTXS](../work/done/PROMPT_CTX_SAAS_MTXS.md) ETAPA 3/8 (2026-08-07) · reavaliada em [PROMPT_CTX_JOB_ORCHESTRATION](../work/done/PROMPT_CTX_JOB_ORCHESTRATION.md) ETAPA 11 (2026-08-08)
 
@@ -306,7 +306,8 @@ Resíduo da execução de [PROMPT_CTX_COPILOT_REFINO](../work/done/PROMPT_CTX_CO
 - **Tipo:** Backlog de qualidade de front-end, medido em navegador.
 - **O que acontece:** a auditoria de 2026-09-06 (`mav-context-engine-shell/docs/AUDITORIA_FRONTEND_2026-09-06.md`, Playwright sobre os 9 apps autenticados) levantou **44 itens — 7 `A`, 28 `B` e 9 `C`** (`grep -c "^### [A-Z][0-9]"`), e o documento não muda desde `de6b887`. Quatro foram absorvidos pela entrega que a originou: o `$top` dos dois apps (`A2`), o `templateShareable` (`C2`), o aviso de escopo congelado (`B22`) e as alturas fixas (`B24`). A `A3` ("Adicionar endereço" nunca abre) teve a causa corrigida pelo `4575a41`. Os demais seguem abertos e ficam **nomeados um a um**, por app:
 - **Abertas, por app (medidas na cópia congelada; nenhuma tem correção nem registry próprio):**
-  - **`ctx-rules` — `A4`, `A5`, `B1`, `B10`, `B11`, `B18`, `B19`:** o app não tem modo árvore (`grep "when" apps/ctx-rules/webapp` → 0 hits), então editar/simular/buscar/exibir condição falham na maioria das regras; `model/formatter.js:174-175` devolve condição vazia sem `field` e `:187-193` concatena `" · "` com ela; `controller/RuleObjectPage.controller.js:609-612` e `:624-627` exigem `field`/`operator` sem olhar o modo e `:640-651` manda os dois sempre. Remover a frase. Se quiser preservar o elo, trocar por: "(o lado servidor da `B11` — `UpsertSimpleRule` sem o guard de modo — é o achado A7, com destino de **correção** e caso/mutação próprios; não é resíduo desta DT.)"
+  - **`ctx-rules` — `A4`, `A5`, `B10`, `B11`:** o app ainda não EDITA nem SIMULA regra em árvore — `controller/RuleObjectPage.controller.js` exige `field`/`operator` no salvar sem olhar o modo e monta o rascunho da simulação só com as discretas; o veredito da simulação ignora `truncated`. Fecham na **E3b** (`PROMPT_CTX_REGRAS_AUTORIA_COMPLETA_AUTORIA_RULES`), que traz o construtor, o editor JSON e a gravação em uma operação. *(O lado servidor da `B11` — `UpsertSimpleRule` sem o guard de modo — é o achado A7, com destino de **correção** e caso/mutação próprios; não é resíduo desta DT.)*
+    **`B1`, `B18` e `B19` fechados em 2026-09-17** pela E3a (`PROMPT_CTX_REGRAS_AUTORIA_COMPLETA_FUNDACAO`, [§55 da RESOLVIDA](../work/done/DIVIDA_TECNICA_RESOLVIDA.md)): a condição legível dos três modos passou a ser servida por `describeRuleDefinition` e aplicada por `apps/shared/rule-summary.js`; a busca varre `_searchText`, que inclui a condição e os atributos referenciados; e `formatter.publishSummary` só emite o separador quando há os dois lados.
   - **`ctx-matrices` — `B3`, `B4`, `B9c`, `B15`, `B16`, `B28`:** criticidade crua montada em `controller/MatrixObjectPage.controller.js:352` e `fail` sem `fieldError` em `:998`.
   - **`ctx-onboarding` — `B17` e a parte da `C8`:** teto fixo de `1440` no controle de `overlap` (`controller/Wizard.controller.js:1145`) contra a guarda `overlap <= interval` do backend, os dois PATCH em `Promise.all` sem rollback (`:1167`) e o comentário que afirma faixa igual à do backend.
   - **`ctx-notify` — `B21` e `C7`:** `controller/Settings.controller.js:173-174` cria dois `bindList` a cada `_loadAll` e nunca descarta os antigos.
@@ -360,7 +361,8 @@ Primeira aplicação do [`REVIEW_GUIDE`](../process/REVIEW_GUIDE.md) sobre uma e
   - **ctx-copilot** desabilita sem exceção — `apps/ctx-copilot/webapp/view/Copilot.view.xml:101`, `:108`, `:297`, `:595`, `:707` e `:744`, todos em `enabled` ligado a `ui>/canUseAi`; a única ligação de `visible` a escopo (`:325`) é a do aviso que aparece **quando falta** o escopo;
   - **ctx-matrices** esconde (22 ligações de `visible`, nenhuma de `enabled`);
   - **ctx-runs** e **ctx-sources** escondem, mas **pelo manifest** Fiori Elements e não pela view — `apps/ctx-runs/webapp/manifest.json:448` e `:486`; `apps/ctx-sources/webapp/manifest.json:239`, `:254`, `:290`, `:297`, `:304`, `:311`, `:354`, `:362`, `:370`, `:401`, `:408`, `:432` e `:439`, todas `"visible": "{= ${perm>/isAdmin} }"`;
-  - **ctx-admin** (5 `visible` / 3 `enabled`), **ctx-notify** (2/2) e **ctx-rules** (10/7) misturam as duas formas;
+  - **ctx-admin** (5 `visible` / 3 `enabled`) e **ctx-notify** (2/2) misturam as duas formas;
+  - **ctx-rules** — ✅ **decidido e aplicado em 2026-09-17** pela E3a: ação de escrita se esconde por papel, `enabled`/`editable` ficam para ESTADO (modo de edição, seleção). A única ligação de `enabled` a papel (`btnRunDryRun`, no `DryRunSection`) virou `visible`; as cinco a `page>/canEditContent`/`canEditOperational` ficam, porque embutem papel, conteúdo managed **e** modo de edição — campo de formulário em leitura mostra o valor desabilitado, e escondê-lo esconderia o dado. A DT **segue aberta** para os demais apps;
   - **ctx-launchpad** e **ctx-onboarding** não amarram controle nenhum a papel.
   
   Os pares são a contagem, por app, das ligações presas a **papel/escopo** (laço do achado B100). Contar **todas** as ligações `visible`/`enabled` das views dá outros números (medido em 2026-09-11: matrices 42/14, onboarding 39/4, rules 24/8, admin 16/4, copilot 16/8, notify 14/8) — os dois critérios não se misturam.
@@ -494,28 +496,7 @@ Resíduo do conserto de 2026-09-04 no `mav-context-engine-shell`: as três visõ
 
 ## §24 — Afinidade de conector por regra (PROMPT_CTX_AFINIDADE_CONECTOR_POR_REGRA)
 
-Entrega de 2026-09-10: `Rules.connectorType` passou a ser a sede canônica da afinidade de conector (a matriz é a área), com filtro por entrada no classificador, guarda de vínculo `rule_connector_mismatch`, `connectorType` por regra no catálogo de packs e o campo "Fonte de dados" no app `ctx-rules`. As três portas do DoD fecharam no backend — suíte 66/65/0/1, lint 0 errors, e a cadeia inteira provada no HANA do DEV por `scripts/probe-afinidade-runtime.js` (E1–E8 verdes). Sobra o elo da tela.
-
-### [validação] DT-VALIDATION-RUNTIME-PENDING-13 — o campo "Fonte de dados" do ctx-rules não foi aberto em navegador
-
-- **Tipo:** Validação de runtime pendente (ato do operador — exige sessão de usuário no navegador).
-- **Tamanho:** são **oito** passos de tela. Sete deles — B1–B4 e B6–B8 — bloqueiam o arquivamento do par; o **B5** pode ficar aberto e registrado, porque o estado que ele quer ver não é alcançável no DEV (roteiro `:106` e `:114`). — e, na linha da PENDENTES, trocar "faltam os **oito** passos B1–B8" por "faltam os **oito** passos B1–B8 (o B5 pode ficar aberto: o estado não é alcançável no DEV)". O roteiro é [`anexos/PLAN_CTX_COPILOT_OUTRO_AMBIENTE_E_TITULO/roteiro-sessao-de-tela.md`](../work/anexos/PLAN_CTX_COPILOT_OUTRO_AMBIENTE_E_TITULO/roteiro-sessao-de-tela.md), de **B1** (`:83`) a **B8** (`:124`).
-- **Precondições:** host do approuter por assinante (RUNBOOK §8.2, `docs/operations/runbooks/RUNBOOK_DEV_HANA_FREE.md:695`); sessão de navegador cujo escopo habilite as ações de escrita do `ctx-rules` (`app>/canManage`); e as fontes do tenant DEV medidas em 2026-09-10 — `Central_Audit_Log_Service` (AUDITLOG, ligada), `CFEvents_CTX_Provider` (CF_EVENTS, desligada) e `IAS_Audit_Log_Service` (ligada, **sem tipo**), que são o que decide o que a tela pode afirmar.
-- **Comando exato:** abrir `https://<host-do-approuter>/ctx-rules/index.html` e percorrer os oito passos:
-  1. **B1** — criar uma regra com **Fonte de dados = AUDITLOG**, conferindo que o campo abre com **"Qualquer fonte"** escrito (não em branco) na primeira e na **segunda** abertura do diálogo, e que a coluna **Fonte** existe na lista;
-  2. **B2** — abrir a regra criada, conferir o campo no formulário e a coluna na lista, e **publicar**;
-  3. **B3** — editar, trocar para "Qualquer fonte" e **Cancelar**: o campo volta a mostrar AUDITLOG escrito, não vazio;
-  4. **B4** — editar, trocar **só** a fonte para IAS_AUDITLOG e salvar: acende a tarja **"alterações não publicadas"**;
-  5. **B5** — o diagnóstico de fonte do tipo (abaixo);
-  6. **B6** — salvar com "Qualquer fonte" e conferir por `GET https://<host-do-approuter>/odata/v4/main/Rules(<id>)`, na mesma sessão do navegador (o serviço responde em `/main`, `srv/service.cds:28`), que `connectorType` voltou a `null`;
-  7. **B7** — abrir uma regra do pack `btp-auditlog-corpus`: o campo aparece **visível e desabilitado**, com AUDITLOG;
-  8. **B8** — repetir o passo B2 pela superfície Work Zone (tile do launchpad do assinante).
-- **O 403 da regra de pack — verbo, rota e corpo:** na mesma aba autenticada, `PATCH https://<host-do-approuter>/odata/v4/main/Rules(<id-da-regra-de-pack>)`, `Content-Type: application/json`, corpo `{"connectorType":"IAS_AUDITLOG"}` (o approuter exige `X-CSRF-Token`, obtido com `X-CSRF-Token: Fetch` num GET da mesma sessão). Esperado: **403** `rule_pack_content_immutable` — `connectorType` está em `CONTENT_FIELDS` (`srv/lib/content-packs.js:263`) e o erro nasce em `srv/lib/errors.js:406`.
-- **Output esperado:** o `Select` lista "Qualquer fonte" + os tipos de `listSystemTypes()` (com o sufixo de "leitor planejado" nos `planned`); a regra criada volta do servidor com `"connectorType":"AUDITLOG"`; após a limpeza, `GET` devolve `connectorType: null`; na regra de pack o campo está visível e **não** editável.
-- **B5 — o que a tela pode afirmar, com a precondição que torna o alvo conferível:** entre **salvar** a troca de fonte e **publicar**, a linha da matriz segue **"Avaliando"** com a tarja acesa, porque a página fala do tipo PUBLICADO; depois de publicar a regra e republicar a matriz, a linha diz **"Fonte deste tipo: desconhecida"**. O estado **"Sem fonte deste tipo"** **não é alcançável no DEV** enquanto `IAS_Audit_Log_Service` estiver sem tipo (roteiro `:114`): a prova dele é `TC-RUL-AFN-3` (`tools/test-verbos-runtime.js:7433`) e o caso (b) de `TC-RUL-AFN-4` (`:7461`), não a tela. E o que discrimina na tela é a **explicação**, não o rótulo — "Não avalia nada" também sai para regra sem matriz viva. O roteiro (`:106`) admite fechar B1–B4 e B6–B8 sem o B5, deixando este alvo aberto e registrado.
-- **Bloqueador:** o app foi provado por leitura da fonte, pela bateria de guardas do shell (`npm run lint` do `mav-context-engine-shell` → exit 0, incluindo `check-i18n`, `check-view-integrity`, `check-ux` e `check-dist`) e pelo artefato buildado (`dist/` regenerado e `.mtar` empacotado), mas nenhuma superfície foi aberta em navegador.
-- **Prioridade Média.**
-- **Origem:** ETAPA 7 do `PROMPT_CTX_AFINIDADE_CONECTOR_POR_REGRA` (elo 6 da cadeia de observação do PLAN §5.2) e revisão adversarial de 2026-09-09/10; roteiro tornado executável por `PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO`, achados A111, B102 e B112.
+Entrega de 2026-09-10: `Rules.connectorType` passou a ser a sede canônica da afinidade de conector (a matriz é a área), com filtro por entrada no classificador, guarda de vínculo `rule_connector_mismatch`, `connectorType` por regra no catálogo de packs e o campo "Fonte de dados" no app `ctx-rules`. Em 2026-09-16, o operador confirmou B1–B8; o contrato HTTP 403 foi observado e o dry-run passou a selecionar sistema/fonte com histórico e janela, espelhando a afinidade do motor. O fechamento e as provas estão no histórico resolvido §52.
 
 ### [IA] DT-COPILOT-AFINIDADE-POR-REGRA-1 — a nota de incompatibilidade do copiloto só enxerga o nível da matriz
 
@@ -527,24 +508,69 @@ Entrega de 2026-09-10: `Rules.connectorType` passou a ser a sede canônica da af
 - **Prioridade Baixa** — mantida.
 - **Origem:** revisão adversarial multi-lente de 2026-09-09 (lente `contrato-snapshot`; sobreviveu a 1 de 2 verificadores — registrada como dívida em vez de corrigida por isso, e por ser de outro subsistema); [PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO](../work/done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md), achado A85.
 
+### [tela] DT-CTX-RULES-CAPSREADY-RESET-01 — navegar entre regras trava os campos de conteúdo em leitura
+
+- **Tipo:** Regressão de estado de tela (uma flag de **view** é zerada pelo estado da **regra**).
+- **O que acontece:** na página de uma regra, `capsReady` tem um único escritor de `true` — o callback de `backend.capabilities()` dentro do `onInit` (`ctx-rules/webapp/controller/RuleObjectPage.controller.js:68`). O `_emptyPageState()` traz `capsReady: false` (`:112`), e `_onRouteMatched` (`:263`) chama `setData(this._emptyPageState())` a cada navegação. O alvo de rota tem id fixo no `manifest.json`, então a view é reaproveitada e o `onInit` **não** roda de novo. Da segunda regra aberta em diante a flag fica `false` para sempre, `_recomputeEditability` (`:745`) derruba `canEditContent`, e os **oito** campos de conteúdo que a view liga a ele ficam travados em leitura — sem mensagem nenhuma. O mesmo vale para `capsFailed` (`:72`/`:113`): a faixa que explica a indisponibilidade some da segunda regra em diante, deixando o usuário bloqueado **e** sem explicação.
+- **Como foi achado:** sessão autenticada no DEV em 2026-09-17, com os 41 artefatos baixados do `dist/` no ar e cruzamento view × controller. Reproduzido sobre o artefato **servido**, não sobre o working tree: `onInit` → `capsReady true` → `canEditContent true`; `_onRouteMatched` → `capsReady false` → `canEditContent false`.
+- **Por que a suíte não pega:** a bancada exercita verbos isolados; nenhum caso encadeia `onInit` → `_onRouteMatched` → `_recomputeEditability`, que é a sequência real de "abrir uma regra, voltar, abrir outra".
+- **Correção APLICADA na fonte em 2026-09-18, aguardando build e deploy do operador.** As duas marcas saíram de `_emptyPageState()` e ganharam sede própria em `_publishCapsState()`, que as escreve a partir de `this._caps` e `this._capsError`; o método é chamado na criação do modelo, nos dois callbacks das capacidades e logo depois do `setData` da navegação. Resposta **vazia** passou a ir pelo caminho de falha: antes ela chegava pelo ramo de resolução e teria produzido o estado mudo — conteúdo travado **sem** a faixa que explica.
+- **Guardas:** `TC-E3-41` (a marca sobrevive à navegação **e** governa o portão — a direção *fail-closed* é afirmada) e `TC-E3-43` (a marca de falha sobrevive, e corpo vazio não é tomado por sucesso). Cinco mutações discriminam: tirar a reaplicação, reconstruir o defeito inteiro, tirar o dialeto do portão, parar de publicar a marca de falha, e tomar resposta vazia por sucesso.
+- **Por que não está fechada:** o artefato servido (`dist/`) ainda é o anterior. "Consertado na fonte" e "em pé para o usuário" são afirmações diferentes, e só o build e o deploy do operador as unem. Fecha via `/close-dt` quando o operador rodar e confirmar.
+- **Prioridade Alta** — o caminho é o de uso normal, e o sintoma é a tela recusar edição sem dizer por quê.
+- **Origem:** E3a (`PROMPT_CTX_REGRAS_AUTORIA_COMPLETA_FUNDACAO`), findings F9-capsready e F10-capsfailed, 2026-09-17.
+
+### [tela] DT-CTX-RULES-ORDEM-AVALIACAO-01 — a coluna "Avaliação" ordena por um número que ela não mostra
+
+- **Tipo:** Incoerência entre o que a coluna exibe e a chave por que ela ordena.
+- **O que acontece:** na lista de regras, a coluna "Avaliação" exibe `_evaluationText` e declara `sortKey = _activeMatrixCount` (`ctx-rules/webapp/view/RulesList.view.xml`, `<core:CustomData>` da coluna). Os ramos que escrevem "Fonte desligada" e "Não avalia nada" não zeram a contagem, que já foi calculada antes da cadeia de diagnóstico. Ordenar por "Avaliação" em ordem decrescente — que é como se pergunta "o que está mesmo avaliando?" — põe uma linha "Fonte desligada" com contagem 3 **acima** de uma "Avaliando em 1".
+- **Norma que isto viola:** a própria view, no comentário da coluna Condição, normatiza que a ordenação é pelo texto exibido. "Avaliação" é a única coluna que foge.
+- **Correção APLICADA na fonte em 2026-09-18, aguardando build e deploy do operador.** Ao fim da cadeia de diagnóstico, quem não avalia — e quem não se sabe — passa a contar zero. A contagem significa agora o que o nome promete: matrizes em que a regra avalia de fato.
+- **Guardas:** `TC-E3-42`, com os três estados (avalia, não avalia, não se sabe). Duas mutações discriminam: deixar a contagem sobreviver, e zerá-la só para quem não avalia, esquecendo o "não sei".
+- **O que a correção NÃO entrega, dito para não prometer demais:** os quatro textos de "não avalia" empatam em zero entre si, então ordenar pela coluna não os distingue. O que está garantido é o sentido — nenhum deles sobe acima de quem avalia. Desempatá-los é outra decisão, de UX.
+- **Por que não está fechada:** o artefato servido ainda é o anterior; fecha com o build e o deploy do operador.
+- **Prioridade Média** — a coluna informa certo; só a ordenação mentia.
+- **Origem:** E3a, finding F11-ordem-avaliacao, 2026-09-17.
+
+### [tela] DT-CTX-RULES-CARGA-CONCORRENTE-01 — publicar ou excluir pode agir sobre OUTRA regra
+
+- **Tipo:** Corrida entre cargas de rota, sem token de geração.
+- **O que acontece:** na página de uma regra, `_onRouteMatched` grava `this._ruleId` e dispara `_load()`, que não carrega marca de geração. Navegar de A para B com a rede lenta deixa **duas** cargas em voo, e a que chega por último vence — podendo ser a de A. Os verbos de escrita leem o estado depois disso: a confirmação de excluir nomeia o que está no modelo e a chamada usa `_ruleId`.
+- **Efeito:** a tela pergunta "excluir a regra A?", o operador confirma, e o servidor apaga a **B**. Perda de dado com uma confirmação que nomeia outra coisa. No caminho de publicar, publica-se B com o resumo de A na tela.
+- **Correção conhecida:** token de geração por navegação — `_load` guarda o valor corrente e descarta a resposta cuja geração não é a última; os verbos de escrita conferem o token antes de chamar.
+- **Critério de aceite (conferível):** caso na bancada com duas cargas em voo, a primeira resolvendo **depois** da segunda, afirmando que o modelo fica com a regra da segunda; mutação: remover o descarte, e o caso TEM de falhar.
+- **Prioridade Alta** — é perda de dado, ainda que exija rede lenta e navegação rápida.
+- **Origem:** revisão adversarial do próprio conserto da E3a, 2026-09-18. **Pré-existente**, não introduzida pelos consertos.
+
+### [tela] DT-CTX-RULES-COERENCIA-COLUNA-ORDEM-FILTRO-01 — colunas que ordenam por uma chave e mostram outra, e um filtro binário sobre três estados
+
+- **Tipo:** Incoerência entre o que a lista exibe e as chaves por que ela ordena e filtra.
+- **O que acontece:** (a) a coluna "Criticidade" exibe o texto traduzido e ordena pelo código cru — crescente devolve *Crítica, Alta, Baixa, Média*, que não é nem a ordem alfabética do que está escrito nem a escala de severidade, e decrescente joga as críticas para o fim; (b) a coluna "Estado" ordena pelo booleano, e crescente começa por *Inativa*; (c) o filtro de "Avaliação" tem só sim e não, enquanto o diagnóstico tem **três** estados — quem filtra por qualquer um dos dois não vê as regras de "não verificado", que somem dos dois recortes sem nada dizer.
+- **Por que agora:** a mesma classe foi consertada na coluna "Avaliação" (`DT-CTX-RULES-ORDEM-AVALIACAO-01`); a varredura que generalizou o defeito achou estas três. A própria view normatiza, no comentário da coluna Condição, que a ordenação é pelo texto exibido.
+- **Correção conhecida:** para (a) e (b), publicar um campo de ordenação derivado do texto ou da escala pretendida e apontar `sortKey` para ele — a escolha entre alfabética e escala de severidade é decisão de UX do operador; para (c), o filtro ganha o terceiro estado.
+- **Critério de aceite (conferível):** caso por coluna, com pelo menos três linhas, afirmando a ordem resultante; para o filtro, caso que afirma que nenhuma linha some dos três recortes somados.
+- **Prioridade Média** — a informação exibida está certa; erram a ordem e o recorte.
+- **Origem:** revisão adversarial do próprio conserto da E3a, 2026-09-18. **Pré-existentes.**
+
+### [tela] DT-CTX-RULES-CAPS-SEM-RETENTATIVA-01 — falha transitória do dialeto trava o conteúdo pelo resto da sessão
+
+- **Tipo:** Pedido feito uma vez, sem caminho de recuperação.
+- **O que acontece:** as capacidades da linguagem são pedidas uma única vez, no `onInit` da página, e a porta do backend memoriza a promessa por sessão. Um 503 isolado no arranque deixa os oito campos de conteúdo em leitura em **todas** as regras até o usuário recarregar a página inteira. A faixa explica o porquê — desde o conserto de 2026-09-18 ela também sobrevive à navegação —, mas não há como tentar de novo sem F5.
+- **Correção conhecida:** não memorizar a **falha** na porta (o sucesso continua memorizado) e reoferecer o pedido: um botão na faixa, ou nova tentativa na navegação seguinte.
+- **Critério de aceite (conferível):** caso em que a primeira chamada rejeita e a segunda resolve, afirmando que o conteúdo destrava sem recarregar; mutação: voltar a memorizar a falha, e o caso TEM de falhar.
+- **Prioridade Média** — exige uma falha transitória para acontecer, mas o usuário fica sem saída dentro da sessão.
+- **Origem:** revisão adversarial do próprio conserto da E3a, 2026-09-18. **Pré-existente**; o conserto tornou o estado explicado, não permanente.
+
 ### [tela] DT-CTX-RULES-EVAL-FONTE-DESLIGADA-01 — "Avaliando" com a única fonte do tipo desligada
 
 - **Tipo:** Limitação de diagnóstico (a tela olha o TIPO da fonte, não o interruptor dela).
 - **O que acontece:** o diagnóstico de "Avaliação" do `ctx-rules` considera o tipo de fonte da regra (findings F19, F23 e F24 do PROMPT de afinidade) e ignora `Sources.enabled` de propósito. Uma regra marcada `CF_EVENTS` num tenant cuja única fonte CF está **desligada** mostra "Avaliando": a varredura não abre fonte desligada, então a regra não avalia nada. Medido no DEV em 2026-09-10 (`CFEvents_CTX_Provider`, `enabled=false`). Vale também para regra sem tipo num tenant com todas as fontes desligadas.
 - **O material já é calculado e descartado:** a aba de escopos do `ctx-matrices` decide o mesmo dado e o joga fora — `mav-context-engine-shell/apps/ctx-matrices/webapp/controller/MatrixObjectPage.controller.js:744` escreve `s._sourceEnabled = src.enabled !== false` e nenhum consumidor lê o campo (medido em 2026-09-11), de modo que a aba nunca marca fonte desligada. Apagar o campo destruiria exatamente o material de que a correção precisa.
 - **Por que ficou assim:** antes da frente de afinidade a tela nunca olhou fontes, e "fonte desligada" é uma dimensão nova, que vale para toda regra, tipada ou não. É um diagnóstico próprio, com mensagem própria ("a única fonte deste tipo está desligada" / "todas as fontes estão desligadas"), e não um caso do diagnóstico de tipo.
-- **Correção conhecida:** (a) no `ctx-rules`, na cadeia da página e da lista, depois do teste de tipo: "nenhuma fonte compatível **ligada**" → aviso próprio, sem contar a regra como viva; (b) no `ctx-matrices`, dar leitor a `_sourceEnabled` (`MatrixObjectPage.controller.js:744`) para a aba de escopos marcar a fonte desligada.
+- **Correção conhecida:** (a) ✅ **FEITA em 2026-09-17** pela E3a — no `ctx-rules`, na cadeia da lista (`RulesList.controller.js`, `_enrich`) e da página (`RuleObjectPage.controller.js`, `_applyEvaluationSummary` e o laço de efeito por matriz), depois do teste de tipo: "existe fonte compatível, e nenhuma **ligada**" → estado próprio `evalNoEnabledSource`, sem contar a regra como viva; a leitura de `Sources` passou a trazer `enabled`. Caso `TC-E3-18a` na bancada, com controle negativo e o caso da regra sem tipo; mutação `M-E3A-8` (degrau removido) derruba-o. (b) ⬜ **aberta** — no `ctx-matrices`, dar leitor a `_sourceEnabled` (`MatrixObjectPage.controller.js`, em `_loadScopes`) para a aba de escopos marcar a fonte desligada. É da **E3c** (`PROMPT_CTX_REGRAS_AUTORIA_COMPLETA_MATRICES`).
 - **Critério de aceite (conferível):** caso na bancada (`tools/test-verbos-runtime.js`, bloco `ctx-rules`) com regra tipada num tenant cuja única fonte do tipo tem `enabled=false` → o texto tem de ser o aviso próprio, nunca "Avaliando"; mutação que o discrimina: devolver o diagnóstico ao teste só de tipo, e o caso TEM de falhar. Para a aba de escopos: caso que renderiza um escopo com `enabled=false` e afirma a marca na linha; mutação: remover a escrita de `_sourceEnabled` (:744), e o caso TEM de falhar — hoje removê-la não muda nada, porque ninguém lê o campo.
 - **Prioridade Baixa** — mantida: a tela já aponta o tipo, e ligar a fonte está a um clique no `ctx-sources`.
 - **Origem:** redação do roteiro de tela de 2026-09-10, ao medir as fontes do DEV; ampliada por [PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO](../work/done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md), achado B132 (2026-09-11).
-
-### [produto] DT-DRYRUN-CONNECTOR-AFFINITY-1 — a simulação não conhece a afinidade de conector
-
-- **Tipo:** Decisão de produto (o fix é conhecido; falta escolher entre duas respostas legítimas).
-- **O que acontece:** `dryRunRule` monta a amostra com `SELECT.from(Events)` na janela pedida, sem filtro de fonte e sem o filtro de afinidade. Uma regra marcada `CF_EVENTS` num tenant cujos eventos são quase todos `AUDITLOG` responde "N eventos casariam com esta definição"; a detecção real devolve 0, porque o classificador descarta a entrada antes de compilar o predicado.
-- **Por que não foi corrigido aqui:** a decisão de não filtrar é a premissa **P10** do PLAN e é do operador. O que a revisão derrubou foi a justificativa que a acompanhava ("quem escolhe a janela escolhe a fonte") — a action não oferece escolha de fonte nenhuma. A P10 foi reescrita para dizer o que a simulação realmente responde.
-- **As duas saídas:** (a) filtrar a amostra pelas fontes compatíveis, e a simulação passa a prever o motor; (b) manter a amostra e **avisar na tela** quando a regra tem fonte e a amostra tem eventos de outra — a simulação continua respondendo sobre a condição, com o limite dito em voz alta.
-- **Origem:** revisão adversarial multi-lente de 2026-09-09 (lente `guarda-inerte`, confirmada por 2/2 verificadores).
 
 ## §25 — M6: packs de Audit Log por área (PROMPT_CTX_PACKS_AUDITLOG_POR_AREA)
 
@@ -838,3 +864,35 @@ Entrega de 2026-09-10: `Rules.connectorType` passou a ser a sede canônica da af
 - **Critério de aceite:** as três mutações derrubam o caso nomeado, com a saída real no anexo da onda.
 - **Prioridade Média.**
 - **Origem:** PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO, achados A79, A135 e A39; medição na onda 3.3 do PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO.
+
+---
+
+## §27 — Compatibilidade do catálogo SENTINEL
+
+### DT-CTX-VOCABULARIO-POR-CONECTOR-01 — conformidade do produtor e diagnóstico de dados para regras importadas
+
+- **Tipo:** lacuna de enriquecimento/conformidade do adaptador e de diagnóstico de conteúdo, identificada na análise de 2026-09-16. O ID é preservado; sua resolução não exige tornar o motor dependente da fonte.
+- **Evidência:** `srv/lib/rule-attributes.js` gera a união de `FIELD_LISTS`; `srv/service.js` passa as chaves dessa união para `compile`. O campo `isSystemUser` pertence a AUDITLOG, mas não a `CF_FIELDS` em `srv/connectors/normalize.js`. A regra `ACCESS_PRINCIPAL_GRANT/CF_EVENTS` do SENTINEL compila com esse catálogo e retorna `false` para a concessão humana sintética que retorna `true` após o enriquecimento do SENTINEL.
+- **Reprodução:** `node docs/work/anexos/PLAN_CTX_MOTOR_REGRAS_AGNOSTICO_MASTER/medir.cjs`; [sondas.json](../work/anexos/PLAN_CTX_MOTOR_REGRAS_AGNOSTICO_MASTER/sondas.json), objeto `cf`: `compiledByCTX="ok"`, `ctxHasIsSystemUser=false`, `sentinelMatch=true`, `ctxMatch=false`. Amostra sintética, sem tenant; não demonstra regra instalada nem incidente em produção.
+- **Impacto:** compilação válida não prova cobertura de uma detecção pelos dados produzidos. O `false` da sonda é compatível com a semântica do avaliador diante de atributo ausente; a equivalência pretendida depende do enriquecimento que o adaptador fornece.
+- **Tratamento proposto:** contrato declarado do produtor, fixtures de normalização/derivados e diagnóstico contextual na simulação/importação. A definição permanece validada pela linguagem e pelo vocabulário global injetado. Particularidades de CF/IAS/etc. não entram no compilador, e a ausência legítima em ramo opcional ou `not exists` não torna uma regra inválida.
+- **Critério de aceite:** casos positivos/negativos do enriquecimento comprovam a intenção da variante; importação não afirma equivalência sem essa evidência; simulação explica a ausência relevante sem bloquear genericamente campos por origem. Provar que adicionar o adaptador não altera o avaliador ou seus consumidores. A dívida permanece aberta: a proposta documental não é correção funcional.
+- **Prioridade Média.**
+- **Parte já entregue (E2, 2026-09-16):** a **simulação contextual** que o tratamento proposto pedia chegou — `dryRunRule` aceita amostra colada (`sampleEvents`) e `dryRunMatrix` simula a matriz publicada numa fonte com a política efetiva de cada vínculo, os dois devolvendo `notified`/`suppressed` e a origem de cada campo. Quem investiga uma detecção que não saiu já consegue reproduzi-la sobre um evento colado, sem depender de dado ingerido (par em `docs/work/done/PLAN_CTX_MOTOR_POLITICAS_E_SIMULACAO.md`). **A DT permanece ABERTA pelo mesmo motivo de sempre:** simular explica o que o dado diz, não produz o dado que falta.
+- **Parte já entregue (E1, 2026-09-16):** o lado do **diagnóstico** foi atendido — `dryRunRule` com `explain: true` devolve, por evento da amostra, a condição avaliada nó a nó com `present` e `result`, que é o que distingue "o atributo não veio deste produtor" de "veio e não casou"; e `listRuleAttributes` passou a publicar `personalData`, para que a tela decida o que mostrar. Observado no HANA do tenant (par em `docs/work/done/PLAN_CTX_MOTOR_CONTRATO_E_DIAGNOSTICO.md`). **A DT permanece ABERTA**: o que falta é o outro lado, o **enriquecimento do produtor** — `isSystemUser` e demais derivados no adaptador CF, com fixtures positivas e negativas —, que é trabalho de E4/E5. Nenhuma linha de diagnóstico substitui o dado que o mapper não produz.
+- **Origem e esforço:** [análise de compatibilidade](../work/anexos/PLAN_CTX_MOTOR_REGRAS_AGNOSTICO_MASTER/analise.md); encaminhamento no [master do motor agnóstico](../work/PLAN_CTX_MOTOR_REGRAS_AGNOSTICO_MASTER.md), entregas E1 (diagnóstico, feita) / E2 (simulação contextual, feita) / E4 / E5.
+
+---
+
+## §28 — Integração das entregas do motor agnóstico
+
+### DT-GIT-PREREQ-MOTOR-E1 — E1 e E2 estão no working tree, não na main
+
+- **Tipo:** dívida de **integração**, não de código. Nenhuma linha de produto está errada; o que falta é o ato do operador.
+- **Evidência (2026-09-16, ETAPA 0.1 do PROMPT da E2):** `git blame -L1282,1282 srv/service.js` → `00000000 (Not Committed Yet)`; `git status --short` lista `srv/lib/rule-describe.js`, `test/lib/test-rule-contrato.js`, `test/integration/test-rule-contrato-service.js` e `scripts/probe-contrato-runtime.js` como untracked. O último commit que tocou `srv/service.js` é `2b533ef` (ondas 1-5 da revisão).
+- **Impacto:** as duas entregas do motor agnóstico (E1 e E2) editam os **mesmos blocos** de `srv/service.js` e `srv/service.cds`. Enquanto vivem só no working tree, qualquer `git checkout`/`stash` mal calibrado leva as duas juntas, e o DEV já está deployado com elas — o que torna a árvore de trabalho a única cópia do que está em produção no ambiente de desenvolvimento.
+- **Tratamento:** o operador integra as duas entregas na main, na mesma janela. Operações git são exclusivas dele ([PROMPT_GUIDE §7.2](../process/PROMPT_GUIDE.md)), e por isso a execução registrou a dívida em vez de commitar.
+- **Critério de aceite:** `git blame` da linha do helper `validarDefinicao` em `srv/service.js` sem `00000000`, e `git status --short` sem os quatro arquivos untracked da E1.
+- **Gatilho para reabrir:** não se aplica — fecha quando a integração acontecer.
+- **Prioridade Alta** (não pelo risco técnico, mas porque cresce a cada entrega que empilha no mesmo working tree).
+- **Origem:** execução do `PROMPT_CTX_MOTOR_POLITICAS_E_SIMULACAO`, finding `F0-git`.

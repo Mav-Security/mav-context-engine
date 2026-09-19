@@ -1,0 +1,125 @@
+
+
+ETAPA 9 — prova externa dos 24 instrumentos, após correções autorizadas.
+Cópia: C:\Users\Vinicius\AppData\Local\Temp\ctx-onda5-instrumentos-QqMi9D
+Backup: C:\Users\Vinicius\AppData\Local\Temp\ctx-onda5-backup-instrumentos-Ty4gMX
+
+01 | scripts/check-harness.js | recusa de unref | baseline 0 | mutante 1 | autoprova true | restaurado true | fonte intacta true
+[check-harness] self-test FALHOU — a guarda não discrimina:
+  fixture/test-unref.js: esperado [cão de guarda], obtido [limpo]
+  fixture/test-unref.js: a recusa deve nomear .unref()
+
+02 | scripts/check-autoprova.js | declaração aceita sem símbolo | baseline 0 | mutante 1 | autoprova true | restaurado true | fonte intacta true
+[check-autoprova] self-test FALHOU em 'script SEM self-test': esperado acusa, obtido acusa (scripts/x.js: declara `selfTest()` e nunca o chama — a autoprova está inerte — invoque-o no `main()`, antes da varredura: guarda que não se prova não julga ninguém)
+[check-autoprova] self-test FALHOU — 1 caso(s); a guarda não julga ninguém sem se provar.
+
+03 | scripts/medir-risco-revisao.js | catch em comentário/string | baseline 0 | mutante 1 | autoprova true | restaurado true | fonte intacta true
+  ok  exports: comentário com vírgula no meio do bloco não inventa nem come nome
+  ok  exports: bloco sem comentário é lido igual
+  ok  exports: forma exports.X e descarte de _testables
+  ok  exports: módulo sem exports devolve lista vazia
+  ok  exports: o nome logo APÓS um comentário continua sendo lido
+  ok  exports: nome citado só em comentário/string não vira export
+  ok  exports: spread e chave calculada vêm do módulo real
+  ok  consumidor: comentário e string não contam como chamada
+  ok  consumidor: chamada executável é lida
+  ok  git: comando real desliga travas opcionais
+  ok  git: falha fica distinguível de churn zero
+
+[medir-risco] self-test FALHOU — 1 convenção(ões).
+FAIL  catch: string e comentário não entram na contagem
+      esperado 1
+      obtido   2
+
+04 | scripts/check-exports-sem-consumidor.js | comentário conta como consumidor | baseline 0 | mutante 1 | autoprova true | restaurado true | fonte intacta true
+[check-exports-sem-consumidor] self-test FALHOU em '(a) citação só em COMENTÁRIO não é consumidor': esperado acusa, obtido limpo
+[check-exports-sem-consumidor] self-test FALHOU — 1 caso(s); a guarda não julga ninguém sem se provar.
+
+05 | scripts/check-env-params.js | ignorar linha da âncora | baseline 0 | mutante 1 | autoprova true | restaurado true | fonte intacta true
+[check-env-params] self-test FALHOU em 'âncora deslocada é acusada': esperado acusa, obtido limpo
+[check-env-params] self-test FALHOU — 1 caso(s); a guarda não julga ninguém sem se provar.
+
+06 | scripts/check-prompt-validacoes.js | aceitar total divergente | baseline 0 | mutante 1 | autoprova true | restaurado true | fonte intacta true
+[check-prompt-validacoes] self-test FALHOU em '(b) total declarado que não casa com a enumeração é acusado': esperado acusa, obtido limpo
+[check-prompt-validacoes] self-test FALHOU — 1 caso(s); a guarda não julga ninguém sem se provar.
+
+07 | scripts/check-console-logger.js | ignorar console como argumento | baseline 0 | mutante 1 | autoprova true | restaurado true | fonte intacta true
+[check-console-logger] self-test FALHOU em 'argumento (`f(creds, console)`)': esperado acusa, obtido limpo
+[check-console-logger] self-test FALHOU — 1 caso(s); a guarda não julga ninguém sem se provar.
+
+08 | scripts/check-tx-fronteira.js | aceitar cds.db como fronteira | baseline 0 | mutante 1 | autoprova true | restaurado true | fonte intacta true
+[check-tx-fronteira] self-test FALHOU em 'consulta solta num handler é acusada': esperado acusa, obtido limpo
+[check-tx-fronteira] self-test FALHOU — 1 caso(s); a guarda não julga ninguém sem se provar.
+
+09 | scripts/check-testables.js | reduzir a uma declaração por arquivo | baseline 0 | mutante 1 | autoprova true | restaurado true | fonte intacta true
+[check-testables] self-test FALHOU em 'dois blocos `_testables` no mesmo serviço são acusados': esperado acusa, obtido limpo
+[check-testables] self-test FALHOU — 1 caso(s); a guarda não julga ninguém sem se provar.
+
+10 | scripts/gen-openapi.js | achatar contratos diferentes | baseline 0 | mutante 1 | autoprova true | restaurado true | fonte intacta true
+FAIL  self-test: canonical achatou dois contratos DIFERENTES — o --check aprovaria um contrato defasado
+[gen-openapi] self-test FALHOU — 1 caso(s).
+
+11 | scripts/check-alias-quotado.js | ignorar alias não quotado | baseline 0 | mutante 1 | autoprova true | restaurado true | fonte intacta true
+[check-alias-quotado] self-test FALHOU em 'alias de agregação sem aspas é acusado (o que o teste antigo pulava)': esperado acusa, obtido limpo
+[check-alias-quotado] self-test FALHOU — 1 caso(s); a guarda não julga ninguém sem se provar.
+
+12 | scripts/check-escrita-em-conector.js | somente method literal | baseline 0 | mutante 1 | autoprova true | restaurado true | fonte intacta true
+[check-escrita-em-conector] self-test FALHOU em 'chamada de SDK que grava é acusada (o que a regex de `method:` não via)': esperado acusa, obtido limpo
+[check-escrita-em-conector] self-test FALHOU — 1 caso(s); a guarda não julga ninguém sem se provar.
+
+13 | tools/check-i18n.js | core volta a lista literal | baseline 0 | mutante 1 | autoprova true | restaurado true | fonte intacta true
+[chaves-properties] self-test OK — 5 forma(s) de chave, continuação sem fantasma, linha correta.
+[check-i18n] self-test FALHOU — baseline: ctx-a: chave 'legado' é exigida pelo código compartilhado (core/moldura) e FALTA em pt e en — o texto canônico está em apps/shared/i18n/shared.properties; ctx-a/webapp/i18n/i18n.properties: 'appSubTitle' está nos bundles e nenhuma tela a lê — remova a chave também de ctx-a/webapp/i18n/i18n_en.properties, ou dê a ela o leitor; ctx-a/webapp/i18n/i18n.properties: 'appTitle' está nos bundles e nenhuma tela a lê — remova a chave também de ctx-a/webapp/i18n/i18n_en.properties, ou dê a ela o leitor; shared: 'legado' é exigida pelo código compartilhado e FALTA em apps/shared/i18n/shared.properties — a fonte canônica está incompleta
+
+14 | tools/lib/chaves-properties.js | ignorar continuação | baseline 0 | mutante 1 | autoprova true | restaurado true | fonte intacta true
+FAIL  chavesDe: a linha de CONTINUAÇÃO virou chave fantasma — era a promessa não cumprida do cabeçalho antigo
+FAIL  chavesDe: 6 chave(s), esperado 5 — [comIgual, comDoisPontos, indentada, continuada, segunda parte, que NÃO é chave, depois]
+[chaves-properties] self-test FALHOU — 2 caso(s).
+
+15 | tools/check-deps.js | não resolver fragmento curto | baseline 0 | mutante 1 | autoprova true | restaurado true | fonte intacta true
+FAIL  loadFragment: nome curto não virou o nome que o loader pede
+FAIL  loadFragment: fragmento COMPARTILHADO resolveu no pacote do app
+[check-deps] self-test FALHOU — 2 caso(s).
+
+16 | tools/check-shared.js | coleta só BaseController | baseline 0 | mutante 1 | autoprova true | restaurado true | fonte intacta true
+[check-shared] self-test FALHOU — página sem marcador: 
+
+17 | tools/check-verbos.js | ignorar press fora da lista fixa | baseline 0 | mutante 1 | autoprova true | restaurado true | fonte intacta true
+[chaves-properties] self-test OK — 5 forma(s) de chave, continuação sem fantasma, linha correta.
+[check-verbos] FALHA no self-test — 2 mutação(ões) NÃO detectada(s):
+    press de manifest apontando para método inexistente (R6)
+    press de manifest apontando para módulo inexistente (R6)
+
+18 | tools/test-verbos-runtime.js | comparação tautológica | baseline 0 | mutante 1 | autoprova true | restaurado true | fonte intacta true
+[test-verbos-runtime] self-test FALHOU — bloco de diálogos desligado: esperado anuncia 236, obtido null
+
+19 | tools/check-view-integrity.js | aceitar id que só existe em outro app | baseline 0 | mutante 1 | autoprova true | restaurado true | fonte intacta true
+[check-view-integrity] SELF-TEST FALHOU — o caso "fieldError com id de OUTRO app (controle negativo)" não foi detectado (achados: [])
+
+20 | tools/check-ancoras.js | comparar apenas arquivo | baseline 0 | mutante 1 | autoprova true | restaurado true | fonte intacta true
+[check-ancoras] self-test FALHOU em 'deslocada': esperado acusa, obtido limpo
+[check-ancoras] self-test FALHOU em 'símbolo errado': esperado acusa, obtido limpo
+[check-ancoras] self-test FALHOU — 2 caso(s); a guarda não julga ninguém sem se provar.
+
+21 | tools/check-modelo-sem-leitor.js | escrita conta como leitura | baseline 0 | mutante 1 | autoprova true | restaurado true | fonte intacta true
+[check-modelo-sem-leitor] self-test FALHOU em 'escrita sem leitor': esperado acusa, obtido limpo
+[check-modelo-sem-leitor] self-test FALHOU em 'select sem leitor': esperado acusa, obtido limpo
+[check-modelo-sem-leitor] self-test FALHOU em 'comentário não lê': esperado acusa, obtido limpo
+[check-modelo-sem-leitor] self-test FALHOU em 'escrita de membro não lê': esperado acusa, obtido limpo
+[check-modelo-sem-leitor] self-test FALHOU em 'outro registro não lê a projeção': esperado acusa, obtido limpo
+[check-modelo-sem-leitor] self-test FALHOU — 5 caso(s); a guarda não julga ninguém sem se provar.
+
+22 | tools/check-ux.js | ignorar toast cru em extensão FE | baseline 0 | mutante 1 | autoprova true | restaurado true | fonte intacta true
+[check-ux] SELF-TEST FALHOU: caso 'toast cru em extensão FE' — mutação não foi detectada
+
+23 | tools/check-amd-unused.js | comentário conta como uso | baseline 0 | mutante 1 | autoprova true | restaurado true | fonte intacta true
+[check-amd-unused] self-test FALHOU em 'só comentário': esperado acusa, obtido limpo
+[check-amd-unused] self-test FALHOU em 'só string': esperado acusa, obtido limpo
+[check-amd-unused] self-test FALHOU — 2 caso(s); a guarda não julga ninguém sem se provar.
+
+24 | tools/check-membros-sem-uso.js | aceitar membros sem leitor | baseline 0 | mutante 1 | autoprova true | restaurado true | fonte intacta true
+[check-membros-sem-uso] self-test FALHOU em 'registro só escrito': esperado acusa, obtido limpo
+[check-membros-sem-uso] self-test FALHOU em 'método sem chamada': esperado acusa, obtido limpo
+[check-membros-sem-uso] self-test FALHOU em 'só teste sem chamador': esperado acusa, obtido limpo
+[check-membros-sem-uso] self-test FALHOU em 'coleta não lida': esperado acusa, obtido limpo
+[check-membros-sem-uso] self-test FALHOU — 4 caso(s); a guarda não julga ninguém sem se provar.

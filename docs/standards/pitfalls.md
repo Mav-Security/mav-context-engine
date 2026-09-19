@@ -225,6 +225,7 @@ Para acrescentar um item novo, siga a §8. Os itens estão agrupados por tema: C
 - **Sintoma:** o upgrade da frota falha com `com.sap.hana.di.table: "<TABELA>": could not migrate the database object` e, logo abaixo, `Database error 287: cannot insert NULL or update to NULL: <COLUNA>`. A suíte local (sqlite, banco recriado a cada execução) passa verde — o defeito só existe onde há dado.
 - **Causa:** acrescentar um campo `key` a uma entidade existente vira uma coluna `NOT NULL` sem default; o HDI tenta migrar a tabela e as linhas antigas não têm valor para ela. Não é erro de modelagem: é o custo de mudar chave primária com dado gravado.
 - **Regra prática:** decida ANTES do deploy em que categoria a tabela cai. **Estado regenerável** (janelas de cooldown, caches, marcadores que o próximo ciclo refaz): esvazie a tabela no container do tenant e repita o deploy — foi o caso de `CooldownStates` ao ganhar `matrix` na chave (2026-08-09). **Dado de negócio**: a coluna precisa nascer opcional, ser preenchida por migração de dados e só então virar chave — nunca "esvaziar e seguir". Em qualquer dos dois, o passo entra no PROMPT como etapa explícita: o `cf deploy` sozinho não avisa antes de falhar.
+- **Ressalva (2026-09-16):** "estado regenerável" **não** quer dizer "estado que se limpa sozinho". `SuppressionStates` é regenerável no mesmo sentido de `CooldownStates` — a próxima detecção o reconstrói —, mas acumula uma linha por **combinação de valores** em vez de uma por regra, e por isso precisou de varredura própria na retenção (`unit: 'expiry'`, corte no vencimento que a própria linha carrega). Ao criar estado novo, pergunte as duas coisas: *pode ser esvaziado num deploy?* e *o que limita a cardinalidade dele em regime?* — a primeira decide a migração, a segunda decide se ele entra em `RETENTION_OWNED`.
 
 ### 4.13 Renomear recurso de plataforma é **in place**, não `delete` + `create`
 
@@ -409,6 +410,8 @@ Para acrescentar um item novo, siga a §8. Os itens estão agrupados por tema: C
 - **Causa:** três armadilhas silenciosas: `require('@sap/cds')` fora da árvore do projeto resolve para outra instalação; `cds.test()` só sobe o servidor sob os hooks do runner; o stdout do teste pode ser engolido.
 - **Regra prática:** o probe requer o cds pelo caminho **absoluto** do `node_modules` do projeto; roda sob o runner; grava resultados em arquivo JSON em vez de confiar no stdout. Para payloads com chaves especiais (`constructor`, `__proto__`): clients HTTP de teste as removem na serialização — testar essas chaves exige request HTTP cru.
 
+Finalize probes HTTP com `await cds.shutdown()` para encerrar o servidor pelo teardown do CAP. Em Windows com Node 24.14.1 e SQLite, o smoke de Findings concluiu as assertions e, ao chamar `process.exit(0)` imediatamente, terminou com `Assertion failed: !(handle->flags & UV_HANDLE_CLOSING)` e exit -1073740791; com shutdown gracioso, terminou com exit 0 (medido em 2026-09-14). Preserve o exit de falha com `process.exitCode = 1` antes do shutdown quando uma assertion reprovar. O procedimento de encerramento está no source `@sap/cds/bin/serve.js`, função `_shutdown`.
+
 ### 6.6 URL de chave composta exige o key predicate completo
 
 - **Sintoma:** uma auditoria/probe reporta 400 `Key "x" is missing` em massa — com aparência de falha de validação de payload.
@@ -464,6 +467,42 @@ Para acrescentar um item novo, siga a §8. Os itens estão agrupados por tema: C
 - **Regra prática:** build e suíte não se sobrepõem — rode um, espere, rode o outro. E, antes de investigar uma falha em bloco, **reproduza isolada**: a diferença entre "6 vermelhas juntas / 6 verdes separadas" é o diagnóstico inteiro, e leva segundos.
 - **Corolário — o exit code some no pipe:** `npm test | tail -12` devolve o status do `tail`, não o da suíte, então a execução acima terminou com `exit 0` **relatando 6 falhas**. Quem lê só o código de saída conclui verde. O sinal confiável é a linha de sumário do runner (`OK — nenhuma suíte falhou`), não o `$?` de um comando canalizado.
 
+### 6.15 Promessa pendente permite encerrar Node sem a linha de fecho
+
+- **Sintoma:** uma bancada imprime falhas ou para no meio, mas o processo encerra com exit 0 sem executar a contagem final.
+- **Causa:** uma Promise pendente não mantém o event loop ativo; a verificação no fim da função assíncrona pode nunca ser alcançada.
+- **Regra prática:** fixe `process.exitCode = 1` ao registrar uma falha, trate a rejeição da função principal e confira o fecho em `beforeExit`. Para detectar travamentos com handles ativos, mantenha um watchdog referenciado. Prove separadamente promessa pendente, caso reprovado e erro assíncrono, além do controle completo com exit 0.
+
+### 6.16 A codificação do PowerShell pode alterar sondas e logs
+
+- **Sintoma:** uma sonda enviada a Node perde acentos; um log que parece legível no terminal contém bytes NUL quando lido como UTF-8 e suas verificações não encontram o sumário.
+- **Causa:** no Windows PowerShell, a codificação do pipe para processos externos e a codificação da redireção para arquivo podem diferir; ASCII perde caracteres e UTF-16 exige decodificação própria.
+- **Regra prática:** defina `$OutputEncoding` como UTF-8 antes de enviar código com caracteres não ASCII a um processo externo. Capture saída com codificação explícita e grave os anexos em UTF-8; ao importar um log existente, reconheça o BOM antes de pesquisar seu conteúdo.
+
+### 6.17 Mascaramento lexical precisa distinguir divisão, regex e template
+
+- **Sintoma:** uma guarda acusa variável efetivamente usada ou deixa de inspecionar o código após uma divisão; `${variavel}` aparece como ausência de consumidor.
+- **Causa:** tratar toda barra como início de regex apaga código executável; apagar um template inteiro também apaga suas expressões. Iterar por pontos de código e indexar por unidades UTF-16 desloca posições após caracteres suplementares.
+- **Regra prática:** preserve comprimento e quebras de linha, distinga contexto de divisão e regex, e mantenha expressões de templates na análise de leitores. Inclua controles para divisão após `)`, regex após `return`, marcador dentro de string e caracteres suplementares antes do símbolo analisado.
+
+### 6.18 Autoprova precisa percorrer o leitor real e isolar o motivo
+
+- **Sintoma:** desligar um parser mantém o self-test verde, ou uma segunda violação mascara a regra removida.
+- **Causa:** fixtures com classificações prontas não exercitam a coleta; um fixture com duas violações continua sendo acusado quando uma delas desaparece. Output vazio de comando externo também pode ser confundido com contagem zero.
+- **Regra prática:** passe fonte crua pelos mesmos leitores usados na coleta, com uma violação por discriminador e o motivo esperado conferido. Prove a perda de cada regra por mutação externa. Só aceite zero de processo externo com contagem numérica observada; erro de execução e ausência de output reprovam.
+
+### 6.19 Projeção sem coluna física ainda precisa atualizar a view do tenant
+
+- **Sintoma:** o CDS local expõe aliases novos, mas o HANA implantado ainda serve a projeção anterior.
+- **Causa:** o build também gera a view de serviço em `_main/resources.tgz`; no multitenant, o sidecar aplica esse artefato aos containers dos assinantes. Não alterar tabelas físicas dispensa backfill, mas não dispensa publicar o modelo e atualizar a view.
+- **Regra prática:** compare os artefatos físicos e publique srv/sidecar com a view de serviço, executando o upgrade dos tenants. Para isolar uma entrega em workspace com outras frentes, compare o pacote com o droplet atual e preserve handlers e locks alheios. No smoke de Findings de 2026-09-14, o expand de um nível passou no baseline HANA; a variante adicional com fonte aninhada expirou em 60 segundos. Use a leitura de tabela existente e prove o caminho de dois saltos pelo groupby de sourceName, com timeout explícito.
+
+### 6.20 DEBUG herdado do CLI pode expor autenticação nos anexos
+
+- **Sintoma:** `cf deploy` imprime cabeçalhos HTTP, inclusive Authorization, sem o comando solicitar rastreamento.
+- **Causa:** o plugin MultiApps respeita `DEBUG=1` herdado do ambiente do processo.
+- **Regra prática:** desabilite DEBUG e CF_TRACE explicitamente no subprocesso de deploy e filtre valores sensíveis antes de gravar ou exibir a saída. Se um monitor já começou com rastreamento, reinicie apenas o monitor local e preserve a operação remota; sanitize também o anexo anterior.
+
 ## 7. Processo e disciplina de engenharia
 
 ### 7.1 Gap fechado exige guarda E call site — `arquivo:linha` dos dois lados
@@ -513,6 +552,12 @@ Para acrescentar um item novo, siga a §8. Os itens estão agrupados por tema: C
 - **Sintoma:** a mesma armadilha custa horas de novo, meses depois, porque a lição ficou na cabeça de quem depurou ou na memória local de um agente.
 - **Causa:** conhecimento operacional não versionado não sobrevive à troca de pessoas, de máquinas nem de sessões de agente.
 - **Regra prática:** toda armadilha descoberta em execução (contrato de lib, comportamento de framework, mania de driver, defeito de processo) entra **neste arquivo**, no mesmo PR que a contornou — formato da §8. Se a armadilha revelou dívida a corrigir, registre-a também pelo fluxo do [DT_GUIDE](../process/DT_GUIDE.md).
+
+### 7.6 Redirecionamento do Windows PowerShell pode gravar stdout em UTF-16LE
+
+- **Sintoma:** o comando termina com sucesso, mas o log publicado exibe caracteres NUL, texto ilegível ou falha ao ser consumido por ferramentas Node/Unix que esperam UTF-8.
+- **Causa:** no Windows PowerShell, o redirecionamento do fluxo de um comando nativo para arquivo pode serializar a saída em UTF-16LE. A extensão `.txt` ou `.log` não informa essa codificação, e o erro só aparece quando outro processo lê os bytes.
+- **Regra prática:** capture evidências portáveis com `child_process` usando `encoding: 'utf8'` e grave-as explicitamente como UTF-8. Se um log já foi redirecionado, normalize-o uma única vez, confira a ausência de BOM/NUL e preserve no próprio arquivo o código de saída do comando.
 
 ## 8. Como registrar uma armadilha nova
 

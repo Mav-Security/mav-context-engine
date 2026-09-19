@@ -93,7 +93,7 @@ Bundle ilegível é falha **contida**: todo `error.code` volta a sair em inglês
 
 ### 5.1 Fragmentos `detail_*` — o texto que entra no `{detail}`
 
-Mensagens compostas (`extraction_window_invalid`, `template_invalid`, `channel_destination_invalid`, `matrix_managed_composition`, `notification_target_invalid`, `rule_definition_invalid`) recebem um **fragmento** no placeholder `{detail}`. Esse fragmento **não é `error.code`**: o code externo continua o da mensagem-mãe, e o fragmento é chave própria de bundle, na família `detail_*`.
+Mensagens compostas (`extraction_window_invalid`, `template_invalid`, `channel_destination_invalid`, `matrix_managed_composition`, `notification_target_invalid`, `rule_definition_invalid`, `rule_suppression_key_invalid`, `dry_run_sample_invalid`) recebem um **fragmento** no placeholder `{detail}`. Esse fragmento **não é `error.code`**: o code externo continua o da mensagem-mãe, e o fragmento é chave própria de bundle, na família `detail_*`.
 
 ```js
 // errado — congela o idioma no handler (anti-padrão §10)
@@ -173,6 +173,7 @@ Famílias de **conteúdo gerenciado e notificação** (F5 — ADR-0022/0006; con
 | `matrix_managed_composition` | Mudança de COMPOSIÇÃO em matriz gerenciada pela MAV (add/remove de vínculo, DELETE). Ativação, destinatários e overrides continuam do cliente | 403 | `{name, detail}` |
 | `matrix_version_not_found` | `rollbackMatrix` para versão inexistente | 404 | `{matrix, version}` |
 | `matrix_version_conflict` | Duas publicações simultâneas da mesma matriz | 409 | `{matrix}` |
+| `matrix_not_published` | Operação que exige snapshot publicado numa matriz que ainda é dormente — `dryRunMatrix` só simula o que o motor leria | 409 | `{matrix}` |
 | `template_managed_immutable` | Tentativa de editar a linha `MANAGED` do template (é conteúdo da MAV) | 403 | — |
 | `template_invalid` | Template enviado sem `{{findingsRows}}`, vazio ou acima do limite | 422 | `{detail}` |
 | `channel_destination_invalid` | Destination não serve como canal de e-mail (ausente, tipo ≠ MAIL, sem destinatário válido) | 422 | `{name}`, `{detail}` |
@@ -187,6 +188,8 @@ Famílias do **motor de regras e content packs** (F2/F5 — ADR-0022/0024; consu
 | `cadence_above_ceiling` | Intervalo de varredura acima do teto (1 dia) | 400 | `{value}`, `{ceiling}` |
 | `overlap_exceeds_interval` | Sobreposição da janela maior que o próprio intervalo — a varredura seguinte começaria antes do fim da anterior | 400 | `{overlap}`, `{interval}` |
 | `rule_definition_invalid` | `definition` da regra ilegível ou fora do contrato do motor. O `{detail}` diz **qual** falha (chave de fragmento, nunca literal — §5.1) | 400 | `{detail}` |
+| `rule_suppression_key_invalid` | `suppressionKeyFields` da regra (ou o override do vínculo) fora do contrato: não é array JSON de chaves, passa de 10, repete uma chave ou usa chave fora do vocabulário avaliável. O `{detail}` nomeia o campo | 400 | `{detail}` |
+| `dry_run_sample_invalid` | `sampleEvents` do `dryRunRule` fora do contrato: não é array JSON de objetos, passa do teto de eventos, ou traz um item que não é objeto. O `{detail}` diz qual | 400 | `{detail}` |
 | `rule_version_conflict` | Duas publicações simultâneas da mesma regra | 409 | `{rule}` |
 | `rule_version_not_found` | `revertRule` para versão inexistente | 404 | `{rule}`, `{versionNo}` |
 | `rule_not_published` | Operação que exige versão publicada numa regra que ainda só tem rascunho | 409 | `{rule}` |

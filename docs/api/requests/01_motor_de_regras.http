@@ -10,6 +10,9 @@
 
 @host = http://localhost:4004
 @token = COLE_O_JWT_AQUI
+@dryRunSourceId = COLE_O_ID_DEVOLVIDO_POR_listDryRunSources_AQUI
+@dryRunWindowFrom = 2026-09-15T00:00:00.000Z
+@dryRunWindowTo = 2026-09-16T00:00:00.000Z
 
 ### ── Fontes ────────────────────────────────────────────────────────
 
@@ -97,12 +100,19 @@ Content-Type: application/json
 { "connectorType": null }
 
 ### Simular ANTES de publicar (definition inline — não precisa de regra salva)
+# A lista só oferece fontes que já tiveram alguma execução iniciada.
+GET {{host}}/main/listDryRunSources()
+Authorization: Bearer {{token}}
+
 POST {{host}}/main/dryRunRule
 Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
-  "definition": "{\"field\":\"eventType\",\"operator\":\"CONTAINS\",\"value\":\"destination\"}",
+  "definition": "{\"field\":\"eventType\",\"operator\":\"CONTAINS\",\"value\":\"destination\",\"connectorType\":\"AUDITLOG\"}",
+  "source": "{{dryRunSourceId}}",
+  "windowFrom": "{{dryRunWindowFrom}}",
+  "windowTo": "{{dryRunWindowTo}}",
   "maxEvents": 1000
 }
 
@@ -118,7 +128,7 @@ POST {{host}}/main/dryRunRule
 Authorization: Bearer {{token}}
 Content-Type: application/json
 
-{ "rule": "{{ruleId}}", "maxEvents": 1000 }
+{ "rule": "{{ruleId}}", "source": "{{dryRunSourceId}}", "windowFrom": "{{dryRunWindowFrom}}", "windowTo": "{{dryRunWindowTo}}", "maxEvents": 1000 }
 
 ### Histórico de versões (navegação — dispensa key predicate composto)
 GET {{host}}/main/Rules({{ruleId}})/versions?$orderby=versionNo desc&$select=versionNo,publishedAt,publishedBy,note
@@ -331,12 +341,71 @@ POST {{host}}/main/dryRunRule
 Authorization: Bearer {{token}}
 Content-Type: application/json
 
-{ "definition": "{\"when\":{\"field\":\"eventType\",\"op\":\"regex\",\"value\":\"(?i)^trust\\.\"}}", "maxEvents": 100 }
+{ "definition": "{\"when\":{\"field\":\"eventType\",\"op\":\"regex\",\"value\":\"(?i)^trust\\.\"}}", "source": "{{dryRunSourceId}}", "maxEvents": 100 }
 
-### Catálogo de atributos avaliáveis (idioma do request; values vazio = texto livre)
+### Catálogo de atributos avaliáveis (idioma do request; values vazio = texto livre; personalData é declaração)
 GET {{host}}/main/listRuleAttributes()
 Authorization: Bearer {{token}}
 Accept-Language: pt-BR
+
+### ── Contrato servido da linguagem (E1) ─────────────────────────────────────
+
+### Capacidades: operadores dos dois modos, valueField e limites — lidos do avaliador
+GET {{host}}/main/ruleDslCapabilities()
+Authorization: Bearer {{token}}
+
+### Descrever uma definição VÁLIDA em português (resumo + campos referenciados; não grava nada)
+POST {{host}}/main/describeRuleDefinition
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Accept-Language: pt-BR
+
+{ "definition": "{\"when\":{\"all\":[{\"field\":\"eventType\",\"op\":\"contains\",\"value\":\"rolecollection\"},{\"not\":{\"field\":\"actorId\",\"op\":\"startsWith\",\"value\":\"sb-\"}}]}}" }
+
+### A MESMA definição em inglês — o resumo muda de idioma, o veredito não
+POST {{host}}/main/describeRuleDefinition
+Authorization: Bearer {{token}}
+Content-Type: application/json
+Accept-Language: en
+
+{ "definition": "{\"when\":{\"all\":[{\"field\":\"eventType\",\"op\":\"contains\",\"value\":\"rolecollection\"},{\"not\":{\"field\":\"actorId\",\"op\":\"startsWith\",\"value\":\"sb-\"}}]}}" }
+
+### Definição INVÁLIDA: valid=false com errorPath apontando o nó (when.any)
+POST {{host}}/main/describeRuleDefinition
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "definition": "{\"when\":{\"any\":[]}}" }
+
+### Simular com diagnóstico por nó — presença e resultado, nunca valores do evento
+POST {{host}}/main/dryRunRule
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "definition": "{\"when\":{\"all\":[{\"field\":\"eventType\",\"op\":\"contains\",\"value\":\"rolecollection\"},{\"not\":{\"field\":\"actorId\",\"op\":\"startsWith\",\"value\":\"sb-\"}}]}}", "source": "{{dryRunSourceId}}", "maxEvents": 50, "explain": true }
+
+### ── Política de supressão e os dois contextos de simulação (E2) ─────────────
+
+### Chave de supressão por atributos: um aviso por ATOR, não um por regra
+PATCH {{host}}/main/Rules({{ruleId}})
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "suppressionKeyFields": "[\"actorId\"]" }
+
+### Simular com a amostra COLADA — não lê Events, e conta avisos × supressões
+POST {{host}}/main/dryRunRule
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "definition": "{\"field\":\"eventType\",\"operator\":\"EQ\",\"value\":\"user.created\",\"criticality\":\"HIGH\",\"cooldownMinutes\":60,\"notify\":true,\"suppressionKeyFields\":[\"actorId\"],\"sources\":[]}", "sampleEvents": "[{\"eventType\":\"user.created\",\"actorId\":\"ana@mav\"},{\"eventType\":\"user.created\",\"actorId\":\"bob@mav\"},{\"eventType\":\"user.created\",\"actorId\":\"ana@mav\"}]" }
+
+### Simular a MATRIZ publicada numa fonte — inclusive antes de ativá-la
+POST {{host}}/main/dryRunMatrix
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "matrix": "{{matrixId}}", "source": "{{dryRunSourceId}}", "maxEvents": 500 }
 
 ### ── Vocabulário expandido (ADR-0034) ───────────────────────────────────────
 
@@ -345,21 +414,21 @@ POST {{host}}/main/dryRunRule
 Authorization: Bearer {{token}}
 Content-Type: application/json
 
-{ "definition": "{\"when\":{\"all\":[{\"field\":\"eventType\",\"op\":\"contains\",\"value\":\"rolecollection\"},{\"field\":\"isSystemUser\",\"op\":\"eq\",\"value\":\"false\"}]}}", "maxEvents": 200 }
+{ "definition": "{\"when\":{\"all\":[{\"field\":\"eventType\",\"op\":\"contains\",\"value\":\"rolecollection\"},{\"field\":\"isSystemUser\",\"op\":\"eq\",\"value\":\"false\"}]}}", "source": "{{dryRunSourceId}}", "maxEvents": 200 }
 
 ### Auto-concessão de privilégio: quem registrou é quem recebeu (comparação campo-a-campo)
 POST {{host}}/main/dryRunRule
 Authorization: Bearer {{token}}
 Content-Type: application/json
 
-{ "definition": "{\"when\":{\"all\":[{\"field\":\"operationType\",\"op\":\"exists\"},{\"field\":\"loggedBy\",\"op\":\"eq\",\"valueField\":\"targetUserId\"}]}}", "maxEvents": 200 }
+{ "definition": "{\"when\":{\"all\":[{\"field\":\"operationType\",\"op\":\"exists\"},{\"field\":\"loggedBy\",\"op\":\"eq\",\"valueField\":\"targetUserId\"}]}}", "source": "{{dryRunSourceId}}", "maxEvents": 200 }
 
 ### Detalhe composto filtrado como texto (attributes é string JSON)
 POST {{host}}/main/dryRunRule
 Authorization: Bearer {{token}}
 Content-Type: application/json
 
-{ "definition": "{\"when\":{\"field\":\"attributes\",\"op\":\"contains\",\"value\":\"\\\"new\\\":\\\"Admin\\\"\"}}", "maxEvents": 200 }
+{ "definition": "{\"when\":{\"field\":\"attributes\",\"op\":\"contains\",\"value\":\"\\\"new\\\":\\\"Admin\\\"\"}}", "source": "{{dryRunSourceId}}", "maxEvents": 200 }
 
 ### Catálogo completo em inglês (30 entradas: 26 do AUDITLOG + 4 exclusivas da porta push)
 GET {{host}}/main/listRuleAttributes()
@@ -409,4 +478,4 @@ POST {{host}}/main/dryRunRule
 Authorization: Bearer {{token}}
 Content-Type: application/json
 
-{ "definition": "{\"when\":{\"field\":\"eventType\",\"op\":\"eq\",\"value\":\"authentication.failed\"},\"aggregate\":{\"window\":\"10m\",\"groupBy\":[\"principalRef\"],\"metric\":\"count\",\"threshold\":{\"op\":\"gte\",\"value\":3}}}", "maxEvents": 500 }
+{ "definition": "{\"when\":{\"field\":\"eventType\",\"op\":\"eq\",\"value\":\"authentication.failed\"},\"aggregate\":{\"window\":\"10m\",\"groupBy\":[\"principalRef\"],\"metric\":\"count\",\"threshold\":{\"op\":\"gte\",\"value\":3}}}", "source": "{{dryRunSourceId}}", "maxEvents": 500 }

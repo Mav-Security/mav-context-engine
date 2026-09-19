@@ -1,0 +1,205 @@
+[
+  {
+    "nome": "shell-api-controle",
+    "comando": [
+      "C:\\Program Files\\nodejs\\node.exe",
+      "C:\\Users\\Vinicius\\OneDrive - MAV Soluções\\Projetos GIT - MAV\\mav-context-engine-shell\\tools\\test-api-error.js",
+      "C:\\Users\\Vinicius\\OneDrive - MAV Soluções\\Projetos GIT - MAV\\mav-context-engine-shell"
+    ],
+    "exit": 0
+  },
+  {
+    "nome": "shell-shared-controle",
+    "comando": [
+      "C:\\Program Files\\nodejs\\node.exe",
+      "C:\\Users\\Vinicius\\OneDrive - MAV Soluções\\Projetos GIT - MAV\\mav-context-engine-shell\\tools\\check-shared.js",
+      "C:\\Users\\Vinicius\\OneDrive - MAV Soluções\\Projetos GIT - MAV\\mav-context-engine-shell"
+    ],
+    "exit": 0
+  },
+  {
+    "nome": "shell-verbos-controle",
+    "comando": [
+      "C:\\Program Files\\nodejs\\node.exe",
+      "C:\\Users\\Vinicius\\OneDrive - MAV Soluções\\Projetos GIT - MAV\\mav-context-engine-shell\\tools\\test-verbos-runtime.js",
+      "C:\\Users\\Vinicius\\OneDrive - MAV Soluções\\Projetos GIT - MAV\\mav-context-engine-shell"
+    ],
+    "exit": 0
+  },
+  {
+    "nome": "M-N11-1",
+    "comando": [
+      "C:\\Program Files\\nodejs\\node.exe",
+      "C:\\Users\\Vinicius\\OneDrive - MAV Soluções\\Projetos GIT - MAV\\mav-context-engine-shell\\tools\\test-api-error.js",
+      "C:\\Users\\Vinicius\\OneDrive - MAV Soluções\\Projetos GIT - MAV\\mav-context-engine\\temp\\onda6-shell-10040"
+    ],
+    "caso": "TC-N11-REDE",
+    "diagnostico": "FAIL  TC-N11-REDE",
+    "exit": 1,
+    "restauradoSha256": "9563e45c9312b18455891615f896f5749a406b6a89428ee280037ab7886de56c"
+  },
+  {
+    "nome": "M-N11-1-restaurado",
+    "comando": [
+      "C:\\Program Files\\nodejs\\node.exe",
+      "C:\\Users\\Vinicius\\OneDrive - MAV Soluções\\Projetos GIT - MAV\\mav-context-engine-shell\\tools\\test-api-error.js",
+      "C:\\Users\\Vinicius\\OneDrive - MAV Soluções\\Projetos GIT - MAV\\mav-context-engine\\temp\\onda6-shell-10040"
+    ],
+    "caso": "TC-N11-REDE",
+    "exit": 0
+  },
+  {
+    "nome": "M-N11-2",
+    "comando": [
+      "C:\\Program Files\\nodejs\\node.exe",
+      "C:\\Users\\Vinicius\\OneDrive - MAV Soluções\\Projetos GIT - MAV\\mav-context-engine-shell\\tools\\test-api-error.js",
+      "C:\\Users\\Vinicius\\OneDrive - MAV Soluções\\Projetos GIT - MAV\\mav-context-engine\\temp\\onda6-shell-10040"
+    ],
+    "caso": "TC-N11-DETAILS",
+    "diagnostico": "FAIL  TC-N11-DETAILS",
+    "exit": 1,
+    "restauradoSha256": "9563e45c9312b18455891615f896f5749a406b6a89428ee280037ab7886de56c"
+  },
+  {
+    "nome": "M-N11-2-restaurado",
+    "comando": [
+      "C:\\Program Files\\nodejs\\node.exe",
+      "C:\\Users\\Vinicius\\OneDrive - MAV Soluções\\Projetos GIT - MAV\\mav-context-engine-shell\\tools\\test-api-error.js",
+      "C:\\Users\\Vinicius\\OneDrive - MAV Soluções\\Projetos GIT - MAV\\mav-context-engine\\temp\\onda6-shell-10040"
+    ],
+    "caso": "TC-N11-DETAILS",
+    "exit": 0
+  },
+  {
+    "nome": "M-N11-3",
+    "comando": [
+      "C:\\Program Files\\nodejs\\node.exe",
+      "C:\\Users\\Vinicius\\OneDrive - MAV Soluções\\Projetos GIT - MAV\\mav-context-engine-shell\\tools\\test-api-error.js",
+      "C:\\Users\\Vinicius\\OneDrive - MAV Soluções\\Projetos GIT - MAV\\mav-context-engine\\temp\\onda6-shell-10040"
+    ],
+    "caso": "TC-N11-CONFLICT",
+    "diagnostico": "FAIL  TC-N11-CONFLICT",
+    "exit": 1,
+    "restauradoSha256": "9563e45c9312b18455891615f896f5749a406b6a89428ee280037ab7886de56c"
+  },
+  {
+    "nome": "M-N11-3-restaurado",
+    "comando": [
+      "C:\\Program Files\\nodejs\\node.exe",
+      "C:\\Users\\Vinicius\\OneDrive - MAV Soluções\\Projetos GIT - MAV\\mav-context-engine-shell\\tools\\test-api-error.js",
+      "C:\\Users\\Vinicius\\OneDrive - MAV Soluções\\Projetos GIT - MAV\\mav-context-engine\\temp\\onda6-shell-10040"
+    ],
+    "caso": "TC-N11-CONFLICT",
+    "exit": 0
+  },
+  {
+    "nome": "M-N17-1",
+    "comando": [
+      "C:\\Program Files\\nodejs\\node.exe",
+      "C:\\Users\\Vinicius\\OneDrive - MAV Soluções\\Projetos GIT - MAV\\mav-context-engine-shell\\tools\\test-api-error.js",
+      "C:\\Users\\Vinicius\\OneDrive - MAV Soluções\\Projetos GIT - MAV\\mav-context-engine\\temp\\onda6-shell-10040"
+    ],
+    "caso": "TC-N17-TOAST-DELEGADO",
+    "diagnostico": "FAIL  TC-N17-TOAST-DELEGADO",
+    "exit": 1,
+    "restauradoSha256": "f5f43ec84a1432ebc7412a4995f56ae678c8d819d5b440dfa8b93d1314120bc4"
+  },
+  {
+    "nome": "M-N17-1-restaurado",
+    "comando": [
+      "C:\\Program Files\\nodejs\\node.exe",
+      "C:\\Users\\Vinicius\\OneDrive - MAV Soluções\\Projetos GIT - MAV\\mav-context-engine-shell\\tools\\test-api-error.js",
+      "C:\\Users\\Vinicius\\OneDrive - MAV Soluções\\Projetos GIT - MAV\\mav-context-engine\\temp\\onda6-shell-10040"
+    ],
+    "caso": "TC-N17-TOAST-DELEGADO",
+    "exit": 0
+  },
+  {
+    "nome": "M-B-8b",
+    "comando": [
+      "C:\\Program Files\\nodejs\\node.exe",
+      "C:\\Users\\Vinicius\\OneDrive - MAV Soluções\\Projetos GIT - MAV\\mav-context-engine-shell\\tools\\test-verbos-runtime.js",
+      "C:\\Users\\Vinicius\\OneDrive - MAV Soluções\\Projetos GIT - MAV\\mav-context-engine\\temp\\onda6-shell-10040"
+    ],
+    "caso": "TC-CEN-6 ④",
+    "diagnostico": "FAIL  TC-CEN-6",
+    "exit": 1,
+    "restauradoSha256": "de3b9370a60a1bbf37568e2e40c54cfd8b911cf7fa0819caeef9a58e821a4a04"
+  },
+  {
+    "nome": "M-B-8b-restaurado",
+    "comando": [
+      "C:\\Program Files\\nodejs\\node.exe",
+      "C:\\Users\\Vinicius\\OneDrive - MAV Soluções\\Projetos GIT - MAV\\mav-context-engine-shell\\tools\\test-verbos-runtime.js",
+      "C:\\Users\\Vinicius\\OneDrive - MAV Soluções\\Projetos GIT - MAV\\mav-context-engine\\temp\\onda6-shell-10040"
+    ],
+    "caso": "TC-CEN-6 ④",
+    "exit": 0
+  },
+  {
+    "nome": "M-B-8c",
+    "comando": [
+      "C:\\Program Files\\nodejs\\node.exe",
+      "C:\\Users\\Vinicius\\OneDrive - MAV Soluções\\Projetos GIT - MAV\\mav-context-engine-shell\\tools\\test-verbos-runtime.js",
+      "C:\\Users\\Vinicius\\OneDrive - MAV Soluções\\Projetos GIT - MAV\\mav-context-engine\\temp\\onda6-shell-10040"
+    ],
+    "caso": "CP11",
+    "diagnostico": "FAIL  CP11",
+    "exit": 1,
+    "restauradoSha256": "de3b9370a60a1bbf37568e2e40c54cfd8b911cf7fa0819caeef9a58e821a4a04"
+  },
+  {
+    "nome": "M-B-8c-restaurado",
+    "comando": [
+      "C:\\Program Files\\nodejs\\node.exe",
+      "C:\\Users\\Vinicius\\OneDrive - MAV Soluções\\Projetos GIT - MAV\\mav-context-engine-shell\\tools\\test-verbos-runtime.js",
+      "C:\\Users\\Vinicius\\OneDrive - MAV Soluções\\Projetos GIT - MAV\\mav-context-engine\\temp\\onda6-shell-10040"
+    ],
+    "caso": "CP11",
+    "exit": 0
+  },
+  {
+    "nome": "M-N15-1",
+    "comando": [
+      "C:\\Program Files\\nodejs\\node.exe",
+      "C:\\Users\\Vinicius\\OneDrive - MAV Soluções\\Projetos GIT - MAV\\mav-context-engine-shell\\tools\\check-shared.js",
+      "C:\\Users\\Vinicius\\OneDrive - MAV Soluções\\Projetos GIT - MAV\\mav-context-engine\\temp\\onda6-shell-10040"
+    ],
+    "caso": "TC-N15-DUPLICATA",
+    "diagnostico": "helper 'recarregar'",
+    "exit": 1,
+    "restauradoSha256": "arquivo removido; origem ausente"
+  },
+  {
+    "nome": "M-N15-1-restaurado",
+    "comando": [
+      "C:\\Program Files\\nodejs\\node.exe",
+      "C:\\Users\\Vinicius\\OneDrive - MAV Soluções\\Projetos GIT - MAV\\mav-context-engine-shell\\tools\\check-shared.js",
+      "C:\\Users\\Vinicius\\OneDrive - MAV Soluções\\Projetos GIT - MAV\\mav-context-engine\\temp\\onda6-shell-10040"
+    ],
+    "caso": "TC-N15-DUPLICATA",
+    "exit": 0
+  },
+  {
+    "nome": "M-N19-1",
+    "comando": [
+      "C:\\Program Files\\nodejs\\node.exe",
+      "C:\\Users\\Vinicius\\OneDrive - MAV Soluções\\Projetos GIT - MAV\\mav-context-engine-shell\\tools\\check-shared.js",
+      "C:\\Users\\Vinicius\\OneDrive - MAV Soluções\\Projetos GIT - MAV\\mav-context-engine\\temp\\onda6-shell-10040"
+    ],
+    "caso": "TC-N19-FRAGMENTO-LOCAL",
+    "diagnostico": "view/fragments/ShellHeader.fragment.xml — homônimo",
+    "exit": 1,
+    "restauradoSha256": "arquivo removido; origem ausente"
+  },
+  {
+    "nome": "M-N19-1-restaurado",
+    "comando": [
+      "C:\\Program Files\\nodejs\\node.exe",
+      "C:\\Users\\Vinicius\\OneDrive - MAV Soluções\\Projetos GIT - MAV\\mav-context-engine-shell\\tools\\check-shared.js",
+      "C:\\Users\\Vinicius\\OneDrive - MAV Soluções\\Projetos GIT - MAV\\mav-context-engine\\temp\\onda6-shell-10040"
+    ],
+    "caso": "TC-N19-FRAGMENTO-LOCAL",
+    "exit": 0
+  }
+]

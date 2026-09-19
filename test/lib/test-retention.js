@@ -23,6 +23,15 @@ const { falhaDeBoot } = require('../_harness/boot.js');
 //   TC-RET-13      counters: cutoff lexicográfico e período corrente intocável.
 //   TC-RET-14      bifurcação: expurgar a origem ANULA `branchOf` da bifurcada
 //                  (aresta do mapa de integridade) e a deixa viva com o texto.
+//   TC-POL-15/16   supressão por atributos (master E2): o vencido sai e o
+//                  vigente fica, e a corrida contra o rearme do classificador
+//                  termina igual nas DUAS ordens — porque o predicado viaja
+//                  dentro do único DELETE (`bulk`), nunca num "seleciona depois
+//                  apaga" que perderia a linha rearmada no meio.
+//
+// Discriminadores das mutações (cada um derruba UM caso):
+//   M-POL-6 (spec de SuppressionStates sem `bulk`)          → TC-POL-16
+//   M-POL-7 (corte `expiry` em agora − 30 dias)             → TC-POL-15
 //
 // cds.test captura console.* (pitfall §6.5) → saída direta no fd 2.
 
@@ -93,6 +102,21 @@ const DIA = 86_400_000;
   // Fonte compartilhada (Events.source é not null).
   const srcId = uuid();
   await db.run(INSERT.into('mav.context.Sources').entries({ ID: srcId, destinationName: 'ret-test' }));
+
+  await check('TC-AJ-RET-TERMINAL: expurgo lê estados novos da sede da fila (A140)', async () => {
+    const queue = require('../../srv/lib/job-queue.js');
+    const estado = 'SONDA_TERMINAL';
+    const id = uuid();
+    const velho = iso(now - 60 * DIA);
+    await db.run(INSERT.into(E.jobs).entries({ ID: id, kind: 'RETENTION', status: estado,
+      createdAt: velho, modifiedAt: velho, scheduledAt: velho }));
+    queue.TERMINAL.push(estado);
+    try {
+      await rodar(janelas());
+      assert.strictEqual(await count(E.jobs, { ID: id }), 0,
+        'estado acrescentado na sede não chegou à varredura de retenção');
+    } finally { queue.TERMINAL.splice(queue.TERMINAL.indexOf(estado), 1); }
+  });
 
   say('\n── ONDA 3.1: trace órfão e leitor de env ──');
 
@@ -444,6 +468,114 @@ const DIA = 86_400_000;
     delete process.env.RETENTION_COUNTERS_MONTHS;
     assert.strictEqual(await count(E.counters, { period: corrente }), 1,
       'com cutoff no FUTURO o período corrente sumiu — a guarda absoluta não existe');
+  });
+
+  // ══════════════════════════════════════════════════════════════════════
+  // Supressão por atributos (master E2)
+  // ══════════════════════════════════════════════════════════════════════
+
+  const E_SUP = 'mav.context.SuppressionStates';
+
+  /** Escopo mínimo que as três associações da PK exigem. */
+  async function escopoDeSupressao() {
+    const ruleId = uuid();
+    const matrixId = uuid();
+    await db.run(INSERT.into('mav.context.Rules').entries({
+      ID: ruleId, name: `regra-sup-${ruleId.slice(0, 6)}`, field: 'eventType', operator: 'EQ', value: 'x',
+    }));
+    await db.run(INSERT.into('mav.context.RuleMatrices').entries({
+      ID: matrixId, name: `matriz-sup-${matrixId.slice(0, 6)}`,
+    }));
+    return { ruleId, matrixId };
+  }
+
+  const semearSupressao = (escopo, quantas, untilMs) => db.run(INSERT.into(E_SUP).entries(
+    Array.from({ length: quantas }, (_, i) => ({
+      rule_ID: escopo.ruleId, source_ID: srcId, matrix_ID: escopo.matrixId,
+      attributeHash: `${untilMs}-${i}`.padEnd(64, '0'),
+      suppressUntil: iso(untilMs),
+    })),
+  ));
+
+  await check('TC-POL-15 (TC-MRA-17): o vencido sai, o vigente fica, e a segunda passada não remove nada', async () => {
+    const escopo = await escopoDeSupressao();
+    await semearSupressao(escopo, 5, now - 60_000);          // vencidas há 1 min
+    await semearSupressao(escopo, 3, now + 3_600_000);       // vigentes por 1 h
+    assert.strictEqual(await count(E_SUP, { rule_ID: escopo.ruleId }), 8, 'pré-condição: 8 linhas semeadas');
+
+    const r1 = await rodar(janelas());
+    assert.strictEqual(await count(E_SUP, { rule_ID: escopo.ruleId }), 3,
+      'a passada não removeu exatamente as 5 vencidas — corte errado apaga janela viva ou deixa resíduo');
+    assert.strictEqual(r1.removed?.[E_SUP], 5,
+      `o executor reportou ${r1.removed?.[E_SUP]} remoção(ões) para ${E_SUP}, esperava 5`);
+
+    // Repetir sem eventos novos NÃO pode aumentar nem diminuir o estado: é a
+    // propriedade que separa "varredura" de "TTL cego" (master TC-MRA-17).
+    const r2 = await rodar(janelas());
+    assert.strictEqual(await count(E_SUP, { rule_ID: escopo.ruleId }), 3, 'a segunda passada mexeu nas linhas vigentes');
+    assert.ok(!r2.removed?.[E_SUP], `a segunda passada removeu ${r2.removed?.[E_SUP]} linha(s) — deveria ser zero`);
+
+    // E a tabela legada continua fora da varredura.
+    assert.ok(!r1.removed?.['mav.context.CooldownStates'],
+      'a varredura alcançou CooldownStates — a isenção da chave legada foi perdida');
+  });
+
+  await check('TC-POL-16 (TC-MRA-18): rearme × varredura termina igual nas duas ordens, com UM delete predicado', async () => {
+    const { UPSERT } = cds.ql;
+    const escopo = await escopoDeSupressao();
+    const hash = 'rearme'.padEnd(64, '0');
+    const chave = { rule_ID: escopo.ruleId, source_ID: srcId, matrix_ID: escopo.matrixId, attributeHash: hash };
+    const futuro = iso(now + 3_600_000);
+
+    // Espia os DELETEs sobre a entidade: é a prova de que o predicado viaja no
+    // statement, e não num "seleciona IDs depois apaga" — que perderia a linha
+    // rearmada entre as duas idas ao banco.
+    // O `from` do CQN varia de shape (string, `{ref:['x']}`, `{ref:[{id:'x'}]}`)
+    // conforme quem montou a query; serializar e procurar o nome é o que
+    // sobrevive às três formas — o que importa aqui é QUANTOS deletes atingem a
+    // entidade e o que eles levam no `where`, não a gramática do builder.
+    const deletes = [];
+    const original = db.run.bind(db);
+    db.run = (q, ...rest) => {
+      if (q?.DELETE && JSON.stringify(q.DELETE.from ?? '').includes('SuppressionStates')) {
+        deletes.push(q.DELETE.where);
+      }
+      return original(q, ...rest);
+    };
+
+    try {
+      // ── Ordem A: rearme ANTES da varredura ──────────────────────────────
+      await db.run(INSERT.into(E_SUP).entries({ ...chave, suppressUntil: iso(now - 60_000) }));
+      await db.run(UPSERT.into(E_SUP).entries({ ...chave, suppressUntil: futuro }));
+      deletes.length = 0;
+      await rodar(janelas());
+      let linhas = await db.run(SELECT.from(E_SUP).where({ rule_ID: escopo.ruleId }));
+      assert.strictEqual(linhas.length, 1, 'ordem A: a linha rearmada foi apagada pela varredura');
+      assert.strictEqual(new Date(linhas[0].suppressUntil).getTime(), new Date(futuro).getTime(),
+        'ordem A: a linha sobreviveu com o vencimento ANTIGO — o UPSERT não renovou');
+      assert.strictEqual(deletes.length, 1,
+        `ordem A: esperava 1 DELETE sobre ${E_SUP}, vieram ${deletes.length}`);
+      assert.ok(JSON.stringify(deletes[0]).includes('suppressUntil'),
+        'ordem A: o DELETE não levou `suppressUntil` no predicado — sem ele, a varredura apaga o que acabou de ser armado');
+      assert.ok(JSON.stringify(deletes[0]).includes('<'),
+        'ordem A: o predicado do DELETE não compara com `<` — o corte por vencimento não existe');
+
+      // ── Ordem B: varredura ANTES do rearme ──────────────────────────────
+      await db.run(DELETE.from(E_SUP).where({ rule_ID: escopo.ruleId }));
+      await db.run(INSERT.into(E_SUP).entries({ ...chave, suppressUntil: iso(now - 60_000) }));
+      deletes.length = 0;
+      await rodar(janelas());
+      assert.strictEqual(await count(E_SUP, { rule_ID: escopo.ruleId }), 0, 'ordem B: a linha vencida não saiu');
+      await db.run(UPSERT.into(E_SUP).entries({ ...chave, suppressUntil: futuro }));
+      linhas = await db.run(SELECT.from(E_SUP).where({ rule_ID: escopo.ruleId }));
+      assert.strictEqual(linhas.length, 1, 'ordem B: o rearme depois da varredura não recriou a linha');
+      assert.strictEqual(new Date(linhas[0].suppressUntil).getTime(), new Date(futuro).getTime(),
+        'ordem B: a linha recriada não tem o vencimento do rearme');
+      assert.strictEqual(deletes.length, 1,
+        `ordem B: esperava 1 DELETE sobre ${E_SUP}, vieram ${deletes.length}`);
+    } finally {
+      db.run = original;
+    }
   });
 
   say(failures === 0 ? `\nOK — ${passed} caso(s), nenhum falhou.\n` : `\n${failures} caso(s) falharam.\n`);

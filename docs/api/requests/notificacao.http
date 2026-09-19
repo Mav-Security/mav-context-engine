@@ -150,3 +150,34 @@ Content-Type: application/json
 
 # NOTA: a fila (`Jobs`) não tem superfície OData por desenho (ADR-0016).
 # Telemetria de jobs DIGEST: SQL no container do tenant — runbook §5.3.
+
+### 13. Ler as propriedades analíticas sem expandir associações
+GET {{main}}/Findings?$top=2&$select=ID,matrixName,ruleName,sourceName,actorId,status,criticality,statusText,criticalityText
+
+### 14. Contar achados por nome de matriz
+GET {{main}}/Findings?$apply=groupby((matrixName),aggregate(ID with countdistinct as total))
+
+### 15. Contar achados por fonte e criticidade legível (dois saltos)
+# sourceName é NULL em fonte PUSH sem destination; o grupo participa do total.
+GET {{main}}/Findings?$apply=groupby((sourceName,criticalityText),aggregate(ID with countdistinct as total))
+
+### 16. Conferir o total e os códigos de criticidade no mesmo escopo
+GET {{main}}/Findings/$count
+
+### 16a. Criticidade bruta
+GET {{main}}/Findings?$apply=groupby((criticality),aggregate(ID with countdistinct as total))
+
+### 16b. Criticidade legível
+GET {{main}}/Findings?$apply=groupby((criticalityText),aggregate(ID with countdistinct as total))
+
+### 16c. Nome de regra
+GET {{main}}/Findings?$apply=groupby((ruleName),aggregate(ID with countdistinct as total))
+
+### 16d. Ator
+GET {{main}}/Findings?$apply=groupby((actorId),aggregate(ID with countdistinct as total))
+
+### 16e. Situação legível
+GET {{main}}/Findings?$apply=groupby((statusText),aggregate(ID with countdistinct as total))
+
+### 17. Leitura da tabela com associações, separada do apply
+GET {{main}}/Findings?$top=2&$orderby=ID&$select=ID,matrix_ID,rule_ID,event_ID&$expand=matrix($select=ID,name),rule($select=ID,name),event($select=ID,actorId,source_ID)

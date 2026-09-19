@@ -1,0 +1,181 @@
+[
+  {
+    "id": "A22",
+    "alvos": [
+      {
+        "arquivo": "backend/docs/work/PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_NORMA_E_PROSA.md",
+        "linha": 328,
+        "trecho": "| F-NP-09 | 9 — A22 | Registro — especificação histórica | [M-A-2 da revisão arquivada](done/PROMPT_REVISAO_MODULOS_DE_MAIOR_RISCO.md) troca a regex NCLOB, mas não planta violação em `srv/`: 0 antes e 0 depois | TC-GRD-15 não discrimina essa mutação | O discriminador é M-A-2 **com violação plantada** (MP33); [TC-GRD-15b](../../test/lib/test-lob-predicate-guard.js) acusa a regex mutada. Registro aqui, sem editar a revisão arquivada |",
+        "comando": "rg -n -F \"| F-NP-09 | 9 — A22 |\" backend/docs/work/PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_NORMA_E_PROSA.md"
+      },
+      {
+        "arquivo": "backend/docs/work/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO.md",
+        "linha": 201,
+        "trecho": "**Registro da revisão para F4 (2026-09-15):** A22 aponta [F-NP-09](PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_NORMA_E_PROSA.md#findings) — M-A-2 sem violação plantada deixa TC-GRD-15 verde; só TC-GRD-15b discrimina a regex. A24 aponta F-NP-10 — M-A-8 alcança TC-E1 abs antes de TC-E5 e, em `npm test`, o timeout do runner dá FAIL sem nomear o caso. A25 aponta F-NP-11 — a probe fixa `metric:'count'`; M-A-13 sobre `distinctCount` não passa pelo ramo medido, cujo par discriminador é uma mutação do ramo `count` coberta por TC-AGG-9. A96 aponta F-NP-12 — a F9 arquivada cita `turnoPersistido` e linhas que não resolvem em `a9b1e5c`; ali a função é `arbitrarClientTurnId:602`, e nenhuma guarda da cadeia revalida essa prosa arquivada.",
+        "comando": "rg -n -F \"A22 aponta\" backend/docs/work/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO.md"
+      },
+      {
+        "arquivo": "backend/docs/work/done/PROMPT_REVISAO_MODULOS_DE_MAIOR_RISCO.md",
+        "linha": 170,
+        "trecho": "| M-A-2 | H13, D5 | `test/lib/test-lob-predicate-guard.js:91`: trocar `\\\\s*:` por `\\\\s*=` | exit e casos de `node test/lib/test-lob-predicate-guard.js` — o correto é TC-GRD-15 e TC-GRD-15b falharem |",
+        "comando": "rg -n -F \"| M-A-2 |\" backend/docs/work/done/PROMPT_REVISAO_MODULOS_DE_MAIOR_RISCO.md"
+      },
+      {
+        "arquivo": "backend/test/lib/test-lob-predicate-guard.js",
+        "linha": 109,
+        "trecho": "check('TC-GRD-15b: o guard reconhece a forma proibida (não é vácuo)', () => {",
+        "comando": "rg -n -F \"check('TC-GRD-15b:\" backend/test/lib/test-lob-predicate-guard.js"
+      }
+    ]
+  },
+  {
+    "id": "A24",
+    "alvos": [
+      {
+        "arquivo": "backend/docs/work/PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_NORMA_E_PROSA.md",
+        "linha": 329,
+        "trecho": "| F-NP-10 | 9 — A24 | Registro — ordem do caso | M-A-8 (abort multipart) alcança [TC-E1 abs](../../test/integration/test-extraction-pipeline.js) antes de TC-E5 abort | Em `npm test`, `PER_SUITE_TIMEOUT_MS` gera FAIL sem nome do caso, embora TC-E5 também dependa do abort | A ordem correta e o timeout ficam registrados; o [F3 histórico](done/PROMPT_REVISAO_MODULOS_DE_MAIOR_RISCO.md) conserva a saída original |",
+        "comando": "rg -n -F \"| F-NP-10 | 9 — A24 |\" backend/docs/work/PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_NORMA_E_PROSA.md"
+      },
+      {
+        "arquivo": "backend/docs/work/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO.md",
+        "linha": 201,
+        "trecho": "**Registro da revisão para F4 (2026-09-15):** A22 aponta [F-NP-09](PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_NORMA_E_PROSA.md#findings) — M-A-2 sem violação plantada deixa TC-GRD-15 verde; só TC-GRD-15b discrimina a regex. A24 aponta F-NP-10 — M-A-8 alcança TC-E1 abs antes de TC-E5 e, em `npm test`, o timeout do runner dá FAIL sem nomear o caso. A25 aponta F-NP-11 — a probe fixa `metric:'count'`; M-A-13 sobre `distinctCount` não passa pelo ramo medido, cujo par discriminador é uma mutação do ramo `count` coberta por TC-AGG-9. A96 aponta F-NP-12 — a F9 arquivada cita `turnoPersistido` e linhas que não resolvem em `a9b1e5c`; ali a função é `arbitrarClientTurnId:602`, e nenhuma guarda da cadeia revalida essa prosa arquivada.",
+        "comando": "rg -n -F \"A24 aponta\" backend/docs/work/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO.md"
+      },
+      {
+        "arquivo": "backend/docs/work/done/PROMPT_REVISAO_MODULOS_DE_MAIOR_RISCO.md",
+        "linha": 176,
+        "trecho": "| M-A-8 | D5 | abort do multipart (`srv/lib/extract/exporter.js:265`) removido | TC-E5 falha (por timeout do runner)? |",
+        "comando": "rg -n -F \"| M-A-8 |\" backend/docs/work/done/PROMPT_REVISAO_MODULOS_DE_MAIOR_RISCO.md"
+      },
+      {
+        "arquivo": "backend/test/integration/test-extraction-pipeline.js",
+        "linha": 788,
+        "trecho": "await check('TC-E1: acima de XLSX_MAX_ROWS_PER_FILE → N partes registradas, todas legíveis', async () => {",
+        "comando": "rg -n -F \"check('TC-E1: acima\" backend/test/integration/test-extraction-pipeline.js"
+      },
+      {
+        "arquivo": "backend/test/integration/test-extraction-pipeline.js",
+        "linha": 1202,
+        "trecho": "await check('TC-E5 (abort): ctx.signal abortado → o executor PARA de escrever e não fecha COMPLETED', async () => {",
+        "comando": "rg -n -F \"check('TC-E5 (abort):\" backend/test/integration/test-extraction-pipeline.js"
+      }
+    ]
+  },
+  {
+    "id": "A25",
+    "alvos": [
+      {
+        "arquivo": "backend/docs/work/PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_NORMA_E_PROSA.md",
+        "linha": 330,
+        "trecho": "| F-NP-11 | 9 — A25 | Registro — discriminador da probe | Os três cenários da probe arquivada fixam `metric:'count'`; M-A-13 altera `distinctCount` e não atravessa esse ramo | A probe não discrimina a M-A-13 | Uma mutação no ramo `count` do classifier é o par correto, coberto por [TC-AGG-9](../../test/integration/test-aggregate-flow.js); a conclusão histórica de probe sem asserção permanece, com motivo preciso |",
+        "comando": "rg -n -F \"| F-NP-11 | 9 — A25 |\" backend/docs/work/PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_NORMA_E_PROSA.md"
+      },
+      {
+        "arquivo": "backend/docs/work/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO.md",
+        "linha": 201,
+        "trecho": "**Registro da revisão para F4 (2026-09-15):** A22 aponta [F-NP-09](PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_NORMA_E_PROSA.md#findings) — M-A-2 sem violação plantada deixa TC-GRD-15 verde; só TC-GRD-15b discrimina a regex. A24 aponta F-NP-10 — M-A-8 alcança TC-E1 abs antes de TC-E5 e, em `npm test`, o timeout do runner dá FAIL sem nomear o caso. A25 aponta F-NP-11 — a probe fixa `metric:'count'`; M-A-13 sobre `distinctCount` não passa pelo ramo medido, cujo par discriminador é uma mutação do ramo `count` coberta por TC-AGG-9. A96 aponta F-NP-12 — a F9 arquivada cita `turnoPersistido` e linhas que não resolvem em `a9b1e5c`; ali a função é `arbitrarClientTurnId:602`, e nenhuma guarda da cadeia revalida essa prosa arquivada.",
+        "comando": "rg -n -F \"A25 aponta\" backend/docs/work/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO.md"
+      },
+      {
+        "arquivo": "backend/docs/work/done/PROMPT_REVISAO_MODULOS_DE_MAIOR_RISCO.md",
+        "linha": 181,
+        "trecho": "| M-A-13 | H16, D12 | `node test/integration/zz-skeptic-cachelag.js` como está e com M-A-7 aplicada | a saída distingue os dois estados? Sem asserção que falhe → candidato D12/D14 |",
+        "comando": "rg -n -F \"| M-A-13 |\" backend/docs/work/done/PROMPT_REVISAO_MODULOS_DE_MAIOR_RISCO.md"
+      },
+      {
+        "arquivo": "backend/test/integration/test-aggregate-flow.js",
+        "linha": 298,
+        "trecho": "await check('TC-AGG-9: quem PERDE a corrida no banco não emite achado (M-AGG-1/M-AGG-4)', async () => {",
+        "comando": "rg -n -F \"check('TC-AGG-9:\" backend/test/integration/test-aggregate-flow.js"
+      }
+    ]
+  },
+  {
+    "id": "A96",
+    "alvos": [
+      {
+        "arquivo": "backend/docs/work/PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_NORMA_E_PROSA.md",
+        "linha": 331,
+        "trecho": "| F-NP-12 | 9 — A96 | Registro — âncora histórica | [F9 da IA_CONVERSA](done/PROMPT_CTX_IA_CONVERSA.md) cita `turnoPersistido` em `ai-service.js:511-522/:662/:864` | Em `a9b1e5c` esse símbolo não existe: a função é `arbitrarClientTurnId:602`; nenhuma guarda da cadeia confere a prosa arquivada | A divergência fica neste registro e na §3 do PLAN; documento arquivado preservado |",
+        "comando": "rg -n -F \"| F-NP-12 | 9 — A96 |\" backend/docs/work/PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_NORMA_E_PROSA.md"
+      },
+      {
+        "arquivo": "backend/docs/work/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO.md",
+        "linha": 201,
+        "trecho": "**Registro da revisão para F4 (2026-09-15):** A22 aponta [F-NP-09](PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_NORMA_E_PROSA.md#findings) — M-A-2 sem violação plantada deixa TC-GRD-15 verde; só TC-GRD-15b discrimina a regex. A24 aponta F-NP-10 — M-A-8 alcança TC-E1 abs antes de TC-E5 e, em `npm test`, o timeout do runner dá FAIL sem nomear o caso. A25 aponta F-NP-11 — a probe fixa `metric:'count'`; M-A-13 sobre `distinctCount` não passa pelo ramo medido, cujo par discriminador é uma mutação do ramo `count` coberta por TC-AGG-9. A96 aponta F-NP-12 — a F9 arquivada cita `turnoPersistido` e linhas que não resolvem em `a9b1e5c`; ali a função é `arbitrarClientTurnId:602`, e nenhuma guarda da cadeia revalida essa prosa arquivada.",
+        "comando": "rg -n -F \"A96 aponta\" backend/docs/work/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO.md"
+      },
+      {
+        "arquivo": "backend/docs/work/done/PROMPT_CTX_IA_CONVERSA.md",
+        "linha": 388,
+        "trecho": "| F9 | 10 | Média | Um `clientTurnId` previsível (fallback `Math.random`) colidiria na UNIQUE **global** e o retry devolveria o turno de OUTRO usuário | Vazamento cross-user pela porta da idempotência | Duas defesas independentes: o verbo do shell recusa gerar id sem fonte criptográfica (`err.noCrypto`), e o backend **confere o dono** em `turnoPersistido` — no fast-path E no caminho de colisão (`srv/ai-service.js:511-522`, chamado em `:662` e `:864`), devolvendo `null` (segue como turno novo / `ai_conversation_busy`) quando a conversa é de outro dono |",
+        "comando": "rg -n -F \"| F9 |\" backend/docs/work/done/PROMPT_CTX_IA_CONVERSA.md"
+      },
+      {
+        "arquivo": "backend/srv/ai-service.js",
+        "linha": 811,
+        "trecho": "async function arbitrarClientTurnId(db, { clientTurnId, dono }) {",
+        "comando": "rg -n -F \"async function arbitrarClientTurnId\" backend/srv/ai-service.js"
+      }
+    ],
+    "historico": {
+      "commit": "a9b1e5c",
+      "simbolo": "arbitrarClientTurnId",
+      "comando": "git show a9b1e5c:srv/ai-service.js | rg -n arbitrarClientTurnId"
+    }
+  },
+  {
+    "id": "B68",
+    "alvos": [
+      {
+        "arquivo": "backend/docs/work/PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_NORMA_E_PROSA.md",
+        "linha": 332,
+        "trecho": "| F-NP-13 | 9 — B68 | Registro — detector D10 | No assistente, `/selectedPackId` é escrito por handlers; a view lê `wiz>/matrix` sem binding TwoWay | A forma TwoWay do detector D10 não mordeu a escrita dupla observada | Classificada como handler × handler na §3/fecho do PLAN; não atribuir ao binding um efeito que não teve |",
+        "comando": "rg -n -F \"| F-NP-13 | 9 — B68 |\" backend/docs/work/PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_NORMA_E_PROSA.md"
+      },
+      {
+        "arquivo": "backend/docs/work/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO.md",
+        "linha": 203,
+        "trecho": "**Detectores desta revisão (2026-09-15):** B68 aponta F-NP-13: a escrita dupla de `/selectedPackId` no assistente é handler × handler, sem binding TwoWay de `wiz>/matrix`; a forma TwoWay de D10 não mordeu, embora o estado observado tenha sido registrado. B107 aponta F-NP-14: D12(c) conta `catch` que engole segundo o corpo; a medida histórica foi 11 + 11 em 33 blocos, enquanto as 12 suítes têm 28 `catch` e nenhum engole uma asserção. Detector que não mordeu não vira comportamento aprovado.",
+        "comando": "rg -n -F \"B68 aponta\" backend/docs/work/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO.md"
+      },
+      {
+        "arquivo": "shell/apps/ctx-onboarding/webapp/controller/Wizard.controller.js",
+        "linha": 1264,
+        "trecho": "m.setProperty(\"/selectedPackId\", sPackId);",
+        "comando": "rg -n -F \"m.setProperty(\\\"/selectedPackId\\\"\" shell/apps/ctx-onboarding/webapp/controller/Wizard.controller.js"
+      },
+      {
+        "arquivo": "shell/apps/ctx-onboarding/webapp/view/Wizard.view.xml",
+        "linha": 546,
+        "trecho": "<VBox visible=\"{= !!${wiz>/matrix} }\" class=\"sapUiLargeMarginTop\">",
+        "comando": "rg -n -F \"wiz>/matrix\" shell/apps/ctx-onboarding/webapp/view/Wizard.view.xml"
+      }
+    ]
+  },
+  {
+    "id": "B107",
+    "alvos": [
+      {
+        "arquivo": "backend/docs/work/PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_NORMA_E_PROSA.md",
+        "linha": 333,
+        "trecho": "| F-NP-14 | 9 — B107 | Registro — detector D12(c) | O instrumento mede `catch` que **engole** pelo corpo (`scripts/medir-risco-revisao.js:catches`); a medida histórica é 11 + 11 de 33 blocos | Nas 12 suítes há 28 `catch` e nenhum engole asserção | A §3 do PLAN conserva os dois denominadores e não interpreta o contador como fuga de asserção |",
+        "comando": "rg -n -F \"| F-NP-14 | 9 — B107 |\" backend/docs/work/PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_NORMA_E_PROSA.md"
+      },
+      {
+        "arquivo": "backend/docs/work/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO.md",
+        "linha": 203,
+        "trecho": "**Detectores desta revisão (2026-09-15):** B68 aponta F-NP-13: a escrita dupla de `/selectedPackId` no assistente é handler × handler, sem binding TwoWay de `wiz>/matrix`; a forma TwoWay de D10 não mordeu, embora o estado observado tenha sido registrado. B107 aponta F-NP-14: D12(c) conta `catch` que engole segundo o corpo; a medida histórica foi 11 + 11 em 33 blocos, enquanto as 12 suítes têm 28 `catch` e nenhum engole uma asserção. Detector que não mordeu não vira comportamento aprovado.",
+        "comando": "rg -n -F \"B107 aponta\" backend/docs/work/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO.md"
+      },
+      {
+        "arquivo": "backend/scripts/medir-risco-revisao.js",
+        "linha": 154,
+        "trecho": "out.push({ linha: t.slice(0, m.index).split('\\n').length, corpo, engole: !ENGOLE_NAO.test(corpo) });",
+        "comando": "rg -n -F \"engole: !ENGOLE_NAO.test(corpo)\" backend/scripts/medir-risco-revisao.js"
+      }
+    ]
+  }
+]

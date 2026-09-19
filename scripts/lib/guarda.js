@@ -208,7 +208,7 @@ function criarGuarda(spec) {
       const problemas = s.verificar(caso.modelo);
       const acusou = problemas.length > 0;
       const esperado = caso.espera === 'acusa';
-      if (acusou !== esperado) {
+      if (acusou !== esperado || (caso.trecho && !problemas.some((p) => String(p).includes(caso.trecho)))) {
         falhas += 1;
         process.stderr.write(
           `[${s.nome}] self-test FALHOU em '${caso.nome}': esperado ${caso.espera}, ` +

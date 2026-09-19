@@ -24,8 +24,19 @@ const crypto = require('node:crypto');
 const cds = require('@sap/cds');
 const LOG = cds.log('matrices');
 
+const { parseKeyFields } = require('./suppression');
+
 /** Campos do vínculo que viajam no snapshot (overrides por matriz). */
 const BINDING_FIELDS = ['sortOrder', 'criticalityOverride', 'notifyOverride', 'cooldownMinutesOverride'];
+
+/**
+ * Campos do vínculo que só entram no snapshot QUANDO PRESENTES (master E2): a
+ * entrada sem eles é byte a byte a de antes, e o `snapshotHash` de uma
+ * republicação sem mudança real não muda por causa de chave nova — o mesmo
+ * regime do `connectorType` (abaixo). `BINDING_FIELDS` continua sendo a lista
+ * fechada do que é SEMPRE emitido.
+ */
+const OPTIONAL_BINDING_FIELDS = ['suppressionKeyFieldsOverride'];
 
 /**
  * Ordena vínculos: `sortOrder` asc; empate resolvido por chave estável
@@ -64,6 +75,21 @@ function frozenConnectorType(definition) {
 }
 
 /**
+ * Chave de supressão CONGELADA — pelo mesmo motivo e com a mesma tolerância da
+ * afinidade acima: a política que decide quem é avisado sai da versão publicada
+ * da regra, nunca da linha viva. Sem chave (ou definição ilegível) devolve `[]`,
+ * que é como o resto do módulo lê "supressão sem atributos".
+ */
+function frozenSuppressionKeyFields(definition) {
+  try {
+    const d = typeof definition === 'string' ? JSON.parse(definition) : definition;
+    return parseKeyFields(d && typeof d === 'object' ? d.suppressionKeyFields : null) ?? [];
+  } catch {
+    return [];
+  }
+}
+
+/**
  * Monta o snapshot de uma matriz.
  *
  * @param {Array<object>} bindings  linhas de MatrixRules (com `rule_ID`)
@@ -83,6 +109,7 @@ function buildSnapshot(bindings = [], rulesById = new Map(), definitionByRuleId 
     const definition = definitionByRuleId.get(ruleId);
     if (!definition) continue;
     const connectorType = frozenConnectorType(definition);
+    const suppressionKeyFields = frozenSuppressionKeyFields(definition);
 
     const entry = {
       rule_ID: ruleId,
@@ -102,8 +129,18 @@ function buildSnapshot(bindings = [], rulesById = new Map(), definitionByRuleId 
       // `snapshotHash` de republicação sem mudança real não pode mexer por causa
       // de uma chave nova).
       ...(connectorType ? { connectorType } : {}),
+      // Chave de supressão da REGRA — conteúdo congelado na mesma `definition`
+      // (E2), só quando há atributos: regra sem chave publica a entrada de sempre.
+      ...(suppressionKeyFields.length ? { suppressionKeyFields } : {}),
     };
     for (const f of BINDING_FIELDS) entry[f] = b[f] ?? null;
+    for (const f of OPTIONAL_BINDING_FIELDS) {
+      // `'[]'` explícito vira `[]` e ENTRA (é decisão do cliente: "sem
+      // atributos neste vínculo"); ausente ou ilegível fica FORA, e é isso que
+      // preserva o hash das matrizes publicadas antes desta entrega.
+      const v = parseKeyFields(b[f]);
+      if (v !== null) entry[f] = v;
+    }
     out.push(entry);
   }
   return out.sort(compareBindings);
@@ -148,8 +185,62 @@ function effectiveCooldownMinutes(entry) {
   return o === null || o === undefined ? Number(entry.cooldownMinutes ?? 60) : Number(o);
 }
 
+/**
+ * Chave de supressão efetiva (master E2): override do vínculo vence; `[]`
+ * explícito é VALOR — significa "sem atributos neste vínculo", e não "herdar".
+ * Lista vazia é o que faz o classificador usar a chave legada (`CooldownStates`).
+ */
+function effectiveSuppressionKeyFields(entry) {
+  const o = entry.suppressionKeyFieldsOverride;
+  if (Array.isArray(o)) return o;
+  return Array.isArray(entry.suppressionKeyFields) ? entry.suppressionKeyFields : [];
+}
+
+/**
+ * Política efetiva COM A ORIGEM de cada campo (`override` | `rule` | `default`)
+ * — a única projeção que as simulações devolvem e que a tela nomeia (RF-RUL-11,
+ * RF-MAT-03/04). Os valores saem das funções acima; este objeto não decide nada
+ * sozinho. TC-POL-9 exige que o tipo OData `EffectivePolicy` tenha exatamente
+ * estas chaves: campo de política novo entra aqui E lá, ou cai nominalmente.
+ */
+function effectivePolicy(entry) {
+  const definido = (v) => v !== null && v !== undefined;
+  const origem = (override, own) => (definido(override) ? 'override' : (definido(own) ? 'rule' : 'default'));
+  return {
+    criticality: effectiveCriticality(entry),
+    criticalitySource: origem(entry.criticalityOverride, entry.criticality),
+    notify: effectiveNotify(entry),
+    notifySource: origem(entry.notifyOverride, entry.notify),
+    cooldownMinutes: effectiveCooldownMinutes(entry),
+    cooldownMinutesSource: origem(entry.cooldownMinutesOverride, entry.cooldownMinutes),
+    suppressionKeyFields: effectiveSuppressionKeyFields(entry),
+    // `Array.isArray` e não `definido`: a lista vazia do override é presença, e
+    // a origem tem de dizer "override" para a tela poder mostrar "ajustado aqui".
+    suppressionKeyFieldsSource: Array.isArray(entry.suppressionKeyFieldsOverride)
+      ? 'override'
+      : (Array.isArray(entry.suppressionKeyFields) ? 'rule' : 'default'),
+  };
+}
+
+/**
+ * Entradas da matriz que CASAM o evento, na ordem do snapshot — a travessia do
+ * classificador (`classifyPending`) e do `dryRunMatrix`, numa sede só. Com
+ * `firstMatchWins`, para na primeira entrada MATERIAL: em agregação, casar o
+ * `when` consome a vez mesmo sem cruzar o limiar (A67).
+ */
+function matchesOf(entries, firstMatchWins, normalized) {
+  const hits = [];
+  for (const entry of entries) {
+    if (!entry.predicate.test(normalized)) continue;
+    hits.push(entry);
+    if (firstMatchWins) break;
+  }
+  return hits;
+}
+
 module.exports = {
   BINDING_FIELDS,
+  OPTIONAL_BINDING_FIELDS,
   buildSnapshot,
   snapshotHash,
   parseSnapshot,
@@ -157,4 +248,7 @@ module.exports = {
   effectiveCriticality,
   effectiveNotify,
   effectiveCooldownMinutes,
+  effectiveSuppressionKeyFields,
+  effectivePolicy,
+  matchesOf,
 };

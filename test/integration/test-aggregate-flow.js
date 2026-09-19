@@ -16,6 +16,12 @@ const { falhaDeBoot } = require('../_harness/boot.js');
 //   • TC-AGG-11 matriz mista não muda o comportamento das regras de evento.
 //   • TC-AGG-12 expurgo apaga estado INATIVO (mesmo de janela recente) e
 //     preserva estado ativo — o critério é a inatividade, não a idade da janela.
+//
+// TC-POL-17 (TC-MRA-19) — a entrega E2 (supressão por atributos) NÃO cria caso
+// novo aqui: ela se compromete a deixar este fecho intacto, e o compromisso é
+// verificado RE-EXECUTANDO os seis casos que já o cobrem — TC-AGG-12, TC-AGG-16,
+// TC-AGG-18, TC-EXA-6, TC-EXA-7 e TC-EXA-7b. É aqui que o id TC-POL-17 mora,
+// para que procurá-lo no repositório leve ao que de fato o prova.
 //   • TC-AGG-13 dry-run simula sem tocar o estado persistido.
 //   • TC-AGG-18 expurgo alcança estado de matriz DESATIVADA (órfão não é imortal).
 //   • TC-AGG-15..17, 20 nasceram das duas revisões adversariais da M3: decisão

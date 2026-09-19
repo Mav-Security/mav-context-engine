@@ -132,7 +132,8 @@ function selfTest() {
     // positivo 2: sem fecho
     { rel: 'fixture/test-sem-fecho.js', src: `let CAO_BOOT;\nawait cds.test(ROOT);\nclearTimeout(CAO_BOOT);\nprocess.exit(0);\n` },
     // positivo 3: com unref
-    { rel: 'fixture/test-unref.js', src: `await cds.test(ROOT);\nsetTimeout(() => rej(), 90000).unref();\n${FECHO}\n` },
+    { rel: 'fixture/test-unref.js', src: `await cds.test(ROOT);\nsetTimeout(() => rej(), 90000).unref();\nclearTimeout(CAO_BOOT);\n${FECHO}\n` },
+    { rel: 'fixture/test-sem-limpeza.js', src: `await cds.test(ROOT);\nsetTimeout(() => rej(), 90000);\n${FECHO}\n` },
     // controle negativo: menciona unref e o fecho SÓ em comentário/string — não é violação
     { rel: 'fixture/test-comentario.js', src: `// histórico: antes usávamos setTimeout(...).unref() aqui\nconst aviso = "não use .unref() no cão de guarda";\nlet CAO_BOOT;\nawait cds.test(ROOT);\nclearTimeout(CAO_BOOT);\n${FECHO}\n` },
     // controle negativo: suíte de lib, sem cds.test — a regra (b) não se aplica
@@ -151,6 +152,7 @@ function selfTest() {
     'fixture/test-limpa.js': '',
     'fixture/test-sem-fecho.js': 'fecho',
     'fixture/test-unref.js': 'cão de guarda',
+    'fixture/test-sem-limpeza.js': 'cão de guarda',
     'fixture/test-comentario.js': '',
     'fixture/test-lib-pura.js': '',
     'fixture/test-unref-de-caso.js': '',
@@ -160,12 +162,18 @@ function selfTest() {
     const obtido = por(rel);
     if (obtido !== esp) erros.push(`  ${rel}: esperado [${esp || 'limpo'}], obtido [${obtido || 'limpo'}]`);
   }
+  if (!v.some((x) => x.rel === 'fixture/test-unref.js' && x.oQue.includes('usa .unref()'))) {
+    erros.push('  fixture/test-unref.js: a recusa deve nomear .unref()');
+  }
+  if (!v.some((x) => x.rel === 'fixture/test-sem-limpeza.js' && x.oQue.includes('sem clearTimeout'))) {
+    erros.push('  fixture/test-sem-limpeza.js: a recusa deve nomear clearTimeout');
+  }
   if (erros.length) {
     console.error('[check-harness] self-test FALHOU — a guarda não discrimina:');
     for (const e of erros) console.error(e);
     return false;
   }
-  console.log(`[check-harness] self-test OK — ${corpus.length} fixtures, 2 violações detectadas e 4 controles limpos`);
+  console.log(`[check-harness] self-test OK — ${corpus.length} fixtures, 3 violações detectadas e 4 controles limpos`);
   return true;
 }
 

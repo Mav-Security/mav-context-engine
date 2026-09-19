@@ -40,7 +40,9 @@ const { resolveLocale, pickText } = require('./i18n-content');
  *
  * Devolve as entradas CRUAS (com `pick` e `personalData`): é o insumo do teste
  * de drift de dado pessoal. O que sai pela API é a projeção de
- * `listAttributes` — a flag não entra no shape OData.
+ * `listAttributes`, que desde a E1 **inclui** `personalData` — a flag deixou de
+ * ser interna quando ganhou consumidor: a autoria marca o atributo na escolha e
+ * o diagnóstico da simulação decide, com ela, o que pode aparecer na tela.
  */
 function catalogFields() {
   const out = [];
@@ -79,10 +81,11 @@ const DERIVED_VALUES = {
 
 /**
  * Catálogo no locale pedido — shape do `type RuleAttribute` do service:
- * `{ key, label, description, example, values }`. `values` vazio = texto livre.
+ * `{ key, label, description, example, values, personalData }`. `values` vazio
+ * = texto livre; `personalData` é a declaração da ADR-0034, não o dado.
  *
  * @param {*} rawLocale  normalmente `req.locale`
- * @returns {Array<{key:string,label:string,description:string,example:string,values:string[]}>}
+ * @returns {Array<{key:string,label:string,description:string,example:string,values:string[],personalData:boolean}>}
  */
 function listAttributes(rawLocale) {
   const locale = resolveLocale(rawLocale);
@@ -92,6 +95,10 @@ function listAttributes(rawLocale) {
     description: pickText(f.description, locale) ?? '',
     example: f.example ?? '',
     values: DERIVED_VALUES[f.key] ? DERIVED_VALUES[f.key]() : (f.values ?? []),
+    // Booleano SEMPRE presente: a entrada do registry só carrega a flag quando
+    // é verdadeira, e um `undefined` no shape OData faria a tela tratar
+    // "não declarado" e "declarado como não-pessoal" como a mesma coisa.
+    personalData: f.personalData === true,
   }));
 }
 

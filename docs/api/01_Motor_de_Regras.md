@@ -158,13 +158,17 @@ POST /main/Sources
 
 | Nome | Parâmetros | Retorno | Efeito | Idempotência |
 |---|---|---|---|---|
-| `UpsertSimpleRule` | `ID?`, `name`, `description?`, `field?`, `operator?`, `value?`, `definition?`, `criticality?`, `connectorType?`, `cooldownMinutes?`, `notify?`, `enabled?` | `Rules` | cria/atualiza a regra no catálogo — modo simples (`field`+`operator`) **ou** árvore (`definition`, quando `field`/`operator` são dispensados). **Não publica e não liga detecção** — o escopo por fonte deixou de ser da regra (é da matriz, por `MatrixSources`). `connectorType` é aparado e conferido contra o catálogo de tipos de sistema; a action **não limpa** o campo (ela descarta `null` do corpo) — para tirar a afinidade, `PATCH Rules(<id>) {"connectorType": null}` | sim, por `ID` |
+| `UpsertSimpleRule` | `ID?`, `name`, `description?`, `field?`, `operator?`, `value?`, `definition?`, `criticality?`, `connectorType?`, `cooldownMinutes?`, `notify?`, `enabled?`, `suppressionKeyFields?` | `Rules` | cria/atualiza a regra no catálogo — modo simples (`field`+`operator`) **ou** árvore (`definition`, quando `field`/`operator` são dispensados). **Não publica e não liga detecção** — o escopo por fonte deixou de ser da regra (é da matriz, por `MatrixSources`). `connectorType` é aparado e conferido contra o catálogo de tipos de sistema; a action **não limpa** o campo (ela descarta `null` do corpo) — para tirar a afinidade, `PATCH Rules(<id>) {"connectorType": null}` | sim, por `ID` |
 | `publishRule` | `rule: UUID`, `note?` | `{rule, versionNo, publishedAt}` | congela o estado atual como `RuleVersions(N+1)` e atualiza `currentVersionNo` | não — cada chamada cria versão |
 | `revertRule` | `rule: UUID`, `toVersionNo: Integer` | `{rule, versionNo, publishedAt}` | republica o snapshot da versão alvo como versão nova (`note: revert-to-N`) e realinha a regra | não — cada chamada cria versão |
-| `dryRunRule` | `rule?`, `definition?` (JSON), `windowFrom?`, `windowTo?`, `maxEvents?` | `{evaluated, matched, sample[]}` | simula contra `Events` já ingeridos. **Não persiste nada** | sim |
+| `listDryRunSources` *(function)* | — | `many {source, sourceName, system, systemName, connectorType, label}` | lista somente fontes com ao menos uma execução iniciada (`JobRuns.attempts > 0`) para o seletor da simulação | sim |
+| `dryRunRule` | `rule?`, `definition?` (JSON, `LargeString`), `source?`, `windowFrom?`, `windowTo?`, `maxEvents?`, `explain?`, `sampleEvents?` (JSON, `LargeString`) | `{evaluated, matched, truncated, sample[], explanations[], notified, suppressed, policy, context}` | consulta, na hora, os `Events` já ingeridos da fonte e janela pedidas e aplica a afinidade de conector. **Não persiste nada**. `source` ausente preserva clientes antigos: a action filtra pelos tipos compatíveis quando a definição tem afinidade. `explain: true` acrescenta o diagnóstico por nó dos eventos da amostra; ausente devolve `explanations` vazio. **`sampleEvents` cola a amostra no pedido** (até 100 eventos normalizados): nesse contexto `Events` não é lido e `source`/janela são ignorados — `context.kind` diz qual dos dois respondeu | sim |
+| `dryRunMatrix` | `matrix: UUID`, `source: UUID`, `windowFrom?`, `windowTo?`, `maxEvents?`, `explain?` | `{matrix, version, active, firstMatchWins, source, inScope, evaluated, truncated, skippedEntries, rules[]}` | simula a **versão publicada** da matriz numa fonte, pela mesma elegibilidade do motor (escopo, afinidade, vínculo e regra habilitados) e com a política efetiva de cada vínculo. **Não persiste nada.** Matriz inativa simula (é o "antes de ativar"); sem publicação → 409 `matrix_not_published`; fonte fora do escopo → `inScope: false` com `rules` vazia | sim |
 | `installContentPack` | `packId` | `{packId, rulesCreated, skipped, matrixId}` | cria as regras do pack (`origin: PACK`, `baselineProtected` herdada) + versão 1 de cada **e a matriz gerenciada** (publicada na v1, **inativa**). Pack descontinuado → 409 `content_pack_deprecated`, sem criar nada | **sim** — pack já instalado devolve `{rulesCreated: 0, skipped: true}` |
 | `listContentPacks` *(function)* | — | `many PackCatalogEntry` | catálogo dos arquivos `srv/packs/*.json` + estado de instalação, **sem** os packs descontinuados | sim |
-| `listRuleAttributes` *(function)* | — | `many RuleAttribute` | catálogo dos atributos avaliáveis (`key`, `label`, `description`, `example`, `values`) — **gerado** da UNIÃO dos vocabulários de todas as portas de ingestão (ADR-0034), no idioma do request (allowlist `{pt, en}`); `values` vazio = texto livre | sim |
+| `listRuleAttributes` *(function)* | — | `many RuleAttribute` | catálogo dos atributos avaliáveis (`key`, `label`, `description`, `example`, `values`, `personalData`) — **gerado** da UNIÃO dos vocabulários de todas as portas de ingestão (ADR-0034), no idioma do request (allowlist `{pt, en}`); `values` vazio = texto livre; `personalData` é a declaração do catálogo, sempre booleana | sim |
+| `ruleDslCapabilities` *(function)* | — | `RuleDslCapabilities` | capacidades da linguagem servidas do próprio avaliador: operadores dos dois modos, quais aceitam `valueField`, a forma do valor por operador (`noValueOperators`, `listValueOperators`, `numericOperators`), limites da árvore (`maxDepth`, `maxNodes`, `maxRegexLength`, `maxFieldNameLength`) e o vocabulário da agregação (`aggregateMetrics`, `thresholdOperators`, `windowUnits`, `maxWindowMinutes`). Nenhum cliente mantém lista própria | sim |
+| `describeRuleDefinition` | `definition` (JSON, `LargeString`) | `{valid, mode, errorPath, errorDetail, summary, referencedFields[]}` | descreve **sem persistir**: validade pela mesma compilação das portas de escrita, `errorPath` com o caminho do nó recusado, resumo legível no idioma do request e os atributos que a definição lê. É action (não function) porque a definição viaja no corpo | sim |
 | `publishMatrix` | `matrix: UUID`, `comment?` | `{matrix, version, snapshotHash, publishedBy, publishedAt}` | congela a composição atual como `MatrixVersions(N+1)`. **Nunca altera `active`** | não — cada chamada cria versão |
 | `setMatrixActive` | `matrix: UUID`, `active: Boolean` | `RuleMatrices` | liga/desliga a matriz e grava a trilha (`activeChangedBy/At`). Permitido em qualquer matriz, inclusive a baseline | sim |
 | `discardDraft` | `matrix: UUID` | `RuleMatrices` | descarta o rascunho: restaura os vínculos da `publishedVersion` e volta a `published`. Sem publicação anterior, é no-op | sim |
@@ -283,11 +287,152 @@ Como a contagem se comporta:
 - **O limiar é por travessia, não por igualdade instantânea.** A contagem cresce de um em um, então `eq N` significa "a contagem **passou** por N", e não "está exatamente em N no instante em que alguém olhou". A diferença aparece na recuperação: se um alarme se perde por falha transitória e a contagem, nesse meio-tempo, já passou de N, o achado ainda sai — uma vez só. Sem isso, a janela emudeceria para sempre justamente no caso em que houve mais ataque, não menos.
 - **Evento atrasado conta na janela dele.** Replay de arquivo e backlog de onboarding entram na janela do próprio instante e podem produzir achado de uma janela antiga. O estado de contagem é descartado por **inatividade** — nenhum evento novo naquele grupo por mais que o teto de janela (1440 min) mais uma folga —, não pela idade da janela. Depois do descarte, um evento retardatário daquela mesma janela recomeça a contagem do zero e pode alarmar outra vez.
 - O achado segue o ciclo normal: criticidade efetiva, cooldown e supressão como qualquer outro. Como o cooldown é por `(matriz, regra, fonte)`, o disparo de um grupo pode suprimir o de outro grupo da mesma regra dentro da janela de cooldown.
-- **Simular não conta**: `dryRunRule` com bloco `aggregate` devolve em `matched` o número de **grupos** que cruzariam e a amostra com o gatilho de cada um, sem gravar estado nenhum. **Cuidado com o tamanho da amostra:** a simulação lê no máximo `maxEvents` eventos (teto 5000) e, acima disso, a fatia **não é ordenada** — um grupo pode chegar partido e não cruzar o limiar, dando `matched=0` para uma regra correta. Para simular uma rajada com exatidão, estreite com `windowFrom`/`windowTo` em vez de aumentar `maxEvents`.
+- **Simular não conta**: `dryRunRule` com bloco `aggregate` devolve em `matched` o número de **grupos** que cruzariam e a amostra com o gatilho de cada um, sem gravar estado nenhum. A UI exige uma fonte devolvida por `listDryRunSources` e combina essa escolha com a janela no pedido feito na hora; a consulta não dispara nova coleta. **Cuidado com o tamanho da amostra:** a simulação lê no máximo `maxEvents` eventos (teto 5000), dos mais recentes para os mais antigos. Acima do teto, um grupo anterior pode ficar fora da fatia e não cruzar o limiar, dando `matched=0` para uma regra correta; `truncated=true` torna o corte explícito. Para simular uma rajada com exatidão, estreite com `windowFrom`/`windowTo`.
 
-**Validação estrutural na escrita** (CREATE/UPDATE de `Rules`, `UpsertSimpleRule`, `dryRunRule`): árvore malformada é recusada com 400 `rule_definition_invalid` **nomeando o caminho do nó** (ex.: `when.all[1].any: array vazio`). Recusas: nó nulo/não-objeto, composição vazia ou dupla (`all`+`any`), composição misturada com folha, `op` fora do dialeto, `value` e `valueField` juntos, `valueField` em operador sem suporte, `in`/`notIn` sem array não-vazio, regex inválida ou > 500 chars, profundidade > 8, mais de 100 nós.
+**Validação estrutural na escrita** — as **seis** portas que recebem uma definição passam pela mesma compilação com o vocabulário do tenant: CREATE/UPDATE de `Rules`, `UpsertSimpleRule`, `publishRule`, `revertRule`, `copyRule` e `dryRunRule`. Árvore malformada é recusada com 400 `rule_definition_invalid` **nomeando o caminho do nó** (ex.: `when.all[1].any: array vazio`).
+
+`revertRule` valida o snapshot **antes** de republicá-lo: uma chave que saiu do vocabulário desde aquela publicação faria a versão revertida nascer muda, e regra publicada que não casa nada é o pior estado de uma vigilância. Quem precisa do conteúdo antigo usa `copyRule` e corrige a chave na cópia. `installContentPack` tem porta própria (`content_pack_invalid`), que nomeia pack e regra. Na **leitura** (varredura) o regime continua fail-soft por regra, como manda a [ADR-0033](../architecture/adr/ADR-0033-representacao-da-definicao-de-regra-colunas-x-arvore.md) r.3. Recusas: nó nulo/não-objeto, composição vazia ou dupla (`all`+`any`), composição misturada com folha, `op` fora do dialeto, `value` e `valueField` juntos, `valueField` em operador sem suporte, `in`/`notIn` sem array não-vazio, regex inválida ou > 500 chars, profundidade > 8, mais de 100 nós.
 
 **Limites e execução**: a árvore validada compila para um predicado puro; avaliação é fail-soft por regra na varredura (árvore que só quebra em runtime nunca derruba o lote — mas a escrita impede que exista).
+
+#### Capacidades, descrição e diagnóstico
+
+Três superfícies servem à autoria e à simulação sem que nenhum cliente reimplemente o dialeto.
+
+**`ruleDslCapabilities`** devolve o que a linguagem aceita, lido das constantes do avaliador:
+
+```jsonc
+{ "v1Operators": ["EQ","NE","CONTAINS","NOT_CONTAINS","IN_LIST","IS_SET"],
+  "treeOperators": ["eq","neq","in","notIn","contains","notContains","regex","notRegex",
+                    "startsWith","endsWith","exists","gt","gte","lt","lte"],
+  "valueFieldOperators": ["eq","neq","gt","gte","lt","lte"],
+  "noValueOperators": ["IS_SET","exists"],
+  "listValueOperators": ["IN_LIST","in","notIn"],
+  "numericOperators": ["gt","gte","lt","lte"],
+  "maxDepth": 8, "maxNodes": 100, "maxRegexLength": 500, "maxFieldNameLength": 200,
+  "regexIgnoreCasePrefix": "(?i)",
+  "aggregateMetrics": ["count","distinctCount"], "thresholdOperators": ["gte","gt","eq"],
+  "windowUnits": ["m","h"], "maxWindowMinutes": 1440 }
+```
+
+As três listas de **forma do valor** atravessam os dois dialetos porque quem as consome oferece um campo só: `noValueOperators` diz quais dispensam `value` (o campo some), `listValueOperators` quais exigem array (o campo vira lista) e `numericOperators` quais comparam com `Number()` (o campo aceita número). Operador fora das três exige um valor de texto — **salvo** os de `valueFieldOperators`, que aceitam outro atributo no lugar do valor. Elas saem das constantes do avaliador, e o contrato é conferido pelo veredito: a suíte compila cada operador com e sem valor, com texto e com array, e compara o resultado com o que a lista declara. Uma tela que mantivesse a própria tabela desgarraria na primeira entrega que acrescentasse um operador.
+
+No dialeto v1 o valor de `IN_LIST` é armazenado como **string de JSON**; a publicação o converte para array antes de congelar, e é sobre o array que o resumo é escrito (`está em ['a', 'b']`). Quem descreve uma regra v1 a partir das colunas vivas precisa fazer a mesma conversão — senão o mesmo `IN_LIST` recebe duas descrições, uma com o JSON escapado à vista.
+
+**`describeRuleDefinition`** responde no idioma do request. Definição válida traz o resumo e as chaves lidas; inválida traz o caminho do nó recusado, e nenhum resumo:
+
+```jsonc
+// POST /main/describeRuleDefinition  (Accept-Language: pt)
+// { "definition": "{\"when\":{\"all\":[{\"field\":\"eventType\",\"op\":\"contains\",\"value\":\"rolecollection\"},{\"not\":{\"field\":\"actorId\",\"op\":\"startsWith\",\"value\":\"sb-\"}}]}}" }
+{ "valid": true, "mode": "tree", "errorPath": "", "errorDetail": "",
+  "summary": "TODAS(eventType contém 'rolecollection'; NÃO(actorId começa com 'sb-'))",
+  "referencedFields": ["eventType", "actorId"] }
+
+// a mesma chamada com {"when":{"any":[]}}
+{ "valid": false, "mode": "", "errorPath": "when.any",
+  "errorDetail": "when.any: array vazio", "summary": "", "referencedFields": [] }
+```
+
+Em inglês o mesmo resumo sai como `ALL(eventType contains 'rolecollection'; NOT(actorId starts with 'sb-'))`. Locale fora da allowlist `{pt, en}` cai no padrão, sem mudar de idioma em silêncio.
+
+**`dryRunRule` com `explain: true`** acrescenta, por evento da amostra, a árvore avaliada:
+
+```jsonc
+{ "evaluated": 3, "matched": 1, "truncated": false,
+  "sample": [ { "event": "…", "occurredAt": "…", "actorId": "humano@mav" } ],
+  "explanations": [ { "event": "…", "result": true, "nodes": [
+    { "path": "when.all[0]", "nodeType": "leaf", "field": "eventType", "op": "contains", "present": true, "result": true },
+    { "path": "when.all[1].not", "nodeType": "leaf", "field": "actorId", "op": "startsWith", "present": true, "result": false },
+    { "path": "when.all[1]", "nodeType": "not", "result": true },
+    { "path": "when", "nodeType": "all", "result": true } ] } ] }
+```
+
+Três propriedades do diagnóstico, todas deliberadas:
+
+- **Nenhum valor do evento sai na resposta.** `present` diz se a chave existia, `result` o que o nó devolveu — a distinção entre "o dado não veio" e "o dado veio e não casou". O catálogo declara o que é dado pessoal (`personalData`), e mostrar valor é decisão de quem constrói a tela, com essa declaração em mãos.
+- **O percurso não tem curto-circuito.** Todos os ramos são avaliados, inclusive os que `all`/`any` pulariam, porque é justamente o ramo pulado que explica por que a regra não casou. O resultado da raiz é o mesmo do veredito.
+- **Os nós saem em pós-ordem**, filhos antes do pai: o último é sempre a raiz `when`.
+
+Regra em modo simples (v1) não tem nós — a resposta vem com `explanations` vazio, como a de quem não pediu.
+
+#### Política efetiva, supressão por atributos e os dois contextos de simulação
+
+**A chave de supressão por atributos.** Por padrão a janela de cooldown é por `(regra, fonte, matriz)`: o primeiro match notificável arma, e os seguintes viram `SUPPRESSED`. Com `Rules.suppressionKeyFields` — um array JSON de até 10 chaves do catálogo, por exemplo `["actorId"]` — a janela passa a ser **por combinação de valores** desses atributos: dois atores diferentes disparando a mesma regra na mesma hora produzem **dois** avisos, e cada um só é silenciado na própria repetição.
+
+A chave é **conteúdo**: viaja na versão publicada da regra e no snapshot da matriz, e é imutável em regra de pack. O vínculo pode ajustá-la com `MatrixRules.suppressionKeyFieldsOverride`, no mesmo regime dos demais overrides:
+
+| Valor do override | Significa |
+|---|---|
+| ausente (`null`) | herda a chave da regra |
+| `[]` (lista vazia **explícita**) | desliga os atributos **neste vínculo** — volta à janela por regra/fonte/matriz |
+| `["campo", …]` | substitui a chave da regra neste vínculo |
+
+Lista vazia é **valor**, não ausência: é assim que um time desliga a granularidade sem mexer na regra que outro time usa.
+
+**Política efetiva com a origem.** Toda resposta de simulação traz `policy`, e cada campo vem acompanhado da sua procedência — `override` (ajustado neste vínculo), `rule` (valor da regra) ou `default` (o padrão do catálogo). A origem existe porque o valor sozinho não responde à pergunta que a tela faz: `notify: true` de uma regra e `notify: true` de um override são indistinguíveis sem ela, e o operador não saberia o que muda ao limpar o ajuste.
+
+```jsonc
+"policy": {
+  "criticality": "LOW",            "criticalitySource": "override",
+  "notify": true,                  "notifySource": "rule",
+  "cooldownMinutes": 60,           "cooldownMinutesSource": "rule",
+  "suppressionKeyFields": [],      "suppressionKeyFieldsSource": "override"
+}
+```
+
+**Contexto 1 — amostra colada.** `dryRunRule` aceita `sampleEvents`: uma lista de eventos normalizados no próprio pedido. Nesse modo nenhuma linha de `Events` é lida, e `source`/`windowFrom`/`windowTo` são ignorados. Serve para experimentar uma regra antes de existir dado ingerido.
+
+```jsonc
+// POST /main/dryRunRule
+// { "definition": "…", "sampleEvents": "[{\"eventType\":\"user.created\",\"actorId\":\"ana@mav\"},…]" }
+{ "evaluated": 3, "matched": 2, "truncated": false,
+  "notified": 2, "suppressed": 0,
+  "sample": [ { "event": null, "sampleIndex": 0, "occurredAt": "…", "actorId": "ana@mav" } ],
+  "policy": { "…": "…" },
+  "context": { "kind": "sample", "source": null, "windowFrom": null, "windowTo": null,
+               "ruleVersion": null, "sampleSize": 3 } }
+```
+
+Sem `occurredAt` em cada item, a **ordem colada** é a ordem simulada — a supressão depende da sequência, e a lista do autor é a única sequência que existe. Acima de 100 eventos a chamada é recusada com `dry_run_sample_invalid`; a amostra nunca é cortada em silêncio.
+
+**Contexto 2 — a matriz.** `dryRunMatrix` responde o que a matriz publicada faria numa fonte, regra a regra:
+
+```jsonc
+// POST /main/dryRunMatrix  { "matrix": "…", "source": "…" }
+{ "matrix": "…", "version": 3, "active": false, "firstMatchWins": true,
+  "source": "…", "inScope": true, "evaluated": 120, "truncated": false, "skippedEntries": 2,
+  "rules": [ { "rule": "…", "ruleKey": "ACCESS_GROUP_DELETE", "name": "…", "versionNo": 4, "sortOrder": 0,
+               "matched": 12, "notified": 3, "suppressed": 9,
+               "policy": { "…": "…" }, "sample": [ … ], "explanations": [ … ] } ] }
+```
+
+Quatro propriedades, todas deliberadas:
+
+- **Matriz inativa simula.** É justamente a pergunta de quem vai ligar uma matriz pela primeira vez. `active` na resposta diz em que estado ela está.
+- **Lê a versão PUBLICADA.** Editar overrides em rascunho não muda a simulação, pelo mesmo motivo que não muda a detecção.
+- **Fonte fora do escopo responde `inScope: false`** com `rules` vazia, em vez de inventar números: o motor também não avaliaria nada ali.
+- **Nada é gravado.** `SuppressionStates`, `CooldownStates`, `AggregateStates` e `Findings` ficam com as mesmas contagens antes e depois.
+
+Duas **divergências declaradas** em relação ao motor, ambas da mesma classe da que a agregação já declara acima:
+
+| Aspecto | O motor | A simulação |
+|---|---|---|
+| Quando a janela de supressão é armada | no instante da **classificação** | no instante do **evento** (`occurredAt`) |
+| Como o limiar de agregação é decidido | por **travessia** do livro persistido (ADR-0036) | cruzamento na hora, sobre estado efêmero |
+
+As duas coincidem com fonte em dia e divergem em backlog ou replay — quem simula uma janela antiga deve ler os números como ordem de grandeza, não como previsão exata.
+
+**Equivalência com o catálogo de referência.** Os metadados do produto de referência que não viraram coluna aqui têm destino decidido, e é esta tabela que o importador de catálogo consome:
+
+| Na referência | No CTX |
+|---|---|
+| `critLevelId` `P0`/`P1`/`P2`/`P3` | `Rules.criticality`: `P0 → CRITICAL`, `P1 → HIGH`, `P2 → MEDIUM`, `P3 → LOW` |
+| `classId` (família) | prefixo da chave de catálogo (`Rules.ruleKey`) e a área do pack |
+| `bucket` (público) | a **matriz** — o CTX já tem a unidade de público (ADR-0024) |
+| `appliesToCategory` | folha `{"field":"category","op":"eq","value":…}` na árvore |
+| `notifyChannel` | canal da matriz (`RuleMatrices.notificationChannel`) |
+| `dedupCooldownSec` | `Rules.cooldownMinutes`, por divisão exata por 60; valor que **não** seja múltiplo de 60 é recusado nominalmente, **nunca arredondado** |
+| `dedupKeyFields` | `Rules.suppressionKeyFields`, com as chaves traduzidas para o vocabulário do CTX |
 
 ## Parâmetros e configurações
 
@@ -297,6 +442,8 @@ Como a contagem se comporta:
 | `DIGEST_FLOOR_MINUTES` | constante | int | `15` | — | piso da cadência de DIGEST (ADR-0026) — constante PRÓPRIA desde 2026-08-19 | `srv/service.js` |
 | `SCAN_CEILING_MINUTES` | constante | int | `1440` | — | teto de cadência (1 dia) | `srv/service.js` |
 | `DRY_RUN_MAX_EVENTS` | constante | int | `5000` | — | teto duro de eventos por simulação | `srv/service.js` |
+| `DRY_RUN_MAX_SAMPLE_EVENTS` | constante | int | `100` | — | teto da amostra **colada** (`sampleEvents`); acima disso a chamada é recusada com `dry_run_sample_invalid`, nunca truncada em silêncio | `srv/service.js` |
+| `DRY_RUN_SAMPLE_SIZE` | constante | int | `20` | — | quantos eventos voltam em `sample[]` (por regra, na simulação de matriz) | `srv/service.js` |
 | `maxEvents` | request | int | `5000` | não | limita a janela da simulação (nunca acima do teto) | `dryRunRule` |
 
 **Nenhuma variável de ambiente nova** nesta entrega. O piso de cadência **por tier** (`MIN_SCAN_MINUTES` de `TenantSettings`) ainda não é aplicado — ver Dívida técnica.
@@ -304,7 +451,7 @@ Como a contagem se comporta:
 ## Fluxos principais
 
 1. **Conectar fonte** — o cliente cadastra a destination com `MAV.connectorType` na própria subaccount → cria `Sources` apontando para ela → guards de cadência aprovam ou rejeitam com 400 tipado.
-2. **Escrever e publicar regra** — `UpsertSimpleRule` (não muda comportamento) → `dryRunRule` com `definition` inline para conferir o alcance → `publishRule` → a versão passa a valer para tudo que vier depois.
+2. **Escrever e publicar regra** — `UpsertSimpleRule` (não muda comportamento) → `listDryRunSources` → escolher sistema/fonte e janela → `dryRunRule` com `definition` inline para conferir o alcance sob a mesma afinidade do motor → `publishRule` → a versão passa a valer para tudo que vier depois.
 3. **Reverter** — `RuleVersions` mostra o histórico → `revertRule(rule, toVersionNo)` cria a versão nova com o snapshot antigo e a regra volta ao modo daquela versão; a v1 permanece intacta. **Só vale em regra do cliente** (`origin: USER`): reverter uma regra de pack é reescrever conteúdo gerenciado e responde `403 rule_pack_content_immutable`. Para recuperar uma versão antiga de uma regra de pack, use `copyRule` e reverta **na cópia** — o histórico da regra original continua registrado.
 4. **Adotar uma área** — `listContentPacks` → `installContentPack('btp-auditlog-<área>')` (`identity`, `security`, `compliance` ou `platform`) → as regras da área e a matriz gerenciada, publicada, **inativa** e sem afinidade própria → `setMatrixActive(matrix, true)` quando quiser que passem a valer. Cada área é uma chamada; só as regras de `btp-auditlog-compliance` são protegidas. Um pack descontinuado responde 409 `content_pack_deprecated`.
 
@@ -317,8 +464,8 @@ POST /main/publishRule
 → 200 { "rule": "1f0a…", "versionNo": 1, "publishedAt": "2026-08-07T20:14:02.113Z" }
 
 POST /main/dryRunRule
-{ "rule": "1f0a…", "windowFrom": "2026-08-01T00:00:00Z", "maxEvents": 1000 }
-→ 200 { "evaluated": 412, "matched": 7, "sample": [ { "event": "…", "occurredAt": "…", "actorId": "…" } ] }
+{ "rule": "1f0a…", "source": "9ab2…", "windowFrom": "2026-08-01T00:00:00Z", "maxEvents": 1000 }
+→ 200 { "evaluated": 412, "matched": 7, "truncated": false, "sample": [ { "event": "…", "occurredAt": "…", "actorId": "…" } ] }
 
 ### Cadência inválida
 POST /main/Sources
@@ -339,6 +486,9 @@ Formato do payload: [`00_Contrato_de_Erro.md`](00_Contrato_de_Erro.md). Códigos
 | `field_invalid_value` | 400 | enum inválido (`operator`, `criticality`, `origin`) | usar valor da lista devolvida em `accepted` |
 | `rule_definition_invalid` | 400 | operador fora do registry/dialeto, `value` ausente, `IN_LIST`/`in` sem array, JSON malformado, árvore malformada (a mensagem **nomeia o nó**), os dois modos na mesma regra, bloco `aggregate` inválido (a mensagem **nomeia o campo**: `aggregate.window`, `aggregate.groupBy[i]`, `aggregate.threshold.op`…) | conferir com a tabela de operadores do modo; para árvore, corrigir o nó apontado |
 | `rule_not_published` | 409 | `dryRunRule(rule)` numa regra sem versão | publicar antes, ou simular com `definition` inline |
+| `rule_suppression_key_invalid` | 400 | `suppressionKeyFields` (ou o override do vínculo) não é array JSON de chaves, passa de 10, repete uma chave ou usa chave fora do vocabulário — a mensagem **nomeia o campo** | conferir com `listRuleAttributes`; `[]` é válido e significa "sem atributos" |
+| `dry_run_sample_invalid` | 400 | `sampleEvents` não é array JSON de objetos, passa de 100 eventos, ou traz item que não é objeto — a mensagem diz **qual** | reduzir a amostra ou corrigir o item apontado |
+| `matrix_not_published` | 409 | `dryRunMatrix` numa matriz dormente (sem `publishedVersion`) | publicar a matriz antes de simular; o rascunho não é simulável, pelo mesmo motivo que não é avaliado |
 | `rule_version_conflict` | 409 | duas publicações da mesma regra ao mesmo tempo | repetir a chamada (a sequência de versões nunca fica com buraco) |
 | `rule_version_not_found` | 404 | `revertRule` para versão inexistente | listar versões via navegação `Rules(<id>)/versions` |
 | `rule_baseline_protected` | 403 | tentativa de remover/desativar/editar regra de baseline | regra de baseline não se remove: quando o pack é descontinuado, o sync a desliga e ela fica no tenant, protegida; para customizar, `copyRule` |
@@ -360,7 +510,8 @@ Formato do payload: [`00_Contrato_de_Erro.md`](00_Contrato_de_Erro.md). Códigos
 
 - Sem autorização por role nas entidades/actions (chega na F7 com a UI).
 - `RuleVersions` é imutável **por contrato** (`@readonly` + ausência de handler de escrita); a garantia estrutural por trigger HDI é entrega da IA-F4.
-- `dryRunRule` lê no máximo 5000 eventos por chamada e devolve amostra de 20.
+- `dryRunRule` lê no máximo 5000 eventos por chamada e devolve amostra de 20; `truncated` avisa quando a consulta tocou o teto. A amostra **colada** (`sampleEvents`) tem teto próprio de 100 eventos, e acima dele a chamada é recusada em vez de cortada.
+- A simulação arma a janela de supressão no instante do **evento**, e o motor no da **classificação** — os números divergem quando a fonte está em backlog (ver a tabela de divergências declaradas acima).
 - Desinstalar content pack não existe; pack descontinuado é esvaziado pelo sync e a matriz permanece, inativável pelo cliente.
 - `MAV.*` da destination não é validado nesta frente (a F4 valida ao conectar).
 

@@ -16,6 +16,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { compile } = require('./rule-evaluator');
+const { assertKeyFields, SuppressionKeyError } = require('./suppression');
 const { pickText } = require('./i18n-content');
 // Nenhum dos dois importa este módulo — a validação do pack fica na ponta da
 // cadeia (catálogo → normalizador → motor), sem ciclo.
@@ -240,9 +241,18 @@ function assertValid(pack, opts = {}) {
       // Compilar o objeto CRU só enxerga o primeiro: a árvore em `definition`
       // seria invisível, a regra cairia no modo v1 e a recusa viria como
       // "'field' é obrigatório" — mensagem que não descreve o problema.
+      // A chave de supressão passa pelo MESMO gate do vocabulário: pack com
+      // chave inexistente instalaria uma política que canoniza tudo para a
+      // mesma string vazia — uma regra que silencia todos os públicos menos um.
+      assertKeyFields(rule.suppressionKeyFields, knownKeys);
       compile(rule.definition ? rule.definition : rule, { knownKeys });
     } catch (e) {
-      throw invalidPack(`regra '${nome}': ${e.detail || e.message}`);
+      // O detalhe do pack é técnico e não passa por bundle (o catálogo é da
+      // MAV, não do tenant): a razão do módulo entra como está, com o campo.
+      const detalhe = e instanceof SuppressionKeyError
+        ? `suppressionKeyFields ${e.reason}${e.params.field ? `: '${e.params.field}'` : ''}${e.params.max ? `: max ${e.params.max}` : ''}`
+        : (e.detail || e.message);
+      throw invalidPack(`regra '${nome}': ${detalhe}`);
     }
   });
   return true;
@@ -257,10 +267,15 @@ function assertValid(pack, opts = {}) {
  * Tudo que NÃO está aqui (enabled/notify/cooldownMinutes) é **estado
  * operacional do cliente** e o sync preserva.
  *
+ * `suppressionKeyFields` é CONTEÚDO: a chave decide QUEM é avisado (um aviso por
+ * ator, por objeto, ou um só para a regra inteira), e isso é semântica da
+ * detecção, não preferência operacional. Quem quiser desligá-la no seu tenant
+ * usa o override do vínculo, que é estado do cliente.
+ *
  * FONTE ÚNICA: o guard do service, o diff do sync e o teste leem desta lista.
  * Campo novo entra aqui **ou** vira estado do cliente — nunca fica implícito.
  */
-const CONTENT_FIELDS = ['field', 'operator', 'value', 'criticality', 'definition', 'connectorType'];
+const CONTENT_FIELDS = ['field', 'operator', 'value', 'criticality', 'definition', 'connectorType', 'suppressionKeyFields'];
 
 /**
  * `value` do catálogo pode ser array (IN_LIST) e `definition` pode ser objeto
@@ -364,7 +379,12 @@ function contentOf(rule, pack = null) {
       continue;
     }
     if (rule[f] === undefined) continue;
-    out[f] = (f === 'value' || f === 'definition') ? normalizeValue(rule[f]) : rule[f];
+    // `value`, `definition` e `suppressionKeyFields` podem vir como array/objeto
+    // do catálogo e são sempre string no banco — normalizar aqui é o que faz o
+    // diff comparar as duas pontas na mesma forma.
+    out[f] = (f === 'value' || f === 'definition' || f === 'suppressionKeyFields')
+      ? normalizeValue(rule[f])
+      : rule[f];
   }
   return out;
 }

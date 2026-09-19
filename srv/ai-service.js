@@ -56,8 +56,10 @@
  * o EXECUTOR publica — o recorte que virou CQN —, nunca o spec que o planner
  * propôs: tela e auditoria falam do que rodou, e divergir deixa de ser possível.
  *
- * A escrita de `AiTraces`/`AiConversations`/`AiMessages` acontece SÓ aqui (o
- * serviço é @readonly): são registro de auditoria da geração, não dado editável.
+ * O handler escreve `AiTraces`/`AiConversations`/`AiMessages` para chat e
+ * manutenção; `srv/lib/retention.js` expurga esses registros pela janela.
+ * As projeções são `@readonly` para o cliente: estado interno e auditoria da
+ * geração não são dado editável por PATCH.
  *
  * TRANSAÇÕES CURTAS E DESANEXADAS — sempre `cds.tx({ tenant })`, nunca a
  * transação emprestada do request: fecha DT-CTX-AI-TX-ABERTA-01, e o zero do
@@ -85,6 +87,7 @@ const {
   redact, redigirTexto, redigirTextoComDicionario, chavesPessoais, pseudonimo, MASKING_PROFILE,
 } = require('./lib/ai/redactor');
 const promptRegistry = require('./lib/ai/prompt-registry');
+const { extrairJson } = require('./lib/ai/json-response');
 const { orchestrate } = require('./lib/ai/orchestration');
 const { policyOf } = require('./lib/ai/model-policy');
 const { readPositiveIntEnv, readBoolEnv } = require('./lib/destinations');
@@ -541,20 +544,7 @@ function parseRespostaChat(bruto) {
   const degradado = { answer: texto, anchorIds: [], followUps: [], degraded: true };
   if (!texto) return { ...degradado, answer: '' };
 
-  // Cerca de markdown é o desvio mais comum do `response_format` (o modelo
-  // "explica" o JSON): tirá-la é recuperação, não tolerância a lixo.
-  const semCerca = texto.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '').trim();
-  const i = semCerca.indexOf('{');
-  const j = semCerca.lastIndexOf('}');
-  const alvo = semCerca.startsWith('{') ? semCerca : (i >= 0 && j > i ? semCerca.slice(i, j + 1) : null);
-  if (!alvo) return degradado;
-
-  let o;
-  try {
-    o = JSON.parse(alvo);
-  } catch {
-    return degradado;
-  }
+  const o = extrairJson(texto);
   if (!o || typeof o !== 'object' || Array.isArray(o) || typeof o.answer !== 'string') return degradado;
   return {
     answer: o.answer,
@@ -782,7 +772,7 @@ function estatisticasDe(conversa, traces) {
 const _testables = Object.freeze({
   foiFiltrado, separarAncoras, CONTENT_FILTER_MARKERS, respostaDe,
   tituloDe, CHAT_INPUT_MAX_CHARS, CHAT_HISTORY_MAX_TURNS, FOLLOW_UPS_MAX,
-  FOLLOW_UP_MAX_CHARS, BRANCH_CONTEXT_MAX_CHARS,
+  FOLLOW_UP_MAX_CHARS, BRANCH_CONTEXT_MAX_CHARS, parseRespostaChat,
 });
 
 module.exports = cds.service.impl(function () {
@@ -807,14 +797,15 @@ module.exports = cds.service.impl(function () {
    *              pela retenção: segue como turno novo.
    *   `replay` — o turno é DESTE dono e está completo: devolve-se o resultado
    *              pronto, custo ZERO (o contrato de idempotência).
-   *   `em_voo` — é do dono, mas a resposta ainda não existe: o turno original
-   *              está sendo produzido AGORA. Devolver "pronto" entregaria meio
-   *              turno; deixar seguir faz o retry disputar a UNIQUE `turno`, que
-   *              é o árbitro desse caso.
+   *   `em_voo` — defesa para pergunta persistida sem resposta. Pergunta e
+   *              resposta entram na mesma `cds.tx` de persistência; o estado
+   *              não é visível num turno íntegro, e só apareceria se a
+   *              atomicidade entre os dois INSERTs fosse quebrada.
    *   `alheio` — a chave já pertence à conversa de OUTRA pessoa. Não é replay
    *              (entregaria conversa alheia a quem não pode nem lê-la) e não é
    *              turno novo: é BECO SEM SAÍDA, e por isso tem erro próprio —
-   *              seguir adiante pagaria duas gerações para morrer na mesma
+   *              seguir adiante poderia pagar até quatro gerações no primeiro
+   *              turno ou três nos seguintes para morrer na mesma
    *              UNIQUE, a cada tentativa, para sempre.
    */
   async function arbitrarClientTurnId(db, { clientTurnId, dono }) {
@@ -1014,8 +1005,8 @@ module.exports = cds.service.impl(function () {
       const veredito = await cds.tx({ tenant }, (db) => arbitrarClientTurnId(db, { clientTurnId, dono }));
       if (veredito.estado === 'replay') return veredito.resultado;
       // GUARDA: a chave já é de OUTRO dono — recusa TERMINAL, e aqui, antes de
-      // gastar. Deixar seguir custava duas gerações por tentativa, uma conversa
-      // nova a cada clique e terminava em `ai_conversation_busy`, que a UI
+      // gastar. Deixar seguir poderia custar até quatro gerações no primeiro
+      // turno ou três nos seguintes e terminaria em `ai_conversation_busy`, que a UI
       // traduz como "aguarde e tente de novo" — instrução que transforma um
       // beco sem saída em reenvio infinito. O erro próprio diz a única coisa
       // que resolve: gerar um id de turno novo.
@@ -1103,8 +1094,8 @@ module.exports = cds.service.impl(function () {
     // ── TÍTULO da conversa: geração PARALELA, fora do caminho crítico ──────
     //
     // Disparada AQUI, antes do planner, e aguardada só na hora de gravar. Ela
-    // corre junto com as duas gerações do turno e termina antes delas (40
-    // tokens de saída contra 300 e 700), então o 1º turno não paga latência
+    // corre junto com o planner (que pode retentar) e a resposta (40
+    // tokens de saída contra 300 e 700), reduzindo a latência do 1º turno
     // por ela — que era exatamente o custo que a decisão original de
     // `tituloDe` recusava.
     //
@@ -1323,16 +1314,19 @@ module.exports = cds.service.impl(function () {
         plannerModel: policyOf(PLAN_OPERATION).model_name,
       }),
       plannerOutcome,
-      // TOTAIS DO TURNO: plano + resposta. `durationMs` já mede o turno inteiro
+      // TOTAIS DO TURNO: planner (inclusive retentativa) + resposta + título.
+      // `durationMs` já mede o turno inteiro
       // desde `t0`; medir tokens só da resposta deixaria as duas réguas do mesmo
       // trace falando de janelas diferentes, e o custo do planner ficaria fora
       // do extrato por conversa que a aba Desempenho publica.
-      // TRÊS gerações somadas no 1º turno (plano + resposta + título), duas nos
-      // seguintes. O título segue o molde do planner: ele NÃO tem trace próprio
+      // Até QUATRO gerações no 1º turno (até dois planos, resposta e título),
+      // até três nos seguintes. O título segue o molde do planner: não tem trace próprio
       // — o trace é do TURNO (ADR-0038 r.4) —, e o que separa o custo dele no
       // extrato é a `operation` própria, que vira linha rica no metering.
       // `usoDoTitulo` fica zerado quando não houve geração, então a soma é a
-      // mesma expressão nos dois casos.
+      // mesma expressão nos dois casos. FILTERED zera somente o uso da resposta
+      // nesta linha de trace; o planner e o título mantêm seu uso. Se o erro
+      // do Orchestration trouxe usage, `orchestrate` o mede no caminho de erro.
       promptTokens: (outcome === 'OK' ? r.usage.promptTokens : 0)
         + usoDoPlano.promptTokens + usoDoTitulo.promptTokens,
       completionTokens: (outcome === 'OK' ? r.usage.completionTokens : 0)
@@ -1442,7 +1436,8 @@ module.exports = cds.service.impl(function () {
         //     dele (`replay`);
         //   • UNIQUE `turno`, dono DIFERENTE → a chave é de outra pessoa: recusa
         //     terminal com erro próprio, porque repetir o envio nunca vai gravar
-        //     e cada volta custa duas gerações (`alheio`);
+        //     e cada volta pode custar até quatro gerações no primeiro turno ou
+        //     três nos seguintes (`alheio`);
         //   • UNIQUE `turno` do próprio dono com o turno ainda em produção
         //     (`em_voo`) e UNIQUE `ordem` [conversation, seq] são, para o
         //     cliente, a mesma situação: outro turno ocupou o lugar deste e nada
@@ -1543,7 +1538,7 @@ module.exports = cds.service.impl(function () {
    *
    * Manter (renomear/excluir) é do dono OU do auditor — extensão deliberada da
    * assimetria (PLAN P2). CONTINUAR segue sendo só do dono, e essa guarda é
-   * outra, em `:800`: as duas não se confundem porque respondem perguntas
+   * outra, no handler `chat`: as duas não se confundem porque respondem perguntas
    * diferentes sobre a mesma linha.
    */
   const resolverParaManutencao = async (db, req, conversationId) => {
@@ -1633,7 +1628,7 @@ module.exports = cds.service.impl(function () {
    * Não é zelo de estilo. `lastAt` é a chave temporal do expurgo, e o mapa de
    * retenção explica que a conversa envelhece PELO USO: um `set({ title, lastAt:
    * agora })` — a forma que sai por reflexo — rejuvenesceria por um ato que não
-   * é uso, adiando por mais 90 dias o expurgo de uma conversa parada, com a
+   * é uso, adiando o expurgo por `RETENTION_FINDINGS_DAYS` de uma conversa parada, com a
    * suíte verde, a lista reordenando e ninguém ligando uma coisa à outra.
    *
    * Acima de 120 não é recusa: `tituloDe` trunca, como faz no título que nasce
@@ -1680,7 +1675,8 @@ module.exports = cds.service.impl(function () {
    * reenvio com aquele id passa pelo fast-path como turno novo, PAGA planner e
    * resposta, colide na UNIQUE no INSERT e devolve 500. "Apagou a conversa mas
    * as mensagens ficaram" não é estado degradado tolerável — é armadilha que
-   * detona longe, cobrando duas gerações para devolver erro.
+   * detona longe, podendo cobrar até quatro gerações no primeiro turno ou
+   * três nos seguintes para devolver erro.
    */
   const apagarArvoreDaConversa = async (db, conversationId) => {
     const mensagens = await db.run(DELETE.from(ENT_MESSAGES).where({ conversation_ID: conversationId }));

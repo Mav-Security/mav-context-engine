@@ -24,9 +24,10 @@ const {
   cadenceBelowFloor, cadenceAboveCeiling, overlapExceedsInterval,
   ruleDefinitionInvalid, ruleVersionConflict, ruleVersionNotFound,
   ruleNotPublished, ruleBaselineProtected, ruleConnectorMismatch,
+  ruleSuppressionKeyInvalid, dryRunSampleInvalid,
   contentPackNotFound, contentPackInvalid, contentPackDeprecated, isUniqueViolation,
   rulePackContentImmutable, notificationTargetInvalid,
-  matrixVersionNotFound, matrixManagedComposition,
+  matrixVersionNotFound, matrixNotPublished, matrixManagedComposition,
   templateManagedImmutable, templateInvalid,
   extractionActiveConflict, extractionWindowInvalid, quotaExceeded,
   artifactNotAvailable, artifactExpired,
@@ -53,7 +54,144 @@ const ruleAttributes = require('./lib/rule-attributes');
 // porque o motor não pode depender do catálogo (o catálogo depende do
 // normalizador; a dependência inversa criaria ciclo).
 const chavesDoVocabulario = () => ruleAttributes.catalogFields().map((f) => f.key);
-const { compile, evaluate, OPERATOR_NAMES } = require('./lib/rule-evaluator');
+// `explain` chega com ALIAS: `req.data.explain` é o booleano do parâmetro da
+// action, e sem o alias o handler chamaria `true(...)`.
+const {
+  compile, evaluate, OPERATOR_NAMES,
+  explain: explainDefinition, dslCapabilities,
+} = require('./lib/rule-evaluator');
+// Descrição servida da definição (E1): validade com o caminho do nó, resumo
+// legível no idioma do request e atributos referenciados.
+const { describe } = require('./lib/rule-describe');
+
+/**
+ * SEDE ÚNICA da validação de definição: compila com o vocabulário injetado e
+ * recusa 400 `rule_definition_invalid` nomeando o nó.
+ *
+ * Existe porque o mesmo `try { compile(…, { knownKeys }) } catch { reject }`
+ * vivia copiado em CINCO portas — e a SEXTA, `revertRule`, não tinha nenhuma:
+ * republicava o snapshot lido sem conferir o vocabulário de hoje, de modo que
+ * uma chave que saiu do catálogo voltava a valer como regra publicada e MUDA.
+ * Com uma sede, a porta que nascer amanhã chama esta função ou aparece no diff.
+ *
+ * Devolve o predicado compilado, para quem já precisa dele (o dry-run compilava
+ * duas vezes a mesma definição). `req.reject` LANÇA no CAP 10, então em caso de
+ * recusa esta função não retorna.
+ *
+ * Não cobre `installContentPack`: lá o objeto validado é o PACK inteiro
+ * (`packs.assertValid`), e a recusa nomeia pack e regra com `content_pack_invalid`.
+ *
+ * @param {object} req  a requisição CAP (para o reject tipado)
+ * @param {object|string} definition  snapshot em qualquer um dos três modos
+ * @returns {{kind: string, field: string|null, operator: string|null, test: Function}}
+ */
+const validarDefinicao = (req, definition) => {
+  try {
+    return compile(definition, { knownKeys: chavesDoVocabulario() });
+  } catch (e) {
+    return req.reject(ruleDefinitionInvalid(e.detail || e.message));
+  }
+};
+
+/**
+ * Validação ÚNICA da chave de supressão (master E2): array JSON de chaves do
+ * vocabulário, até 10, sem repetição. Devolve a string normalizada para gravar
+ * (`null` quando ausente) ou recusa 400 nomeando o campo.
+ *
+ * Mesmo regime do helper acima, e pelo mesmo motivo: quatro portas escrevem uma
+ * chave de supressão (CREATE/UPDATE de `Rules`, `UpsertSimpleRule`, o override
+ * em `MatrixRules` e o pack), e a que esquecer a validação grava uma política
+ * que o motor não sabe avaliar — uma regra que suprime por um atributo
+ * inexistente silencia TUDO, porque a chave é sempre a mesma string vazia.
+ *
+ * `[]` é valor: volta `'[]'`, nunca `null` (Diretiva 10 do PROMPT).
+ */
+const FRAGMENTO_DA_CHAVE = {
+  not_array: () => msg('detail_suppression_key_not_array'),
+  too_many: (p) => msg('detail_suppression_key_too_many', p),
+  unknown: (p) => msg('detail_suppression_key_unknown', p),
+  duplicate: (p) => msg('detail_suppression_key_duplicate', p),
+};
+
+const validarChaveDeSupressao = (req, raw) => {
+  try {
+    const v = assertKeyFields(raw, chavesDoVocabulario());
+    return v === null ? null : JSON.stringify(v);
+  } catch (e) {
+    if (e instanceof SuppressionKeyError) {
+      // A razão do módulo puro vira fragmento de bundle AQUI, com o `msg(...)`
+      // literal: é a camada que conhece i18n, e é o que deixa a guarda
+      // anti-órfã de `test-messages.js` ver que cada fragmento tem emissor.
+      const traduz = FRAGMENTO_DA_CHAVE[e.reason] ?? FRAGMENTO_DA_CHAVE.not_array;
+      return req.reject(ruleSuppressionKeyInvalid(traduz(e.params)));
+    }
+    throw e;
+  }
+};
+
+/**
+ * Supressão SIMULADA (master E2) — quantas correspondências seriam avisadas e
+ * quantas cairiam na janela, sob a política informada.
+ *
+ * Percorre em ordem CRONOLÓGICA com um livro efêmero e a mesma decisão do
+ * classificador (`suppression.SuppressionLedger`): nada é lido ou escrito no
+ * banco, e rodar a simulação dez vezes não muda o que a detecção real fará.
+ *
+ * Duas propriedades deliberadas:
+ *  • regra que não avisa não arma nem suprime — supressão existe para não
+ *    repetir AVISO, e quem não avisa não tem o que silenciar (é o mesmo
+ *    critério do classificador, que só arma em achado notificável);
+ *  • a janela é armada no instante do EVENTO, e não no da chamada. O motor arma
+ *    no instante da CLASSIFICAÇÃO; os dois coincidem com fonte em dia e
+ *    divergem em backlog. Divergência declarada na doc de API.
+ *
+ * @param {Array<{row: object, normalized: object}>} linhas correspondências
+ * @param {object} policy  saída de `matrices.effectivePolicy`
+ * @returns {{notified: number, suppressed: number}}
+ */
+function simularSupressao(linhas, policy, matrixId = 'dry-run', ruleId = 'dry-run') {
+  let notified = 0;
+  let suppressed = 0;
+  if (!policy.notify) return { notified, suppressed };
+  const ledger = new SuppressionLedger();
+  const ordenadas = [...linhas].sort((a, b) => Date.parse(a.row.occurredAt) - Date.parse(b.row.occurredAt));
+  for (const { row, normalized } of ordenadas) {
+    const t = Date.parse(row.occurredAt);
+    const hash = policy.suppressionKeyFields.length ? attributeHashOf(normalized, policy.suppressionKeyFields) : '';
+    const key = ledgerKey(matrixId, ruleId, hash);
+    if (ledger.isSuppressed(key, t)) { suppressed++; continue; }
+    notified++;
+    ledger.arm(key, t, policy.cooldownMinutes);
+  }
+  return { notified, suppressed };
+}
+
+/**
+ * Um evento MATERIAL apresentado à janela de agregação simulada. Devolve `true`
+ * quando ESTA apresentação fez o grupo cruzar o limiar pela primeira vez.
+ *
+ * O estado vive no `Map` que o chamador passa e morre com a chamada — a
+ * simulação de agregação nunca tocou `AggregateStates`, e continua não tocando.
+ *
+ * @param {Map} estados  acumulador da chamada
+ * @param {object} predicate  predicado compilado, modo `aggregate`
+ * @returns {boolean}
+ */
+function simularAgregacao(estados, predicate, row, normalized) {
+  const agg = predicate.aggregate;
+  const windowMs = parseWindow(agg.window);
+  let windowStart;
+  try { windowStart = janelaDe(row.occurredAt, windowMs); } catch { return false; }
+  const chave = `${windowStart}|${chaveDoGrupo(normalized, agg.groupBy)}`;
+  let estado = estados.get(chave);
+  if (!estado) { estado = { count: 0, fired: false }; estados.set(chave, estado); }
+  const r = aplicar(estado, normalized, agg, { logger: LOG, ruleId: 'dry-run' });
+  if (r.contabilizou && r.cruzou && !estado.fired) {
+    estado.fired = true;
+    return true;
+  }
+  return false;
+}
 // Aritmética da agregação (ADR-0035) — o dry-run simula com estado efêmero.
 const { parseWindow, janelaDe, chaveDoGrupo, aplicar } = require('./lib/aggregate-matcher');
 // Ponto ÚNICO do bucket (ADR-0008 decisão 2): o service só consome `presignGet`
@@ -74,7 +212,14 @@ const packs = require('./lib/content-packs');
 // grava o CANÔNICO (en) e o service serve {pt,en} do catálogo built-in.
 const { resolveLocale, pickText } = require('./lib/i18n-content');
 const { CONTENT_FIELDS } = packs;
-const { parseSnapshot } = require('./lib/matrices');
+const { parseSnapshot, effectivePolicy, matchesOf } = require('./lib/matrices');
+// Política de supressão (E2): a MESMA sede que o classificador usa para decidir
+// chave, janela e arme. A simulação mantém o livro em memória; o classificador o
+// espelha no banco — o código que decide é um só.
+const { parseKeyFields, assertKeyFields, SuppressionKeyError, attributeHashOf, ledgerKey, SuppressionLedger } = require('./lib/suppression');
+// Elegibilidade de matriz: `dryRunMatrix` simula pelo MESMO caminho que o motor
+// usa para saber o que avaliaria (escopo por fonte, afinidade, liveness).
+const { loadEligibleMatrices } = require('./lib/classifier');
 // Publicação de matriz e criação da matriz gerenciada vivem no pack-sync: são
 // as MESMAS operações que a política do worker executa sozinha, e duplicá-las
 // aqui abriria a porta para os dois caminhos divergirem em silêncio.
@@ -102,6 +247,13 @@ const DIGEST_FLOOR_MINUTES = 15;
 const SCAN_CEILING_MINUTES = 1440;
 /** Teto duro de eventos por simulação (PLAN R7 — protege memória/tempo do srv). */
 const DRY_RUN_MAX_EVENTS = 5000;
+// Teto da amostra COLADA (E2): o corpo do pedido é do autor da regra, não da
+// base do tenant, e cem eventos já cobrem qualquer rajada que alguém cole à mão.
+const DRY_RUN_MAX_SAMPLE_EVENTS = 100;
+// Quantos eventos voltam na amostra da resposta. Era literal em três pontos do
+// dry-run; virou constante porque a simulação de matriz devolve amostra POR
+// REGRA e as duas superfícies têm de cortar no mesmo número.
+const DRY_RUN_SAMPLE_SIZE = 20;
 
 /**
  * Subdomínio do ASSINANTE a partir do TOKEN da requisição (ADR-0023).
@@ -184,22 +336,8 @@ function subdomainOf(req) {
 }
 
 // ── Knobs da extração de evidência (F6 — registrados em docs) ───────────────
-/**
- * Leitura ESTRITA de env numérica: `parseInt('90abc')` daria 90 e um typo no
- * manifest viraria teto silenciosamente errado. Cópia local do leitor de
- * `destinations.js` de propósito — importá-lo no topo arrastaria o SDK de
- * conectividade para o BOOT do srv.
- *
- * Desde a F7 o srv resolve destination num único caminho (`listSourceCandidates`,
- * o picker do wizard), e mesmo assim por `require` TARDIO dentro do handler: o
- * SDK entra na memória de quem abre o wizard, não de todo boot do serviço.
- */
-function positiveIntEnv(name, defaultValue) {
-  const raw = process.env[name];
-  if (typeof raw !== 'string' || !/^\d+$/.test(raw.trim())) return defaultValue;
-  const v = Number(raw.trim());
-  return Number.isInteger(v) && v > 0 ? v : defaultValue;
-}
+// Sede do leitor estrito; o grafo via tenant-plan já carrega destinations.
+const { readPositiveIntEnv: positiveIntEnv } = require('./lib/destinations');
 
 // Lidas POR CHAMADA, não no boot: os knobs são de operação (e o teste os move
 // entre casos sem reinstanciar o serviço).
@@ -267,6 +405,7 @@ module.exports = cds.service.impl(function () {
   const {
     Systems,
     Sources, Rules, RuleVersions, Events, ContentPacks,
+    JobRuns,
     RuleMatrices, MatrixRules, MatrixVersions, MatrixSources, MatrixNotificationTargets,
     NotificationTemplates, NotificationSettings, ArchiveSettings,
     Extractions, ObjectRegistry, ObjectAccessLog,
@@ -848,7 +987,9 @@ module.exports = cds.service.impl(function () {
    * nenhum: o mesmo pedido era 403 pelo PATCH e 200 pela action. Guarda que vale
    * em um caminho e não no vizinho não é guarda — é sorte de roteamento.
    *
-   * @returns {boolean} true se rejeitou (o chamador retorna imediatamente)
+   * `req.reject` lança no CAP 10; o `return true` após ele é defesa inalcançável,
+   * e não devolve o controle ao chamador.
+   * @returns {boolean} false quando a guarda não se aplica
    */
   function recusaConteudoManaged(req, rule, payload) {
     if (!rule || rule.origin !== 'PACK') return false;
@@ -916,12 +1057,15 @@ module.exports = cds.service.impl(function () {
         // ── Validação da árvore NA ESCRITA (ADR-0033 r.3 — o defeito nº 1 da
         // origem não é herdado): compila; falha nomeia o caminho do nó. ──
         if (temArvore) {
-          try {
-            compile(typeof ef.definition === 'string' ? ef.definition : JSON.stringify(ef.definition), { knownKeys: chavesDoVocabulario() });
-          } catch (e) {
-            return req.reject(ruleDefinitionInvalid(e.detail || e.message));
-          }
+          validarDefinicao(req, typeof ef.definition === 'string' ? ef.definition : JSON.stringify(ef.definition));
         }
+      }
+
+      // Chave de supressão (E2), na MESMA porta e com o mesmo regime: chave
+      // fora do vocabulário nunca persiste. Normaliza o que fica gravado —
+      // `'[]'` continua `'[]'`, ausente continua ausente.
+      if (entrada.suppressionKeyFields !== undefined) {
+        entrada.suppressionKeyFields = validarChaveDeSupressao(req, entrada.suppressionKeyFields);
       }
 
       const operator = entrada.operator;
@@ -1036,11 +1180,19 @@ module.exports = cds.service.impl(function () {
       }
     }
 
+    // Chave de supressão (E2): esta action grava direto em `cds.db` e não passa
+    // pelo `before` da entidade (A7), então a validação precisa estar AQUI
+    // também — a mesma sede, o mesmo erro. O `payload` já descartou `null`, e
+    // `'[]'` sobrevive: é a forma de limpar a chave pela action.
+    if (payload.suppressionKeyFields !== undefined) {
+      payload.suppressionKeyFields = validarChaveDeSupressao(req, payload.suppressionKeyFields);
+    }
+
     let ruleId = ID;
     if (ruleId) {
       const current = await SELECT.one.from(Rules).where({ ID: ruleId });
       if (!current) return req.reject(entityNotFoundById('Rule', ruleId));
-      // Conteúdo antes de baseline — a MESMA ordem do PATCH (`:685`), senão o
+      // Conteúdo antes de baseline — a MESMA ordem do `before UPDATE Rules`, senão o
       // mesmo pedido devolveria códigos diferentes por caminho.
       if (recusaConteudoManaged(req, current, payload)) return;
       if (current.baselineProtected) return req.reject(ruleBaselineProtected(current.name));
@@ -1066,11 +1218,7 @@ module.exports = cds.service.impl(function () {
     // Falha ALTO se a regra resultante não é avaliável: melhor recusar aqui do
     // que aceitar uma regra que só quebraria no publish (ou pior, na varredura).
     const saved = await SELECT.one.from(Rules).where({ ID: ruleId });
-    try {
-      compile(buildDefinition(saved, []), { knownKeys: chavesDoVocabulario() });
-    } catch (e) {
-      return req.reject(ruleDefinitionInvalid(e.detail || e.message));
-    }
+    validarDefinicao(req, buildDefinition(saved, []));
     return saved;
   });
 
@@ -1083,17 +1231,12 @@ module.exports = cds.service.impl(function () {
     if (!rule) return req.reject(entityNotFoundById('Rule', ruleId));
 
     const definition = buildDefinition(rule);
-
-    try {
-      compile(definition, { knownKeys: chavesDoVocabulario() });   // versão publicada é sempre avaliável
-    } catch (e) {
-      return req.reject(ruleDefinitionInvalid(e.detail || e.message));
-    }
+    validarDefinicao(req, definition);   // versão publicada é sempre avaliável
 
     return publishSnapshot(req, ruleId, definition, rule.origin, note);
   });
 
-  /** Reverte republicando o snapshot de uma versão anterior (nunca UPDATE). */
+  /** `revertRule` republica o snapshot de uma versão anterior (nunca UPDATE). */
   this.on('revertRule', async (req) => {
     const { rule: ruleId, toVersionNo } = req.data;
     if (!ruleId) return req.reject(fieldRequired('rule'));
@@ -1122,6 +1265,15 @@ module.exports = cds.service.impl(function () {
     if (!target) return req.reject(ruleVersionNotFound(ruleId, toVersionNo));
 
     const definition = JSON.parse(target.definition);
+
+    // O snapshot antigo vale HOJE? Esta porta era a única que republicava sem
+    // perguntar: uma chave que saiu do vocabulário desde aquela publicação
+    // voltava a valer como versão vigente — e uma regra que endereça chave
+    // inexistente não casa nada, em nenhum evento. Publicada e MUDA é o pior
+    // estado de uma vigilância, e é silencioso. Quem precisa do conteúdo antigo
+    // usa `copyRule` e corrige a chave na cópia.
+    validarDefinicao(req, definition);
+
     const result = await publishSnapshot(req, ruleId, definition, target.origin, `revert-to-${toVersionNo}`);
     if (result && result.versionNo) {
       // A regra volta a refletir a versão que passou a valer — INCLUSIVE o modo.
@@ -1193,11 +1345,95 @@ module.exports = cds.service.impl(function () {
     return { rule: ruleId, versionNo, publishedAt };
   }
 
+  /**
+   * Picker do dry-run: só fontes cujo histórico prova que uma execução chegou
+   * a começar (`attempts > 0`). `QUEUED` com zero tentativas não é histórico
+   * de execução; `COMPLETED` e `FAILED` entram igualmente, pois ambos provam
+   * que a fonte já passou pelo motor.
+   */
+  this.on('listDryRunSources', async () => {
+    const historico = await SELECT.from(JobRuns)
+      .columns('source_ID')
+      .where`attempts > 0 and source_ID is not null`
+      .groupBy('source_ID');
+    const sourceIds = historico.map((r) => r.source_ID).filter(Boolean);
+    if (!sourceIds.length) return [];
+
+    const sources = await SELECT.from(Sources)
+      .columns('ID', 'destinationName', 'connectorType', 'system_ID')
+      .where({ ID: { in: sourceIds } });
+    const systemIds = [...new Set(sources.map((s) => s.system_ID).filter(Boolean))];
+    const systems = systemIds.length
+      ? await SELECT.from(Systems).columns('ID', 'name').where({ ID: { in: systemIds } })
+      : [];
+    const systemNameById = new Map(systems.map((s) => [s.ID, s.name]));
+
+    return sources.map((source) => {
+      const systemName = source.system_ID ? (systemNameById.get(source.system_ID) || null) : null;
+      const sourceName = source.destinationName || source.connectorType || source.ID;
+      return {
+        source: source.ID,
+        sourceName,
+        system: source.system_ID || null,
+        systemName,
+        connectorType: source.connectorType || null,
+        label: systemName ? `${systemName} — ${sourceName}` : sourceName,
+      };
+    }).sort((a, b) => a.label.localeCompare(b.label));
+  });
+
+  /**
+   * Eventos já ingeridos de uma janela, prontos para simular — a consulta que os
+   * DOIS contextos de simulação (regra e matriz) usam.
+   *
+   * `.limit()` SEM ordem entrega uma fatia arbitrária — o banco devolve o que
+   * quiser. Para regra de AGREGAÇÃO isso subnotifica: o grupo precisa estar
+   * inteiro na amostra para cruzar o limiar, e uma fatia aleatória o parte.
+   * Medido no DEV: 667 eventos com `maxEvents:500` deram `matched=0`; a base
+   * inteira deu `matched=1`. Ordenar por `occurredAt desc` troca a fatia
+   * arbitrária pela JANELA MAIS RECENTE, que é reproduzível e é a que o usuário
+   * tem em mente ao simular.
+   *
+   * @returns {Promise<{parsed: Array, truncated: boolean}>}
+   */
+  async function eventosDaJanela(sourceIds, windowFrom, windowTo, limit) {
+    let query = sourceIds && sourceIds.length === 0 ? null : SELECT.from(Events)
+      .columns('ID', 'occurredAt', 'actorId', 'normalized')
+      .orderBy('occurredAt desc')
+      .limit(limit);
+    // `.where()` encadeado JÁ emite o `and` que junta as condições: o wrapper
+    // `{ and: … }` por cima produzia `WHERE … and and …` e derrubava a action
+    // com erro de sintaxe do banco sempre que as DUAS pontas da janela vinham
+    // juntas (medido em 2026-08-09 — nenhum caso cobria a combinação).
+    // Evento fora da janela de `occurredAt` é descartado na consulta; a
+    // simulação segue com os eventos da janela, sem tratar o descarte como erro.
+    if (query && sourceIds) query = query.where({ source_ID: { in: sourceIds } });
+    if (query && windowFrom) query = query.where({ occurredAt: { '>=': windowFrom } });
+    if (query && windowTo) query = query.where({ occurredAt: { '<=': windowTo } });
+
+    const rows = query ? await query : [];
+    const parsed = [];
+    for (const row of rows) {
+      let normalized;
+      try { normalized = JSON.parse(row.normalized); } catch { continue; }  // evento corrompido não derruba a simulação
+      parsed.push({ row, normalized });
+    }
+    // A base BATEU no teto? É AQUI que o sinal mais importa: um grupo só cruza o
+    // limiar se estiver INTEIRO na amostra, então sobre base cortada
+    // `matched: 0` é indistinguível de "a regra não casa nada" — e é essa a
+    // leitura errada que o usuário faz.
+    return { parsed, truncated: rows.length >= limit };
+  }
+
   /** Simula uma definição contra eventos já ingeridos. NÃO persiste nada. */
   this.on('dryRunRule', async (req) => {
-    const { rule: ruleId, definition: rawDefinition, windowFrom, windowTo, maxEvents } = req.data;
+    const {
+      rule: ruleId, definition: rawDefinition, source: sourceId,
+      windowFrom, windowTo, maxEvents, explain: pedeExplicacao, sampleEvents,
+    } = req.data;
 
     let definition;
+    let ruleVersion = null;
     if (rawDefinition) {
       try {
         definition = JSON.parse(rawDefinition);
@@ -1211,44 +1447,111 @@ module.exports = cds.service.impl(function () {
         .where({ rule_ID: ruleId }).orderBy('versionNo desc');
       if (!version) return req.reject(ruleNotPublished(ruleId));
       definition = JSON.parse(version.definition);
+      ruleVersion = version.versionNo ?? null;
     } else {
       return req.reject(fieldRequired('rule'));
     }
 
-    try {
-      compile(definition, { knownKeys: chavesDoVocabulario() });
-    } catch (e) {
-      return req.reject(ruleDefinitionInvalid(e.detail || e.message));
-    }
+    // Compila UMA vez: o predicado é reusado abaixo (antes eram duas
+    // compilações da mesma definição, a segunda logo após a seleção de fontes).
+    const predicate = validarDefinicao(req, definition);
 
     const limit = Math.min(Number(maxEvents) > 0 ? Number(maxEvents) : DRY_RUN_MAX_EVENTS, DRY_RUN_MAX_EVENTS);
-    // `.limit()` SEM ordem entrega uma fatia arbitrária — o banco devolve o que
-    // quiser. Para regra de AGREGAÇÃO isso subnotifica: o grupo precisa estar
-    // inteiro na amostra para cruzar o limiar, e uma fatia aleatória o parte.
-    // Medido no DEV: 667 eventos com `maxEvents:500` deram `matched=0`; a base
-    // inteira deu `matched=1`. Ordenar por `occurredAt desc` troca a fatia
-    // arbitrária pela JANELA MAIS RECENTE, que é reproduzível e é a que o
-    // usuário tem em mente ao simular.
-    let query = SELECT.from(Events)
-      .columns('ID', 'occurredAt', 'actorId', 'normalized')
-      .orderBy('occurredAt desc')
-      .limit(limit);
-    // `.where()` encadeado JÁ emite o `and` que junta as condições: o wrapper
-    // `{ and: … }` por cima produzia `WHERE … and and …` e derrubava a action
-    // com erro de sintaxe do banco sempre que as DUAS pontas da janela vinham
-    // juntas (medido em 2026-08-09 — nenhum caso cobria a combinação).
-    if (windowFrom) query = query.where({ occurredAt: { '>=': windowFrom } });
-    if (windowTo) query = query.where({ occurredAt: { '<=': windowTo } });
 
-    const rows = await query;
-    const parsed = [];
-    for (const row of rows) {
-      let normalized;
-      try { normalized = JSON.parse(row.normalized); } catch { continue; }  // evento corrompido não derruba a simulação
-      parsed.push({ row, normalized });
+    // ── De onde vem a amostra: COLADA no pedido ou lida da fonte ───────
+    // Com `sampleEvents`, nenhuma linha de `Events` é tocada — é o contexto que
+    // permite ao autor experimentar uma regra antes de existir dado ingerido.
+    let parsed;
+    let truncated = false;
+    let context;
+    if (sampleEvents !== undefined && sampleEvents !== null && String(sampleEvents).trim() !== '') {
+      let itens;
+      try { itens = JSON.parse(sampleEvents); } catch { return req.reject(dryRunSampleInvalid(msg('detail_sample_not_array'))); }
+      if (!Array.isArray(itens)) return req.reject(dryRunSampleInvalid(msg('detail_sample_not_array')));
+      if (itens.length > DRY_RUN_MAX_SAMPLE_EVENTS) {
+        return req.reject(dryRunSampleInvalid(msg('detail_sample_too_many', { max: DRY_RUN_MAX_SAMPLE_EVENTS })));
+      }
+      const base = Date.now();
+      parsed = [];
+      for (const [i, ev] of itens.entries()) {
+        if (!ev || typeof ev !== 'object' || Array.isArray(ev)) {
+          return req.reject(dryRunSampleInvalid(msg('detail_sample_item_not_object', { index: i })));
+        }
+        // Sem `occurredAt`, a ORDEM COLADA é a ordem simulada (agora + índice):
+        // a supressão depende da sequência, e sem carimbo a lista do autor é a
+        // única sequência que existe.
+        const occurredAt = typeof ev.occurredAt === 'string' && !Number.isNaN(Date.parse(ev.occurredAt))
+          ? ev.occurredAt
+          : new Date(base + i).toISOString();
+        parsed.push({ row: { ID: null, sampleIndex: i, occurredAt, actorId: ev.actorId ?? null }, normalized: ev });
+      }
+      context = {
+        kind: 'sample', source: null, windowFrom: null, windowTo: null,
+        ruleVersion, sampleSize: itens.length,
+      };
+    } else {
+      // O dry-run espelha a afinidade do motor antes de compilar a condição.
+      // Com fonte explícita, usa só ela; sem o parâmetro (clientes antigos),
+      // considera fontes do tipo da definição e fontes ainda sem tipo, exatamente
+      // como o classificador: só pula quando os dois lados são conhecidos e
+      // diferentes. A seleção explícita é mais forte e torna a amostra auditável.
+      let sourceIds = null;
+      if (sourceId) {
+        const selectedSource = await SELECT.one.from(Sources)
+          .columns('ID', 'connectorType').where({ ID: sourceId });
+        if (!selectedSource) return req.reject(entityNotFoundById('Source', sourceId));
+        sourceIds = definition.connectorType && selectedSource.connectorType
+          && definition.connectorType !== selectedSource.connectorType
+          ? []
+          : [selectedSource.ID];
+      } else if (definition.connectorType) {
+        const compatibles = await SELECT.from(Sources).columns('ID')
+          .where`connectorType = ${definition.connectorType} or connectorType is null`;
+        sourceIds = compatibles.map((s) => s.ID);
+      }
+
+      ({ parsed, truncated } = await eventosDaJanela(sourceIds, windowFrom, windowTo, limit));
+      context = {
+        kind: 'source', source: sourceId ?? null,
+        windowFrom: windowFrom ?? null, windowTo: windowTo ?? null,
+        ruleVersion, sampleSize: null,
+      };
     }
 
-    const predicate = compile(definition, { knownKeys: chavesDoVocabulario() });
+    /**
+     * Diagnóstico por nó, SÓ quando pedido e só para as linhas da amostra:
+     * percorrer a base inteira custaria uma árvore por evento sem ninguém ler.
+     * Regra simples (modo v1) não tem nós — `explain` recusaria —, então a
+     * resposta dela sai com `explanations` vazio, como a de quem não pediu.
+     *
+     * O `normalized` vem do mapa montado acima, nunca de um segundo
+     * `JSON.parse` da mesma linha: além do trabalho repetido, um segundo parse
+     * seria um segundo lugar onde o contrato do evento é interpretado. Na
+     * amostra colada o evento não tem ID, então a chave do mapa é a posição.
+     */
+    const explicar = pedeExplicacao === true && definition.when !== undefined;
+    const chaveDaLinha = (r) => (r.ID ?? `#${r.sampleIndex}`);
+    const normalizadoPorId = explicar ? new Map(parsed.map((p) => [chaveDaLinha(p.row), p.normalized])) : null;
+    const explicacoes = (linhas) => (explicar
+      ? linhas.map((r) => {
+        const ex = explainDefinition(definition, normalizadoPorId.get(chaveDaLinha(r)), { knownKeys: chavesDoVocabulario() });
+        return { event: r.ID, sampleIndex: r.sampleIndex ?? null, result: ex.result, nodes: ex.nodes };
+      })
+      : []);
+
+    const amostra = (linhas) => linhas.map((r) => ({
+      event: r.ID, sampleIndex: r.sampleIndex ?? null, occurredAt: r.occurredAt, actorId: r.actorId,
+    }));
+
+    // Política simulada: a MESMA projeção que a simulação de matriz devolve,
+    // montada aqui a partir da definição (que é o que a chamada tem em mãos —
+    // não há vínculo, logo não há override: a origem é `rule` ou `default`).
+    const policy = effectivePolicy({
+      criticality: definition.criticality,
+      notify: definition.notify,
+      cooldownMinutes: definition.cooldownMinutes,
+      suppressionKeyFields: parseKeyFields(definition.suppressionKeyFields),
+    });
 
     // ── Simulação de regra de AGREGAÇÃO (ADR-0035) ────────────────────
     // Estado EFÊMERO da chamada: a simulação continua uma função pura — nada
@@ -1256,48 +1559,144 @@ module.exports = cds.service.impl(function () {
     // muda o que a detecção real fará. `matched` conta GRUPOS que cruzariam o
     // limiar (não eventos), e a amostra traz o evento-gatilho de cada um.
     if (predicate.kind === 'aggregate') {
-      const agg = predicate.aggregate;
-      const windowMs = parseWindow(agg.window);
       const estados = new Map();
-      const gatilhos = [];
-      for (const { row, normalized } of parsed) {
-        if (!predicate.test(normalized)) continue;
-        let windowStart;
-        try { windowStart = janelaDe(row.occurredAt, windowMs); } catch { continue; }
-        const chave = `${windowStart}|${chaveDoGrupo(normalized, agg.groupBy)}`;
-        let estado = estados.get(chave);
-        if (!estado) { estado = { count: 0, fired: false }; estados.set(chave, estado); }
-        const r = aplicar(estado, normalized, agg, { logger: LOG, ruleId: 'dry-run' });
-        if (r.contabilizou && r.cruzou && !estado.fired) {
-          estado.fired = true;
-          if (gatilhos.length < 20) gatilhos.push(row);
-        }
+      const disparos = [];
+      for (const item of parsed) {
+        if (!predicate.test(item.normalized)) continue;
+        if (simularAgregacao(estados, predicate, item.row, item.normalized)) disparos.push(item);
       }
       return {
         evaluated: parsed.length,
         matched: [...estados.values()].filter((e) => e.fired).length,
-        // A base BATEU no teto? É AQUI que o sinal mais importa: um grupo só
-        // cruza o limiar se estiver INTEIRO na amostra, então sobre base
-        // cortada `matched: 0` é indistinguível de "a regra não casa nada" —
-        // e é essa a leitura errada que o usuário faz. Ordenar tornou o corte
-        // reproduzível; este campo o torna VISÍVEL.
-        truncated: rows.length >= limit,
-        sample: gatilhos.map((r) => ({ event: r.ID, occurredAt: r.occurredAt, actorId: r.actorId })),
+        // Ordenar tornou o corte reproduzível; este campo o torna VISÍVEL.
+        truncated,
+        sample: amostra(disparos.slice(0, DRY_RUN_SAMPLE_SIZE).map((d) => d.row)),
+        // Em agregação o diagnóstico explica a MATERIALIDADE (o `when` casou
+        // neste evento?), não o cruzamento do limiar — que é propriedade do
+        // grupo, não do evento.
+        explanations: explicacoes(disparos.slice(0, DRY_RUN_SAMPLE_SIZE).map((d) => d.row)),
+        // A supressão vê TODOS os disparos, não só os da amostra: o número que
+        // interessa ao operador é quantos avisos a regra geraria de verdade.
+        ...simularSupressao(disparos, policy),
+        policy,
+        context,
       };
     }
 
-    const result = evaluate(definition, parsed.map((p) => p.normalized), { maxSample: 20 });
-    const matchedRows = [];
-    for (const { row, normalized } of parsed) {
-      if (matchedRows.length >= 20) break;
-      if (predicate.test(normalized)) matchedRows.push(row);
-    }
+    const result = evaluate(definition, parsed.map((p) => p.normalized), { maxSample: DRY_RUN_SAMPLE_SIZE });
+    const correspondencias = parsed.filter((p) => predicate.test(p.normalized));
+    const matchedRows = correspondencias.slice(0, DRY_RUN_SAMPLE_SIZE).map((p) => p.row);
 
     return {
       evaluated: result.evaluated,
       matched: result.matched,
-      truncated: rows.length >= limit,   // mesmo sinal do ramo de agregação
-      sample: matchedRows.map((r) => ({ event: r.ID, occurredAt: r.occurredAt, actorId: r.actorId })),
+      truncated,                         // mesmo sinal do ramo de agregação
+      sample: amostra(matchedRows),
+      explanations: explicacoes(matchedRows),
+      ...simularSupressao(correspondencias, policy),
+      policy,
+      context,
+    };
+  });
+
+  /**
+   * Simula a MATRIZ publicada numa fonte — o segundo contexto de simulação
+   * (master E2). Estado efêmero: nada é gravado em lugar nenhum.
+   */
+  this.on('dryRunMatrix', async (req) => {
+    const { matrix: matrixId, source: sourceId, windowFrom, windowTo, maxEvents, explain: pedeExplicacao } = req.data;
+    if (!matrixId) return req.reject(fieldRequired('matrix'));
+    if (!sourceId) return req.reject(fieldRequired('source'));
+
+    const matrix = await SELECT.one.from(RuleMatrices).columns('ID', 'active', 'publishedVersion').where({ ID: matrixId });
+    if (!matrix) return req.reject(entityNotFoundById('RuleMatrix', matrixId));
+    // Matriz dormente não tem snapshot, e simular o rascunho seria mostrar o que
+    // o motor NUNCA avaliaria — o oposto do que a simulação existe para dizer.
+    if (matrix.publishedVersion === null || matrix.publishedVersion === undefined) {
+      return req.reject(matrixNotPublished(matrixId));
+    }
+    const source = await SELECT.one.from(Sources).columns('ID', 'connectorType').where({ ID: sourceId });
+    if (!source) return req.reject(entityNotFoundById('Source', sourceId));
+
+    // A MESMA elegibilidade do motor, para ESTA matriz (ativa ou não) nesta
+    // fonte: escopo por fonte, afinidade de conector, `enabled` do vínculo e da
+    // regra, snapshot da versão publicada. Um SELECT próprio aqui seria a
+    // segunda implementação de "o que o motor avaliaria" — e a que desgarra.
+    const stats = {};
+    const [carregada] = await loadEligibleMatrices(
+      cds.tx(req), cds, sourceId, LOG, source.connectorType, stats, { matrixId },
+    );
+
+    const cabecalho = {
+      matrix: matrixId,
+      version: matrix.publishedVersion,
+      active: matrix.active === true,
+      firstMatchWins: carregada?.firstMatchWins ?? null,
+      source: sourceId,
+      inScope: Boolean(carregada),
+      evaluated: 0,
+      truncated: false,
+      skippedEntries: stats.skippedByType ?? 0,
+      rules: [],
+    };
+    // Fora do escopo (ou sem nenhuma entrada sobrevivente ao filtro): a resposta
+    // honesta é a lista vazia com `inScope: false` — o motor também não
+    // avaliaria nada aqui, e inventar regras seria mentir sobre a detecção.
+    if (!carregada) return cabecalho;
+
+    const limit = Math.min(Number(maxEvents) > 0 ? Number(maxEvents) : DRY_RUN_MAX_EVENTS, DRY_RUN_MAX_EVENTS);
+    const { parsed, truncated } = await eventosDaJanela([sourceId], windowFrom, windowTo, limit);
+
+    const porRegra = new Map(carregada.entries.map((e) => [e.rule_ID, {
+      rule: e.rule_ID,
+      ruleKey: e.ruleKey ?? null,
+      name: e.name ?? null,
+      versionNo: e.versionNo,
+      sortOrder: e.sortOrder ?? 0,
+      matched: 0,
+      policy: effectivePolicy(e),
+      sample: [],
+      explanations: [],
+      hits: [],
+      entry: e,
+    }]));
+
+    const explicar = pedeExplicacao === true;
+    const estados = new Map();
+    // Ordem CRONOLÓGICA: a supressão depende da sequência, e o motor recebe os
+    // eventos na ordem em que ocorreram.
+    const ordenados = [...parsed].sort((a, b) => Date.parse(a.row.occurredAt) - Date.parse(b.row.occurredAt));
+    for (const item of ordenados) {
+      // A MESMA travessia do classificador, inclusive `firstMatchWins`: entrada
+      // material de agregação consome a vez mesmo sem cruzar o limiar (A67).
+      for (const entry of matchesOf(carregada.entries, carregada.firstMatchWins, item.normalized)) {
+        if (entry.predicate.kind === 'aggregate'
+          && !simularAgregacao(estados, entry.predicate, item.row, item.normalized)) continue;
+        const r = porRegra.get(entry.rule_ID);
+        if (!r) continue;
+        r.matched++;
+        r.hits.push(item);
+        if (r.sample.length < DRY_RUN_SAMPLE_SIZE) {
+          r.sample.push({
+            event: item.row.ID, sampleIndex: null,
+            occurredAt: item.row.occurredAt, actorId: item.row.actorId,
+          });
+          if (explicar && entry.predicate.field === null) {
+            const ex = explainDefinition(JSON.parse(entry.definition), item.normalized, { knownKeys: chavesDoVocabulario() });
+            r.explanations.push({ event: item.row.ID, sampleIndex: null, result: ex.result, nodes: ex.nodes });
+          }
+        }
+      }
+    }
+
+    return {
+      ...cabecalho,
+      evaluated: parsed.length,
+      truncated,
+      rules: [...porRegra.values()].map(({ hits, entry, ...r }) => ({
+        ...r,
+        ...simularSupressao(hits, r.policy, carregada.matrixId, r.rule),
+      })),
     };
   });
 
@@ -1608,6 +2007,14 @@ module.exports = cds.service.impl(function () {
         // gravar num e esquecer no outro faria a regra e a própria versão dela
         // nascerem discordando.
         connectorType: packs.effectiveConnectorType(rule, pack),
+        // A CHAVE DE SUPRESSÃO ACOMPANHA, pelo mesmo motivo que a árvore acima:
+        // este bloco alimenta a linha de `Rules` E o `buildDefinition` da v1, e
+        // esquecê-lo aqui faria a regra instalada nascer sem a política que o
+        // catálogo declara — um aviso por regra onde o pack pediu um por ator.
+        // O `toCreate` do pack-sync grava; o install é o caminho que já divergiu
+        // antes (ver `definition`, acima), e é por isso que ele é listado no
+        // teste de conteúdo do pack.
+        suppressionKeyFields: rule.suppressionKeyFields,
         cooldownMinutes: rule.cooldownMinutes ?? 60,
         notify: rule.notify !== false,
       };
@@ -1621,6 +2028,8 @@ module.exports = cds.service.impl(function () {
         // é o mesmo conversor que o pack-sync usa nas duas colunas.
         value: typeof rule.value === 'string' ? rule.value : JSON.stringify(rule.value),
         definition: packs.normalizeValue(rule.definition),
+        // Array no catálogo, string no banco — a mesma conversão das duas acima.
+        suppressionKeyFields: packs.normalizeValue(rule.suppressionKeyFields) ?? null,
         enabled: true,
         origin: 'PACK',
         baselineProtected: pack.baselineProtected === true,
@@ -1669,6 +2078,8 @@ module.exports = cds.service.impl(function () {
     // antes deste modelo — caminho único, sem variante "de instalação".
     // `by` viaja como autoria da publicação da v1: a trilha precisa dizer que
     // quem publicou foi a instalação do pack, não o humano que apertou o botão.
+    // `ensureManagedMatrix` é a sede do pack-sync para criar/publicar a matriz
+    // gerenciada; este handler consome o mesmo contrato do worker.
     const { matrixId } = await ensureManagedMatrix(cds.tx(req), cds, pack, {
       now: installedAt, by: 'pack-install', logger: LOG,
     });
@@ -1703,11 +2114,7 @@ module.exports = cds.service.impl(function () {
     // não é lista, caso degenerado que `valorDoSnapshot` declara e repassa)
     // virava v1 e só caía no classificador, que a descarta com `warn`. A regra
     // ficava publicada e muda — o pior estado possível para uma vigilância (A74).
-    try {
-      compile(buildDefinition(rule), { knownKeys: chavesDoVocabulario() });
-    } catch (e) {
-      return req.reject(ruleDefinitionInvalid(e.detail || e.message));
-    }
+    validarDefinicao(req, buildDefinition(rule));
 
     const pack = rule.pack_packId ? await SELECT.one.from(ContentPacks).where({ packId: rule.pack_packId }) : null;
     const now = new Date().toISOString();
@@ -1742,6 +2149,11 @@ module.exports = cds.service.impl(function () {
       // seria muda em todas elas, porque a condição não mudou.
       connectorType: rule.connectorType ?? null,
       cooldownMinutes: rule.cooldownMinutes,
+      // A chave de supressão ACOMPANHA a cópia pelo mesmo motivo que a
+      // afinidade: a condição copiada é a mesma, e a política que decide quem
+      // é avisado faz parte do que se está copiando. Zerar aqui faria a cópia
+      // silenciar públicos que a original avisava.
+      suppressionKeyFields: rule.suppressionKeyFields ?? null,
       notify: rule.notify,
       enabled: rule.enabled,
       origin: 'USER',
@@ -2054,7 +2466,9 @@ module.exports = cds.service.impl(function () {
    * Segue o padrão de `recusaConteudoManaged`: rejeita e devolve `true` para o
    * chamador sair na hora.
    *
-   * @returns {Promise<boolean>} true se REJEITOU
+   * `req.reject` lança no CAP 10; o `return true` após a recusa é defesa
+   * inalcançável, não um sinal recebido pelo chamador.
+   * @returns {Promise<boolean>} false se não houve incompatibilidade
    */
   async function assertConnectorCompatible(req, matrixId, ruleIds) {
     if (!matrixId) return false;
@@ -2116,6 +2530,18 @@ module.exports = cds.service.impl(function () {
    * passam mesmo na baseline.
    */
   this.before(['CREATE', 'UPDATE', 'DELETE'], MatrixRules, async (req) => {
+    // Override da chave de supressão (E2), na mesma sede das outras três portas.
+    // NÃO entra em `MATRIX_RULE_LIVE_FIELDS`: viaja no snapshot como os demais
+    // overrides, então editá-lo abre rascunho na matriz — política de supressão
+    // é conteúdo avaliado, não interruptor operacional.
+    if (req.event !== 'DELETE') {
+      for (const e of entradasDe(req)) {
+        if (e.suppressionKeyFieldsOverride !== undefined) {
+          e.suppressionKeyFieldsOverride = validarChaveDeSupressao(req, e.suppressionKeyFieldsOverride);
+        }
+      }
+    }
+
     // add/remove de vínculo é COMPOSIÇÃO e sempre flipa; o UPDATE só flipa se
     // tocar campo que viaja no snapshot (`sortOrder` e os overrides).
     req._matricesToFlip = req.event === 'UPDATE'
@@ -2250,6 +2676,11 @@ module.exports = cds.service.impl(function () {
         criticalityOverride: e.criticalityOverride ?? null,
         notifyOverride: e.notifyOverride ?? null,
         cooldownMinutesOverride: e.cooldownMinutesOverride ?? null,
+        // O snapshot guarda ARRAY; a coluna guarda string. Ausente volta `null`
+        // (herda a chave da regra) e `[]` volta `'[]'` (segue desligado).
+        suppressionKeyFieldsOverride: Array.isArray(e.suppressionKeyFieldsOverride)
+          ? JSON.stringify(e.suppressionKeyFieldsOverride)
+          : null,
       });
     }
     return entries.length;
@@ -2412,6 +2843,7 @@ module.exports = cds.service.impl(function () {
         criticalityOverride: b.criticalityOverride,
         notifyOverride: b.notifyOverride,
         cooldownMinutesOverride: b.cooldownMinutesOverride,
+        suppressionKeyFieldsOverride: b.suppressionKeyFieldsOverride,
       })));
     }
 
@@ -2838,6 +3270,28 @@ module.exports = cds.service.impl(function () {
   this.on('listRuleAttributes', (req) => ruleAttributes.listAttributes(req.locale));
 
   /**
+   * Capacidades da linguagem, direto das constantes do avaliador — nenhuma
+   * lista literal aqui: acrescentar um operador ao motor já o publica.
+   */
+  this.on('ruleDslCapabilities', () => dslCapabilities());
+
+  /**
+   * Descreve uma definição sem gravar nada: validade com o caminho do nó,
+   * resumo legível no idioma do request e atributos referenciados.
+   *
+   * Recebe o vocabulário pelo mesmo caminho das portas de escrita, de modo que
+   * "válida aqui" e "aceita no salvar" são a mesma pergunta — uma tela que
+   * mostrasse verde e recebesse 400 no salvar seria pior que nenhuma validação.
+   */
+  this.on('describeRuleDefinition', (req) => {
+    const { definition } = req.data;
+    if (definition === undefined || definition === null || String(definition).trim() === '') {
+      return req.reject(fieldRequired('definition'));
+    }
+    return describe(definition, { locale: req.locale, knownKeys: chavesDoVocabulario() });
+  });
+
+  /**
    * Picker do wizard: as destinations do ASSINANTE que servem como fonte.
    *
    * O subdomínio vem do token da requisição (`req.user.tokenInfo`) ou do
@@ -2902,6 +3356,9 @@ module.exports = cds.service.impl(function () {
    * `alwaysSubscriber` e não tem por onde alcançar o provider. Passar um jwt
    * que ninguém consome seria parâmetro sem consumidor.
    *
+   * `checkSourceDestination` usa `srv/connectors/check.js`; a sonda de arquivo
+   * do modo avançado tem porta própria em `checkArchiveDestination` e sede em
+   * `srv/connectors/archive.js`.
    * O que sobe como ERRO (e só isto): campo ausente, contexto de assinante
    * ausente, destination inexistente. Falha de verificação vem como resultado
    * `ok: false` — ver o cabeçalho de `srv/connectors/check.js`.

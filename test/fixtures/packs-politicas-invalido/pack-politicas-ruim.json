@@ -1,0 +1,17 @@
+{
+  "packId": "pack-politicas-ruim",
+  "name": { "pt": "Políticas — chave inválida", "en": "Policies — invalid key" },
+  "area": "SECURITY",
+  "version": "1.0.0",
+  "rules": [
+    {
+      "ruleKey": "POL_TESTE_CHAVE_RUIM",
+      "name": { "pt": "Chave fora do vocabulário", "en": "Key outside the vocabulary" },
+      "field": "eventType",
+      "operator": "EQ",
+      "value": "user.created",
+      "criticality": "LOW",
+      "suppressionKeyFields": ["naoExisteNoVocabulario"]
+    }
+  ]
+}

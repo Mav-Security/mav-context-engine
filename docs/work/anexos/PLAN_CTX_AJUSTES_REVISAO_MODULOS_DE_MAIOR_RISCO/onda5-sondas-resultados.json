@@ -1,0 +1,398 @@
+[
+  {
+    "id": "A26-lint-adr-principle",
+    "check": "scripts/lint-adr-principle.js",
+    "baseline": 0,
+    "mutante": 1,
+    "controle": null,
+    "restaurado": true,
+    "passou": true
+  },
+  {
+    "id": "A26-lint-doc-links",
+    "check": "scripts/lint-doc-links.js",
+    "baseline": 0,
+    "mutante": 1,
+    "controle": null,
+    "restaurado": true,
+    "passou": true
+  },
+  {
+    "id": "A104",
+    "check": "scripts/medir-risco-revisao.js",
+    "baseline": 0,
+    "mutante": 1,
+    "controle": null,
+    "restaurado": true,
+    "passou": true
+  },
+  {
+    "id": "A105",
+    "check": "scripts/medir-risco-revisao.js",
+    "baseline": 0,
+    "mutante": 1,
+    "controle": null,
+    "restaurado": true,
+    "passou": true
+  },
+  {
+    "id": "A106",
+    "check": "scripts/medir-risco-revisao.js",
+    "baseline": 0,
+    "mutante": 1,
+    "controle": null,
+    "restaurado": true,
+    "passou": true
+  },
+  {
+    "id": "A107",
+    "check": "scripts/medir-risco-revisao.js",
+    "baseline": 0,
+    "mutante": 1,
+    "controle": null,
+    "restaurado": true,
+    "passou": true
+  },
+  {
+    "id": "A124-autoprova",
+    "check": "scripts/medir-risco-revisao.js",
+    "baseline": 0,
+    "mutante": 1,
+    "controle": null,
+    "restaurado": true,
+    "passou": true
+  },
+  {
+    "id": "A149-autoprova",
+    "check": "scripts/medir-risco-revisao.js",
+    "baseline": 0,
+    "mutante": 1,
+    "controle": null,
+    "restaurado": true,
+    "passou": true
+  },
+  {
+    "id": "A134-status",
+    "check": "test/lib/test-error-contract-sync.js",
+    "baseline": 0,
+    "mutante": 1,
+    "controle": null,
+    "restaurado": true,
+    "passou": true
+  },
+  {
+    "id": "A134-filtrado",
+    "check": "test/lib/test-error-contract-sync.js",
+    "baseline": 0,
+    "mutante": 1,
+    "controle": null,
+    "restaurado": true,
+    "passou": true
+  },
+  {
+    "id": "A136",
+    "check": "scripts/check-exports-sem-consumidor.js",
+    "baseline": 0,
+    "mutante": 1,
+    "controle": null,
+    "restaurado": true,
+    "passou": true
+  },
+  {
+    "id": "A137",
+    "check": "scripts/check-exports-sem-consumidor.js",
+    "baseline": 0,
+    "mutante": 1,
+    "controle": null,
+    "restaurado": true,
+    "passou": true
+  },
+  {
+    "id": "A138",
+    "check": "scripts/check-exports-sem-consumidor.js",
+    "baseline": 0,
+    "mutante": 1,
+    "controle": null,
+    "restaurado": true,
+    "passou": true
+  },
+  {
+    "id": "A139",
+    "check": "test/integration/test-aggregate-flow.js",
+    "baseline": 0,
+    "mutante": 1,
+    "controle": null,
+    "restaurado": true,
+    "passou": true
+  },
+  {
+    "id": "A140",
+    "check": "test/lib/test-retention.js",
+    "baseline": 0,
+    "mutante": 1,
+    "controle": null,
+    "restaurado": true,
+    "passou": true
+  },
+  {
+    "id": "A70",
+    "check": "scripts/check-env-params.js",
+    "baseline": 0,
+    "mutante": 1,
+    "controle": 0,
+    "restaurado": true,
+    "passou": true
+  },
+  {
+    "id": "A97",
+    "check": "scripts/check-env-params.js",
+    "baseline": 0,
+    "mutante": 1,
+    "controle": null,
+    "restaurado": true,
+    "passou": true
+  },
+  {
+    "id": "A98",
+    "check": "scripts/check-env-params.js",
+    "baseline": 0,
+    "mutante": 1,
+    "controle": null,
+    "restaurado": true,
+    "passou": true
+  },
+  {
+    "id": "A83",
+    "check": "scripts/check-prompt-validacoes.js",
+    "baseline": 0,
+    "mutante": 1,
+    "controle": null,
+    "restaurado": true,
+    "passou": true
+  },
+  {
+    "id": "A94",
+    "check": "scripts/check-prompt-validacoes.js",
+    "baseline": 0,
+    "mutante": 1,
+    "controle": 0,
+    "restaurado": true,
+    "passou": true
+  },
+  {
+    "id": "A95",
+    "check": "scripts/check-prompt-validacoes.js",
+    "baseline": 0,
+    "mutante": 1,
+    "controle": 0,
+    "restaurado": true,
+    "passou": true
+  },
+  {
+    "id": "A119",
+    "check": "scripts/check-console-logger.js",
+    "baseline": 0,
+    "mutante": 1,
+    "controle": null,
+    "restaurado": true,
+    "passou": true
+  },
+  {
+    "id": "A48",
+    "check": "scripts/check-tx-fronteira.js",
+    "baseline": 0,
+    "mutante": 1,
+    "controle": null,
+    "restaurado": true,
+    "passou": true
+  },
+  {
+    "id": "A60",
+    "check": "scripts/check-testables.js",
+    "baseline": 0,
+    "mutante": 1,
+    "controle": null,
+    "restaurado": true,
+    "passou": true
+  },
+  {
+    "id": "A19",
+    "check": "scripts/check-alias-quotado.js",
+    "baseline": 0,
+    "mutante": 1,
+    "controle": null,
+    "restaurado": true,
+    "passou": true
+  },
+  {
+    "id": "A131",
+    "check": "scripts/check-escrita-em-conector.js",
+    "baseline": 0,
+    "mutante": 1,
+    "controle": null,
+    "restaurado": true,
+    "passou": true
+  },
+  {
+    "id": "B145",
+    "check": "tools/check-i18n.js",
+    "baseline": 0,
+    "mutante": 1,
+    "controle": 0,
+    "restaurado": true,
+    "passou": true
+  },
+  {
+    "id": "B146",
+    "check": "tools/check-i18n.js",
+    "baseline": 0,
+    "mutante": 1,
+    "controle": null,
+    "restaurado": true,
+    "passou": true
+  },
+  {
+    "id": "B62",
+    "check": "tools/check-verbos.js",
+    "baseline": 0,
+    "mutante": 1,
+    "controle": null,
+    "restaurado": true,
+    "passou": true
+  },
+  {
+    "id": "B134",
+    "check": "tools/check-view-integrity.js",
+    "baseline": 0,
+    "mutante": 1,
+    "controle": 0,
+    "restaurado": true,
+    "passou": true
+  },
+  {
+    "id": "B136",
+    "check": "tools/check-view-integrity.js",
+    "baseline": 0,
+    "mutante": 1,
+    "controle": null,
+    "restaurado": true,
+    "passou": true
+  },
+  {
+    "id": "B139",
+    "check": "tools/check-ux.js",
+    "baseline": 0,
+    "mutante": 1,
+    "controle": null,
+    "restaurado": true,
+    "passou": true
+  },
+  {
+    "id": "B103",
+    "check": "tools/check-ancoras.js",
+    "baseline": 0,
+    "mutante": 1,
+    "controle": null,
+    "restaurado": true,
+    "passou": true
+  },
+  {
+    "id": "B105",
+    "check": "tools/check-ancoras.js",
+    "baseline": 0,
+    "mutante": 1,
+    "controle": null,
+    "restaurado": true,
+    "passou": true
+  },
+  {
+    "id": "B128",
+    "check": "tools/check-modelo-sem-leitor.js",
+    "baseline": 0,
+    "mutante": 1,
+    "controle": 0,
+    "restaurado": true,
+    "passou": true
+  },
+  {
+    "id": "B129",
+    "check": "tools/check-modelo-sem-leitor.js",
+    "baseline": 0,
+    "mutante": 1,
+    "controle": null,
+    "restaurado": true,
+    "passou": true
+  },
+  {
+    "id": "B130",
+    "check": "tools/check-modelo-sem-leitor.js",
+    "baseline": 0,
+    "mutante": 1,
+    "controle": 0,
+    "restaurado": true,
+    "passou": true
+  },
+  {
+    "id": "B131",
+    "check": "tools/check-modelo-sem-leitor.js",
+    "baseline": 0,
+    "mutante": 1,
+    "controle": null,
+    "restaurado": true,
+    "passou": true
+  },
+  {
+    "id": "B144",
+    "check": "tools/check-amd-unused.js",
+    "baseline": 0,
+    "mutante": 1,
+    "controle": 0,
+    "restaurado": true,
+    "passou": true
+  },
+  {
+    "id": "B147",
+    "check": "tools/check-membros-sem-uso.js",
+    "baseline": 0,
+    "mutante": 1,
+    "controle": 0,
+    "restaurado": true,
+    "passou": true
+  },
+  {
+    "id": "B148",
+    "check": "tools/check-membros-sem-uso.js",
+    "baseline": 0,
+    "mutante": 1,
+    "controle": 0,
+    "restaurado": true,
+    "passou": true
+  },
+  {
+    "id": "B150",
+    "check": "tools/check-membros-sem-uso.js",
+    "baseline": 0,
+    "mutante": 1,
+    "controle": null,
+    "restaurado": true,
+    "passou": true
+  },
+  {
+    "id": "B151",
+    "check": "tools/check-membros-sem-uso.js",
+    "baseline": 0,
+    "mutante": 1,
+    "controle": 0,
+    "restaurado": true,
+    "passou": true
+  },
+  {
+    "id": "B152",
+    "check": "tools/check-membros-sem-uso.js",
+    "baseline": 0,
+    "mutante": 1,
+    "controle": 0,
+    "restaurado": true,
+    "passou": true
+  }
+]

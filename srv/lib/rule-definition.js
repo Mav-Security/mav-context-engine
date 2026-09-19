@@ -28,12 +28,20 @@
  *     produzia, byte a byte, e o hash de toda matriz republicada sem mudança
  *     real continua igual. Emitir `connectorType: null` quebraria isso.
  *
+ *   • `suppressionKeyFields` — a chave de supressão por atributos (master E2)
+ *     segue o MESMO regime: é conteúdo, viaja na versão e só é emitida quando a
+ *     regra tem atributos escolhidos. Lista vazia é tratada como ausência AQUI
+ *     de propósito — quem liga e desliga atributos por vínculo é o override em
+ *     `MatrixRules`, não a versão publicada da regra.
+ *
  *   • `sources` sai sempre vazio desde o ADR-0024: escopo por fonte é da
  *     MATRIZ (`MatrixSources`). O campo permanece porque `[]` já significava
  *     "todas as fontes" — mudar o shape invalidaria snapshots publicados.
  *
  * Sem @sap/cds: carregável por `require` direto em unit.
  */
+
+const { parseKeyFields } = require('./suppression');
 
 /**
  * Lê a coluna `Rules.definition` (string JSON ou objeto) e devolve o nó `when`,
@@ -72,6 +80,7 @@ function parseAggregate(definition) {
 /** Snapshot autossuficiente que o avaliador consome (ADR-0024/ADR-0033/ADR-0035). */
 function buildDefinition(rule, sourceIds = []) {
   const when = parseWhen(rule.definition);
+  const chave = parseKeyFields(rule.suppressionKeyFields);
   if (when !== null) {
     const aggregate = parseAggregate(rule.definition);
     return {
@@ -86,6 +95,9 @@ function buildDefinition(rule, sourceIds = []) {
       // regra sem tipo publica a MESMA string de sempre (TC-DSL-12 — o hash das
       // republicações sem mudança real não pode mudar por causa de uma chave nova).
       ...(rule.connectorType ? { connectorType: rule.connectorType } : {}),
+      // Chave de supressão por atributos (E2) — mesma regra da linha acima:
+      // condicional, para a regra sem atributos publicar os bytes de sempre.
+      ...(chave?.length ? { suppressionKeyFields: chave } : {}),
       sources: sourceIds,
     };
   }
@@ -98,6 +110,7 @@ function buildDefinition(rule, sourceIds = []) {
     notify: rule.notify,
     // Idem à forma árvore: chave condicional, nunca `connectorType: null`.
     ...(rule.connectorType ? { connectorType: rule.connectorType } : {}),
+    ...(chave?.length ? { suppressionKeyFields: chave } : {}),
     sources: sourceIds,
   };
 }

@@ -29,11 +29,23 @@ Estágio no fecho de cada varredura, **antes** do watermark: eventos com `classi
 
 Elegibilidade, na íntegra: **matriz** `active ∧ publishedVersion ≠ null ∧ (sem MatrixSources ∨ vínculo ativo com a fonte)` **e** entrada do snapshot com `MatrixRules.enabled ∧ Rules.enabled`. A criticidade e o cooldown efetivos saem do override do vínculo, quando houver.
 
-## 2. Cooldown (única supressão automática)
+## 2. Supressão (cooldown por regra e por atributos)
 
-Chave `(rule, source, matrix)` — **a matriz faz parte da chave**. O **primeiro** match notificável arma a janela (`cooldownMinutesOverride ?? cooldownMinutes`); enquanto ela vale, matches seguintes daquela regra **naquela matriz** viram `Findings.status = SUPPRESSED` — visíveis na base, sem gerar notificação. Cooldown vencido volta a notificar; a janela de uma fonte não afeta outra, **e a de uma matriz não afeta outra**.
+A supressão automática do produto tem **duas chaves**, e a política efetiva da regra decide qual delas vale. A janela em si é a mesma nos dois casos: `cooldownMinutesOverride ?? cooldownMinutes`, armada no **primeiro** match notificável; enquanto vale, os matches seguintes viram `Findings.status = SUPPRESSED` — visíveis na base, sem gerar notificação.
+
+**Chave por regra** (padrão, `CooldownStates`): `(rule, source, matrix)` — **a matriz faz parte da chave**. Cooldown vencido volta a notificar; a janela de uma fonte não afeta outra, **e a de uma matriz não afeta outra**.
 
 **Por que a matriz entra na chave:** cada matriz tem seu público. A mesma regra vinculada à matriz de *Gestão de acessos* e à de *Compras* avisa dois times diferentes — se a primeira a classificar armasse a janela das duas, o segundo time nunca seria avisado de um evento que lhe diz respeito, e o relatório dele mostraria um achado suprimido que ninguém suprimiu. Repetir o aviso, aqui, é o comportamento correto.
+
+**Chave por atributos** (`SuppressionStates`): quando a regra declara `suppressionKeyFields` — por exemplo `["actorId"]` — a chave passa a ser `(rule, source, matrix, combinação de valores)`. Dois atores diferentes disparando a mesma regra na mesma hora geram **dois** avisos; cada um é silenciado apenas na própria repetição. É a diferença entre "já avisamos desta regra" e "já avisamos deste ator".
+
+O que a tabela guarda é um **hash SHA-256 dos valores canonizados** (a mesma canonização do `groupBy` da agregação), nunca os valores: o catálogo declara quais atributos são dado pessoal, e estado de supressão não é lugar para eles. Campo ausente conta como vazio e é distinto de qualquer valor presente.
+
+**Vigência e limpeza.** A linha de `SuppressionStates` vale enquanto `suppressUntil` for futuro. Vencida, é indistinguível de ausente para quem lê (o classificador só carrega as vigentes), e sai na varredura diária de retenção, com corte "agora" — sem parâmetro, porque não há decisão de negócio em manter estado vencido. `CooldownStates` continua isenta de varredura, e a assimetria tem motivo: ela tem uma linha por regra/fonte/matriz, reutilizada pelo rearme, enquanto a irmã cresce com o número de combinações distintas.
+
+**Mudança de política.** Trocar `suppressionKeyFields` (republicando regra e matriz) muda o **hash**: a linha antiga deixa de ser consultada, vence e sai pela varredura; o primeiro achado sob a política nova avisa. Não há migração de estado, e não é preciso haver — a janela antiga descrevia uma chave que não existe mais.
+
+O override do vínculo (`MatrixRules.suppressionKeyFieldsOverride`) ajusta a chave por matriz: ausente herda a da regra, `[]` explícito volta à chave por regra **naquele vínculo**, e uma lista substitui. Detalhes de contrato em [01_Motor_de_Regras.md](01_Motor_de_Regras.md).
 
 ## 3. Estados
 
@@ -49,6 +61,25 @@ Chave `(rule, source, matrix)` — **a matriz faz parte da chave**. O **primeiro
 | `FAILED` | Canal recusou (4xx/5xx) ou rejeitou destinatários; o job re-tenta | `null`, com `reason` |
 
 > **Por que três estados e não dois:** medido contra o SMTP real (2026-08-08), `sendMail` **resolve normalmente quando o servidor recusa a mensagem** — 3 de 4 envios de teste voltaram com `550`/`554` sem lançar exceção. Um veredito baseado em "não deu erro" produziria entrega fantasma. `deliveryId` recebe **exclusivamente** identificador vindo do canal; identificador interno ali seria mentira de auditoria.
+
+## 3.1 Leitura analítica de achados
+
+`MainService.Findings` expõe seis propriedades calculadas pela projeção em tempo de leitura. Elas podem ser selecionadas diretamente com `$select` e usadas como dimensões em `$apply=groupby(...)`, sem `$expand` e sem novas colunas na tabela persistente Findings.
+
+| Propriedade | Tipo OData | Origem / valores |
+|---|---|---|
+| `matrixName` | Edm.String, máximo 200 | `matrix.name`; NULL para achado histórico sem matriz |
+| `ruleName` | Edm.String, máximo 100 | `rule.name` |
+| `sourceName` | Edm.String, máximo 200 | `event.source.destinationName`; NULL em fonte PUSH sem destination |
+| `actorId` | Edm.String, máximo 255 | `event.actorId`; admite NULL quando o evento não identifica ator |
+| `statusText` | Edm.String, máximo 12 | NEW → New; NOTIFIED → Notified; SUPPRESSED → Suppressed |
+| `criticalityText` | Edm.String, máximo 10 | CRITICAL → Critical; HIGH → High; MEDIUM → Medium; LOW → Low |
+
+Os nomes são lidos dos registros atuais de matriz, regra e fonte; não constituem snapshots do momento da detecção. `sourceName` identifica a destination, não o nome de Systems. Os rótulos de status e criticidade são CASEs fixos em inglês, inclusive quando o cliente solicita pt-BR. Os CASEs retornam NULL para um código que não esteja nos valores listados; o cliente deve preservar esse grupo ao somar contagens.
+
+A leitura mantém a chave ID, os códigos `status`/`criticality`, as associações e o acesso somente leitura para Viewer. A tabela pode continuar usando `$expand`; execute essa consulta separadamente da agregação. Agrupar por nomes reúne os achados que compartilham o mesmo texto, inclusive nomes de regras iguais e valores NULL.
+
+Exemplos completos estão nos itens 13–17 da [coleção de requests](requests/notificacao.http). No backend direto, use `/main/`; no approuter do shell, `/odata/v4/main/` é reescrito para `/main/`. Compare a soma das contagens com o `$count` do mesmo tenant e filtro, percorrendo `@odata.nextLink` quando existir. Dimensões derivadas de dia/mês/ano e a configuração visual do shell pertencem a entregas posteriores.
 
 ## 4. Digest
 

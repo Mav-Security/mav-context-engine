@@ -3,8 +3,8 @@
 /**
  * referential-integrity.js — G4 do PLAN_CTX_GUARDRAILS_CUD.
  *
- * O que este módulo impede: `DELETE` de um pai gravável (`Systems`, `Sources`,
- * `Rules`, `RuleMatrices`) apagar o pai e deixar as filhas apontando para o
+ * O que este módulo impede: `DELETE` de pai gravável sem action própria
+ * (`Systems`, `Sources`, `Rules`, `RuleMatrices`) apagar o pai e deixar as filhas apontando para o
  * nada — hoje, sem ele, o CAP executa o DELETE e o órfão só aparece quando
  * alguém tenta ler o histórico.
  *
@@ -22,7 +22,9 @@
  * `CHILD_EDGES` é FONTE ÚNICA — consumida pelos handlers de DELETE **e** pelo
  * teste dirigido pelo CSN (`test/lib/test-referential-map.js`), que enumera as
  * arestas do modelo e falha se alguma não estiver classificada aqui. É essa
- * dupla leitura que impede o mapa de defasar quando o schema crescer.
+ * dupla leitura que impede o mapa de defasar quando o schema crescer. Para
+ * `AiConversations`, o mapa classifica e o handler de `deleteConversation`
+ * executa a árvore: a action é a porta de escrita desse pai `@readonly`.
  *
  * Isolamento (P2 / invariante 8): um container HDI por assinante é a fronteira,
  * então nenhum SELECT daqui acrescenta filtro de tenant — não há discriminador
@@ -55,7 +57,8 @@ const ANULA = 'ANULA';
 const JOB_ATIVO = { status: { in: ['QUEUED', 'RUNNING'] } };
 
 /**
- * As 17 arestas dos 4 pais graváveis, na ordem em que aparecem na mensagem.
+ * Pais e arestas vêm de `CHILD_EDGES` (pais = tamanho do array; arestas = soma
+ * dos `edges.length`), na ordem em que aparecem na mensagem.
  * A justificativa curta de cada BLOQUEIA é o que impede a próxima pessoa de
  * "simplificar" o mapa sem saber o que está desligando.
  */
@@ -108,6 +111,11 @@ const CHILD_EDGES = [
       { entity: 'mav.context.RawStaging', fk: 'source_ID', mode: BLOQUEIA, label: 'RawStaging' },
       // Estado operacional puro: a janela se refaz sozinha na próxima varredura.
       { entity: 'mav.context.CooldownStates', fk: 'source_ID', mode: LIMPA, label: 'CooldownStates' },
+      // Irmã por atributos (E2): mesmo regime, e pelo mesmo motivo — o que ela
+      // guarda é "já avisamos desta combinação de valores", que a próxima
+      // detecção refaz. Bloquear a exclusão da fonte por causa de uma janela de
+      // supressão seria prender o cadastro a um estado descartável.
+      { entity: 'mav.context.SuppressionStates', fk: 'source_ID', mode: LIMPA, label: 'SuppressionStates' },
       // Escopo de conversa (IA-F1c): diálogo sobrevive ao cadastro — ver a
       // justificativa completa na aresta homônima de `Systems`.
       { entity: 'mav.context.AiConversations', fk: 'source_ID', mode: ANULA, label: 'AiConversations' },
@@ -121,6 +129,8 @@ const CHILD_EDGES = [
       // Achado explicável exige a regra viva: sem ela, o "porquê" morre.
       { entity: 'mav.context.Findings', fk: 'rule_ID', mode: BLOQUEIA, label: 'Findings' },
       { entity: 'mav.context.CooldownStates', fk: 'rule_ID', mode: LIMPA, label: 'CooldownStates' },
+      // Idem por atributos (E2): sem a regra, a janela dela não descreve nada.
+      { entity: 'mav.context.SuppressionStates', fk: 'rule_ID', mode: LIMPA, label: 'SuppressionStates' },
       // Estado de janela de agregação (ADR-0035): contador não é histórico —
       // sem a regra ele é lixo, e bloquear a exclusão por causa de uma contagem
       // em curso seria "não dá para apagar a regra porque ela está contando".
@@ -142,7 +152,7 @@ const CHILD_EDGES = [
       // Reforço: o guard de composição managed já barra antes, mas um pack
       // apontando para matriz inexistente quebraria o sync seguinte.
       { entity: 'mav.context.ContentPacks', fk: 'matrix_ID', mode: BLOQUEIA, label: 'ContentPacks' },
-      // Escopo de conversa (IA-F1c): LIMPA mesmo aqui, onde a matriz é a
+      // Escopo de conversa (IA-F1c): ANULA a FK mesmo aqui, onde a matriz é a
       // entidade mais protegida do mapa. O motivo é o mesmo — conversa é
       // registro de diálogo, não evidência de classificação — e a matriz já
       // está protegida por `Findings`/`Notifications`/`Extractions`: nenhuma
@@ -150,6 +160,7 @@ const CHILD_EDGES = [
       { entity: 'mav.context.AiConversations', fk: 'matrix_ID', mode: ANULA, label: 'AiConversations' },
       { entity: 'mav.context.Jobs', fk: 'matrix_ID', mode: BLOQUEIA_ATIVOS_ANULA_TERMINAIS, label: 'Jobs', activeWhere: JOB_ATIVO },
       { entity: 'mav.context.CooldownStates', fk: 'matrix_ID', mode: LIMPA, label: 'CooldownStates' },
+      { entity: 'mav.context.SuppressionStates', fk: 'matrix_ID', mode: LIMPA, label: 'SuppressionStates' },
       { entity: 'mav.context.AggregateStates', fk: 'matrix_ID', mode: LIMPA, label: 'AggregateStates' },
       { entity: 'mav.context.AggregateContributions', fk: 'matrix_ID', mode: LIMPA, label: 'AggregateContributions' },
     ],

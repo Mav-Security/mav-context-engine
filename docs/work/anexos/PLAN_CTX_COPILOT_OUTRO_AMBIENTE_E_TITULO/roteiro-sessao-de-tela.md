@@ -6,7 +6,7 @@ Uma sessão de navegador fecha três dívidas e arquiva três pares. O que cada 
 |---|---|---|
 | A0 | DT-CTX-SHELL-ROLAGEM-VERTICAL-01 *(fechada em 2026-09-10 — [RESOLVIDA §35](../../done/DIVIDA_TECNICA_RESOLVIDA.md))* | nenhum; é a barra de rolagem corrigida em 2026-09-09 |
 | A1–A7 | DT-VALIDATION-RUNTIME-PENDING-12 *(fechada em 2026-09-10 — [RESOLVIDA §36](../../done/DIVIDA_TECNICA_RESOLVIDA.md))* | [PLAN_CTX_COPILOT_OUTRO_AMBIENTE_E_TITULO](../../done/PLAN_CTX_COPILOT_OUTRO_AMBIENTE_E_TITULO.md) e [PLAN_CTX_COPILOT_BIFURCAR_CONVERSA](../../done/PLAN_CTX_COPILOT_BIFURCAR_CONVERSA.md) |
-| B1–B8 | [DT-VALIDATION-RUNTIME-PENDING-13](../../../debt/DIVIDA_TECNICA_CONSOLIDADA.md#24--afinidade-de-conector-por-regra-prompt_ctx_afinidade_conector_por_regra) | [PLAN_CTX_AFINIDADE_CONECTOR_POR_REGRA](../../PLAN_CTX_AFINIDADE_CONECTOR_POR_REGRA.md) |
+| B1–B8 | [DT-VALIDATION-RUNTIME-PENDING-13](../../done/DIVIDA_TECNICA_RESOLVIDA.md#52--afinidade-de-conector-por-regra-e-dry-run-contextual-prompt_ctx_afinidade_conector_por_regra) | [PLAN_CTX_AFINIDADE_CONECTOR_POR_REGRA](../../done/PLAN_CTX_AFINIDADE_CONECTOR_POR_REGRA.md) |
 
 **Resultado da parte A (2026-09-10).** O operador aprovou A0, A1, A2, A3, A4 e A7, e a fase `depois` da sonda aprovou E4b, E4c, E5a', E5b', E9a e E9b. As duas dívidas da parte A fecharam e os dois pares do copiloto foram para `done/`. O A6 não foi feito: o proxy do E7 reprovou por tamanho de resposta, e o operador adiou o modo estrito para o gate final ([DT-CTX-AI-TITULO-LATENCIA-AB-01](../../../debt/DIVIDAS_REPRESADAS.md), represada). **A parte B continua aberta** e é o que resta deste roteiro: ela fecha a DT-VALIDATION-RUNTIME-PENDING-13 e arquiva o par da afinidade.
 

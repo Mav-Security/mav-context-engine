@@ -41,7 +41,7 @@ Devolve a explicação do achado em linguagem natural, ancorada nos fatos do pr�
 | `anchors` | JSON array (serializado) dos fatos do contexto que a geração citou — o cliente faz `JSON.parse` |
 | `cached` | `true` = veio do Trace Store, **sem chamada ao modelo e sem custo** (§6) |
 | `outcome` | `OK` \| `FILTERED` (§7) |
-| `code` / `message` | Preenchidos só em `FILTERED`: `ai_content_filtered` + texto pronto para exibir |
+| `code` / `message` | Preenchidos só em `FILTERED`: `ai_chat_content_filtered` + texto pronto para exibir |
 | `locale` | Idioma em que a explicação foi gerada — vem do request e é **parte da chave do cache** |
 | `durationMs` / `promptTokens` / `completionTokens` | Régua de performance da chamada; `durationMs` é 0 em resposta cacheada |
 
@@ -105,7 +105,7 @@ O idioma da resposta vem da sessão do usuário (`Accept-Language`, propagado pe
 | `plannerOutcome` | `PLANNED` \| `DEFAULT` \| `FALLBACK` (§3.2) |
 | `followUps` | JSON array com até 3 sugestões de pergunta seguinte (≤80 chars cada), tratadas como texto |
 | `replayed` | `true` = retry idempotente; este turno já existia e **nada foi gerado nem cobrado** (§3.5) |
-| `durationMs` / `promptTokens` / `completionTokens` | Totais **do turno**: plano + resposta somados. Um turno analítico paga duas gerações, e a régua não esconde isso |
+| `durationMs` / `promptTokens` / `completionTokens` | Totais **do turno**: planner (incluindo uma retentativa quando necessária), resposta e título no primeiro turno. Até quatro gerações no primeiro turno e três nos seguintes; a régua soma o uso efetivo |
 
 Um turno bem-sucedido persiste, atomicamente, duas `AiMessages` (usuário e assistente), um `AiTraces` atribuído à conversa e o incremento de `turns`/`lastAt` na conversa.
 
@@ -260,7 +260,7 @@ Criar a projeção **antes** do app seria publicar superfície que ninguém cons
 
 ### 4.1 Manutenção: `renameConversation` e `deleteConversation`
 
-`POST /ai/renameConversation` · `{ conversation : UUID, title : String(120) }` — escreve **a coluna `title` e nenhuma outra**. `lastAt` é a chave temporal do expurgo e a conversa envelhece pelo uso: um rename que a tocasse adiaria o expurgo em 90 dias sem que nada acusasse. Título vazio → `field_required`; acima de 120 **não é recusa**, é truncado (a coluna aceita truncado, e recusar seria inventar regra).
+`POST /ai/renameConversation` · `{ conversation : UUID, title : String(120) }` — escreve **a coluna `title` e nenhuma outra**. `lastAt` é a chave temporal do expurgo e a conversa envelhece pelo uso: um rename que a tocasse adiaria o expurgo pela janela `RETENTION_FINDINGS_DAYS` (default 180 dias) sem que nada acusasse. Título vazio → `field_required`; acima de 120 **não é recusa**, é truncado (a coluna aceita truncado, e recusar seria inventar regra).
 
 `POST /ai/deleteConversation` · `{ conversation : UUID }` — apaga a árvore inteira numa transação atômica, na ordem `AiMessages → AiTraces → AiConversations`. **Irreversível e sem trilha de auditoria** (decisão registrada: é o padrão da casa para exclusão de cadastro). O consumo de créditos que a conversa gerou **permanece no extrato** — o metering grava em `ConsumptionCounters` no fecho de cada chamada, e `AiTraces` não participa dele.
 
@@ -298,7 +298,7 @@ A economia da conversa vem de grounding enxuto e da janela de histórico, não d
 
 O produto ingere log de terceiros por construção, e uma evidência pode carregar texto que o filtro de segurança recusa processar. Quando isso acontece, a resposta é **200** com `outcome: 'FILTERED'`, `content: null` e `code`/`message` preenchidos — mesmo regime das sondas do produto (diagnóstico viaja no resultado). O bloqueio **fica registrado** no Trace Store com `outcome: 'FILTERED'`; o achado, a evidência e a notificação seguem intactos.
 
-O filtro é módulo do Orchestration declarado **por operação** no registry de política (`srv/lib/ai/model-policy.js`) — trocar modelo ou ajustar categorias é editar o registry, nunca o call site. As três operações de geração de hoje — `finding.explain`, `copilot.plan` e `copilot.chat` — declaram filtro estrito; a sonda de fundação `ai.ping` não gera texto de produto e fica fora. Medição de 2026-09-03: sem o módulo declarado **não existe filtro** (o provedor responde 200 e o modelo apenas se recusa educadamente, o que é indistinguível de uma resposta boa).
+O filtro é módulo do Orchestration declarado **por operação** no registry de política (`srv/lib/ai/model-policy.js`) — trocar modelo ou ajustar categorias é editar o registry, nunca o call site. Toda operação de geração do registry declara `CONTENT_SAFETY_ESTRITO`; a sonda de fundação `ai.ping` não gera texto de produto e fica fora. Medição de 2026-09-03: sem o módulo declarado **não existe filtro** (o provedor responde 200 e o modelo apenas se recusa educadamente, o que é indistinguível de uma resposta boa).
 
 Planner e resposta serem operações **separadas** no registry tem um efeito de governança: cada uma gera sua linha rica de metering, e o custo do plano fica visível e separável do custo do texto.
 

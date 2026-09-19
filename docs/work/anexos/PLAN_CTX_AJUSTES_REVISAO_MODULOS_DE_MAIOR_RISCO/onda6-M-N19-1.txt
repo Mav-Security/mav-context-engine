@@ -1,0 +1,6 @@
+[check-shared] self-test OK — TC-N15-DUPLICATA e TC-N19-FRAGMENTO-LOCAL detectadas; controles negativos limpos
+[check-shared] 9 app(s) × 21 arquivo(s) compartilhado(s) · 28 método(s) no core · 11 classe(s) no base.css · 10 override(s) declarado(s) · 11404 linha(s) de controllers conferidas
+[check-shared] FALHA — 1 problema(s):
+    ctx-sources: view/fragments/ShellHeader.fragment.xml — homônimo do compartilhado shared/fragments/ShellHeader; apague a cópia local e use a referência compartilhada
+
+PROCESS_EXIT=1

@@ -158,7 +158,8 @@ async function publishMatrixVersion(db, cds, matrixId, { publishedBy = 'pack-syn
   // vivo pelo motor (matrices.js). Só os overrides de CONTEÚDO viajam.
   const bindings = await db.run(
     SELECT.from(MATRIX_RULES)
-      .columns('rule_ID', 'sortOrder', 'criticalityOverride', 'notifyOverride', 'cooldownMinutesOverride')
+      .columns('rule_ID', 'sortOrder', 'criticalityOverride', 'notifyOverride', 'cooldownMinutesOverride',
+        'suppressionKeyFieldsOverride')
       .where({ matrix_ID: matrixId })
   );
 
@@ -466,7 +467,7 @@ async function syncInstalledPacks(db, { cds, logger = LOG, now: nowIn } = {}) {
         // sync republicaria as mesmas regras a cada bump, poluindo a trilha com
         // versões idênticas. Medido: sem `definition`, as 32 regras de árvore do
         // corpus entravam em `toUpdate` mesmo com conteúdo igual.
-        .columns('ID', 'name', 'ruleKey', 'origin', 'enabled', 'field', 'operator', 'value', 'criticality', 'definition', 'connectorType')
+        .columns('ID', 'name', 'ruleKey', 'origin', 'enabled', 'field', 'operator', 'value', 'criticality', 'definition', 'connectorType', 'suppressionKeyFields')
         .where({ pack_packId: inst.packId })
     );
     const plan = packs.syncPlan(catalogPack, rules, inst);
@@ -502,6 +503,9 @@ async function syncInstalledPacks(db, { cds, logger = LOG, now: nowIn } = {}) {
         // ponto único que o diff e o install usam).
         connectorType: packs.effectiveConnectorType(rule, catalogPack),
         cooldownMinutes: rule.cooldownMinutes ?? 60,
+        // Conteúdo (E2): array no catálogo, string no banco — a mesma
+        // normalização de `value`/`definition`.
+        suppressionKeyFields: packs.normalizeValue(rule.suppressionKeyFields) ?? null,
         notify: rule.notify !== false,
         enabled: true,
         origin: 'PACK',

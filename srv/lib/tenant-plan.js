@@ -74,7 +74,9 @@ function _clearCache() { cache.clear(); }
  *
  * @param {string} tenantId
  * @param {{logger?: object, now?: number}} [ctx]
- * @returns {Promise<string>} nome do tier (sempre um dos conhecidos)
+ * @returns {Promise<string|null>} tier conhecido, ou null sem tenant, sem
+ * linha/binding de plataforma ou com plano fora do catálogo; `limitsFor`
+ * decide o fallback desses casos.
  */
 async function resolvePlan(tenantId, ctx = {}) {
   const logger = ctx.logger || LOG;

@@ -70,7 +70,7 @@ function chamaSelfTest(codigoMascarado) {
   // O lookbehind separa CHAMADA de DECLARAÇÃO: `function selfTest() {` casa
   // com qualquer regex ingênua de chamada, e foi assim que a primeira versão
   // desta linha aprovou justamente o `gen-openapi.js` que nunca invocava a sua.
-  return /(?<!function\s+)(?<![.\w$])selfTest\s*\(\s*\)/.test(codigoMascarado)
+  return /(?<!function\s+)(?<![.\w$])selfTest\s*\(/.test(codigoMascarado)
     || /(?<!function\s+)selfTestDoEsqueleto\s*\(\s*\)/.test(codigoMascarado);
 }
 
@@ -92,6 +92,12 @@ function declaraPiso(codigoMascarado) {
   return temNome && temComparacao;
 }
 
+function analisarFonte(arquivo, src) {
+  const mascarado = mascarar(src);
+  return { arquivo, temSelfTest: declaraSelfTest(mascarado), chamaSelfTest: chamaSelfTest(mascarado),
+    temPiso: declaraPiso(mascarado) };
+}
+
 function coletar(raiz) {
   const dir = path.join(raiz, 'scripts');
   const arquivos = fs.existsSync(dir)
@@ -102,13 +108,7 @@ function coletar(raiz) {
     if (ISENTOS.has(nome) || nome.startsWith(PREFIXO_SONDA)) { continue; }
     const rel = path.posix.join('scripts', nome);
     const src = fs.readFileSync(path.join(dir, nome), 'utf8');
-    const mascarado = mascarar(src);
-    itens.push({
-      arquivo: rel,
-      temSelfTest: declaraSelfTest(mascarado),
-      chamaSelfTest: chamaSelfTest(mascarado),
-      temPiso: declaraPiso(mascarado),
-    });
+    itens.push(analisarFonte(rel, src));
   }
   return { itens };
 }
@@ -135,10 +135,11 @@ function verificar(m) {
   return problemas;
 }
 
-const FIXTURE_LIMPO = { itens: [{ arquivo: 'scripts/x.js', temSelfTest: true, chamaSelfTest: true, temPiso: true }] };
-const FIXTURE_SEM_SELF = { itens: [{ arquivo: 'scripts/x.js', temSelfTest: false, chamaSelfTest: false, temPiso: true }] };
-const FIXTURE_SEM_PISO = { itens: [{ arquivo: 'scripts/x.js', temSelfTest: true, chamaSelfTest: true, temPiso: false }] };
-const FIXTURE_SELF_INERTE = { itens: [{ arquivo: 'scripts/x.js', temSelfTest: true, chamaSelfTest: false, temPiso: true }] };
+const fonteFixture = (src) => ({ itens: [analisarFonte('scripts/x.js', src)] });
+const FIXTURE_LIMPO = fonteFixture('function selfTest() {} selfTest(); const PISO=1; if (itens.length < PISO) process.exit(1);');
+const FIXTURE_SEM_SELF = fonteFixture('// selfTest\nconst doc="selfTest"; const PISO=1; if (itens.length < PISO) process.exit(1);');
+const FIXTURE_SEM_PISO = fonteFixture('function selfTest() {} selfTest(); console.log(itens.length);');
+const FIXTURE_SELF_INERTE = fonteFixture('function selfTest() {} const PISO=1; if (itens.length < PISO) process.exit(1);');
 
 const guarda = criarGuarda({
   nome: 'check-autoprova',
@@ -149,8 +150,12 @@ const guarda = criarGuarda({
   sumario: (m) => `${m.itens.length} script(s) que decidem por outro código`,
   ok: 'todo script que julga outro código tem self-test e piso',
   casos: [
+    { nome: 'controle: self-test com argumento é invocado', espera: 'limpo',
+      modelo: fonteFixture('function selfTest(quieto=false) {} selfTest(true); const PISO=1; if(itens.length<PISO) process.exit(1);') },
+    { nome: 'self-test com argumento só declarado é inerte', espera: 'acusa', trecho: 'nunca o chama',
+      modelo: fonteFixture('function selfTest(quieto=false) {} const PISO=1; if(itens.length<PISO) process.exit(1);') },
     { nome: 'script com self-test e piso', modelo: FIXTURE_LIMPO, espera: 'limpo' },
-    { nome: 'script SEM self-test', modelo: FIXTURE_SEM_SELF, espera: 'acusa' },
+    { nome: 'script SEM self-test', modelo: FIXTURE_SEM_SELF, espera: 'acusa', trecho: 'não declara' },
     { nome: 'script que imprime contagem SEM piso', modelo: FIXTURE_SEM_PISO, espera: 'acusa' },
     { nome: 'script com self-test DECLARADO e nunca chamado', modelo: FIXTURE_SELF_INERTE, espera: 'acusa' },
   ],

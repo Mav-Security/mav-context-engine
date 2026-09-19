@@ -143,6 +143,7 @@ function checkAdrRoutingMap() {
  * `OK — 0 link(s)` é a saída que se lê como prova e não prova nada.
  */
 const PISO_DOCS = 50;
+const PISO_ADRS = 20;
 
 /**
  * O lint prova que MORDE antes de julgar (contrato de guarda §4.3).
@@ -188,6 +189,11 @@ function selfTest() {
 
 function main() {
   if (!selfTest()) { process.exit(1); }
+  const ativas = adrsAtivas();
+  if (ativas.length < PISO_ADRS) {
+    console.error(`[lint:adr-mapa] FAIL — só ${ativas.length} ADR(s) no corpus, piso ${PISO_ADRS}: confira o extrator e a raiz.`);
+    process.exit(1);
+  }
   const files = listMarkdown(ROOT).sort((a, b) => (relRoot(a) < relRoot(b) ? -1 : 1));
   if (files.length < PISO_DOCS) {
     console.error('[lint:doc-links] FAIL — só ' + files.length + ' documento(s) no corpus, piso ' + PISO_DOCS +

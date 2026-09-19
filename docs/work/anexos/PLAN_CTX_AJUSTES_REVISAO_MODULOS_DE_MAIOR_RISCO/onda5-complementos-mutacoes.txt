@@ -1,0 +1,366 @@
+ETAPA 9 — complementos na cópia C:\Users\Vinicius\AppData\Local\Temp\ctx-onda5-sondas-WZ1lsu
+
+{"id":"A81","baseline":0,"mutante":1,"restaurado":true,"passou":true}
+BASELINE
+[gen-openapi] self-test OK — 1 mutação detectada, 1 controle negativo limpo
+[gen-openapi] OK — 2 contrato(s) OpenAPI em dia com o CDS.
+
+MUTANTE
+[gen-openapi] self-test OK — 1 mutação detectada, 1 controle negativo limpo
+[gen-openapi] FAIL — docs/api/openapi/main.v1.json está defasado em relação a srv/service.cds. Rode `npm run gen:openapi` e inclua o arquivo na mudança.
+
+{"id":"A134-422","baseline":0,"mutante":1,"restaurado":true,"passou":true}
+BASELINE
+
+── TC-GC-3: paridade bidirecional MESSAGES ↔ §6 do contrato ──
+     64 implementadas · 64 documentadas · 11 reservadas (§6.3) · doc com 400 linhas
+  ok  anti-vacuidade: os três corpora têm tamanho plausível
+  ok  todo código implementado está documentado numa tabela do §6
+  ok  toda chave documentada (fora da §6.3) tem implementação
+  ok  §6.3 é EXCLUSIVA: nenhuma reservada ganhou emissor sem mudar de tabela
+  ok  todo código implementado tem ao menos 1 call site em srv/ (fora de errors.js)
+  ok  TC-GC-3: CODE e STATUS de cada fábrica exportada casam com §6
+  ok  DISCRIMINADOR: status lê a coluna correta e distingue 200 de 422
+  ok  DISCRIMINADOR: tableCodes lê a 1ª COLUNA, nunca menção em prosa
+  ok  DISCRIMINADOR: implementada sem doc é acusada nominalmente
+  ok  DISCRIMINADOR: documentada sem impl é acusada nominalmente
+  ok  DISCRIMINADOR: reservada que ganhou emissor é acusada
+  ok  DISCRIMINADOR: chave sem call site é acusada, e JSDoc não conta como emissor
+
+OK — nenhum caso falhou.
+
+
+MUTANTE
+
+── TC-GC-3: paridade bidirecional MESSAGES ↔ §6 do contrato ──
+     64 implementadas · 64 documentadas · 11 reservadas (§6.3) · doc com 400 linhas
+  ok  anti-vacuidade: os três corpora têm tamanho plausível
+  ok  todo código implementado está documentado numa tabela do §6
+  ok  toda chave documentada (fora da §6.3) tem implementação
+  ok  §6.3 é EXCLUSIVA: nenhuma reservada ganhou emissor sem mudar de tabela
+  ok  todo código implementado tem ao menos 1 call site em srv/ (fora de errors.js)
+  ok  DISCRIMINADOR: status lê a coluna correta e distingue 200 de 422
+  ok  DISCRIMINADOR: tableCodes lê a 1ª COLUNA, nunca menção em prosa
+  ok  DISCRIMINADOR: implementada sem doc é acusada nominalmente
+  ok  DISCRIMINADOR: documentada sem impl é acusada nominalmente
+  ok  DISCRIMINADOR: reservada que ganhou emissor é acusada
+  ok  DISCRIMINADOR: chave sem call site é acusada, e JSDoc não conta como emissor
+
+1 caso(s) falharam.
+
+FAIL  TC-GC-3: CODE e STATUS de cada fábrica exportada casam com §6: ai_content_filtered: 422 diverge do contrato
+
+{"id":"A83-execucao","baseline":0,"mutante":1,"restaurado":true,"passou":true}
+BASELINE
+[check-prompt-validacoes] self-test OK — 4 mutação(ões) detectada(s), 4 controle(s) negativo(s) limpo(s)
+[check-prompt-validacoes] OK — as validações de docs/work/PROMPT_SONDA_COMPLEMENTO.md conferem com a árvore de hoje.
+
+MUTANTE
+[check-prompt-validacoes] self-test OK — 4 mutação(ões) detectada(s), 4 controle(s) negativo(s) limpo(s)
+[check-prompt-validacoes] FALHA — 1 validação(ões) que não conferem:
+    docs/work/PROMPT_SONDA_COMPLEMENTO.md:3: não foi possível executar `grep -c "NAO_EXISTE_SONDA" srv/arquivo-inexistente-sonda.js` — confira o shell e os arquivos do comando — falha de execução não é contagem zero
+grep: srv/arquivo-inexistente-sonda.js: No such file or directory
+
+{"id":"B103-deslocamento","baseline":0,"mutante":1,"restaurado":true,"passou":true}
+BASELINE
+[check-ancoras] self-test OK — 2 mutação(ões) detectada(s), 3 controle(s) negativo(s) limpo(s)
+[check-ancoras] 178 fonte(s) e normas coletadas
+[check-ancoras] OK — âncoras numéricas conferem o símbolo
+
+MUTANTE
+[check-ancoras] self-test OK — 2 mutação(ões) detectada(s), 3 controle(s) negativo(s) limpo(s)
+[check-ancoras] 178 fonte(s) e normas coletadas
+[check-ancoras] FALHA — 1 problema(s):
+    docs/qualidade-ui.md:479: âncora 'apps/ctx-onboarding/webapp/view/Wizard.view.xml:270' não confere o símbolo IllustratedMessage — cite por símbolo, ou declare (símbolo) imediatamente após a âncora e confira a linha
+
+{"id":"B105-deslocamento","baseline":0,"mutante":1,"restaurado":true,"passou":true}
+BASELINE
+[check-ancoras] self-test OK — 2 mutação(ões) detectada(s), 3 controle(s) negativo(s) limpo(s)
+[check-ancoras] 178 fonte(s) e normas coletadas
+[check-ancoras] OK — âncoras numéricas conferem o símbolo
+
+MUTANTE
+[check-ancoras] self-test OK — 2 mutação(ões) detectada(s), 3 controle(s) negativo(s) limpo(s)
+[check-ancoras] 178 fonte(s) e normas coletadas
+[check-ancoras] FALHA — 1 problema(s):
+    apps/ctx-onboarding/webapp/model/models.js:218: âncora 'apps/ctx-matrices/webapp/controller/MatrixObjectPage.controller.js:468' não confere o símbolo setSizeLimit — cite por símbolo, ou declare (símbolo) imediatamente após a âncora e confira a linha
+
+A149 carimbos: {"antes":{"mtime":1789359521320.7158,"ctime":1789359521320.7158},"depois":{"mtime":1789359521320.7158,"ctime":1789359521320.7158},"bloqueado":{"mtime":1789359521320.7158,"ctime":1789359521320.7158},"adulterado":{"mtime":1789359741282.0383,"ctime":1789359741282.0383},"preservado":true,"protegeu":true,"mudou":true,"controle":0}
+
+{"id":"A149-indice","baseline":0,"mutante":1,"restaurado":true,"passou":true}
+BASELINE
+# Medição de risco — `backend` (srv, mtx, db; churn desde 2026-07-01; 2026-09-14)
+
+Comando: `node scripts/medir-risco-revisao.js C:\Users\Vinicius\AppData\Local\Temp\ctx-onda5-sondas-WZ1lsu\backend srv mtx db --since=2026-07-01` · HEAD `2b533ef` · working tree: 64 entrada(s) fora do HEAD.
+
+Convenções: linhas = `wc -l`; suítes = as que exercitam o módulo, lido o código da suíte sem comentários (biblioteca: carregam por `require`/`import`; executável de `scripts/`/`tools/`: citam o caminho; front-end: caminho ou nome); promessas = linhas com um termo da lista `PROMESSA`; `catch` que engole = heurístico. Detalhes no cabeçalho do script.
+
+## A. Código — top 2 por linhas
+
+| arquivo | linhas | funcs | prof | catch total/engole | .then/.catch | env | marcadores | promessas (linhas) | suítes que o exercitam | churn | git |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| `srv/service.js` | 3049 | 86 | 8 | 23/3 | 1/1 | 0 | 0 | 115 | 0 | 21 |  |
+| `srv/ai-service.js` | 1723 | 43 | 7 | 8/4 | 0/0 | 0 | 1 | 55 | 0 | 5 |  |
+
+## B. Código sem NENHUMA suíte que o exercite (≥ 80 linhas; convenção da coluna de suítes)
+
+- `srv/service.js` (3049 linhas, churn 21)
+- `srv/ai-service.js` (1723 linhas, churn 5)
+- `srv/lib/ai/context-builder-scoped.js` (1428 linhas, churn 4)
+- `srv/lib/classifier.js` (1165 linhas, churn 9)
+- `db/schema.cds` (1139 linhas, churn 22)
+- `srv/connectors/normalize.js` (1021 linhas, churn 6)
+- `srv/lib/errors.js` (988 linhas, churn 19)
+- `srv/lib/ai/analysis-planner.js` (949 linhas, churn 3)
+- `srv/lib/extract/exporter.js` (735 linhas, churn 3)
+- `srv/lib/retention.js` (686 linhas, churn 7)
+- `srv/service.cds` (686 linhas, churn 15)
+- `srv/lib/rule-evaluator.js` (648 linhas, churn 3)
+- `srv/connectors/archive.js` (623 linhas, churn 3)
+- `srv/lib/notify/digest.js` (601 linhas, churn 5)
+- `srv/lib/pack-sync.js` (590 linhas, churn 7)
+- `srv/lib/content-packs.js` (528 linhas, churn 8)
+- `srv/lib/destinations.js` (498 linhas, churn 6)
+- `srv/lib/tenant-storage.js` (429 linhas, churn 2)
+- `srv/connectors/scan.js` (373 linhas, churn 12)
+- `srv/connectors/check.js` (360 linhas, churn 4)
+- `srv/lib/ai/orchestration.js` (351 linhas, churn 3)
+- `srv/worker/loop.js` (349 linhas, churn 6)
+- `srv/lib/job-queue.js` (341 linhas, churn 3)
+- `srv/lib/extract/janitor.js` (331 linhas, churn 4)
+- `srv/lib/credit.js` (328 linhas, churn 3)
+- `srv/ai-service.cds` (325 linhas, churn 4)
+- `srv/connectors/watchdog.js` (294 linhas, churn 4)
+- `srv/lib/referential-integrity.js` (288 linhas, churn 7)
+- `srv/lib/notify/renderer.js` (274 linhas, churn 4)
+- `srv/connectors/push.js` (269 linhas, churn 2)
+- `srv/lib/platform-reader.js` (258 linhas, churn 6)
+- `srv/worker/index.js` (246 linhas, churn 6)
+- `mtx/sidecar/lib/lifecycle.js` (226 linhas, churn 4)
+- `mtx/sidecar/lib/platform.js` (215 linhas, churn 4)
+- `srv/lib/system-types.js` (211 linhas, churn 1)
+- `srv/lib/i18n-content.js` (201 linhas, churn 3)
+- `srv/lib/aggregate-matcher.js` (200 linhas, churn 2)
+- `srv/connectors/cf-events.js` (198 linhas, churn 2)
+- `srv/lib/ai/context-builder.js` (186 linhas, churn 2)
+- `srv/lib/ai/redactor.js` (184 linhas, churn 2)
+- `srv/lib/ai/metering.js` (162 linhas, churn 2)
+- `srv/lib/ai/model-policy.js` (161 linhas, churn 4)
+- `srv/lib/matrices.js` (160 linhas, churn 3)
+- `srv/connectors/auditlog.js` (159 linhas, churn 3)
+- `srv/lib/notify/mail-channel.js` (158 linhas, churn 4)
+- `srv/lib/tenant-plan.js` (158 linhas, churn 2)
+- `srv/lib/tenant-settings-registry.js` (153 linhas, churn 5)
+- `srv/lib/extract/excel.js` (152 linhas, churn 1)
+- `srv/lib/rule-definition.js` (135 linhas, churn 4)
+- `srv/connectors/ingest.js` (126 linhas, churn 4)
+- `mtx/sidecar/lib/ai-rg.js` (122 linhas, churn 2)
+- `srv/lib/rule-attributes.js` (98 linhas, churn 2)
+- `srv/lib/extract/ndjson.js` (95 linhas, churn 1)
+- `srv/connectors/index.js` (91 linhas, churn 9)
+- `srv/worker/health.js` (91 linhas, churn 2)
+- `srv/lib/messages.js` (83 linhas, churn 2)
+
+## C. `catch` que engole — arquivo, linha e as 2 primeiras linhas do corpo (classificar: intencional × silêncio)
+
+- `srv/lib/classifier.js` — 8 de 13
+    - :152 `logger.warn?.(                                                                                        ); ⏎ ret`
+    - :184 `logger.debug?.(                                                                                               `
+    - :198 `logger.debug?.(                                                                                              )`
+    - :294 `logger.warn?.(                                                                                         );`
+    - :839 `await db.run(UPDATE(EVENTS).set({ classifiedAt: cds_now }).where({ ID: event.ID, classifiedAt: null })); ⏎ con`
+    - :876 `logger.warn?.(                                                                                      ); ⏎ if (m`
+    - :946 `distintos = new Set(); ⏎ logger.warn?.(                                                                       `
+    - :1122 `logger.error?.(                                                                                               `
+- `srv/connectors/archive.js` — 6 de 10
+    - :280 `logger.warn?.(                                                               );`
+    - :330 `payload = {};`
+    - :477 `(vazio)`
+    - :578 `const v = env(e); ⏎ return out(false,              , v.code, v.message);`
+    - :586 `const v = env(e); ⏎ return out(false,         , v.code, v.message);`
+    - :610 `(vazio)`
+- `srv/lib/extract/exporter.js` — 5 de 9
+    - :137 `return {};`
+    - :140 `return {};`
+    - :269 `(vazio)`
+    - :391 `return null;`
+    - :617 `logger.warn?.(                                                    );`
+- `srv/lib/extract/janitor.js` — 5 de 5
+    - :99 `payload = {};`
+    - :123 `payload = {};`
+    - :144 `logger.warn?.(                                                                                          ); ⏎ r`
+    - :312 `logger.warn?.(                                                              );`
+    - :317 `logger.warn?.(                                                           );`
+- `srv/worker/loop.js` — 5 de 7
+    - :143 `logger.warn(                                  , e.message);`
+    - :229 `logger.warn(                                              , e.message);`
+    - :253 `logger.warn(                                               , e.message);`
+    - :316 `logger.warn(                                                   , e.message);`
+    - :339 `logger.warn(                                       , e.message);`
+- `srv/ai-service.js` — 4 de 8
+    - :261 `(vazio)`
+    - :453 `logger.warn?.(                                                                            ); ⏎ return null;`
+    - :520 `logger.warn?.(                                                                                     ); ⏎ return`
+    - :555 `return degradado;`
+- `mtx/sidecar/lib/ai-rg.js` — 4 de 4
+    - :36 `return null;`
+    - :43 `dados = texto.slice(0, 200);`
+    - :94 `logger.warn?.(                                                ); ⏎ return false;`
+    - :116 `logger.warn?.(                                                ); ⏎ return false;`
+- `mtx/sidecar/lib/lifecycle.js` — 4 de 4
+    - :78 `logger.warn(                                         , e.message);`
+    - :163 `logger.warn(                                                                       , e.message);`
+    - :190 `if (e?.statusCode === 404 || e?.status === 404) { ⏎ `
+    - :200 `(vazio)`
+- `srv/lib/ai/analysis-planner.js` — 3 de 3
+    - :332 `return null;`
+    - :391 `logger.warn?.(                                                                                          ); ⏎ r`
+    - :930 `nota(notas,                    , { detail: String((e && e.message) || e).slice(0, 200) }); ⏎ return {`
+- `srv/lib/ai/orchestration.js` — 3 de 6
+    - :74 `return String(v).slice(0, n);`
+    - :285 `logger.warn?.(                                                              );`
+    - :320 `logger.warn?.(                                                                                       );`
+- `srv/lib/rule-definition.js` — 3 de 3
+    - :49 `return null;`
+    - :66 `return null;`
+    - :128 `return rule.value;`
+- `srv/service.js` — 3 de 23
+    - :155 `return null;`
+    - :1247 `continue;`
+    - :1266 `continue;`
+- `srv/lib/ai/context-builder.js` — 2 de 2
+    - :79 `return null;`
+    - :127 `norm = null;`
+- `srv/lib/ai/metering.js` — 2 de 3
+    - :135 `logger.warn?.(                                                                              );`
+    - :149 `logger.warn?.(                                                                                  );`
+- `srv/lib/credit.js` — 2 de 2
+    - :239 `logger?.warn?.(                                                                          );`
+    - :307 `statusCache.delete(tenant); ⏎ logger.warn?.(                                                               );`
+- `srv/lib/matrices.js` — 2 de 2
+    - :61 `return null;`
+    - :127 `logger.warn?.(                                                                                                `
+- `srv/lib/messages.js` — 2 de 2
+    - :56 `_bundles = null;`
+    - :64 `_cds = null;`
+- `srv/lib/notify/digest.js` — 2 de 3
+    - :405 `payload = {};`
+    - :494 `firstError = firstError || e; ⏎ logger.error?.(                                                         );`
+- `srv/lib/platform-reader.js` — 2 de 4
+    - :73 `(vazio)`
+    - :92 `(vazio)`
+- `srv/lib/retention.js` — 2 de 2
+    - :409 `logger.warn?.(                                                                                        );`
+    - :596 `payload = {};`
+- `srv/lib/rule-evaluator.js` — 2 de 5
+    - :237 `_warn(ctx,                                           ); ⏎ return false;`
+    - :256 `_warn(ctx,                                           ); ⏎ return false;`
+- `srv/connectors/ingest.js` — 1 de 2
+    - :70 `payload = {};`
+- `srv/connectors/normalize.js` — 1 de 1
+    - :177 `return null;`
+- `srv/connectors/scan.js` — 1 de 2
+    - :300 `logger.warn?.(                                                                                         );`
+- `srv/lib/ai/context-builder-scoped.js` — 1 de 1
+    - :702 `norm = null;`
+- `srv/lib/destinations.js` — 1 de 3
+    - :365 `return null;`
+- `srv/lib/errors.js` — 1 de 1
+    - :336 `(vazio)`
+- `srv/lib/extract/excel.js` — 1 de 1
+    - :71 `text = String(value);`
+- `srv/lib/notify/renderer.js` — 1 de 1
+    - :153 `n = {};`
+- `srv/lib/tenant-plan.js` — 1 de 1
+    - :99 `logger.warn?.( ⏎ +`
+
+Total: 80 bloco(s) — 80 em código de produção, 0 em suítes, `scripts/` e `tools/`.
+
+## D. Dependências AMD declaradas e não usadas (`sap.ui.define`, corpo sem comentários)
+
+Total: 0.
+
+## E. Exports sem consumidor externo (`srv/`, `mtx/`)
+
+### E1. MORTOS — sem chamada em produção, teste ou no próprio módulo (18)
+- `srv/connectors/index.js` → `IMPLEMENTED_CONNECTOR_TYPES`
+- `srv/lib/ai/orchestration.js` → `_clearDeploymentCache`
+- `srv/lib/ai/resource-groups.js` → `_clearConfirmed`
+- `srv/lib/content-packs.js` → `_setPacksDir`
+- `srv/lib/destinations.js` → `uaaDomain`
+- `srv/lib/destinations.js` → `_setLookup`
+- `srv/lib/destinations.js` → `_setListLookup`
+- `srv/lib/destinations.js` → `_setServiceToken`
+- `srv/lib/destinations.js` → `_setUaaDomain`
+- `srv/lib/job-queue.js` → `TABLE`
+- `srv/lib/job-queue.js` → `getById`
+- `srv/lib/messages.js` → `_resetForTests`
+- `srv/lib/platform-reader.js` → `T_TENANT_SETTINGS`
+- `srv/lib/referential-integrity.js` → `COMPOSITION_KEPT`
+- `srv/lib/retention.js` → `RETENTION_EXEMPT`
+- `srv/lib/system-types.js` → `assertCatalogTranslated`
+- `srv/lib/tenant-storage.js` → `_setClient`
+- `srv/lib/tenant-storage.js` → `_resetClient`
+
+### E2. SÓ-TESTE — nenhum consumidor de produção; só suítes o chamam (0)
+
+### E3. INTERNOS — exportados sem consumidor externo, usados só dentro do módulo (94)
+
+### E4. Por arquivo — exports sem consumidor de produção (E1 + E2 + E3)
+
+| arquivo | exports | sem consumidor de produção | mortos | só-teste | internos |
+|---|---|---|---|---|---|
+| `srv/connectors/normalize.js` | 13 | 8 | 0 | 0 | 8 |
+| `srv/lib/notify/digest.js` | 11 | 8 | 0 | 0 | 8 |
+| `srv/lib/ai/analysis-planner.js` | 16 | 7 | 0 | 0 | 7 |
+| `srv/lib/ai/context-builder-scoped.js` | 15 | 6 | 0 | 0 | 6 |
+| `srv/lib/destinations.js` | 15 | 6 | 5 | 0 | 1 |
+| `srv/lib/referential-integrity.js` | 10 | 6 | 1 | 0 | 5 |
+| `srv/lib/rule-evaluator.js` | 9 | 6 | 0 | 0 | 6 |
+| `srv/lib/extract/exporter.js` | 9 | 4 | 0 | 0 | 4 |
+| `srv/lib/job-queue.js` | 13 | 4 | 2 | 0 | 2 |
+| `srv/connectors/check.js` | 4 | 3 | 0 | 0 | 3 |
+| `srv/lib/content-packs.js` | 15 | 3 | 1 | 0 | 2 |
+| `srv/lib/credit.js` | 8 | 3 | 0 | 0 | 3 |
+| `srv/lib/i18n-content.js` | 6 | 3 | 0 | 0 | 3 |
+| `srv/lib/pack-sync.js` | 8 | 3 | 0 | 0 | 3 |
+| `srv/lib/retention.js` | 7 | 3 | 1 | 0 | 2 |
+| `srv/lib/system-types.js` | 9 | 3 | 1 | 0 | 2 |
+| `srv/lib/tenant-storage.js` | 13 | 3 | 2 | 0 | 1 |
+| `mtx/sidecar/lib/lifecycle.js` | 5 | 3 | 0 | 0 | 3 |
+| `srv/connectors/scan.js` | 6 | 2 | 0 | 0 | 2 |
+| `srv/lib/ai/orchestration.js` | 5 | 2 | 1 | 0 | 1 |
+| `srv/lib/errors.js` | 70 | 2 | 0 | 0 | 2 |
+| `srv/lib/extract/excel.js` | 4 | 2 | 0 | 0 | 2 |
+| `srv/lib/messages.js` | 3 | 2 | 1 | 0 | 1 |
+| `srv/lib/notify/mail-channel.js` | 3 | 2 | 0 | 0 | 2 |
+| `srv/lib/rule-attributes.js` | 4 | 2 | 0 | 0 | 2 |
+| `srv/connectors/index.js` | 2 | 1 | 1 | 0 | 0 |
+| `srv/connectors/push.js` | 5 | 1 | 0 | 0 | 1 |
+| `srv/connectors/watchdog.js` | 2 | 1 | 0 | 0 | 1 |
+| `srv/lib/aggregate-matcher.js` | 10 | 1 | 0 | 0 | 1 |
+| `srv/lib/ai/metering.js` | 4 | 1 | 0 | 0 | 1 |
+| `srv/lib/ai/resource-groups.js` | 2 | 1 | 1 | 0 | 0 |
+| `srv/lib/classifier.js` | 3 | 1 | 0 | 0 | 1 |
+| `srv/lib/matrices.js` | 8 | 1 | 0 | 0 | 1 |
+| `srv/lib/notify/renderer.js` | 2 | 1 | 0 | 0 | 1 |
+| `srv/lib/notify/sanitize.js` | 4 | 1 | 0 | 0 | 1 |
+| `srv/lib/platform-reader.js` | 3 | 1 | 1 | 0 | 0 |
+| `srv/lib/rule-definition.js` | 2 | 1 | 0 | 0 | 1 |
+| `srv/lib/tenant-identifiers.js` | 3 | 1 | 0 | 0 | 1 |
+| `srv/worker/health.js` | 2 | 1 | 0 | 0 | 1 |
+| `srv/worker/index.js` | 1 | 1 | 0 | 0 | 1 |
+| `mtx/sidecar/lib/platform.js` | 11 | 1 | 0 | 0 | 1 |
+
+## F. Suítes — top 15 por linhas
+
+
+## G. Working tree — arquivos das pastas medidas fora do HEAD
+
+
+MUTANTE
+
+[medir-risco] self-test FALHOU — 1 convenção(ões).
+FAIL  git: comando real desliga travas opcionais
+      esperado ["--no-optional-locks","status","--porcelain"]
+      obtido   ["status","--porcelain"]

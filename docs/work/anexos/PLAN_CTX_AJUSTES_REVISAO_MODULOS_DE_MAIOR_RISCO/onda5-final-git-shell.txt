@@ -1,0 +1,17 @@
+git : fatal: detected dubious ownership in repository at 'C:/Users/Vinicius/OneDrive - MAV Soluções/Projetos GIT - 
+MAV/mav-context-engine-shell'
+At line:2 char:250
++ ... md -Tail 6; git --no-optional-locks -C '../mav-context-engine-shell'  ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (fatal: detected...t-engine-shell':String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+'C:/Users/Vinicius/OneDrive - MAV Soluções/Projetos GIT - MAV/mav-context-engine-shell' is owned by:
+	DESKTOP-DUL6OLM/Vinicius (S-1-5-21-4021828764-449058016-3910422117-1001)
+but the current user is:
+	DESKTOP-DUL6OLM/CodexSandboxOffline (S-1-5-21-4021828764-449058016-3910422117-1003)
+To add an exception for this directory, call:
+
+	git config --global --add safe.directory 'C:/Users/Vinicius/OneDrive - MAV Soluções/Projetos GIT - 
+MAV/mav-context-engine-shell'
+PROCESS_EXIT=128

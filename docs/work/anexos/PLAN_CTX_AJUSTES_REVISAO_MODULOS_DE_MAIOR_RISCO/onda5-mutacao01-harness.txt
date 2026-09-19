@@ -1,0 +1,29 @@
+
+
+ETAPA 9 — guarda 01, §4.3.1: aceitar unref como watchdog.
+Cópia C:\Users\Vinicius\AppData\Local\Temp\ctx-onda5-mutacao01-1z5XX8
+Backup C:\Users\Vinicius\AppData\Local\Temp\ctx-onda5-backup01-7W59UK
+
+baseline da árvore real | exit 0
+[check-harness] self-test OK — 6 fixtures, 2 violações detectadas e 4 controles limpos
+[check-harness] OK — 69 suíte(s): todas fecham, e todo boot cds.test tem cão de guarda que segura o processo.
+
+controle negativo: 40 suítes com fecho | exit 0
+[check-harness] self-test OK — 6 fixtures, 2 violações detectadas e 4 controles limpos
+[check-harness] OK — 40 suíte(s): todas fecham, e todo boot cds.test tem cão de guarda que segura o processo.
+
+produto com unref no boot e clearTimeout, guarda intacta | exit 1
+[check-harness] self-test OK — 6 fixtures, 2 violações detectadas e 4 controles limpos
+[check-harness] 1 violação(ões) em 40 suíte(s):
+  test/test-00.js:3: o timer de boot usa .unref() — um timer sem referência deixa o processo sair 0 com promessa pendente — guarde o timer (let CAO_BOOT = setTimeout(...)) e limpe com clearTimeout(CAO_BOOT) depois do try/catch do boot
+
+mutação no check: desliga apenas a recusa de unref, árvore real | exit 0
+[check-harness] self-test OK — 6 fixtures, 2 violações detectadas e 4 controles limpos
+[check-harness] OK — 69 suíte(s): todas fecham, e todo boot cds.test tem cão de guarda que segura o processo.
+
+mutação no check e produto com unref, clearTimeout preservado | exit 0
+[check-harness] self-test OK — 6 fixtures, 2 violações detectadas e 4 controles limpos
+[check-harness] OK — 40 suíte(s): todas fecham, e todo boot cds.test tem cão de guarda que segura o processo.
+
+Restauração exata: true; fonte viva intacta: true
+Veredito: MUTAÇÃO SOBREVIVEU — novo finding crítico; PARAR.

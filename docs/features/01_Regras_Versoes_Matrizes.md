@@ -50,7 +50,12 @@ A separação regra × matriz resolve a dor de "editei uma condição e mudei o 
 - **Achado é por (evento, regra, matriz)**: o mesmo evento casando com a mesma regra em duas matrizes gera **dois achados** — deliberado, cada matriz tem seu público e seu relatório.
 - **Cada regra é avaliada só nas fontes do tipo que ela declara.** Numa varredura de Audit Log, as regras marcadas para eventos do Cloud Foundry ficam de fora, e vice-versa; regra sem fonte declarada é avaliada em todas. Quando o produto não sabe o tipo da fonte, avalia tudo — deixar de detectar por causa de um filtro é pior que avaliar a mais.
 - **A fonte da regra é conteúdo, não interruptor**: trocá-la só muda a detecção depois de publicar a regra e a matriz. Vincular uma regra a uma matriz restrita a outro tipo de fonte é recusado na hora, porque ali ela nunca seria avaliada.
-- Versão publicada é **imutável**; reverter é republicar conteúdo anterior como versão nova.
+- Versão publicada é **imutável**; reverter é republicar conteúdo anterior como versão nova — e o conteúdo antigo é conferido contra o vocabulário de hoje antes de voltar a valer, para que uma versão revertida nunca nasça muda.
+- **A leitura de uma regra não depende de quem a lê.** O servidor descreve a definição: se é válida (e qual nó recusou, quando não é), um resumo legível no idioma do pedido e os atributos que ela lê do evento. Nenhuma tela reimplementa a linguagem, então um operador novo aparece em todas de uma vez.
+- **Simular pode explicar por quê.** Além de quantos eventos casaram, a simulação devolve, sob pedido, a condição avaliada nó a nó: quais atributos existiam no evento e o que cada parte da condição respondeu. Valores do evento nunca entram nessa explicação — o catálogo marca quais atributos são dado pessoal, e mostrar valor é decisão de quem constrói a tela.
+- **O aviso pode ser por ator, não só por regra.** Uma regra pode declarar quais atributos do evento formam a chave de supressão: com o ator na chave, duas pessoas diferentes disparando a mesma regra na mesma hora geram dois avisos, e cada uma só é silenciada na própria repetição. Sem isso, a primeira silenciaria a segunda. Cada matriz pode desligar essa granularidade no seu vínculo sem mexer na regra que as outras usam — lista vazia é uma escolha, não ausência de escolha.
+- **A política diz de onde veio cada valor.** Criticidade, aviso, cooldown e chave de supressão chegam à tela com a procedência: ajustado neste vínculo, herdado da regra, ou padrão do produto. Sem isso, o operador não sabe o que muda ao limpar um ajuste.
+- **Dá para simular antes de existir dado.** A simulação aceita uma amostra de eventos colada no próprio pedido, e responde sem consultar a base — é como se experimenta uma regra recém-escrita. E a matriz inteira pode ser simulada numa fonte antes de ser ativada, mostrando por regra quantos achados sairiam, quantos seriam avisados e quantos a supressão engoliria.
 
 ## Onde vive tecnicamente (ponte)
 
@@ -78,7 +83,7 @@ _Sem itens registrados._
 
 ### Planos futuros
 
-_Sem itens registrados._
+- **Autoria completa nas telas** — construtor de condição composta, editor JSON com diff, e os vínculos da matriz mostrando condição legível e política efetiva: entrega E3 do mesmo master.
 
 ### Fora do escopo deste documento
 

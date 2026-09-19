@@ -1,0 +1,6 @@
+[check-shared] self-test OK — TC-N15-DUPLICATA e TC-N19-FRAGMENTO-LOCAL detectadas; controles negativos limpos
+[check-shared] 9 app(s) × 21 arquivo(s) compartilhado(s) · 28 método(s) no core · 11 classe(s) no base.css · 10 override(s) declarado(s) · 11406 linha(s) de controllers conferidas
+[check-shared] FALHA — 1 problema(s):
+    ctx-sources: ext/controller/N15B.js:1: helper 'recarregar' equivalente a ext/controller/N15A.js:1 — mova a sede para ext/lib ou BaseController do app
+
+PROCESS_EXIT=1

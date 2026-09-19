@@ -86,6 +86,8 @@ Só o que vigora. As substituídas estão logo abaixo, em **Arquivadas**.
 | [0036](ADR-0036-contagem-exactly-once-livro-de-contribuicoes.md) | Contagem exactly-once por livro de contribuições: unicidade (matriz, regra, evento), decisão por travessia derivada do livro; exclusão mútua é só otimização | Aceita |
 | [0037](ADR-0037-motor-de-ia-embarcado-e-canal-de-agente.md) | Motor de IA embarcado é o produto; copiloto, catálogo e agente de terceiro são canal de distribuição (A2A/MCP) sobre o mesmo motor | Aceita |
 | [0038](ADR-0038-conversa-persistida-turno-deterministico.md) | Diálogo de IA vive no servidor como conversa auditável de escopo declarado; cada turno remonta o contexto por código e trata texto do usuário como dado | Aceita |
+| [0039](ADR-0039-motor-agnostico-e-adaptadores-de-eventos.md) | Motor independente de origem, adaptadores por contrato e registros derivados | Aceita |
+| [0040](ADR-0040-apuracao-de-consumo-nas-fronteiras-de-execucao.md) | Apuração de consumo nas fronteiras de execução (job, política, canal); a tarifa versionada decide o que é cobrado — apurado ≠ cobrado | Proposta |
 
 ### Arquivadas (`archived/`)
 

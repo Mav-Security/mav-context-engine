@@ -4,7 +4,7 @@
 // TC-GC-7 — units dos helpers de módulo de `srv/service.js`, com os RAMOS DE
 // ERRO incluídos.
 //
-// `srv/service.js` tem ~2.000 linhas e ~37 handlers, e nenhuma suíte dedicada:
+// `srv/service.js` concentra handlers, e esta suíte dedicada cobre seus helpers:
 // a cobertura vinha só de integração, que exercita o caminho feliz. Os helpers
 // de módulo são justamente onde mora a classe de defeito que essa cobertura não
 // pega — leitura de token, parsing de env, conversão de instante, resolução de

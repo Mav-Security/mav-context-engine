@@ -1,0 +1,108 @@
+Prova externa das 12 sondas criadas antes das guardas.
+
+check-ancoras | baseline exit 0 | sondas exit 1
+[check-ancoras] self-test OK — 2 mutação(ões) detectada(s), 3 controle(s) negativo(s) limpo(s)
+[check-ancoras] 178 fonte(s) e normas coletadas
+[check-ancoras] OK — âncoras numéricas conferem o símbolo
+[check-ancoras] self-test OK — 2 mutação(ões) detectada(s), 3 controle(s) negativo(s) limpo(s)
+[check-ancoras] 184 fonte(s) e normas coletadas
+[check-ancoras] FALHA — 18 problema(s):
+    apps/ctx-copilot/webapp/controller/Copilot.controller.js:39: âncora 'service/Api.js:331' não confere o símbolo (ausente) — cite por símbolo, ou declare (símbolo) imediatamente após a âncora e confira a linha
+    apps/ctx-copilot/webapp/controller/Copilot.controller.js:1609: âncora 'shared/base-controller-core.js:546' não confere o símbolo (ausente) — cite por símbolo, ou declare (símbolo) imediatamente após a âncora e confira a linha
+    apps/ctx-copilot/webapp/controller/Copilot.controller.js:1647: âncora 'shared/base-controller-core.js:546' não confere o símbolo (ausente) — cite por símbolo, ou declare (símbolo) imediatamente após a âncora e confira a linha
+    apps/ctx-copilot/webapp/view/fragments/StatsDialog.fragment.xml:24: âncora 'shared/base-controller-core.js:546' não confere o símbolo (ausente) — cite por símbolo, ou declare (símbolo) imediatamente após a âncora e confira a linha
+    apps/ctx-onboarding/webapp/controller/BaseController.js:20: âncora 'Wizard.controller.js:4' não confere o símbolo (ausente) — cite por símbolo, ou declare (símbolo) imediatamente após a âncora e confira a linha
+    apps/ctx-onboarding/webapp/model/models.js:184: âncora 'ctx-matrices/webapp/controller/MatrixObjectPage.controller.js:430,784' não confere o símbolo (ausente) — cite por símbolo, ou declare (símbolo) imediatamente após a âncora e confira a linha
+    apps/ctx-onboarding/webapp/model/models.js:220: âncora 'apps/ctx-matrices/webapp/controller/MatrixObjectPage.controller.js:1' não confere o símbolo setSizeLimit — cite por símbolo, ou declare (símbolo) imediatamente após a âncora e confira a linha
+    apps/ctx-sources/webapp/ext/lib/nav.js:57: âncora 'sap/fe/core/controllerextensions/Routing-dbg.js:114' não confere o símbolo (ausente) — cite por símbolo, ou declare (símbolo) imediatamente após a âncora e confira a linha
+    docs/qualidade-ui.md:169: âncora 'Wizard.view.xml:310' não confere o símbolo (ausente) — cite por símbolo, ou declare (símbolo) imediatamente após a âncora e confira a linha
+    docs/qualidade-ui.md:170: âncora 'ctx-rules/RuleObjectPage.view.xml:386' não confere o símbolo (ausente) — cite por símbolo, ou declare (símbolo) imediatamente após a âncora e confira a linha
+    docs/qualidade-ui.md:479: âncora 'apps/ctx-onboarding/webapp/view/Wizard.view.xml:1' não confere o símbolo IllustratedMessage — cite por símbolo, ou declare (símbolo) imediatamente após a âncora e confira a linha
+    docs/plano-padronizacao-ui.md:77: âncora 'ctx-onboarding/webapp/view/Wizard.view.xml:15' não confere o símbolo (ausente) — cite por símbolo, ou declare (símbolo) imediatamente após a âncora e confira a linha
+    docs/plano-padronizacao-ui.md:78: âncora 'ctx-matrices/webapp/view/fragments/EditBindingDialog.fragment.xml:82' não confere o símbolo (ausente) — cite por símbolo, ou declare (símbolo) imediatamente após a âncora e confira a linha
+    docs/plano-padronizacao-ui.md:79: âncora 'ctx-admin/webapp/view/Admin.view.xml:249' não confere o símbolo (ausente) — cite por símbolo, ou declare (símbolo) imediatamente após a âncora e confira a linha
+    docs/plano-padronizacao-ui.md:79: âncora 'ctx-rules/webapp/view/RulesList.view.xml:99' não confere o símbolo (ausente) — cite por símbolo, ou declare (símbolo) imediatamente após a âncora e confira a linha
+    docs/plano-padronizacao-ui.md:80: âncora 'ctx-onboarding/webapp/controller/Wizard.controller.js:936' não confere o símbolo (ausente) — cite por símbolo, ou declare (símbolo) imediatamente após a âncora e confira a linha
+    docs/plano-padronizacao-ui.md:81: âncora 'ctx-sources/webapp/css/style.css:16' não confere o símbolo (ausente) — cite por símbolo, ou declare (símbolo) imediatamente após a âncora e confira a linha
+    docs/plano-padronizacao-ui.md:147: âncora 'ctx-rules/webapp/view/RuleObjectPage.view.xml:386' não confere o símbolo (ausente) — cite por símbolo, ou declare (símbolo) imediatamente após a âncora e confira a linha
+B103 | detectada | docs/qualidade-ui.md
+B105 | detectada | apps/ctx-onboarding/webapp/model/models.js
+
+check-modelo-sem-leitor | baseline exit 0 | sondas exit 1
+[check-modelo-sem-leitor] self-test OK — 5 mutação(ões) detectada(s), 3 controle(s) negativo(s) limpo(s)
+[check-modelo-sem-leitor] 117 fonte(s) JS/XML
+[check-modelo-sem-leitor] OK — escritas e projeções literais têm leitor
+[check-modelo-sem-leitor] self-test OK — 5 mutação(ões) detectada(s), 3 controle(s) negativo(s) limpo(s)
+[check-modelo-sem-leitor] 123 fonte(s) JS/XML
+[check-modelo-sem-leitor] FALHA — 31 problema(s):
+    apps/ctx-matrices/webapp/Component.js:71: caminho '/canTenantAdmin' escrito sem leitor — remova a escrita, dê-lhe binding/leitura, ou declare MODELO-SEM-LEITOR: motivo ao lado
+    apps/ctx-matrices/webapp/Component.js:72: caminho '/scopesLoaded' escrito sem leitor — remova a escrita, dê-lhe binding/leitura, ou declare MODELO-SEM-LEITOR: motivo ao lado
+    apps/ctx-onboarding/webapp/controller/Sonda128.js:1: caminho '/naoLido128' escrito sem leitor — remova a escrita, dê-lhe binding/leitura, ou declare MODELO-SEM-LEITOR: motivo ao lado
+    apps/ctx-onboarding/webapp/controller/Sonda129.js:1: campo 'sondaSemLeitor129' no $select sem leitor — remova a projeção sem uso, dê-lhe leitor, ou declare SELECT-SEM-LEITOR: motivo ao lado
+    apps/ctx-onboarding/webapp/controller/Wizard.controller.js:478: caminho '/systemMode' escrito sem leitor — remova a escrita, dê-lhe binding/leitura, ou declare MODELO-SEM-LEITOR: motivo ao lado
+    apps/ctx-onboarding/webapp/controller/Wizard.controller.js:1263: caminho '/installDone' escrito sem leitor — remova a escrita, dê-lhe binding/leitura, ou declare MODELO-SEM-LEITOR: motivo ao lado
+    apps/ctx-onboarding/webapp/controller/Wizard.controller.js:1264: caminho '/installText' escrito sem leitor — remova a escrita, dê-lhe binding/leitura, ou declare MODELO-SEM-LEITOR: motivo ao lado
+    apps/ctx-onboarding/webapp/controller/Wizard.controller.js:1271: caminho '/installDone' escrito sem leitor — remova a escrita, dê-lhe binding/leitura, ou declare MODELO-SEM-LEITOR: motivo ao lado
+    apps/ctx-onboarding/webapp/controller/Wizard.controller.js:1272: caminho '/installText' escrito sem leitor — remova a escrita, dê-lhe binding/leitura, ou declare MODELO-SEM-LEITOR: motivo ao lado
+    apps/ctx-onboarding/webapp/controller/Wizard.controller.js:1315: caminho '/editSourceId' escrito sem leitor — remova a escrita, dê-lhe binding/leitura, ou declare MODELO-SEM-LEITOR: motivo ao lado
+    apps/ctx-onboarding/webapp/controller/Wizard.controller.js:1607: caminho '/installDone' escrito sem leitor — remova a escrita, dê-lhe binding/leitura, ou declare MODELO-SEM-LEITOR: motivo ao lado
+    apps/ctx-onboarding/webapp/controller/Wizard.controller.js:1608: caminho '/installText' escrito sem leitor — remova a escrita, dê-lhe binding/leitura, ou declare MODELO-SEM-LEITOR: motivo ao lado
+    apps/ctx-onboarding/webapp/controller/Wizard.controller.js:1609: caminho '/matrixMissing' escrito sem leitor — remova a escrita, dê-lhe binding/leitura, ou declare MODELO-SEM-LEITOR: motivo ao lado
+    apps/ctx-onboarding/webapp/controller/Wizard.controller.js:1676: caminho '/matrixMissing' escrito sem leitor — remova a escrita, dê-lhe binding/leitura, ou declare MODELO-SEM-LEITOR: motivo ao lado
+    apps/ctx-onboarding/webapp/controller/Wizard.controller.js:1673: campo 'description' no $select sem leitor — remova a projeção sem uso, dê-lhe leitor, ou declare SELECT-SEM-LEITOR: motivo ao lado
+    apps/ctx-onboarding/webapp/controller/Wizard.controller.js:1673: campo 'status' no $select sem leitor — remova a projeção sem uso, dê-lhe leitor, ou declare SELECT-SEM-LEITOR: motivo ao lado
+    apps/ctx-onboarding/webapp/controller/Wizard.controller.js:1673: campo 'publishedVersion' no $select sem leitor — remova a projeção sem uso, dê-lhe leitor, ou declare SELECT-SEM-LEITOR: motivo ao lado
+    apps/ctx-onboarding/webapp/controller/Wizard.controller.js:1673: campo 'origin' no $select sem leitor — remova a projeção sem uso, dê-lhe leitor, ou declare SELECT-SEM-LEITOR: motivo ao lado
+    apps/ctx-onboarding/webapp/controller/Wizard.controller.js:1986: campo 'kind' no $select sem leitor — remova a projeção sem uso, dê-lhe leitor, ou declare SELECT-SEM-LEITOR: motivo ao lado
+    apps/ctx-onboarding/webapp/controller/Wizard.controller.js:1986: campo 'createdAt' no $select sem leitor — remova a projeção sem uso, dê-lhe leitor, ou declare SELECT-SEM-LEITOR: motivo ao lado
+    apps/ctx-onboarding/webapp/controller/Wizard.controller.js:1986: campo 'windowFrom' no $select sem leitor — remova a projeção sem uso, dê-lhe leitor, ou declare SELECT-SEM-LEITOR: motivo ao lado
+    apps/ctx-onboarding/webapp/controller/Wizard.controller.js:1986: campo 'windowTo' no $select sem leitor — remova a projeção sem uso, dê-lhe leitor, ou declare SELECT-SEM-LEITOR: motivo ao lado
+    apps/ctx-rules/webapp/controller/RuleObjectPage.controller.js:390: caminho '/typeHasNoSource' escrito sem leitor — remova a escrita, dê-lhe binding/leitura, ou declare MODELO-SEM-LEITOR: motivo ao lado
+    apps/ctx-rules/webapp/controller/RuleObjectPage.controller.js:467: caminho '/managedContent' escrito sem leitor — remova a escrita, dê-lhe binding/leitura, ou declare MODELO-SEM-LEITOR: motivo ao lado
+    apps/ctx-rules/webapp/controller/RuleObjectPage.controller.js:494: caminho '/liveMatrixCount' escrito sem leitor — remova a escrita, dê-lhe binding/leitura, ou declare MODELO-SEM-LEITOR: motivo ao lado
+    apps/ctx-rules/webapp/controller/RuleObjectPage.controller.js:495: caminho '/staleMatrixCount' escrito sem leitor — remova a escrita, dê-lhe binding/leitura, ou declare MODELO-SEM-LEITOR: motivo ao lado
+    apps/ctx-rules/webapp/controller/RulesList.controller.js:295: caminho '/total' escrito sem leitor — remova a escrita, dê-lhe binding/leitura, ou declare MODELO-SEM-LEITOR: motivo ao lado
+    apps/ctx-rules/webapp/controller/RulesList.controller.js:296: caminho '/shown' escrito sem leitor — remova a escrita, dê-lhe binding/leitura, ou declare MODELO-SEM-LEITOR: motivo ao lado
+    apps/ctx-rules/webapp/controller/Sonda130.js:1: caminho '/totalSonda130' escrito sem leitor — remova a escrita, dê-lhe binding/leitura, ou declare MODELO-SEM-LEITOR: motivo ao lado
+    apps/ctx-rules/webapp/controller/Sonda130.js:1: caminho '/shownSonda130' escrito sem leitor — remova a escrita, dê-lhe binding/leitura, ou declare MODELO-SEM-LEITOR: motivo ao lado
+    apps/ctx-rules/webapp/controller/Sonda131.js:1: caminho '/typeHasNoSourceSonda131' escrito sem leitor — remova a escrita, dê-lhe binding/leitura, ou declare MODELO-SEM-LEITOR: motivo ao lado
+B128 | detectada | apps/ctx-onboarding/webapp/controller/Sonda128.js
+B129 | detectada | apps/ctx-onboarding/webapp/controller/Sonda129.js
+B130 | detectada | apps/ctx-rules/webapp/controller/Sonda130.js
+B131 | detectada | apps/ctx-rules/webapp/controller/Sonda131.js
+
+check-amd-unused | baseline exit 0 | sondas exit 1
+[check-amd-unused] self-test OK — 3 mutação(ões) detectada(s), 2 controle(s) negativo(s) limpo(s)
+[check-amd-unused] 66 fonte(s) JS canônica(s)
+[check-amd-unused] OK — toda dependência AMD nomeada tem consumidor
+[check-amd-unused] self-test OK — 3 mutação(ões) detectada(s), 2 controle(s) negativo(s) limpo(s)
+[check-amd-unused] 72 fonte(s) JS canônica(s)
+[check-amd-unused] FALHA — 1 problema(s):
+    apps/ctx-onboarding/webapp/controller/Sonda144.js:1: dependência AMD 'sap/ui/model/json/JSONModel' (JSONModel) sem uso — remova a dependência e o parâmetro, ou declare AMD-EFEITO-COLATERAL: motivo ao lado
+B144 | detectada | apps/ctx-onboarding/webapp/controller/Sonda144.js
+
+check-membros-sem-uso | baseline exit 0 | sondas exit 1
+[check-membros-sem-uso] self-test OK — 4 mutação(ões) detectada(s), 5 controle(s) negativo(s) limpo(s)
+[check-membros-sem-uso] 103 fonte(s) JS canônica(s)
+[check-membros-sem-uso] OK — superfícies observáveis têm consumidor
+[check-membros-sem-uso] self-test OK — 4 mutação(ões) detectada(s), 5 controle(s) negativo(s) limpo(s)
+[check-membros-sem-uso] 76 fonte(s) JS canônica(s)
+[check-membros-sem-uso] FALHA — 13 problema(s):
+    apps/ctx-admin/webapp/service/Api.js:169: membro só para teste '_resetToken' sem leitor — remova a superfície, dê-lhe um consumidor, ou declare MEMBRO-SEM-LEITOR: motivo ao lado
+    apps/ctx-copilot/webapp/service/Api.js:434: membro só para teste '_resetToken' sem leitor — remova a superfície, dê-lhe um consumidor, ou declare MEMBRO-SEM-LEITOR: motivo ao lado
+    apps/ctx-matrices/webapp/service/Backend.js:230: membro só para teste '_resetToken' sem leitor — remova a superfície, dê-lhe um consumidor, ou declare MEMBRO-SEM-LEITOR: motivo ao lado
+    apps/ctx-onboarding/webapp/service/Api.js:204: membro só para teste '_resetToken' sem leitor — remova a superfície, dê-lhe um consumidor, ou declare MEMBRO-SEM-LEITOR: motivo ao lado
+    apps/ctx-onboarding/webapp/service/Sonda151.js:1: membro só para teste '_resetTokenSonda151' sem leitor — remova a superfície, dê-lhe um consumidor, ou declare MEMBRO-SEM-LEITOR: motivo ao lado
+    apps/ctx-rules/webapp/model/backend.js:287: membro só para teste '_resetToken' sem leitor — remova a superfície, dê-lhe um consumidor, ou declare MEMBRO-SEM-LEITOR: motivo ao lado
+    apps/shared/odata-transport.js:166: membro só para teste 'resetToken' sem leitor — remova a superfície, dê-lhe um consumidor, ou declare MEMBRO-SEM-LEITOR: motivo ao lado
+    apps/shared/user-scopes.js:100: membro só para teste '_reset' sem leitor — remova a superfície, dê-lhe um consumidor, ou declare MEMBRO-SEM-LEITOR: motivo ao lado
+    tools/sonda147.js:1: campo registrado 'campoSemLeitor147' sem leitor — remova a superfície, dê-lhe um consumidor, ou declare MEMBRO-SEM-LEITOR: motivo ao lado
+    tools/sonda148.js:1: campo registrado 'fragmentoSonda148' sem leitor — remova a superfície, dê-lhe um consumidor, ou declare MEMBRO-SEM-LEITOR: motivo ao lado
+    tools/sonda148.js:1: variável coletada 'oDlg' sem leitor — remova a superfície, dê-lhe um consumidor, ou declare MEMBRO-SEM-LEITOR: motivo ao lado
+    tools/sonda150.js:1: método de dublê 'ctxonboarding/service/Api.getBase' sem leitor — remova a superfície, dê-lhe um consumidor, ou declare MEMBRO-SEM-LEITOR: motivo ao lado
+    tools/sonda152.js:1: variável coletada 'nLinhasSonda152' sem leitor — remova a superfície, dê-lhe um consumidor, ou declare MEMBRO-SEM-LEITOR: motivo ao lado
+B147 | detectada | tools/sonda147.js
+B148 | detectada | tools/sonda148.js
+B150 | detectada | tools/sonda150.js
+B151 | detectada | apps/ctx-onboarding/webapp/service/Sonda151.js
+B152 | detectada | tools/sonda152.js

@@ -263,6 +263,14 @@ entity Rules : cuid, managed {
   // opcional; os dois filtros compõem por E.
   connectorType      : String(30);
   cooldownMinutes    : Integer not null default 60;    // definição; supressão é F5
+  // CHAVE DE SUPRESSÃO POR ATRIBUTOS (master E2). JSON array de chaves do
+  // catálogo (`listRuleAttributes`), até 10 — ex.: ["actorId"]. Com ela, a
+  // janela de cooldown é POR COMBINAÇÃO DE VALORES desses atributos (dois
+  // atores distintos não se silenciam); sem ela (NULL ou []), a janela é por
+  // regra/fonte/matriz, como sempre foi (`CooldownStates`). É CONTEÚDO: viaja
+  // na versão publicada e no snapshot da matriz, imutável em regra de pack —
+  // mudar a chave exige republicar, como qualquer edição de condição.
+  suppressionKeyFields : String(1000);
   notify             : Boolean not null default true;  // definição; entrega é F5
   enabled            : Boolean not null default true;
   origin             : RuleOrigin not null default 'USER';
@@ -368,6 +376,10 @@ entity MatrixRules {
       criticalityOverride     : Criticality;
       notifyOverride          : Boolean;
       cooldownMinutesOverride : Integer;
+      // Override da chave de supressão por vínculo (mesmo regime dos demais):
+      // NULL herda a chave da regra; '[]' EXPLÍCITO desliga os atributos neste
+      // vínculo (chave legada) — lista vazia é valor, não ausência.
+      suppressionKeyFieldsOverride : String(1000);
 }
 
 /**
@@ -603,7 +615,9 @@ entity Notifications : cuid {
 }
 
 /**
- * Cooldown por (regra, fonte) — a ÚNICA supressão automática do produto (P3).
+ * Cooldown por (regra, fonte, matriz) — a supressão SEM atributos: a chave
+ * legada, usada por toda regra cuja política efetiva não escolhe atributos
+ * (master E2; a irmã por atributos é `SuppressionStates`, abaixo).
  * Arma no primeiro match notificável; enquanto `suppressUntil` for futuro, os
  * matches seguintes viram `Findings SUPPRESSED` (visíveis, sem notificar).
  */
@@ -617,6 +631,31 @@ entity CooldownStates {
   // lhe diz respeito. Repetir o aviso quando a mesma regra vive em duas
   // matrizes é o comportamento CORRETO: são dois públicos distintos.
   key matrix        : Association to RuleMatrices;
+      suppressUntil : Timestamp not null;
+}
+
+/**
+ * Supressão por ATRIBUTOS (master E2) — a janela de cooldown de UMA combinação
+ * de valores dos atributos escolhidos, por regra, fonte e matriz. Irmã de
+ * `CooldownStates`, que continua sendo a chave sem atributos: a regra decide
+ * qual das duas usa pela política efetiva (`matrices.effectiveSuppressionKeyFields`).
+ *
+ * `attributeHash` é SHA-256 dos valores canonizados (`suppression.attributeHashOf`,
+ * a MESMA canonização do `groupBy` da agregação) — a tabela nunca guarda o valor
+ * (dado pessoal do catálogo não pode virar coluna de estado).
+ *
+ * Ciclo de vida: nasce/renova por UPSERT no classificador quando um achado
+ * NOTIFICÁVEL passa; vale enquanto `suppressUntil` for futuro; vencida é
+ * indistinguível de ausente para o único leitor (o classificador só carrega
+ * `suppressUntil > agora`) e sai pela varredura de retenção (`RETENTION_OWNED`,
+ * `unit: 'expiry'`) — nunca pela agregação nem por TTL cego. Mudar a chave da
+ * regra muda o hash: a linha antiga não é mais consultada, vence e sai.
+ */
+entity SuppressionStates {
+  key rule          : Association to Rules;
+  key source        : Association to Sources;
+  key matrix        : Association to RuleMatrices;
+  key attributeHash : String(64);
       suppressUntil : Timestamp not null;
 }
 
@@ -698,8 +737,9 @@ entity AggregateContributions {
 /**
  * Exclusão mútua POR FONTE do estágio de classificação (ADR-0036 r.3).
  *
- * É OTIMIZAÇÃO, nunca correção: a exatidão da contagem vem do livro acima. Sem
- * lease adquirível, a classificação segue — mais lenta, nunca errada.
+ * É OTIMIZAÇÃO, nunca correção: a exatidão da contagem vem do livro acima.
+ * Lease detido por outra execução pula esta fonte (`skippedByLease`); só a
+ * falha do mecanismo segue sem lease, mais lenta e sem perder exatidão.
  *
  * `holder` é o fencing: renovação e liberação valem apenas para quem detém.
  * `leaseUntil` no passado = adquirível por outra execução (crash não tranca a
@@ -849,7 +889,8 @@ entity Extractions : cuid, managed {
  */
 entity ObjectRegistry : cuid, managed {
   // DOIS produtores desde a F6b (adendo no ADR-0009 — o ledger continua ÚNICO
-  // de propósito: o janitor, único apagador de bytes, varre UM registro):
+  // de propósito: o janitor é a sede da exclusão por expiração e varre UM
+  // registro; a sonda avançada de arquivo apaga apenas seu próprio objeto):
   //   • EXTRAÇÃO (F6): `extraction` preenchida, campos de janela nulos;
   //   • ARQUIVO  (F6b): `extraction` NULA, `source`+`windowFrom/To`+
   //     `recordCount` preenchidos. Idempotência do arquivo =
@@ -890,9 +931,10 @@ entity ObjectAccessLog : cuid {
 }
 
 /**
- * Consumo por período (P8): alimentado pelo executor e lido pela action que
- * recusa acima do teto. Nasce com consumidor real — o enforcement por TIER
- * (FREE × PAID) chega na F8, com o resto do pricing.
+ * Consumo por período (P8): alimentado pelo executor; lido pelo extrato em
+ * `srv/lib/extract/exporter.js` e pelo watch de crédito em `srv/lib/credit.js`.
+ * O teto diário de extrações conta linhas de `Extractions` em `srv/service.js`,
+ * não estas linhas mensais.
  */
 entity ConsumptionCounters {
   key period : String(7);      // 'YYYY-MM'
@@ -1047,12 +1089,14 @@ annotate AiTraces with @assert.unique.cache: [ finding, promptId, promptVersion,
  * outro turno concluiu no meio do caminho — sem ele, dois envios simultâneos da
  * mesma conversa disputariam a mesma posição de sequência.
  *
- * `title` é a 1ª mensagem truncada, nunca uma geração: título por IA custaria
- * uma chamada paga por conversa para valor puramente cosmético.
+ * `title` é gerado por IA no primeiro turno quando `AI_CHAT_TITLE_GENERATED`
+ * está ligado; o default do leitor em `srv/ai-service.js` é `true`. Sem geração,
+ * o fallback é a primeira mensagem truncada.
  *
  * `createdBy`/`createdAt` explícitos (não `managed`) porque o dono é regra de
- * VISIBILIDADE — dono lê e continua; Admin/TenantAdmin leem tudo para auditoria e
- * continuam só as próprias. `modifiedBy`/`modifiedAt` do managed não teriam
+ * VISIBILIDADE — todo papel, inclusive Admin/TenantAdmin, só lê e continua as
+ * próprias conversas nestas projeções (`srv/ai-service.js` filtra `createdBy`).
+ * `modifiedBy`/`modifiedAt` do managed não teriam
  * consumidor: quem responde "última atividade" é `lastAt`, escrito pelo turno.
  *
  * Escopo apagado depois (Source/Matrix removidos) deixa a associação nula e a
@@ -1060,7 +1104,7 @@ annotate AiTraces with @assert.unique.cache: [ finding, promptId, promptVersion,
  * de um cadastro que o cliente tinha o direito de excluir.
  */
 entity AiConversations : cuid {
-  title      : String(120) not null;   // 1ª mensagem do usuário truncada — sem geração extra
+  title      : String(120) not null;   // IA no 1º turno se AI_CHAT_TITLE_GENERATED; senão fallback truncado
   // Escopo declarado na criação — IMUTÁVEL (ADR-0038 r.1); anuláveis de propósito.
   system     : Association to Systems;
   source     : Association to Sources;

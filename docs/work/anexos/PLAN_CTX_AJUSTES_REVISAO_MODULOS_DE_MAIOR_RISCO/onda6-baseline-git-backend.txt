@@ -1,0 +1,91 @@
+ M AGENTS.md
+ M docs/INDEX.md
+ M docs/standards/pitfalls.md
+ M docs/work/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO.md
+ D docs/work/PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_GUARDAS.md
+ M docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/execucao-estado.txt
+ M docs/work/done/DIVIDA_TECNICA_RESOLVIDA.md
+ M scripts/check-alias-quotado.js
+ M scripts/check-autoprova.js
+ M scripts/check-console-logger.js
+ M scripts/check-escrita-em-conector.js
+ M scripts/check-exports-sem-consumidor.js
+ M scripts/check-harness.js
+ M scripts/check-prompt-validacoes.js
+ M scripts/check-tx-fronteira.js
+ M scripts/gen-openapi.js
+ M scripts/lib/guarda.js
+ M scripts/lint-doc-links.js
+ M scripts/medir-risco-revisao.js
+ M test/lib/test-error-contract-sync.js
+ M test/lib/test-guardas-do-repo.js
+ M test/lib/test-retention.js
+?? .agents/
+?? docs/work/PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_NORMA_E_PROSA.md
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda5-a124-sem-git.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda5-complementos-mutacoes.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda5-complementos-resultados.json
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda5-etapa10-gen-index.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda5-etapa10-lint-docs.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda5-etapa11-gen-index.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda5-etapa11-lint-docs.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda5-etapa8-build.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda5-etapa8-membros-primeira.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda5-etapa8-modelo-primeira.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda5-etapa8-probe-base.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda5-etapa8-probe-mutante.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda5-etapa8-runtime.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda5-etapa8-shell-lint.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda5-etapa8-sonda-membros.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda5-etapa8-sondas-antes.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda5-etapa8-sondas-depois.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda5-etapa8-sondas.json
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda5-fg39-mutacao-corrigida.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda5-fg39-reconferencia-shell.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda5-fg39-shell-lint-corrigido.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda5-final-backend-lint.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda5-final-backend-test.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda5-final-csn.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda5-final-git-backend.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda5-final-git-shell.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda5-final-shell-lint.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda5-final-triagem.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda5-final-vereditos.json
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda5-instrumentos-mutacoes.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda5-instrumentos-resultados.json
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda5-mutacao01-harness.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda5-mutacoes.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda5-parada-fg39-lint-docs.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda5-parada-fg40-lint-docs.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda5-provar-complementos.cjs
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda5-provar-instrumentos.cjs
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda5-provar-sondas.cjs
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda5-retomada-build-corrigido.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda5-retomada-build.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda5-retomada-fecho-mutacoes.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda5-retomada-lint-docs.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda5-retomada-selecao-matriz.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda5-retomada-shell-lint-corrigido.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda5-retomada-shell-lint.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda5-retomada-verbos-corrigido.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda5-retomada-verbos-runtime.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda5-revisao-adversarial.md
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda5-sondas-mutacoes.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda5-sondas-raiz.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda5-sondas-resultados.json
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda5-validar-final.cjs
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-baseline-backend-test.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-baseline-csn.sha256
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-baseline-csn.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-baseline-git-backend.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-baseline-git-shell.txt
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-baseline-vereditos.json
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-declaracoes-roster.json
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa0-contrato-divergente.md
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-n7-vereditos-antes.json
+?? docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-validar.cjs
+?? docs/work/done/PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_GUARDAS.md
+warning: unable to access 'C:\Users\Vinicius/.config/git/ignore': Permission denied
+warning: unable to access 'C:\Users\Vinicius/.config/git/ignore': Permission denied
+
+PROCESS_EXIT=0

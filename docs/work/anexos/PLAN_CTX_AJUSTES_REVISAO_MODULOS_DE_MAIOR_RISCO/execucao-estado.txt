@@ -122,3 +122,78 @@ Cadeias no fecho desta sessão:
   shell    npm run check:front / check:deps / check:ws / check:apps  exit 0
   shell    9 apps rebuildados + .mtar regerado (a cadeia webapp/→dist/→mtar
            voltou a fechar depois das edições de i18n)
+
+## ONDA 5 — reconferência da retomada em 2026-09-13
+
+O estado acima é histórico; a branch atual foi reconferida antes da ETAPA 8.
+ETAPAs 0–6 preservadas. ETAPA 7 parcial. ETAPAs 8–11 não iniciadas.
+F-G31 corrigido com autorização do operador: ESLint exit 0.
+F-G31b corrigido: i18n 1252 chaves, OK; nove apps e MTAR reconstruídos,
+check-dist exit 0. test-models-onboarding: sete casos, zero falhas.
+F-G32 aberto: evento da lista entrega ID, onSelecionarMatriz lê packId;
+sonda do controller real não chamou _selecionarMatriz e limpou /matrix.
+F-G33 crítico aberto: test-verbos-runtime encerrou com PROCESS_EXIT=0,
+três FAILs e sem fecho nem execução do piso. Exit 0 não habilita ETAPA 8.
+Provas: onda5-retomada-selecao-matriz.txt,
+onda5-retomada-verbos-runtime.txt, onda5-retomada-build.txt e
+onda5-retomada-shell-lint.txt. Todos neste diretório.
+Parcial registrado no PROMPT. Correção do fluxo por ID exige decisão de
+escopo do operador por alterar comportamento de produto; bancada também
+precisa recusar execução incompleta e ser provada com mutação.
+Nenhum deployment ou operação de escrita no Git executado.
+
+## ONDA 5 — continuação autorizada, ETAPA 8 concluída
+
+Este registro atualiza os estados históricos acima. ETAPAs 0–8 concluídas.
+F-G32/F-G33 corrigidos após ampliação autorizada; preservada a parada por
+novo finding crítico ou contrato divergente. F-G35/F-G36/F-G38 corrigidos.
+Shell lint completo exit 0; runtime 236 casos, zero falhas; build 9/9 apps
+e um MTAR. 12 sondas detectadas pelas quatro guardas, baseline 0/mutante 1.
+ETAPA 9 em execução, ETAPAs 10–11 pendentes.
+Provas: onda5-etapa8-sondas-depois.txt, onda5-etapa8-shell-lint.txt,
+onda5-etapa8-build.txt. Nenhuma escrita no Git ou deployment.
+
+## ONDA 5 — PARADA OBRIGATÓRIA POR F-G39 CRÍTICO
+
+ETAPAs 0–8 concluídas. ETAPA 9 interrompida; ETAPAs 10–11 pendentes.
+§4.3.18: baseline 236 casos/exit 0; bloco de diálogos desligado com guarda
+intacta 214 casos/exit 1; comparação adulterada somaDasParcelas=casos
+com bloco desligado 214 casos/exit 0. Mutação sobreviveu.
+Prova: onda5-mutacoes.txt. Backup independente, restauração exata da
+cópia e fonte viva intacta. Não corrigido após finding crítico; aguarda
+decisão do operador sobre a autoprova da contagem e continuidade.
+PROMPT e PLAN permanecem ativos; nenhum arquivamento ou escrita no Git.
+
+## ONDA 5 — F-G39 corrigido com aprovação em 2026-09-14
+
+ETAPA 8 reconferida: lint completo exit 0. F-G39 corrigido: verificação
+pura compartilhada pela autoprova e pelo fecho. Comparação tautológica
+e piso desligado: exit 1 antes da bateria. Laço real de 22 diálogos
+desligado: 214 casos, anuncia 236, exit 1. Baseline 236 casos, sem falhas;
+lint completo exit 0. Provas onda5-fg39-mutacao-corrigida.txt e
+onda5-fg39-shell-lint-corrigido.txt. ETAPA 9 retomada; ETAPAs 10–11
+pendentes; parada por novos findings críticos/contratos divergentes mantida.
+
+## ONDA 5 — PARADA OBRIGATÓRIA POR F-G40 CRÍTICO (2026-09-14)
+
+F-G39 corrigido e provado. ETAPAs 0–8 concluídas; ETAPA 9 interrompida.
+Mutação 01: desligar a recusa de .unref() em check-harness não derruba
+a autoprova. Baseline real 69 suítes/exit 0; controle 40/exit 0; produto
+com .unref() e clearTimeout: guarda intacta exit 1, mutante exit 0.
+Fixture positivo original também omite clearTimeout, e a outra regra
+mascara a perda da proteção. Provas onda5-mutacao01-harness.txt e
+onda5-mutacoes.txt. Backup independente, cópia restaurada por texto,
+fonte viva intacta. Não corrigido após finding crítico; aguarda decisão
+do operador sobre fixtures independentes e continuidade.
+ETAPAs 10–11 pendentes. PROMPT/PLAN ativos; nenhuma escrita no Git.
+
+## ONDA 5 — retomada autorizada e critério do operador (2026-09-14)
+Finding crítico: exige decisão do operador, reavaliação do PLAN/PROMPT ou gera dívida técnica. Contrato divergente mantém parada. Defeitos instrumentais corrigíveis dentro do escopo são corrigidos e provados sem nova consulta. F-G40 corrigido; 24 instrumentos: baseline 0, mutante 1 por autoprova, restauração e fonte intacta. F-G41–F-G46 corrigidos dentro do escopo; sondas por ID em execução. ETAPA 9 em curso; 10–11 pendentes.
+
+## ONDA 5 — ETAPA 9 validada (2026-09-14)
+24 instrumentos: baseline 0, mutante 1 por autoprova, restauração e fonte intacta. 44 sondas + 6 complementos, 43 IDs. Complementos: OpenAPI, fábrica filtrada 422 reexportada, falha de execução com esperado zero, deslocamento de âncoras e carimbos reais do índice Git. F-G41–F-G48 corrigidos e provados. ETAPA 10 iniciada: backend lint exit 0, suíte completa em execução. ETAPA 11 pendente; PLAN e PROMPT ativos.
+
+## ONDA 5 — CONCLUÍDA E ARQUIVADA (2026-09-14)
+ETAPAs 0–11 concluídas. 24 instrumentos detectam suas mutações externas, com fontes intactas e cópias restauradas. 44 sondas + 6 complementos, 43 IDs. Backend 69 suítes: 68 pass, 0 fail, 1 skip condicionado a AI_E2E/AICORE_KEY. Lints backend/shell/docs exit 0, shell 236 casos, CSN 752870cb15cc idêntico. F-G39–F-G50 corrigidos e provados. Critério do operador preservado: parar se decisão, reavaliação de PLAN/PROMPT, dívida técnica ou contrato divergente. Nenhum resíduo exige parada. Marco §49 na RESOLVIDA; PROMPT de GUARDAS em docs/work/done; PLAN ativo com onda 5, aguardando onda 6 NORMA_E_PROSA. Revisão no próprio agente, sem revisor independente. Nenhuma alteração do Git de produção ou deployment.
+
+Conferência final: F-G51 (baixo), stdout dos runners corrigido; lint volta aos 25 avisos anteriores, sem erro, exit 0. Inventário/checklist/CSN/triagem/documentação completos.

@@ -122,7 +122,24 @@ service MainService {
   /** Achados — escrita é do pipeline de classificação (F5). */
   @readonly
   @(restrict: [{ grant: 'READ', to: 'Viewer' }])
-  entity Findings as projection on db.Findings;
+  entity Findings as projection on db.Findings {
+    *,
+    matrix.name as matrixName,
+    rule.name as ruleName,
+    event.actorId as actorId,
+    event.source.destinationName as sourceName,
+    case status
+      when 'NEW'        then 'New'
+      when 'NOTIFIED'   then 'Notified'
+      when 'SUPPRESSED' then 'Suppressed'
+    end as statusText : String(12),
+    case criticality
+      when 'CRITICAL' then 'Critical'
+      when 'HIGH'     then 'High'
+      when 'MEDIUM'   then 'Medium'
+      when 'LOW'      then 'Low'
+    end as criticalityText : String(10)
+  };
 
   /** Registro de entregas do digest — escrita é do executor DIGEST. */
   @readonly
@@ -234,7 +251,10 @@ service MainService {
     connectorType   : String(30),
     cooldownMinutes : Integer,
     notify          : Boolean,
-    enabled         : Boolean
+    enabled         : Boolean,
+    // Chave de supressão por atributos (E2): JSON array de chaves do catálogo,
+    // até 10. Ausente = não altera; `[]` limpa (volta à janela por regra/fonte/matriz).
+    suppressionKeyFields : String(1000)
   ) returns Rules;
 
   /** Publica o estado atual da regra como versão nova e imutável. */
@@ -246,17 +266,94 @@ service MainService {
   action revertRule(rule : UUID, toVersionNo : Integer) returns PublishResult;
 
   /**
+   * Fontes que já tiveram ao menos uma execução iniciada. Alimenta o seletor
+   * do dry-run; a busca dos eventos continua sendo feita pela action, na hora.
+   */
+  @(requires: ['Admin'])
+  function listDryRunSources() returns many DryRunSourceOption;
+
+  /**
    * Simula uma definição contra eventos já ingeridos. NÃO persiste nada.
    * `rule` usa a última versão publicada; `definition` (JSON) tem precedência.
+   * `source` restringe a amostra a uma fonte específica; ausente mantém a
+   * compatibilidade da API e limita fontes pela afinidade da definição.
    */
   @(requires: ['Admin'])
   action dryRunRule(
     rule       : UUID,
-    definition : String(4000),
+    // MESMO tipo de `Rules.definition` e `RuleVersions.definition`: uma árvore
+    // válida chega a 100 nós, com nomes de campo de 200 caracteres e padrões de
+    // 500 — cabia no armazenamento e não cabia aqui, então a simulação recusava
+    // regra que o produto aceita publicar. O limite anterior (`String(4000)`)
+    // valia inclusive em chamada programática (`ASSERT_DATA_TYPE`, medido).
+    definition : LargeString,
+    source     : UUID,
     windowFrom : Timestamp,
     windowTo   : Timestamp,
-    maxEvents  : Integer
+    maxEvents  : Integer,
+    // Diagnóstico por nó: com `true`, cada evento da amostra vem com a árvore
+    // avaliada — caminho, presença e resultado por nó, NUNCA valores do evento.
+    // Ausente ou `false` mantém a resposta de sempre (`explanations` vazio).
+    explain    : Boolean,
+    // Amostra COLADA (E2, RF-RUL-08): JSON array de até 100 eventos
+    // normalizados (chaves planas do catálogo; `occurredAt` e `actorId`
+    // opcionais). Presente, a simulação NÃO lê `Events` e ignora `source` e
+    // janela — `context.kind` diz qual dos dois contextos respondeu.
+    sampleEvents : LargeString
   ) returns DryRunResult;
+
+  /**
+   * Simula a matriz PUBLICADA contra eventos de UMA fonte, como o motor faria
+   * nela: a mesma elegibilidade (escopo por fonte, afinidade, vínculo e regra
+   * habilitados), a mesma ordem e `firstMatchWins`, a política efetiva de cada
+   * vínculo e a supressão — tudo em estado EFÊMERO (nada em `SuppressionStates`,
+   * `CooldownStates`, `AggregateStates` ou `Findings`).
+   *
+   * Matriz INATIVA simula: é o "antes de ativar", e é a pergunta que o operador
+   * faz ao ligar uma matriz pela primeira vez. Sem publicação não há o que
+   * simular (409 `matrix_not_published`); fonte fora do escopo da matriz
+   * responde `inScope: false` com a lista de regras vazia, que é a resposta
+   * honesta — o motor também não avaliaria nada ali.
+   *
+   * Duas divergências DECLARADAS em relação ao motor, ambas da mesma classe da
+   * que a agregação já declara: a janela de supressão é armada no instante do
+   * EVENTO (o motor arma no da classificação), e o limiar de agregação é
+   * cruzado na hora (o motor decide por travessia do livro persistido).
+   */
+  @(requires: ['Admin'])
+  action dryRunMatrix(
+    matrix     : UUID,
+    source     : UUID,
+    windowFrom : Timestamp,
+    windowTo   : Timestamp,
+    maxEvents  : Integer,
+    explain    : Boolean
+  ) returns MatrixDryRunResult;
+
+  /**
+   * Capacidades da linguagem de regra, servidas do PRÓPRIO avaliador: os
+   * operadores dos dois modos, quais aceitam comparação campo-a-campo, os
+   * limites da árvore e o vocabulário da agregação.
+   *
+   * Existe para que nenhuma tela mantenha lista própria de operadores
+   * (ADR-0039 r.2): a que mantém desgarra na primeira entrega que acrescenta um
+   * e passa a oferecer ao autor uma linguagem que o motor não fala. Tipo plano
+   * de propósito — listas e inteiros, sem aninhamento.
+   */
+  @(requires: ['Viewer'])
+  function ruleDslCapabilities() returns RuleDslCapabilities;
+
+  /**
+   * Descreve uma definição sem persistir nada: se é válida (e, quando não,
+   * QUAL nó recusou), o modo, um resumo legível no idioma do request e os
+   * atributos que ela lê do evento.
+   *
+   * É `action` e não `function` porque `definition` é LargeString e viaja no
+   * corpo; não tem efeito colateral. `Viewer` executa: quem lê a regra lê o
+   * resumo dela.
+   */
+  @(requires: ['Viewer'])
+  action describeRuleDefinition(definition : LargeString) returns RuleDefinitionDescription;
 
   /** Instala um content pack do catálogo. Idempotente por `packId`. */
   @(requires: ['Admin'])
@@ -497,12 +594,185 @@ service MainService {
      */
     truncated : Boolean;
     sample    : many DryRunSample;
+    /**
+     * Diagnóstico por nó, um item por evento da amostra — só quando a chamada
+     * pede `explain: true`. Vazio nas demais: o runtime normal não paga por um
+     * recurso de autoria, e cliente antigo continua lendo a mesma resposta.
+     */
+    explanations : many DryRunExplanation;
+    /**
+     * Quantas correspondências SERIAM avisadas e quantas cairiam na janela de
+     * supressão, sob a política simulada (E2). Contam TODAS as correspondências,
+     * não só as da amostra: `matched` pode ser maior que `sample`, e o operador
+     * precisa do número inteiro para decidir se a regra é ruidosa demais.
+     */
+    notified   : Integer;
+    suppressed : Integer;
+    /** A política que produziu os números acima, com a origem de cada campo. */
+    policy     : EffectivePolicy;
+    /** De onde veio a amostra: eventos da fonte ou lista colada no pedido. */
+    context    : DryRunContext;
+  }
+
+  /** A árvore avaliada contra UM evento da amostra. */
+  type DryRunExplanation {
+    event  : UUID;
+    /** Posição na amostra COLADA; nulo quando o evento veio de `Events`. */
+    sampleIndex : Integer;
+    result : Boolean;
+    nodes  : many DryRunExplainedNode;
+  }
+
+  /**
+   * Um nó da árvore avaliada. `present` diz se a chave existia no evento, e
+   * `result` o que aquele nó devolveu — é a distinção entre "o dado não veio" e
+   * "o dado veio e não casou", que é a pergunta de quem escreve a regra.
+   *
+   * NÃO existe campo de valor, de propósito: o catálogo declara quais chaves
+   * são dado pessoal, e um diagnóstico que devolvesse o conteúdo do evento
+   * transformaria a tela de autoria numa janela para o dado do tenant. Em nó de
+   * composição, só `path`, `nodeType` e `result` vêm preenchidos.
+   */
+  type DryRunExplainedNode {
+    path              : String(200);
+    nodeType          : String(10);   // all | any | not | leaf
+    field             : String(200);
+    op                : String(20);
+    present           : Boolean;
+    valueField        : String(200);
+    valueFieldPresent : Boolean;
+    result            : Boolean;
+  }
+
+  /** Capacidades da linguagem, projetadas das constantes do avaliador. */
+  type RuleDslCapabilities {
+    v1Operators           : many String(20);
+    treeOperators         : many String(20);
+    valueFieldOperators   : many String(20);
+    // Forma do VALOR por operador (E3), lida das constantes do avaliador.
+    // Operador fora das três listas exige um valor de texto, salvo os de
+    // `valueFieldOperators`, que aceitam outro atributo no lugar do valor. É o
+    // que permite ao construtor esconder o campo, pedir lista ou pedir número
+    // sem manter registry próprio — o contra-exemplo do ADR-0039 r.2.
+    noValueOperators      : many String(20);
+    listValueOperators    : many String(20);
+    numericOperators      : many String(20);
+    maxDepth              : Integer;
+    maxNodes              : Integer;
+    maxRegexLength        : Integer;
+    maxFieldNameLength    : Integer;
+    regexIgnoreCasePrefix : String(10);
+    aggregateMetrics      : many String(20);
+    thresholdOperators    : many String(10);
+    windowUnits           : many String(2);
+    maxWindowMinutes      : Integer;
+  }
+
+  /**
+   * Descrição servida de uma definição. Em definição inválida, `errorPath` traz
+   * o caminho do nó recusado (`when.all[1].any`) e `errorDetail` a mensagem
+   * inteira — o cliente não precisa parsear texto para apontar o erro na tela.
+   * `mode`: `tree`, `aggregate` ou `v1`.
+   */
+  type RuleDefinitionDescription {
+    valid            : Boolean;
+    mode             : String(10);
+    errorPath        : String(200);
+    errorDetail      : String(1000);
+    summary          : String(2000);
+    referencedFields : many String(60);
   }
 
   type DryRunSample {
     event      : UUID;
+    /** Posição na amostra COLADA; nulo quando o evento veio de `Events`. */
+    sampleIndex : Integer;
     occurredAt : Timestamp;
     actorId    : String(255);
+  }
+
+  /** Opção do dry-run: fonte com execução iniciada e seu sistema lógico. */
+  type DryRunSourceOption {
+    source        : UUID;
+    sourceName    : String(200);
+    system        : UUID;
+    systemName    : String(120);
+    connectorType : String(30);
+    label         : String(350);
+  }
+
+  /**
+   * Política efetiva de um vínculo, COM A ORIGEM de cada campo: `override`
+   * (ajustado neste vínculo), `rule` (valor da regra) ou `default` (nem um nem
+   * outro — o default do catálogo).
+   *
+   * A origem existe porque o valor sozinho não responde a pergunta que a tela
+   * faz: "isto foi ajustado aqui?". Sem ela, `notify: true` de uma regra e
+   * `notify: true` de um override são indistinguíveis, e o operador não sabe o
+   * que acontece se limpar o ajuste. Lista vazia em `suppressionKeyFields` com
+   * origem `override` é decisão explícita ("sem atributos neste vínculo").
+   */
+  type EffectivePolicy {
+    criticality                : String(10);
+    criticalitySource          : String(10);
+    notify                     : Boolean;
+    notifySource               : String(10);
+    cooldownMinutes            : Integer;
+    cooldownMinutesSource      : String(10);
+    suppressionKeyFields       : many String(60);
+    suppressionKeyFieldsSource : String(10);
+  }
+
+  /**
+   * De onde veio a amostra simulada. `kind` é `source` (eventos já ingeridos da
+   * fonte e janela pedidas) ou `sample` (lista colada no próprio pedido) — a
+   * distinção importa porque no segundo caso `source`, `windowFrom` e
+   * `windowTo` não foram usados, e ler `matched` como "casou na minha base"
+   * seria falso.
+   */
+  type DryRunContext {
+    kind        : String(10);
+    source      : UUID;
+    windowFrom  : Timestamp;
+    windowTo    : Timestamp;
+    /** Versão simulada quando `rule` foi informado; nulo com `definition` inline. */
+    ruleVersion : Integer;
+    /** Eventos colados; nulo no contexto `source`. */
+    sampleSize  : Integer;
+  }
+
+  /**
+   * Simulação da matriz publicada numa fonte. `inScope: false` diz que o motor
+   * NÃO avaliaria esta matriz nesta fonte (escopo por fonte ou afinidade de
+   * conector) — e nesse caso `rules` vem vazia, que é a resposta honesta.
+   */
+  type MatrixDryRunResult {
+    matrix         : UUID;
+    version        : Integer;
+    active         : Boolean;
+    firstMatchWins : Boolean;
+    source         : UUID;
+    inScope        : Boolean;
+    evaluated      : Integer;
+    truncated      : Boolean;
+    /** Entradas puladas pela afinidade de conector nesta execução. */
+    skippedEntries : Integer;
+    rules          : many MatrixDryRunRule;
+  }
+
+  /** O que UMA regra da matriz faria com os eventos simulados. */
+  type MatrixDryRunRule {
+    rule         : UUID;
+    ruleKey      : String(60);
+    name         : String(100);
+    versionNo    : Integer;
+    sortOrder    : Integer;
+    matched      : Integer;
+    notified     : Integer;
+    suppressed   : Integer;
+    policy       : EffectivePolicy;
+    sample       : many DryRunSample;
+    explanations : many DryRunExplanation;
   }
 
   type InstallResult {
@@ -668,6 +938,12 @@ service MainService {
     description : String(500);
     example     : String(200);
     values      : many String(100);
+    /**
+     * O atributo carrega dado pessoal? É a DECLARAÇÃO do catálogo (ADR-0034),
+     * nunca o dado: quem escolhe o atributo vê a marca, e o diagnóstico da
+     * simulação decide com ela o que pode aparecer na tela.
+     */
+    personalData : Boolean;
   }
 
   /**

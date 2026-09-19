@@ -1,0 +1,3 @@
+2b533efa64fd878809073522a7a7734c93004f83 2026-09-13 ondas 1-5 de revisao de modulos do CTX, correções de concorrência  (claim, push, archive), correções de comportamento em pipeline, serviço e IA, texto (i18n, catálogo de erros, docs de API) e as guardas executáveis do lint
+
+PROCESS_EXIT=0

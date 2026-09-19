@@ -1,0 +1,6250 @@
+{
+  "measuredAt": "2026-09-16T14:22:58.561Z",
+  "mapping": {
+    "user": "actorId",
+    "crudTypeResolved": "crudType",
+    "successResolved": "success",
+    "message.object.type": "objectType",
+    "message.object.id.loggedBy": "loggedBy",
+    "message.object.id.operationType": "operationType",
+    "message.object.id.entity": "objectEntity",
+    "message.object.id.onBehalfOf": "onBehalfOf",
+    "message.object.id.user_id": "targetUserId",
+    "message.object.id.type": "objectIdType",
+    "message.status": "objectStatus",
+    "message.attributes": "attributes",
+    "message.data": "secData",
+    "secEvent.eventType": "eventName",
+    "secEvent.principalRef": "principalRef",
+    "data.level": "secLevel",
+    "data.origin": "secOrigin",
+    "actor.guid": "actorGuid",
+    "actor.type": "actorType",
+    "actor.name": "actorName",
+    "target.guid": "targetGuid",
+    "target.type": "targetType",
+    "target.name": "targetName",
+    "space.guid": "spaceGuid",
+    "organization.guid": "orgGuid"
+  },
+  "scope": "Blocos JSON estritos com when nos cinco arquivos de conector; inclui variantes e propostas. Não mede cobertura funcional.",
+  "summary": [
+    {
+      "connector": "AUDITLOG",
+      "files": 49,
+      "definitions": 60,
+      "literal": 0,
+      "translated": 45,
+      "translatedWithConnectorFields": 45,
+      "missingFields": [
+        "als_service_id",
+        "idpAddShadowUser",
+        "idpHasIasTenant",
+        "idpMetadataChanged",
+        "idpOidcConfigChanged",
+        "idpOriginKey",
+        "idpWasActive",
+        "idpWasDefault",
+        "message.object.id.origin",
+        "message.object.id.rolecollection_name",
+        "rolecollectionName"
+      ]
+    },
+    {
+      "connector": "CF_EVENTS",
+      "files": 51,
+      "definitions": 33,
+      "literal": 14,
+      "translated": 28,
+      "translatedWithConnectorFields": 5,
+      "missingFields": [
+        "data.request.manifest",
+        "data.request.relationships.service_instance.data.guid",
+        "data.request.service_instance_guid",
+        "isSystemUser",
+        "routeDomainName"
+      ]
+    },
+    {
+      "connector": "IAS_CHANGELOG",
+      "files": 45,
+      "definitions": 7,
+      "literal": 0,
+      "translated": 0,
+      "translatedWithConnectorFields": 0,
+      "missingFields": [
+        "action",
+        "attributeName",
+        "attributeValue",
+        "category",
+        "isSystemUser",
+        "resourceType",
+        "userId"
+      ]
+    },
+    {
+      "connector": "CPI",
+      "files": 44,
+      "definitions": 9,
+      "literal": 0,
+      "translated": 0,
+      "translatedWithConnectorFields": 0,
+      "missingFields": [
+        "category",
+        "integrationFlowName",
+        "status"
+      ]
+    },
+    {
+      "connector": "S4_PRIVATE",
+      "files": 14,
+      "definitions": 23,
+      "literal": 1,
+      "translated": 1,
+      "translatedWithConnectorFields": 0,
+      "missingFields": [
+        "actorId",
+        "category",
+        "changeInd",
+        "eventType",
+        "fieldName",
+        "newValue",
+        "objectId",
+        "sourceTable"
+      ]
+    }
+  ],
+  "invalidJson": [
+    {
+      "file": "INFRASTRUCTURE/AUDIT_SVC_DEACTIVATED/CF_EVENTS.md",
+      "block": 2,
+      "error": "Unexpected token '/', \"// Exemplo\"... is not valid JSON"
+    },
+    {
+      "file": "INTEGRATION/DEV_BAS_MALWARE/AUDITLOG.md",
+      "block": 1,
+      "error": "Unexpected token '/', \"// HIPOTET\"... is not valid JSON"
+    },
+    {
+      "file": "INTEGRATION/INT_IFLOW_DEPLOY/AUDITLOG.md",
+      "block": 4,
+      "error": "Unexpected token '/', ...\" [\r\n      // ...filt\"... is not valid JSON"
+    },
+    {
+      "file": "INTEGRATION/INT_KEYSTORE_BACKUP/AUDITLOG.md",
+      "block": 1,
+      "error": "Unexpected token '/', \"// R62 — B\"... is not valid JSON"
+    }
+  ],
+  "packs": {
+    "entries": 45,
+    "uniqueKeys": 40,
+    "uniqueDefinitions": 40
+  },
+  "vocab": {
+    "AUDITLOG": [
+      "eventType",
+      "category",
+      "actorId",
+      "tenant",
+      "orgId",
+      "spaceId",
+      "appOrServiceId",
+      "objectType",
+      "crudType",
+      "eventName",
+      "ip",
+      "success",
+      "isSystemUser",
+      "objectTypeNorm",
+      "loggedBy",
+      "operationType",
+      "objectEntity",
+      "onBehalfOf",
+      "targetUserId",
+      "objectIdType",
+      "objectStatus",
+      "attributes",
+      "secLevel",
+      "secOrigin",
+      "principalRef",
+      "secData"
+    ],
+    "S4_EVENTS": [
+      "eventType",
+      "category",
+      "ceType",
+      "ceSource",
+      "ceSubject",
+      "actorId",
+      "objectKey"
+    ],
+    "CF_EVENTS": [
+      "eventType",
+      "category",
+      "cfEventType",
+      "actorId",
+      "actorGuid",
+      "actorType",
+      "actorName",
+      "targetGuid",
+      "targetType",
+      "targetName",
+      "spaceGuid",
+      "orgGuid",
+      "cfData"
+    ]
+  },
+  "inputHashes": {
+    "ACCESS/ACCESS_GROUP_CREATE/AUDITLOG.md": "b18ebf8949823d3c7f726c4c0637be95dbf7e0cb441896827bb56b7d08ddcf69",
+    "ACCESS/ACCESS_GROUP_CREATE/CF_EVENTS.md": "851c64cb50d0194f00373231315a9651b3e42fe063bc52780793549ebbdb6be6",
+    "ACCESS/ACCESS_GROUP_CREATE/CPI.md": "fa6e108cf4c76e718a28a6c8aabe9da20ff69902a70b0e79ca95587f2c3885e5",
+    "ACCESS/ACCESS_GROUP_CREATE/IAS_CHANGELOG.md": "be9744510fdb5a91a6be9f3a4f39118aa2e07e9433c28302d35942c528e0d64a",
+    "ACCESS/ACCESS_GROUP_DELETE/AUDITLOG.md": "ce11d020915e5235a0e7f1bfef0bc79188656d9373fb2614362a5afcd9bd1d21",
+    "ACCESS/ACCESS_GROUP_DELETE/CF_EVENTS.md": "f328499bea9a490d1f84da8603e19ba14fe826a23f35ed87ec2ca2e63ef938d4",
+    "ACCESS/ACCESS_GROUP_DELETE/CPI.md": "3bee065eb587fffb09ec4cec63985bdb77b6bdf6141e3e232e0f46c3aed08e7b",
+    "ACCESS/ACCESS_GROUP_DELETE/IAS_CHANGELOG.md": "3d272f7ed99f5b4126b167691fbaac8f5d3ceb0a2ba254ad6e515fb923f89b81",
+    "ACCESS/ACCESS_GROUP_ROLE_ADD/AUDITLOG.md": "744b1d601ffc01e8a8894c935ef745bc4eaa74ad92bb5f1b35a16c3ad57ec4dc",
+    "ACCESS/ACCESS_GROUP_ROLE_ADD/CF_EVENTS.md": "cff40fd421a1613f5cf2fc92a2532273e7e03088290e1fe8be50d1d514d0baab",
+    "ACCESS/ACCESS_GROUP_ROLE_ADD/CPI.md": "9f36c35da57e4c676492f7710418ab81db6861a3707027d1842a183a5cd9dbb3",
+    "ACCESS/ACCESS_GROUP_ROLE_ADD/IAS_CHANGELOG.md": "68d528bb36ea22c076b031acb0a72c58d5a46ba353245dcd56f0c015b8d84c31",
+    "ACCESS/ACCESS_GROUP_ROLE_REMOVE/AUDITLOG.md": "9c9f6b97570699267d61fc76730cde3e887ddc3374d9e5d555481a2b3ace56b8",
+    "ACCESS/ACCESS_GROUP_ROLE_REMOVE/CF_EVENTS.md": "06997486806276e041094863de86b559eb62e8cf26cdffd88392093c331505e9",
+    "ACCESS/ACCESS_GROUP_ROLE_REMOVE/CPI.md": "c2e32eccd5339c807990242a647cf4abdcbf35629ecb317a9b41179edba1b736",
+    "ACCESS/ACCESS_GROUP_ROLE_REMOVE/IAS_CHANGELOG.md": "23ba81dba4f1ef33ff9c8b7cad5d87d44d03fc53edc8563575a67a20077c1b2d",
+    "ACCESS/ACCESS_GROUP_UPDATE/AUDITLOG.md": "d750d87bb9c886ad91a44baaf3f5f8638471b43093b1d7ef85497e85a039bb7f",
+    "ACCESS/ACCESS_GROUP_UPDATE/CF_EVENTS.md": "1630499031ee1b560bee0527865e552116f9814523eab3be412e6d981b0461ad",
+    "ACCESS/ACCESS_GROUP_UPDATE/CPI.md": "c61b30ea6dab48088e2625ed103cf9a3b6cdbed52e95ee4e9657b2f091e69402",
+    "ACCESS/ACCESS_GROUP_UPDATE/IAS_CHANGELOG.md": "b4b655cca58a3e6e629434b63cfc18fa7e3db4cee356e76ac0a218c96c08563f",
+    "ACCESS/ACCESS_PRINCIPAL_CRITICAL_PROFILE_GRANT/S4_PRIVATE.md": "b63ad1ad326cfa5e953191356b05257e1b187e7d43d5060a242c6bea7112813f",
+    "ACCESS/ACCESS_PRINCIPAL_CRITICAL_ROLE_GRANT/S4_PRIVATE.md": "7a0be22d63aca8faa5188b4a01a747883613503f7713032c24426a4847c54775",
+    "ACCESS/ACCESS_PRINCIPAL_GRANT/AUDITLOG.md": "1fc7add42a7d14a567382f432b58d508234f2732cabcb576348bbd2c7157e94b",
+    "ACCESS/ACCESS_PRINCIPAL_GRANT/CF_EVENTS.md": "4a887b016529b9de4cb6328931d557c7c9fd3caaffa41902acf8554a14acca66",
+    "ACCESS/ACCESS_PRINCIPAL_GRANT/CPI.md": "ff060e1a1b7425bdc1d8439edf64162f86f522b593a403f0c4fdd85088f272b4",
+    "ACCESS/ACCESS_PRINCIPAL_GRANT/IAS_CHANGELOG.md": "5946cf25c29662ad05745d936524f5586ef4db948562c43bec7b90494a7233f7",
+    "ACCESS/ACCESS_PRINCIPAL_GRANT_SELF/AUDITLOG.md": "a3c9d9f2afd076366d807424803b20c2df4bde108eabadffe2a4ffba8d78f041",
+    "ACCESS/ACCESS_PRINCIPAL_GRANT_SELF/CF_EVENTS.md": "41dabb48c03c1c9bf8429dab0ef8aa3c6d1ba6f7e0385fb396735d6c381e02a5",
+    "ACCESS/ACCESS_PRINCIPAL_GRANT_SELF/IAS_CHANGELOG.md": "779d14a091646ecaef94554bff1072922f894a95003059e21a41932f7cadc197",
+    "ACCESS/ACCESS_PRINCIPAL_REVOKE/AUDITLOG.md": "e4e15126fd9698a4b2be4bdb6d2564bf9bda5fb125f5d21847e3bf0cab69dc12",
+    "ACCESS/ACCESS_PRINCIPAL_REVOKE/CF_EVENTS.md": "1f4021b70cab9460e0f8f49506b6c9e51d0f1e613f727b0739269a731584cfea",
+    "ACCESS/ACCESS_PRINCIPAL_REVOKE/CPI.md": "738c71e6d9504b012f9b01ff678894748e0a3bfbd3ccd628e4fd78c5640e4a6a",
+    "ACCESS/ACCESS_PRINCIPAL_REVOKE/IAS_CHANGELOG.md": "04f8063c126406c6ff5f4bb302c8e1ea499e84e5ed606b6f7bea447c724e3bec",
+    "ACCESS/ACCESS_PRINCIPAL_REVOKE_SELF/AUDITLOG.md": "02fb0ef682a0d08987a0c18db009a8e0fdf75d5d59a63b939b73017fb75da0fb",
+    "ACCESS/ACCESS_PRINCIPAL_REVOKE_SELF/CF_EVENTS.md": "6782d59de46aba8afd9deb30fe0d4bcc0ab17ccb047d5c22c6377355a25aed28",
+    "ACCESS/ACCESS_PRINCIPAL_REVOKE_SELF/CPI.md": "d1b237ece5e01fb4d83397056ff9b89b0e86a2c7fc5b0856e4caa3239abcf3c2",
+    "ACCESS/ACCESS_PRINCIPAL_REVOKE_SELF/IAS_CHANGELOG.md": "6876c86c393d41d48bcc0c5567fbfa8148e7e71e631dc1cb248477a7d9cc0058",
+    "ACCESS/ACCESS_ROLE_CHILD_ADD/S4_PRIVATE.md": "ea4eece735cc7ccd1422b5368d01c49a6e8b0dc26debf6fc7417586cac025f80",
+    "ACCESS/ACCESS_ROLE_CHILD_REMOVE/S4_PRIVATE.md": "3eab5c125570b384cb28ac2476de212eaddb65dcfc9e03ffaf4e2836b04ea11e",
+    "ACCESS/ACCESS_ROLE_CREATE/S4_PRIVATE.md": "748265917fc9fadfc50cebc6b2fa59c9ce2766ac231a28620297f78cf2fd0ef3",
+    "ACCESS/ACCESS_ROLE_DELETE/S4_PRIVATE.md": "1340446185d6d0582e20ab203e44e1f25448b0139b307e97272ebecbf4034990",
+    "ACCESS/ACCESS_ROLE_UPDATE/S4_PRIVATE.md": "7c7aae2c827098c335576f81bc51d108c531f0433703f6d57f0afb2b44af61d2",
+    "ACCESS/ACCESS_USER_CREATE/S4_PRIVATE.md": "eb918a263b137e9bc7bafd23cd5c1ddd735753542a37aa56c192772f295bf71a",
+    "ACCESS/AUTH_ACCOUNT_LOCKED/S4_PRIVATE.md": "777085a37e6eddde4fd8efbc248e12bac52c4111f726dc4ce152294bfe9e5790",
+    "ACCESS/AUTH_CLIENT_AUTH_FAILED_BURST/AUDITLOG.md": "6c7183c33a6c34b3f18a37a51aeff803fff3b508c46aba043cba177323098533",
+    "ACCESS/AUTH_CLIENT_AUTH_FAILED_BURST/CF_EVENTS.md": "876035fa2d07a5ee7cb60e7360f9c84b41e6307f1ea03113c35c3b59b8e13cb8",
+    "ACCESS/AUTH_CLIENT_AUTH_FAILED_BURST/CPI.md": "12fe6d03e6ff2c1069567d5ac1d22b99ffec363929977a64ec9ea6a49721c907",
+    "ACCESS/AUTH_CLIENT_AUTH_FAILED_BURST/IAS_CHANGELOG.md": "308aeec9ba5ae80def71a7e16c07681e7a14a6e09af54fe5ec209c8a3b642ec4",
+    "ACCESS/AUTH_CLIENT_AUTH_FAILED_BURST/S4_PRIVATE.md": "54542402bb49a6e70a1e55037e7b11924147a5a3483da68b98b7aaafe3287234",
+    "ACCESS/AUTH_IDP_CREATE/AUDITLOG.md": "403000804dd207634f85af49141d1982e9bd5eee6e24fd604c13fcbef6680b65",
+    "ACCESS/AUTH_IDP_CREATE/CF_EVENTS.md": "8016169f27376e2da94563ac77a98a0a30f27b3791febc453b5505a6d03547c6",
+    "ACCESS/AUTH_IDP_CREATE/CPI.md": "552075a20efc3576056c53f105b3445ad61388455b2793490bcefdd3a7a72b6d",
+    "ACCESS/AUTH_IDP_CREATE/IAS_CHANGELOG.md": "486388b6a3f7c2c120bbfd2a672f1ec34abf14806769d2434ca8461cbcbb6482",
+    "ACCESS/AUTH_IDP_DELETE/AUDITLOG.md": "14733bb12810ac63efcfc92ed23866569369f4cd77684d8169dcab5bc2ffd1d7",
+    "ACCESS/AUTH_IDP_DELETE/CF_EVENTS.md": "0e4612b5b7cecf55c557053193e9cf8440055aa4891711844430cd9b45a43e26",
+    "ACCESS/AUTH_IDP_DELETE/CPI.md": "209fe27400e1cbe433a659f927c39a3f9e3ec47ced29c0f0ec6a94b42c44c572",
+    "ACCESS/AUTH_IDP_DELETE/IAS_CHANGELOG.md": "46acdeb6e70694880cb801a2917a22c4aa48f976d264abf660a0b6977029ce8f",
+    "ACCESS/AUTH_IDP_UPDATE/AUDITLOG.md": "4faecdc30d444a0e1482b472b8ea9a3855a170a66e016ddce5868cf152855c68",
+    "ACCESS/AUTH_IDP_UPDATE/CF_EVENTS.md": "fc4f5e61e5be41ef0aee5832ccaab43581808b15639de2c126d9bfd8f3d07ade",
+    "ACCESS/AUTH_IDP_UPDATE/CPI.md": "2d1417a34b2795611d656106e6defb9def8f0f9c2cc3998ba737a88a62aad98f",
+    "ACCESS/AUTH_IDP_UPDATE/IAS_CHANGELOG.md": "b58803cc76d39d6a3b6a817a86704d5e207439a162bc6807dad9d40523c83e49",
+    "ACCESS/AUTH_LOGIN_FAILED_BURST/AUDITLOG.md": "5e91ccc9ca2a02958c5b193af61dd7e82e7fd2a0378bd9b50a1b7ee94a248604",
+    "ACCESS/AUTH_LOGIN_FAILED_BURST/CF_EVENTS.md": "ae67c198ff984b692a48f21b4f07cd6de50d616d1d03a3618f7d26f53e491000",
+    "ACCESS/AUTH_LOGIN_FAILED_BURST/S4_PRIVATE.md": "51ae8bef68b34e3dbcd20cbebc974ffece995e7d5539d0885c4246309d440e22",
+    "ACCESS/AUTH_LOGIN_MULTI_SUBACCOUNT/AUDITLOG.md": "dae8a5d084185bf2a0daba4e7874936968918ebf4dba2309b97e486dcc43a65a",
+    "ACCESS/AUTH_LOGIN_MULTI_SUBACCOUNT/CF_EVENTS.md": "50fbb5139c540cba99154e4b21e47b5688f3f775d546ccbb2a0bb2b6d008ae6c",
+    "ACCESS/AUTH_TRUST_CHANGE/AUDITLOG.md": "2f316be4e4cc7c55afb561d5358356b4dbe48c62604b4782e054416371d88e55",
+    "ACCESS/AUTH_TRUST_CHANGE/CF_EVENTS.md": "b600cc7d91673cfc8a6af193712171902fb3826f364346d9f8f731ac99a5e491",
+    "ACCESS/AUTH_TRUST_CHANGE/CPI.md": "352622f87838c7a0fdd4918c81c8620c8fe5e050abb82bc9b3a822f612549608",
+    "ACCESS/AUTH_TRUST_CHANGE/IAS_CHANGELOG.md": "4f3e33326c99f23a96dfde0d3261bcd74242872a4e152316538b68c766ccbb91",
+    "BEHAVIOR/MASS_CF_CLEANUP/AUDITLOG.md": "bb073e06b051a401d16d6c2b89622c24530f9bb20f34cd44d6a00eccc29a59fa",
+    "BEHAVIOR/MASS_CF_CLEANUP/CF_EVENTS.md": "8739ad9069689f9df06c9bb59aa7da3469dec8b7467b643e882bc20d34118213",
+    "BEHAVIOR/MASS_ROLE_REVOKE/AUDITLOG.md": "59b95368ba02085ad44372fca90c58c3881693b78602796e17ca2b3a4747d0f5",
+    "BEHAVIOR/MASS_ROLE_REVOKE/CF_EVENTS.md": "87f5f399146740d913f2bbd167e5d7661fd71aa7df1819d63f95e4f745c60105",
+    "BEHAVIOR/MASS_SUBACCOUNT_CLEANUP/CF_EVENTS.md": "21fe6cf35aa5e4f78c0cdefe0c37c9a8c968be782ec8d21f1ab62b83771456a3",
+    "BEHAVIOR/MASS_SUBACCOUNT_DELETE_PROD/AUDITLOG.md": "ba9070796e5b9a21ffabbd1f93e43df7769039771a13ee5e383dc6a6b8747b74",
+    "BEHAVIOR/MASS_SUBACCOUNT_DELETE_PROD/CF_EVENTS.md": "9019ee6683826e9d5e83c2e24cbe7c9cfb70d736726d2d087c95b94ffca18e22",
+    "BEHAVIOR/MASS_SUBACCOUNT_DELETE_PROD/CPI.md": "ac3abaac43c713b4b8d0644b785f4d0fe1182a4b41451382b3fd8e64dd9e9465",
+    "BEHAVIOR/MASS_SUBACCOUNT_DELETE_PROD/IAS_CHANGELOG.md": "5a009302b07c861868a057152f5aabcc6ecdd3eb458296a67f34a02327b168b0",
+    "BEHAVIOR/MASS_USER_DELETE/AUDITLOG.md": "3a8bf674dbc013251bf5525e597bf8ce9766ff1e5db91323dc97d4699f4c233b",
+    "BEHAVIOR/MASS_USER_DELETE/CF_EVENTS.md": "0eb3c497a58d62355a236eb9ed0a25a87ce74916e6c959cfcd9c95da0c18b672",
+    "CONNECTIVITY/CONN_CLOUDCONN_CHANGE/AUDITLOG.md": "134b3b43559a7426ff5a3f9937fe032e7788b3f324aecb30c804378d14ec7fac",
+    "CONNECTIVITY/CONN_CLOUDCONN_CHANGE/CF_EVENTS.md": "91ab1c6e5a631916abf260d15f9e26a37669ea41d31cd7dc8196d28ff7e26468",
+    "CONNECTIVITY/CONN_CLOUDCONN_CHANGE/CPI.md": "c67fc48561fab33cb13ee683ecfd98ebfd75e4b302b816370358f9bab6433e30",
+    "CONNECTIVITY/CONN_CLOUDCONN_CHANGE/IAS_CHANGELOG.md": "8e6208777a6f93bc5b168c42cd39aa96a9f45f0eaea7a3e8ca0ddb655bd75b9b",
+    "CONNECTIVITY/CONN_DEST_CREATE/AUDITLOG.md": "5055457bfa881c94d100c4a03dcbc2c18f162d333ca7aa8ab38756b10f141921",
+    "CONNECTIVITY/CONN_DEST_CREATE/CF_EVENTS.md": "5d6ecf7256d2219db9fb95f063a9780ccce76e7070282eebf22570292120b638",
+    "CONNECTIVITY/CONN_DEST_CREATE/CPI.md": "15ed7c47efdea9667de65078b83ac2f447e20e0577260f48edb0bd493e204d08",
+    "CONNECTIVITY/CONN_DEST_CREATE/IAS_CHANGELOG.md": "5ab548503de58d71e6a478b13a8202af54d68c3f8c5ab96fad8adf993f76f985",
+    "CONNECTIVITY/CONN_DEST_CREATE/S4_PRIVATE.md": "9a8688517a0a26151f790ad605870da744a0b5e23ce2972d7e188668b321a93f",
+    "CONNECTIVITY/CONN_DEST_DELETE/AUDITLOG.md": "3c6ae3182107e82000789a55e8f0915c512f2f667d37a7af579e39da5cd5be09",
+    "CONNECTIVITY/CONN_DEST_DELETE/CF_EVENTS.md": "8f95a88b7851707ff7478729f48c5ccfd0aa63552d9ff63313457ad7a72a968b",
+    "CONNECTIVITY/CONN_DEST_DELETE/CPI.md": "79a27b993c9254062b296a1ff3576072362096a38aed60275874a74cf89ffbe3",
+    "CONNECTIVITY/CONN_DEST_DELETE/IAS_CHANGELOG.md": "db044d3f051ed11ff4b30f6f10c2f12d67724ac18f89c371319cbbc22dfb1a11",
+    "CONNECTIVITY/CONN_DEST_UPDATE/AUDITLOG.md": "7f7f0dc4e427fd97c18ee31d35ca561ce1d99a28ffa94e5b7f7690d7346c817b",
+    "CONNECTIVITY/CONN_DEST_UPDATE/CF_EVENTS.md": "de103e2a477abe2e86a932bb089b01ece6a2731ddfe352bd826991606872fa3f",
+    "CONNECTIVITY/CONN_DEST_UPDATE/CPI.md": "e90ed14d665ffbc72347834a3920ceda215a7e6874df0fb662f616645dd75934",
+    "CONNECTIVITY/CONN_DEST_UPDATE/IAS_CHANGELOG.md": "d049599a5db0b398819c2fcd2cb8c61874cf07f20349790dce376664430c54cf",
+    "CONNECTIVITY/CONN_DEST_UPDATE/S4_PRIVATE.md": "c56035feb1e9674f802ccffadf28936ab377da6efe9236b6b7c3dd561360258c",
+    "CONNECTIVITY/CONN_PROXY_ROUTE_CHANGE/AUDITLOG.md": "c349be0dab38bf8ef4ae77cc5c0b8806de2008071b223ad674f523cdfe9ab258",
+    "CONNECTIVITY/CONN_PROXY_ROUTE_CHANGE/CF_EVENTS.md": "631624cab086cd2e10031b57fb428868728b7f6e5d88890db8325a54bd27aaf7",
+    "CONNECTIVITY/CONN_PROXY_ROUTE_CHANGE/CPI.md": "48d318067300d713f34aea9d648ba1b84eab88b61ddbb5671f3965e5c0ffde95",
+    "CONNECTIVITY/CONN_PROXY_ROUTE_CHANGE/IAS_CHANGELOG.md": "1026b573cc82040115158db8a9274425eb38b8570550e9cb66e6374748355a5d",
+    "CREDENTIALS/CRED_DEST_CERT_UPLOAD/AUDITLOG.md": "8e96374c115f4678a3cdea8812a2d76589351441b14d27e9dbc4904a3a166f46",
+    "CREDENTIALS/CRED_DEST_CERT_UPLOAD/CF_EVENTS.md": "8b37f53471bb244d11decd5d113ac8b3c105b70afc89b46176c069df639ce2f6",
+    "CREDENTIALS/CRED_DEST_CERT_UPLOAD/CPI.md": "0dae6bf9f4716c1babcfa217b4310a1552a91d23650f1b0d2a35bd5705564852",
+    "CREDENTIALS/CRED_DEST_CERT_UPLOAD/IAS_CHANGELOG.md": "8094da45cd589a33b00b4d826b4693b69dafc4541c5e8d34a1861bb624efc720",
+    "CREDENTIALS/CRED_DEST_SECRET_CHANGE/AUDITLOG.md": "b2b0b4fe11cdd400076ef225ae74a4644841f6694fc2dbc619e013bf7deb5e73",
+    "CREDENTIALS/CRED_OAUTH_CLIENT_CREATE/AUDITLOG.md": "ecaedaf8ec7e02fc5307aea8eb9133440ef4833a93e9c6dd15dc848ce0b0b0a3",
+    "CREDENTIALS/CRED_OAUTH_CLIENT_CREATE/CF_EVENTS.md": "a9a9774d884fadd9adce31f9abaa5552989ce8c5ec149331c380644340ced84a",
+    "CREDENTIALS/CRED_OAUTH_CLIENT_CREATE/CPI.md": "2a9592c7863b8d3bd6cacb3478110e9e9d37270fb238a6c96352d0819a000c3a",
+    "CREDENTIALS/CRED_OAUTH_CLIENT_CREATE/IAS_CHANGELOG.md": "3743732d2bd3c71df00e557988990ca9d3f81618da60c095f6a77997a2420655",
+    "CREDENTIALS/CRED_OAUTH_CLIENT_DELETE/AUDITLOG.md": "c88f2d18011fcc11ef6c5c8080abbcbb806f7fd4da1ca2ef7c1fdf8aa6341207",
+    "CREDENTIALS/CRED_OAUTH_CLIENT_DELETE/CF_EVENTS.md": "58cf0f0d7c73771b186558230ba4fa4d6532a441444c06ce880f8bfe98a5d94f",
+    "CREDENTIALS/CRED_OAUTH_CLIENT_DELETE/CPI.md": "581c15846ffd9bdacd52e01dc2beb9e6e3a48f50def567f3e8e08dbc24de02f0",
+    "CREDENTIALS/CRED_OAUTH_CLIENT_DELETE/IAS_CHANGELOG.md": "a9e62de3a6667fd092d65162fb20019f12196bf3284dd2032bae033f74f94ee0",
+    "CREDENTIALS/CRED_SVCKEY_CREATE/CF_EVENTS.md": "08b6ba783453e03fa981babe719575acaaf3c7916901f0ba34961c26ca2f1677",
+    "CREDENTIALS/CRED_SVCKEY_CREATE/CPI.md": "d04d6ce1b1b2365a99fbbf894b66792249f5a5f3a7fd1a9ac8351904b30ac2c1",
+    "CREDENTIALS/CRED_SVCKEY_CREATE/IAS_CHANGELOG.md": "7ddf8d027a1d4702fb4b24e6952eeb00c0e41207d5b88afdaf9eefc3a2b6ecc3",
+    "CREDENTIALS/CRED_SVCKEY_DELETE/CF_EVENTS.md": "184257cf6db67d06c8ebbab9dd481966403252f8ab128baf70c1a8de4901d66c",
+    "CREDENTIALS/CRED_SVCKEY_DELETE/CPI.md": "4f5d4c56e6f1df936b8884c47d64971d5e1078d557cba4b1dab5c1a0f697b51b",
+    "CREDENTIALS/CRED_SVCKEY_DELETE/IAS_CHANGELOG.md": "0a6fba75889a8151bf0fb03ab8be280b9282c60f38bd518dbe8d32d0854cdbb6",
+    "INFRASTRUCTURE/AUDIT_CONFIG_CHANGE/AUDITLOG.md": "066eeee13fe356c55bc47a0bd1e86d839d22713b522676bc0f91b21b49103dc4",
+    "INFRASTRUCTURE/AUDIT_CONFIG_CHANGE/CF_EVENTS.md": "15c5f762bacc81fe38d8d3c129b79ff0c9c9063fc6616b23d6ee8a9e81f36f4f",
+    "INFRASTRUCTURE/AUDIT_CONFIG_CHANGE/CPI.md": "af8c07db5a6f62007f24bf3df8281778a938eb69c8c4941a8c92c097bb935990",
+    "INFRASTRUCTURE/AUDIT_CONFIG_CHANGE/IAS_CHANGELOG.md": "8db30215d860617a82ae6bf8534f20d6202e227f91f72d5d9779d19ab9d22dfd",
+    "INFRASTRUCTURE/AUDIT_CONFIG_CHANGE/S4_PRIVATE.md": "da3ed0c1299a87046fb6cce3ea114a12a7004306c1c0d41396d51be74ba7bb4e",
+    "INFRASTRUCTURE/AUDIT_GAP_DETECTED/AUDITLOG.md": "4a866b163c2c65042e60a458ac503257f871190e28da7b65764347838db96e58",
+    "INFRASTRUCTURE/AUDIT_GAP_DETECTED/CF_EVENTS.md": "2bc28a1858f74ef3b5c67c437e25327a32386e051a655ad17b366b50278444da",
+    "INFRASTRUCTURE/AUDIT_GAP_DETECTED/CPI.md": "d73050d33dba2e6441aa5443b1e1af7ee878b078da191af136312e78849ea7f7",
+    "INFRASTRUCTURE/AUDIT_GAP_DETECTED/IAS_CHANGELOG.md": "a9ed4b2a63841a369640d9d03ffdd57996a418e8b84e44cc51296df54d2d2f88",
+    "INFRASTRUCTURE/AUDIT_SVC_DEACTIVATED/AUDITLOG.md": "1eb3a7355216352ef767a0fae4257d372422a0db9535c0a325cc68ca8ddab27b",
+    "INFRASTRUCTURE/AUDIT_SVC_DEACTIVATED/CF_EVENTS.md": "03f30ea1ba4c31639ba5cbb691f336334355d82d3276fae83b2e3223e1f26fe6",
+    "INFRASTRUCTURE/AUDIT_SVC_DEACTIVATED/CPI.md": "ab61c85aecc522d106746735a0cb2574b2636a13f23f2a7f3c9f2973e0074ad4",
+    "INFRASTRUCTURE/AUDIT_SVC_DEACTIVATED/IAS_CHANGELOG.md": "21f5bc1bfd4323b7fb87545f00c7003e789f6da4fc1a53d81a0f2c1493c9ee2a",
+    "INFRASTRUCTURE/PLAT_ENTITLEMENT_CHANGE/AUDITLOG.md": "3c4ebaff1c967c2cbfcf5a71a9ed22b94969e4eee6c1e74b7c8c6cb5df1cae56",
+    "INFRASTRUCTURE/PLAT_ENTITLEMENT_CHANGE/CF_EVENTS.md": "66b43825625b6553340304e259003f9c53ecdf0163b39d587abc29bb76ffb74d",
+    "INFRASTRUCTURE/PLAT_ENTITLEMENT_CHANGE/CPI.md": "109d29278e514c09b494be0e12812966ccf6ff1cea62bfd846760467b05836b2",
+    "INFRASTRUCTURE/PLAT_ENTITLEMENT_CHANGE/IAS_CHANGELOG.md": "9f022c5b5f9a5158e5f65838b94a4e1611289030f06eaafbe3c4ee2215ca48df",
+    "INFRASTRUCTURE/PLAT_ENV_CREATE/AUDITLOG.md": "8e3791d6274c7b9f1243f74d3a21f778cfbafa2b3f09c4cb24378cc1aba3e8f5",
+    "INFRASTRUCTURE/PLAT_ENV_CREATE/CF_EVENTS.md": "0e042272047af27b4a63b228d939d9ede1a0dad60ca837e9465d9b2cf562d9e4",
+    "INFRASTRUCTURE/PLAT_ENV_CREATE/CPI.md": "d2bae474850d42f994d976cbe52345cb25791096f8f050180e050d035b048cfe",
+    "INFRASTRUCTURE/PLAT_ENV_CREATE/IAS_CHANGELOG.md": "8fb149ec15022cc5c6d032f7714f3e85b043b23350147e480f37b50568959bbf",
+    "INFRASTRUCTURE/PLAT_ENV_DELETE/AUDITLOG.md": "a71ccf00f3389e10f6191ecb8ba698ac7f66f8fbbe8a71ff8cc0123458b12372",
+    "INFRASTRUCTURE/PLAT_ENV_DELETE/CF_EVENTS.md": "fb03c0cc0a26478a5580924f7f38dd106270ce755041cb933c1d8a6c550d18b3",
+    "INFRASTRUCTURE/PLAT_ENV_DELETE/CPI.md": "2f7c79d05f619e08cb0b7847d029992e7dccc433a6f508e4720b64d6485ed64d",
+    "INFRASTRUCTURE/PLAT_ENV_DELETE/IAS_CHANGELOG.md": "135cce827d5c4ab00d5fa9ff7a3fda457521312f06f6580f6c854ce3e3f91290",
+    "INFRASTRUCTURE/PLAT_QUOTA_CHANGE/AUDITLOG.md": "28f5caafbfa13d8c1063d61fb9cd11a8df2352a5715469bf7fae75f945c16531",
+    "INFRASTRUCTURE/PLAT_QUOTA_CHANGE/CF_EVENTS.md": "6ea645c370c210b61bff29458b31d22511c5114c4a4eba332aefad8bedbe9862",
+    "INFRASTRUCTURE/PLAT_QUOTA_CHANGE/CPI.md": "7727d457c42476166622bf21be8dfb21c1f4077829098a4da1031cb59b4c2f62",
+    "INFRASTRUCTURE/PLAT_QUOTA_CHANGE/IAS_CHANGELOG.md": "8fe6a4472ac85d5d75ada5926bb04d51cd184d9ee1b96e160540322cb7baf5cd",
+    "INFRASTRUCTURE/PLAT_SUBACCOUNT_CREATE/AUDITLOG.md": "2ac976b96993d9fd2b06960f9d6c7b53be754115e8f220dfbe619fd5cb1abcfc",
+    "INFRASTRUCTURE/PLAT_SUBACCOUNT_CREATE/CF_EVENTS.md": "99458cec463c98748a9fba8e06eed3d8371327d022cce3997cb4caa51d9cb25c",
+    "INFRASTRUCTURE/PLAT_SUBACCOUNT_CREATE/CPI.md": "e1f016fbbea0454f56ef9c0c9a0f66be068b71f04f9553138bce1355b9b5b26b",
+    "INFRASTRUCTURE/PLAT_SUBACCOUNT_CREATE/IAS_CHANGELOG.md": "78e4d4cefc189196c2842182d67c787dd2d1d50a285bf2478c17c4fb56ffee7f",
+    "INFRASTRUCTURE/PLAT_SUBACCOUNT_DELETE/AUDITLOG.md": "f384842987de6ee7a6f4adb7a1cfc221952b871c2591ff5a0c32c645773511f6",
+    "INFRASTRUCTURE/PLAT_SUBACCOUNT_DELETE/CF_EVENTS.md": "f83253763b1e9783d7c4e8f2bc2e58eb05a935edb7d03b9205c5f13eb2f5f442",
+    "INFRASTRUCTURE/PLAT_SUBACCOUNT_DELETE/CPI.md": "5ae177fcf6004b8f48bc177edbadc2ad640ce596c3aec520f7cc867b9d15f207",
+    "INFRASTRUCTURE/PLAT_SUBACCOUNT_DELETE/IAS_CHANGELOG.md": "bec83fca241e4aa0263d5c38e6a0fdf7e8ebd049fb9ce4a80b9a61f0d4f68c0c",
+    "INTEGRATION/CPI_DISCARDED/AUDITLOG.md": "6a835d02c2aba235467a42c0e619c26c4f75f4ac52befe329577aaf301a6f196",
+    "INTEGRATION/CPI_DISCARDED/CF_EVENTS.md": "78317581d1de4c0c2e05f34ae990a376ca4babfcc94abcc08f57d079d46fb03e",
+    "INTEGRATION/CPI_DISCARDED/CPI.md": "26ca7fc124f8dff0ee06806b58f89e4a93ce7bc741d98e759d3ad3ba061da3df",
+    "INTEGRATION/CPI_DISCARDED/IAS_CHANGELOG.md": "1409fcd9104455fcc165a053e0ee93b63bee1fba7b6f9d333805381d0c1bca94",
+    "INTEGRATION/CPI_FAIL/AUDITLOG.md": "c1ccc6678a8a78528900c0853f125553a5634d6cc3baa3bd39e3fc74c387626f",
+    "INTEGRATION/CPI_FAIL/CF_EVENTS.md": "b31f49e02c831c1300eb295593bb878551061f80b5cf41b3ad8337be16c63d92",
+    "INTEGRATION/CPI_FAIL/CPI.md": "b1ba33c0e6816d390949af8c06869ce62c057971e469f1c263651e8b8ee63709",
+    "INTEGRATION/CPI_FAIL/IAS_CHANGELOG.md": "b2d3da2c908864df45319c1d0d55aab820843e3f0917a29e71ac2f8366d879f5",
+    "INTEGRATION/CPI_FAIL_BURST/AUDITLOG.md": "d5abccdc1c240eed9e3bcd80216a9e97f7cf9eb7f75cbbd49df2c87c82d54a13",
+    "INTEGRATION/CPI_FAIL_BURST/CF_EVENTS.md": "71660f676d769af56ce6e4f4aa7b6489b5046fe598ee9cbd79f978f238080894",
+    "INTEGRATION/CPI_FAIL_BURST/CPI.md": "ae5a47094e9e24f81ec67319c8cacd9e7de6ad825e6d64fd53ced03225b3d311",
+    "INTEGRATION/CPI_FAIL_BURST/IAS_CHANGELOG.md": "5d19e129313758c39824c612a6f79df5dd84496217257c6843ec4400c6ba00eb",
+    "INTEGRATION/DEV_BAS_LOGIN_ANOMALY/AUDITLOG.md": "56cd158573f563aff4bca85fadeffea727e3221a6ebde12ef2e665701c5b2bb0",
+    "INTEGRATION/DEV_BAS_LOGIN_ANOMALY/CF_EVENTS.md": "eabc1f9f7112c09fc92634895e98c0219845a88cfccc5a5eb5d5407031c8b291",
+    "INTEGRATION/DEV_BAS_LOGIN_ANOMALY/CPI.md": "ad089817b8fdc4aea6f4c643ddacefee45dca5f6aa2273525a29d7b7b34888e6",
+    "INTEGRATION/DEV_BAS_LOGIN_ANOMALY/IAS_CHANGELOG.md": "cc92009e7830b744f28b13d272419252f2653ac07610222df3f17990ba5ddf24",
+    "INTEGRATION/DEV_BAS_MALWARE/AUDITLOG.md": "d7082838c203cfbb25a59d5af08e233b0389ef80f892e1e057c2dcbd6ee8c0a7",
+    "INTEGRATION/DEV_BAS_MALWARE/CF_EVENTS.md": "02b582acf6ac69a30eff055d2c750e1ad5a86c4cbdf77f3bb253967ecbfd0737",
+    "INTEGRATION/DEV_BAS_MALWARE/CPI.md": "23d05ba89a75a395e5282fbf959c9a7f880614cccbeda46c260aaa84dc503135",
+    "INTEGRATION/DEV_BAS_MALWARE/IAS_CHANGELOG.md": "3beebe23b4897a2a5605f9491993cd9e7da339f235488f26f731f3bb95ccc39d",
+    "INTEGRATION/DEV_DEPLOY_SENSITIVE/AUDITLOG.md": "7319e68b03ccb3f3ecfa1b3aeebb7c8952e67c3280413ced549eeffab6c88534",
+    "INTEGRATION/DEV_DEPLOY_SENSITIVE/CF_EVENTS.md": "bd0a3c5c512de8de8629252258c0923add6675bdab6c1ea56cde12693d358d12",
+    "INTEGRATION/DEV_DEPLOY_SENSITIVE/CPI.md": "a02d7cf7ae2e1559fb8f5f52122ce7860ebb6952aff9f4b7e1131fc8c09618f7",
+    "INTEGRATION/DEV_DEPLOY_SENSITIVE/IAS_CHANGELOG.md": "8146564352a906c6b4977c52045f187c741fe01408cd2c8abbfd17d6e382c915",
+    "INTEGRATION/INT_CREDENTIAL_CHANGE/AUDITLOG.md": "7b068c34d887a912bd73f28b33554a60653cd9ea0dc462ee79b9bdb91c444234",
+    "INTEGRATION/INT_CREDENTIAL_CHANGE/CF_EVENTS.md": "cb7fa131a72d37c10002ff43dadad7aaab6ec71ac13abb90b7b9c071d8ccfeed",
+    "INTEGRATION/INT_CREDENTIAL_CHANGE/CPI.md": "6443253053480feb4396acc008b200b43db4c85b36ed1e71ad596131316ad5a5",
+    "INTEGRATION/INT_CREDENTIAL_CHANGE/IAS_CHANGELOG.md": "c4e41e3a2f98ce55e166803ee333a56f9997d42e724f24e8e652ed784c335e91",
+    "INTEGRATION/INT_IFLOW_DEPLOY/AUDITLOG.md": "fd05ca0290d56d99e983c7a02959832ff1daa9005c6a52c936978cb0e685bfe0",
+    "INTEGRATION/INT_IFLOW_DEPLOY/CF_EVENTS.md": "d628bcdd6045f8135c90f5cb406b4730433ce40c538f2ba141ed299a050ab05c",
+    "INTEGRATION/INT_IFLOW_DEPLOY/CPI.md": "e7c34139694ceba11b40000efdafeb1bda8b12b546b3cca50497c3c4c6fb9841",
+    "INTEGRATION/INT_IFLOW_DEPLOY/IAS_CHANGELOG.md": "d2859ade03b5429e0f2ffb373a65e3d7b2a464ddf9ffd8535906acb7da74aba4",
+    "INTEGRATION/INT_JDBC_DATASOURCE_CHANGE/AUDITLOG.md": "06130be9e80d11ce335c3f74de46461636c059c7c7194da7dce768580c51c3b4",
+    "INTEGRATION/INT_JDBC_DATASOURCE_CHANGE/CF_EVENTS.md": "a4998d61f83eba22e53f83ef3e65ebfb39d94f59d8e75670de2994ead67567cb",
+    "INTEGRATION/INT_JDBC_DATASOURCE_CHANGE/CPI.md": "cb95f027a4a493cfd94b0334919c6ee47a35ce6e8b9ffd788e9289ac906e26cc",
+    "INTEGRATION/INT_JDBC_DATASOURCE_CHANGE/IAS_CHANGELOG.md": "7c103ba390332a2706eb47472d481ca6109addd97a211362b7921fb2d8740726",
+    "INTEGRATION/INT_KEYSTORE_BACKUP/AUDITLOG.md": "5787c0bd93d4e3467a377e9a4987c7e76259c1d06e964643d69a2e2375dc1d51",
+    "INTEGRATION/INT_KEYSTORE_BACKUP/CF_EVENTS.md": "e51a9e723fceda8862e1b87195ebfae41a55100ca32540453612612470837c96",
+    "INTEGRATION/INT_KEYSTORE_BACKUP/CPI.md": "a59963c3559303e338579c7055a12ff35d75177a0027d8933f41ff687f51ef45",
+    "INTEGRATION/INT_KEYSTORE_BACKUP/IAS_CHANGELOG.md": "32c71d0bceda682d6b94991718765a29694f18e7ae18de2ec136e206e69f471f",
+    "INTEGRATION/INT_SECURITY_MATERIAL_CHANGE/AUDITLOG.md": "54e882e635f6b2d7f0706c706a7950e4a98f1bdcdf6d0af3e51e0c2cc3963660",
+    "INTEGRATION/INT_SECURITY_MATERIAL_CHANGE/CF_EVENTS.md": "f6fc5f25ce38144322bb6b7f70ba6fa3df62d9f7f3ed33efe8f5d30402fef764",
+    "INTEGRATION/INT_SECURITY_MATERIAL_CHANGE/CPI.md": "39c8b9b298aca679ffe38a7eec3da49b3819defe129bf5add9ac0fbadee3d91d",
+    "INTEGRATION/INT_SECURITY_MATERIAL_CHANGE/IAS_CHANGELOG.md": "3f16a1b31740aa502fe37264fd67661d6faf41ee79b4ca08b3671d3d542c48a1"
+  },
+  "parsed": [
+    {
+      "file": "ACCESS/ACCESS_GROUP_CREATE/AUDITLOG.md",
+      "connector": "AUDITLOG",
+      "block": 2,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "objectTypeNorm",
+              "op": "eq",
+              "value": "xsrolecollection"
+            },
+            {
+              "field": "crudTypeResolved",
+              "op": "eq",
+              "value": "CREATE"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "objectTypeNorm",
+        "crudTypeResolved",
+        "isSystemUser"
+      ],
+      "literal": "definição de regra inválida: when.all[2]: 'crudTypeResolved' não existe no vocabulário avaliável",
+      "translated": "ok",
+      "absentForConnector": []
+    },
+    {
+      "file": "ACCESS/ACCESS_GROUP_CREATE/IAS_CHANGELOG.md",
+      "connector": "IAS_CHANGELOG",
+      "block": 2,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "ias.changelog"
+            },
+            {
+              "field": "resourceType",
+              "op": "eq",
+              "value": "GROUP"
+            },
+            {
+              "field": "action",
+              "op": "eq",
+              "value": "CREATE"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "resourceType",
+        "action",
+        "isSystemUser"
+      ],
+      "literal": "definição de regra inválida: when.all[1]: 'resourceType' não existe no vocabulário avaliável",
+      "translated": "definição de regra inválida: when.all[1]: 'resourceType' não existe no vocabulário avaliável",
+      "absentForConnector": [
+        "category",
+        "resourceType",
+        "action",
+        "isSystemUser"
+      ]
+    },
+    {
+      "file": "ACCESS/ACCESS_GROUP_DELETE/AUDITLOG.md",
+      "connector": "AUDITLOG",
+      "block": 2,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "objectTypeNorm",
+              "op": "eq",
+              "value": "xsrolecollection"
+            },
+            {
+              "field": "crudTypeResolved",
+              "op": "eq",
+              "value": "DELETE"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "objectTypeNorm",
+        "crudTypeResolved",
+        "isSystemUser"
+      ],
+      "literal": "definição de regra inválida: when.all[2]: 'crudTypeResolved' não existe no vocabulário avaliável",
+      "translated": "ok",
+      "absentForConnector": []
+    },
+    {
+      "file": "ACCESS/ACCESS_GROUP_DELETE/IAS_CHANGELOG.md",
+      "connector": "IAS_CHANGELOG",
+      "block": 1,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "ias.changelog"
+            },
+            {
+              "field": "resourceType",
+              "op": "eq",
+              "value": "GROUP"
+            },
+            {
+              "field": "action",
+              "op": "eq",
+              "value": "DELETE"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "resourceType",
+        "action",
+        "isSystemUser"
+      ],
+      "literal": "definição de regra inválida: when.all[1]: 'resourceType' não existe no vocabulário avaliável",
+      "translated": "definição de regra inválida: when.all[1]: 'resourceType' não existe no vocabulário avaliável",
+      "absentForConnector": [
+        "category",
+        "resourceType",
+        "action",
+        "isSystemUser"
+      ]
+    },
+    {
+      "file": "ACCESS/ACCESS_GROUP_ROLE_ADD/AUDITLOG.md",
+      "connector": "AUDITLOG",
+      "block": 2,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "objectTypeNorm",
+              "op": "eq",
+              "value": "xsrolecollection2role"
+            },
+            {
+              "field": "crudTypeResolved",
+              "op": "eq",
+              "value": "CREATE"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "objectTypeNorm",
+        "crudTypeResolved",
+        "isSystemUser"
+      ],
+      "literal": "definição de regra inválida: when.all[2]: 'crudTypeResolved' não existe no vocabulário avaliável",
+      "translated": "ok",
+      "absentForConnector": []
+    },
+    {
+      "file": "ACCESS/ACCESS_GROUP_ROLE_REMOVE/AUDITLOG.md",
+      "connector": "AUDITLOG",
+      "block": 2,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "objectTypeNorm",
+              "op": "eq",
+              "value": "xsrolecollection2role"
+            },
+            {
+              "field": "crudTypeResolved",
+              "op": "eq",
+              "value": "DELETE"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "objectTypeNorm",
+        "crudTypeResolved",
+        "isSystemUser"
+      ],
+      "literal": "definição de regra inválida: when.all[2]: 'crudTypeResolved' não existe no vocabulário avaliável",
+      "translated": "ok",
+      "absentForConnector": []
+    },
+    {
+      "file": "ACCESS/ACCESS_GROUP_UPDATE/AUDITLOG.md",
+      "connector": "AUDITLOG",
+      "block": 2,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "objectTypeNorm",
+              "op": "eq",
+              "value": "xsrolecollection"
+            },
+            {
+              "field": "crudTypeResolved",
+              "op": "eq",
+              "value": "UPDATE"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "objectTypeNorm",
+        "crudTypeResolved",
+        "isSystemUser"
+      ],
+      "literal": "definição de regra inválida: when.all[2]: 'crudTypeResolved' não existe no vocabulário avaliável",
+      "translated": "ok",
+      "absentForConnector": []
+    },
+    {
+      "file": "ACCESS/ACCESS_GROUP_UPDATE/IAS_CHANGELOG.md",
+      "connector": "IAS_CHANGELOG",
+      "block": 1,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "ias.changelog"
+            },
+            {
+              "field": "resourceType",
+              "op": "eq",
+              "value": "GROUP"
+            },
+            {
+              "field": "action",
+              "op": "eq",
+              "value": "UPDATE"
+            },
+            {
+              "field": "attributeName",
+              "op": "neq",
+              "value": "members"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "resourceType",
+        "action",
+        "attributeName",
+        "isSystemUser"
+      ],
+      "literal": "definição de regra inválida: when.all[1]: 'resourceType' não existe no vocabulário avaliável",
+      "translated": "definição de regra inválida: when.all[1]: 'resourceType' não existe no vocabulário avaliável",
+      "absentForConnector": [
+        "category",
+        "resourceType",
+        "action",
+        "attributeName",
+        "isSystemUser"
+      ]
+    },
+    {
+      "file": "ACCESS/ACCESS_PRINCIPAL_CRITICAL_PROFILE_GRANT/S4_PRIVATE.md",
+      "connector": "S4_PRIVATE",
+      "block": 2,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "s4.state-delta"
+            },
+            {
+              "field": "eventType",
+              "op": "eq",
+              "value": "UST04.PROFILE_DELTA"
+            },
+            {
+              "field": "changeInd",
+              "op": "in",
+              "value": [
+                "I",
+                "J"
+              ]
+            },
+            {
+              "any": [
+                {
+                  "field": "objectId",
+                  "op": "contains",
+                  "value": "SAP_ALL"
+                },
+                {
+                  "field": "objectId",
+                  "op": "contains",
+                  "value": "SAP_NEW"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "eventType",
+        "changeInd",
+        "objectId"
+      ],
+      "literal": "definição de regra inválida: when.all[2]: 'changeInd' não existe no vocabulário avaliável",
+      "translated": "definição de regra inválida: when.all[2]: 'changeInd' não existe no vocabulário avaliável",
+      "absentForConnector": [
+        "category",
+        "eventType",
+        "changeInd",
+        "objectId"
+      ]
+    },
+    {
+      "file": "ACCESS/ACCESS_PRINCIPAL_CRITICAL_PROFILE_GRANT/S4_PRIVATE.md",
+      "connector": "S4_PRIVATE",
+      "block": 3,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "s4.state-delta"
+            },
+            {
+              "field": "eventType",
+              "op": "eq",
+              "value": "UST04.PROFILE_DELTA"
+            },
+            {
+              "field": "changeInd",
+              "op": "in",
+              "value": [
+                "I",
+                "J"
+              ]
+            },
+            {
+              "field": "objectId",
+              "op": "regex",
+              "value": "(SAP_ALL|SAP_NEW|S_A\\.ADMIN)"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "eventType",
+        "changeInd",
+        "objectId"
+      ],
+      "literal": "definição de regra inválida: when.all[2]: 'changeInd' não existe no vocabulário avaliável",
+      "translated": "definição de regra inválida: when.all[2]: 'changeInd' não existe no vocabulário avaliável",
+      "absentForConnector": [
+        "category",
+        "eventType",
+        "changeInd",
+        "objectId"
+      ]
+    },
+    {
+      "file": "ACCESS/ACCESS_PRINCIPAL_CRITICAL_PROFILE_GRANT/S4_PRIVATE.md",
+      "connector": "S4_PRIVATE",
+      "block": 4,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "s4.state-delta"
+            },
+            {
+              "field": "eventType",
+              "op": "eq",
+              "value": "UST04.PROFILE_DELTA"
+            },
+            {
+              "field": "changeInd",
+              "op": "in",
+              "value": [
+                "I",
+                "J"
+              ]
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "eventType",
+        "changeInd"
+      ],
+      "literal": "definição de regra inválida: when.all[2]: 'changeInd' não existe no vocabulário avaliável",
+      "translated": "definição de regra inválida: when.all[2]: 'changeInd' não existe no vocabulário avaliável",
+      "absentForConnector": [
+        "category",
+        "eventType",
+        "changeInd"
+      ]
+    },
+    {
+      "file": "ACCESS/ACCESS_PRINCIPAL_CRITICAL_ROLE_GRANT/S4_PRIVATE.md",
+      "connector": "S4_PRIVATE",
+      "block": 2,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "s4.state-delta"
+            },
+            {
+              "field": "eventType",
+              "op": "eq",
+              "value": "AGR_USERS.CRIT_ROLE_DELTA"
+            },
+            {
+              "field": "changeInd",
+              "op": "in",
+              "value": [
+                "I",
+                "J"
+              ]
+            },
+            {
+              "field": "objectId",
+              "op": "regex",
+              "value": "(ADMIN|SUPER|SAP_ALL)"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "eventType",
+        "changeInd",
+        "objectId"
+      ],
+      "literal": "definição de regra inválida: when.all[2]: 'changeInd' não existe no vocabulário avaliável",
+      "translated": "definição de regra inválida: when.all[2]: 'changeInd' não existe no vocabulário avaliável",
+      "absentForConnector": [
+        "category",
+        "eventType",
+        "changeInd",
+        "objectId"
+      ]
+    },
+    {
+      "file": "ACCESS/ACCESS_PRINCIPAL_CRITICAL_ROLE_GRANT/S4_PRIVATE.md",
+      "connector": "S4_PRIVATE",
+      "block": 3,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "s4.state-delta"
+            },
+            {
+              "field": "eventType",
+              "op": "eq",
+              "value": "AGR_USERS.CRIT_ROLE_DELTA"
+            },
+            {
+              "field": "changeInd",
+              "op": "in",
+              "value": [
+                "I",
+                "J"
+              ]
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "eventType",
+        "changeInd"
+      ],
+      "literal": "definição de regra inválida: when.all[2]: 'changeInd' não existe no vocabulário avaliável",
+      "translated": "definição de regra inválida: when.all[2]: 'changeInd' não existe no vocabulário avaliável",
+      "absentForConnector": [
+        "category",
+        "eventType",
+        "changeInd"
+      ]
+    },
+    {
+      "file": "ACCESS/ACCESS_PRINCIPAL_GRANT/AUDITLOG.md",
+      "connector": "AUDITLOG",
+      "block": 2,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "objectTypeNorm",
+              "op": "eq",
+              "value": "xsrolecollection2user"
+            },
+            {
+              "field": "crudTypeResolved",
+              "op": "eq",
+              "value": "CREATE"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "objectTypeNorm",
+        "crudTypeResolved",
+        "isSystemUser"
+      ],
+      "literal": "definição de regra inválida: when.all[2]: 'crudTypeResolved' não existe no vocabulário avaliável",
+      "translated": "ok",
+      "absentForConnector": []
+    },
+    {
+      "file": "ACCESS/ACCESS_PRINCIPAL_GRANT/AUDITLOG.md",
+      "connector": "AUDITLOG",
+      "block": 3,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "objectTypeNorm",
+              "op": "eq",
+              "value": "xsrolecollection2user"
+            },
+            {
+              "field": "crudTypeResolved",
+              "op": "eq",
+              "value": "CREATE"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            },
+            {
+              "field": "rolecollectionName",
+              "op": "in",
+              "value": [
+                "Global Account Administrator",
+                "Subaccount Administrator",
+                "Subaccount Service Administrator"
+              ]
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "objectTypeNorm",
+        "crudTypeResolved",
+        "isSystemUser",
+        "rolecollectionName"
+      ],
+      "literal": "definição de regra inválida: when.all[2]: 'crudTypeResolved' não existe no vocabulário avaliável",
+      "translated": "definição de regra inválida: when.all[4]: 'rolecollectionName' não existe no vocabulário avaliável",
+      "absentForConnector": [
+        "rolecollectionName"
+      ]
+    },
+    {
+      "file": "ACCESS/ACCESS_PRINCIPAL_GRANT/CF_EVENTS.md",
+      "connector": "CF_EVENTS",
+      "block": 2,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "cf.audit"
+            },
+            {
+              "field": "cfEventType",
+              "op": "regex",
+              "value": "^audit\\.user\\.(space|organization)_[a-z_]+_add$"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        },
+        "severity": {
+          "default": "P2",
+          "byRole": {
+            "space_manager": {
+              "critLevelId": "P1",
+              "label": "risco alto"
+            },
+            "space_developer": {
+              "critLevelId": "P2",
+              "label": "risco medio"
+            },
+            "space_supporter": {
+              "critLevelId": "P2",
+              "label": "risco medio"
+            }
+          }
+        }
+      },
+      "fields": [
+        "category",
+        "cfEventType",
+        "isSystemUser"
+      ],
+      "literal": "ok",
+      "translated": "ok",
+      "absentForConnector": [
+        "isSystemUser"
+      ]
+    },
+    {
+      "file": "ACCESS/ACCESS_PRINCIPAL_GRANT/CF_EVENTS.md",
+      "connector": "CF_EVENTS",
+      "block": 3,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "cf.audit"
+            },
+            {
+              "field": "cfEventType",
+              "op": "eq",
+              "value": "audit.user.space_manager_add"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "cfEventType",
+        "isSystemUser"
+      ],
+      "literal": "ok",
+      "translated": "ok",
+      "absentForConnector": [
+        "isSystemUser"
+      ]
+    },
+    {
+      "file": "ACCESS/ACCESS_PRINCIPAL_GRANT/CF_EVENTS.md",
+      "connector": "CF_EVENTS",
+      "block": 4,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "cf.audit"
+            },
+            {
+              "field": "cfEventType",
+              "op": "in",
+              "value": [
+                "audit.user.space_developer_add",
+                "audit.user.space_supporter_add"
+              ]
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "cfEventType",
+        "isSystemUser"
+      ],
+      "literal": "ok",
+      "translated": "ok",
+      "absentForConnector": [
+        "isSystemUser"
+      ]
+    },
+    {
+      "file": "ACCESS/ACCESS_PRINCIPAL_GRANT/CF_EVENTS.md",
+      "connector": "CF_EVENTS",
+      "block": 5,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "cf.audit"
+            },
+            {
+              "field": "cfEventType",
+              "op": "eq",
+              "value": "audit.user.space_manager_add"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            },
+            {
+              "field": "target.name",
+              "op": "regex",
+              "value": "(?i)@(gmail|outlook|hotmail|yahoo|icloud|proton|protonmail)\\."
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "cfEventType",
+        "isSystemUser",
+        "target.name"
+      ],
+      "literal": "definição de regra inválida: when.all[3]: 'target.name' não existe no vocabulário avaliável",
+      "translated": "ok",
+      "absentForConnector": [
+        "isSystemUser"
+      ]
+    },
+    {
+      "file": "ACCESS/ACCESS_PRINCIPAL_GRANT/CF_EVENTS.md",
+      "connector": "CF_EVENTS",
+      "block": 6,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "cf.audit"
+            },
+            {
+              "field": "cfEventType",
+              "op": "regex",
+              "value": "^audit\\.user\\.(space|organization)_[a-z_]+_add$"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            },
+            {
+              "field": "target.name",
+              "op": "notRegex",
+              "value": "(?i)@mavhub\\.com$"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "cfEventType",
+        "isSystemUser",
+        "target.name"
+      ],
+      "literal": "definição de regra inválida: when.all[3]: 'target.name' não existe no vocabulário avaliável",
+      "translated": "ok",
+      "absentForConnector": [
+        "isSystemUser"
+      ]
+    },
+    {
+      "file": "ACCESS/ACCESS_PRINCIPAL_GRANT/IAS_CHANGELOG.md",
+      "connector": "IAS_CHANGELOG",
+      "block": 2,
+      "definition": {
+        "when": {
+          "any": [
+            {
+              "all": [
+                {
+                  "field": "category",
+                  "op": "eq",
+                  "value": "ias.changelog"
+                },
+                {
+                  "field": "resourceType",
+                  "op": "eq",
+                  "value": "GROUP"
+                },
+                {
+                  "field": "action",
+                  "op": "eq",
+                  "value": "UPDATE"
+                },
+                {
+                  "field": "attributeName",
+                  "op": "eq",
+                  "value": "members"
+                },
+                {
+                  "field": "isSystemUser",
+                  "op": "eq",
+                  "value": "false"
+                }
+              ]
+            },
+            {
+              "all": [
+                {
+                  "field": "category",
+                  "op": "eq",
+                  "value": "ias.changelog"
+                },
+                {
+                  "field": "resourceType",
+                  "op": "eq",
+                  "value": "AUTHORIZATION"
+                },
+                {
+                  "field": "action",
+                  "op": "eq",
+                  "value": "CREATE"
+                },
+                {
+                  "field": "isSystemUser",
+                  "op": "eq",
+                  "value": "false"
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "resourceType",
+        "action",
+        "attributeName",
+        "isSystemUser"
+      ],
+      "literal": "definição de regra inválida: when.any[0].all[1]: 'resourceType' não existe no vocabulário avaliável",
+      "translated": "definição de regra inválida: when.any[0].all[1]: 'resourceType' não existe no vocabulário avaliável",
+      "absentForConnector": [
+        "category",
+        "resourceType",
+        "action",
+        "attributeName",
+        "isSystemUser"
+      ]
+    },
+    {
+      "file": "ACCESS/ACCESS_PRINCIPAL_GRANT_SELF/AUDITLOG.md",
+      "connector": "AUDITLOG",
+      "block": 1,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "objectTypeNorm",
+              "op": "eq",
+              "value": "xsrolecollection2user"
+            },
+            {
+              "field": "crudTypeResolved",
+              "op": "eq",
+              "value": "CREATE"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            },
+            {
+              "field": "message.object.id.onBehalfOf",
+              "op": "exists"
+            },
+            {
+              "field": "message.object.id.user_id",
+              "op": "exists"
+            },
+            {
+              "field": "message.object.id.onBehalfOf",
+              "op": "eq",
+              "valueField": "message.object.id.user_id"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "objectTypeNorm",
+        "crudTypeResolved",
+        "isSystemUser",
+        "message.object.id.onBehalfOf",
+        "message.object.id.user_id"
+      ],
+      "literal": "definição de regra inválida: when.all[2]: 'crudTypeResolved' não existe no vocabulário avaliável",
+      "translated": "ok",
+      "absentForConnector": []
+    },
+    {
+      "file": "ACCESS/ACCESS_PRINCIPAL_GRANT_SELF/AUDITLOG.md",
+      "connector": "AUDITLOG",
+      "block": 2,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "objectTypeNorm",
+              "op": "eq",
+              "value": "xsrolecollection2user"
+            },
+            {
+              "field": "crudTypeResolved",
+              "op": "eq",
+              "value": "CREATE"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            },
+            {
+              "field": "message.object.id.onBehalfOf",
+              "op": "exists"
+            },
+            {
+              "field": "message.object.id.user_id",
+              "op": "exists"
+            },
+            {
+              "field": "message.object.id.onBehalfOf",
+              "op": "eq",
+              "valueField": "message.object.id.user_id"
+            },
+            {
+              "field": "rolecollectionName",
+              "op": "in",
+              "value": [
+                "Global Account Administrator",
+                "Subaccount Administrator",
+                "Subaccount Service Administrator"
+              ]
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "objectTypeNorm",
+        "crudTypeResolved",
+        "isSystemUser",
+        "message.object.id.onBehalfOf",
+        "message.object.id.user_id",
+        "rolecollectionName"
+      ],
+      "literal": "definição de regra inválida: when.all[2]: 'crudTypeResolved' não existe no vocabulário avaliável",
+      "translated": "definição de regra inválida: when.all[7]: 'rolecollectionName' não existe no vocabulário avaliável",
+      "absentForConnector": [
+        "rolecollectionName"
+      ]
+    },
+    {
+      "file": "ACCESS/ACCESS_PRINCIPAL_GRANT_SELF/CF_EVENTS.md",
+      "connector": "CF_EVENTS",
+      "block": 1,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "cf.audit"
+            },
+            {
+              "field": "cfEventType",
+              "op": "regex",
+              "value": "^audit\\.user\\.(space|organization)_[a-z_]+_add$"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            },
+            {
+              "field": "actor.guid",
+              "op": "eq",
+              "valueField": "target.guid"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "cfEventType",
+        "isSystemUser",
+        "actor.guid",
+        "target.guid"
+      ],
+      "literal": "definição de regra inválida: when.all[3]: 'actor.guid' não existe no vocabulário avaliável",
+      "translated": "ok",
+      "absentForConnector": [
+        "isSystemUser"
+      ]
+    },
+    {
+      "file": "ACCESS/ACCESS_PRINCIPAL_GRANT_SELF/CF_EVENTS.md",
+      "connector": "CF_EVENTS",
+      "block": 2,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "cf.audit"
+            },
+            {
+              "field": "cfEventType",
+              "op": "regex",
+              "value": "^audit\\.user\\.(space|organization)_[a-z_]+_add$"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            },
+            {
+              "field": "actor.name",
+              "op": "eq",
+              "valueField": "target.name"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "cfEventType",
+        "isSystemUser",
+        "actor.name",
+        "target.name"
+      ],
+      "literal": "definição de regra inválida: when.all[3]: 'actor.name' não existe no vocabulário avaliável",
+      "translated": "ok",
+      "absentForConnector": [
+        "isSystemUser"
+      ]
+    },
+    {
+      "file": "ACCESS/ACCESS_PRINCIPAL_GRANT_SELF/IAS_CHANGELOG.md",
+      "connector": "IAS_CHANGELOG",
+      "block": 2,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "ias.changelog"
+            },
+            {
+              "field": "resourceType",
+              "op": "eq",
+              "value": "AUTHORIZATION"
+            },
+            {
+              "field": "action",
+              "op": "eq",
+              "value": "CREATE"
+            },
+            {
+              "field": "attributeName",
+              "op": "eq",
+              "value": "user_id"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            },
+            {
+              "field": "userId",
+              "op": "exists"
+            },
+            {
+              "field": "attributeValue",
+              "op": "exists"
+            },
+            {
+              "field": "userId",
+              "op": "eq",
+              "valueField": "attributeValue"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "resourceType",
+        "action",
+        "attributeName",
+        "isSystemUser",
+        "userId",
+        "attributeValue"
+      ],
+      "literal": "definição de regra inválida: when.all[1]: 'resourceType' não existe no vocabulário avaliável",
+      "translated": "definição de regra inválida: when.all[1]: 'resourceType' não existe no vocabulário avaliável",
+      "absentForConnector": [
+        "category",
+        "resourceType",
+        "action",
+        "attributeName",
+        "isSystemUser",
+        "userId",
+        "attributeValue"
+      ]
+    },
+    {
+      "file": "ACCESS/ACCESS_PRINCIPAL_REVOKE/AUDITLOG.md",
+      "connector": "AUDITLOG",
+      "block": 2,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "objectTypeNorm",
+              "op": "eq",
+              "value": "xsrolecollection2user"
+            },
+            {
+              "field": "crudTypeResolved",
+              "op": "eq",
+              "value": "DELETE"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "objectTypeNorm",
+        "crudTypeResolved",
+        "isSystemUser"
+      ],
+      "literal": "definição de regra inválida: when.all[2]: 'crudTypeResolved' não existe no vocabulário avaliável",
+      "translated": "ok",
+      "absentForConnector": []
+    },
+    {
+      "file": "ACCESS/ACCESS_PRINCIPAL_REVOKE/AUDITLOG.md",
+      "connector": "AUDITLOG",
+      "block": 3,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "objectTypeNorm",
+              "op": "eq",
+              "value": "xsrolecollection2user"
+            },
+            {
+              "field": "crudTypeResolved",
+              "op": "eq",
+              "value": "DELETE"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            },
+            {
+              "field": "rolecollectionName",
+              "op": "in",
+              "value": [
+                "Global Account Administrator",
+                "Subaccount Administrator",
+                "Subaccount Service Administrator"
+              ]
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "objectTypeNorm",
+        "crudTypeResolved",
+        "isSystemUser",
+        "rolecollectionName"
+      ],
+      "literal": "definição de regra inválida: when.all[2]: 'crudTypeResolved' não existe no vocabulário avaliável",
+      "translated": "definição de regra inválida: when.all[4]: 'rolecollectionName' não existe no vocabulário avaliável",
+      "absentForConnector": [
+        "rolecollectionName"
+      ]
+    },
+    {
+      "file": "ACCESS/ACCESS_PRINCIPAL_REVOKE/CF_EVENTS.md",
+      "connector": "CF_EVENTS",
+      "block": 2,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "cf.audit"
+            },
+            {
+              "field": "cfEventType",
+              "op": "regex",
+              "value": "^audit\\.user\\.(space|organization)_[a-z_]+_remove$"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        },
+        "severity": {
+          "default": "P3",
+          "byRole": {
+            "space_manager": {
+              "critLevelId": "P1",
+              "label": "risco alto"
+            },
+            "space_developer": {
+              "critLevelId": "P2",
+              "label": "risco medio"
+            },
+            "space_supporter": {
+              "critLevelId": "P2",
+              "label": "risco medio"
+            }
+          }
+        }
+      },
+      "fields": [
+        "category",
+        "cfEventType",
+        "isSystemUser"
+      ],
+      "literal": "ok",
+      "translated": "ok",
+      "absentForConnector": [
+        "isSystemUser"
+      ]
+    },
+    {
+      "file": "ACCESS/ACCESS_PRINCIPAL_REVOKE/CF_EVENTS.md",
+      "connector": "CF_EVENTS",
+      "block": 3,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "cf.audit"
+            },
+            {
+              "field": "cfEventType",
+              "op": "eq",
+              "value": "audit.user.space_manager_remove"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "cfEventType",
+        "isSystemUser"
+      ],
+      "literal": "ok",
+      "translated": "ok",
+      "absentForConnector": [
+        "isSystemUser"
+      ]
+    },
+    {
+      "file": "ACCESS/ACCESS_PRINCIPAL_REVOKE/CF_EVENTS.md",
+      "connector": "CF_EVENTS",
+      "block": 4,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "cf.audit"
+            },
+            {
+              "field": "cfEventType",
+              "op": "in",
+              "value": [
+                "audit.user.space_developer_remove",
+                "audit.user.space_supporter_remove"
+              ]
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "cfEventType",
+        "isSystemUser"
+      ],
+      "literal": "ok",
+      "translated": "ok",
+      "absentForConnector": [
+        "isSystemUser"
+      ]
+    },
+    {
+      "file": "ACCESS/ACCESS_PRINCIPAL_REVOKE/CF_EVENTS.md",
+      "connector": "CF_EVENTS",
+      "block": 5,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "cf.audit"
+            },
+            {
+              "field": "cfEventType",
+              "op": "eq",
+              "value": "audit.user.space_manager_remove"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            },
+            {
+              "field": "target.name",
+              "op": "regex",
+              "value": "(?i)@(gmail|outlook|hotmail|yahoo|icloud|proton|protonmail)\\."
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "cfEventType",
+        "isSystemUser",
+        "target.name"
+      ],
+      "literal": "definição de regra inválida: when.all[3]: 'target.name' não existe no vocabulário avaliável",
+      "translated": "ok",
+      "absentForConnector": [
+        "isSystemUser"
+      ]
+    },
+    {
+      "file": "ACCESS/ACCESS_PRINCIPAL_REVOKE/IAS_CHANGELOG.md",
+      "connector": "IAS_CHANGELOG",
+      "block": 1,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "ias.changelog"
+            },
+            {
+              "field": "resourceType",
+              "op": "eq",
+              "value": "AUTHORIZATION"
+            },
+            {
+              "field": "action",
+              "op": "eq",
+              "value": "DELETE"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "resourceType",
+        "action",
+        "isSystemUser"
+      ],
+      "literal": "definição de regra inválida: when.all[1]: 'resourceType' não existe no vocabulário avaliável",
+      "translated": "definição de regra inválida: when.all[1]: 'resourceType' não existe no vocabulário avaliável",
+      "absentForConnector": [
+        "category",
+        "resourceType",
+        "action",
+        "isSystemUser"
+      ]
+    },
+    {
+      "file": "ACCESS/ACCESS_PRINCIPAL_REVOKE_SELF/AUDITLOG.md",
+      "connector": "AUDITLOG",
+      "block": 1,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "objectTypeNorm",
+              "op": "eq",
+              "value": "xsrolecollection2user"
+            },
+            {
+              "field": "crudTypeResolved",
+              "op": "eq",
+              "value": "DELETE"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            },
+            {
+              "field": "message.object.id.onBehalfOf",
+              "op": "exists"
+            },
+            {
+              "field": "message.object.id.user_id",
+              "op": "exists"
+            },
+            {
+              "field": "message.object.id.onBehalfOf",
+              "op": "eq",
+              "valueField": "message.object.id.user_id"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "objectTypeNorm",
+        "crudTypeResolved",
+        "isSystemUser",
+        "message.object.id.onBehalfOf",
+        "message.object.id.user_id"
+      ],
+      "literal": "definição de regra inválida: when.all[2]: 'crudTypeResolved' não existe no vocabulário avaliável",
+      "translated": "ok",
+      "absentForConnector": []
+    },
+    {
+      "file": "ACCESS/ACCESS_PRINCIPAL_REVOKE_SELF/AUDITLOG.md",
+      "connector": "AUDITLOG",
+      "block": 2,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "objectTypeNorm",
+              "op": "eq",
+              "value": "xsrolecollection2user"
+            },
+            {
+              "field": "crudTypeResolved",
+              "op": "eq",
+              "value": "DELETE"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            },
+            {
+              "field": "message.object.id.onBehalfOf",
+              "op": "exists"
+            },
+            {
+              "field": "message.object.id.user_id",
+              "op": "exists"
+            },
+            {
+              "field": "message.object.id.onBehalfOf",
+              "op": "eq",
+              "valueField": "message.object.id.user_id"
+            },
+            {
+              "field": "rolecollectionName",
+              "op": "in",
+              "value": [
+                "Global Account Administrator",
+                "Subaccount Administrator",
+                "Subaccount Service Administrator"
+              ]
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "objectTypeNorm",
+        "crudTypeResolved",
+        "isSystemUser",
+        "message.object.id.onBehalfOf",
+        "message.object.id.user_id",
+        "rolecollectionName"
+      ],
+      "literal": "definição de regra inválida: when.all[2]: 'crudTypeResolved' não existe no vocabulário avaliável",
+      "translated": "definição de regra inválida: when.all[7]: 'rolecollectionName' não existe no vocabulário avaliável",
+      "absentForConnector": [
+        "rolecollectionName"
+      ]
+    },
+    {
+      "file": "ACCESS/ACCESS_PRINCIPAL_REVOKE_SELF/CF_EVENTS.md",
+      "connector": "CF_EVENTS",
+      "block": 1,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "cf.audit"
+            },
+            {
+              "field": "cfEventType",
+              "op": "regex",
+              "value": "^audit\\.user\\.(space|organization)_[a-z_]+_remove$"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            },
+            {
+              "field": "actor.guid",
+              "op": "eq",
+              "valueField": "target.guid"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "cfEventType",
+        "isSystemUser",
+        "actor.guid",
+        "target.guid"
+      ],
+      "literal": "definição de regra inválida: when.all[3]: 'actor.guid' não existe no vocabulário avaliável",
+      "translated": "ok",
+      "absentForConnector": [
+        "isSystemUser"
+      ]
+    },
+    {
+      "file": "ACCESS/ACCESS_PRINCIPAL_REVOKE_SELF/CF_EVENTS.md",
+      "connector": "CF_EVENTS",
+      "block": 2,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "cf.audit"
+            },
+            {
+              "field": "cfEventType",
+              "op": "regex",
+              "value": "^audit\\.user\\.(space|organization)_[a-z_]+_remove$"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            },
+            {
+              "field": "actor.name",
+              "op": "eq",
+              "valueField": "target.name"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "cfEventType",
+        "isSystemUser",
+        "actor.name",
+        "target.name"
+      ],
+      "literal": "definição de regra inválida: when.all[3]: 'actor.name' não existe no vocabulário avaliável",
+      "translated": "ok",
+      "absentForConnector": [
+        "isSystemUser"
+      ]
+    },
+    {
+      "file": "ACCESS/ACCESS_PRINCIPAL_REVOKE_SELF/IAS_CHANGELOG.md",
+      "connector": "IAS_CHANGELOG",
+      "block": 1,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "ias.changelog"
+            },
+            {
+              "field": "resourceType",
+              "op": "eq",
+              "value": "AUTHORIZATION"
+            },
+            {
+              "field": "action",
+              "op": "eq",
+              "value": "DELETE"
+            },
+            {
+              "field": "attributeName",
+              "op": "eq",
+              "value": "user_id"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            },
+            {
+              "field": "userId",
+              "op": "exists"
+            },
+            {
+              "field": "attributeValue",
+              "op": "exists"
+            },
+            {
+              "field": "userId",
+              "op": "eq",
+              "valueField": "attributeValue"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "resourceType",
+        "action",
+        "attributeName",
+        "isSystemUser",
+        "userId",
+        "attributeValue"
+      ],
+      "literal": "definição de regra inválida: when.all[1]: 'resourceType' não existe no vocabulário avaliável",
+      "translated": "definição de regra inválida: when.all[1]: 'resourceType' não existe no vocabulário avaliável",
+      "absentForConnector": [
+        "category",
+        "resourceType",
+        "action",
+        "attributeName",
+        "isSystemUser",
+        "userId",
+        "attributeValue"
+      ]
+    },
+    {
+      "file": "ACCESS/ACCESS_ROLE_CHILD_ADD/S4_PRIVATE.md",
+      "connector": "S4_PRIVATE",
+      "block": 1,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "s4.change-document"
+            },
+            {
+              "field": "eventType",
+              "op": "eq",
+              "value": "PFCG.ROLE_CHANGE"
+            },
+            {
+              "field": "changeInd",
+              "op": "in",
+              "value": [
+                "I",
+                "J"
+              ]
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "eventType",
+        "changeInd"
+      ],
+      "literal": "definição de regra inválida: when.all[2]: 'changeInd' não existe no vocabulário avaliável",
+      "translated": "definição de regra inválida: when.all[2]: 'changeInd' não existe no vocabulário avaliável",
+      "absentForConnector": [
+        "category",
+        "eventType",
+        "changeInd"
+      ]
+    },
+    {
+      "file": "ACCESS/ACCESS_ROLE_CHILD_ADD/S4_PRIVATE.md",
+      "connector": "S4_PRIVATE",
+      "block": 2,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "s4.change-document"
+            },
+            {
+              "field": "eventType",
+              "op": "eq",
+              "value": "PFCG.ROLE_CHANGE"
+            },
+            {
+              "field": "changeInd",
+              "op": "in",
+              "value": [
+                "I",
+                "J"
+              ]
+            },
+            {
+              "field": "sourceTable",
+              "op": "eq",
+              "value": "AGR_AGRS"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "eventType",
+        "changeInd",
+        "sourceTable"
+      ],
+      "literal": "definição de regra inválida: when.all[2]: 'changeInd' não existe no vocabulário avaliável",
+      "translated": "definição de regra inválida: when.all[2]: 'changeInd' não existe no vocabulário avaliável",
+      "absentForConnector": [
+        "category",
+        "eventType",
+        "changeInd",
+        "sourceTable"
+      ]
+    },
+    {
+      "file": "ACCESS/ACCESS_ROLE_CHILD_REMOVE/S4_PRIVATE.md",
+      "connector": "S4_PRIVATE",
+      "block": 2,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "s4.change-document"
+            },
+            {
+              "field": "eventType",
+              "op": "eq",
+              "value": "PFCG.ROLE_CHANGE"
+            },
+            {
+              "field": "changeInd",
+              "op": "in",
+              "value": [
+                "D",
+                "E"
+              ]
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "eventType",
+        "changeInd"
+      ],
+      "literal": "definição de regra inválida: when.all[2]: 'changeInd' não existe no vocabulário avaliável",
+      "translated": "definição de regra inválida: when.all[2]: 'changeInd' não existe no vocabulário avaliável",
+      "absentForConnector": [
+        "category",
+        "eventType",
+        "changeInd"
+      ]
+    },
+    {
+      "file": "ACCESS/ACCESS_ROLE_CHILD_REMOVE/S4_PRIVATE.md",
+      "connector": "S4_PRIVATE",
+      "block": 3,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "s4.change-document"
+            },
+            {
+              "field": "eventType",
+              "op": "eq",
+              "value": "PFCG.ROLE_CHANGE"
+            },
+            {
+              "field": "changeInd",
+              "op": "in",
+              "value": [
+                "D",
+                "E"
+              ]
+            },
+            {
+              "field": "sourceTable",
+              "op": "eq",
+              "value": "AGR_AGRS"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "eventType",
+        "changeInd",
+        "sourceTable"
+      ],
+      "literal": "definição de regra inválida: when.all[2]: 'changeInd' não existe no vocabulário avaliável",
+      "translated": "definição de regra inválida: when.all[2]: 'changeInd' não existe no vocabulário avaliável",
+      "absentForConnector": [
+        "category",
+        "eventType",
+        "changeInd",
+        "sourceTable"
+      ]
+    },
+    {
+      "file": "ACCESS/ACCESS_ROLE_CREATE/S4_PRIVATE.md",
+      "connector": "S4_PRIVATE",
+      "block": 2,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "s4.change-document"
+            },
+            {
+              "field": "eventType",
+              "op": "eq",
+              "value": "PFCG.ROLE_CHANGE"
+            },
+            {
+              "field": "changeInd",
+              "op": "in",
+              "value": [
+                "I",
+                "J"
+              ]
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "eventType",
+        "changeInd"
+      ],
+      "literal": "definição de regra inválida: when.all[2]: 'changeInd' não existe no vocabulário avaliável",
+      "translated": "definição de regra inválida: when.all[2]: 'changeInd' não existe no vocabulário avaliável",
+      "absentForConnector": [
+        "category",
+        "eventType",
+        "changeInd"
+      ]
+    },
+    {
+      "file": "ACCESS/ACCESS_ROLE_DELETE/S4_PRIVATE.md",
+      "connector": "S4_PRIVATE",
+      "block": 2,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "s4.change-document"
+            },
+            {
+              "field": "eventType",
+              "op": "eq",
+              "value": "PFCG.ROLE_CHANGE"
+            },
+            {
+              "field": "changeInd",
+              "op": "in",
+              "value": [
+                "D",
+                "E"
+              ]
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "eventType",
+        "changeInd"
+      ],
+      "literal": "definição de regra inválida: when.all[2]: 'changeInd' não existe no vocabulário avaliável",
+      "translated": "definição de regra inválida: when.all[2]: 'changeInd' não existe no vocabulário avaliável",
+      "absentForConnector": [
+        "category",
+        "eventType",
+        "changeInd"
+      ]
+    },
+    {
+      "file": "ACCESS/ACCESS_ROLE_UPDATE/S4_PRIVATE.md",
+      "connector": "S4_PRIVATE",
+      "block": 2,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "s4.change-document"
+            },
+            {
+              "field": "eventType",
+              "op": "eq",
+              "value": "PFCG.ROLE_CHANGE"
+            },
+            {
+              "field": "changeInd",
+              "op": "eq",
+              "value": "U"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "eventType",
+        "changeInd"
+      ],
+      "literal": "definição de regra inválida: when.all[2]: 'changeInd' não existe no vocabulário avaliável",
+      "translated": "definição de regra inválida: when.all[2]: 'changeInd' não existe no vocabulário avaliável",
+      "absentForConnector": [
+        "category",
+        "eventType",
+        "changeInd"
+      ]
+    },
+    {
+      "file": "ACCESS/ACCESS_USER_CREATE/S4_PRIVATE.md",
+      "connector": "S4_PRIVATE",
+      "block": 2,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "s4.state-delta"
+            },
+            {
+              "field": "eventType",
+              "op": "eq",
+              "value": "USR02.USER_CREATE_DELTA"
+            },
+            {
+              "field": "changeInd",
+              "op": "eq",
+              "value": "I"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "eventType",
+        "changeInd"
+      ],
+      "literal": "definição de regra inválida: when.all[2]: 'changeInd' não existe no vocabulário avaliável",
+      "translated": "definição de regra inválida: when.all[2]: 'changeInd' não existe no vocabulário avaliável",
+      "absentForConnector": [
+        "category",
+        "eventType",
+        "changeInd"
+      ]
+    },
+    {
+      "file": "ACCESS/ACCESS_USER_CREATE/S4_PRIVATE.md",
+      "connector": "S4_PRIVATE",
+      "block": 3,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "s4.state-delta"
+            },
+            {
+              "field": "eventType",
+              "op": "eq",
+              "value": "USR02.USER_CREATE_DELTA"
+            },
+            {
+              "field": "changeInd",
+              "op": "eq",
+              "value": "I"
+            },
+            {
+              "field": "objectId",
+              "op": "regex",
+              "value": "(RFC|BATCH|JOB|_TECH|^GRC)"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "eventType",
+        "changeInd",
+        "objectId"
+      ],
+      "literal": "definição de regra inválida: when.all[2]: 'changeInd' não existe no vocabulário avaliável",
+      "translated": "definição de regra inválida: when.all[2]: 'changeInd' não existe no vocabulário avaliável",
+      "absentForConnector": [
+        "category",
+        "eventType",
+        "changeInd",
+        "objectId"
+      ]
+    },
+    {
+      "file": "ACCESS/ACCESS_USER_CREATE/S4_PRIVATE.md",
+      "connector": "S4_PRIVATE",
+      "block": 4,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "s4.state-delta"
+            },
+            {
+              "field": "eventType",
+              "op": "eq",
+              "value": "USR02.USER_CREATE_DELTA"
+            },
+            {
+              "field": "changeInd",
+              "op": "eq",
+              "value": "I"
+            },
+            {
+              "field": "user",
+              "op": "notRegex",
+              "value": "^(IDM_PROV|GRC_PROV)$"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "eventType",
+        "changeInd",
+        "user"
+      ],
+      "literal": "definição de regra inválida: when.all[2]: 'changeInd' não existe no vocabulário avaliável",
+      "translated": "definição de regra inválida: when.all[2]: 'changeInd' não existe no vocabulário avaliável",
+      "absentForConnector": [
+        "category",
+        "eventType",
+        "changeInd",
+        "actorId"
+      ]
+    },
+    {
+      "file": "ACCESS/AUTH_ACCOUNT_LOCKED/S4_PRIVATE.md",
+      "connector": "S4_PRIVATE",
+      "block": 2,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "s4.state-delta"
+            },
+            {
+              "field": "eventType",
+              "op": "eq",
+              "value": "USR02.UFLAG_DELTA"
+            },
+            {
+              "field": "changeInd",
+              "op": "in",
+              "value": [
+                "I",
+                "U"
+              ]
+            },
+            {
+              "field": "newValue",
+              "op": "regex",
+              "value": "^(64|128|160|192)$"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "eventType",
+        "changeInd",
+        "newValue"
+      ],
+      "literal": "definição de regra inválida: when.all[2]: 'changeInd' não existe no vocabulário avaliável",
+      "translated": "definição de regra inválida: when.all[2]: 'changeInd' não existe no vocabulário avaliável",
+      "absentForConnector": [
+        "category",
+        "eventType",
+        "changeInd",
+        "newValue"
+      ]
+    },
+    {
+      "file": "ACCESS/AUTH_ACCOUNT_LOCKED/S4_PRIVATE.md",
+      "connector": "S4_PRIVATE",
+      "block": 3,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "s4.state-delta"
+            },
+            {
+              "field": "eventType",
+              "op": "eq",
+              "value": "USR02.UFLAG_DELTA"
+            },
+            {
+              "field": "changeInd",
+              "op": "in",
+              "value": [
+                "I",
+                "U"
+              ]
+            },
+            {
+              "field": "newValue",
+              "op": "regex",
+              "value": "^(64|128|160|192)$"
+            },
+            {
+              "field": "objectId",
+              "op": "regex",
+              "value": "(RFC|BATCH|JOB|_TECH|^GRC)"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "eventType",
+        "changeInd",
+        "newValue",
+        "objectId"
+      ],
+      "literal": "definição de regra inválida: when.all[2]: 'changeInd' não existe no vocabulário avaliável",
+      "translated": "definição de regra inválida: when.all[2]: 'changeInd' não existe no vocabulário avaliável",
+      "absentForConnector": [
+        "category",
+        "eventType",
+        "changeInd",
+        "newValue",
+        "objectId"
+      ]
+    },
+    {
+      "file": "ACCESS/AUTH_CLIENT_AUTH_FAILED_BURST/AUDITLOG.md",
+      "connector": "AUDITLOG",
+      "block": 2,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.security-events"
+            },
+            {
+              "field": "secEvent.eventType",
+              "op": "eq",
+              "value": "PrincipalAuthenticationFailure"
+            },
+            {
+              "field": "secEvent.principalRef",
+              "op": "startsWith",
+              "value": "sb-"
+            }
+          ]
+        },
+        "type": "aggregate",
+        "aggregate": {
+          "window": "10m",
+          "groupBy": [
+            "secEvent.principalRef"
+          ],
+          "metric": "count",
+          "threshold": {
+            "op": "gte",
+            "value": 10
+          }
+        }
+      },
+      "fields": [
+        "category",
+        "secEvent.eventType",
+        "secEvent.principalRef"
+      ],
+      "literal": "definição de regra inválida: aggregate.groupBy[0]: 'secEvent.principalRef' tem ponto — o vocabulário é de chaves planas",
+      "translated": "ok",
+      "absentForConnector": []
+    },
+    {
+      "file": "ACCESS/AUTH_CLIENT_AUTH_FAILED_BURST/AUDITLOG.md",
+      "connector": "AUDITLOG",
+      "block": 3,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.security-events"
+            },
+            {
+              "field": "secEvent.eventType",
+              "op": "eq",
+              "value": "PrincipalAuthenticationFailure"
+            },
+            {
+              "field": "secEvent.principalRef",
+              "op": "startsWith",
+              "value": "sb-"
+            }
+          ]
+        },
+        "type": "aggregate",
+        "aggregate": {
+          "window": "10m",
+          "groupBy": [
+            "secEvent.principalRef"
+          ],
+          "metric": "count",
+          "threshold": {
+            "op": "gte",
+            "value": 100
+          }
+        }
+      },
+      "fields": [
+        "category",
+        "secEvent.eventType",
+        "secEvent.principalRef"
+      ],
+      "literal": "definição de regra inválida: aggregate.groupBy[0]: 'secEvent.principalRef' tem ponto — o vocabulário é de chaves planas",
+      "translated": "ok",
+      "absentForConnector": []
+    },
+    {
+      "file": "ACCESS/AUTH_IDP_CREATE/AUDITLOG.md",
+      "connector": "AUDITLOG",
+      "block": 2,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "objectTypeNorm",
+              "op": "eq",
+              "value": "identityprovider"
+            },
+            {
+              "field": "crudTypeResolved",
+              "op": "eq",
+              "value": "CREATE"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "objectTypeNorm",
+        "crudTypeResolved",
+        "isSystemUser"
+      ],
+      "literal": "definição de regra inválida: when.all[2]: 'crudTypeResolved' não existe no vocabulário avaliável",
+      "translated": "ok",
+      "absentForConnector": []
+    },
+    {
+      "file": "ACCESS/AUTH_IDP_CREATE/AUDITLOG.md",
+      "connector": "AUDITLOG",
+      "block": 3,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "objectTypeNorm",
+              "op": "eq",
+              "value": "identityprovider"
+            },
+            {
+              "field": "crudTypeResolved",
+              "op": "eq",
+              "value": "CREATE"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            },
+            {
+              "field": "idpHasIasTenant",
+              "op": "eq",
+              "value": "true"
+            },
+            {
+              "field": "idpOriginKey",
+              "op": "notIn",
+              "value": [
+                "<allowlist tenant 1>",
+                "<allowlist tenant 2>"
+              ]
+            }
+          ]
+        }
+      },
+      "fields": [
+        "objectTypeNorm",
+        "crudTypeResolved",
+        "isSystemUser",
+        "idpHasIasTenant",
+        "idpOriginKey"
+      ],
+      "literal": "definição de regra inválida: when.all[1]: 'crudTypeResolved' não existe no vocabulário avaliável",
+      "translated": "definição de regra inválida: when.all[3]: 'idpHasIasTenant' não existe no vocabulário avaliável",
+      "absentForConnector": [
+        "idpHasIasTenant",
+        "idpOriginKey"
+      ]
+    },
+    {
+      "file": "ACCESS/AUTH_IDP_CREATE/AUDITLOG.md",
+      "connector": "AUDITLOG",
+      "block": 4,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "objectTypeNorm",
+              "op": "eq",
+              "value": "identityprovider"
+            },
+            {
+              "field": "crudTypeResolved",
+              "op": "eq",
+              "value": "CREATE"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            },
+            {
+              "field": "idpAddShadowUser",
+              "op": "eq",
+              "value": "true"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "objectTypeNorm",
+        "crudTypeResolved",
+        "isSystemUser",
+        "idpAddShadowUser"
+      ],
+      "literal": "definição de regra inválida: when.all[1]: 'crudTypeResolved' não existe no vocabulário avaliável",
+      "translated": "definição de regra inválida: when.all[3]: 'idpAddShadowUser' não existe no vocabulário avaliável",
+      "absentForConnector": [
+        "idpAddShadowUser"
+      ]
+    },
+    {
+      "file": "ACCESS/AUTH_IDP_DELETE/AUDITLOG.md",
+      "connector": "AUDITLOG",
+      "block": 2,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "objectTypeNorm",
+              "op": "eq",
+              "value": "identityprovider"
+            },
+            {
+              "field": "crudTypeResolved",
+              "op": "eq",
+              "value": "DELETE"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "objectTypeNorm",
+        "crudTypeResolved",
+        "isSystemUser"
+      ],
+      "literal": "definição de regra inválida: when.all[2]: 'crudTypeResolved' não existe no vocabulário avaliável",
+      "translated": "ok",
+      "absentForConnector": []
+    },
+    {
+      "file": "ACCESS/AUTH_IDP_DELETE/AUDITLOG.md",
+      "connector": "AUDITLOG",
+      "block": 3,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "objectTypeNorm",
+              "op": "eq",
+              "value": "identityprovider"
+            },
+            {
+              "field": "crudTypeResolved",
+              "op": "eq",
+              "value": "DELETE"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            },
+            {
+              "field": "idpWasActive",
+              "op": "eq",
+              "value": "true"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "objectTypeNorm",
+        "crudTypeResolved",
+        "isSystemUser",
+        "idpWasActive"
+      ],
+      "literal": "definição de regra inválida: when.all[1]: 'crudTypeResolved' não existe no vocabulário avaliável",
+      "translated": "definição de regra inválida: when.all[3]: 'idpWasActive' não existe no vocabulário avaliável",
+      "absentForConnector": [
+        "idpWasActive"
+      ]
+    },
+    {
+      "file": "ACCESS/AUTH_IDP_DELETE/AUDITLOG.md",
+      "connector": "AUDITLOG",
+      "block": 4,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "objectTypeNorm",
+              "op": "eq",
+              "value": "identityprovider"
+            },
+            {
+              "field": "crudTypeResolved",
+              "op": "eq",
+              "value": "DELETE"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            },
+            {
+              "field": "idpWasDefault",
+              "op": "eq",
+              "value": "true"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "objectTypeNorm",
+        "crudTypeResolved",
+        "isSystemUser",
+        "idpWasDefault"
+      ],
+      "literal": "definição de regra inválida: when.all[1]: 'crudTypeResolved' não existe no vocabulário avaliável",
+      "translated": "definição de regra inválida: when.all[3]: 'idpWasDefault' não existe no vocabulário avaliável",
+      "absentForConnector": [
+        "idpWasDefault"
+      ]
+    },
+    {
+      "file": "ACCESS/AUTH_IDP_UPDATE/AUDITLOG.md",
+      "connector": "AUDITLOG",
+      "block": 2,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "objectTypeNorm",
+              "op": "eq",
+              "value": "identityprovider"
+            },
+            {
+              "field": "crudTypeResolved",
+              "op": "eq",
+              "value": "UPDATE"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "objectTypeNorm",
+        "crudTypeResolved",
+        "isSystemUser"
+      ],
+      "literal": "definição de regra inválida: when.all[2]: 'crudTypeResolved' não existe no vocabulário avaliável",
+      "translated": "ok",
+      "absentForConnector": []
+    },
+    {
+      "file": "ACCESS/AUTH_IDP_UPDATE/AUDITLOG.md",
+      "connector": "AUDITLOG",
+      "block": 3,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "objectTypeNorm",
+              "op": "eq",
+              "value": "identityprovider"
+            },
+            {
+              "field": "crudTypeResolved",
+              "op": "eq",
+              "value": "UPDATE"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            },
+            {
+              "field": "idpMetadataChanged",
+              "op": "eq",
+              "value": "true"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "objectTypeNorm",
+        "crudTypeResolved",
+        "isSystemUser",
+        "idpMetadataChanged"
+      ],
+      "literal": "definição de regra inválida: when.all[1]: 'crudTypeResolved' não existe no vocabulário avaliável",
+      "translated": "definição de regra inválida: when.all[3]: 'idpMetadataChanged' não existe no vocabulário avaliável",
+      "absentForConnector": [
+        "idpMetadataChanged"
+      ]
+    },
+    {
+      "file": "ACCESS/AUTH_IDP_UPDATE/AUDITLOG.md",
+      "connector": "AUDITLOG",
+      "block": 4,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "objectTypeNorm",
+              "op": "eq",
+              "value": "identityprovider"
+            },
+            {
+              "field": "crudTypeResolved",
+              "op": "eq",
+              "value": "UPDATE"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            },
+            {
+              "field": "idpOidcConfigChanged",
+              "op": "eq",
+              "value": "true"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "objectTypeNorm",
+        "crudTypeResolved",
+        "isSystemUser",
+        "idpOidcConfigChanged"
+      ],
+      "literal": "definição de regra inválida: when.all[1]: 'crudTypeResolved' não existe no vocabulário avaliável",
+      "translated": "definição de regra inválida: when.all[3]: 'idpOidcConfigChanged' não existe no vocabulário avaliável",
+      "absentForConnector": [
+        "idpOidcConfigChanged"
+      ]
+    },
+    {
+      "file": "BEHAVIOR/MASS_CF_CLEANUP/CF_EVENTS.md",
+      "connector": "CF_EVENTS",
+      "block": 1,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "cf.audit"
+            },
+            {
+              "field": "cfEventType",
+              "op": "in",
+              "value": [
+                "audit.service_instance.delete",
+                "audit.service_key.delete",
+                "audit.route.delete-request"
+              ]
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        },
+        "type": "aggregate",
+        "aggregate": {
+          "window": "30m",
+          "groupBy": [
+            "actor.guid"
+          ],
+          "metric": "count",
+          "threshold": {
+            "op": "gte",
+            "value": 5
+          }
+        }
+      },
+      "fields": [
+        "category",
+        "cfEventType",
+        "isSystemUser",
+        "actor.guid"
+      ],
+      "literal": "definição de regra inválida: aggregate.groupBy[0]: 'actor.guid' tem ponto — o vocabulário é de chaves planas",
+      "translated": "ok",
+      "absentForConnector": [
+        "isSystemUser"
+      ]
+    },
+    {
+      "file": "BEHAVIOR/MASS_CF_CLEANUP/CF_EVENTS.md",
+      "connector": "CF_EVENTS",
+      "block": 2,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "cf.audit"
+            },
+            {
+              "field": "cfEventType",
+              "op": "in",
+              "value": [
+                "audit.service_instance.delete",
+                "audit.service_binding.delete",
+                "audit.service_key.delete",
+                "audit.route.delete-request"
+              ]
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        },
+        "type": "aggregate",
+        "aggregate": {
+          "window": "30m",
+          "groupBy": [
+            "actor.guid"
+          ],
+          "metric": "count",
+          "threshold": {
+            "op": "gte",
+            "value": 50
+          }
+        }
+      },
+      "fields": [
+        "category",
+        "cfEventType",
+        "isSystemUser",
+        "actor.guid"
+      ],
+      "literal": "definição de regra inválida: aggregate.groupBy[0]: 'actor.guid' tem ponto — o vocabulário é de chaves planas",
+      "translated": "ok",
+      "absentForConnector": [
+        "isSystemUser"
+      ]
+    },
+    {
+      "file": "BEHAVIOR/MASS_ROLE_REVOKE/AUDITLOG.md",
+      "connector": "AUDITLOG",
+      "block": 2,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "objectTypeNorm",
+              "op": "eq",
+              "value": "xsrolecollection2user"
+            },
+            {
+              "field": "crudTypeResolved",
+              "op": "eq",
+              "value": "DELETE"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        },
+        "type": "aggregate",
+        "aggregate": {
+          "window": "5m",
+          "groupBy": [
+            "user"
+          ],
+          "metric": "distinctCount",
+          "distinctField": "message.object.id.user_id",
+          "threshold": {
+            "op": "gte",
+            "value": 3
+          }
+        }
+      },
+      "fields": [
+        "category",
+        "objectTypeNorm",
+        "crudTypeResolved",
+        "isSystemUser",
+        "user",
+        "message.object.id.user_id"
+      ],
+      "literal": "definição de regra inválida: aggregate.groupBy[0]: 'user' não existe no vocabulário avaliável",
+      "translated": "ok",
+      "absentForConnector": []
+    },
+    {
+      "file": "BEHAVIOR/MASS_ROLE_REVOKE/AUDITLOG.md",
+      "connector": "AUDITLOG",
+      "block": 3,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "objectTypeNorm",
+              "op": "eq",
+              "value": "xsrolecollection2user"
+            },
+            {
+              "field": "crudTypeResolved",
+              "op": "eq",
+              "value": "DELETE"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            },
+            {
+              "field": "message.object.id.rolecollection_name",
+              "op": "in",
+              "value": [
+                "Global Account Administrator",
+                "Subaccount Administrator",
+                "Security Administrator",
+                "Auditlog_Auditor"
+              ]
+            }
+          ]
+        },
+        "type": "aggregate",
+        "aggregate": {
+          "window": "5m",
+          "groupBy": [
+            "user"
+          ],
+          "metric": "distinctCount",
+          "distinctField": "message.object.id.user_id",
+          "threshold": {
+            "op": "gte",
+            "value": 2
+          }
+        }
+      },
+      "fields": [
+        "category",
+        "objectTypeNorm",
+        "crudTypeResolved",
+        "isSystemUser",
+        "message.object.id.rolecollection_name",
+        "user",
+        "message.object.id.user_id"
+      ],
+      "literal": "definição de regra inválida: aggregate.groupBy[0]: 'user' não existe no vocabulário avaliável",
+      "translated": "definição de regra inválida: when.all[4]: 'message.object.id.rolecollection_name' não existe no vocabulário avaliável",
+      "absentForConnector": [
+        "message.object.id.rolecollection_name"
+      ]
+    },
+    {
+      "file": "BEHAVIOR/MASS_ROLE_REVOKE/CF_EVENTS.md",
+      "connector": "CF_EVENTS",
+      "block": 2,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "cf.audit"
+            },
+            {
+              "field": "cfEventType",
+              "op": "regex",
+              "value": "^audit\\.user\\.(space|organization)_[a-z_]+_remove$"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        },
+        "type": "aggregate",
+        "aggregate": {
+          "window": "5m",
+          "groupBy": [
+            "actor.guid"
+          ],
+          "metric": "distinctCount",
+          "distinctField": "target.guid",
+          "threshold": {
+            "op": "gte",
+            "value": 3
+          }
+        }
+      },
+      "fields": [
+        "category",
+        "cfEventType",
+        "isSystemUser",
+        "actor.guid",
+        "target.guid"
+      ],
+      "literal": "definição de regra inválida: aggregate.groupBy[0]: 'actor.guid' tem ponto — o vocabulário é de chaves planas",
+      "translated": "ok",
+      "absentForConnector": [
+        "isSystemUser"
+      ]
+    },
+    {
+      "file": "BEHAVIOR/MASS_ROLE_REVOKE/CF_EVENTS.md",
+      "connector": "CF_EVENTS",
+      "block": 3,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "cf.audit"
+            },
+            {
+              "field": "cfEventType",
+              "op": "in",
+              "value": [
+                "audit.user.space_manager_remove",
+                "audit.user.organization_manager_remove",
+                "audit.user.organization_billing_manager_remove"
+              ]
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        },
+        "type": "aggregate",
+        "aggregate": {
+          "window": "5m",
+          "groupBy": [
+            "actor.guid"
+          ],
+          "metric": "distinctCount",
+          "distinctField": "target.guid",
+          "threshold": {
+            "op": "gte",
+            "value": 2
+          }
+        }
+      },
+      "fields": [
+        "category",
+        "cfEventType",
+        "isSystemUser",
+        "actor.guid",
+        "target.guid"
+      ],
+      "literal": "definição de regra inválida: aggregate.groupBy[0]: 'actor.guid' tem ponto — o vocabulário é de chaves planas",
+      "translated": "ok",
+      "absentForConnector": [
+        "isSystemUser"
+      ]
+    },
+    {
+      "file": "BEHAVIOR/MASS_SUBACCOUNT_DELETE_PROD/AUDITLOG.md",
+      "connector": "AUDITLOG",
+      "block": 2,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "message.object.type",
+              "op": "eq",
+              "value": "DELETE"
+            },
+            {
+              "field": "message.object.id.entity",
+              "op": "eq",
+              "value": "com.sap.core.commercial.service.accounts.model.Subaccount"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            },
+            {
+              "field": "message.attributes",
+              "op": "notContains",
+              "value": "NOT_USED_FOR_PRODUCTION"
+            }
+          ]
+        },
+        "type": "aggregate",
+        "aggregate": {
+          "window": "1h",
+          "groupBy": [
+            "user"
+          ],
+          "metric": "count",
+          "threshold": {
+            "op": "gte",
+            "value": 2
+          }
+        }
+      },
+      "fields": [
+        "category",
+        "message.object.type",
+        "message.object.id.entity",
+        "isSystemUser",
+        "message.attributes",
+        "user"
+      ],
+      "literal": "definição de regra inválida: aggregate.groupBy[0]: 'user' não existe no vocabulário avaliável",
+      "translated": "ok",
+      "absentForConnector": []
+    },
+    {
+      "file": "BEHAVIOR/MASS_USER_DELETE/AUDITLOG.md",
+      "connector": "AUDITLOG",
+      "block": 2,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "objectTypeNorm",
+              "op": "eq",
+              "value": "scim user"
+            },
+            {
+              "field": "crudTypeResolved",
+              "op": "eq",
+              "value": "DELETE"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        },
+        "type": "aggregate",
+        "aggregate": {
+          "window": "5m",
+          "groupBy": [
+            "user"
+          ],
+          "metric": "count",
+          "threshold": {
+            "op": "gte",
+            "value": 3
+          }
+        }
+      },
+      "fields": [
+        "category",
+        "objectTypeNorm",
+        "crudTypeResolved",
+        "isSystemUser",
+        "user"
+      ],
+      "literal": "definição de regra inválida: aggregate.groupBy[0]: 'user' não existe no vocabulário avaliável",
+      "translated": "ok",
+      "absentForConnector": []
+    },
+    {
+      "file": "BEHAVIOR/MASS_USER_DELETE/AUDITLOG.md",
+      "connector": "AUDITLOG",
+      "block": 3,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "objectTypeNorm",
+              "op": "eq",
+              "value": "scim user"
+            },
+            {
+              "field": "crudTypeResolved",
+              "op": "eq",
+              "value": "DELETE"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        },
+        "type": "aggregate",
+        "aggregate": {
+          "window": "10m",
+          "groupBy": [
+            "user"
+          ],
+          "metric": "distinctCount",
+          "distinctField": "message.object.id.origin",
+          "threshold": {
+            "op": "gte",
+            "value": 2
+          }
+        }
+      },
+      "fields": [
+        "category",
+        "objectTypeNorm",
+        "crudTypeResolved",
+        "isSystemUser",
+        "user",
+        "message.object.id.origin"
+      ],
+      "literal": "definição de regra inválida: aggregate.groupBy[0]: 'user' não existe no vocabulário avaliável",
+      "translated": "definição de regra inválida: aggregate.distinctField: 'message.object.id.origin' não existe no vocabulário avaliável",
+      "absentForConnector": [
+        "message.object.id.origin"
+      ]
+    },
+    {
+      "file": "CONNECTIVITY/CONN_DEST_CREATE/AUDITLOG.md",
+      "connector": "AUDITLOG",
+      "block": 2,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "message.object.id.loggedBy",
+              "op": "eq",
+              "value": "com.sap.cloud.cf.destinations.audit.AuditLogOperationHelper"
+            },
+            {
+              "field": "message.object.id.operationType",
+              "op": "eq",
+              "value": "Create"
+            },
+            {
+              "field": "message.status",
+              "op": "eq",
+              "value": "END"
+            },
+            {
+              "field": "successResolved",
+              "op": "eq",
+              "value": "true"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "message.object.id.loggedBy",
+        "message.object.id.operationType",
+        "message.status",
+        "successResolved",
+        "isSystemUser"
+      ],
+      "literal": "definição de regra inválida: when.all[1]: 'message.object.id.loggedBy' não existe no vocabulário avaliável",
+      "translated": "ok",
+      "absentForConnector": []
+    },
+    {
+      "file": "CONNECTIVITY/CONN_DEST_CREATE/AUDITLOG.md",
+      "connector": "AUDITLOG",
+      "block": 3,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "message.object.id.loggedBy",
+              "op": "eq",
+              "value": "com.sap.cloud.cf.destinations.audit.AuditLogOperationHelper"
+            },
+            {
+              "field": "message.object.id.operationType",
+              "op": "eq",
+              "value": "Create"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "message.object.id.loggedBy",
+        "message.object.id.operationType"
+      ],
+      "literal": "definição de regra inválida: when.all[1]: 'message.object.id.loggedBy' não existe no vocabulário avaliável",
+      "translated": "ok",
+      "absentForConnector": []
+    },
+    {
+      "file": "CONNECTIVITY/CONN_DEST_CREATE/S4_PRIVATE.md",
+      "connector": "S4_PRIVATE",
+      "block": 2,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "s4.state-delta"
+            },
+            {
+              "field": "eventType",
+              "op": "eq",
+              "value": "RFCDES.DEST_ADMIN_DELTA"
+            },
+            {
+              "field": "changeInd",
+              "op": "in",
+              "value": [
+                "I",
+                "J"
+              ]
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "eventType",
+        "changeInd"
+      ],
+      "literal": "definição de regra inválida: when.all[2]: 'changeInd' não existe no vocabulário avaliável",
+      "translated": "definição de regra inválida: when.all[2]: 'changeInd' não existe no vocabulário avaliável",
+      "absentForConnector": [
+        "category",
+        "eventType",
+        "changeInd"
+      ]
+    },
+    {
+      "file": "CONNECTIVITY/CONN_DEST_CREATE/S4_PRIVATE.md",
+      "connector": "S4_PRIVATE",
+      "block": 3,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "s4.state-delta"
+            },
+            {
+              "field": "eventType",
+              "op": "eq",
+              "value": "RFCDES.DEST_ADMIN_DELTA"
+            },
+            {
+              "field": "changeInd",
+              "op": "in",
+              "value": [
+                "I",
+                "J"
+              ]
+            },
+            {
+              "field": "objectId",
+              "op": "notRegex",
+              "value": "^(SAP|A4H|EU_SCRP)"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "eventType",
+        "changeInd",
+        "objectId"
+      ],
+      "literal": "definição de regra inválida: when.all[2]: 'changeInd' não existe no vocabulário avaliável",
+      "translated": "definição de regra inválida: when.all[2]: 'changeInd' não existe no vocabulário avaliável",
+      "absentForConnector": [
+        "category",
+        "eventType",
+        "changeInd",
+        "objectId"
+      ]
+    },
+    {
+      "file": "CONNECTIVITY/CONN_DEST_DELETE/AUDITLOG.md",
+      "connector": "AUDITLOG",
+      "block": 2,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "message.object.id.loggedBy",
+              "op": "eq",
+              "value": "com.sap.cloud.cf.destinations.audit.AuditLogOperationHelper"
+            },
+            {
+              "field": "message.object.id.operationType",
+              "op": "eq",
+              "value": "Delete"
+            },
+            {
+              "field": "message.status",
+              "op": "eq",
+              "value": "END"
+            },
+            {
+              "field": "successResolved",
+              "op": "eq",
+              "value": "true"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "message.object.id.loggedBy",
+        "message.object.id.operationType",
+        "message.status",
+        "successResolved",
+        "isSystemUser"
+      ],
+      "literal": "definição de regra inválida: when.all[1]: 'message.object.id.loggedBy' não existe no vocabulário avaliável",
+      "translated": "ok",
+      "absentForConnector": []
+    },
+    {
+      "file": "CONNECTIVITY/CONN_DEST_DELETE/AUDITLOG.md",
+      "connector": "AUDITLOG",
+      "block": 3,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "message.object.id.loggedBy",
+              "op": "eq",
+              "value": "com.sap.cloud.cf.destinations.audit.AuditLogOperationHelper"
+            },
+            {
+              "field": "message.object.id.operationType",
+              "op": "eq",
+              "value": "Delete"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "message.object.id.loggedBy",
+        "message.object.id.operationType"
+      ],
+      "literal": "definição de regra inválida: when.all[1]: 'message.object.id.loggedBy' não existe no vocabulário avaliável",
+      "translated": "ok",
+      "absentForConnector": []
+    },
+    {
+      "file": "CONNECTIVITY/CONN_DEST_UPDATE/AUDITLOG.md",
+      "connector": "AUDITLOG",
+      "block": 2,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "message.object.id.loggedBy",
+              "op": "eq",
+              "value": "com.sap.cloud.cf.destinations.audit.AuditLogOperationHelper"
+            },
+            {
+              "field": "message.object.id.operationType",
+              "op": "eq",
+              "value": "Update"
+            },
+            {
+              "field": "message.status",
+              "op": "eq",
+              "value": "END"
+            },
+            {
+              "field": "successResolved",
+              "op": "eq",
+              "value": "true"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "message.object.id.loggedBy",
+        "message.object.id.operationType",
+        "message.status",
+        "successResolved",
+        "isSystemUser"
+      ],
+      "literal": "definição de regra inválida: when.all[1]: 'message.object.id.loggedBy' não existe no vocabulário avaliável",
+      "translated": "ok",
+      "absentForConnector": []
+    },
+    {
+      "file": "CONNECTIVITY/CONN_DEST_UPDATE/S4_PRIVATE.md",
+      "connector": "S4_PRIVATE",
+      "block": 2,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "s4.state-delta"
+            },
+            {
+              "field": "eventType",
+              "op": "eq",
+              "value": "RFCDES.DEST_ADMIN_DELTA"
+            },
+            {
+              "field": "changeInd",
+              "op": "eq",
+              "value": "U"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "eventType",
+        "changeInd"
+      ],
+      "literal": "definição de regra inválida: when.all[2]: 'changeInd' não existe no vocabulário avaliável",
+      "translated": "definição de regra inválida: when.all[2]: 'changeInd' não existe no vocabulário avaliável",
+      "absentForConnector": [
+        "category",
+        "eventType",
+        "changeInd"
+      ]
+    },
+    {
+      "file": "CONNECTIVITY/CONN_DEST_UPDATE/S4_PRIVATE.md",
+      "connector": "S4_PRIVATE",
+      "block": 3,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "s4.state-delta"
+            },
+            {
+              "field": "eventType",
+              "op": "eq",
+              "value": "RFCDES.DEST_ADMIN_DELTA"
+            },
+            {
+              "field": "changeInd",
+              "op": "eq",
+              "value": "U"
+            },
+            {
+              "field": "objectId",
+              "op": "notRegex",
+              "value": "^(SAP|A4H|EU_SCRP)"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "eventType",
+        "changeInd",
+        "objectId"
+      ],
+      "literal": "definição de regra inválida: when.all[2]: 'changeInd' não existe no vocabulário avaliável",
+      "translated": "definição de regra inválida: when.all[2]: 'changeInd' não existe no vocabulário avaliável",
+      "absentForConnector": [
+        "category",
+        "eventType",
+        "changeInd",
+        "objectId"
+      ]
+    },
+    {
+      "file": "CONNECTIVITY/CONN_PROXY_ROUTE_CHANGE/CF_EVENTS.md",
+      "connector": "CF_EVENTS",
+      "block": 1,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "cf.audit"
+            },
+            {
+              "field": "cfEventType",
+              "op": "regex",
+              "value": "^audit\\.route\\.(create|update|delete-request|share|unshare|transfer-owner)$|^audit\\.app\\.(un)?map-route$"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "cfEventType",
+        "isSystemUser"
+      ],
+      "literal": "ok",
+      "translated": "ok",
+      "absentForConnector": [
+        "isSystemUser"
+      ]
+    },
+    {
+      "file": "CONNECTIVITY/CONN_PROXY_ROUTE_CHANGE/CF_EVENTS.md",
+      "connector": "CF_EVENTS",
+      "block": 2,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "cf.audit"
+            },
+            {
+              "field": "cfEventType",
+              "op": "regex",
+              "value": "^audit\\.route\\.(create|update|delete-request)$|^audit\\.app\\.(un)?map-route$"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            },
+            {
+              "field": "routeDomainName",
+              "op": "in",
+              "value": [
+                "<allowlist-critica-da-organizacao>"
+              ]
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "cfEventType",
+        "isSystemUser",
+        "routeDomainName"
+      ],
+      "literal": "definição de regra inválida: when.all[3]: 'routeDomainName' não existe no vocabulário avaliável",
+      "translated": "definição de regra inválida: when.all[3]: 'routeDomainName' não existe no vocabulário avaliável",
+      "absentForConnector": [
+        "isSystemUser",
+        "routeDomainName"
+      ]
+    },
+    {
+      "file": "CREDENTIALS/CRED_DEST_CERT_UPLOAD/AUDITLOG.md",
+      "connector": "AUDITLOG",
+      "block": 2,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "message.object.id.loggedBy",
+              "op": "eq",
+              "value": "com.sap.cloud.cf.destinations.audit.AuditLogOperationHelper"
+            },
+            {
+              "field": "message.object.id.operationType",
+              "op": "eq",
+              "value": "Create"
+            },
+            {
+              "field": "message.status",
+              "op": "eq",
+              "value": "END"
+            },
+            {
+              "field": "successResolved",
+              "op": "eq",
+              "value": "true"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            },
+            {
+              "field": "message.attributes",
+              "op": "contains",
+              "value": "\"Authentication\":\"ClientCertificateAuthentication\""
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "message.object.id.loggedBy",
+        "message.object.id.operationType",
+        "message.status",
+        "successResolved",
+        "isSystemUser",
+        "message.attributes"
+      ],
+      "literal": "definição de regra inválida: when.all[1]: 'message.object.id.loggedBy' não existe no vocabulário avaliável",
+      "translated": "ok",
+      "absentForConnector": []
+    },
+    {
+      "file": "CREDENTIALS/CRED_DEST_SECRET_CHANGE/AUDITLOG.md",
+      "connector": "AUDITLOG",
+      "block": 2,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "message.object.id.loggedBy",
+              "op": "eq",
+              "value": "com.sap.cloud.cf.destinations.audit.AuditLogOperationHelper"
+            },
+            {
+              "field": "message.object.id.operationType",
+              "op": "eq",
+              "value": "Update"
+            },
+            {
+              "field": "message.status",
+              "op": "eq",
+              "value": "END"
+            },
+            {
+              "field": "successResolved",
+              "op": "eq",
+              "value": "true"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            },
+            {
+              "field": "message.attributes",
+              "op": "regex",
+              "value": "(?:^|, )(?:clientSecret|Password|User|clientId|tokenServiceURL)(?:,|$)"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "message.object.id.loggedBy",
+        "message.object.id.operationType",
+        "message.status",
+        "successResolved",
+        "isSystemUser",
+        "message.attributes"
+      ],
+      "literal": "definição de regra inválida: when.all[1]: 'message.object.id.loggedBy' não existe no vocabulário avaliável",
+      "translated": "ok",
+      "absentForConnector": []
+    },
+    {
+      "file": "CREDENTIALS/CRED_OAUTH_CLIENT_CREATE/AUDITLOG.md",
+      "connector": "AUDITLOG",
+      "block": 2,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "message.object.type",
+              "op": "in",
+              "value": [
+                "application",
+                "apiaccess"
+              ]
+            },
+            {
+              "field": "crudTypeResolved",
+              "op": "eq",
+              "value": "CREATE"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "message.object.type",
+        "crudTypeResolved"
+      ],
+      "literal": "definição de regra inválida: when.all[1]: 'message.object.type' não existe no vocabulário avaliável",
+      "translated": "ok",
+      "absentForConnector": []
+    },
+    {
+      "file": "CREDENTIALS/CRED_OAUTH_CLIENT_DELETE/AUDITLOG.md",
+      "connector": "AUDITLOG",
+      "block": 2,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "message.object.type",
+              "op": "in",
+              "value": [
+                "application",
+                "apiaccess"
+              ]
+            },
+            {
+              "field": "crudTypeResolved",
+              "op": "eq",
+              "value": "DELETE"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "message.object.type",
+        "crudTypeResolved"
+      ],
+      "literal": "definição de regra inválida: when.all[1]: 'message.object.type' não existe no vocabulário avaliável",
+      "translated": "ok",
+      "absentForConnector": []
+    },
+    {
+      "file": "CREDENTIALS/CRED_SVCKEY_CREATE/CF_EVENTS.md",
+      "connector": "CF_EVENTS",
+      "block": 2,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "cf.audit"
+            },
+            {
+              "field": "cfEventType",
+              "op": "eq",
+              "value": "audit.service_key.create"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "cfEventType",
+        "isSystemUser"
+      ],
+      "literal": "ok",
+      "translated": "ok",
+      "absentForConnector": [
+        "isSystemUser"
+      ]
+    },
+    {
+      "file": "CREDENTIALS/CRED_SVCKEY_CREATE/CF_EVENTS.md",
+      "connector": "CF_EVENTS",
+      "block": 3,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "cf.audit"
+            },
+            {
+              "field": "cfEventType",
+              "op": "eq",
+              "value": "audit.service_key.create"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            },
+            {
+              "field": "data.request.relationships.service_instance.data.guid",
+              "op": "in",
+              "value": [
+                "595e3cdf-454f-4eed-913a-9be1e7edd4a6",
+                "<guid-da-instance-xsuaa>",
+                "<guid-da-instance-destination>",
+                "<guid-da-instance-credstore>",
+                "<guid-da-instance-auditlog>"
+              ]
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "cfEventType",
+        "isSystemUser",
+        "data.request.relationships.service_instance.data.guid"
+      ],
+      "literal": "definição de regra inválida: when.all[3]: 'data.request.relationships.service_instance.data.guid' não existe no vocabulário avaliável",
+      "translated": "definição de regra inválida: when.all[3]: 'data.request.relationships.service_instance.data.guid' não existe no vocabulário avaliável",
+      "absentForConnector": [
+        "isSystemUser",
+        "data.request.relationships.service_instance.data.guid"
+      ]
+    },
+    {
+      "file": "CREDENTIALS/CRED_SVCKEY_CREATE/CF_EVENTS.md",
+      "connector": "CF_EVENTS",
+      "block": 4,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "cf.audit"
+            },
+            {
+              "field": "cfEventType",
+              "op": "eq",
+              "value": "audit.service_key.create"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            },
+            {
+              "field": "data.request.relationships.service_instance.data.guid",
+              "op": "in",
+              "value": [
+                "<guid-xsuaa-apiaccess>",
+                "<guid-xsuaa-broker>"
+              ]
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "cfEventType",
+        "isSystemUser",
+        "data.request.relationships.service_instance.data.guid"
+      ],
+      "literal": "definição de regra inválida: when.all[3]: 'data.request.relationships.service_instance.data.guid' não existe no vocabulário avaliável",
+      "translated": "definição de regra inválida: when.all[3]: 'data.request.relationships.service_instance.data.guid' não existe no vocabulário avaliável",
+      "absentForConnector": [
+        "isSystemUser",
+        "data.request.relationships.service_instance.data.guid"
+      ]
+    },
+    {
+      "file": "CREDENTIALS/CRED_SVCKEY_CREATE/CF_EVENTS.md",
+      "connector": "CF_EVENTS",
+      "block": 5,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "cf.audit"
+            },
+            {
+              "field": "cfEventType",
+              "op": "eq",
+              "value": "audit.service_key.create"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "cfEventType"
+      ],
+      "literal": "ok",
+      "translated": "ok",
+      "absentForConnector": []
+    },
+    {
+      "file": "CREDENTIALS/CRED_SVCKEY_DELETE/CF_EVENTS.md",
+      "connector": "CF_EVENTS",
+      "block": 2,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "cf.audit"
+            },
+            {
+              "field": "cfEventType",
+              "op": "eq",
+              "value": "audit.service_key.delete"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "cfEventType",
+        "isSystemUser"
+      ],
+      "literal": "ok",
+      "translated": "ok",
+      "absentForConnector": [
+        "isSystemUser"
+      ]
+    },
+    {
+      "file": "CREDENTIALS/CRED_SVCKEY_DELETE/CF_EVENTS.md",
+      "connector": "CF_EVENTS",
+      "block": 3,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "cf.audit"
+            },
+            {
+              "field": "cfEventType",
+              "op": "eq",
+              "value": "audit.service_key.delete"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            },
+            {
+              "field": "data.request.service_instance_guid",
+              "op": "in",
+              "value": [
+                "595e3cdf-454f-4eed-913a-9be1e7edd4a6",
+                "<guid-da-instance-xsuaa>",
+                "<guid-da-instance-destination>",
+                "<guid-da-instance-credstore>",
+                "<guid-da-instance-auditlog>"
+              ]
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "cfEventType",
+        "isSystemUser",
+        "data.request.service_instance_guid"
+      ],
+      "literal": "definição de regra inválida: when.all[3]: 'data.request.service_instance_guid' não existe no vocabulário avaliável",
+      "translated": "definição de regra inválida: when.all[3]: 'data.request.service_instance_guid' não existe no vocabulário avaliável",
+      "absentForConnector": [
+        "isSystemUser",
+        "data.request.service_instance_guid"
+      ]
+    },
+    {
+      "file": "CREDENTIALS/CRED_SVCKEY_DELETE/CF_EVENTS.md",
+      "connector": "CF_EVENTS",
+      "block": 4,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "cf.audit"
+            },
+            {
+              "field": "cfEventType",
+              "op": "eq",
+              "value": "audit.service_key.delete"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "cfEventType"
+      ],
+      "literal": "ok",
+      "translated": "ok",
+      "absentForConnector": []
+    },
+    {
+      "file": "INFRASTRUCTURE/AUDIT_CONFIG_CHANGE/S4_PRIVATE.md",
+      "connector": "S4_PRIVATE",
+      "block": 2,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "s4.state-delta"
+            },
+            {
+              "field": "eventType",
+              "op": "eq",
+              "value": "ZMAV_CFG.SELF_DELTA"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "eventType"
+      ],
+      "literal": "ok",
+      "translated": "ok",
+      "absentForConnector": [
+        "category",
+        "eventType"
+      ]
+    },
+    {
+      "file": "INFRASTRUCTURE/AUDIT_CONFIG_CHANGE/S4_PRIVATE.md",
+      "connector": "S4_PRIVATE",
+      "block": 3,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "s4.state-delta"
+            },
+            {
+              "field": "eventType",
+              "op": "eq",
+              "value": "ZMAV_CFG.SELF_DELTA"
+            },
+            {
+              "field": "fieldName",
+              "op": "eq",
+              "value": "ACTIVE"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "eventType",
+        "fieldName"
+      ],
+      "literal": "definição de regra inválida: when.all[2]: 'fieldName' não existe no vocabulário avaliável",
+      "translated": "definição de regra inválida: when.all[2]: 'fieldName' não existe no vocabulário avaliável",
+      "absentForConnector": [
+        "category",
+        "eventType",
+        "fieldName"
+      ]
+    },
+    {
+      "file": "INFRASTRUCTURE/AUDIT_SVC_DEACTIVATED/CF_EVENTS.md",
+      "connector": "CF_EVENTS",
+      "block": 1,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "cf.audit"
+            },
+            {
+              "field": "cfEventType",
+              "op": "eq",
+              "value": "audit.service_instance.delete"
+            },
+            {
+              "field": "target.name",
+              "op": "regex",
+              "value": "(?i).*audit.?log.*"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "cfEventType",
+        "target.name",
+        "isSystemUser"
+      ],
+      "literal": "definição de regra inválida: when.all[2]: 'target.name' não existe no vocabulário avaliável",
+      "translated": "ok",
+      "absentForConnector": [
+        "isSystemUser"
+      ]
+    },
+    {
+      "file": "INFRASTRUCTURE/PLAT_ENTITLEMENT_CHANGE/AUDITLOG.md",
+      "connector": "AUDITLOG",
+      "block": 2,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "message.object.id.entity",
+              "op": "eq",
+              "value": "com.sap.core.commercial.service.entitlements.model.AssignedEntitlement"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "message.object.id.entity",
+        "isSystemUser"
+      ],
+      "literal": "definição de regra inválida: when.all[1]: 'message.object.id.entity' não existe no vocabulário avaliável",
+      "translated": "ok",
+      "absentForConnector": []
+    },
+    {
+      "file": "INFRASTRUCTURE/PLAT_ENTITLEMENT_CHANGE/AUDITLOG.md",
+      "connector": "AUDITLOG",
+      "block": 3,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "message.object.id.entity",
+              "op": "eq",
+              "value": "com.sap.core.commercial.service.entitlements.model.AssignedEntitlement"
+            },
+            {
+              "field": "message.object.type",
+              "op": "eq",
+              "value": "CREATE"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "message.object.id.entity",
+        "message.object.type",
+        "isSystemUser"
+      ],
+      "literal": "definição de regra inválida: when.all[1]: 'message.object.id.entity' não existe no vocabulário avaliável",
+      "translated": "ok",
+      "absentForConnector": []
+    },
+    {
+      "file": "INFRASTRUCTURE/PLAT_ENTITLEMENT_CHANGE/AUDITLOG.md",
+      "connector": "AUDITLOG",
+      "block": 4,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "message.object.id.entity",
+              "op": "eq",
+              "value": "com.sap.core.commercial.service.entitlements.model.AssignedEntitlement"
+            },
+            {
+              "field": "message.object.type",
+              "op": "eq",
+              "value": "UPDATE"
+            },
+            {
+              "field": "message.attributes",
+              "op": "contains",
+              "value": "\\\"amount\\\":\\\"0\\\""
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "message.object.id.entity",
+        "message.object.type",
+        "message.attributes",
+        "isSystemUser"
+      ],
+      "literal": "definição de regra inválida: when.all[1]: 'message.object.id.entity' não existe no vocabulário avaliável",
+      "translated": "ok",
+      "absentForConnector": []
+    },
+    {
+      "file": "INFRASTRUCTURE/PLAT_ENV_CREATE/CF_EVENTS.md",
+      "connector": "CF_EVENTS",
+      "block": 1,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "cf.audit"
+            },
+            {
+              "field": "cfEventType",
+              "op": "eq",
+              "value": "audit.service_instance.create"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "cfEventType",
+        "isSystemUser"
+      ],
+      "literal": "ok",
+      "translated": "ok",
+      "absentForConnector": [
+        "isSystemUser"
+      ]
+    },
+    {
+      "file": "INFRASTRUCTURE/PLAT_ENV_DELETE/CF_EVENTS.md",
+      "connector": "CF_EVENTS",
+      "block": 2,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "cf.audit"
+            },
+            {
+              "field": "cfEventType",
+              "op": "eq",
+              "value": "audit.service_instance.delete"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "cfEventType",
+        "isSystemUser"
+      ],
+      "literal": "ok",
+      "translated": "ok",
+      "absentForConnector": [
+        "isSystemUser"
+      ]
+    },
+    {
+      "file": "INFRASTRUCTURE/PLAT_QUOTA_CHANGE/AUDITLOG.md",
+      "connector": "AUDITLOG",
+      "block": 2,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "message.object.id.entity",
+              "op": "eq",
+              "value": "com.sap.core.commercial.service.entitlements.model.ServicePlanAssignmentLog"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "message.object.id.entity",
+        "isSystemUser"
+      ],
+      "literal": "definição de regra inválida: when.all[1]: 'message.object.id.entity' não existe no vocabulário avaliável",
+      "translated": "ok",
+      "absentForConnector": []
+    },
+    {
+      "file": "INFRASTRUCTURE/PLAT_QUOTA_CHANGE/AUDITLOG.md",
+      "connector": "AUDITLOG",
+      "block": 3,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "message.object.id.entity",
+              "op": "eq",
+              "value": "com.sap.core.commercial.service.entitlements.model.ServicePlanAssignmentLog"
+            },
+            {
+              "field": "message.attributes",
+              "op": "regex",
+              "value": "\"totalAssignedAmount\":\"-"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "message.object.id.entity",
+        "message.attributes",
+        "isSystemUser"
+      ],
+      "literal": "definição de regra inválida: when.all[1]: 'message.object.id.entity' não existe no vocabulário avaliável",
+      "translated": "ok",
+      "absentForConnector": []
+    },
+    {
+      "file": "INFRASTRUCTURE/PLAT_SUBACCOUNT_CREATE/AUDITLOG.md",
+      "connector": "AUDITLOG",
+      "block": 2,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "message.object.type",
+              "op": "eq",
+              "value": "CREATE"
+            },
+            {
+              "field": "message.object.id.entity",
+              "op": "eq",
+              "value": "com.sap.core.commercial.service.accounts.model.Subaccount"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "message.object.type",
+        "message.object.id.entity",
+        "isSystemUser"
+      ],
+      "literal": "definição de regra inválida: when.all[1]: 'message.object.type' não existe no vocabulário avaliável",
+      "translated": "ok",
+      "absentForConnector": []
+    },
+    {
+      "file": "INFRASTRUCTURE/PLAT_SUBACCOUNT_CREATE/AUDITLOG.md",
+      "connector": "AUDITLOG",
+      "block": 3,
+      "definition": {
+        "ruleId": "PLAT_SUBACCOUNT_CREATE_MANUAL",
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "message.object.type",
+              "op": "eq",
+              "value": "CREATE"
+            },
+            {
+              "field": "message.object.id.entity",
+              "op": "eq",
+              "value": "com.sap.core.commercial.service.accounts.model.Subaccount"
+            },
+            {
+              "field": "message.attributes",
+              "op": "notContains",
+              "value": "\\\"origin\\\":\\\"CLOUD_AUTOMATION\\\""
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "message.object.type",
+        "message.object.id.entity",
+        "message.attributes",
+        "isSystemUser"
+      ],
+      "literal": "definição de regra inválida: when.all[1]: 'message.object.type' não existe no vocabulário avaliável",
+      "translated": "ok",
+      "absentForConnector": []
+    },
+    {
+      "file": "INFRASTRUCTURE/PLAT_SUBACCOUNT_CREATE/AUDITLOG.md",
+      "connector": "AUDITLOG",
+      "block": 4,
+      "definition": {
+        "ruleId": "PLAT_SAAS_SUBSCRIPTION_CREATE",
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "message.object.type",
+              "op": "eq",
+              "value": "CREATE"
+            },
+            {
+              "field": "message.object.id.entity",
+              "op": "regex",
+              "value": "^RootSubscription : \\{"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "message.object.type",
+        "message.object.id.entity",
+        "isSystemUser"
+      ],
+      "literal": "definição de regra inválida: when.all[1]: 'message.object.type' não existe no vocabulário avaliável",
+      "translated": "ok",
+      "absentForConnector": []
+    },
+    {
+      "file": "INFRASTRUCTURE/PLAT_SUBACCOUNT_DELETE/AUDITLOG.md",
+      "connector": "AUDITLOG",
+      "block": 2,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "message.object.type",
+              "op": "eq",
+              "value": "DELETE"
+            },
+            {
+              "field": "message.object.id.entity",
+              "op": "eq",
+              "value": "com.sap.core.commercial.service.accounts.model.Subaccount"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "message.object.type",
+        "message.object.id.entity",
+        "isSystemUser"
+      ],
+      "literal": "definição de regra inválida: when.all[1]: 'message.object.type' não existe no vocabulário avaliável",
+      "translated": "ok",
+      "absentForConnector": []
+    },
+    {
+      "file": "INFRASTRUCTURE/PLAT_SUBACCOUNT_DELETE/AUDITLOG.md",
+      "connector": "AUDITLOG",
+      "block": 3,
+      "definition": {
+        "ruleId": "PLAT_SAAS_UNSUBSCRIBE",
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "message.object.type",
+              "op": "eq",
+              "value": "DELETE"
+            },
+            {
+              "field": "message.object.id.entity",
+              "op": "regex",
+              "value": "^RootSubscription : \\{"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "message.object.type",
+        "message.object.id.entity",
+        "isSystemUser"
+      ],
+      "literal": "definição de regra inválida: when.all[1]: 'message.object.type' não existe no vocabulário avaliável",
+      "translated": "ok",
+      "absentForConnector": []
+    },
+    {
+      "file": "INTEGRATION/CPI_DISCARDED/CPI.md",
+      "connector": "CPI",
+      "block": 2,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "integration.message"
+            },
+            {
+              "field": "status",
+              "op": "eq",
+              "value": "DISCARDED"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "status"
+      ],
+      "literal": "definição de regra inválida: when.all[1]: 'status' não existe no vocabulário avaliável",
+      "translated": "definição de regra inválida: when.all[1]: 'status' não existe no vocabulário avaliável",
+      "absentForConnector": [
+        "category",
+        "status"
+      ]
+    },
+    {
+      "file": "INTEGRATION/CPI_DISCARDED/CPI.md",
+      "connector": "CPI",
+      "block": 3,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "integration.message"
+            },
+            {
+              "field": "status",
+              "op": "eq",
+              "value": "DISCARDED"
+            },
+            {
+              "field": "integrationFlowName",
+              "op": "in",
+              "value": [
+                "S4HANA_Customer_Replication",
+                "BankPayment_Processor"
+              ]
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "status",
+        "integrationFlowName"
+      ],
+      "literal": "definição de regra inválida: when.all[1]: 'status' não existe no vocabulário avaliável",
+      "translated": "definição de regra inválida: when.all[1]: 'status' não existe no vocabulário avaliável",
+      "absentForConnector": [
+        "category",
+        "status",
+        "integrationFlowName"
+      ]
+    },
+    {
+      "file": "INTEGRATION/CPI_DISCARDED/CPI.md",
+      "connector": "CPI",
+      "block": 4,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "integration.message"
+            },
+            {
+              "field": "status",
+              "op": "eq",
+              "value": "DISCARDED"
+            }
+          ]
+        },
+        "type": "aggregate",
+        "aggregate": {
+          "window": "30m",
+          "groupBy": [
+            "integrationFlowName"
+          ],
+          "metric": "count",
+          "threshold": {
+            "op": "gte",
+            "value": 20
+          }
+        }
+      },
+      "fields": [
+        "category",
+        "status",
+        "integrationFlowName"
+      ],
+      "literal": "definição de regra inválida: aggregate.groupBy[0]: 'integrationFlowName' não existe no vocabulário avaliável",
+      "translated": "definição de regra inválida: aggregate.groupBy[0]: 'integrationFlowName' não existe no vocabulário avaliável",
+      "absentForConnector": [
+        "category",
+        "status",
+        "integrationFlowName"
+      ]
+    },
+    {
+      "file": "INTEGRATION/CPI_FAIL/CPI.md",
+      "connector": "CPI",
+      "block": 2,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "integration.message"
+            },
+            {
+              "field": "status",
+              "op": "in",
+              "value": [
+                "FAILED",
+                "ESCALATED"
+              ]
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "status"
+      ],
+      "literal": "definição de regra inválida: when.all[1]: 'status' não existe no vocabulário avaliável",
+      "translated": "definição de regra inválida: when.all[1]: 'status' não existe no vocabulário avaliável",
+      "absentForConnector": [
+        "category",
+        "status"
+      ]
+    },
+    {
+      "file": "INTEGRATION/CPI_FAIL/CPI.md",
+      "connector": "CPI",
+      "block": 3,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "integration.message"
+            },
+            {
+              "field": "status",
+              "op": "in",
+              "value": [
+                "FAILED",
+                "ESCALATED"
+              ]
+            },
+            {
+              "field": "integrationFlowName",
+              "op": "in",
+              "value": [
+                "S4HANA_Customer_Replication",
+                "Salesforce_Order_Sync",
+                "BankPayment_Processor"
+              ]
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "status",
+        "integrationFlowName"
+      ],
+      "literal": "definição de regra inválida: when.all[1]: 'status' não existe no vocabulário avaliável",
+      "translated": "definição de regra inválida: when.all[1]: 'status' não existe no vocabulário avaliável",
+      "absentForConnector": [
+        "category",
+        "status",
+        "integrationFlowName"
+      ]
+    },
+    {
+      "file": "INTEGRATION/CPI_FAIL/CPI.md",
+      "connector": "CPI",
+      "block": 4,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "integration.message"
+            },
+            {
+              "field": "status",
+              "op": "eq",
+              "value": "ESCALATED"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "status"
+      ],
+      "literal": "definição de regra inválida: when.all[1]: 'status' não existe no vocabulário avaliável",
+      "translated": "definição de regra inválida: when.all[1]: 'status' não existe no vocabulário avaliável",
+      "absentForConnector": [
+        "category",
+        "status"
+      ]
+    },
+    {
+      "file": "INTEGRATION/CPI_FAIL_BURST/CPI.md",
+      "connector": "CPI",
+      "block": 1,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "integration.message"
+            },
+            {
+              "field": "status",
+              "op": "in",
+              "value": [
+                "FAILED",
+                "ESCALATED"
+              ]
+            }
+          ]
+        },
+        "type": "aggregate",
+        "aggregate": {
+          "window": "30m",
+          "groupBy": [
+            "integrationFlowName"
+          ],
+          "metric": "count",
+          "threshold": {
+            "op": "gte",
+            "value": 5
+          }
+        }
+      },
+      "fields": [
+        "category",
+        "status",
+        "integrationFlowName"
+      ],
+      "literal": "definição de regra inválida: aggregate.groupBy[0]: 'integrationFlowName' não existe no vocabulário avaliável",
+      "translated": "definição de regra inválida: aggregate.groupBy[0]: 'integrationFlowName' não existe no vocabulário avaliável",
+      "absentForConnector": [
+        "category",
+        "status",
+        "integrationFlowName"
+      ]
+    },
+    {
+      "file": "INTEGRATION/CPI_FAIL_BURST/CPI.md",
+      "connector": "CPI",
+      "block": 2,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "integration.message"
+            },
+            {
+              "field": "status",
+              "op": "in",
+              "value": [
+                "FAILED",
+                "ESCALATED"
+              ]
+            },
+            {
+              "field": "integrationFlowName",
+              "op": "in",
+              "value": [
+                "S4HANA_Customer_Replication",
+                "Salesforce_Order_Sync"
+              ]
+            }
+          ]
+        },
+        "type": "aggregate",
+        "aggregate": {
+          "window": "15m",
+          "groupBy": [
+            "integrationFlowName"
+          ],
+          "metric": "count",
+          "threshold": {
+            "op": "gte",
+            "value": 3
+          }
+        }
+      },
+      "fields": [
+        "category",
+        "status",
+        "integrationFlowName"
+      ],
+      "literal": "definição de regra inválida: aggregate.groupBy[0]: 'integrationFlowName' não existe no vocabulário avaliável",
+      "translated": "definição de regra inválida: aggregate.groupBy[0]: 'integrationFlowName' não existe no vocabulário avaliável",
+      "absentForConnector": [
+        "category",
+        "status",
+        "integrationFlowName"
+      ]
+    },
+    {
+      "file": "INTEGRATION/CPI_FAIL_BURST/CPI.md",
+      "connector": "CPI",
+      "block": 3,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "integration.message"
+            },
+            {
+              "field": "status",
+              "op": "eq",
+              "value": "ESCALATED"
+            }
+          ]
+        },
+        "type": "aggregate",
+        "aggregate": {
+          "window": "1h",
+          "groupBy": [
+            "integrationFlowName"
+          ],
+          "metric": "count",
+          "threshold": {
+            "op": "gte",
+            "value": 3
+          }
+        }
+      },
+      "fields": [
+        "category",
+        "status",
+        "integrationFlowName"
+      ],
+      "literal": "definição de regra inválida: aggregate.groupBy[0]: 'integrationFlowName' não existe no vocabulário avaliável",
+      "translated": "definição de regra inválida: aggregate.groupBy[0]: 'integrationFlowName' não existe no vocabulário avaliável",
+      "absentForConnector": [
+        "category",
+        "status",
+        "integrationFlowName"
+      ]
+    },
+    {
+      "file": "INTEGRATION/DEV_DEPLOY_SENSITIVE/CF_EVENTS.md",
+      "connector": "CF_EVENTS",
+      "block": 1,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "cf.audit"
+            },
+            {
+              "field": "cfEventType",
+              "op": "eq",
+              "value": "audit.app.apply_manifest"
+            }
+          ]
+        },
+        "dedupKeyFields": [
+          "actor.guid",
+          "target.guid"
+        ],
+        "dedupCooldownSec": 60
+      },
+      "fields": [
+        "category",
+        "cfEventType"
+      ],
+      "literal": "ok",
+      "translated": "ok",
+      "absentForConnector": []
+    },
+    {
+      "file": "INTEGRATION/DEV_DEPLOY_SENSITIVE/CF_EVENTS.md",
+      "connector": "CF_EVENTS",
+      "block": 2,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "cf.audit"
+            },
+            {
+              "field": "cfEventType",
+              "op": "eq",
+              "value": "audit.app.apply_manifest"
+            },
+            {
+              "field": "space.guid",
+              "op": "in",
+              "value": [
+                "1d12c636-1f98-492c-8162-3a2fb06d9c1e"
+              ]
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "cfEventType",
+        "space.guid"
+      ],
+      "literal": "definição de regra inválida: when.all[2]: 'space.guid' não existe no vocabulário avaliável",
+      "translated": "ok",
+      "absentForConnector": []
+    },
+    {
+      "file": "INTEGRATION/DEV_DEPLOY_SENSITIVE/CF_EVENTS.md",
+      "connector": "CF_EVENTS",
+      "block": 3,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "cf.audit"
+            },
+            {
+              "field": "cfEventType",
+              "op": "eq",
+              "value": "audit.app.apply_manifest"
+            },
+            {
+              "field": "space.guid",
+              "op": "in",
+              "value": [
+                "<guid-space-prod-1>",
+                "<guid-space-prod-2>"
+              ]
+            },
+            {
+              "field": "actor.guid",
+              "op": "notIn",
+              "value": [
+                "<guid-ci-runner>",
+                "<guid-on-call-alice>",
+                "<guid-on-call-bob>"
+              ]
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "cfEventType",
+        "space.guid",
+        "actor.guid"
+      ],
+      "literal": "definição de regra inválida: when.all[2]: 'space.guid' não existe no vocabulário avaliável",
+      "translated": "ok",
+      "absentForConnector": []
+    },
+    {
+      "file": "INTEGRATION/DEV_DEPLOY_SENSITIVE/CF_EVENTS.md",
+      "connector": "CF_EVENTS",
+      "block": 4,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "cf.audit"
+            },
+            {
+              "field": "cfEventType",
+              "op": "eq",
+              "value": "audit.app.apply_manifest"
+            },
+            {
+              "field": "data.request.manifest",
+              "op": "regex",
+              "value": "(?i)(^|[\\s\\-])(xsuaa|internal-xsuaa|destination|credstore|auditlog-management|auditlog-api)([\\s\\-]|$)"
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "cfEventType",
+        "data.request.manifest"
+      ],
+      "literal": "definição de regra inválida: when.all[2]: 'data.request.manifest' não existe no vocabulário avaliável",
+      "translated": "definição de regra inválida: when.all[2]: 'data.request.manifest' não existe no vocabulário avaliável",
+      "absentForConnector": [
+        "data.request.manifest"
+      ]
+    },
+    {
+      "file": "INTEGRATION/INT_CREDENTIAL_CHANGE/AUDITLOG.md",
+      "connector": "AUDITLOG",
+      "block": 2,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.security-events"
+            },
+            {
+              "field": "message.data",
+              "op": "contains",
+              "value": "\"objectType\":\"Credential\""
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "message.data"
+      ],
+      "literal": "definição de regra inválida: when.all[1]: 'message.data' não existe no vocabulário avaliável",
+      "translated": "ok",
+      "absentForConnector": []
+    },
+    {
+      "file": "INTEGRATION/INT_CREDENTIAL_CHANGE/AUDITLOG.md",
+      "connector": "AUDITLOG",
+      "block": 3,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.security-events"
+            },
+            {
+              "field": "message.data",
+              "op": "contains",
+              "value": "\"objectType\":\"Credential\""
+            },
+            {
+              "field": "message.data",
+              "op": "contains",
+              "value": "\"action\":\"PasswordDelete\""
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "message.data"
+      ],
+      "literal": "definição de regra inválida: when.all[1]: 'message.data' não existe no vocabulário avaliável",
+      "translated": "ok",
+      "absentForConnector": []
+    },
+    {
+      "file": "INTEGRATION/INT_CREDENTIAL_CHANGE/AUDITLOG.md",
+      "connector": "AUDITLOG",
+      "block": 4,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.security-events"
+            },
+            {
+              "field": "message.data",
+              "op": "contains",
+              "value": "\"objectType\":\"Credential\""
+            }
+          ]
+        },
+        "type": "aggregate",
+        "aggregate": {
+          "window": "10m",
+          "groupBy": [
+            "als_service_id"
+          ],
+          "metric": "count",
+          "threshold": {
+            "op": "gte",
+            "value": 5
+          }
+        }
+      },
+      "fields": [
+        "category",
+        "message.data",
+        "als_service_id"
+      ],
+      "literal": "definição de regra inválida: aggregate.groupBy[0]: 'als_service_id' não existe no vocabulário avaliável",
+      "translated": "definição de regra inválida: aggregate.groupBy[0]: 'als_service_id' não existe no vocabulário avaliável",
+      "absentForConnector": [
+        "als_service_id"
+      ]
+    },
+    {
+      "file": "INTEGRATION/INT_IFLOW_DEPLOY/AUDITLOG.md",
+      "connector": "AUDITLOG",
+      "block": 2,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "message.object.type",
+              "op": "eq",
+              "value": "Deployment"
+            },
+            {
+              "field": "message.object.id.type",
+              "op": "eq",
+              "value": "BUNDLE"
+            },
+            {
+              "field": "message.attributes",
+              "op": "contains",
+              "value": "\\\"name\\\":\\\"runtimeLocationId\\\""
+            },
+            {
+              "field": "message.attributes",
+              "op": "contains",
+              "value": "\\\"new\\\":\\\"cloudintegration\\\""
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "message.object.type",
+        "message.object.id.type",
+        "message.attributes"
+      ],
+      "literal": "definição de regra inválida: when.all[1]: 'message.object.type' não existe no vocabulário avaliável",
+      "translated": "ok",
+      "absentForConnector": []
+    },
+    {
+      "file": "INTEGRATION/INT_IFLOW_DEPLOY/AUDITLOG.md",
+      "connector": "AUDITLOG",
+      "block": 3,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.configuration"
+            },
+            {
+              "field": "message.object.type",
+              "op": "eq",
+              "value": "Deployment"
+            },
+            {
+              "field": "message.object.id.type",
+              "op": "eq",
+              "value": "BUNDLE"
+            },
+            {
+              "field": "message.attributes",
+              "op": "contains",
+              "value": "\\\"new\\\":\\\"cloudintegration\\\""
+            },
+            {
+              "field": "message.attributes",
+              "op": "regex",
+              "value": "\\\"name\\\":\\\"tenantName\\\",\\\"old\\\":\\\"(mav-prod-cpi|corp-cpi-prd)\\\""
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "message.object.type",
+        "message.object.id.type",
+        "message.attributes"
+      ],
+      "literal": "definição de regra inválida: when.all[1]: 'message.object.type' não existe no vocabulário avaliável",
+      "translated": "ok",
+      "absentForConnector": []
+    },
+    {
+      "file": "INTEGRATION/INT_JDBC_DATASOURCE_CHANGE/AUDITLOG.md",
+      "connector": "AUDITLOG",
+      "block": 2,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.security-events"
+            },
+            {
+              "field": "message.data",
+              "op": "contains",
+              "value": "\"objectType\":\"Data Source\""
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "message.data"
+      ],
+      "literal": "definição de regra inválida: when.all[1]: 'message.data' não existe no vocabulário avaliável",
+      "translated": "ok",
+      "absentForConnector": []
+    },
+    {
+      "file": "INTEGRATION/INT_JDBC_DATASOURCE_CHANGE/AUDITLOG.md",
+      "connector": "AUDITLOG",
+      "block": 3,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.security-events"
+            },
+            {
+              "field": "message.data",
+              "op": "contains",
+              "value": "\"objectType\":\"Data Source\""
+            },
+            {
+              "field": "message.data",
+              "op": "contains",
+              "value": "\"action\":\"PasswordDelete\""
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "message.data"
+      ],
+      "literal": "definição de regra inválida: when.all[1]: 'message.data' não existe no vocabulário avaliável",
+      "translated": "ok",
+      "absentForConnector": []
+    },
+    {
+      "file": "INTEGRATION/INT_JDBC_DATASOURCE_CHANGE/AUDITLOG.md",
+      "connector": "AUDITLOG",
+      "block": 4,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.security-events"
+            },
+            {
+              "field": "message.data",
+              "op": "contains",
+              "value": "\"objectType\":\"Data Source\""
+            }
+          ]
+        },
+        "type": "aggregate",
+        "aggregate": {
+          "window": "10m",
+          "groupBy": [
+            "als_service_id"
+          ],
+          "metric": "count",
+          "threshold": {
+            "op": "gte",
+            "value": 5
+          }
+        }
+      },
+      "fields": [
+        "category",
+        "message.data",
+        "als_service_id"
+      ],
+      "literal": "definição de regra inválida: aggregate.groupBy[0]: 'als_service_id' não existe no vocabulário avaliável",
+      "translated": "definição de regra inválida: aggregate.groupBy[0]: 'als_service_id' não existe no vocabulário avaliável",
+      "absentForConnector": [
+        "als_service_id"
+      ]
+    },
+    {
+      "file": "INTEGRATION/INT_KEYSTORE_BACKUP/AUDITLOG.md",
+      "connector": "AUDITLOG",
+      "block": 2,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.security-events"
+            },
+            {
+              "field": "message.data",
+              "op": "contains",
+              "value": "\"objectType\":\"Backup "
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "message.data"
+      ],
+      "literal": "definição de regra inválida: when.all[1]: 'message.data' não existe no vocabulário avaliável",
+      "translated": "ok",
+      "absentForConnector": []
+    },
+    {
+      "file": "INTEGRATION/INT_SECURITY_MATERIAL_CHANGE/AUDITLOG.md",
+      "connector": "AUDITLOG",
+      "block": 2,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.security-events"
+            },
+            {
+              "any": [
+                {
+                  "field": "message.data",
+                  "op": "contains",
+                  "value": "\"objectType\":\"X.509 Key-Pair\""
+                },
+                {
+                  "field": "message.data",
+                  "op": "contains",
+                  "value": "\"objectType\":\"X.509 Certificate\""
+                },
+                {
+                  "field": "message.data",
+                  "op": "contains",
+                  "value": "\"objectType\":\"Security Material\""
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "message.data"
+      ],
+      "literal": "definição de regra inválida: when.all[1].any[0]: 'message.data' não existe no vocabulário avaliável",
+      "translated": "ok",
+      "absentForConnector": []
+    },
+    {
+      "file": "INTEGRATION/INT_SECURITY_MATERIAL_CHANGE/AUDITLOG.md",
+      "connector": "AUDITLOG",
+      "block": 3,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.security-events"
+            },
+            {
+              "any": [
+                {
+                  "field": "message.data",
+                  "op": "contains",
+                  "value": "\"objectType\":\"X.509 Key-Pair\""
+                },
+                {
+                  "field": "message.data",
+                  "op": "contains",
+                  "value": "\"objectType\":\"X.509 Certificate\""
+                }
+              ]
+            },
+            {
+              "field": "message.data",
+              "op": "contains",
+              "value": "\"action\":\"Delete\""
+            }
+          ]
+        }
+      },
+      "fields": [
+        "category",
+        "message.data"
+      ],
+      "literal": "definição de regra inválida: when.all[1].any[0]: 'message.data' não existe no vocabulário avaliável",
+      "translated": "ok",
+      "absentForConnector": []
+    },
+    {
+      "file": "INTEGRATION/INT_SECURITY_MATERIAL_CHANGE/AUDITLOG.md",
+      "connector": "AUDITLOG",
+      "block": 4,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "audit.security-events"
+            },
+            {
+              "any": [
+                {
+                  "field": "message.data",
+                  "op": "contains",
+                  "value": "\"objectType\":\"X.509 Key-Pair\""
+                },
+                {
+                  "field": "message.data",
+                  "op": "contains",
+                  "value": "\"objectType\":\"X.509 Certificate\""
+                }
+              ]
+            }
+          ]
+        },
+        "type": "aggregate",
+        "aggregate": {
+          "window": "10m",
+          "groupBy": [
+            "als_service_id"
+          ],
+          "metric": "count",
+          "threshold": {
+            "op": "gte",
+            "value": 10
+          }
+        }
+      },
+      "fields": [
+        "category",
+        "message.data",
+        "als_service_id"
+      ],
+      "literal": "definição de regra inválida: aggregate.groupBy[0]: 'als_service_id' não existe no vocabulário avaliável",
+      "translated": "definição de regra inválida: aggregate.groupBy[0]: 'als_service_id' não existe no vocabulário avaliável",
+      "absentForConnector": [
+        "als_service_id"
+      ]
+    }
+  ]
+}

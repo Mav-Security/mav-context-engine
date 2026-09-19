@@ -1,0 +1,13 @@
+12 sondas em copia isolada, antes das quatro guardas.
+B103 | check-ancoras ausente | docs/qualidade-ui.md | `apps/ctx-onboarding/webapp/view/Wizard.view.xml:1` (IllustratedMessage)
+B105 | check-ancoras ausente | apps/ctx-onboarding/webapp/model/models.js | // apps/ctx-matrices/webapp/controller/MatrixObjectPage.controller.js:1 (setSizeLimit)
+B128 | check-modelo-sem-leitor ausente | apps/ctx-onboarding/webapp/controller/Sonda128.js | sap.ui.define([],function(){return {sonda:function(m){m.setProperty("/naoLido128",true);}};});
+B129 | check-modelo-sem-leitor ausente | apps/ctx-onboarding/webapp/controller/Sonda129.js | sap.ui.define([],function(){return {sonda:function(Api){return Api.read("RuleMatrices?$select=sondaSemLeitor129");}};});
+B130 | check-modelo-sem-leitor ausente | apps/ctx-rules/webapp/controller/Sonda130.js | sap.ui.define([],function(){return {sonda:function(m){m.setProperty("/totalSonda130",1);m.setProperty("/shownSonda130",1);}};});
+B131 | check-modelo-sem-leitor ausente | apps/ctx-rules/webapp/controller/Sonda131.js | sap.ui.define([],function(){return {sonda:function(m){m.setProperty("/typeHasNoSourceSonda131",true);}};});
+B144 | check-amd-unused ausente | apps/ctx-onboarding/webapp/controller/Sonda144.js | sap.ui.define(["sap/ui/model/json/JSONModel"],function(JSONModel){/* JSONModel */ return {};});
+B147 | check-membros-sem-uso ausente | tools/sonda147.js | const registro={campoSemLeitor147:[]};registro.campoSemLeitor147.push(1);
+B148 | check-membros-sem-uso ausente | tools/sonda148.js | const oDlg={fragmentoSonda148:"x"};
+B150 | check-membros-sem-uso ausente | tools/sonda150.js | const stubs={};stubs["ctxonboarding/service/Api"]={getBase:function(){return "";}};
+B151 | check-membros-sem-uso ausente | apps/ctx-onboarding/webapp/service/Sonda151.js | sap.ui.define([],function(){/** Só para teste: esquece token. */ function _resetTokenSonda151(){} return {_resetTokenSonda151:_resetTokenSonda151};});
+B152 | check-membros-sem-uso ausente | tools/sonda152.js | const nLinhasSonda152=[1,2].length;

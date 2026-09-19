@@ -1,0 +1,53 @@
+{
+  "geradoEm": "2026-09-16T12:47:29.265Z",
+  "conjuntos": {
+    "correcao": {
+      "esperado": 94,
+      "obtido": 94,
+      "faltantes": [],
+      "extras": [],
+      "extrasContextuais": []
+    },
+    "guarda": {
+      "esperado": 62,
+      "obtido": 63,
+      "faltantes": [],
+      "extras": [
+        "A34"
+      ],
+      "extrasContextuais": [
+        "A34"
+      ]
+    },
+    "norma": {
+      "esperado": 20,
+      "obtido": 20,
+      "faltantes": [],
+      "extras": [],
+      "extrasContextuais": []
+    },
+    "declaracao": {
+      "esperado": 72,
+      "obtido": 72,
+      "faltantes": [],
+      "extras": [],
+      "extrasContextuais": []
+    },
+    "dt": {
+      "esperado": 54,
+      "semOrigem": [],
+      "novosNaSecao26": 15,
+      "redimensionados": 39,
+      "blocosRedimensionados": 23
+    }
+  },
+  "registries": {
+    "consolidada": 62,
+    "pendentes": 59,
+    "represadas": 3,
+    "cabecalhosDuplicados": [],
+    "viewsDuplicadas": [],
+    "semView": [],
+    "viewSemCabecalho": []
+  }
+}

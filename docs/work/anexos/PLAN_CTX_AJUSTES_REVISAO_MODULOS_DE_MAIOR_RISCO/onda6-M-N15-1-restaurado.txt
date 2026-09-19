@@ -1,0 +1,5 @@
+[check-shared] self-test OK — TC-N15-DUPLICATA e TC-N19-FRAGMENTO-LOCAL detectadas; controles negativos limpos
+[check-shared] 9 app(s) × 21 arquivo(s) compartilhado(s) · 28 método(s) no core · 11 classe(s) no base.css · 10 override(s) declarado(s) · 11405 linha(s) de controllers conferidas
+[check-shared] OK — cópias idênticas à fonte, fiação de CSS presente e nenhuma redeclaração silenciosa
+
+PROCESS_EXIT=0

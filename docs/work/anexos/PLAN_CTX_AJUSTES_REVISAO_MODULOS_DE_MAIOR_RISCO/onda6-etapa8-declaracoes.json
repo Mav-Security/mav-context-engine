@@ -1,0 +1,632 @@
+[
+  {
+    "id": "B26",
+    "alvos": [
+      {
+        "arquivo": "shell/apps/ctx-onboarding/webapp/view/fragments/TypeSources.fragment.xml",
+        "linha": 16,
+        "trecho": "A lista de tipos é informativa e não selecionável: sem conector, não há",
+        "comando": "rg -n -F \"A lista de tipos é informativa e não selecionável\" shell/apps/ctx-onboarding/webapp/view/fragments/TypeSources.fragment.xml"
+      },
+      {
+        "arquivo": "backend/srv/service.js",
+        "linha": 579,
+        "trecho": "if (ehPush && !PUSH_TYPES[String(tipo).trim()]) {",
+        "comando": "rg -n -F \"if (ehPush && !PUSH_TYPES[String(tipo).trim()])\" backend/srv/service.js"
+      }
+    ]
+  },
+  {
+    "id": "B32",
+    "alvos": [
+      {
+        "arquivo": "shell/apps/ctx-onboarding/webapp/service/Api.js",
+        "linha": 10,
+        "trecho": "* `UserScopes.load` é exceção: busca `myScopes()` diretamente no módulo",
+        "comando": "rg -n -F \"`UserScopes.load` é exceção\" shell/apps/ctx-onboarding/webapp/service/Api.js"
+      },
+      {
+        "arquivo": "shell/apps/ctx-matrices/webapp/service/Backend.js",
+        "linha": 10,
+        "trecho": "* `UserScopes.load` busca `myScopes()` diretamente no módulo compartilhado.",
+        "comando": "rg -n -F \"UserScopes.load\" shell/apps/ctx-matrices/webapp/service/Backend.js"
+      },
+      {
+        "arquivo": "shell/apps/ctx-rules/webapp/model/backend.js",
+        "linha": 35,
+        "trecho": "*    manifest dele não declara modelo OData nenhum, então NÃO existe um",
+        "comando": "rg -n -F \"manifest dele não declara modelo OData nenhum\" shell/apps/ctx-rules/webapp/model/backend.js"
+      },
+      {
+        "arquivo": "shell/apps/shared/user-scopes.js",
+        "linha": 60,
+        "trecho": "var pPapeis = fetch(AppUrl.odata() + \"myScopes()\", {",
+        "comando": "rg -n -F \"fetch(AppUrl.odata() + \\\"myScopes()\\\"\" shell/apps/shared/user-scopes.js"
+      }
+    ]
+  },
+  {
+    "id": "B35",
+    "alvos": [
+      {
+        "arquivo": "shell/apps/ctx-onboarding/webapp/service/Api.js",
+        "linha": 128,
+        "trecho": "* `Paging.readAll` para em 20 páginas e devolve `truncated:true`; o WARN",
+        "comando": "rg -n -F \"para em 20 páginas\" shell/apps/ctx-onboarding/webapp/service/Api.js"
+      },
+      {
+        "arquivo": "shell/apps/ctx-matrices/webapp/service/Backend.js",
+        "linha": 183,
+        "trecho": "* Lê uma coleção paginada, seguindo `@odata.nextLink` até o teto de 20",
+        "comando": "rg -n -F \"teto de 20\" shell/apps/ctx-matrices/webapp/service/Backend.js"
+      },
+      {
+        "arquivo": "shell/apps/ctx-rules/webapp/model/backend.js",
+        "linha": 193,
+        "trecho": "if (oResult.truncated) {",
+        "comando": "rg -n -F \"oResult.truncated\" shell/apps/ctx-rules/webapp/model/backend.js"
+      },
+      {
+        "arquivo": "shell/apps/shared/odata-paging.js",
+        "linha": 39,
+        "trecho": "* Bater no teto de páginas COM link pendente devolve `truncated: true`. Quem",
+        "comando": "rg -n -F \"truncated: true\" shell/apps/shared/odata-paging.js"
+      }
+    ]
+  },
+  {
+    "id": "B37",
+    "alvos": [
+      {
+        "arquivo": "shell/apps/ctx-onboarding/webapp/view/fragments/AddTargetDialog.fragment.xml",
+        "linha": 23,
+        "trecho": "borda. Medição atual: entre os 19 outros Dialog do shell, 16 usam",
+        "comando": "rg -n -F \"19 outros Dialog do shell, 16 usam\" shell/apps/ctx-onboarding/webapp/view/fragments/AddTargetDialog.fragment.xml"
+      }
+    ],
+    "medicao": {
+      "total": 20,
+      "outros": 19,
+      "comMargem": 16,
+      "semMargem": [
+        "apps/ctx-sources/webapp/ext/fragment/SourceCadenceDialog.fragment.xml",
+        "apps/ctx-sources/webapp/ext/fragment/SourceSystemDialog.fragment.xml",
+        "apps/ctx-sources/webapp/ext/fragment/SystemDialog.fragment.xml"
+      ]
+    }
+  },
+  {
+    "id": "B38",
+    "alvos": [
+      {
+        "arquivo": "shell/apps/ctx-onboarding/webapp/model/models.js",
+        "linha": 10,
+        "trecho": "* Tudo o que a tela mostra sai daqui. `/modeExisting` é escrito por",
+        "comando": "rg -n -F \"/modeExisting\" shell/apps/ctx-onboarding/webapp/model/models.js"
+      },
+      {
+        "arquivo": "shell/apps/ctx-onboarding/webapp/controller/Wizard.controller.js",
+        "linha": 479,
+        "trecho": "m.setProperty(\"/modeExisting\", sMode === \"existing\");",
+        "comando": "rg -n -F \"m.setProperty(\\\"/modeExisting\\\"\" shell/apps/ctx-onboarding/webapp/controller/Wizard.controller.js"
+      },
+      {
+        "arquivo": "shell/apps/ctx-onboarding/webapp/controller/Wizard.controller.js",
+        "linha": 792,
+        "trecho": "m.setProperty(\"/hasAvailable\", false);",
+        "comando": "rg -n -F \"m.setProperty(\\\"/hasAvailable\\\"\" shell/apps/ctx-onboarding/webapp/controller/Wizard.controller.js"
+      }
+    ]
+  },
+  {
+    "id": "B61",
+    "alvos": [
+      {
+        "arquivo": "shell/apps/ctx-onboarding/webapp/view/Wizard.view.xml",
+        "linha": 42,
+        "trecho": "identidade como `{}`; a leitura de `myScopes()` é que pode cair",
+        "comando": "rg -n -F \"identidade como `{}`\" shell/apps/ctx-onboarding/webapp/view/Wizard.view.xml"
+      },
+      {
+        "arquivo": "shell/apps/shared/user-scopes.js",
+        "linha": 60,
+        "trecho": "var pPapeis = fetch(AppUrl.odata() + \"myScopes()\", {",
+        "comando": "rg -n -F \"var pPapeis = fetch\" shell/apps/shared/user-scopes.js"
+      }
+    ]
+  },
+  {
+    "id": "B96",
+    "alvos": [
+      {
+        "arquivo": "shell/apps/ctx-onboarding/webapp/controller/Wizard.controller.js",
+        "linha": 1725,
+        "trecho": "this._pTargetDialog = this.loadFragment(\"AddTargetDialog\");",
+        "comando": "rg -n -F \"this.loadFragment(\\\"AddTargetDialog\\\")\" shell/apps/ctx-onboarding/webapp/controller/Wizard.controller.js"
+      },
+      {
+        "arquivo": "shell/apps/ctx-onboarding/webapp/controller/Wizard.controller.js",
+        "linha": 2181,
+        "trecho": "// usa diretamente a implementação compartilhada do core.",
+        "comando": "rg -n -F \"usa diretamente a implementação compartilhada do core\" shell/apps/ctx-onboarding/webapp/controller/Wizard.controller.js"
+      }
+    ],
+    "historico": {
+      "commit": "4575a41",
+      "data": "2026-09-07T19:19:55-03:00",
+      "comando": "git show --format=%aI --no-patch 4575a41"
+    }
+  },
+  {
+    "id": "B111",
+    "alvos": [
+      {
+        "arquivo": "shell/apps/ctx-onboarding/webapp/service/Api.js",
+        "linha": 78,
+        "trecho": "* O TRANSPORTE usa `Transporte.criar` de `apps/shared/odata-transport.js` — a mesma sede que o",
+        "comando": "rg -n -F \"`Transporte.criar` de `apps/shared/odata-transport.js`\" shell/apps/ctx-onboarding/webapp/service/Api.js"
+      },
+      {
+        "arquivo": "shell/apps/shared/odata-transport.js",
+        "linha": 170,
+        "trecho": "criar: criar,",
+        "comando": "rg -n -F \"criar:\" shell/apps/shared/odata-transport.js"
+      }
+    ]
+  },
+  {
+    "id": "B118",
+    "alvos": [
+      {
+        "arquivo": "shell/apps/ctx-onboarding/webapp/controller/Wizard.controller.js",
+        "linha": 1190,
+        "trecho": "// conferida; CANCEL é a saída segura e fica enfatizado. `this.confirm`",
+        "comando": "rg -n -F \"CANCEL é a saída segura\" shell/apps/ctx-onboarding/webapp/controller/Wizard.controller.js"
+      },
+      {
+        "arquivo": "shell/apps/ctx-notify/webapp/controller/Settings.controller.js",
+        "linha": 246,
+        "trecho": "* CANCEL é enfatizado: interromper o envio para toda a empresa exige",
+        "comando": "rg -n -F \"CANCEL é enfatizado\" shell/apps/ctx-notify/webapp/controller/Settings.controller.js"
+      },
+      {
+        "arquivo": "shell/apps/shared/base-controller-core.js",
+        "linha": 588,
+        "trecho": "emphasizedAction: o.confirmText || MessageBox.Action.OK,",
+        "comando": "rg -n -F \"emphasizedAction: o.confirmText || MessageBox.Action.OK\" shell/apps/shared/base-controller-core.js"
+      }
+    ]
+  },
+  {
+    "id": "B31",
+    "alvos": [
+      {
+        "arquivo": "shell/apps/ctx-matrices/webapp/controller/MatrixObjectPage.controller.js",
+        "linha": 533,
+        "trecho": "// Sequencial de propósito: cada vínculo pode abrir rascunho no",
+        "comando": "rg -n -F \"Sequencial de propósito\" shell/apps/ctx-matrices/webapp/controller/MatrixObjectPage.controller.js"
+      },
+      {
+        "arquivo": "shell/apps/ctx-matrices/webapp/controller/MatrixObjectPage.controller.js",
+        "linha": 534,
+        "trecho": "// servidor. Na falha total, `fail(aFailed[0].err)` mostra o erro do",
+        "comando": "rg -n -F \"fail(aFailed[0].err)\" shell/apps/ctx-matrices/webapp/controller/MatrixObjectPage.controller.js"
+      }
+    ]
+  },
+  {
+    "id": "B33",
+    "alvos": [
+      {
+        "arquivo": "shell/apps/ctx-matrices/webapp/i18n/i18n.properties",
+        "linha": 50,
+        "trecho": "# `apps/shared/i18n/shared.properties`, estendido pelo manifest; este bundle",
+        "comando": "rg -n -F \"apps/shared/i18n/shared.properties\" shell/apps/ctx-matrices/webapp/i18n/i18n.properties"
+      },
+      {
+        "arquivo": "shell/apps/ctx-onboarding/webapp/i18n/i18n.properties",
+        "linha": 23,
+        "trecho": "# `apps/shared/i18n/shared.properties`, estendido pelo manifest; o fragmento",
+        "comando": "rg -n -F \"apps/shared/i18n/shared.properties\" shell/apps/ctx-onboarding/webapp/i18n/i18n.properties"
+      },
+      {
+        "arquivo": "shell/apps/shared/i18n/shared.properties",
+        "linha": 21,
+        "trecho": "errGenericText=Não foi possível concluir a operação.",
+        "comando": "rg -n -F \"errGenericText=\" shell/apps/shared/i18n/shared.properties"
+      }
+    ]
+  },
+  {
+    "id": "B36",
+    "alvos": [
+      {
+        "arquivo": "shell/apps/ctx-matrices/webapp/service/Backend.js",
+        "linha": 54,
+        "trecho": "* rebaixa a `details` e mostra o fallback i18n ao usuário.",
+        "comando": "rg -n -F \"rebaixa a `details`\" shell/apps/ctx-matrices/webapp/service/Backend.js"
+      },
+      {
+        "arquivo": "shell/apps/ctx-matrices/webapp/service/Backend.js",
+        "linha": 59,
+        "trecho": "throw new Error(\"Identificador inválido para a chamada ao serviço: '\" + s + \"'\");",
+        "comando": "rg -n -F \"throw new Error(\\\"Identificador inválido\" shell/apps/ctx-matrices/webapp/service/Backend.js"
+      }
+    ]
+  },
+  {
+    "id": "B135",
+    "alvos": [
+      {
+        "arquivo": "shell/apps/ctx-matrices/webapp/view/MatrixObjectPage.view.xml",
+        "linha": 298,
+        "trecho": "vigente da tela; não reduzir para 50 em revisão editorial. -->",
+        "comando": "rg -n -F \"não reduzir para 50 em revisão editorial\" shell/apps/ctx-matrices/webapp/view/MatrixObjectPage.view.xml"
+      },
+      {
+        "arquivo": "shell/apps/ctx-matrices/webapp/view/MatrixObjectPage.view.xml",
+        "linha": 305,
+        "trecho": "growingThreshold=\"100\"",
+        "comando": "rg -n -F \"growingThreshold=\\\"100\\\"\" shell/apps/ctx-matrices/webapp/view/MatrixObjectPage.view.xml"
+      }
+    ]
+  },
+  {
+    "id": "B43",
+    "alvos": [
+      {
+        "arquivo": "shell/apps/ctx-rules/webapp/controller/RulesList.controller.js",
+        "linha": 102,
+        "trecho": "// `bAnyUntypedSource` preserva o terceiro estado, \"não sei\", quando",
+        "comando": "rg -n -F \"preserva o terceiro estado\" shell/apps/ctx-rules/webapp/controller/RulesList.controller.js"
+      },
+      {
+        "arquivo": "shell/apps/ctx-rules/webapp/controller/RulesList.controller.js",
+        "linha": 102,
+        "trecho": "// `bAnyUntypedSource` preserva o terceiro estado, \"não sei\", quando",
+        "comando": "rg -n -F \"bAnyUntypedSource\" shell/apps/ctx-rules/webapp/controller/RulesList.controller.js"
+      },
+      {
+        "arquivo": "shell/apps/ctx-rules/webapp/controller/RuleObjectPage.controller.js",
+        "linha": 380,
+        "trecho": "// TRÊS respostas, não duas. Fonte cujo tipo AINDA não se conhece pode ser",
+        "comando": "rg -n -F \"TRÊS respostas, não duas\" shell/apps/ctx-rules/webapp/controller/RuleObjectPage.controller.js"
+      }
+    ]
+  },
+  {
+    "id": "B44",
+    "alvos": [
+      {
+        "arquivo": "shell/apps/ctx-rules/webapp/controller/RulesList.controller.js",
+        "linha": 32,
+        "trecho": "* três requisições a mais no total (vínculos, matrizes e fontes; não por linha) e elas transformam",
+        "comando": "rg -n -F \"três requisições a mais\" shell/apps/ctx-rules/webapp/controller/RulesList.controller.js"
+      },
+      {
+        "arquivo": "shell/apps/ctx-rules/webapp/controller/RulesList.controller.js",
+        "linha": 77,
+        "trecho": "backend.soft(\"Sources?$select=ID,connectorType\")",
+        "comando": "rg -n -F \"Sources?$select=ID,connectorType\" shell/apps/ctx-rules/webapp/controller/RulesList.controller.js"
+      }
+    ]
+  },
+  {
+    "id": "B45",
+    "alvos": [
+      {
+        "arquivo": "shell/apps/ctx-rules/webapp/model/backend.js",
+        "linha": 41,
+        "trecho": "*    São CINCO pontos de header neste arquivo (token, `send`, `read` e os",
+        "comando": "rg -n -F \"São CINCO pontos de header\" shell/apps/ctx-rules/webapp/model/backend.js"
+      },
+      {
+        "arquivo": "shell/apps/ctx-rules/webapp/model/backend.js",
+        "linha": 125,
+        "trecho": "headers: HttpLang.comIdioma({ \"x-csrf-token\": \"fetch\" }),",
+        "comando": "rg -n -F \"HttpLang.comIdioma\" shell/apps/ctx-rules/webapp/model/backend.js"
+      }
+    ]
+  },
+  {
+    "id": "B46",
+    "alvos": [
+      {
+        "arquivo": "shell/apps/ctx-rules/webapp/controller/RuleObjectPage.controller.js",
+        "linha": 20,
+        "trecho": "*    copiar é `copyRule`. Há duas mutações diretas delimitadas: PATCH de",
+        "comando": "rg -n -F \"Há duas mutações diretas delimitadas\" shell/apps/ctx-rules/webapp/controller/RuleObjectPage.controller.js"
+      },
+      {
+        "arquivo": "shell/apps/ctx-rules/webapp/controller/RuleObjectPage.controller.js",
+        "linha": 727,
+        "trecho": "? backend.patch(\"Rules(\" + this._guid(this._ruleId) + \")\", { connectorType: null })",
+        "comando": "rg -n -F \"backend.patch(\\\"Rules(\\\"\" shell/apps/ctx-rules/webapp/controller/RuleObjectPage.controller.js"
+      },
+      {
+        "arquivo": "shell/apps/ctx-rules/webapp/controller/RuleObjectPage.controller.js",
+        "linha": 859,
+        "trecho": "backend.remove(\"Rules(\" + sId + \")\").then(function () {",
+        "comando": "rg -n -F \"backend.remove(\\\"Rules(\\\"\" shell/apps/ctx-rules/webapp/controller/RuleObjectPage.controller.js"
+      },
+      {
+        "arquivo": "backend/srv/service.js",
+        "linha": 951,
+        "trecho": "this.before(['UPDATE', 'DELETE'], Rules, async (req) => {",
+        "comando": "rg -n -F \"this.before(['UPDATE', 'DELETE'], Rules\" backend/srv/service.js"
+      }
+    ]
+  },
+  {
+    "id": "B47",
+    "alvos": [
+      {
+        "arquivo": "shell/apps/ctx-rules/webapp/controller/RuleObjectPage.controller.js",
+        "linha": 706,
+        "trecho": "// payload; `field_invalid_value` só vale para tipo não vazio desconhecido.",
+        "comando": "rg -n -F \"tipo não vazio desconhecido\" shell/apps/ctx-rules/webapp/controller/RuleObjectPage.controller.js"
+      },
+      {
+        "arquivo": "backend/srv/service.js",
+        "linha": 1017,
+        "trecho": "delete payload.connectorType;",
+        "comando": "rg -n -F \"delete payload.connectorType\" backend/srv/service.js"
+      },
+      {
+        "arquivo": "backend/srv/service.js",
+        "linha": 1021,
+        "trecho": "return req.reject(fieldInvalidValue('connectorType', aparado, conhecidos));",
+        "comando": "rg -n -F \"fieldInvalidValue('connectorType', aparado\" backend/srv/service.js"
+      }
+    ]
+  },
+  {
+    "id": "B49",
+    "alvos": [
+      {
+        "arquivo": "shell/apps/ctx-rules/webapp/controller/RuleObjectPage.controller.js",
+        "linha": 897,
+        "trecho": "// atual omite `connectorType`: o dry-run do rascunho não restringe por",
+        "comando": "rg -n -F \"atual omite `connectorType`\" shell/apps/ctx-rules/webapp/controller/RuleObjectPage.controller.js"
+      },
+      {
+        "arquivo": "shell/apps/ctx-rules/webapp/controller/RuleObjectPage.controller.js",
+        "linha": 914,
+        "trecho": "backend.call(\"dryRunRule\", mParams).then(function (oResult) {",
+        "comando": "rg -n -F \"backend.call(\\\"dryRunRule\\\"\" shell/apps/ctx-rules/webapp/controller/RuleObjectPage.controller.js"
+      }
+    ]
+  },
+  {
+    "id": "B65",
+    "alvos": [
+      {
+        "arquivo": "shell/apps/ctx-rules/webapp/view/RuleObjectPage.view.xml",
+        "linha": 206,
+        "trecho": "FECHADO. `sap.m.Select` tem `editable`",
+        "comando": "rg -n -F \"sap.m.Select` tem `editable`\" shell/apps/ctx-rules/webapp/view/RuleObjectPage.view.xml"
+      },
+      {
+        "arquivo": "shell/apps/ctx-rules/webapp/view/RuleObjectPage.view.xml",
+        "linha": 211,
+        "trecho": "DT-CTX-UI-ENABLED-VS-VISIBLE-01.",
+        "comando": "rg -n -F \"DT-CTX-UI-ENABLED-VS-VISIBLE-01\" shell/apps/ctx-rules/webapp/view/RuleObjectPage.view.xml"
+      },
+      {
+        "arquivo": "shell/apps/ctx-rules/webapp/view/RuleObjectPage.view.xml",
+        "linha": 220,
+        "trecho": "enabled=\"{page>/canEditContent}\"",
+        "comando": "rg -n -F \"enabled=\\\"{page>/canEditContent}\\\"\" shell/apps/ctx-rules/webapp/view/RuleObjectPage.view.xml"
+      }
+    ]
+  },
+  {
+    "id": "B51",
+    "alvos": [
+      {
+        "arquivo": "shell/apps/ctx-notify/webapp/controller/Settings.controller.js",
+        "linha": 23,
+        "trecho": "*     CREATE/UPDATE do serviço, inclusive na primeira criação.",
+        "comando": "rg -n -F \"CREATE/UPDATE do serviço\" shell/apps/ctx-notify/webapp/controller/Settings.controller.js"
+      },
+      {
+        "arquivo": "shell/apps/ctx-notify/webapp/controller/Settings.controller.js",
+        "linha": 294,
+        "trecho": "* trilha (`disabledBy`, `disabledAt`) nos dois caminhos: mesmo um CREATE",
+        "comando": "rg -n -F \"mesmo um CREATE\" shell/apps/ctx-notify/webapp/controller/Settings.controller.js"
+      },
+      {
+        "arquivo": "backend/srv/service.js",
+        "linha": 2534,
+        "trecho": "this.before(['CREATE', 'UPDATE'], NotificationSettings, (req) => {",
+        "comando": "rg -n -F \"this.before(['CREATE', 'UPDATE'], NotificationSettings\" backend/srv/service.js"
+      }
+    ]
+  },
+  {
+    "id": "B119",
+    "alvos": [
+      {
+        "arquivo": "shell/apps/ctx-notify/webapp/controller/Settings.controller.js",
+        "linha": 517,
+        "trecho": "// OVERRIDE-INTENCIONAL: cache próprio dos diálogos deste app. Ao sair,",
+        "comando": "rg -n -F \"OVERRIDE-INTENCIONAL: cache próprio\" shell/apps/ctx-notify/webapp/controller/Settings.controller.js"
+      },
+      {
+        "arquivo": "shell/apps/ctx-notify/webapp/controller/Settings.controller.js",
+        "linha": 97,
+        "trecho": "mFragments[sName].then(function (oControl) { oControl.destroy(); });",
+        "comando": "rg -n -F \"mFragments[sName].then(function (oControl) { oControl.destroy(); }\" shell/apps/ctx-notify/webapp/controller/Settings.controller.js"
+      }
+    ]
+  },
+  {
+    "id": "B59",
+    "alvos": [
+      {
+        "arquivo": "shell/apps/ctx-runs/webapp/ext/ExtractionActions.js",
+        "linha": 357,
+        "trecho": "// mas pode ler a linha antes do UPDATE assíncrono; o janitor",
+        "comando": "rg -n -F \"antes do UPDATE assíncrono\" shell/apps/ctx-runs/webapp/ext/ExtractionActions.js"
+      },
+      {
+        "arquivo": "backend/srv/service.js",
+        "linha": 2741,
+        "trecho": "req.on('done', () => {",
+        "comando": "rg -n -F \"req.on('done', () =>\" backend/srv/service.js"
+      },
+      {
+        "arquivo": "backend/srv/service.js",
+        "linha": 2748,
+        "trecho": "return req.reject(artifactExpired(extraction, artifactType, object.expiresAt));",
+        "comando": "rg -n -F \"return req.reject(artifactExpired(\" backend/srv/service.js"
+      }
+    ]
+  },
+  {
+    "id": "B56",
+    "alvos": [
+      {
+        "arquivo": "shell/apps/ctx-sources/webapp/ext/lib/nav.js",
+        "linha": 42,
+        "trecho": "* este módulo escolhe o método. O fallback do `HashChanger` é redundância",
+        "comando": "rg -n -F \"fallback do `HashChanger` é redundância\" shell/apps/ctx-sources/webapp/ext/lib/nav.js"
+      },
+      {
+        "arquivo": "shell/apps/ctx-runs/webapp/ext/NavActions.js",
+        "linha": 19,
+        "trecho": "* A ExtensionAPI expõe `routing` e `getRouting()` na versão UI5 exigida.",
+        "comando": "rg -n -F \"ExtensionAPI expõe `routing`\" shell/apps/ctx-runs/webapp/ext/NavActions.js"
+      },
+      {
+        "arquivo": "shell/tools/test-verbos-runtime.js",
+        "linha": 114,
+        "trecho": "* (`routing` e `getRouting()` existem na ExtensionAPI); só rodando o módulo",
+        "comando": "rg -n -F \"routing` e `getRouting()` existem\" shell/tools/test-verbos-runtime.js"
+      },
+      {
+        "arquivo": "shell/tools/fe-extension-api-double.js",
+        "linha": 51,
+        "trecho": "*   • `routing` **EXISTE**. O construtor faz `_this.routing =",
+        "comando": "rg -n -F \"routing` **EXISTE**\" shell/tools/fe-extension-api-double.js"
+      }
+    ]
+  },
+  {
+    "id": "B57",
+    "alvos": [
+      {
+        "arquivo": "shell/apps/ctx-sources/webapp/ext/lib/nav.js",
+        "linha": 114,
+        "trecho": "* O carimbo vem de `Core.withLanguage`, no corpo comum usado também pelo",
+        "comando": "rg -n -F \"carimbo vem de `Core.withLanguage`\" shell/apps/ctx-sources/webapp/ext/lib/nav.js"
+      },
+      {
+        "arquivo": "shell/apps/ctx-sources/webapp/ext/lib/nav.js",
+        "linha": 123,
+        "trecho": "var sUrl = Core.withLanguage(sFallbackUrl);",
+        "comando": "rg -n -F \"Core.withLanguage(sFallbackUrl)\" shell/apps/ctx-sources/webapp/ext/lib/nav.js"
+      }
+    ]
+  },
+  {
+    "id": "B55",
+    "alvos": [
+      {
+        "arquivo": "shell/apps/shared/base-controller-core.js",
+        "linha": 2,
+        "trecho": "* base-controller-core.js — corpo COMUM dos BaseControllers dos 9 apps,",
+        "comando": "rg -n -F \"BaseControllers dos 9 apps\" shell/apps/shared/base-controller-core.js"
+      }
+    ]
+  },
+  {
+    "id": "B52",
+    "alvos": [
+      {
+        "arquivo": "shell/tools/check-i18n.js",
+        "linha": 249,
+        "trecho": "// `help.<tópico>.title/.text`. Hoje os apps usam o método do core;",
+        "comando": "rg -n -F \"Hoje os apps usam o método do core\" shell/tools/check-i18n.js"
+      },
+      {
+        "arquivo": "shell/tools/check-i18n.js",
+        "linha": 258,
+        "trecho": "const controllersComOnHelpProprio = new Set();",
+        "comando": "rg -n -F \"controllersComOnHelpProprio\" shell/tools/check-i18n.js"
+      }
+    ],
+    "medicao": {
+      "onHelpProprio": 0,
+      "amostra": "apps/*/webapp/**/*.js, excluindo shared/ gerado"
+    }
+  },
+  {
+    "id": "B54",
+    "alvos": [
+      {
+        "arquivo": "shell/tools/check-shared.js",
+        "linha": 315,
+        "trecho": "\"com 'OVERRIDE-INTENCIONAL: <motivo>' em qualquer linha do bloco de comentário imediatamente acima\");",
+        "comando": "rg -n -F \"em qualquer linha do bloco de comentário imediatamente acima\" shell/tools/check-shared.js"
+      },
+      {
+        "arquivo": "shell/tools/check-shared.js",
+        "linha": 93,
+        "trecho": "if (/OVERRIDE-INTENCIONAL\\s*:/.test(acima)) { marcado = true; break; }",
+        "comando": "rg -n -F \"if (/OVERRIDE-INTENCIONAL\" shell/tools/check-shared.js"
+      }
+    ]
+  },
+  {
+    "id": "B60",
+    "alvos": [
+      {
+        "arquivo": "shell/tools/check-verbos.js",
+        "linha": 490,
+        "trecho": "* sete verbos já estão entregues e `check-verbos.js` passa no modelo real;",
+        "comando": "rg -n -F \"sete verbos já estão entregues\" shell/tools/check-verbos.js"
+      },
+      {
+        "arquivo": "shell/tools/check-verbos.js",
+        "linha": 70,
+        "trecho": "const VERBOS = [",
+        "comando": "rg -n -F \"const VERBOS = [\" shell/tools/check-verbos.js"
+      }
+    ]
+  },
+  {
+    "id": "B64",
+    "alvos": [
+      {
+        "arquivo": "shell/tools/test-verbos-runtime.js",
+        "linha": 7061,
+        "trecho": "// compartilhado e RECUSA `$top` antes da rede. O `_tick` captura essa",
+        "comando": "rg -n -F \"O `_tick` captura essa\" shell/tools/test-verbos-runtime.js"
+      },
+      {
+        "arquivo": "shell/apps/ctx-onboarding/webapp/controller/Wizard.controller.js",
+        "linha": 1992,
+        "trecho": "// encerra o laço e mostra o erro, mas nenhum status do SCAN é lido.",
+        "comando": "rg -n -F \"encerra o laço e mostra o erro\" shell/apps/ctx-onboarding/webapp/controller/Wizard.controller.js"
+      }
+    ]
+  },
+  {
+    "id": "B149",
+    "alvos": [
+      {
+        "arquivo": "shell/tools/test-verbos-runtime.js",
+        "linha": 565,
+        "trecho": "// União dos dublês usados pelos apps deste bloco: instanciar um controller",
+        "comando": "rg -n -F \"União dos dublês usados pelos apps deste bloco\" shell/tools/test-verbos-runtime.js"
+      },
+      {
+        "arquivo": "shell/tools/test-verbos-runtime.js",
+        "linha": 253,
+        "trecho": "const args = amd.deps.map(function (sDep) {",
+        "comando": "rg -n -F \"amd.deps.map\" shell/tools/test-verbos-runtime.js"
+      }
+    ]
+  }
+]

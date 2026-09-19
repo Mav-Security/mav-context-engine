@@ -1,0 +1,9 @@
+# ONDA 6 — ETAPA 8: declarações shell
+
+As 31 declarações do shell foram re-medidas em 76 âncoras de onboarding, matrizes, regras, notify, runs, sources, componentes compartilhados e ferramentas, sem alteração do comportamento dos controles.
+
+O [registro por ID](onda6-etapa8-declaracoes.json) guarda sede, trecho e comando de conferência; o [conferidor](onda6-etapa8-conferir.cjs) saiu 0 depois de localizar todos os alvos. A medição atual de B37 encontrou 20 `Dialog` no shell: 19 além de `AddTargetDialog`, dos quais 16 usam `sapUiSmallMargin` e três de `ctx-sources` não usam. B38 respeitou a remoção anterior de `/canContinue`; só `/modeExisting` e `/hasAvailable` permanecem nos métodos indicados. A data de B96 é 2026-09-07T19:19:55-03:00, confirmada por `git show --format=%aI --no-patch 4575a41`.
+
+B56 corrigiu a declaração de `routing` nos módulos de navegação e na bancada conforme o dublê da ExtensionAPI; o fallback do hash continua. B65 declara a escolha atual de `enabled` pelo efeito na ordem de foco e aponta a DT de UX existente, sem trocar a propriedade. B59 documenta que o 410 precede o UPDATE assíncrono de `EXPIRED`. B64 documenta que a recusa de `$top` encerra o polling com erro, motivo para o GET cru por `Api.read`. B45 tem cinco carimbos reais de idioma.
+
+`node tools/sync-shared.js` distribuiu 21 fontes para 9 apps; `node tools/check-shared.js`, `node tools/check-verbos.js` e `node tools/check-i18n.js` saíram 0. `npx.cmd eslint apps tools approuter eslint.config.js` saiu 0 e `node tools/test-verbos-runtime.js` saiu 0 com 236 casos. O [build final](onda6-build-etapa8.log) saiu 0 e gerou os nove `dist/` e o MTA; o [lint completo](onda6-shell-lint-etapa8.log) saiu 0, incluindo `check:ws`, `check:deps`, `check:apps`, `check:front`, `check:dist` e os 236 casos. Duas âncoras de `docs/qualidade-ui.md` deslocadas pelos comentários foram re-medidas para `Wizard.view.xml:271` e `RuleObjectPage.view.xml:404`; o lint então voltou a sair 0.

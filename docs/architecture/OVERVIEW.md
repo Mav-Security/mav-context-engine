@@ -163,6 +163,7 @@ Esta seção é o **mapa de roteamento**: ache a linha cuja pergunta é a sua e 
 | **Motor de regras** | O que se ativa, versiona e publica — a regra ou o conjunto? | [0024](adr/ADR-0024-matrizes-de-regras-como-unidade-de-ativacao.md) |
 | | Como a regra é **escrita** e armazenada? | [0033](adr/ADR-0033-representacao-da-definicao-de-regra-colunas-x-arvore.md) |
 | | Que **campos** uma regra pode endereçar? | [0034](adr/ADR-0034-vocabulario-de-avaliacao-normalizado-x-payload-cru.md) |
+| | Como manter o motor independente da origem e adicionar adaptadores sem editar consumidores? | [0039](adr/ADR-0039-motor-agnostico-e-adaptadores-de-eventos.md) — Proposta |
 | | Como se **conta** ocorrência dentro de uma janela? | ⚠️ [0035](adr/ADR-0035-agregacao-janela-tumbling-e-estado-persistido.md) |
 | | Como essa contagem fica **exata** sob concorrência e reprocessamento? | [0036](adr/ADR-0036-contagem-exactly-once-livro-de-contribuicoes.md) |
 | **Execução em background** | Como qualquer trabalho assíncrono é enfileirado e executado? | [0016](adr/ADR-0016-job-orchestration-unica.md) |
@@ -178,6 +179,7 @@ Esta seção é o **mapa de roteamento**: ache a linha cuja pergunta é a sua e 
 | **UI** | Onde os apps de interface vivem e como são entregues? | [0002](adr/ADR-0002-apps-ui5-em-shell-separado.md) |
 | | Por onde o usuário entra no produto? | [0013](adr/ADR-0013-ui-hibrida-work-zone.md) |
 | **Comercial e conteúdo** | Em que unidade o cliente compra e o que ela cobre? | [0021](adr/ADR-0021-unidade-comercial-credito-unico.md) |
+| | Onde o consumo é apurado e o que decide se ele é cobrado? | [0040](adr/ADR-0040-apuracao-de-consumo-nas-fronteiras-de-execucao.md) *(Proposta)* |
 | | Como conteúdo pronto da MAV chega e se atualiza no tenant? | [0022](adr/ADR-0022-content-packs-built-in-sync-e-copia.md) |
 | **Operação** | Como o provider opera sem console próprio? | [0007](adr/ADR-0007-operacao-provider-sem-servico-interno.md) |
 | | Onde fica a trilha oficial e como dado pessoal é tratado? | [0018](adr/ADR-0018-auditoria-via-cap-audit-logging.md) |

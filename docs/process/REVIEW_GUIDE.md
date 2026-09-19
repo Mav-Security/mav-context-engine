@@ -59,6 +59,19 @@ O núcleo do PLAN de revisão é este catálogo. Cada classe tem uma **assinatur
 
 **Regra do catálogo:** uma classe nova entra aqui quando uma revisão encontra uma discrepância que nenhuma linha acima descreve — com detector mecânico e instância. Classe sem detector é intenção, não regra.
 
+### 3.1 Avaliação arquitetural
+
+Além das classes do catálogo, a revisão avalia os quatro aspectos abaixo sobre o perímetro informado. Cada aspecto recebe evidência do código/desenho e um resultado: conforme, achado, não aplicável com motivo ou não pôde ser medido. Em PLAN ainda não implementado, diferencie estado atual observado de consequência prevista; critérios de aceite planejados não são provas já executadas.
+
+| Aspecto | Avaliação e evidência exigidas |
+|---|---|
+| Acoplamento | Identificar donos das responsabilidades e dependências diretas/transitivas entre núcleo, adaptadores e consumidores. Confrontar imports e call sites com os contratos aprovados; indicar onde uma variação de origem obriga a mudar outro domínio. Aplicar [cap-backend §1](../standards/cap-backend.md). |
+| Extensibilidade | Percorrer uma próxima extensão concreta da mesma classe: arquivos que seriam adicionados, arquivos existentes que precisariam mudar e por quê. Comparar com o contrato de extensão e seu teste quando existir. Avaliar custo inicial e recorrente conforme [PLAN_GUIDE §3.5.1](PLAN_GUIDE.md); descoberta durante execução segue [PROMPT_GUIDE §6.11](PROMPT_GUIDE.md). |
+| Crescimento de estado | Para tabelas, caches, filas ou coleções alcançados pela mudança, identificar chave, fatores de cardinalidade, crescimento por evento/grupo/versão, limite ou retenção, e quem executa a limpeza. Conferir também reprocessamento, concorrência e recursos desativados; expiração lógica não prova remoção física. Distinguir estado temporário de histórico preservado por contrato. |
+| Dívida introduzida | Comparar o resultado com o escopo e as decisões aprovadas: registrar resíduos, duplicação de contratos e trabalho transferido à próxima entrega. Separar dívida preexistente, custo aceito e dívida introduzida, com impacto de curto/longo prazo e decisão que autoriza o resíduo. Classificar a necessidade de parada pelo [DT_GUIDE §1](DT_GUIDE.md). |
+
+Os achados entram na saída da §6 com o aspecto identificado e a classe do catálogo quando aplicável. Uma preferência de desenho sem consequência demonstrável permanece fora da tabela. A avaliação não autoriza ampliar escopo nem alterar decisões aceitas.
+
 ## 4. Perímetro e periodicidade
 
 **Perímetro.** Tudo o que execuções de PROMPT deixaram desde a última revisão: código, testes, guardas em `tools/`/`scripts/`, comentários, PLANs/PROMPTs arquivados, DTs criadas, entradas em `pitfalls.md`. O perímetro é **inventariado** (§6 do template), arquivo a arquivo, com o PROMPT que o criou ou alterou — a revisão que não sabe o que revisa está revisando a memória.
@@ -78,7 +91,7 @@ O núcleo do PLAN de revisão é este catálogo. Cada classe tem uma **assinatur
 ## 5. Método
 
 1. **Inventariar antes de opinar.** A lista de arquivos do perímetro, cada um com o PROMPT de origem, é a primeira seção preenchida. Sem ela a revisão amostra o que lembra.
-2. **Percorrer o catálogo inteiro (§3), classe a classe**, rodando o detector de cada uma sobre o perímetro. Classe pulada é declarada com motivo.
+2. **Percorrer o catálogo inteiro (§3), classe a classe**, rodando o detector de cada uma sobre o perímetro, e avaliar os quatro aspectos arquiteturais da §3.1. Classe ou aspecto não aplicável é declarado com motivo.
 3. **Medir, nunca opinar.** Todo achado carrega: `arquivo:linha`, o comando que o mostra (ou a mutação que o prova), e o rótulo **observado** ou **inferido**. Achado sem os três não entra na tabela.
 4. **Ceticismo com ônus de refutar.** Todo achado de severidade Média ou acima passa por uma segunda leitura cuja tarefa é **derrubá-lo**: abrir a âncora, procurar guarda a montante, default ou caminho que o torne inofensivo. Pode ser outro agente, outro contexto ou a mesma pessoa com a pergunta explícita "o que tornaria isto falso?". Achados refutados **ficam na tabela como refutados** — a taxa de refutação é medida de calibração, e uma revisão com zero refutações não foi cética.
 5. **Classificar cada achado** em exatamente uma de quatro origens: **introduzido** (nasceu na entrega revisada), **pré-existente exposto** (estava lá e a entrega o tornou visível), **divergência declarável** (escolha legítima que falta declarar) ou **não pude medir** (só em tela, só com dado real — listado com o que seria preciso).
@@ -130,6 +143,7 @@ Antes de aprovar (Status → Planejado):
 - [ ] Perímetro inventariado arquivo a arquivo, com o PROMPT de origem de cada um
 - [ ] Referência nomeada, com o caminho de onde os padrões serão lidos
 - [ ] As 16 classes do catálogo (§3) listadas com o detector que será rodado, ou o motivo de pular
+- [ ] Avaliação arquitetural da §3.1 prevista para o perímetro, com evidência por aspecto ou justificativa de não aplicabilidade
 - [ ] Gatilho que disparou a revisão nomeado (§4)
 - [ ] Método da §5 declarado, inclusive **quem** faz a passada cética
 - [ ] Tabela de achados no formato da §6, vazia, pronta para receber

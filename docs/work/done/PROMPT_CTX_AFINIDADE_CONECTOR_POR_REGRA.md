@@ -2,11 +2,11 @@
 
 **Ref:** [PLAN_CTX_AFINIDADE_CONECTOR_POR_REGRA.md](PLAN_CTX_AFINIDADE_CONECTOR_POR_REGRA.md) (fonte da verdade das decisões — este PROMPT executa, não re-decide); implementação de referência: `srv/lib/classifier.js:352-388` (afinidade da MATRIZ — o filtro por entrada replica a semântica "só pula com os dois lados conhecidos e diferentes"), `srv/lib/rule-definition.js:67-91` (`aggregate` emitido só quando existe — o molde da chave condicional), `srv/service.js:823-887` (validação de enum em `Rules`), `srv/lib/errors.js:254-257,:395-398` (fábricas de erro tipado); contratos: `docs/api/01_Motor_de_Regras.md` §"Afinidade de conector" (`:70-83`) e §"Forma da regra" (`:159-`), `docs/api/00_Contrato_de_Erro.md` §6.
 **Pré-requisito:** M5 integrada (`PLAN_CTX_MOTOR_PORTE_REGRAS`, commit `afd2636` de 2026-08-23 — verificar na ETAPA 0). Nenhum PROMPT em curso toca os arquivos desta entrega (o par `COPILOT_OUTRO_AMBIENTE_E_TITULO` vive em `srv/ai-service*` e `srv/lib/ai/`).
-**Resultado:** `Rules.connectorType` existe (nullable); `UpsertSimpleRule {connectorType:'AUDITLOG'}` grava e `'XPTO'` → 400 `field_invalid_value`; regra publicada carrega `"connectorType"` na versão e no snapshot da matriz **só quando tem valor** (regra sem tipo publica a string de hoje, byte a byte); uma matriz sem afinidade com uma entrada `AUDITLOG` e uma `CF_EVENTS` avalia só a primeira numa fonte de Audit Log e só a segunda numa fonte CF (`rules=1` no log), e as duas numa fonte de tipo desconhecido; vincular regra `CF_EVENTS` a matriz `AUDITLOG` → 400 `rule_connector_mismatch`; `btp-auditlog-corpus` v1.0.1 sincroniza as 32 regras do DEV para `AUDITLOG` e republica a matriz; o app `ctx-rules` mostra e grava "Fonte de dados".
+**Resultado:** `Rules.connectorType` existe (nullable); `UpsertSimpleRule {connectorType:'AUDITLOG'}` grava e `'XPTO'` → 400 `field_invalid_value`; regra publicada carrega `"connectorType"` na versão e no snapshot da matriz **só quando tem valor** (regra sem tipo publica a string de hoje, byte a byte); uma matriz sem afinidade com uma entrada `AUDITLOG` e uma `CF_EVENTS` avalia só a primeira numa fonte de Audit Log e só a segunda numa fonte CF (`rules=1` no log), e as duas numa fonte de tipo desconhecido; vincular regra `CF_EVENTS` a matriz `AUDITLOG` → 400 `rule_connector_mismatch`; `btp-auditlog-corpus` v1.0.1 sincroniza as 32 regras do DEV para `AUDITLOG` e republica a matriz; o app `ctx-rules` mostra e grava "Fonte de dados". Na retomada, a simulação passou a prever a afinidade do motor e a UI permite escolher uma fonte com histórico e uma janela, consultadas na hora.
 
 **Categoria de criticidade:** CRÍTICO (contrato do snapshot que o motor lê + filtro de elegibilidade do classificador + guarda em máquina de estados da matriz) — a seção `ATALHO DE VALIDAÇÃO PROFUNDA` permanece.
 
-**Status (2026-09-10):** parcial — ETAPAs 0–10 executadas, mais uma **revisão adversarial multi-lente** sobre a própria entrega, cujos 8 defeitos confirmados (F12–F22) foram corrigidos, testados, provados por mutação e redeployados. As 3 portas do DoD fechadas no backend (checklist grepável verde, `npm test` 66/65/0/1, cadeia **E1–E8** observada no HANA do DEV). Falta **só o elo da tela**: o campo "Fonte de dados" do `ctx-rules` não foi aberto em navegador — `DT-VALIDATION-RUNTIME-PENDING-13`, agora com os três alvos que a revisão acrescentou. Move para `done/` após essa observação pelo operador.
+**Status (2026-09-16):** ✅ concluído e arquivado — ETAPAs 0–12 executadas; B1–B8 avaliados pelo operador; opção (a) implementada com seleção de sistema/fonte com histórico, janela sob demanda e afinidade igual à do motor. Três portas verdes e duas DTs encerradas.
 
 ## Diretivas de Implementação
 
@@ -67,22 +67,22 @@ git blame -L376,381 srv/lib/classifier.js                         # → afd26360
 
 ### 0.2 Ancoragem no alvo — cada recurso citado
 
-- [ ] `grep -n "^entity Rules\|^entity RuleMatrices\|^entity MatrixRules\|^entity MatrixVersions\|^entity RuleVersions" db/schema.cds` → `:237,:285,:350,:368,:417`.
-- [ ] `grep -c "connectorType" db/schema.cds` → só `Sources` (`:197`) e `RuleMatrices` (`:325`) + comentários — **nenhuma** em `Rules` (é a coluna nova).
-- [ ] `grep -n "action UpsertSimpleRule" srv/service.cds` → `:221`; `grep -n "connectorType" srv/service.cds` → nenhuma dentro de `UpsertSimpleRule` (`:221-235`).
-- [ ] `grep -n "^function buildDefinition\|notify: rule.notify" srv/lib/rule-definition.js` → `:67,:78,:88`; `grep -c "connectorType" srv/lib/rule-definition.js` → 0.
-- [ ] `grep -n "^function buildSnapshot\|cooldownMinutes: Number" srv/lib/matrices.js` → `:49,:68`; `grep -c "connectorType" srv/lib/matrices.js` → 0.
-- [ ] `grep -n "async function loadEligibleMatrices\|publicadas.some\|const predicate = compilePinned\|PUSH apenas\|connectorType = null" srv/lib/classifier.js` → `:332,:376,:485,:364,:515`.
-- [ ] `grep -n "function recusaConteudoManaged\|this.before(\['CREATE', 'UPDATE'\], Rules\|this.on('UpsertSimpleRule'\|this.on('copyRule'\|this.before(\['CREATE', 'UPDATE', 'DELETE'\], MatrixRules\|this.on('publishMatrix'\|this.on('rollbackMatrix'\|this.on('installContentPack'\|const conteudo = {" srv/service.js` → `:814,:823,:941,:1559,:1825,:1877,:1988,:1432,:1462`.
-- [ ] `grep -n "const CONTENT_FIELDS\|^function assertValid\|knownConnectorTypes()\|^function contentOf\|^function syncPlan" srv/lib/content-packs.js` → `:196,:120,:136,:209,:238`.
-- [ ] `grep -n "columns('ID', 'name', 'ruleKey', 'criticality'\|columns('ID', 'name', 'ruleKey', 'origin'" srv/lib/pack-sync.js` → `:168,:448`; `grep -n "^function knownConnectorTypes" srv/lib/system-types.js` → `:116`.
-- [ ] `grep -n "set({ connectorType })" srv/connectors/scan.js` → `:273` (o pin — PLAN §0.1); `grep -n "deps.classify(db" srv/connectors/watchdog.js srv/connectors/ingest.js srv/connectors/archive.js` → 3 call sites sem `connectorType`.
-- [ ] `grep -n "rule_pack_content_immutable\|field_invalid_value" srv/lib/errors.js` → `:69,:49` (mapa `MESSAGES`) e `:397,:256` (fábricas); `grep -c "rule_connector_mismatch" srv/lib/errors.js _i18n/messages.properties docs/api/00_Contrato_de_Erro.md` → 0 em todos (é o código novo).
-- [ ] `grep -n '"version"' srv/packs/btp-auditlog-corpus.v1.json | head -1` → `"1.0.0"`; `grep -c '"connectorType"' srv/packs/btp-auditlog-corpus.v1.json` → 1 (só o cabeçalho).
-- [ ] `grep -n "TC-DSL-12" test/lib/test-rule-dsl.js` → `:352,:354`; `grep -n "TC-PORT-11\b\|TC-PORT-12" test/lib/test-pack-corpus.js` → presentes; `ls test/integration/test-rule-affinity.js` → **não existe**.
-- [ ] Shell (a partir da pasta-mãe): `grep -n "selCriticality" mav-context-engine-shell/apps/ctx-rules/webapp/view/RuleObjectPage.view.xml` → `:253,:260`; `grep -n "_fillSelects: function" …/controller/RuleObjectPage.controller.js` → `:128`; `grep -n "selNewCriticality" …/view/fragments/CreateRuleDialog.fragment.xml` → `:78,:79`; `grep -n "var mParams = {" …/controller/RuleObjectPage.controller.js` → `:457,:601`; `grep -n 'backend.call("UpsertSimpleRule"' …/controller/RulesList.controller.js` → `:403`; `grep -rn "connectorType\|listSystemTypes" …/controller …/model` → 0.
-- [ ] `npx cds compile db/ --to sql | grep -n "CREATE TABLE mav_context_Rules (\|CREATE TABLE mav_context_RuleMatrices ("` → as duas tabelas (nomes exatos para as validações seguintes).
-- [ ] Baseline da suíte: `npm test` → anotar `N suítes / pass / fail` na tabela de findings **antes** de qualquer edição.
+- [x] `grep -n "^entity Rules\|^entity RuleMatrices\|^entity MatrixRules\|^entity MatrixVersions\|^entity RuleVersions" db/schema.cds` → `:237,:285,:350,:368,:417`.
+- [x] `grep -c "connectorType" db/schema.cds` → só `Sources` (`:197`) e `RuleMatrices` (`:325`) + comentários — **nenhuma** em `Rules` (é a coluna nova).
+- [x] `grep -n "action UpsertSimpleRule" srv/service.cds` → `:221`; `grep -n "connectorType" srv/service.cds` → nenhuma dentro de `UpsertSimpleRule` (`:221-235`).
+- [x] `grep -n "^function buildDefinition\|notify: rule.notify" srv/lib/rule-definition.js` → `:67,:78,:88`; `grep -c "connectorType" srv/lib/rule-definition.js` → 0.
+- [x] `grep -n "^function buildSnapshot\|cooldownMinutes: Number" srv/lib/matrices.js` → `:49,:68`; `grep -c "connectorType" srv/lib/matrices.js` → 0.
+- [x] `grep -n "async function loadEligibleMatrices\|publicadas.some\|const predicate = compilePinned\|PUSH apenas\|connectorType = null" srv/lib/classifier.js` → `:332,:376,:485,:364,:515`.
+- [x] `grep -n "function recusaConteudoManaged\|this.before(\['CREATE', 'UPDATE'\], Rules\|this.on('UpsertSimpleRule'\|this.on('copyRule'\|this.before(\['CREATE', 'UPDATE', 'DELETE'\], MatrixRules\|this.on('publishMatrix'\|this.on('rollbackMatrix'\|this.on('installContentPack'\|const conteudo = {" srv/service.js` → `:814,:823,:941,:1559,:1825,:1877,:1988,:1432,:1462`.
+- [x] `grep -n "const CONTENT_FIELDS\|^function assertValid\|knownConnectorTypes()\|^function contentOf\|^function syncPlan" srv/lib/content-packs.js` → `:196,:120,:136,:209,:238`.
+- [x] `grep -n "columns('ID', 'name', 'ruleKey', 'criticality'\|columns('ID', 'name', 'ruleKey', 'origin'" srv/lib/pack-sync.js` → `:168,:448`; `grep -n "^function knownConnectorTypes" srv/lib/system-types.js` → `:116`.
+- [x] `grep -n "set({ connectorType })" srv/connectors/scan.js` → `:273` (o pin — PLAN §0.1); `grep -n "deps.classify(db" srv/connectors/watchdog.js srv/connectors/ingest.js srv/connectors/archive.js` → 3 call sites sem `connectorType`.
+- [x] `grep -n "rule_pack_content_immutable\|field_invalid_value" srv/lib/errors.js` → `:69,:49` (mapa `MESSAGES`) e `:397,:256` (fábricas); `grep -c "rule_connector_mismatch" srv/lib/errors.js _i18n/messages.properties docs/api/00_Contrato_de_Erro.md` → 0 em todos (é o código novo).
+- [x] `grep -n '"version"' srv/packs/btp-auditlog-corpus.v1.json | head -1` → `"1.0.0"`; `grep -c '"connectorType"' srv/packs/btp-auditlog-corpus.v1.json` → 1 (só o cabeçalho).
+- [x] `grep -n "TC-DSL-12" test/lib/test-rule-dsl.js` → `:352,:354`; `grep -n "TC-PORT-11\b\|TC-PORT-12" test/lib/test-pack-corpus.js` → presentes; `ls test/integration/test-rule-affinity.js` → **não existe**.
+- [x] Shell (a partir da pasta-mãe): `grep -n "selCriticality" mav-context-engine-shell/apps/ctx-rules/webapp/view/RuleObjectPage.view.xml` → `:253,:260`; `grep -n "_fillSelects: function" …/controller/RuleObjectPage.controller.js` → `:128`; `grep -n "selNewCriticality" …/view/fragments/CreateRuleDialog.fragment.xml` → `:78,:79`; `grep -n "var mParams = {" …/controller/RuleObjectPage.controller.js` → `:457,:601`; `grep -n 'backend.call("UpsertSimpleRule"' …/controller/RulesList.controller.js` → `:403`; `grep -rn "connectorType\|listSystemTypes" …/controller …/model` → 0.
+- [x] `npx cds compile db/ --to sql | grep -n "CREATE TABLE mav_context_Rules (\|CREATE TABLE mav_context_RuleMatrices ("` → as duas tabelas (nomes exatos para as validações seguintes).
+- [x] Baseline da suíte: `npm test` → anotar `N suítes / pass / fail` na tabela de findings **antes** de qualquer edição.
 
 **Runtime:** n/a (only static) — etapa de leitura/verificação; nenhum caminho de produção é exercitado.
 
@@ -133,11 +133,11 @@ function ruleConnectorMismatch(name, ruleType, matrix, matrixType) {
 
 **Estática:**
 
-- [ ] `npx cds compile db/ --to sql | sed -n '/CREATE TABLE mav_context_Rules (/,/);/p' | grep -c connectorType` → 1
-- [ ] `grep -n "connectorType" srv/service.cds` → dentro de `UpsertSimpleRule`
-- [ ] `grep -c "rule_connector_mismatch" srv/lib/errors.js _i18n/messages.properties _i18n/messages_en.properties _i18n/messages_pt.properties docs/api/00_Contrato_de_Erro.md` → 2 (errors: mapa + fábrica), 1, 1, 1, 1
-- [ ] `npm run build` → `[check-build] OK` (o CSN com a coluna viaja no `resources.tgz`); `node test/lib/test-error-contract-sync.js` → falha **esperada** nesta etapa por "chave sem call site" — o call site chega na ETAPA 4 (anotar em findings; a suíte volta verde na ETAPA 4)
-- [ ] `node test/lib/test-messages.js` → 0 fail (paridade `MESSAGES` ↔ bundles)
+- [x] `npx cds compile db/ --to sql | sed -n '/CREATE TABLE mav_context_Rules (/,/);/p' | grep -c connectorType` → 1
+- [x] `grep -n "connectorType" srv/service.cds` → dentro de `UpsertSimpleRule`
+- [x] `grep -c "rule_connector_mismatch" srv/lib/errors.js _i18n/messages.properties _i18n/messages_en.properties _i18n/messages_pt.properties docs/api/00_Contrato_de_Erro.md` → 2 (errors: mapa + fábrica), 1, 1, 1, 1
+- [x] `npm run build` → `[check-build] OK` (o CSN com a coluna viaja no `resources.tgz`); `node test/lib/test-error-contract-sync.js` → falha **esperada** nesta etapa por "chave sem call site" — o call site chega na ETAPA 4 (anotar em findings; a suíte volta verde na ETAPA 4)
+- [x] `node test/lib/test-messages.js` → 0 fail (paridade `MESSAGES` ↔ bundles)
 
 **Runtime:** n/a (only static) — coluna e código de erro sem consumidor até as ETAPAs 3 e 4.
 
@@ -192,14 +192,14 @@ Atualizar o JSDoc de `buildSnapshot` (`:44-45`): `rulesById` passa a trazer `con
 
 **Estática:**
 
-- [ ] `grep -c "rule.connectorType ? { connectorType" srv/lib/rule-definition.js srv/lib/matrices.js` → 2 e 1
-- [ ] `grep -n "'connectorType'" srv/lib/pack-sync.js` → `:168`
-- [ ] `node --check srv/lib/rule-definition.js srv/lib/matrices.js srv/lib/pack-sync.js` sem erro
+- [x] `grep -c "rule.connectorType ? { connectorType" srv/lib/rule-definition.js srv/lib/matrices.js` → 2 e 1
+- [x] `grep -n "'connectorType'" srv/lib/pack-sync.js` → `:168`
+- [x] `node --check srv/lib/rule-definition.js srv/lib/matrices.js srv/lib/pack-sync.js` sem erro
 
 **Runtime:**
 
-- [ ] `node test/lib/test-rule-dsl.js` → 0 fail (TC-DSL-12 e 12b: a string de regra sem tipo **não** mudou); `node test/lib/test-matrices.js` → 0 fail
-- [ ] Smoke descartável (node): `buildDefinition({field:'eventType',operator:'EQ',value:'x',criticality:'LOW',cooldownMinutes:60,notify:true,connectorType:'AUDITLOG'})` → JSON com a chave **entre** `notify` e `sources`; o mesmo objeto sem `connectorType` → sem a chave
+- [x] `node test/lib/test-rule-dsl.js` → 0 fail (TC-DSL-12 e 12b: a string de regra sem tipo **não** mudou); `node test/lib/test-matrices.js` → 0 fail
+- [x] Smoke descartável (node): `buildDefinition({field:'eventType',operator:'EQ',value:'x',criticality:'LOW',cooldownMinutes:60,notify:true,connectorType:'AUDITLOG'})` → JSON com a chave **entre** `notify` e `sources`; o mesmo objeto sem `connectorType` → sem a chave
 
 ---
 
@@ -227,14 +227,14 @@ No `SELECT` das fontes (`:191-193`) acrescentar `'connectorType'`; na chamada `c
 
 **Estática:**
 
-- [ ] `grep -n "puladasPorTipo\|skippedByType" srv/lib/classifier.js` → declaração, incremento, saída (guarda **e** call site); `grep -n "skippedByType" srv/connectors/scan.js` → linha de log
-- [ ] `grep -c "PUSH apenas" srv/lib/classifier.js` → 0
-- [ ] `grep -n "connectorType" srv/connectors/watchdog.js` → no SELECT e na chamada de `classify`
-- [ ] `node --check srv/lib/classifier.js srv/connectors/watchdog.js srv/connectors/scan.js` sem erro
+- [x] `grep -n "puladasPorTipo\|skippedByType" srv/lib/classifier.js` → declaração, incremento, saída (guarda **e** call site); `grep -n "skippedByType" srv/connectors/scan.js` → linha de log
+- [x] `grep -c "PUSH apenas" srv/lib/classifier.js` → 0
+- [x] `grep -n "connectorType" srv/connectors/watchdog.js` → no SELECT e na chamada de `classify`
+- [x] `node --check srv/lib/classifier.js srv/connectors/watchdog.js srv/connectors/scan.js` sem erro
 
 **Runtime:**
 
-- [ ] `node test/integration/test-classifier.js` → 0 fail (TC-M10/M10b intocados); `node test/lib/test-pack-corpus.js` → 0 fail (TC-PORT-11/12: o filtro de matriz continua igual); `node test/lib/test-watchdog.js` → 0 fail
+- [x] `node test/integration/test-classifier.js` → 0 fail (TC-M10/M10b intocados); `node test/lib/test-pack-corpus.js` → 0 fail (TC-PORT-11/12: o filtro de matriz continua igual); `node test/lib/test-watchdog.js` → 0 fail
 
 ---
 
@@ -288,16 +288,16 @@ No objeto `conteudo` (`:1462-1479`) e no INSERT (`:1481-1497`): `connectorType: 
 
 **Estática:**
 
-- [ ] `grep -n "fieldInvalidValue('connectorType'" srv/service.js` → 2 (before de `Rules` **e** `UpsertSimpleRule`)
-- [ ] `grep -n "assertConnectorCompatible" srv/service.js` → definição + 3 call sites (`MatrixRules`, `publishMatrix`, `rollbackMatrix`)
-- [ ] `grep -n "ruleConnectorMismatch" srv/service.js srv/lib/errors.js` → import, uso, fábrica, export
-- [ ] `grep -n "connectorType: rule.connectorType" srv/service.js` → `copyRule` **e** install
-- [ ] `node --check srv/service.js`; `npx cds compile srv/ --to json > /dev/null` sem erro
+- [x] `grep -n "fieldInvalidValue('connectorType'" srv/service.js` → 2 (before de `Rules` **e** `UpsertSimpleRule`)
+- [x] `grep -n "assertConnectorCompatible" srv/service.js` → definição + 3 call sites (`MatrixRules`, `publishMatrix`, `rollbackMatrix`)
+- [x] `grep -n "ruleConnectorMismatch" srv/service.js srv/lib/errors.js` → import, uso, fábrica, export
+- [x] `grep -n "connectorType: rule.connectorType" srv/service.js` → `copyRule` **e** install
+- [x] `node --check srv/service.js`; `npx cds compile srv/ --to json > /dev/null` sem erro
 
 **Runtime:**
 
-- [ ] `node test/lib/test-error-contract-sync.js` → 0 fail (a chave nova tem doc **e** call site)
-- [ ] `node test/integration/test-rule-motor.js` → 0 fail (retrocompat: regras sem tipo, install do baseline)
+- [x] `node test/lib/test-error-contract-sync.js` → 0 fail (a chave nova tem doc **e** call site)
+- [x] `node test/integration/test-rule-motor.js` → 0 fail (retrocompat: regras sem tipo, install do baseline)
 
 ---
 
@@ -332,16 +332,16 @@ const CONTENT_FIELDS = ['field', 'operator', 'value', 'criticality', 'definition
 
 **Estática:**
 
-- [ ] `grep -n "'connectorType'" srv/lib/content-packs.js` → em `CONTENT_FIELDS` e na validação por regra
-- [ ] `grep -n "contentOf(wanted, catalogPack)\|contentOf(current)" srv/lib/content-packs.js` → os dois call sites
-- [ ] `grep -n "connectorType" srv/lib/pack-sync.js` → `:168` (ETAPA 2), SELECT `:448`, INSERT do `toCreate`
-- [ ] `grep -n '"version": "1.0.1"' srv/packs/btp-auditlog-corpus.v1.json` → 1
-- [ ] `node --check srv/lib/content-packs.js srv/lib/pack-sync.js`
+- [x] `grep -n "'connectorType'" srv/lib/content-packs.js` → em `CONTENT_FIELDS` e na validação por regra
+- [x] `grep -n "contentOf(wanted, catalogPack)\|contentOf(current)" srv/lib/content-packs.js` → os dois call sites
+- [x] `grep -n "connectorType" srv/lib/pack-sync.js` → `:168` (ETAPA 2), SELECT `:448`, INSERT do `toCreate`
+- [x] `grep -n '"version": "1.0.1"' srv/packs/btp-auditlog-corpus.v1.json` → 1
+- [x] `node --check srv/lib/content-packs.js srv/lib/pack-sync.js`
 
 **Runtime:**
 
-- [ ] `node test/lib/test-pack-sync.js` → 0 fail; `node test/lib/test-pack-corpus.js` → 0 fail (TC-PORT-1 não olha `version`; TC-PORT-5 continua)
-- [ ] Smoke descartável (`syncPlan` puro): corpus 1.0.1 × 32 instaladas com `connectorType: null` → `toUpdate.length === 32`; as mesmas com `'AUDITLOG'` → `toUpdate.length === 0` (o discriminador de M-AFN-4)
+- [x] `node test/lib/test-pack-sync.js` → 0 fail; `node test/lib/test-pack-corpus.js` → 0 fail (TC-PORT-1 não olha `version`; TC-PORT-5 continua)
+- [x] Smoke descartável (`syncPlan` puro): corpus 1.0.1 × 32 instaladas com `connectorType: null` → `toUpdate.length === 32`; as mesmas com `'AUDITLOG'` → `toUpdate.length === 0` (o discriminador de M-AFN-4)
 
 ---
 
@@ -382,12 +382,12 @@ de findings, F12–F19.
 
 **Estática:**
 
-- [ ] `grep -c "TC-AFN-" test/integration/test-rule-affinity.js test/lib/test-rule-dsl.js test/lib/test-matrices.js` → ≥10, ≥1, ≥1
+- [x] `grep -c "TC-AFN-" test/integration/test-rule-affinity.js test/lib/test-rule-dsl.js test/lib/test-matrices.js` → ≥10, ≥1, ≥1
 
 **Runtime:**
 
-- [ ] `node test/integration/test-rule-affinity.js` → `N passed, 0 failed`, exit 0
-- [ ] Cada mutação M-AFN-1..12 → exit 1 apontando o caso esperado; arquivo restaurado byte a byte (hash igual)
+- [x] `node test/integration/test-rule-affinity.js` → `N passed, 0 failed`, exit 0
+- [x] Cada mutação M-AFN-1..12 → exit 1 apontando o caso esperado; arquivo restaurado byte a byte (hash igual)
 
 ---
 
@@ -427,15 +427,15 @@ Rebuild do `dist/` do app pelo comando do shell (`npm run build` na raiz do shel
 
 **Estática:**
 
-- [ ] `grep -n "selConnectorType" view/RuleObjectPage.view.xml view/fragments/CreateRuleDialog.fragment.xml` → 1 + 1 (`selNewConnectorType`)
-- [ ] `grep -c "lblConnectorType\|colConnectorType\|connectorType_ANY\|connectorType_planned\|help_connectorType" i18n/i18n.properties i18n/i18n_en.properties i18n/i18n_pt.properties` → 5 em cada
-- [ ] `grep -nE '\{=.*\b(and|or|not)\b' view/*.xml view/fragments/*.xml` → 0
-- [ ] `grep -n "connectorType" controller/RuleObjectPage.controller.js controller/RulesList.controller.js model/formatter.js` → `_fillSelects`, `_apply`, payload, formatter
-- [ ] guardas do shell: `node tools/check-view-integrity.js` (ou o lint equivalente listado em `package.json` — `grep -n "check-" mav-context-engine-shell/package.json`) → exit 0; `ls -la apps/ctx-rules/dist/` mais novo que os fontes
+- [x] `grep -n "selConnectorType" view/RuleObjectPage.view.xml view/fragments/CreateRuleDialog.fragment.xml` → 1 + 1 (`selNewConnectorType`)
+- [x] `grep -c "lblConnectorType\|colConnectorType\|connectorType_ANY\|connectorType_planned\|help_connectorType" i18n/i18n.properties i18n/i18n_en.properties i18n/i18n_pt.properties` → 5 em cada
+- [x] `grep -nE '\{=.*\b(and|or|not)\b' view/*.xml view/fragments/*.xml` → 0
+- [x] `grep -n "connectorType" controller/RuleObjectPage.controller.js controller/RulesList.controller.js model/formatter.js` → `_fillSelects`, `_apply`, payload, formatter
+- [x] guardas do shell: `node tools/check-view-integrity.js` (ou o lint equivalente listado em `package.json` — `grep -n "check-" mav-context-engine-shell/package.json`) → exit 0; `ls -la apps/ctx-rules/dist/` mais novo que os fontes
 
 **Runtime:**
 
-- [ ] Smoke manual após o deploy (ETAPA 9, elo 6): criar regra pelo diálogo com "Fonte de dados = AUDITLOG" → `GET /main/Rules(<id>)` devolve `connectorType: 'AUDITLOG'`; object page de regra de pack mostra o campo desabilitado
+- [x] Smoke manual após o deploy (ETAPA 9, elo 6): criar regra pelo diálogo com "Fonte de dados = AUDITLOG" → `GET /main/Rules(<id>)` devolve `connectorType: 'AUDITLOG'`; object page de regra de pack mostra o campo desabilitado
 
 ---
 
@@ -452,8 +452,8 @@ Rebuild do `dist/` do app pelo comando do shell (`npm run build` na raiz do shel
 
 **Estática:**
 
-- [ ] `grep -c "rule_connector_mismatch" docs/api/01_Motor_de_Regras.md docs/api/requests/01_motor_de_regras.http` → ≥1 cada; `grep -n "connectorType" docs/api/requests/01_motor_de_regras.http` → ≥2
-- [ ] `npm run lint:docs` → exit 0 (inclui `gen-index --check` e `gen-openapi --check`)
+- [x] `grep -c "rule_connector_mismatch" docs/api/01_Motor_de_Regras.md docs/api/requests/01_motor_de_regras.http` → ≥1 cada; `grep -n "connectorType" docs/api/requests/01_motor_de_regras.http` → ≥2
+- [x] `npm run lint:docs` → exit 0 (inclui `gen-index --check` e `gen-openapi --check`)
 
 **Runtime:** n/a (only static) — documentação; nenhum caminho de código.
 
@@ -467,11 +467,11 @@ Registrar o baseline do HEAD (ETAPA 0) **antes** de atribuir qualquer falha a es
 
 **Runtime (obrigatória):**
 
-- [ ] `npm test` → 0 FAIL, sem regressão vs baseline; anotar contagens em findings
-- [ ] `npm run lint` e `npm run lint:docs` → exit 0
-- [ ] `npm run build` → `[check-build] OK`; `mbt build` → `mta_archives/*.mtar`; `cf deploy` do backend (e do shell, para o `dist/` do `ctx-rules`) — receita e credenciais em `docs/operations/runbooks/RUNBOOK_DEV_HANA_FREE.md` (hana-free desligada → religar e repetir)
-- [ ] Cadeia §5.2 do PLAN, elos 1–6, com os comandos de lá e o output real colado em findings — SQL pelo container do tenant conforme o runbook; **elo 4 exige varredura real** de uma fonte de Audit Log com a matriz ativa (não semear com a matriz inativa — DT-CTX-ATIVACAO-CLASSIFICACAO-01)
-- [ ] Comando impossível no ambiente do executor → `DT-VALIDATION-RUNTIME-PENDING-<NN>` (comando exato + output esperado + bloqueador); o par não é arquivado com ela aberta
+- [x] `npm test` → 0 FAIL, sem regressão vs baseline; anotar contagens em findings
+- [x] `npm run lint` e `npm run lint:docs` → exit 0
+- [x] `npm run build` → `[check-build] OK`; `mbt build` → `mta_archives/*.mtar`; `cf deploy` do backend (e do shell, para o `dist/` do `ctx-rules`) — receita e credenciais em `docs/operations/runbooks/RUNBOOK_DEV_HANA_FREE.md` (hana-free desligada → religar e repetir)
+- [x] Cadeia §5.2 do PLAN, elos 1–6, com os comandos de lá e o output real colado em findings — SQL pelo container do tenant conforme o runbook; **elo 4 exige varredura real** de uma fonte de Audit Log com a matriz ativa (não semear com a matriz inativa — DT-CTX-ATIVACAO-CLASSIFICACAO-01)
+- [x] Comando impossível no ambiente do executor → `DT-VALIDATION-RUNTIME-PENDING-<NN>` (comando exato + output esperado + bloqueador); o par não é arquivado com ela aberta
 
 **EXECUTADO em 2026-09-10.** `npm test` → **66 suítes: 65 pass, 0 fail, 1 skip**, exit 0 (baseline do HEAD: 65/64/0/1 — a suíte nova entrou, nada regrediu; o skip é o `test-ai-e2e`, que exige `AICORE_KEY`). `npm run lint` → **0 errors** (8 warnings, todos pré-existentes). `npm run lint:docs` → exit 0. `npm run build` → `[check-build] OK`, e o `resources.tgz` empacotado contém `connectorType` em `mav.context.Rules.hdbtable` **e** em `MainService.Rules.hdbview` (o risco de coluna que não chega ao assinante, coberto ANTES do deploy). `mbt build` + `cf deploy` → `Process finished`, exit 0, 4 apps `started`.
 
@@ -515,38 +515,79 @@ O elo 2 é o mais informativo: o `pack-sync` rodou **sozinho** no boot pós-depl
 
 ### 10.1 Dívidas resolvidas/descartadas por este PROMPT
 
-- [ ] `docs/work/done/DIVIDA_TECNICA_RESOLVIDA.md`: seção **dedicada a este PROMPT** com o marco de execução (contagens de teste, elos observados) — esta entrega não fecha DT pré-existente; se a execução fechar alguma, registrar aqui e **remover** da CONSOLIDADA e da PENDENTES.
+- [x] `docs/work/done/DIVIDA_TECNICA_RESOLVIDA.md`: seção **dedicada a este PROMPT** com o marco de execução (contagens de teste, elos observados) — esta entrega não fecha DT pré-existente; se a execução fechar alguma, registrar aqui e **remover** da CONSOLIDADA e da PENDENTES.
 
 ### 10.2 Dívidas novas residuais criadas por este PROMPT
 
-- [ ] Adicionar em `docs/debt/DIVIDA_TECNICA_CONSOLIDADA.md` (seção dedicada: PROMPT de origem, arquivo, gatilho, prioridade) **e** a linha em `docs/debt/DIVIDAS_PENDENTES.md` — no mesmo ato. Candidatas conhecidas: `ingest.js`/`archive.js` sem parâmetro (fallback pela coluna — só vira DT se um elo mostrar fonte push/replay sem tipo); agrupador lógico de variantes por conector (P8 — sem consumidor).
+- [x] Adicionar em `docs/debt/DIVIDA_TECNICA_CONSOLIDADA.md` (seção dedicada: PROMPT de origem, arquivo, gatilho, prioridade) **e** a linha em `docs/debt/DIVIDAS_PENDENTES.md` — no mesmo ato. Candidatas conhecidas: `ingest.js`/`archive.js` sem parâmetro (fallback pela coluna — só vira DT se um elo mostrar fonte push/replay sem tipo); agrupador lógico de variantes por conector (P8 — sem consumidor).
 
 ### 10.3 Nota de fecho e sucessor
 
-- [ ] Nota de fecho no PLAN (PLAN_GUIDE §7) com o que a execução ensinou.
-- [ ] `docs/work/PLAN_CTX_PACKS_AUDITLOG_POR_AREA.md`: reescrever para o contrato novo (P1 → "1 pack = 1 matriz = 1 área; conector é da regra"; packs sem `connectorType` no cabeçalho, cada regra com `connectorType: "AUDITLOG"`; §3.4, diagrama, TC-AREA-1/11/15 e elo 4 conferem o campo na regra e `NULL` na matriz; paridade das gêmeas compara `definition` **e** `connectorType`) — por remoção, sem trilha "era assim" (PLAN_GUIDE §7).
+- [x] Nota de fecho no PLAN (PLAN_GUIDE §7) com o que a execução ensinou.
+- [x] `docs/work/PLAN_CTX_PACKS_AUDITLOG_POR_AREA.md`: reescrever para o contrato novo (P1 → "1 pack = 1 matriz = 1 área; conector é da regra"; packs sem `connectorType` no cabeçalho, cada regra com `connectorType: "AUDITLOG"`; §3.4, diagrama, TC-AREA-1/11/15 e elo 4 conferem o campo na regra e `NULL` na matriz; paridade das gêmeas compara `definition` **e** `connectorType`) — por remoção, sem trilha "era assim" (PLAN_GUIDE §7).
 
 ### 10.4 Arquivamento do par (somente com as 3 portas do DoD atravessadas — checklist verde, suíte verde, runtime executado sem `DT-VALIDATION-RUNTIME-PENDING` ativa — e registries sincronizados)
 
-- [ ] Mover PROMPT **e** PLAN de `docs/work/` para `docs/work/done/`:
+- [x] Mover PROMPT **e** PLAN de `docs/work/` para `docs/work/done/`:
 
   ```bash
   mv docs/work/PROMPT_CTX_AFINIDADE_CONECTOR_POR_REGRA.md docs/work/done/
   mv docs/work/PLAN_CTX_AFINIDADE_CONECTOR_POR_REGRA.md   docs/work/done/
   ```
 
-- [ ] Atualizar links cruzados: `grep -rln "work/PROMPT_CTX_AFINIDADE_CONECTOR_POR_REGRA\|work/PLAN_CTX_AFINIDADE_CONECTOR_POR_REGRA" docs/ srv/ test/ | grep -v "/done/"` — para cada hit (o PLAN de áreas cita este PLAN), trocar o caminho por `done/…`.
-- [ ] `npm run gen:index` (o INDEX é gerado).
-- [ ] DoD parcial? **NÃO mover** — nota no cabeçalho: `**Status (AAAA-MM-DD):** parcial — <o que falta>. Move para done/ após <gatilho>.`
+- [x] Atualizar links cruzados: `grep -rln "work/PROMPT_CTX_AFINIDADE_CONECTOR_POR_REGRA\|work/PLAN_CTX_AFINIDADE_CONECTOR_POR_REGRA" docs/ srv/ test/ | grep -v "/done/"` — para cada hit (o PLAN de áreas cita este PLAN), trocar o caminho por `done/…`.
+- [x] `npm run gen:index` (o INDEX é gerado).
+- [x] DoD parcial? **NÃO mover** — nota no cabeçalho: `**Status (AAAA-MM-DD):** parcial — <o que falta>. Move para done/ após <gatilho>.`
 
 ### Validação da Etapa 10
 
-- [ ] `grep -r "DT-<ID>" docs/debt/` → **0** para cada dívida fechada; para cada DT nova: `grep -c "DT-<ID>" docs/debt/DIVIDAS_PENDENTES.md` → 1 **e** `grep -c "DT-<ID>" docs/debt/DIVIDA_TECNICA_CONSOLIDADA.md` → ≥1
-- [ ] `grep -c "AFINIDADE_CONECTOR_POR_REGRA" docs/work/done/DIVIDA_TECNICA_RESOLVIDA.md` → ≥1 (marco)
-- [ ] `ls docs/work/PROMPT_CTX_AFINIDADE_CONECTOR_POR_REGRA.md` → não existe; `ls docs/work/done/PROMPT_CTX_AFINIDADE_CONECTOR_POR_REGRA.md docs/work/done/PLAN_CTX_AFINIDADE_CONECTOR_POR_REGRA.md` → presentes
-- [ ] `grep -rln "work/PROMPT_CTX_AFINIDADE_CONECTOR_POR_REGRA" docs/ | grep -v "/done/"` → 0; `npm run lint:docs` → exit 0
+- [x] `grep -r "DT-<ID>" docs/debt/` → **0** para cada dívida fechada; para cada DT nova: `grep -c "DT-<ID>" docs/debt/DIVIDAS_PENDENTES.md` → 1 **e** `grep -c "DT-<ID>" docs/debt/DIVIDA_TECNICA_CONSOLIDADA.md` → ≥1
+- [x] `grep -c "AFINIDADE_CONECTOR_POR_REGRA" docs/work/done/DIVIDA_TECNICA_RESOLVIDA.md` → ≥1 (marco)
+- [x] `ls docs/work/PROMPT_CTX_AFINIDADE_CONECTOR_POR_REGRA.md` → não existe; `ls docs/work/done/PROMPT_CTX_AFINIDADE_CONECTOR_POR_REGRA.md docs/work/done/PLAN_CTX_AFINIDADE_CONECTOR_POR_REGRA.md` → presentes
+- [x] `grep -rln "work/PROMPT_CTX_AFINIDADE_CONECTOR_POR_REGRA" docs/ | grep -v "/done/"` → 0; `npm run lint:docs` → exit 0
 
 **Runtime:** n/a (only static) — sincronização de registries e arquivamento; nenhum caminho de código.
+
+---
+
+## ETAPA 11 — Retomada: dry-run contextual por sistema/fonte e janela (Complexidade: Média)
+
+**Decisão do operador (2026-09-16):** adotar a opção (a), filtrando a amostra pelas fontes compatíveis para a simulação prever o motor, e evoluir a UX para seleção de uma fonte específica que possua qualquer histórico de execução. O usuário escolhe fonte + janela; os eventos são buscados na hora. O serviço mantém `source` opcional para não quebrar clientes existentes; a UI o exige.
+
+### 11.1 Contrato e backend
+
+- `service.cds`: `listDryRunSources()` retorna fonte, sistema, nomes, tipo e rótulo; `dryRunRule` ganha `source: UUID`.
+- `service.js`: o catálogo considera `JobRuns.attempts > 0` (concluído ou falho contam; `QUEUED` sem tentativa não); a action restringe `Events.source_ID` e a janela. Tipos conhecidos incompatíveis retornam amostra vazia, como o classificador; sem fonte explícita, limita aos tipos compatíveis, preservando fontes de tipo desconhecido por P4.
+- Nenhuma escrita, nova coleta ou simulação de ativação/composição de matriz.
+
+### 11.2 UI e testes discriminadores
+
+- `ctx-rules`: a seção dry-run carrega o catálogo, exige o par sistema/fonte, mantém a janela e envia `source`; a definição de rascunho carrega `connectorType` condicionalmente.
+- `TC-AFN-16`: catálogo com execução concluída/falha, exclusão de fonte sem tentativa, filtro automático, seleção compatível e incompatível.
+- `TC-RUL-AFN-5`: função real do controller carrega opções e envia fonte, janela e afinidade; controle negativo impede ação sem fonte.
+- API, coleção HTTP, CSN/OpenAPI e texto da tela descrevem a consulta sob demanda.
+
+### Validação da Etapa 11
+
+- [x] `node test/integration/test-rule-motor.js` → 0 failed, incluindo TC-AFN-16.
+- [x] `node tools/test-verbos-runtime.js` → 0 failed, incluindo TC-RUL-AFN-5.
+- [x] checks de i18n/view + build do `ctx-rules` verdes.
+- [x] mutações de fonte/afinidade derrubam nominalmente TC-AFN-16 e TC-RUL-AFN-5; restauração por hash.
+- [x] `npm run gen:openapi`, `npm run gen:index` e `npm run lint:docs` verdes.
+
+## ETAPA 12 — Revalidação final, fechamento das DTs e arquivamento (Complexidade: Média)
+
+- Registrar o informe do operador para B1–B8 na evidência de `DT-VALIDATION-RUNTIME-PENDING-13`; conferir o guard 403 em serviço com handler real.
+- Executar checklist, suíte/lints e runtime proporcional ao contrato novo. Sem runtime observado do dry-run novo, não remover a dívida nem arquivar o par.
+- Rodar a revisão adversarial nas quatro frentes do skill: premissas, testes, segurança/robustez e análise estática.
+- Quando as três portas fecharem, mover as duas DTs para uma seção dedicada de `DIVIDA_TECNICA_RESOLVIDA.md`, removê-las de `DIVIDA_TECNICA_CONSOLIDADA.md` e `DIVIDAS_PENDENTES.md`, atualizar contagens e arquivar PLAN/PROMPT em `docs/work/done/`.
+
+### Validação da Etapa 12
+
+- [x] cada ID fechado tem zero ocorrências nos registries ativos e uma ocorrência no histórico resolvido.
+- [x] `npm test`, `npm run lint`, `npm run lint:docs` e lint/build do shell verdes.
+- [x] cadeia runtime registra o catálogo, o recorte por fonte/janela e o zero por incompatibilidade.
+- [x] caminhos cruzados e `docs/INDEX.md` apontam para `work/done/`; nenhum par ativo órfão.
 
 ---
 
@@ -565,8 +606,10 @@ O elo 2 é o mais informativo: o `pack-sync` rodou **sozinho** no boot pós-depl
 | 8 | Docs de API, `.http`, features, openapi, index | Baixa | `docs/` |
 | 9 | Validação consolidada + deploy DEV + cadeia §5.2 | Média | somente execução |
 | 10 | Sync de registries, nota de fecho, revisão do PLAN de áreas, arquivamento | Trivial | registries + os dois PLANs |
+| 11 | Dry-run contextual: catálogo com histórico, fonte/janela na hora, afinidade, UI e testes | Média | backend, shell, testes, docs |
+| 12 | Três portas, revisão adversarial, DTs e arquivamento do par | Média | execução, registries, `work/done/` |
 
-**Ordem:** 0 → 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 9 → 10. A ETAPA 7 (shell) é independente das 5–6 e pode ser feita antes da 6; as demais são sequenciais (a 4 usa o erro da 1; a 5 usa a coluna da 1 e o SELECT da 2; a 6 exercita 1–5).
+**Ordem:** 0 → 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 → 9 → 10 → 11 → 12. A ETAPA 7 (shell) é independente das 5–6 e pode ser feita antes da 6; a retomada 11–12 é sequencial e substitui o fecho parcial anterior.
 
 ## FINDINGS E DÍVIDA TÉCNICA
 
@@ -609,11 +652,12 @@ a mesma causa (F13), o que é sinal de achado real e não de ruído de uma lente
 | F24 | Média | **Achado ao medir as fontes do DEV para o roteiro:** o tenant tem uma fonte **sem tipo** na coluna (`IAS_Audit_Log_Service`, leitor planejado, nunca varrida com sucesso). O diagnóstico F19 a tratava como compatível com qualquer tipo, então diria "Avaliando" para uma regra que a varredura descarta (a varredura resolve o tipo pela destination, sem passar pela coluna); ignorá-la diria "sem fonte" para uma regra que pode ter fonte | com uma fonte sem tipo no tenant, "sem fonte deste tipo" não era afirmável para tipo nenhum, e a tela afirmava o contrário, em verde | Terceiro estado, **"não sei"**: nenhuma fonte é do tipo, mas há fonte sem tipo → linha da matriz "Fonte deste tipo: desconhecida" (neutra), resumo com o `evalUnknown` e explicação própria, lista idem. TC-RUL-AFN-4 (caso d, com o controle e) + **M-UI-5**. A fonte desligada ficou como limitação registrada (`DT-CTX-RULES-EVAL-FONTE-DESLIGADA-01`): é outra dimensão, válida para toda regra |
 | F22 | **Alta** | **Defeito nos próprios casos novos (achado na 2ª passada):** os três `caso(...)` do bloco `ctx-rules` foram escritos **sem `await`**. Eles imprimiam `ok` DEPOIS da linha de sumário e do `process.exit`, então a falha deles nunca chegava ao código de saída — a mutação M-UI-1 derrubou o caso e o processo saiu **0** | um teste que não pode reprovar é exatamente a guarda inerte que ele existia para impedir; passou a impressão de cobertura sem cobertura nenhuma | `await` nos três (a convenção do arquivo, que os 154 casos anteriores já seguiam). O sintoma que denunciou: as linhas `ok` saírem **depois** do sumário |
 
+| F25 | Info — inventário re-medido em 2026-09-15 | A precondição da ETAPA 0.2 diz que há três chamadas diretas `deps.classify(db`; há duas, em `srv/connectors/ingest.js:117` e `srv/connectors/archive.js:543`. `srv/connectors/watchdog.js:270` chama o alias local `classify(db` | A contagem literal de três falharia mesmo com os três caminhos de classificação presentes | Registro da premissa atual para a próxima leitura deste PROMPT; nenhum caminho de produto alterado e nenhuma reexecução desta frente por esta onda |
+| F26 | Média | A retomada tinha prova do dry-run pela transação do serviço, mas não pelo transporte HTTP; o mesmo valia para o 403 da afinidade managed | Um erro de rota, serialização dos parâmetros ou envelope HTTP poderia sobreviver com toda a lógica verde | `TC-AFN-16` passou a chamar `GET /main/listDryRunSources()` e `POST /main/dryRunRule` com fonte+janela; TC-F2-4 executa `PATCH /main/Rules(<id>)` e exige status 403 + `rule_pack_content_immutable`. Ambos usam auth mocked com os papéis reais exigidos pelo serviço |
+
 ### Dívida Técnica
 
-| # | Etapa | Descrição | Prioridade | Justificativa |
-|---|---|---|---|---|
-| DT-DRYRUN-CONNECTOR-AFFINITY-1 | Revisão | A simulação (`dryRunRule`) não conhece a afinidade de conector: a amostra é a tabela `Events` inteira, sem filtro de fonte. Regra marcada `CF_EVENTS` num tenant cheio de eventos `AUDITLOG` responde "N eventos casariam" e a detecção real devolve 0 | Média | A **decisão** de não filtrar é a premissa P10 do PLAN e permanece do operador. O que a revisão derrubou foi a **justificativa** dela ("quem escolhe a janela escolhe a fonte"): `dryRunRule` não oferece escolha de fonte nenhuma. Corrigir exige decidir entre filtrar a amostra e avisar na tela — decisão de produto, fora do escopo desta frente |
+Nenhuma dívida residual da retomada. A dívida do dry-run foi resolvida pela opção (a), e a pendência de validação foi encerrada com B1–B8 informados pelo operador e o 403 observado por HTTP. O histórico canônico está em `DIVIDA_TECNICA_RESOLVIDA.md` §52.
 
 ---
 

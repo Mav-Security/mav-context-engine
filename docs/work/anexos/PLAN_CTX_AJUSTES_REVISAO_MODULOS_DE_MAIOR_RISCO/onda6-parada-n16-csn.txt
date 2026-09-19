@@ -1,0 +1,3626 @@
+{
+  "namespace": "mav.context",
+  "definitions": {
+    "mav.context.RuleOperator": {
+      "kind": "type",
+      "type": "cds.String",
+      "length": 20,
+      "enum": {
+        "EQ": {
+          "val": "EQ"
+        },
+        "NE": {
+          "val": "NE"
+        },
+        "CONTAINS": {
+          "val": "CONTAINS"
+        },
+        "NOT_CONTAINS": {
+          "val": "NOT_CONTAINS"
+        },
+        "IN_LIST": {
+          "val": "IN_LIST"
+        },
+        "IS_SET": {
+          "val": "IS_SET"
+        }
+      }
+    },
+    "mav.context.Criticality": {
+      "kind": "type",
+      "type": "cds.String",
+      "length": 10,
+      "enum": {
+        "LOW": {
+          "val": "LOW"
+        },
+        "MEDIUM": {
+          "val": "MEDIUM"
+        },
+        "HIGH": {
+          "val": "HIGH"
+        },
+        "CRITICAL": {
+          "val": "CRITICAL"
+        }
+      }
+    },
+    "mav.context.RuleOrigin": {
+      "kind": "type",
+      "type": "cds.String",
+      "length": 10,
+      "enum": {
+        "USER": {
+          "val": "USER"
+        },
+        "PACK": {
+          "val": "PACK"
+        },
+        "AI": {
+          "val": "AI"
+        }
+      }
+    },
+    "mav.context.JobKind": {
+      "kind": "type",
+      "type": "cds.String",
+      "length": 10,
+      "enum": {
+        "SCAN": {
+          "val": "SCAN"
+        },
+        "DIGEST": {
+          "val": "DIGEST"
+        },
+        "EXPORT": {
+          "val": "EXPORT"
+        },
+        "INGEST": {
+          "val": "INGEST"
+        },
+        "RETENTION": {
+          "val": "RETENTION"
+        },
+        "ARCHIVE": {
+          "val": "ARCHIVE"
+        }
+      }
+    },
+    "mav.context.JobStatus": {
+      "kind": "type",
+      "type": "cds.String",
+      "length": 10,
+      "enum": {
+        "QUEUED": {
+          "val": "QUEUED"
+        },
+        "RUNNING": {
+          "val": "RUNNING"
+        },
+        "COMPLETED": {
+          "val": "COMPLETED"
+        },
+        "FAILED": {
+          "val": "FAILED"
+        }
+      }
+    },
+    "mav.context.FindingStatus": {
+      "kind": "type",
+      "type": "cds.String",
+      "length": 12,
+      "enum": {
+        "NEW": {
+          "val": "NEW"
+        },
+        "SUPPRESSED": {
+          "val": "SUPPRESSED"
+        },
+        "NOTIFIED": {
+          "val": "NOTIFIED"
+        }
+      }
+    },
+    "mav.context.NotificationStatus": {
+      "kind": "type",
+      "type": "cds.String",
+      "length": 16,
+      "enum": {
+        "PENDING": {
+          "val": "PENDING"
+        },
+        "SENT": {
+          "val": "SENT"
+        },
+        "ACCEPTED_NO_ID": {
+          "val": "ACCEPTED_NO_ID"
+        },
+        "FAILED": {
+          "val": "FAILED"
+        }
+      }
+    },
+    "mav.context.ChannelType": {
+      "kind": "type",
+      "type": "cds.String",
+      "length": 16,
+      "enum": {
+        "SMTP_CENTRAL": {
+          "val": "SMTP_CENTRAL"
+        }
+      }
+    },
+    "mav.context.PackArea": {
+      "kind": "type",
+      "type": "cds.String",
+      "length": 20,
+      "enum": {
+        "SECURITY": {
+          "val": "SECURITY"
+        },
+        "BASIS": {
+          "val": "BASIS"
+        },
+        "IDENTITY": {
+          "val": "IDENTITY"
+        },
+        "S4": {
+          "val": "S4"
+        },
+        "CONNECTIVITY": {
+          "val": "CONNECTIVITY"
+        },
+        "COMPLIANCE": {
+          "val": "COMPLIANCE"
+        }
+      }
+    },
+    "mav.context.Systems": {
+      "kind": "entity",
+      "includes": [
+        "cuid",
+        "managed"
+      ],
+      "elements": {
+        "ID": {
+          "key": true,
+          "type": "cds.UUID"
+        },
+        "createdAt": {
+          "@cds.on.insert": {
+            "=": "$now"
+          },
+          "@UI.HiddenFilter": true,
+          "@UI.ExcludeFromNavigationContext": true,
+          "@Core.Immutable": true,
+          "@title": "{i18n>CreatedAt}",
+          "@readonly": true,
+          "type": "cds.Timestamp"
+        },
+        "createdBy": {
+          "@cds.on.insert": {
+            "=": "$user"
+          },
+          "@UI.HiddenFilter": true,
+          "@UI.ExcludeFromNavigationContext": true,
+          "@Core.Immutable": true,
+          "@title": "{i18n>CreatedBy}",
+          "@readonly": true,
+          "@description": "{i18n>UserID.Description}",
+          "type": "User",
+          "length": 255
+        },
+        "modifiedAt": {
+          "@cds.on.insert": {
+            "=": "$now"
+          },
+          "@cds.on.update": {
+            "=": "$now"
+          },
+          "@UI.HiddenFilter": true,
+          "@UI.ExcludeFromNavigationContext": true,
+          "@title": "{i18n>ChangedAt}",
+          "@readonly": true,
+          "type": "cds.Timestamp"
+        },
+        "modifiedBy": {
+          "@cds.on.insert": {
+            "=": "$user"
+          },
+          "@cds.on.update": {
+            "=": "$user"
+          },
+          "@UI.HiddenFilter": true,
+          "@UI.ExcludeFromNavigationContext": true,
+          "@title": "{i18n>ChangedBy}",
+          "@readonly": true,
+          "@description": "{i18n>UserID.Description}",
+          "type": "User",
+          "length": 255
+        },
+        "type": {
+          "type": "cds.String",
+          "length": 30,
+          "notNull": true
+        },
+        "name": {
+          "type": "cds.String",
+          "length": 120,
+          "notNull": true
+        },
+        "description": {
+          "type": "cds.String",
+          "length": 500
+        },
+        "sources": {
+          "type": "cds.Association",
+          "cardinality": {
+            "max": "*"
+          },
+          "target": "mav.context.Sources",
+          "on": [
+            {
+              "ref": [
+                "sources",
+                "system"
+              ]
+            },
+            "=",
+            {
+              "ref": [
+                "$self"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "mav.context.Sources": {
+      "kind": "entity",
+      "@assert.unique.destination": [
+        {
+          "=": "destinationName"
+        }
+      ],
+      "includes": [
+        "cuid",
+        "managed"
+      ],
+      "elements": {
+        "ID": {
+          "key": true,
+          "type": "cds.UUID"
+        },
+        "createdAt": {
+          "@cds.on.insert": {
+            "=": "$now"
+          },
+          "@UI.HiddenFilter": true,
+          "@UI.ExcludeFromNavigationContext": true,
+          "@Core.Immutable": true,
+          "@title": "{i18n>CreatedAt}",
+          "@readonly": true,
+          "type": "cds.Timestamp"
+        },
+        "createdBy": {
+          "@cds.on.insert": {
+            "=": "$user"
+          },
+          "@UI.HiddenFilter": true,
+          "@UI.ExcludeFromNavigationContext": true,
+          "@Core.Immutable": true,
+          "@title": "{i18n>CreatedBy}",
+          "@readonly": true,
+          "@description": "{i18n>UserID.Description}",
+          "type": "User",
+          "length": 255
+        },
+        "modifiedAt": {
+          "@cds.on.insert": {
+            "=": "$now"
+          },
+          "@cds.on.update": {
+            "=": "$now"
+          },
+          "@UI.HiddenFilter": true,
+          "@UI.ExcludeFromNavigationContext": true,
+          "@title": "{i18n>ChangedAt}",
+          "@readonly": true,
+          "type": "cds.Timestamp"
+        },
+        "modifiedBy": {
+          "@cds.on.insert": {
+            "=": "$user"
+          },
+          "@cds.on.update": {
+            "=": "$user"
+          },
+          "@UI.HiddenFilter": true,
+          "@UI.ExcludeFromNavigationContext": true,
+          "@title": "{i18n>ChangedBy}",
+          "@readonly": true,
+          "@description": "{i18n>UserID.Description}",
+          "type": "User",
+          "length": 255
+        },
+        "destinationName": {
+          "type": "cds.String",
+          "length": 200
+        },
+        "connectorType": {
+          "type": "cds.String",
+          "length": 30
+        },
+        "pushCredentialHash": {
+          "type": "cds.String",
+          "length": 128
+        },
+        "scanEveryMinutes": {
+          "type": "cds.Integer",
+          "notNull": true,
+          "default": {
+            "val": 60
+          }
+        },
+        "scanOverlapMinutes": {
+          "type": "cds.Integer",
+          "notNull": true,
+          "default": {
+            "val": 5
+          }
+        },
+        "enabled": {
+          "type": "cds.Boolean",
+          "notNull": true,
+          "default": {
+            "val": true
+          }
+        },
+        "scanWatermarkTo": {
+          "type": "cds.Timestamp"
+        },
+        "archiveWatermarkTo": {
+          "type": "cds.Timestamp"
+        },
+        "scanLookbackMinutes": {
+          "type": "cds.Integer",
+          "notNull": true,
+          "default": {
+            "val": 1440
+          }
+        },
+        "apiBudgetTokens": {
+          "type": "cds.Integer",
+          "notNull": true,
+          "default": {
+            "val": 120
+          }
+        },
+        "apiBudgetRefillAt": {
+          "type": "cds.Timestamp"
+        },
+        "matrices": {
+          "type": "cds.Association",
+          "cardinality": {
+            "max": "*"
+          },
+          "target": "mav.context.MatrixSources",
+          "on": [
+            {
+              "ref": [
+                "matrices",
+                "source"
+              ]
+            },
+            "=",
+            {
+              "ref": [
+                "$self"
+              ]
+            }
+          ]
+        },
+        "system": {
+          "type": "cds.Association",
+          "target": "mav.context.Systems",
+          "keys": [
+            {
+              "ref": [
+                "ID"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "mav.context.Rules": {
+      "kind": "entity",
+      "includes": [
+        "cuid",
+        "managed"
+      ],
+      "elements": {
+        "ID": {
+          "key": true,
+          "type": "cds.UUID"
+        },
+        "createdAt": {
+          "@cds.on.insert": {
+            "=": "$now"
+          },
+          "@UI.HiddenFilter": true,
+          "@UI.ExcludeFromNavigationContext": true,
+          "@Core.Immutable": true,
+          "@title": "{i18n>CreatedAt}",
+          "@readonly": true,
+          "type": "cds.Timestamp"
+        },
+        "createdBy": {
+          "@cds.on.insert": {
+            "=": "$user"
+          },
+          "@UI.HiddenFilter": true,
+          "@UI.ExcludeFromNavigationContext": true,
+          "@Core.Immutable": true,
+          "@title": "{i18n>CreatedBy}",
+          "@readonly": true,
+          "@description": "{i18n>UserID.Description}",
+          "type": "User",
+          "length": 255
+        },
+        "modifiedAt": {
+          "@cds.on.insert": {
+            "=": "$now"
+          },
+          "@cds.on.update": {
+            "=": "$now"
+          },
+          "@UI.HiddenFilter": true,
+          "@UI.ExcludeFromNavigationContext": true,
+          "@title": "{i18n>ChangedAt}",
+          "@readonly": true,
+          "type": "cds.Timestamp"
+        },
+        "modifiedBy": {
+          "@cds.on.insert": {
+            "=": "$user"
+          },
+          "@cds.on.update": {
+            "=": "$user"
+          },
+          "@UI.HiddenFilter": true,
+          "@UI.ExcludeFromNavigationContext": true,
+          "@title": "{i18n>ChangedBy}",
+          "@readonly": true,
+          "@description": "{i18n>UserID.Description}",
+          "type": "User",
+          "length": 255
+        },
+        "name": {
+          "type": "cds.String",
+          "length": 100,
+          "notNull": true
+        },
+        "description": {
+          "type": "cds.String",
+          "length": 1000
+        },
+        "field": {
+          "type": "cds.String",
+          "length": 100
+        },
+        "operator": {
+          "type": "mav.context.RuleOperator",
+          "length": 20
+        },
+        "value": {
+          "type": "cds.String",
+          "length": 1000
+        },
+        "definition": {
+          "type": "cds.LargeString"
+        },
+        "criticality": {
+          "type": "mav.context.Criticality",
+          "length": 10,
+          "notNull": true,
+          "default": {
+            "val": "MEDIUM"
+          }
+        },
+        "connectorType": {
+          "type": "cds.String",
+          "length": 30
+        },
+        "cooldownMinutes": {
+          "type": "cds.Integer",
+          "notNull": true,
+          "default": {
+            "val": 60
+          }
+        },
+        "notify": {
+          "type": "cds.Boolean",
+          "notNull": true,
+          "default": {
+            "val": true
+          }
+        },
+        "enabled": {
+          "type": "cds.Boolean",
+          "notNull": true,
+          "default": {
+            "val": true
+          }
+        },
+        "origin": {
+          "type": "mav.context.RuleOrigin",
+          "length": 10,
+          "notNull": true,
+          "default": {
+            "val": "USER"
+          }
+        },
+        "baselineProtected": {
+          "type": "cds.Boolean",
+          "notNull": true,
+          "default": {
+            "val": false
+          }
+        },
+        "pack": {
+          "type": "cds.Association",
+          "target": "mav.context.ContentPacks",
+          "keys": [
+            {
+              "ref": [
+                "packId"
+              ]
+            }
+          ]
+        },
+        "ruleKey": {
+          "type": "cds.String",
+          "length": 60
+        },
+        "currentVersionNo": {
+          "type": "cds.Integer"
+        },
+        "versions": {
+          "type": "cds.Composition",
+          "cardinality": {
+            "max": "*"
+          },
+          "target": "mav.context.RuleVersions",
+          "on": [
+            {
+              "ref": [
+                "versions",
+                "rule"
+              ]
+            },
+            "=",
+            {
+              "ref": [
+                "$self"
+              ]
+            }
+          ]
+        },
+        "matrices": {
+          "type": "cds.Association",
+          "cardinality": {
+            "max": "*"
+          },
+          "target": "mav.context.MatrixRules",
+          "on": [
+            {
+              "ref": [
+                "matrices",
+                "rule"
+              ]
+            },
+            "=",
+            {
+              "ref": [
+                "$self"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "mav.context.RuleMatrices": {
+      "kind": "entity",
+      "@assert.unique.name": [
+        {
+          "=": "name"
+        }
+      ],
+      "includes": [
+        "cuid",
+        "managed"
+      ],
+      "elements": {
+        "ID": {
+          "key": true,
+          "type": "cds.UUID"
+        },
+        "createdAt": {
+          "@cds.on.insert": {
+            "=": "$now"
+          },
+          "@UI.HiddenFilter": true,
+          "@UI.ExcludeFromNavigationContext": true,
+          "@Core.Immutable": true,
+          "@title": "{i18n>CreatedAt}",
+          "@readonly": true,
+          "type": "cds.Timestamp"
+        },
+        "createdBy": {
+          "@cds.on.insert": {
+            "=": "$user"
+          },
+          "@UI.HiddenFilter": true,
+          "@UI.ExcludeFromNavigationContext": true,
+          "@Core.Immutable": true,
+          "@title": "{i18n>CreatedBy}",
+          "@readonly": true,
+          "@description": "{i18n>UserID.Description}",
+          "type": "User",
+          "length": 255
+        },
+        "modifiedAt": {
+          "@cds.on.insert": {
+            "=": "$now"
+          },
+          "@cds.on.update": {
+            "=": "$now"
+          },
+          "@UI.HiddenFilter": true,
+          "@UI.ExcludeFromNavigationContext": true,
+          "@title": "{i18n>ChangedAt}",
+          "@readonly": true,
+          "type": "cds.Timestamp"
+        },
+        "modifiedBy": {
+          "@cds.on.insert": {
+            "=": "$user"
+          },
+          "@cds.on.update": {
+            "=": "$user"
+          },
+          "@UI.HiddenFilter": true,
+          "@UI.ExcludeFromNavigationContext": true,
+          "@title": "{i18n>ChangedBy}",
+          "@readonly": true,
+          "@description": "{i18n>UserID.Description}",
+          "type": "User",
+          "length": 255
+        },
+        "name": {
+          "type": "cds.String",
+          "length": 200,
+          "notNull": true
+        },
+        "description": {
+          "type": "cds.String",
+          "length": 2000
+        },
+        "active": {
+          "type": "cds.Boolean",
+          "notNull": true,
+          "default": {
+            "val": false
+          }
+        },
+        "activeChangedBy": {
+          "type": "cds.String",
+          "length": 255
+        },
+        "activeChangedAt": {
+          "type": "cds.Timestamp"
+        },
+        "firstMatchWins": {
+          "type": "cds.Boolean",
+          "notNull": true,
+          "default": {
+            "val": false
+          }
+        },
+        "status": {
+          "type": "cds.String",
+          "length": 20,
+          "notNull": true,
+          "default": {
+            "val": "draft"
+          }
+        },
+        "publishedVersion": {
+          "type": "cds.Integer"
+        },
+        "draftVersion": {
+          "type": "cds.Integer"
+        },
+        "publishedBy": {
+          "type": "cds.String",
+          "length": 255
+        },
+        "publishedAt": {
+          "type": "cds.Timestamp"
+        },
+        "origin": {
+          "type": "cds.String",
+          "length": 10,
+          "notNull": true,
+          "default": {
+            "val": "USER"
+          }
+        },
+        "baselineProtected": {
+          "type": "cds.Boolean",
+          "notNull": true,
+          "default": {
+            "val": false
+          }
+        },
+        "connectorType": {
+          "type": "cds.String",
+          "length": 30
+        },
+        "notificationChannel": {
+          "type": "mav.context.ChannelType",
+          "length": 16,
+          "notNull": true,
+          "default": {
+            "val": "SMTP_CENTRAL"
+          }
+        },
+        "digestEveryMinutes": {
+          "type": "cds.Integer"
+        },
+        "bindings": {
+          "type": "cds.Composition",
+          "cardinality": {
+            "max": "*"
+          },
+          "target": "mav.context.MatrixRules",
+          "on": [
+            {
+              "ref": [
+                "bindings",
+                "matrix"
+              ]
+            },
+            "=",
+            {
+              "ref": [
+                "$self"
+              ]
+            }
+          ]
+        },
+        "versions": {
+          "type": "cds.Composition",
+          "cardinality": {
+            "max": "*"
+          },
+          "target": "mav.context.MatrixVersions",
+          "on": [
+            {
+              "ref": [
+                "versions",
+                "matrix"
+              ]
+            },
+            "=",
+            {
+              "ref": [
+                "$self"
+              ]
+            }
+          ]
+        },
+        "scopes": {
+          "type": "cds.Composition",
+          "cardinality": {
+            "max": "*"
+          },
+          "target": "mav.context.MatrixSources",
+          "on": [
+            {
+              "ref": [
+                "scopes",
+                "matrix"
+              ]
+            },
+            "=",
+            {
+              "ref": [
+                "$self"
+              ]
+            }
+          ]
+        },
+        "targets": {
+          "type": "cds.Composition",
+          "cardinality": {
+            "max": "*"
+          },
+          "target": "mav.context.MatrixNotificationTargets",
+          "on": [
+            {
+              "ref": [
+                "targets",
+                "matrix"
+              ]
+            },
+            "=",
+            {
+              "ref": [
+                "$self"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "mav.context.MatrixRules": {
+      "kind": "entity",
+      "elements": {
+        "matrix": {
+          "key": true,
+          "type": "cds.Association",
+          "target": "mav.context.RuleMatrices",
+          "keys": [
+            {
+              "ref": [
+                "ID"
+              ]
+            }
+          ]
+        },
+        "rule": {
+          "key": true,
+          "type": "cds.Association",
+          "target": "mav.context.Rules",
+          "keys": [
+            {
+              "ref": [
+                "ID"
+              ]
+            }
+          ]
+        },
+        "enabled": {
+          "type": "cds.Boolean",
+          "notNull": true,
+          "default": {
+            "val": true
+          }
+        },
+        "sortOrder": {
+          "type": "cds.Integer",
+          "notNull": true,
+          "default": {
+            "val": 0
+          }
+        },
+        "criticalityOverride": {
+          "type": "mav.context.Criticality",
+          "length": 10
+        },
+        "notifyOverride": {
+          "type": "cds.Boolean"
+        },
+        "cooldownMinutesOverride": {
+          "type": "cds.Integer"
+        }
+      }
+    },
+    "mav.context.MatrixVersions": {
+      "kind": "entity",
+      "includes": [
+        "managed"
+      ],
+      "elements": {
+        "createdAt": {
+          "@cds.on.insert": {
+            "=": "$now"
+          },
+          "@UI.HiddenFilter": true,
+          "@UI.ExcludeFromNavigationContext": true,
+          "@Core.Immutable": true,
+          "@title": "{i18n>CreatedAt}",
+          "@readonly": true,
+          "type": "cds.Timestamp"
+        },
+        "createdBy": {
+          "@cds.on.insert": {
+            "=": "$user"
+          },
+          "@UI.HiddenFilter": true,
+          "@UI.ExcludeFromNavigationContext": true,
+          "@Core.Immutable": true,
+          "@title": "{i18n>CreatedBy}",
+          "@readonly": true,
+          "@description": "{i18n>UserID.Description}",
+          "type": "User",
+          "length": 255
+        },
+        "modifiedAt": {
+          "@cds.on.insert": {
+            "=": "$now"
+          },
+          "@cds.on.update": {
+            "=": "$now"
+          },
+          "@UI.HiddenFilter": true,
+          "@UI.ExcludeFromNavigationContext": true,
+          "@title": "{i18n>ChangedAt}",
+          "@readonly": true,
+          "type": "cds.Timestamp"
+        },
+        "modifiedBy": {
+          "@cds.on.insert": {
+            "=": "$user"
+          },
+          "@cds.on.update": {
+            "=": "$user"
+          },
+          "@UI.HiddenFilter": true,
+          "@UI.ExcludeFromNavigationContext": true,
+          "@title": "{i18n>ChangedBy}",
+          "@readonly": true,
+          "@description": "{i18n>UserID.Description}",
+          "type": "User",
+          "length": 255
+        },
+        "matrix": {
+          "key": true,
+          "type": "cds.Association",
+          "target": "mav.context.RuleMatrices",
+          "keys": [
+            {
+              "ref": [
+                "ID"
+              ]
+            }
+          ]
+        },
+        "version": {
+          "key": true,
+          "type": "cds.Integer"
+        },
+        "name": {
+          "type": "cds.String",
+          "length": 200
+        },
+        "description": {
+          "type": "cds.String",
+          "length": 2000
+        },
+        "firstMatchWins": {
+          "type": "cds.Boolean",
+          "notNull": true,
+          "default": {
+            "val": false
+          }
+        },
+        "snapshotRules": {
+          "type": "cds.LargeString",
+          "notNull": true
+        },
+        "snapshotHash": {
+          "type": "cds.String",
+          "length": 64,
+          "notNull": true
+        },
+        "publishedBy": {
+          "type": "cds.String",
+          "length": 255,
+          "notNull": true
+        },
+        "publishedAt": {
+          "type": "cds.Timestamp",
+          "notNull": true
+        },
+        "comment": {
+          "type": "cds.String",
+          "length": 1000
+        }
+      }
+    },
+    "mav.context.MatrixSources": {
+      "kind": "entity",
+      "elements": {
+        "matrix": {
+          "key": true,
+          "type": "cds.Association",
+          "target": "mav.context.RuleMatrices",
+          "keys": [
+            {
+              "ref": [
+                "ID"
+              ]
+            }
+          ]
+        },
+        "source": {
+          "key": true,
+          "type": "cds.Association",
+          "target": "mav.context.Sources",
+          "keys": [
+            {
+              "ref": [
+                "ID"
+              ]
+            }
+          ]
+        },
+        "active": {
+          "type": "cds.Boolean",
+          "notNull": true,
+          "default": {
+            "val": true
+          }
+        },
+        "processingOrder": {
+          "type": "cds.Integer",
+          "notNull": true,
+          "default": {
+            "val": 0
+          }
+        }
+      }
+    },
+    "mav.context.MatrixNotificationTargets": {
+      "kind": "entity",
+      "@assert.unique.addressInMatrix": [
+        {
+          "=": "matrix"
+        },
+        {
+          "=": "address"
+        }
+      ],
+      "includes": [
+        "cuid",
+        "managed"
+      ],
+      "elements": {
+        "ID": {
+          "key": true,
+          "type": "cds.UUID"
+        },
+        "createdAt": {
+          "@cds.on.insert": {
+            "=": "$now"
+          },
+          "@UI.HiddenFilter": true,
+          "@UI.ExcludeFromNavigationContext": true,
+          "@Core.Immutable": true,
+          "@title": "{i18n>CreatedAt}",
+          "@readonly": true,
+          "type": "cds.Timestamp"
+        },
+        "createdBy": {
+          "@cds.on.insert": {
+            "=": "$user"
+          },
+          "@UI.HiddenFilter": true,
+          "@UI.ExcludeFromNavigationContext": true,
+          "@Core.Immutable": true,
+          "@title": "{i18n>CreatedBy}",
+          "@readonly": true,
+          "@description": "{i18n>UserID.Description}",
+          "type": "User",
+          "length": 255
+        },
+        "modifiedAt": {
+          "@cds.on.insert": {
+            "=": "$now"
+          },
+          "@cds.on.update": {
+            "=": "$now"
+          },
+          "@UI.HiddenFilter": true,
+          "@UI.ExcludeFromNavigationContext": true,
+          "@title": "{i18n>ChangedAt}",
+          "@readonly": true,
+          "type": "cds.Timestamp"
+        },
+        "modifiedBy": {
+          "@cds.on.insert": {
+            "=": "$user"
+          },
+          "@cds.on.update": {
+            "=": "$user"
+          },
+          "@UI.HiddenFilter": true,
+          "@UI.ExcludeFromNavigationContext": true,
+          "@title": "{i18n>ChangedBy}",
+          "@readonly": true,
+          "@description": "{i18n>UserID.Description}",
+          "type": "User",
+          "length": 255
+        },
+        "matrix": {
+          "type": "cds.Association",
+          "target": "mav.context.RuleMatrices",
+          "keys": [
+            {
+              "ref": [
+                "ID"
+              ]
+            }
+          ],
+          "notNull": true
+        },
+        "address": {
+          "type": "cds.String",
+          "length": 255,
+          "notNull": true
+        },
+        "enabled": {
+          "type": "cds.Boolean",
+          "notNull": true,
+          "default": {
+            "val": true
+          }
+        }
+      }
+    },
+    "mav.context.RuleVersions": {
+      "kind": "entity",
+      "includes": [
+        "managed"
+      ],
+      "elements": {
+        "createdAt": {
+          "@cds.on.insert": {
+            "=": "$now"
+          },
+          "@UI.HiddenFilter": true,
+          "@UI.ExcludeFromNavigationContext": true,
+          "@Core.Immutable": true,
+          "@title": "{i18n>CreatedAt}",
+          "@readonly": true,
+          "type": "cds.Timestamp"
+        },
+        "createdBy": {
+          "@cds.on.insert": {
+            "=": "$user"
+          },
+          "@UI.HiddenFilter": true,
+          "@UI.ExcludeFromNavigationContext": true,
+          "@Core.Immutable": true,
+          "@title": "{i18n>CreatedBy}",
+          "@readonly": true,
+          "@description": "{i18n>UserID.Description}",
+          "type": "User",
+          "length": 255
+        },
+        "modifiedAt": {
+          "@cds.on.insert": {
+            "=": "$now"
+          },
+          "@cds.on.update": {
+            "=": "$now"
+          },
+          "@UI.HiddenFilter": true,
+          "@UI.ExcludeFromNavigationContext": true,
+          "@title": "{i18n>ChangedAt}",
+          "@readonly": true,
+          "type": "cds.Timestamp"
+        },
+        "modifiedBy": {
+          "@cds.on.insert": {
+            "=": "$user"
+          },
+          "@cds.on.update": {
+            "=": "$user"
+          },
+          "@UI.HiddenFilter": true,
+          "@UI.ExcludeFromNavigationContext": true,
+          "@title": "{i18n>ChangedBy}",
+          "@readonly": true,
+          "@description": "{i18n>UserID.Description}",
+          "type": "User",
+          "length": 255
+        },
+        "rule": {
+          "key": true,
+          "type": "cds.Association",
+          "target": "mav.context.Rules",
+          "keys": [
+            {
+              "ref": [
+                "ID"
+              ]
+            }
+          ]
+        },
+        "versionNo": {
+          "key": true,
+          "type": "cds.Integer"
+        },
+        "definition": {
+          "type": "cds.LargeString",
+          "notNull": true
+        },
+        "publishedAt": {
+          "type": "cds.Timestamp",
+          "notNull": true
+        },
+        "publishedBy": {
+          "type": "cds.String",
+          "length": 255,
+          "notNull": true
+        },
+        "origin": {
+          "type": "mav.context.RuleOrigin",
+          "length": 10,
+          "notNull": true,
+          "default": {
+            "val": "USER"
+          }
+        },
+        "note": {
+          "type": "cds.String",
+          "length": 500
+        }
+      }
+    },
+    "mav.context.ContentPacks": {
+      "kind": "entity",
+      "elements": {
+        "packId": {
+          "key": true,
+          "type": "cds.String",
+          "length": 60
+        },
+        "name": {
+          "type": "cds.String",
+          "length": 100,
+          "notNull": true
+        },
+        "area": {
+          "type": "mav.context.PackArea",
+          "length": 20,
+          "notNull": true
+        },
+        "version": {
+          "type": "cds.String",
+          "length": 20,
+          "notNull": true
+        },
+        "baselineProtected": {
+          "type": "cds.Boolean",
+          "notNull": true,
+          "default": {
+            "val": false
+          }
+        },
+        "installedAt": {
+          "type": "cds.Timestamp",
+          "notNull": true
+        },
+        "installedBy": {
+          "type": "cds.String",
+          "length": 255
+        },
+        "rulesCreated": {
+          "type": "cds.Integer",
+          "notNull": true,
+          "default": {
+            "val": 0
+          }
+        },
+        "matrix": {
+          "type": "cds.Association",
+          "target": "mav.context.RuleMatrices",
+          "keys": [
+            {
+              "ref": [
+                "ID"
+              ]
+            }
+          ]
+        },
+        "lastSyncAt": {
+          "type": "cds.Timestamp"
+        },
+        "lastSyncOutcome": {
+          "type": "cds.String",
+          "length": 500
+        }
+      }
+    },
+    "mav.context.Events": {
+      "kind": "entity",
+      "@assert.unique.idempotency": [
+        {
+          "=": "source"
+        },
+        {
+          "=": "nativeEventId"
+        },
+        {
+          "=": "payloadHash"
+        }
+      ],
+      "includes": [
+        "cuid"
+      ],
+      "elements": {
+        "ID": {
+          "key": true,
+          "type": "cds.UUID"
+        },
+        "source": {
+          "type": "cds.Association",
+          "target": "mav.context.Sources",
+          "keys": [
+            {
+              "ref": [
+                "ID"
+              ]
+            }
+          ],
+          "notNull": true
+        },
+        "nativeEventId": {
+          "type": "cds.String",
+          "length": 255,
+          "notNull": true
+        },
+        "payloadHash": {
+          "type": "cds.String",
+          "length": 64,
+          "notNull": true
+        },
+        "occurredAt": {
+          "type": "cds.Timestamp",
+          "notNull": true
+        },
+        "actorId": {
+          "type": "cds.String",
+          "length": 255
+        },
+        "normalized": {
+          "type": "cds.LargeString",
+          "notNull": true
+        },
+        "classifiedAt": {
+          "type": "cds.Timestamp"
+        }
+      }
+    },
+    "mav.context.RawStaging": {
+      "kind": "entity",
+      "elements": {
+        "event": {
+          "key": true,
+          "type": "cds.Association",
+          "target": "mav.context.Events",
+          "keys": [
+            {
+              "ref": [
+                "ID"
+              ]
+            }
+          ]
+        },
+        "source": {
+          "type": "cds.Association",
+          "target": "mav.context.Sources",
+          "keys": [
+            {
+              "ref": [
+                "ID"
+              ]
+            }
+          ],
+          "notNull": true
+        },
+        "occurredAt": {
+          "type": "cds.Timestamp",
+          "notNull": true
+        },
+        "raw": {
+          "type": "cds.LargeString",
+          "notNull": true
+        },
+        "capturedAt": {
+          "type": "cds.Timestamp",
+          "notNull": true
+        }
+      }
+    },
+    "mav.context.Jobs": {
+      "kind": "entity",
+      "includes": [
+        "cuid",
+        "managed"
+      ],
+      "elements": {
+        "ID": {
+          "key": true,
+          "type": "cds.UUID"
+        },
+        "createdAt": {
+          "@cds.on.insert": {
+            "=": "$now"
+          },
+          "@UI.HiddenFilter": true,
+          "@UI.ExcludeFromNavigationContext": true,
+          "@Core.Immutable": true,
+          "@title": "{i18n>CreatedAt}",
+          "@readonly": true,
+          "type": "cds.Timestamp"
+        },
+        "createdBy": {
+          "@cds.on.insert": {
+            "=": "$user"
+          },
+          "@UI.HiddenFilter": true,
+          "@UI.ExcludeFromNavigationContext": true,
+          "@Core.Immutable": true,
+          "@title": "{i18n>CreatedBy}",
+          "@readonly": true,
+          "@description": "{i18n>UserID.Description}",
+          "type": "User",
+          "length": 255
+        },
+        "modifiedAt": {
+          "@cds.on.insert": {
+            "=": "$now"
+          },
+          "@cds.on.update": {
+            "=": "$now"
+          },
+          "@UI.HiddenFilter": true,
+          "@UI.ExcludeFromNavigationContext": true,
+          "@title": "{i18n>ChangedAt}",
+          "@readonly": true,
+          "type": "cds.Timestamp"
+        },
+        "modifiedBy": {
+          "@cds.on.insert": {
+            "=": "$user"
+          },
+          "@cds.on.update": {
+            "=": "$user"
+          },
+          "@UI.HiddenFilter": true,
+          "@UI.ExcludeFromNavigationContext": true,
+          "@title": "{i18n>ChangedBy}",
+          "@readonly": true,
+          "@description": "{i18n>UserID.Description}",
+          "type": "User",
+          "length": 255
+        },
+        "kind": {
+          "type": "mav.context.JobKind",
+          "length": 10,
+          "notNull": true
+        },
+        "status": {
+          "type": "mav.context.JobStatus",
+          "length": 10,
+          "notNull": true,
+          "default": {
+            "val": "QUEUED"
+          }
+        },
+        "source": {
+          "type": "cds.Association",
+          "target": "mav.context.Sources",
+          "keys": [
+            {
+              "ref": [
+                "ID"
+              ]
+            }
+          ]
+        },
+        "matrix": {
+          "type": "cds.Association",
+          "target": "mav.context.RuleMatrices",
+          "keys": [
+            {
+              "ref": [
+                "ID"
+              ]
+            }
+          ]
+        },
+        "payload": {
+          "type": "cds.LargeString"
+        },
+        "scheduledAt": {
+          "type": "cds.Timestamp",
+          "notNull": true
+        },
+        "leaseUntil": {
+          "type": "cds.Timestamp"
+        },
+        "lockedBy": {
+          "type": "cds.String",
+          "length": 64
+        },
+        "attempts": {
+          "type": "cds.Integer",
+          "notNull": true,
+          "default": {
+            "val": 0
+          }
+        },
+        "maxAttempts": {
+          "type": "cds.Integer",
+          "notNull": true,
+          "default": {
+            "val": 3
+          }
+        },
+        "runtimeCapSeconds": {
+          "type": "cds.Integer",
+          "notNull": true,
+          "default": {
+            "val": 300
+          }
+        },
+        "lastError": {
+          "type": "cds.String",
+          "length": 1000
+        },
+        "windowFrom": {
+          "type": "cds.Timestamp"
+        },
+        "windowTo": {
+          "type": "cds.Timestamp"
+        }
+      }
+    },
+    "mav.context.Findings": {
+      "kind": "entity",
+      "@assert.unique.eventRuleMatrix": [
+        {
+          "=": "event"
+        },
+        {
+          "=": "rule"
+        },
+        {
+          "=": "matrix"
+        }
+      ],
+      "includes": [
+        "cuid"
+      ],
+      "elements": {
+        "ID": {
+          "key": true,
+          "type": "cds.UUID"
+        },
+        "event": {
+          "type": "cds.Association",
+          "target": "mav.context.Events",
+          "keys": [
+            {
+              "ref": [
+                "ID"
+              ]
+            }
+          ],
+          "notNull": true
+        },
+        "rule": {
+          "type": "cds.Association",
+          "target": "mav.context.Rules",
+          "keys": [
+            {
+              "ref": [
+                "ID"
+              ]
+            }
+          ],
+          "notNull": true
+        },
+        "matrix": {
+          "type": "cds.Association",
+          "target": "mav.context.RuleMatrices",
+          "keys": [
+            {
+              "ref": [
+                "ID"
+              ]
+            }
+          ]
+        },
+        "versionNo": {
+          "type": "cds.Integer",
+          "notNull": true
+        },
+        "criticality": {
+          "type": "mav.context.Criticality",
+          "length": 10,
+          "notNull": true
+        },
+        "status": {
+          "type": "mav.context.FindingStatus",
+          "length": 12,
+          "notNull": true,
+          "default": {
+            "val": "NEW"
+          }
+        },
+        "detectedAt": {
+          "type": "cds.Timestamp",
+          "notNull": true
+        },
+        "notification": {
+          "type": "cds.Association",
+          "target": "mav.context.Notifications",
+          "keys": [
+            {
+              "ref": [
+                "ID"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "mav.context.Notifications": {
+      "kind": "entity",
+      "includes": [
+        "cuid"
+      ],
+      "elements": {
+        "ID": {
+          "key": true,
+          "type": "cds.UUID"
+        },
+        "status": {
+          "type": "mav.context.NotificationStatus",
+          "length": 16,
+          "notNull": true,
+          "default": {
+            "val": "PENDING"
+          }
+        },
+        "channel": {
+          "type": "mav.context.ChannelType",
+          "length": 16,
+          "notNull": true,
+          "default": {
+            "val": "SMTP_CENTRAL"
+          }
+        },
+        "matrix": {
+          "type": "cds.Association",
+          "target": "mav.context.RuleMatrices",
+          "keys": [
+            {
+              "ref": [
+                "ID"
+              ]
+            }
+          ]
+        },
+        "recipients": {
+          "type": "cds.String",
+          "length": 1000,
+          "notNull": true
+        },
+        "findingCount": {
+          "type": "cds.Integer",
+          "notNull": true,
+          "default": {
+            "val": 0
+          }
+        },
+        "deliveryId": {
+          "type": "cds.String",
+          "length": 255
+        },
+        "reason": {
+          "type": "cds.String",
+          "length": 500
+        },
+        "sentAt": {
+          "type": "cds.Timestamp"
+        },
+        "createdAt": {
+          "@cds.on.insert": {
+            "=": "$now"
+          },
+          "type": "cds.Timestamp"
+        },
+        "findings": {
+          "type": "cds.Composition",
+          "cardinality": {
+            "max": "*"
+          },
+          "target": "mav.context.Findings",
+          "on": [
+            {
+              "ref": [
+                "findings",
+                "notification"
+              ]
+            },
+            "=",
+            {
+              "ref": [
+                "$self"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "mav.context.CooldownStates": {
+      "kind": "entity",
+      "elements": {
+        "rule": {
+          "key": true,
+          "type": "cds.Association",
+          "target": "mav.context.Rules",
+          "keys": [
+            {
+              "ref": [
+                "ID"
+              ]
+            }
+          ]
+        },
+        "source": {
+          "key": true,
+          "type": "cds.Association",
+          "target": "mav.context.Sources",
+          "keys": [
+            {
+              "ref": [
+                "ID"
+              ]
+            }
+          ]
+        },
+        "matrix": {
+          "key": true,
+          "type": "cds.Association",
+          "target": "mav.context.RuleMatrices",
+          "keys": [
+            {
+              "ref": [
+                "ID"
+              ]
+            }
+          ]
+        },
+        "suppressUntil": {
+          "type": "cds.Timestamp",
+          "notNull": true
+        }
+      }
+    },
+    "mav.context.AggregateStates": {
+      "kind": "entity",
+      "elements": {
+        "matrix": {
+          "key": true,
+          "type": "cds.Association",
+          "target": "mav.context.RuleMatrices",
+          "keys": [
+            {
+              "ref": [
+                "ID"
+              ]
+            }
+          ]
+        },
+        "rule": {
+          "key": true,
+          "type": "cds.Association",
+          "target": "mav.context.Rules",
+          "keys": [
+            {
+              "ref": [
+                "ID"
+              ]
+            }
+          ]
+        },
+        "windowStart": {
+          "key": true,
+          "type": "cds.Timestamp"
+        },
+        "groupHash": {
+          "key": true,
+          "type": "cds.String",
+          "length": 64
+        },
+        "count": {
+          "type": "cds.Integer",
+          "notNull": true,
+          "default": {
+            "val": 0
+          }
+        },
+        "distinctJson": {
+          "type": "cds.LargeString"
+        },
+        "fired": {
+          "type": "cds.Boolean",
+          "notNull": true,
+          "default": {
+            "val": false
+          }
+        },
+        "lastEventAt": {
+          "type": "cds.Timestamp"
+        }
+      }
+    },
+    "mav.context.AggregateContributions": {
+      "kind": "entity",
+      "elements": {
+        "matrix": {
+          "key": true,
+          "type": "cds.Association",
+          "target": "mav.context.RuleMatrices",
+          "keys": [
+            {
+              "ref": [
+                "ID"
+              ]
+            }
+          ]
+        },
+        "rule": {
+          "key": true,
+          "type": "cds.Association",
+          "target": "mav.context.Rules",
+          "keys": [
+            {
+              "ref": [
+                "ID"
+              ]
+            }
+          ]
+        },
+        "event": {
+          "key": true,
+          "type": "cds.Association",
+          "target": "mav.context.Events",
+          "keys": [
+            {
+              "ref": [
+                "ID"
+              ]
+            }
+          ]
+        },
+        "windowStart": {
+          "type": "cds.Timestamp",
+          "notNull": true
+        },
+        "groupHash": {
+          "type": "cds.String",
+          "length": 64,
+          "notNull": true
+        },
+        "recordedAt": {
+          "type": "cds.Timestamp",
+          "notNull": true
+        }
+      }
+    },
+    "mav.context.ClassifyLeases": {
+      "kind": "entity",
+      "elements": {
+        "source": {
+          "key": true,
+          "type": "cds.Association",
+          "target": "mav.context.Sources",
+          "keys": [
+            {
+              "ref": [
+                "ID"
+              ]
+            }
+          ]
+        },
+        "holder": {
+          "type": "cds.String",
+          "length": 36,
+          "notNull": true
+        },
+        "leaseUntil": {
+          "type": "cds.Timestamp",
+          "notNull": true
+        }
+      }
+    },
+    "mav.context.NotificationTemplates": {
+      "kind": "entity",
+      "includes": [
+        "managed"
+      ],
+      "elements": {
+        "createdAt": {
+          "@cds.on.insert": {
+            "=": "$now"
+          },
+          "@UI.HiddenFilter": true,
+          "@UI.ExcludeFromNavigationContext": true,
+          "@Core.Immutable": true,
+          "@title": "{i18n>CreatedAt}",
+          "@readonly": true,
+          "type": "cds.Timestamp"
+        },
+        "createdBy": {
+          "@cds.on.insert": {
+            "=": "$user"
+          },
+          "@UI.HiddenFilter": true,
+          "@UI.ExcludeFromNavigationContext": true,
+          "@Core.Immutable": true,
+          "@title": "{i18n>CreatedBy}",
+          "@readonly": true,
+          "@description": "{i18n>UserID.Description}",
+          "type": "User",
+          "length": 255
+        },
+        "modifiedAt": {
+          "@cds.on.insert": {
+            "=": "$now"
+          },
+          "@cds.on.update": {
+            "=": "$now"
+          },
+          "@UI.HiddenFilter": true,
+          "@UI.ExcludeFromNavigationContext": true,
+          "@title": "{i18n>ChangedAt}",
+          "@readonly": true,
+          "type": "cds.Timestamp"
+        },
+        "modifiedBy": {
+          "@cds.on.insert": {
+            "=": "$user"
+          },
+          "@cds.on.update": {
+            "=": "$user"
+          },
+          "@UI.HiddenFilter": true,
+          "@UI.ExcludeFromNavigationContext": true,
+          "@title": "{i18n>ChangedBy}",
+          "@readonly": true,
+          "@description": "{i18n>UserID.Description}",
+          "type": "User",
+          "length": 255
+        },
+        "id": {
+          "key": true,
+          "type": "cds.String",
+          "length": 10
+        },
+        "html": {
+          "type": "cds.LargeString",
+          "notNull": true
+        },
+        "version": {
+          "type": "cds.String",
+          "length": 20
+        },
+        "lastSyncAt": {
+          "type": "cds.Timestamp"
+        }
+      }
+    },
+    "mav.context.NotificationSettings": {
+      "kind": "entity",
+      "elements": {
+        "id": {
+          "key": true,
+          "type": "cds.String",
+          "length": 10,
+          "default": {
+            "val": "DEFAULT"
+          }
+        },
+        "digestEnabled": {
+          "type": "cds.Boolean",
+          "notNull": true,
+          "default": {
+            "val": true
+          }
+        },
+        "disabledBy": {
+          "type": "cds.String",
+          "length": 255
+        },
+        "disabledAt": {
+          "type": "cds.Timestamp"
+        },
+        "templateMode": {
+          "type": "cds.String",
+          "length": 10,
+          "notNull": true,
+          "default": {
+            "val": "MANAGED"
+          }
+        }
+      }
+    },
+    "mav.context.ArtifactType": {
+      "kind": "type",
+      "type": "cds.String",
+      "length": 20,
+      "enum": {
+        "EVIDENCE_XLSX": {
+          "val": "EVIDENCE_XLSX"
+        },
+        "CORPUS_NDJSON": {
+          "val": "CORPUS_NDJSON"
+        },
+        "ARCHIVE_NDJSON": {
+          "val": "ARCHIVE_NDJSON"
+        }
+      }
+    },
+    "mav.context.ArchiveSettings": {
+      "kind": "entity",
+      "elements": {
+        "id": {
+          "key": true,
+          "type": "cds.String",
+          "length": 10,
+          "default": {
+            "val": "DEFAULT"
+          }
+        },
+        "mode": {
+          "type": "cds.String",
+          "length": 20,
+          "notNull": true,
+          "default": {
+            "val": "PROVIDER"
+          }
+        },
+        "destinationName": {
+          "type": "cds.String",
+          "length": 200
+        },
+        "changedBy": {
+          "type": "cds.String",
+          "length": 255
+        },
+        "changedAt": {
+          "type": "cds.Timestamp"
+        }
+      }
+    },
+    "mav.context.ExtractionStatus": {
+      "kind": "type",
+      "type": "cds.String",
+      "length": 10,
+      "enum": {
+        "QUEUED": {
+          "val": "QUEUED"
+        },
+        "RUNNING": {
+          "val": "RUNNING"
+        },
+        "COMPLETED": {
+          "val": "COMPLETED"
+        },
+        "FAILED": {
+          "val": "FAILED"
+        }
+      }
+    },
+    "mav.context.ObjectStatus": {
+      "kind": "type",
+      "type": "cds.String",
+      "length": 10,
+      "enum": {
+        "PENDING": {
+          "val": "PENDING"
+        },
+        "STORED": {
+          "val": "STORED"
+        },
+        "EXPIRED": {
+          "val": "EXPIRED"
+        }
+      }
+    },
+    "mav.context.Extractions": {
+      "kind": "entity",
+      "includes": [
+        "cuid",
+        "managed"
+      ],
+      "elements": {
+        "ID": {
+          "key": true,
+          "type": "cds.UUID"
+        },
+        "createdAt": {
+          "@cds.on.insert": {
+            "=": "$now"
+          },
+          "@UI.HiddenFilter": true,
+          "@UI.ExcludeFromNavigationContext": true,
+          "@Core.Immutable": true,
+          "@title": "{i18n>CreatedAt}",
+          "@readonly": true,
+          "type": "cds.Timestamp"
+        },
+        "createdBy": {
+          "@cds.on.insert": {
+            "=": "$user"
+          },
+          "@UI.HiddenFilter": true,
+          "@UI.ExcludeFromNavigationContext": true,
+          "@Core.Immutable": true,
+          "@title": "{i18n>CreatedBy}",
+          "@readonly": true,
+          "@description": "{i18n>UserID.Description}",
+          "type": "User",
+          "length": 255
+        },
+        "modifiedAt": {
+          "@cds.on.insert": {
+            "=": "$now"
+          },
+          "@cds.on.update": {
+            "=": "$now"
+          },
+          "@UI.HiddenFilter": true,
+          "@UI.ExcludeFromNavigationContext": true,
+          "@title": "{i18n>ChangedAt}",
+          "@readonly": true,
+          "type": "cds.Timestamp"
+        },
+        "modifiedBy": {
+          "@cds.on.insert": {
+            "=": "$user"
+          },
+          "@cds.on.update": {
+            "=": "$user"
+          },
+          "@UI.HiddenFilter": true,
+          "@UI.ExcludeFromNavigationContext": true,
+          "@title": "{i18n>ChangedBy}",
+          "@readonly": true,
+          "@description": "{i18n>UserID.Description}",
+          "type": "User",
+          "length": 255
+        },
+        "source": {
+          "type": "cds.Association",
+          "target": "mav.context.Sources",
+          "keys": [
+            {
+              "ref": [
+                "ID"
+              ]
+            }
+          ]
+        },
+        "matrix": {
+          "type": "cds.Association",
+          "target": "mav.context.RuleMatrices",
+          "keys": [
+            {
+              "ref": [
+                "ID"
+              ]
+            }
+          ]
+        },
+        "criticality": {
+          "type": "mav.context.Criticality",
+          "length": 10
+        },
+        "windowFrom": {
+          "type": "cds.Timestamp",
+          "notNull": true
+        },
+        "windowTo": {
+          "type": "cds.Timestamp",
+          "notNull": true
+        },
+        "status": {
+          "type": "mav.context.ExtractionStatus",
+          "length": 10,
+          "notNull": true,
+          "default": {
+            "val": "QUEUED"
+          }
+        },
+        "requestedBy": {
+          "type": "cds.String",
+          "length": 255
+        },
+        "eventCount": {
+          "type": "cds.Integer",
+          "notNull": true,
+          "default": {
+            "val": 0
+          }
+        },
+        "findingCount": {
+          "type": "cds.Integer",
+          "notNull": true,
+          "default": {
+            "val": 0
+          }
+        },
+        "xlsxParts": {
+          "type": "cds.Integer",
+          "notNull": true,
+          "default": {
+            "val": 0
+          }
+        },
+        "xlsxOmittedReason": {
+          "type": "cds.String",
+          "length": 500
+        },
+        "error": {
+          "type": "cds.String",
+          "length": 1000
+        },
+        "objects": {
+          "type": "cds.Association",
+          "cardinality": {
+            "max": "*"
+          },
+          "target": "mav.context.ObjectRegistry",
+          "on": [
+            {
+              "ref": [
+                "objects",
+                "extraction"
+              ]
+            },
+            "=",
+            {
+              "ref": [
+                "$self"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "mav.context.ObjectRegistry": {
+      "kind": "entity",
+      "includes": [
+        "cuid",
+        "managed"
+      ],
+      "elements": {
+        "ID": {
+          "key": true,
+          "type": "cds.UUID"
+        },
+        "createdAt": {
+          "@cds.on.insert": {
+            "=": "$now"
+          },
+          "@UI.HiddenFilter": true,
+          "@UI.ExcludeFromNavigationContext": true,
+          "@Core.Immutable": true,
+          "@title": "{i18n>CreatedAt}",
+          "@readonly": true,
+          "type": "cds.Timestamp"
+        },
+        "createdBy": {
+          "@cds.on.insert": {
+            "=": "$user"
+          },
+          "@UI.HiddenFilter": true,
+          "@UI.ExcludeFromNavigationContext": true,
+          "@Core.Immutable": true,
+          "@title": "{i18n>CreatedBy}",
+          "@readonly": true,
+          "@description": "{i18n>UserID.Description}",
+          "type": "User",
+          "length": 255
+        },
+        "modifiedAt": {
+          "@cds.on.insert": {
+            "=": "$now"
+          },
+          "@cds.on.update": {
+            "=": "$now"
+          },
+          "@UI.HiddenFilter": true,
+          "@UI.ExcludeFromNavigationContext": true,
+          "@title": "{i18n>ChangedAt}",
+          "@readonly": true,
+          "type": "cds.Timestamp"
+        },
+        "modifiedBy": {
+          "@cds.on.insert": {
+            "=": "$user"
+          },
+          "@cds.on.update": {
+            "=": "$user"
+          },
+          "@UI.HiddenFilter": true,
+          "@UI.ExcludeFromNavigationContext": true,
+          "@title": "{i18n>ChangedBy}",
+          "@readonly": true,
+          "@description": "{i18n>UserID.Description}",
+          "type": "User",
+          "length": 255
+        },
+        "extraction": {
+          "type": "cds.Association",
+          "target": "mav.context.Extractions",
+          "keys": [
+            {
+              "ref": [
+                "ID"
+              ]
+            }
+          ]
+        },
+        "source": {
+          "type": "cds.Association",
+          "target": "mav.context.Sources",
+          "keys": [
+            {
+              "ref": [
+                "ID"
+              ]
+            }
+          ]
+        },
+        "windowFrom": {
+          "type": "cds.Timestamp"
+        },
+        "windowTo": {
+          "type": "cds.Timestamp"
+        },
+        "recordCount": {
+          "type": "cds.Integer"
+        },
+        "artifactType": {
+          "type": "mav.context.ArtifactType",
+          "length": 20,
+          "notNull": true
+        },
+        "part": {
+          "type": "cds.Integer",
+          "notNull": true,
+          "default": {
+            "val": 1
+          }
+        },
+        "objectKey": {
+          "type": "cds.String",
+          "length": 500,
+          "notNull": true
+        },
+        "sizeBytes": {
+          "type": "cds.Integer64"
+        },
+        "sha256": {
+          "type": "cds.String",
+          "length": 64
+        },
+        "status": {
+          "type": "mav.context.ObjectStatus",
+          "length": 10,
+          "notNull": true,
+          "default": {
+            "val": "PENDING"
+          }
+        },
+        "expiresAt": {
+          "type": "cds.Timestamp",
+          "notNull": true
+        },
+        "accesses": {
+          "type": "cds.Association",
+          "cardinality": {
+            "max": "*"
+          },
+          "target": "mav.context.ObjectAccessLog",
+          "on": [
+            {
+              "ref": [
+                "accesses",
+                "registry"
+              ]
+            },
+            "=",
+            {
+              "ref": [
+                "$self"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "mav.context.ObjectAccessLog": {
+      "kind": "entity",
+      "includes": [
+        "cuid"
+      ],
+      "elements": {
+        "ID": {
+          "key": true,
+          "type": "cds.UUID"
+        },
+        "registry": {
+          "type": "cds.Association",
+          "target": "mav.context.ObjectRegistry",
+          "keys": [
+            {
+              "ref": [
+                "ID"
+              ]
+            }
+          ],
+          "notNull": true
+        },
+        "emittedAt": {
+          "type": "cds.Timestamp",
+          "notNull": true
+        },
+        "emittedBy": {
+          "type": "cds.String",
+          "length": 255
+        },
+        "ttlSeconds": {
+          "type": "cds.Integer",
+          "notNull": true
+        }
+      }
+    },
+    "mav.context.ConsumptionCounters": {
+      "kind": "entity",
+      "elements": {
+        "period": {
+          "key": true,
+          "type": "cds.String",
+          "length": 7
+        },
+        "metric": {
+          "key": true,
+          "type": "cds.String",
+          "length": 30
+        },
+        "value": {
+          "type": "cds.Integer64",
+          "notNull": true,
+          "default": {
+            "val": 0
+          }
+        }
+      }
+    },
+    "mav.context.AiConsumptionCounters": {
+      "kind": "entity",
+      "elements": {
+        "period": {
+          "key": true,
+          "type": "cds.String",
+          "length": 7
+        },
+        "operation": {
+          "key": true,
+          "type": "cds.String",
+          "length": 40
+        },
+        "model": {
+          "key": true,
+          "type": "cds.String",
+          "length": 60
+        },
+        "operationGroup": {
+          "type": "cds.String",
+          "length": 12,
+          "notNull": true
+        },
+        "calls": {
+          "type": "cds.Integer64",
+          "notNull": true,
+          "default": {
+            "val": 0
+          }
+        },
+        "promptTokens": {
+          "type": "cds.Integer64",
+          "notNull": true,
+          "default": {
+            "val": 0
+          }
+        },
+        "completionTokens": {
+          "type": "cds.Integer64",
+          "notNull": true,
+          "default": {
+            "val": 0
+          }
+        },
+        "totalTokens": {
+          "type": "cds.Integer64",
+          "notNull": true,
+          "default": {
+            "val": 0
+          }
+        }
+      }
+    },
+    "mav.context.AiTraces": {
+      "kind": "entity",
+      "@assert.unique.cache": [
+        {
+          "=": "finding"
+        },
+        {
+          "=": "promptId"
+        },
+        {
+          "=": "promptVersion"
+        },
+        {
+          "=": "contextHash"
+        },
+        {
+          "=": "cacheKey"
+        },
+        {
+          "=": "locale"
+        }
+      ],
+      "includes": [
+        "cuid"
+      ],
+      "elements": {
+        "ID": {
+          "key": true,
+          "type": "cds.UUID"
+        },
+        "finding": {
+          "type": "cds.Association",
+          "target": "mav.context.Findings",
+          "keys": [
+            {
+              "ref": [
+                "ID"
+              ]
+            }
+          ]
+        },
+        "conversation": {
+          "type": "cds.Association",
+          "target": "mav.context.AiConversations",
+          "keys": [
+            {
+              "ref": [
+                "ID"
+              ]
+            }
+          ]
+        },
+        "operation": {
+          "type": "cds.String",
+          "length": 40,
+          "notNull": true
+        },
+        "promptId": {
+          "type": "cds.String",
+          "length": 60,
+          "notNull": true
+        },
+        "promptVersion": {
+          "type": "cds.String",
+          "length": 10,
+          "notNull": true
+        },
+        "model": {
+          "type": "cds.String",
+          "length": 60,
+          "notNull": true
+        },
+        "contextHash": {
+          "type": "cds.String",
+          "length": 64,
+          "notNull": true
+        },
+        "cacheKey": {
+          "type": "cds.String",
+          "length": 64
+        },
+        "maskingProfile": {
+          "type": "cds.String",
+          "length": 20,
+          "notNull": true
+        },
+        "locale": {
+          "type": "cds.String",
+          "length": 5,
+          "notNull": true
+        },
+        "outcome": {
+          "type": "cds.String",
+          "length": 12,
+          "notNull": true
+        },
+        "output": {
+          "type": "cds.LargeString"
+        },
+        "anchors": {
+          "type": "cds.LargeString"
+        },
+        "plan": {
+          "type": "cds.LargeString"
+        },
+        "plannerOutcome": {
+          "type": "cds.String",
+          "length": 12
+        },
+        "promptTokens": {
+          "type": "cds.Integer"
+        },
+        "completionTokens": {
+          "type": "cds.Integer"
+        },
+        "durationMs": {
+          "type": "cds.Integer"
+        },
+        "truncated": {
+          "type": "cds.Boolean",
+          "default": {
+            "val": false
+          }
+        },
+        "createdBy": {
+          "type": "cds.String",
+          "length": 255,
+          "notNull": true
+        },
+        "createdAt": {
+          "type": "cds.Timestamp",
+          "notNull": true
+        }
+      }
+    },
+    "mav.context.AiConversations": {
+      "kind": "entity",
+      "includes": [
+        "cuid"
+      ],
+      "elements": {
+        "ID": {
+          "key": true,
+          "type": "cds.UUID"
+        },
+        "title": {
+          "type": "cds.String",
+          "length": 120,
+          "notNull": true
+        },
+        "system": {
+          "type": "cds.Association",
+          "target": "mav.context.Systems",
+          "keys": [
+            {
+              "ref": [
+                "ID"
+              ]
+            }
+          ]
+        },
+        "source": {
+          "type": "cds.Association",
+          "target": "mav.context.Sources",
+          "keys": [
+            {
+              "ref": [
+                "ID"
+              ]
+            }
+          ]
+        },
+        "matrix": {
+          "type": "cds.Association",
+          "target": "mav.context.RuleMatrices",
+          "keys": [
+            {
+              "ref": [
+                "ID"
+              ]
+            }
+          ]
+        },
+        "turns": {
+          "type": "cds.Integer",
+          "notNull": true,
+          "default": {
+            "val": 0
+          }
+        },
+        "lastAt": {
+          "type": "cds.Timestamp",
+          "notNull": true
+        },
+        "createdBy": {
+          "type": "cds.String",
+          "length": 255,
+          "notNull": true
+        },
+        "createdAt": {
+          "type": "cds.Timestamp",
+          "notNull": true
+        },
+        "branchOf": {
+          "type": "cds.Association",
+          "target": "mav.context.AiConversations",
+          "keys": [
+            {
+              "ref": [
+                "ID"
+              ]
+            }
+          ]
+        },
+        "branchContext": {
+          "type": "cds.LargeString"
+        }
+      }
+    },
+    "mav.context.AiMessages": {
+      "kind": "entity",
+      "@assert.unique.ordem": [
+        {
+          "=": "conversation"
+        },
+        {
+          "=": "seq"
+        }
+      ],
+      "@assert.unique.turno": [
+        {
+          "=": "clientTurnId"
+        }
+      ],
+      "includes": [
+        "cuid"
+      ],
+      "elements": {
+        "ID": {
+          "key": true,
+          "type": "cds.UUID"
+        },
+        "conversation": {
+          "type": "cds.Association",
+          "target": "mav.context.AiConversations",
+          "keys": [
+            {
+              "ref": [
+                "ID"
+              ]
+            }
+          ],
+          "notNull": true
+        },
+        "seq": {
+          "type": "cds.Integer",
+          "notNull": true
+        },
+        "role": {
+          "type": "cds.String",
+          "length": 10,
+          "notNull": true
+        },
+        "content": {
+          "type": "cds.LargeString"
+        },
+        "trace": {
+          "type": "cds.Association",
+          "target": "mav.context.AiTraces",
+          "keys": [
+            {
+              "ref": [
+                "ID"
+              ]
+            }
+          ]
+        },
+        "clientTurnId": {
+          "type": "cds.UUID"
+        },
+        "createdAt": {
+          "type": "cds.Timestamp",
+          "notNull": true
+        }
+      }
+    },
+    "Language": {
+      "kind": "type",
+      "@title": "{i18n>Language}",
+      "@description": "{i18n>LanguageCode.Description}",
+      "type": "cds.Association",
+      "target": "sap.common.Languages",
+      "keys": [
+        {
+          "ref": [
+            "code"
+          ]
+        }
+      ]
+    },
+    "Currency": {
+      "kind": "type",
+      "@title": "{i18n>Currency}",
+      "@description": "{i18n>CurrencyCode.Description}",
+      "type": "cds.Association",
+      "target": "sap.common.Currencies",
+      "keys": [
+        {
+          "ref": [
+            "code"
+          ]
+        }
+      ]
+    },
+    "Country": {
+      "kind": "type",
+      "@title": "{i18n>Country}",
+      "@description": "{i18n>CountryCode.Description}",
+      "type": "cds.Association",
+      "target": "sap.common.Countries",
+      "keys": [
+        {
+          "ref": [
+            "code"
+          ]
+        }
+      ]
+    },
+    "Timezone": {
+      "kind": "type",
+      "type": "cds.Association",
+      "target": "sap.common.Timezones",
+      "keys": [
+        {
+          "ref": [
+            "code"
+          ]
+        }
+      ]
+    },
+    "sap.common": {
+      "kind": "context"
+    },
+    "sap.common.Locale": {
+      "kind": "type",
+      "@title": "{i18n>LanguageCode}",
+      "type": "cds.String",
+      "length": 14
+    },
+    "sap.common.Languages": {
+      "kind": "entity",
+      "@cds.autoexpose": true,
+      "@cds.persistence.skip": "if-unused",
+      "@UI.Identification": [
+        {
+          "Value": {
+            "=": "name"
+          }
+        }
+      ],
+      "@cds.odata.valuelist": true,
+      "includes": [
+        "sap.common.CodeList"
+      ],
+      "elements": {
+        "name": {
+          "@title": "{i18n>Name}",
+          "localized": true,
+          "type": "cds.String",
+          "length": 255
+        },
+        "descr": {
+          "@title": "{i18n>Description}",
+          "localized": true,
+          "type": "cds.String",
+          "length": 1000
+        },
+        "code": {
+          "@Common.Text": {
+            "=": "name"
+          },
+          "@title": "{i18n>LanguageCode}",
+          "key": true,
+          "type": "sap.common.Locale",
+          "length": 14
+        },
+        "texts": {
+          "type": "cds.Composition",
+          "cardinality": {
+            "max": "*"
+          },
+          "target": "sap.common.Languages.texts",
+          "on": [
+            {
+              "ref": [
+                "texts",
+                "code"
+              ]
+            },
+            "=",
+            {
+              "ref": [
+                "code"
+              ]
+            }
+          ]
+        },
+        "localized": {
+          "type": "cds.Association",
+          "target": "sap.common.Languages.texts",
+          "on": [
+            {
+              "ref": [
+                "localized",
+                "code"
+              ]
+            },
+            "=",
+            {
+              "ref": [
+                "code"
+              ]
+            },
+            "and",
+            {
+              "ref": [
+                "localized",
+                "locale"
+              ]
+            },
+            "=",
+            {
+              "ref": [
+                "$user",
+                "locale"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "sap.common.Countries": {
+      "kind": "entity",
+      "@cds.autoexpose": true,
+      "@cds.persistence.skip": "if-unused",
+      "@UI.Identification": [
+        {
+          "Value": {
+            "=": "name"
+          }
+        }
+      ],
+      "@cds.odata.valuelist": true,
+      "includes": [
+        "sap.common.CodeList"
+      ],
+      "elements": {
+        "name": {
+          "@title": "{i18n>Name}",
+          "localized": true,
+          "type": "cds.String",
+          "length": 255
+        },
+        "descr": {
+          "@title": "{i18n>Description}",
+          "localized": true,
+          "type": "cds.String",
+          "length": 1000
+        },
+        "code": {
+          "@title": "{i18n>CountryCode}",
+          "@Common.Text": {
+            "=": "name"
+          },
+          "key": true,
+          "type": "cds.String",
+          "length": 3
+        },
+        "texts": {
+          "type": "cds.Composition",
+          "cardinality": {
+            "max": "*"
+          },
+          "target": "sap.common.Countries.texts",
+          "on": [
+            {
+              "ref": [
+                "texts",
+                "code"
+              ]
+            },
+            "=",
+            {
+              "ref": [
+                "code"
+              ]
+            }
+          ]
+        },
+        "localized": {
+          "type": "cds.Association",
+          "target": "sap.common.Countries.texts",
+          "on": [
+            {
+              "ref": [
+                "localized",
+                "code"
+              ]
+            },
+            "=",
+            {
+              "ref": [
+                "code"
+              ]
+            },
+            "and",
+            {
+              "ref": [
+                "localized",
+                "locale"
+              ]
+            },
+            "=",
+            {
+              "ref": [
+                "$user",
+                "locale"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "sap.common.Currencies": {
+      "kind": "entity",
+      "@cds.autoexpose": true,
+      "@cds.persistence.skip": "if-unused",
+      "@UI.Identification": [
+        {
+          "Value": {
+            "=": "name"
+          }
+        }
+      ],
+      "@cds.odata.valuelist": true,
+      "includes": [
+        "sap.common.CodeList"
+      ],
+      "elements": {
+        "name": {
+          "@title": "{i18n>Name}",
+          "localized": true,
+          "type": "cds.String",
+          "length": 255
+        },
+        "descr": {
+          "@title": "{i18n>Description}",
+          "localized": true,
+          "type": "cds.String",
+          "length": 1000
+        },
+        "code": {
+          "@title": "{i18n>CurrencyCode}",
+          "@Common.Text": {
+            "=": "name"
+          },
+          "key": true,
+          "type": "cds.String",
+          "length": 3
+        },
+        "symbol": {
+          "@title": "{i18n>CurrencySymbol}",
+          "type": "cds.String",
+          "length": 5
+        },
+        "minorUnit": {
+          "@title": "{i18n>CurrencyMinorUnit}",
+          "type": "cds.Int16"
+        },
+        "texts": {
+          "type": "cds.Composition",
+          "cardinality": {
+            "max": "*"
+          },
+          "target": "sap.common.Currencies.texts",
+          "on": [
+            {
+              "ref": [
+                "texts",
+                "code"
+              ]
+            },
+            "=",
+            {
+              "ref": [
+                "code"
+              ]
+            }
+          ]
+        },
+        "localized": {
+          "type": "cds.Association",
+          "target": "sap.common.Currencies.texts",
+          "on": [
+            {
+              "ref": [
+                "localized",
+                "code"
+              ]
+            },
+            "=",
+            {
+              "ref": [
+                "code"
+              ]
+            },
+            "and",
+            {
+              "ref": [
+                "localized",
+                "locale"
+              ]
+            },
+            "=",
+            {
+              "ref": [
+                "$user",
+                "locale"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "sap.common.Timezones": {
+      "kind": "entity",
+      "@cds.autoexpose": true,
+      "@cds.persistence.skip": "if-unused",
+      "@UI.Identification": [
+        {
+          "Value": {
+            "=": "name"
+          }
+        }
+      ],
+      "@cds.odata.valuelist": true,
+      "includes": [
+        "sap.common.CodeList"
+      ],
+      "elements": {
+        "name": {
+          "@title": "{i18n>Name}",
+          "localized": true,
+          "type": "cds.String",
+          "length": 255
+        },
+        "descr": {
+          "@title": "{i18n>Description}",
+          "localized": true,
+          "type": "cds.String",
+          "length": 1000
+        },
+        "code": {
+          "@title": "{i18n>TimeZoneCode}",
+          "key": true,
+          "type": "cds.String",
+          "length": 100
+        },
+        "texts": {
+          "type": "cds.Composition",
+          "cardinality": {
+            "max": "*"
+          },
+          "target": "sap.common.Timezones.texts",
+          "on": [
+            {
+              "ref": [
+                "texts",
+                "code"
+              ]
+            },
+            "=",
+            {
+              "ref": [
+                "code"
+              ]
+            }
+          ]
+        },
+        "localized": {
+          "type": "cds.Association",
+          "target": "sap.common.Timezones.texts",
+          "on": [
+            {
+              "ref": [
+                "localized",
+                "code"
+              ]
+            },
+            "=",
+            {
+              "ref": [
+                "code"
+              ]
+            },
+            "and",
+            {
+              "ref": [
+                "localized",
+                "locale"
+              ]
+            },
+            "=",
+            {
+              "ref": [
+                "$user",
+                "locale"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "sap.common.CodeList": {
+      "kind": "aspect",
+      "@cds.autoexpose": true,
+      "@cds.persistence.skip": "if-unused",
+      "@UI.Identification": [
+        {
+          "Value": {
+            "=": "name"
+          }
+        }
+      ],
+      "@cds.odata.valuelist": true,
+      "elements": {
+        "name": {
+          "@title": "{i18n>Name}",
+          "localized": true,
+          "type": "cds.String",
+          "length": 255
+        },
+        "descr": {
+          "@title": "{i18n>Description}",
+          "localized": true,
+          "type": "cds.String",
+          "length": 1000
+        }
+      }
+    },
+    "sap.common.TextsAspect": {
+      "kind": "aspect",
+      "elements": {
+        "locale": {
+          "@title": "{i18n>LanguageCode}",
+          "key": true,
+          "type": "sap.common.Locale",
+          "length": 14
+        }
+      }
+    },
+    "sap.common.FlowHistory": {
+      "kind": "aspect",
+      "@cds.persistence.skip": "if-unused",
+      "elements": {
+        "transitions_": {
+          "@odata.draft.enabled": false,
+          "type": "cds.Composition",
+          "cardinality": {
+            "max": "*"
+          },
+          "targetAspect": {
+            "elements": {
+              "timestamp": {
+                "@cds.on.insert": {
+                  "=": "$now"
+                },
+                "@UI.HiddenFilter": true,
+                "@UI.ExcludeFromNavigationContext": true,
+                "@Core.Immutable": true,
+                "@title": "{i18n>CreatedAt}",
+                "@readonly": true,
+                "key": true,
+                "type": {
+                  "ref": [
+                    "managed",
+                    "createdAt"
+                  ]
+                }
+              },
+              "user": {
+                "@cds.on.insert": {
+                  "=": "$user"
+                },
+                "@UI.HiddenFilter": true,
+                "@UI.ExcludeFromNavigationContext": true,
+                "@Core.Immutable": true,
+                "@title": "{i18n>CreatedBy}",
+                "@readonly": true,
+                "@description": "{i18n>UserID.Description}",
+                "type": {
+                  "ref": [
+                    "managed",
+                    "createdBy"
+                  ]
+                },
+                "length": 255
+              },
+              "status": {
+                "type": "cds.String"
+              },
+              "comment": {
+                "type": "cds.String"
+              }
+            }
+          }
+        }
+      }
+    },
+    "cuid": {
+      "kind": "aspect",
+      "elements": {
+        "ID": {
+          "key": true,
+          "type": "cds.UUID"
+        }
+      }
+    },
+    "managed": {
+      "kind": "aspect",
+      "elements": {
+        "createdAt": {
+          "@cds.on.insert": {
+            "=": "$now"
+          },
+          "@UI.HiddenFilter": true,
+          "@UI.ExcludeFromNavigationContext": true,
+          "@Core.Immutable": true,
+          "@title": "{i18n>CreatedAt}",
+          "@readonly": true,
+          "type": "cds.Timestamp"
+        },
+        "createdBy": {
+          "@cds.on.insert": {
+            "=": "$user"
+          },
+          "@UI.HiddenFilter": true,
+          "@UI.ExcludeFromNavigationContext": true,
+          "@Core.Immutable": true,
+          "@title": "{i18n>CreatedBy}",
+          "@readonly": true,
+          "@description": "{i18n>UserID.Description}",
+          "type": "User",
+          "length": 255
+        },
+        "modifiedAt": {
+          "@cds.on.insert": {
+            "=": "$now"
+          },
+          "@cds.on.update": {
+            "=": "$now"
+          },
+          "@UI.HiddenFilter": true,
+          "@UI.ExcludeFromNavigationContext": true,
+          "@title": "{i18n>ChangedAt}",
+          "@readonly": true,
+          "type": "cds.Timestamp"
+        },
+        "modifiedBy": {
+          "@cds.on.insert": {
+            "=": "$user"
+          },
+          "@cds.on.update": {
+            "=": "$user"
+          },
+          "@UI.HiddenFilter": true,
+          "@UI.ExcludeFromNavigationContext": true,
+          "@title": "{i18n>ChangedBy}",
+          "@readonly": true,
+          "@description": "{i18n>UserID.Description}",
+          "type": "User",
+          "length": 255
+        }
+      }
+    },
+    "temporal": {
+      "kind": "aspect",
+      "elements": {
+        "validFrom": {
+          "@cds.valid.from": true,
+          "type": "cds.Timestamp"
+        },
+        "validTo": {
+          "@cds.valid.to": true,
+          "type": "cds.Timestamp"
+        }
+      }
+    },
+    "User": {
+      "kind": "type",
+      "@title": "{i18n>UserID}",
+      "@description": "{i18n>UserID.Description}",
+      "type": "cds.String",
+      "length": 255
+    },
+    "sap.common.Languages.texts": {
+      "kind": "entity",
+      "@odata.draft.enabled": false,
+      "includes": [
+        "sap.common.TextsAspect"
+      ],
+      "elements": {
+        "locale": {
+          "@title": "{i18n>LanguageCode}",
+          "key": true,
+          "type": "sap.common.Locale",
+          "length": 14
+        },
+        "name": {
+          "@title": "{i18n>Name}",
+          "localized": null,
+          "type": "cds.String",
+          "length": 255
+        },
+        "descr": {
+          "@title": "{i18n>Description}",
+          "localized": null,
+          "type": "cds.String",
+          "length": 1000
+        },
+        "code": {
+          "@odata.containment.ignore": true,
+          "@Common.Text": {
+            "=": "name"
+          },
+          "@title": "{i18n>LanguageCode}",
+          "key": true,
+          "type": "sap.common.Locale",
+          "length": 14
+        }
+      }
+    },
+    "sap.common.Countries.texts": {
+      "kind": "entity",
+      "@odata.draft.enabled": false,
+      "includes": [
+        "sap.common.TextsAspect"
+      ],
+      "elements": {
+        "locale": {
+          "@title": "{i18n>LanguageCode}",
+          "key": true,
+          "type": "sap.common.Locale",
+          "length": 14
+        },
+        "name": {
+          "@title": "{i18n>Name}",
+          "localized": null,
+          "type": "cds.String",
+          "length": 255
+        },
+        "descr": {
+          "@title": "{i18n>Description}",
+          "localized": null,
+          "type": "cds.String",
+          "length": 1000
+        },
+        "code": {
+          "@odata.containment.ignore": true,
+          "@title": "{i18n>CountryCode}",
+          "@Common.Text": {
+            "=": "name"
+          },
+          "key": true,
+          "type": "cds.String",
+          "length": 3
+        }
+      }
+    },
+    "sap.common.Currencies.texts": {
+      "kind": "entity",
+      "@odata.draft.enabled": false,
+      "includes": [
+        "sap.common.TextsAspect"
+      ],
+      "elements": {
+        "locale": {
+          "@title": "{i18n>LanguageCode}",
+          "key": true,
+          "type": "sap.common.Locale",
+          "length": 14
+        },
+        "name": {
+          "@title": "{i18n>Name}",
+          "localized": null,
+          "type": "cds.String",
+          "length": 255
+        },
+        "descr": {
+          "@title": "{i18n>Description}",
+          "localized": null,
+          "type": "cds.String",
+          "length": 1000
+        },
+        "code": {
+          "@odata.containment.ignore": true,
+          "@title": "{i18n>CurrencyCode}",
+          "@Common.Text": {
+            "=": "name"
+          },
+          "key": true,
+          "type": "cds.String",
+          "length": 3
+        }
+      }
+    },
+    "sap.common.Timezones.texts": {
+      "kind": "entity",
+      "@odata.draft.enabled": false,
+      "includes": [
+        "sap.common.TextsAspect"
+      ],
+      "elements": {
+        "locale": {
+          "@title": "{i18n>LanguageCode}",
+          "key": true,
+          "type": "sap.common.Locale",
+          "length": 14
+        },
+        "name": {
+          "@title": "{i18n>Name}",
+          "localized": null,
+          "type": "cds.String",
+          "length": 255
+        },
+        "descr": {
+          "@title": "{i18n>Description}",
+          "localized": null,
+          "type": "cds.String",
+          "length": 1000
+        },
+        "code": {
+          "@odata.containment.ignore": true,
+          "@title": "{i18n>TimeZoneCode}",
+          "key": true,
+          "type": "cds.String",
+          "length": 100
+        }
+      }
+    }
+  },
+  "meta": {
+    "creator": "CDS Compiler v7.0.3",
+    "compilerCsnFlavor": "inferred",
+    "flavor": "inferred"
+  },
+  "$version": "2.0"
+}
+
+PROCESS_EXIT=0

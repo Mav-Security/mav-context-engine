@@ -63,10 +63,21 @@ async function rejects(promise, expectedCode) {
 (async () => {
   const cds = require('@sap/cds');
 
+  // A maior parte da suíte entra pelo serviço CAP diretamente para manter a
+  // prova rápida. Os casos de fechamento da DT de afinidade também atravessam
+  // HTTP real; o usuário mocked tem exatamente os papéis exigidos pela API.
+  cds.env.requires = cds.env.requires || {};
+  cds.env.requires.auth = {
+    kind: 'mocked',
+    users: { probe: { password: 'probe', roles: ['Viewer', 'Admin', 'TenantAdmin'] } },
+  };
+
+  let test;
   let CAO_BOOT;
   try {
+    test = cds.test(ROOT);
     await Promise.race([
-      cds.test(ROOT),
+      test,
       new Promise((_, rej) => { CAO_BOOT = setTimeout(() => rej(new Error('timeout de boot (90s)')), 90000); }),
     ]);
   } catch (e) {
@@ -92,6 +103,10 @@ async function rejects(promise, expectedCode) {
   // falso verde em todo caso de rejeição.
   const as = (fn) => srv.tx({ user: new cds.User.Privileged() }, fn);
   const call = (action, data) => as((tx) => tx.send(action, data));
+  const httpConfig = { auth: { username: 'probe', password: 'probe' }, headers: { 'accept-language': 'pt-BR' } };
+  const httpGet = (url) => test.get(url, httpConfig);
+  const httpPost = (url, data) => test.post(url, data, httpConfig);
+  const httpPatch = (url, data) => test.patch(url, data, httpConfig);
 
   // ── Fixture ───────────────────────────────────────────────────────────────
   let sourceId;
@@ -215,6 +230,89 @@ async function rejects(promise, expectedCode) {
     // v1 permanece byte a byte como publicada.
     const v1 = await as((tx) => tx.run(SELECT.one.from(RuleVersions).where({ rule_ID: ruleId, versionNo: 1 })));
     assert.strictEqual(JSON.parse(v1.definition).value, 'authentication.failed', 'v1 foi alterada — imutabilidade quebrada');
+  });
+
+  await check('TC-AFN-16: dry-run lista fontes com execução e respeita fonte + afinidade', async () => {
+    const systemId = cds.utils.uuid();
+    const sourceCf = cds.utils.uuid();
+    const sourceSemHistorico = cds.utils.uuid();
+    const jobAudit = cds.utils.uuid();
+    const jobCf = cds.utils.uuid();
+    const eventAudit = cds.utils.uuid();
+    const eventCf = cds.utils.uuid();
+    const now = new Date().toISOString();
+    const definition = JSON.stringify({
+      field: 'eventType', operator: 'EQ', value: 'dryrun.affinity',
+      criticality: 'LOW', cooldownMinutes: 0, notify: false,
+      connectorType: 'AUDITLOG', sources: [],
+    });
+
+    try {
+      await db.run(INSERT.into('mav.context.Systems').entries({
+        ID: systemId, type: 'BTP_SUBACCOUNT', name: 'Sistema do dry-run',
+      }));
+      await db.run(UPDATE('mav.context.Sources').set({
+        system_ID: systemId, connectorType: 'AUDITLOG',
+      }).where({ ID: sourceId }));
+      await db.run(INSERT.into('mav.context.Sources').entries([
+        { ID: sourceCf, system_ID: systemId, destinationName: 'dryrun-cf', connectorType: 'CF_EVENTS', scanEveryMinutes: 60 },
+        { ID: sourceSemHistorico, system_ID: systemId, destinationName: 'dryrun-sem-historico', connectorType: 'AUDITLOG', scanEveryMinutes: 60 },
+      ]));
+      await db.run(INSERT.into('mav.context.Jobs').entries([
+        { ID: jobAudit, kind: 'SCAN', status: 'COMPLETED', source_ID: sourceId, scheduledAt: now, attempts: 1 },
+        { ID: jobCf, kind: 'SCAN', status: 'FAILED', source_ID: sourceCf, scheduledAt: now, attempts: 1 },
+      ]));
+      await db.run(INSERT.into(dbEvents).entries([
+        { ID: eventAudit, source_ID: sourceId, nativeEventId: 'dryrun-afn-audit', payloadHash: 'dryrun-afn-audit', occurredAt: now, normalized: JSON.stringify({ eventType: 'dryrun.affinity' }) },
+        { ID: eventCf, source_ID: sourceCf, nativeEventId: 'dryrun-afn-cf', payloadHash: 'dryrun-afn-cf', occurredAt: now, normalized: JSON.stringify({ eventType: 'dryrun.affinity' }) },
+      ]));
+
+      const options = await call('listDryRunSources', {});
+      const ids = options.map((o) => o.source);
+      assert.ok(ids.includes(sourceId), 'fonte AUDITLOG com execução não apareceu no seletor');
+      assert.ok(ids.includes(sourceCf), 'fonte CF com execução falha não apareceu — FAILED também é histórico');
+      assert.ok(!ids.includes(sourceSemHistorico), 'fonte sem tentativa apareceu no seletor');
+      assert.ok(options.find((o) => o.source === sourceId).label.includes('Sistema do dry-run'),
+        'o rótulo não identifica o sistema escolhido');
+
+      const automatico = await call('dryRunRule', { definition, maxEvents: 5000 });
+      assert.strictEqual(automatico.matched, 1,
+        'sem fonte explícita, a amostra não filtrou o conector incompatível');
+
+      const audit = await call('dryRunRule', { definition, source: sourceId, maxEvents: 5000 });
+      assert.strictEqual(audit.matched, 1, 'a fonte AUDITLOG escolhida não encontrou seu evento');
+
+      const cfIncompativel = await call('dryRunRule', { definition, source: sourceCf, maxEvents: 5000 });
+      assert.deepStrictEqual(
+        { evaluated: cfIncompativel.evaluated, matched: cfIncompativel.matched, truncated: cfIncompativel.truncated },
+        { evaluated: 0, matched: 0, truncated: false },
+        'fonte CF incompatível não foi descartada como o motor descartaria a regra AUDITLOG',
+      );
+
+      // Mesma jornada pelo contrato público: lista carregada na hora e busca
+      // restrita ao sistema/fonte + janela escolhidos pelo operador.
+      const httpOptions = (await httpGet('/main/listDryRunSources()')).data.value;
+      assert.ok(httpOptions.some((o) => o.source === sourceId),
+        'HTTP não devolveu a fonte com histórico que o serviço devolveu');
+      const httpResult = (await httpPost('/main/dryRunRule', {
+        definition,
+        source: sourceId,
+        windowFrom: new Date(Date.parse(now) - 1000).toISOString(),
+        windowTo: new Date(Date.parse(now) + 1000).toISOString(),
+        maxEvents: 5000,
+      })).data;
+      assert.deepStrictEqual(
+        { evaluated: httpResult.evaluated, matched: httpResult.matched, truncated: httpResult.truncated },
+        { evaluated: 1, matched: 1, truncated: false },
+        'HTTP não respeitou a fonte e a janela escolhidas',
+      );
+    } finally {
+      await db.run(DELETE.from('mav.context.Events').where({ ID: { in: [eventAudit, eventCf] } }));
+      await db.run(DELETE.from('mav.context.Jobs').where({ ID: { in: [jobAudit, jobCf] } }));
+      await db.run(DELETE.from('mav.context.Sources').where({ ID: { in: [sourceCf, sourceSemHistorico] } }));
+      await db.run(UPDATE('mav.context.Sources').set({ system_ID: null, connectorType: null }).where({ ID: sourceId }));
+      await db.run(DELETE.from('mav.context.Systems').where({ ID: systemId }));
+    }
   });
 
   await check('TC-F2-7: RuleVersions é imutável pela API (@readonly)', async () => {
@@ -342,6 +440,14 @@ async function rejects(promise, expectedCode) {
     // regra é PACK e protegida, então os dois motivos valem e o que responde é
     // o primeiro, igual no caminho vizinho.
     await rejects(call('UpsertSimpleRule', { ID: target.ID, value: 'outra-coisa' }), 'rule_pack_content_immutable');
+    let httpGuard;
+    try {
+      await httpPatch(`/main/Rules(${target.ID})`, { connectorType: 'CF_EVENTS' });
+    } catch (e) {
+      httpGuard = { status: e.response?.status, code: e.response?.data?.error?.code };
+    }
+    assert.deepStrictEqual(httpGuard, { status: 403, code: 'rule_pack_content_immutable' },
+      'PATCH HTTP da afinidade managed não devolveu o contrato 403 esperado');
     // E o motivo de BASELINE continua vivo pela action, no que é dela:
     await rejects(call('UpsertSimpleRule', { ID: target.ID, enabled: false }), 'rule_baseline_protected');
 

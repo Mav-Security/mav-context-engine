@@ -48,6 +48,7 @@
 const { catalogFields } = require('../rule-attributes');
 const { readPositiveIntEnv } = require('../destinations');
 const promptRegistry = require('./prompt-registry');
+const { extrairJson } = require('./json-response');
 const { orchestrate } = require('./orchestration');
 const { ORDEM: CRITICALITY_ORDER } = require('../criticality');
 
@@ -74,7 +75,7 @@ const SPEC_MAX_ROWS = readPositiveIntEnv('AI_CHAT_SPEC_MAX_ROWS', 50);
 const DEFAULT_PERIOD_DAYS = 30;
 /**
  * Teto de linhas de EXEMPLO do turno. É o único uso que o executor dá ao
- * `limit` do plano (`context-builder-scoped.js`:675 — ele só ESTREITA
+ * `limit` do plano (`context-builder-scoped.js`, `buildScopedContext` — ele só ESTREITA
  * `kExemplos`, nunca alarga além do knob do produto). A agregação não é
  * limitada por ele: o grupo é lido inteiro, porque toda dimensão agregável tem
  * cardinalidade de catálogo. Descrever isto como "linhas de ranking" fazia o
@@ -87,7 +88,7 @@ const MAX_GROUP_BY = 2;
 
 /**
  * A vista de CADASTRO e o teto de linhas POR COLEÇÃO dela — ESPELHO das
- * constantes homônimas do executor (`context-builder-scoped.js`:118-119), no
+ * constantes homônimas do executor (`context-builder-scoped.js`, `INVENTORY_VIEW`/`INVENTORY_MAX_ROWS`), no
  * mesmo regime do `FILTER_OPS`: o plano promete exatamente as linhas que o
  * executor lê. Prometer mais faria o trace registrar um `limit` que a consulta
  * não honra; a paridade dos dois lados é conferida pela bateria.
@@ -97,7 +98,7 @@ const INVENTORY_MAX_ROWS = 50;
 
 /**
  * Operadores de filtro — registry FECHADO, no mesmo regime das vistas, e
- * ESPELHO EXATO do `OPS` do executor (`context-builder-scoped.js`:181), que é
+ * ESPELHO EXATO do `OPS` do executor (`context-builder-scoped.js`, `OPS`), que é
  * quem monta a cláusula: `eq` → `{col: v}`, `ne` → `{col: {'!=': v}}`,
  * `in` → `{col: {in: [...]}}`.
  *
@@ -130,8 +131,9 @@ function deepFreeze(o) {
 
 /**
  * Registry de vistas: o custo é único (declarar campos), e vista nova é
- * REGISTRAR entradas, não escrever código — mesmo regime dos READERS/MAPPERS
- * dos conectores e do `model-policy`.
+ * REGISTRAR entradas e implementar as duas pontas: `validarInventario` aqui
+ * e o ramo `inventario` em `context-builder-scoped.js` mostram a diferença.
+ * Não há geração de consulta a partir de uma entrada isolada do registry.
  *
  * Cada entrada declara três coisas, e a terceira é a que protege o tenant:
  *
@@ -246,7 +248,7 @@ function _clearCatalog() { _atributos = null; }
  * executor descarta o excedente lá na ponta, em silêncio, e o número que chega
  * ao modelo é o do escopo inteiro enquanto o chip da tela diz "filtrado por X".
  *
- * FILTRO (`context-builder-scoped.js`:314-341): `view.dimensions[campo]` é o
+ * FILTRO (`context-builder-scoped.js`, `filtrosDoSpec`): `view.dimensions[campo]` é o
  * ÚNICO caminho de nome→coluna. Duas famílias de nome ficam de fora:
  *
  *   • chave do vocabulário (`actorId`, `ip`, `eventType`…) — mora dentro de
@@ -257,10 +259,10 @@ function _clearCatalog() { _atributos = null; }
  *     e contar no perímetro — a amostra virando base de cálculo, que a regra 2
  *     proíbe;
  *   • `day` — não é coluna, é um BUCKET derivado do timestamp (`bucket:'day'`).
- *     O executor sabe AGRUPAR por dia (:366, série diária por faixa), mas não
+ *     O executor sabe AGRUPAR por dia (`context-builder-scoped.js`, `serieDiaria`), mas não
  *     tem predicado para ele: a janela já é o `period`.
  *
- * AGRUPAMENTO (:362-375): as dimensões declaradas, `day` incluído.
+ * AGRUPAMENTO (`context-builder-scoped.js`, `dimensoesDoSpec`): as dimensões declaradas, `day` incluído.
  */
 function camposFiltraveis(vista) {
   const nomes = new Set();
@@ -315,24 +317,6 @@ function ehEscalar(v) {
 
 // ── planAnalysis: o modelo PROPÕE ──────────────────────────────────────────
 
-/** Tira cerca de markdown e sobras de texto em volta do JSON. */
-function extrairJson(bruto) {
-  const texto = String(bruto || '').trim();
-  if (!texto) return null;
-  const semCerca = texto.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '').trim();
-  const alvo = semCerca.startsWith('{') ? semCerca : (() => {
-    const i = semCerca.indexOf('{');
-    const j = semCerca.lastIndexOf('}');
-    return i >= 0 && j > i ? semCerca.slice(i, j + 1) : null;
-  })();
-  if (!alvo) return null;
-  try {
-    const o = JSON.parse(alvo);
-    return (o && typeof o === 'object' && !Array.isArray(o)) ? o : null;
-  } catch {
-    return null;
-  }
-}
 
 /**
  * Pergunta (JÁ pseudonimizada — P7) → `AnalysisSpec` CRU, ou `null`.
@@ -349,10 +333,9 @@ function extrairJson(bruto) {
  *   - scopeNames  resumo legível do escopo da conversa (objeto ou string)
  *   - cds, db     handles do container do tenant, repassados ao `orchestrate`
  *   - usageOut    out-param OPCIONAL (mesmo molde do `dicionario` do redactor):
- *                 recebe `{promptTokens, completionTokens}` do PLANO. O turno
- *                 paga DUAS gerações e o contrato publicado
- *                 (docs/api/07_IA_Copiloto.md) promete "totais do turno: plano +
- *                 resposta somados" — sem este canal os tokens do planner
+ *                 recebe `{promptTokens, completionTokens}` do planner, incluindo
+ *                 uma retentativa quando ela ocorrer. O turno soma planner,
+ *                 resposta e, no primeiro turno, título; sem este canal os tokens do planner
  *                 sumiriam do `ChatResult` e da aba Desempenho, que é justamente
  *                 a régua criada para vigiar o custo do plano (PLAN §6-R8). O
  *                 metering por operação continua separando as duas linhas.
@@ -364,7 +347,7 @@ async function planAnalysis({ tenant, question, scopeNames, cds, db, usageOut = 
     if (!tenant || typeof question !== 'string' || !question.trim()) return null;
 
     const tpl = promptRegistry.load(PLAN_PROMPT_ID, PLAN_PROMPT_VERSION);
-    // Placeholders do template (`srv/ai/prompts/plan-analysis.v1.md`):
+    // Placeholders do template (`srv/ai/prompts/plan-analysis.v2.md`):
     // `{scope}` e `{question}` no bloco `# user`. Nome desconhecido fica
     // LITERAL no texto (prompt-registry.render) — nunca vaza valor errado.
     const escopo = (scopeNames && typeof scopeNames === 'object')
@@ -635,7 +618,7 @@ async function normalizarFiltros(brutos, vista, ctx) {
       const teto = String(scope[chaveEscopo]);
       const pedidos = filtro.op === 'in' ? filtro.values.map(String) : [String(filtro.value)];
       // Em `ne` a contradição é a INVERSA: excluir justamente o único valor que
-      // o teto admite esvazia o AND. É a mesma leitura do executor (:453-458).
+      // o teto admite esvazia o AND. É a mesma leitura do executor (`context-builder-scoped.js`, `notasDeConflito`).
       const contraditorio = filtro.op === 'ne' ? pedidos.includes(teto) : !pedidos.includes(teto);
       if (contraditorio) nota(notas, 'filter_out_of_scope', { field, scopeKey: chaveEscopo });
     }
@@ -696,8 +679,8 @@ function normalizarMetricas(bruto, vista, notas) {
  * `orderBy` NÃO EXISTE do lado do executor, e por isso não sai daqui.
  *
  * A ordenação é fixa nos dois lugares que produzem linha: a agregação lê o
- * grupo INTEIRO (`context-builder-scoped.js`:495, sem `ORDER BY` — cardinalidade
- * de catálogo) e os exemplos saem sempre por `detectedAt desc, ID asc` (:554),
+ * grupo INTEIRO (`context-builder-scoped.js`, `agrupar`, sem `ORDER BY` — cardinalidade
+ * de catálogo) e os exemplos saem sempre por `detectedAt desc, ID asc` (`context-builder-scoped.js`, `exemplos`),
  * de propósito, para que o modelo não os leia como ranking. Nada consome
  * `spec.orderBy` — `context.analysis` sequer tem a chave.
  *

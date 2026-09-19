@@ -58,8 +58,14 @@ function handlersDe(mascarado) {
  */
 function sobTransacao(mascarado, indice) {
   let profundidade = 0;
+  let parenteses = 0;
   for (let i = indice; i >= 0; i -= 1) {
     const c = mascarado[i];
+    if (c === ')') { parenteses += 1; }
+    if (c === '(') {
+      if (parenteses > 0) { parenteses -= 1; }
+      else if (/cds\.tx\s*$/.test(mascarado.slice(Math.max(0, i - 30), i))) { return true; }
+    }
     if (c === '}') { profundidade += 1; continue; }
     if (c !== '{') { continue; }
     if (profundidade > 0) { profundidade -= 1; continue; }
@@ -67,6 +73,33 @@ function sobTransacao(mascarado, indice) {
     if (/cds\.tx\s*\([^)]*$|cds\.tx\s*\(.*\)\s*[^)]*$/.test(antes) && /cds\.tx\s*\(/.test(antes)) { return true; }
   }
   return false;
+}
+
+/** Helper que recebe o db da transação: todos os seus chamadores precisam estar sob cds.tx. */
+function helpersTransacionados(codigo) {
+  const out = [];
+  const declaracoes = /async\s+function\s+([\w$]+)\s*\(\s*([\w$]+)[^\n]*\)\s*\{|const\s+([\w$]+)\s*=\s*async\s*\(\s*([\w$]+)[^\n]*\)\s*=>\s*\{/g;
+  for (const m of codigo.matchAll(declaracoes)) {
+    const nome = m[1] || m[3], parametro = m[2] || m[4];
+    const inicio = m.index + m[0].lastIndexOf('{');
+    let fim = inicio + 1, nivel = 1;
+    for (; fim < codigo.length && nivel; fim++) {
+      if (codigo[fim] === '{') nivel++;
+      if (codigo[fim] === '}') nivel--;
+    }
+    const chamadas = [...codigo.matchAll(new RegExp('\\b' + nome + '\\s*\\(', 'g'))]
+      .filter(c => c.index < m.index || c.index >= inicio);
+    if (chamadas.length && chamadas.every(c => {
+      const argumento = /^\s*([\w$]+)/.exec(codigo.slice(c.index + c[0].length));
+      const antes = codigo.slice(0, c.index);
+      const tx = antes.lastIndexOf('cds.tx');
+      const callback = /,\s*(?:async\s*)?\(?\s*([\w$]+)\s*\)?\s*=>/.exec(antes.slice(tx));
+      return parametro && sobTransacao(codigo, c.index) && argumento && callback && argumento[1] === callback[1];
+    })) {
+      out.push({ inicio, fim });
+    }
+  }
+  return out;
 }
 
 /**
@@ -87,14 +120,12 @@ function temIsencao(linhas, linha) {
   return false;
 }
 
-function coletar(raiz) {
-  const abs = path.join(raiz, ALVO);
-  if (!fs.existsSync(abs)) { return { handlers: [], consultas: [] }; }
-  const cru = fs.readFileSync(abs, 'utf8');
+function analisarFonte(cru) {
   const mascarado = mascarar(cru);
   const linhas = cru.split('\n');
   const consultas = [];
-  const re = /await\s+(SELECT|INSERT|UPDATE|DELETE)\b/g;
+  const helpers = helpersTransacionados(mascarado);
+  const re = /await\s+(?:[\w$]+\.run\s*\(\s*)?(SELECT|INSERT|UPDATE|DELETE)\b/g;
   let m;
   while ((m = re.exec(mascarado)) !== null) {
     const linha = mascarado.slice(0, m.index).split('\n').length;
@@ -103,11 +134,18 @@ function coletar(raiz) {
       rel: ALVO,
       linha,
       verbo: m[1],
-      emTransacao: sobTransacao(mascarado, m.index),
+      emTransacao: sobTransacao(mascarado, m.index) || helpers.some(h => m.index > h.inicio && m.index < h.fim),
       isenta,
     });
   }
   return { handlers: handlersDe(mascarado), consultas };
+}
+
+function coletar(raiz) {
+  const abs = path.join(raiz, ALVO);
+  if (!fs.existsSync(abs)) { return { handlers: [], consultas: [] }; }
+  const cru = fs.readFileSync(abs, 'utf8');
+  return analisarFonte(cru);
 }
 
 function verificar(m) {
@@ -131,9 +169,15 @@ const guarda = criarGuarda({
   sumario: (m) => `${m.handlers.length} handler(s) do /ai, ${m.consultas.length} consulta(s) com await`,
   ok: 'toda consulta do /ai tem fronteira de transação própria ou isenção declarada',
   casos: [
+    { nome: 'helper que recebe db alheio ao callback é acusado', espera: 'acusa',
+      modelo: analisarFonte('async function ler(db) { await db.run(SELECT.from(E)); }\ncds.tx({tenant}, tx => ler(db));') },
+    { nome: 'helper chamado também fora da transação é acusado', espera: 'acusa',
+      modelo: analisarFonte('async function ler(db) { await db.run(SELECT.from(E)); }\ncds.tx({tenant}, db => ler(db));\nler(db);') },
+    { nome: 'controle: helper recebe db somente de cds.tx', espera: 'limpo',
+      modelo: analisarFonte('async function ler(db) { await db.run(SELECT.from(E)); }\ncds.tx({tenant}, db => ler(db));') },
     {
       nome: 'consulta solta num handler é acusada',
-      modelo: { handlers: [], consultas: [{ rel: ALVO, linha: 10, verbo: 'SELECT', emTransacao: false, isenta: false }] },
+      modelo: analisarFonte('this.before("READ", E, async function () { const db = cds.db; await db.run(SELECT.from(E)); });'),
       espera: 'acusa',
     },
     {

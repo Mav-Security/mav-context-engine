@@ -8,8 +8,8 @@ O projeto organiza os testes em camadas, da mais barata para a mais cara. Toda s
 
 | Camada | Pasta | Como roda | O que cobre | Pré-condições |
 |---|---|---|---|---|
-| Unitária | `test/lib/` | `node` puro, sem dependências | Funções e helpers de `srv/lib/` isolados, com stubs locais | Nenhuma — passa antes do `npm install` |
-| Integração | `test/integration/` | `node` puro (smoke) ou `cds.test` + mocha (HTTP) | Modelo CDS, serviços, handlers, contratos de API | `@sap/cds` instalado; ausente → SKIP |
+| Unitária | `test/lib/` | `node <arquivo>`, com stubs locais | Funções e helpers de `srv/lib/` isolados, com stubs locais | Sem dependência quando puro; dependência ausente → SKIP 42 |
+| Integração | `test/integration/` | `node <arquivo>`; smoke ou fixture `node-test` do `@cap-js/cds-test` (HTTP) | Modelo CDS, serviços, handlers, contratos de API | `@sap/cds` instalado; ausente → SKIP |
 | Runtime real | (validação de PLAN/PROMPT) | Comando concreto contra o sistema de verdade | A terceira porta do DoD — output esperado observado | Ambiente alvo disponível |
 
 Princípios:
@@ -30,9 +30,9 @@ Toda suíte — de qualquer camada — obedece ao mesmo contrato de exit code. O
 
 Regras do contrato:
 
-1. **SKIP é exclusivo de ambiente.** Arquivo de produção ausente, export errado ou modelo que não compila é **defeito** → FAIL, nunca 42. A pergunta discriminante: "instalar/configurar algo externo resolveria?" Se não, é FAIL.
+1. **SKIP é exclusivo de ambiente.** O boot de `cds.test` também detecta pré-condição ausente e sai 42 com motivo; falha de código ou timeout permanece FAIL. Arquivo de produção ausente, export errado ou modelo que não compila é **defeito** → FAIL, nunca 42. A pergunta discriminante: "instalar/configurar algo externo resolveria?" Se não, é FAIL.
 2. **Toda saída 42 imprime o motivo** na forma `SKIP: <motivo e como habilitar>` (primeira linha relevante do stdout). O runner exibe esse motivo no sumário — um SKIP nunca fica invisível.
-3. **FAIL imprime evidência.** A suíte termina com um resumo `Resultado: N passed, M failed` e cada cenário reprovado aparece com o rótulo `FAIL: <cenário>`.
+3. **Toda suíte imprime o fecho.** Em PASS e FAIL a suíte termina com um resumo `Resultado: N passed, M failed` e cada cenário reprovado aparece com o rótulo `FAIL: <cenário>`.
 4. **Timeout é FAIL.** O runner mata suítes que excedem o orçamento (180 s) e as reporta com exit 124.
 
 ## 3. O runner: `scripts/run-all-tests.js`
@@ -56,7 +56,7 @@ node scripts/run-all-tests.js --bail      # para na primeira falha
 node test/lib/test-exemplo-unit.js        # reproduz UMA suíte isolada
 ```
 
-**Convenção de `scripts/`:** todos os scripts do repositório (runner, lints, geradores, instanciação do template) são **Node.js puro, sem dependências externas e sem bash** — portáveis Windows/Linux e executáveis antes do `npm install`. Saída sempre pelo contrato de exit code: `0` = OK, `1` = falha (e, para suítes, `42` = SKIP conforme §2).
+**Convenção de `scripts/`:** runner e lints do caminho de pré-install usam Node puro, sem dependências externas e sem bash. Geradores e probes podem exigir devDependency declarada e ficar fora desse caminho; ausência imprime o nome da dependência e o comando de instalação. A cadeia `lint:docs`, que inclui `gen-openapi.js --check`, roda após o install. O contrato de exit code é `0` = OK, `1` = falha e, para suítes, `42` = SKIP conforme §2.
 
 ## 4. Suítes unitárias (`test/lib/`)
 
@@ -64,7 +64,7 @@ node test/lib/test-exemplo-unit.js        # reproduz UMA suíte isolada
 
 Suítes de `test/lib/` rodam **sempre** com `node <arquivo>` — nunca com mocha ou qualquer runner cuja configuração injete requires globais (ex.: um `.mocharc` com `require:` de fixtures de integração). Um require global desses substitui helpers de produção por mocks pensados para outra camada e produz **FAILs e PASSes falsos** — a suíte reprova (ou aprova) por causa do mock, não do código. Esse defeito já custou horas de diagnóstico em projeto anterior; a regra existe para ele nunca voltar.
 
-Se o projeto adotar mocha para integração, a separação permanece: o spec do `.mocharc` cobre apenas `test/integration/**`, e `test/lib/` continua fora dele.
+Integração HTTP também roda em processo `node` isolado; a fixture é descrita no §5.2.
 
 ### 4.2 Anatomia de uma suíte unitária
 
@@ -96,6 +96,10 @@ Uma suíte unitária que exija variável de ambiente ou credencial (raro, mas ex
 - **Causa:** a bancada monta o objeto sob teste já com bundle, view, modelo ou sessão **prontos** — e em produção cada um deles chega num momento do ciclo de vida, com código rodando antes. Medido em 2026-09-07 no shell: `montarChat` injeta `_oBundle` no alvo, então `_t()` sempre resolve no teste; em produção o bundle chega numa promessa depois do `onInit`, e um `_t()` chamado dentro do construtor de estado inicial devolvia a chave crua — para sempre, no caminho sem `AI.Read`, que nunca chega à derivação que a substituiria. Nenhum dos 136 casos viu.
 - **Regra prática:** toda bancada mantém a **lista dos membros que injeta** (no comentário do `montar*`/`alvo`), e para cada um responde: *quando a produção o popula, e que caminhos rodam antes?* Caminho que roda antes ganha um caso que constrói o objeto **sem** o membro e afirma que nenhum valor derivado dele chega a propriedade ligada (o molde é o TC-CEN-11 do copiloto: percorrer o estado inicial e reprovar qualquer string que seja chave do bundle). Quando o caso é caro, a alternativa é desenho: construtores de estado não chamam helper de texto, e texto padrão vive na view por binding i18n. Classe D4 do catálogo de revisão ([../process/REVIEW_GUIDE.md §3](../process/REVIEW_GUIDE.md)).
 
+### 4.6 Relato retornado pelo verbo
+
+Confira a lista devolvida pela chamada de verbo no mesmo caso de teste: exceção síncrona, promessa rejeitada e acesso inválido também são resultados. Descarte intencional é declarado na linha da chamada, com o relato alternativo que o substitui. A bancada do shell usa `conferirChat` para conferir o retorno de `clicarChat`; sua prova e comandos ficam no PROMPT da entrega.
+
 ## 5. Suítes de integração (`test/integration/`)
 
 ### 5.1 Smoke em `node` puro
@@ -107,14 +111,18 @@ O exemplo vivo [test-exemplo-service.js](../../test/integration/test-exemplo-ser
 
 Esse smoke é deliberadamente programático (sem servidor HTTP): ele passa em qualquer processo `node`, inclusive no CI logo após o `npm ci`.
 
-### 5.2 Quando adotar `cds.test` + mocha — armadilhas conhecidas
+### 5.2 Integração HTTP com `cds.test` em Node
 
-Suítes de integração HTTP de verdade usam `cds.test` sob mocha. Quatro armadilhas **silenciosas** (falham sem stack trace ou, pior, passam falsamente) — versão resumida; o catálogo completo vive em [pitfalls.md](pitfalls.md):
+Suítes de integração HTTP rodam com `node <arquivo>` e a fixture `node-test` do `@cap-js/cds-test`. Quatro armadilhas **silenciosas** (falham sem stack trace ou, pior, passam falsamente) — versão resumida; o catálogo completo vive em [pitfalls.md](pitfalls.md):
 
-1. **`cds.test` só sobe o servidor sob um runner com hooks** (mocha `before`/`after`). Em `node` puro toda request falha com "server was not started". Não tente converter uma suíte `cds.test` para o padrão do §5.1 sem remover o servidor.
+1. **Boot usa a fixture de hooks do Node.** `@cap-js/cds-test` seleciona `lib/fixtures/node-test.js`; monte o servidor por `cds.test` como em [test-ai-chat-surface.js](../../test/integration/test-ai-chat-surface.js). Ambiente ausente no boot segue §2 e [test/_harness/boot.js](../../test/_harness/boot.js); falha real não vira SKIP.
 2. **`require('@sap/cds')` fora da raiz do projeto pode resolver outra instalação** (global ou de outro repo). Probe que viva fora do projeto deve dar require pelo caminho do `node_modules` do projeto.
 3. **`console.log` dentro do teste pode ser engolido** pelo reporter. Evidência de probe vai para um arquivo (JSON) e é lida depois — não confie em stdout.
 4. **O cliente HTTP do `cds.test` sanitiza payloads** (remove chaves como `constructor`/`__proto__`). Para testar essas chaves, use `http.request` cru — senão o teste vira falso-verde. E entidade de chave composta exige o key predicate completo na URL (`Entidade(a=...,b=...)`), montado a partir de `entity.elements`; com chave incompleta o CAP responde 400 **antes** de qualquer validação de payload, mascarando o que se queria testar.
+
+### 5.3 Medição em ambiente vivo
+
+Medição citada em roteiro, DT ou PLAN registra comando exato, data, condição que exige re-medida e saída observada. Passo que cria ou ativa objeto real declara os objetos que ficam e o responsável por limpá-los. Se uma medição histórica não tem comando de origem, declare a limitação no registro de execução; não atribua um comando retrospectivamente.
 
 ## 6. Como criar uma suíte nova
 
@@ -136,6 +144,10 @@ Checklist antes de dar a suíte por pronta:
 - [ ] Roda isolada com `node <arquivo>` e o exit code confere.
 - [ ] Não depende de ordem de execução nem de estado deixado por outra suíte.
 - [ ] Cenário de falha foi provocado de propósito ao menos uma vez (a suíte FALHA quando deve falhar).
+
+### 6.1 Correspondência entre mutação e caso
+
+A mutação nomeia o caso que deve falhar e seu diagnóstico. Caso renomeado ou removido exige re-especificar a mutação na mesma janela. Registre o desfecho de cada mutação (caiu ou sobreviveu), seu exit code e o controle restaurado; uma caixa marcada não substitui essa prova. Preserve os bytes de origem e confira o hash depois da restauração em cópia isolada.
 
 ## 7. Anti-padrões (não faça)
 

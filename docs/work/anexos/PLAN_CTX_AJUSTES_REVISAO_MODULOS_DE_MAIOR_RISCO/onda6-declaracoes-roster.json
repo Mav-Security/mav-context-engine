@@ -1,0 +1,978 @@
+[
+  {
+    "id": "A46",
+    "origem": "| [A46](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) | `srv/lib/errors.js:641-642`; `srv/ai-service.cds:46-47`, `:218-221`; `srv/ai-service.js:1057-1058` | A leitura de conversa e de trace é do dono, sem exceção de papel: os três `before READ` filtram por `createdBy` (`ai-service.js:880`, `:884`, `:893`) e nem o auditor passa (`:857`) |",
+    "estado": "concluído",
+    "sede": "srv/lib/errors.js:642",
+    "trecho": "* Ler e CONTINUAR são portas diferentes, e as DUAS são só do dono: os três",
+    "prova": "onda6-etapa7-declaracoes.json",
+    "alvos": [
+      "srv/lib/errors.js:642",
+      "srv/ai-service.cds:46",
+      "srv/ai-service.cds:254",
+      "srv/ai-service.js:836"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa7-conferir.cjs"
+  },
+  {
+    "id": "A47",
+    "origem": "| [A47](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) | `srv/ai-service.cds:208`, `:35`, `:230` | O serviço escreve estado por desenho — as 11 escritas de `ai-service.js` (`:987`, `:1365`, `:1375`, `:1376`, `:1385`, `:1387`, `:1643`, `:1671`, `:1672`, `:1676`, `:1678`) mais as da retenção (`retention.js:106`, `:116`, `:163`, `:166`, `:175`) |",
+    "estado": "concluído",
+    "sede": "srv/ai-service.cds:213",
+    "trecho": "* Manutenção da conversa — duas actions públicas de escrita do `/ai`.",
+    "prova": "onda6-etapa7-declaracoes.json",
+    "alvos": [
+      "srv/ai-service.cds:213",
+      "srv/ai-service.js:59",
+      "srv/lib/retention.js:24"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa7-conferir.cjs"
+  },
+  {
+    "id": "A49",
+    "origem": "| [A49](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) | `srv/ai-service.js:1127`, `:1327`; `srv/lib/ai/analysis-planner.js:349`; `srv/lib/errors.js:671` (+ cópias em `:822`, `:1019`, `:1430`, `:1668`) | O teto é 4 gerações no 1º turno e 3 nos seguintes, contando o título (`:1120`) e a retentativa do planner (`:1156`) |",
+    "estado": "concluído",
+    "sede": "srv/ai-service.js:1322",
+    "trecho": "// Até QUATRO gerações no 1º turno (até dois planos, resposta e título),",
+    "prova": "onda6-etapa7-declaracoes.json",
+    "alvos": [
+      "srv/ai-service.js:1322",
+      "srv/lib/ai/analysis-planner.js:336",
+      "srv/lib/errors.js:658",
+      "srv/lib/errors.js:677"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa7-conferir.cjs"
+  },
+  {
+    "id": "A50",
+    "origem": "| [A50](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) | `srv/ai-service.js:1323-1336` | Geração recusada (`FILTERED`) entra zerada no trace (`:1333`, `:1335`); quem mede o uso que vem no erro é o `orchestrate` (`orchestration.js:272`) |",
+    "estado": "concluído",
+    "sede": "srv/ai-service.js:1327",
+    "trecho": "// mesma expressão nos dois casos. FILTERED zera somente o uso da resposta",
+    "prova": "onda6-etapa7-declaracoes.json",
+    "alvos": [
+      "srv/ai-service.js:1327",
+      "srv/lib/ai/orchestration.js:275"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa7-conferir.cjs"
+  },
+  {
+    "id": "A51",
+    "origem": "| [A51](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) | `srv/ai-service.js:815-818` (`:833`, `:1452-1456`) | `em_voo` é defesa: pergunta e resposta entram na mesma `cds.tx` (`:1376` e `:1385`), então o estado só aparece se a transação morrer entre os dois INSERTs — sem caso de suíte por construção |",
+    "estado": "concluído",
+    "sede": "srv/ai-service.js:800",
+    "trecho": "*   `em_voo` — defesa para pergunta persistida sem resposta. Pergunta e",
+    "prova": "onda6-etapa7-declaracoes.json",
+    "alvos": [
+      "srv/ai-service.js:800",
+      "srv/ai-service.js:819"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa7-conferir.cjs"
+  },
+  {
+    "id": "A52",
+    "origem": "| [A52](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) | `srv/lib/errors.js:157-160`, `:654-655`, `:670-672` | O `tx0` recusa em `ai-service.js:1025` **antes** de gastar geração; o bloco declara isso e as três frases passam a concordar entre si |",
+    "estado": "concluído",
+    "sede": "srv/lib/errors.js:158",
+    "trecho": "// saber para agir: escopo inválido e conversa ausente/alheia são recusados",
+    "prova": "onda6-etapa7-declaracoes.json",
+    "alvos": [
+      "srv/lib/errors.js:158",
+      "srv/lib/errors.js:676",
+      "srv/ai-service.js:1000"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa7-conferir.cjs"
+  },
+  {
+    "id": "A53",
+    "origem": "| [A53](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) | `srv/lib/errors.js:202`, `:206` | O fallback do `buildError` sai em inglês — o mapa `MESSAGES` é inglês por decisão (`:42`, ADR-0032) |",
+    "estado": "concluído",
+    "sede": "srv/lib/errors.js:207",
+    "trecho": "* idioma; sem bundle legível, o fallback sai em inglês daqui (ADR-0032).",
+    "prova": "onda6-etapa7-declaracoes.json",
+    "alvos": [
+      "srv/lib/errors.js:207"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa7-conferir.cjs"
+  },
+  {
+    "id": "A54",
+    "origem": "| [A54](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) **(1ª)** | `srv/lib/ai/metering.js:8` | A medição é síncrona ao fecho por escolha (`orchestration.js:314`, antes do `return` de `:334`): custa latência e conexão, e a falha dela não derruba o turno |",
+    "estado": "concluído",
+    "sede": "srv/lib/ai/metering.js:8",
+    "trecho": "* Duas escritas síncronas no FECHO de cada chamada, antes de `orchestrate`",
+    "prova": "onda6-etapa7-declaracoes.json",
+    "alvos": [
+      "srv/lib/ai/metering.js:8",
+      "srv/lib/ai/orchestration.js:281"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa7-conferir.cjs"
+  },
+  {
+    "id": "A56",
+    "origem": "| [A56](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) **(1ª)** | `srv/ai-service.cds:17-19` | `AI.Read` é herdado pelos três role templates, por decisão registrada em `PLAN_CTX_MASTER.md:378` |",
+    "estado": "concluído",
+    "sede": "srv/ai-service.cds:17",
+    "trecho": "* Autorização: `AI.Read` — escopo próprio herdado pelos três role templates",
+    "prova": "onda6-etapa7-declaracoes.json",
+    "alvos": [
+      "srv/ai-service.cds:17",
+      "xs-security.json:28"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa7-conferir.cjs"
+  },
+  {
+    "id": "A57",
+    "origem": "| [A57](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) **(1ª)** | `srv/lib/ai/analysis-planner.js:128-129` | Vista nova registra entradas **e** escreve código nas duas pontas — `validarInventario` (`:800`, `:874`) e o ramo `inventario` de `context-builder-scoped.js` (`:901`, `:1159`) |",
+    "estado": "concluído",
+    "sede": "srv/lib/ai/analysis-planner.js:134",
+    "trecho": "* REGISTRAR entradas e implementar as duas pontas: `validarInventario` aqui",
+    "prova": "onda6-etapa7-declaracoes.json",
+    "alvos": [
+      "srv/lib/ai/analysis-planner.js:134",
+      "srv/lib/ai/analysis-planner.js:787",
+      "srv/lib/ai/context-builder-scoped.js:1164"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa7-conferir.cjs"
+  },
+  {
+    "id": "A72",
+    "origem": "| [A72](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) **(1ª)** | `srv/lib/tenant-plan.js:74` | `resolvePlan` devolve `null` (sem tenant, sem linha, plataforma fora — `:79`) e plano fora do catálogo (`:135-139`); quem trata os dois é `limitsFor` |",
+    "estado": "concluído",
+    "sede": "srv/lib/tenant-plan.js:77",
+    "trecho": "* @returns {Promise<string|null>} tier conhecido, ou null sem tenant, sem",
+    "prova": "onda6-etapa7-declaracoes.json",
+    "alvos": [
+      "srv/lib/tenant-plan.js:77",
+      "srv/lib/tenant-plan.js:135"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa7-conferir.cjs"
+  },
+  {
+    "id": "A141",
+    "origem": "| [A141](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) **(1ª)** | `srv/lib/platform-reader.js:119` | Tenant sem binding vira plano **desconhecido**, sem limite comercial aplicado (`tenant-plan.js:87`, `:38-41`, `:134-141`) — o WARN passa a dizer isso |",
+    "estado": "concluído",
+    "sede": "srv/lib/platform-reader.js:122",
+    "trecho": "logger.warn(\"[platform-reader] sem binding 'platform-db' — plano do tenant desconhecido (sem limite comercial aplicado)\");",
+    "prova": "onda6-etapa7-declaracoes.json",
+    "alvos": [
+      "srv/lib/platform-reader.js:122",
+      "srv/lib/tenant-plan.js:89"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa7-conferir.cjs"
+  },
+  {
+    "id": "A59",
+    "origem": "| [A59](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) | `srv/service.js:807-808`, `:193-195`, `:2051` | Cada uma das três afirmações nomeia as sedes reais: `revertRule` (`:1064`), `checkSourceDestination`/sonda de arquivo (`:1261`, `:1277`) e `ensureManagedMatrix` (`:1597`) |",
+    "estado": "concluído",
+    "sede": "srv/service.js:1084",
+    "trecho": "/** `revertRule` republica o snapshot de uma versão anterior (nunca UPDATE). */",
+    "prova": "onda6-etapa7-declaracoes.json",
+    "alvos": [
+      "srv/service.js:1084",
+      "srv/service.js:2899",
+      "srv/service.js:1662"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa7-conferir.cjs"
+  },
+  {
+    "id": "A78",
+    "origem": "| [A78](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) | `srv/service.js:815`, `:821-822`, `:1967-1970` | `req.reject` **lança** no CAP 10 (`request.js:106-117`): o `return true` seguinte é defesa morta, e o helper não devolve o controle ao chamador |",
+    "estado": "concluído",
+    "sede": "srv/service.js:837",
+    "trecho": "* `req.reject` lança no CAP 10; o `return true` após ele é defesa inalcançável,",
+    "prova": "onda6-etapa7-declaracoes.json",
+    "alvos": [
+      "srv/service.js:837",
+      "srv/service.js:2049"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa7-conferir.cjs"
+  },
+  {
+    "id": "A143",
+    "origem": "| [A143](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) | `srv/service.js:1212` | Evento com `occurredAt` fora da janela é descartado e o dry-run segue — no molde do irmão `:1193` e de `archive.js:368` |",
+    "estado": "concluído",
+    "sede": "srv/service.js:1228",
+    "trecho": "// Evento fora da janela de `occurredAt` é descartado na consulta; o dry-run",
+    "prova": "onda6-etapa7-declaracoes.json",
+    "alvos": [
+      "srv/service.js:1228",
+      "srv/service.js:1230"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa7-conferir.cjs"
+  },
+  {
+    "id": "A23",
+    "origem": "| [A23](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) | `srv/lib/referential-integrity.js:22-25` | O mapa é fonte única dos pais **sem action própria**; para `AiConversations` ele classifica e quem executa é o handler da action (`:158-162`, `:167-168`) |",
+    "estado": "concluído",
+    "sede": "srv/lib/referential-integrity.js:6",
+    "trecho": "* O que este módulo impede: `DELETE` de pai gravável sem action própria",
+    "prova": "onda6-etapa7-declaracoes.json",
+    "alvos": [
+      "srv/lib/referential-integrity.js:6",
+      "srv/lib/referential-integrity.js:26",
+      "srv/lib/referential-integrity.js:166"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa7-conferir.cjs"
+  },
+  {
+    "id": "A64",
+    "origem": "| [A64](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) **(1ª)** | `srv/lib/referential-integrity.js:58`, `:145-150` | O cabeçalho declara pais e arestas pela derivação de `CHILD_EDGES` (hoje 28 arestas em 5 pais), sem número escrito à mão; o comentário de cada aresta nomeia o `mode` que ela declara (`:150` é `ANULA`) |",
+    "estado": "concluído",
+    "sede": "srv/lib/referential-integrity.js:60",
+    "trecho": "* Pais e arestas vêm de `CHILD_EDGES` (pais = tamanho do array; arestas = soma",
+    "prova": "onda6-etapa7-declaracoes.json",
+    "alvos": [
+      "srv/lib/referential-integrity.js:60",
+      "srv/lib/referential-integrity.js:148"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa7-conferir.cjs"
+  },
+  {
+    "id": "A65",
+    "origem": "| [A65](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) | `srv/lib/extract/janitor.js:4-5`; `db/schema.cds:850-851` | A sonda do modo avançado (`archive.js:505`, `:509`, inclusive no bucket do cliente) é chamadora autorizada de `deleteObject`; a exclusividade do janitor vale para o caminho de expiração (P7) |",
+    "estado": "concluído",
+    "sede": "srv/lib/extract/janitor.js:4",
+    "trecho": "* janitor.js — política `storage-janitor`: sede da exclusão por expiração no",
+    "prova": "onda6-etapa7-declaracoes.json",
+    "alvos": [
+      "srv/lib/extract/janitor.js:4",
+      "db/schema.cds:853",
+      "srv/connectors/archive.js:605"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa7-conferir.cjs"
+  },
+  {
+    "id": "A66",
+    "origem": "| [A66](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) **(1ª)** | `srv/lib/classifier.js:233-234`, `:644-647` | Em `distinctCount` o limiar sai do conjunto lido de `AggregateStates.distinctJson` (`:822-826`), sancionado pela ADR-0036 r.2 |",
+    "estado": "concluído",
+    "sede": "srv/lib/classifier.js:993",
+    "trecho": "// decide continua sendo o TAMANHO DO CONJUNTO lido de",
+    "prova": "onda6-etapa7-declaracoes.json",
+    "alvos": [
+      "srv/lib/classifier.js:993",
+      "srv/lib/classifier.js:997"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa7-conferir.cjs"
+  },
+  {
+    "id": "A43",
+    "origem": "| [A43](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) | `db/schema.cds:1047-1048`, `:1060` | O título é gerado por IA quando `AI_CHAT_TITLE_GENERATED` está ligado — e ele nasce `true` (`ai-service.js:167`), sem knob no `mta.yaml` |",
+    "estado": "concluído",
+    "sede": "db/schema.cds:1053",
+    "trecho": "* `title` é gerado por IA no primeiro turno quando `AI_CHAT_TITLE_GENERATED`",
+    "prova": "onda6-etapa7-declaracoes.json",
+    "alvos": [
+      "db/schema.cds:1053",
+      "db/schema.cds:1068",
+      "srv/ai-service.js:170"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa7-conferir.cjs"
+  },
+  {
+    "id": "A126",
+    "origem": "| [A126](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) | `db/schema.cds:1050-1052` | A leitura é filtrada por dono para todo papel (`ai-service.js:880`, `:884`, `:893`); Admin e TenantAdmin não leem conversa alheia |",
+    "estado": "concluído",
+    "sede": "db/schema.cds:1058",
+    "trecho": "* VISIBILIDADE — todo papel, inclusive Admin/TenantAdmin, só lê e continua as",
+    "prova": "onda6-etapa7-declaracoes.json",
+    "alvos": [
+      "db/schema.cds:1058",
+      "srv/ai-service.js:865"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa7-conferir.cjs"
+  },
+  {
+    "id": "A128",
+    "origem": "| [A128](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) | `db/schema.cds:891-894` | `ConsumptionCounters` é lido pelo extrato e pelo watch de crédito (`credit.js:282`; `exporter.js:63`, `:422`); o teto diário de extração conta `Extractions` (`service.js:2507`) |",
+    "estado": "concluído",
+    "sede": "db/schema.cds:895",
+    "trecho": "* Consumo por período (P8): alimentado pelo executor; lido pelo extrato em",
+    "prova": "onda6-etapa7-declaracoes.json",
+    "alvos": [
+      "db/schema.cds:895",
+      "srv/lib/extract/exporter.js:63",
+      "srv/lib/credit.js:140",
+      "srv/service.js:2632"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa7-conferir.cjs"
+  },
+  {
+    "id": "A129",
+    "origem": "| [A129](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) | `db/schema.cds:700-701` | Lease detido por outra execução **pula** a fonte (`skippedByLease`, `classifier.js:567-575`); só a falha do mecanismo segue sem lease |",
+    "estado": "concluído",
+    "sede": "db/schema.cds:702",
+    "trecho": "* Lease detido por outra execução pula esta fonte (`skippedByLease`); só a",
+    "prova": "onda6-etapa7-declaracoes.json",
+    "alvos": [
+      "db/schema.cds:702",
+      "srv/lib/classifier.js:707"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa7-conferir.cjs"
+  },
+  {
+    "id": "A77",
+    "origem": "| [A77](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) **(1ª)** | `docs/architecture/adr/ADR-0028-…:28` (× ADR-0035 `:23`, `:27`) | A premissa \"regra é sem estado por construção\" foi superada pela ADR-0035, que deu estado persistido à regra de agregação (consumido em `classifier.js:744`, `:795`); a linha declara o que resta válido da decisão |",
+    "estado": "concluído",
+    "sede": "docs/architecture/adr/ADR-0028-conectores-de-estado-transicao-e-heartbeat.md:28",
+    "trecho": "3. **A comparação de fotografias nunca vive na regra.** Para regra simples, a avaliação de um evento contra `RuleVersions` publicadas continua sem memória de ciclo anterior (ADR-0024). A [ADR-0035](ADR-0035-agregacao-janela-tumbling-e-estado-persistido.md) acrescentou estado persistido à regra de agregação; esse estado conta eventos da janela e não substitui a síntese de transição do conector.",
+    "prova": "onda6-etapa7-declaracoes.json",
+    "alvos": [
+      "docs/architecture/adr/ADR-0028-conectores-de-estado-transicao-e-heartbeat.md:28",
+      "docs/architecture/adr/ADR-0035-agregacao-janela-tumbling-e-estado-persistido.md:23"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa7-conferir.cjs"
+  },
+  {
+    "id": "A90",
+    "origem": "| [A90](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) **(1ª)** | `test/lib/test-service-unit.js:7` | O motivo da suíte unitária é o tamanho do arquivo de handlers, escrito sem número que envelhece a cada onda |",
+    "estado": "concluído",
+    "sede": "test/lib/test-service-unit.js:7",
+    "trecho": "// `srv/service.js` concentra handlers, e esta suíte dedicada cobre seus helpers:",
+    "prova": "onda6-etapa7-declaracoes.json",
+    "alvos": [
+      "test/lib/test-service-unit.js:7"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa7-conferir.cjs"
+  },
+  {
+    "id": "A91",
+    "origem": "| [A91](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) **(1ª)** | `test/integration/test-ai-e2e.js:8` | `42` = SKIP, pelo contrato 0/42/FAIL (`testing.md` §2), como faz a suíte citada (`test-cf-second-reader.js:60-61`) |",
+    "estado": "concluído",
+    "sede": "test/integration/test-ai-e2e.js:8",
+    "trecho": "// Opt-in por DUAS envs (sem elas: SKIP e exit 42, pelo contrato 0/42/FAIL",
+    "prova": "onda6-etapa7-declaracoes.json",
+    "alvos": [
+      "test/integration/test-ai-e2e.js:8",
+      "test/integration/test-ai-e2e.js:26"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa7-conferir.cjs"
+  },
+  {
+    "id": "A92",
+    "origem": "| [A92](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) **(1ª)** | `test/lib/test-ia-conversa.js:151` | TC-IAC2-43 e TC-IAC2-44 dependem do `LOG.error` capturado por `comLogDeErro` e afirmam o texto (`:3313`, `:3332`, `:3384`) |",
+    "estado": "concluído",
+    "sede": "test/lib/test-ia-conversa.js:151",
+    "trecho": "// efeito. TC-IAC2-43 e TC-IAC2-44 capturam `LOG.error` por `comLogDeErro`",
+    "prova": "onda6-etapa7-declaracoes.json",
+    "alvos": [
+      "test/lib/test-ia-conversa.js:151",
+      "test/lib/test-ia-conversa.js:1100"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa7-conferir.cjs"
+  },
+  {
+    "id": "A93",
+    "origem": "| [A93](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) **(1ª)** | `test/lib/test-ia-conversa.js:544` | O invariante é `model_name` igual em **todas** as operações do mapa `porTeto` (`:548-554`), sem enumerar quantas |",
+    "estado": "concluído",
+    "sede": "test/lib/test-ia-conversa.js:548",
+    "trecho": "const TETOS_DA_BANCADA = [MAX_TOKENS_PLANO, MAX_TOKENS_CHAT, MAX_TOKENS_EXPLAIN, MAX_TOKENS_TITULO, MAX_TOKENS_BRANCH];",
+    "prova": "onda6-etapa7-declaracoes.json",
+    "alvos": [
+      "test/lib/test-ia-conversa.js:548",
+      "test/lib/test-ia-conversa.js:628"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa7-conferir.cjs"
+  },
+  {
+    "id": "A32",
+    "origem": "| [A32](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) | `docs/api/requests/ia.http:113-114`; `docs/api/07_IA_Copiloto.md:188` | A leitura de conversa é do dono, e só — não há porta de leitura para Admin/TenantAdmin (o próprio `07:237` já diz \"as próprias, e só\") |",
+    "estado": "concluído",
+    "sede": "docs/api/07_IA_Copiloto.md:240",
+    "trecho": "**Leitura aqui é do dono, sem exceção de papel** — o `before READ` das três projeções filtra por `createdBy` para todos. Este é o serviço do COPILOTO: alguém conversando sobre o próprio recorte.",
+    "prova": "onda6-etapa7-declaracoes.json",
+    "alvos": [
+      "docs/api/07_IA_Copiloto.md:240",
+      "docs/api/requests/ia.http:111"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa7-conferir.cjs"
+  },
+  {
+    "id": "A99",
+    "origem": "| [A99](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) | `docs/api/07_IA_Copiloto.md:108` | O turno soma plano, resposta, título e a retentativa do planner — o mesmo que `ai-service.js:1327` declara |",
+    "estado": "concluído",
+    "sede": "docs/api/07_IA_Copiloto.md:108",
+    "trecho": "| `durationMs` / `promptTokens` / `completionTokens` | Totais **do turno**: planner (incluindo uma retentativa quando necessária), resposta e título no primeiro turno. Até quatro gerações no primeiro turno e três nos seguintes; a régua soma o uso efetivo |",
+    "prova": "onda6-etapa7-declaracoes.json",
+    "alvos": [
+      "docs/api/07_IA_Copiloto.md:108"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa7-conferir.cjs"
+  },
+  {
+    "id": "A100",
+    "origem": "| [A100](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) | `docs/api/07_IA_Copiloto.md:300` | Toda operação de geração do registry declara `CONTENT_SAFETY_ESTRITO` (`model-policy.js:130-134`, `:148-152`) — critério, não contagem |",
+    "estado": "concluído",
+    "sede": "docs/api/07_IA_Copiloto.md:301",
+    "trecho": "O filtro é módulo do Orchestration declarado **por operação** no registry de política (`srv/lib/ai/model-policy.js`) — trocar modelo ou ajustar categorias é editar o registry, nunca o call site. Toda operação de geração do registry declara `CONTENT_SAFETY_ESTRITO`; a sonda de fundação `ai.ping` não gera texto de produto e fica fora. Medição de 2026-09-03: sem o módulo declarado **não existe filtro** (o provedor responde 200 e o modelo apenas se recusa educadamente, o que é indistinguível de uma resposta boa).",
+    "prova": "onda6-etapa7-declaracoes.json",
+    "alvos": [
+      "docs/api/07_IA_Copiloto.md:301",
+      "srv/lib/ai/model-policy.js:40"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa7-conferir.cjs"
+  },
+  {
+    "id": "A101",
+    "origem": "| [A101](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) | `docs/api/07_IA_Copiloto.md:262`; `docs/api/requests/ia.http:166`; `srv/ai-service.js:1621` | A janela de expurgo é `RETENTION_FINDINGS_DAYS` (default 180 em `tenant-settings-registry.js:19`); os três textos citam o parâmetro, não o número |",
+    "estado": "concluído",
+    "sede": "docs/api/07_IA_Copiloto.md:263",
+    "trecho": "`POST /ai/renameConversation` · `{ conversation : UUID, title : String(120) }` — escreve **a coluna `title` e nenhuma outra**. `lastAt` é a chave temporal do expurgo e a conversa envelhece pelo uso: um rename que a tocasse adiaria o expurgo pela janela `RETENTION_FINDINGS_DAYS` (default 180 dias) sem que nada acusasse. Título vazio → `field_required`; acima de 120 **não é recusa**, é truncado (a coluna aceita truncado, e recusar seria inventar regra).",
+    "prova": "onda6-etapa7-declaracoes.json",
+    "alvos": [
+      "docs/api/07_IA_Copiloto.md:263",
+      "docs/api/requests/ia.http:185",
+      "srv/ai-service.js:1631"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa7-conferir.cjs"
+  },
+  {
+    "id": "A109",
+    "origem": "| [A109](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) | `docs/api/requests/ia.http:50-53` | Com o default vigente, o 1º turno gera, grava e devolve `title` — a saída esperada da request nomeia o parâmetro que governa isso |",
+    "estado": "concluído",
+    "sede": "docs/api/requests/ia.http:65",
+    "trecho": "# conversa é gerado no 1º turno com AI_CHAT_TITLE_GENERATED (default true);",
+    "prova": "onda6-etapa7-declaracoes.json",
+    "alvos": [
+      "docs/api/requests/ia.http:65",
+      "srv/ai-service.js:170"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa7-conferir.cjs"
+  },
+  {
+    "id": "A125",
+    "origem": "| [A125](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) | `docs/api/07_IA_Copiloto.md:101`; `docs/api/requests/ia.http:145-149` | A chave do `ChatResult` filtrado é `ai_chat_content_filtered` (`ai-service.js:742-743`; contrato em `00_Contrato_de_Erro.md:259`) |",
+    "estado": "concluído",
+    "sede": "docs/api/07_IA_Copiloto.md:44",
+    "trecho": "| `code` / `message` | Preenchidos só em `FILTERED`: `ai_chat_content_filtered` + texto pronto para exibir |",
+    "prova": "onda6-etapa7-declaracoes.json",
+    "alvos": [
+      "docs/api/07_IA_Copiloto.md:44",
+      "docs/api/requests/ia.http:164",
+      "srv/ai-service.js:732"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa7-conferir.cjs"
+  },
+  {
+    "id": "A103",
+    "origem": "| [A103](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) | `docs/work/PROMPT_CTX_AFINIDADE_CONECTOR_POR_REGRA.md:79` | A premissa conta **2** call sites de `deps.classify(db` (`ingest.js:115`, `archive.js:449`) e nomeia à parte o alias local de `watchdog.js:189`. Entra como finding na tabela daquele PROMPT (§5), antes de a precondição da ETAPA 0 parar a execução |",
+    "estado": "concluído",
+    "sede": "docs/work/PROMPT_CTX_AFINIDADE_CONECTOR_POR_REGRA.md:612",
+    "trecho": "| F25 | Info — inventário re-medido em 2026-09-15 | A precondição da ETAPA 0.2 diz que há três chamadas diretas `deps.classify(db`; há duas, em `srv/connectors/ingest.js:117` e `srv/connectors/archive.js:543`. `srv/connectors/watchdog.js:270` chama o alias local `classify(db` | A contagem literal de três falharia mesmo com os três caminhos de classificação presentes | Registro da premissa atual para a próxima leitura deste PROMPT; nenhum caminho de produto alterado e nenhuma reexecução desta frente por esta onda |",
+    "prova": "onda6-etapa7-declaracoes.json",
+    "alvos": [
+      "docs/work/PROMPT_CTX_AFINIDADE_CONECTOR_POR_REGRA.md:612",
+      "srv/connectors/ingest.js:117",
+      "srv/connectors/archive.js:543",
+      "srv/connectors/watchdog.js:270"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa7-conferir.cjs"
+  },
+  {
+    "id": "B26",
+    "origem": "| [B26](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) | `webapp/view/fragments/TypeSources.fragment.xml:16-19` | Quem barra a fonte sem conector é a lista não selecionável; o backend recusa só PUSH fora de `PUSH_TYPES` (`srv/service.js:594`) e a fonte pull grava com destination `planned`, falhando no SCAN (`scan.js:169`) |",
+    "estado": "concluído",
+    "sede": "shell/apps/ctx-onboarding/webapp/view/fragments/TypeSources.fragment.xml:16",
+    "trecho": "A lista de tipos é informativa e não selecionável: sem conector, não há",
+    "prova": "onda6-etapa8-declaracoes.json",
+    "alvos": [
+      "shell/apps/ctx-onboarding/webapp/view/fragments/TypeSources.fragment.xml:16",
+      "backend/srv/service.js:579"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa8-conferir.cjs"
+  },
+  {
+    "id": "B32",
+    "origem": "| [B32](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) | `webapp/service/Api.js:9`, `:25-27` (× `ctx-matrices/webapp/service/Backend.js:9`; `ctx-rules/webapp/model/backend.js:9`, `:35-36`) | A exceção ao \"ponto único\" é `UserScopes.load`, que faz `fetch` direto de `myScopes()` (`apps/shared/user-scopes.js:60`); e o `ODataModel` V4 declarado no manifest do `ctx-matrices` não é o que o `Backend.js` usa |",
+    "estado": "concluído",
+    "sede": "shell/apps/ctx-onboarding/webapp/service/Api.js:10",
+    "trecho": "* `UserScopes.load` é exceção: busca `myScopes()` diretamente no módulo",
+    "prova": "onda6-etapa8-declaracoes.json",
+    "alvos": [
+      "shell/apps/ctx-onboarding/webapp/service/Api.js:10",
+      "shell/apps/ctx-matrices/webapp/service/Backend.js:10",
+      "shell/apps/ctx-rules/webapp/model/backend.js:35",
+      "shell/apps/shared/user-scopes.js:60"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa8-conferir.cjs"
+  },
+  {
+    "id": "B35",
+    "origem": "| [B35](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) | `webapp/service/Api.js:199-204` (× `Backend.js:26-28`, `:180`; `ctx-rules/model/backend.js:21-25`, `:129-131`, `:166`) | O paginador compartilhado para em 20 páginas e devolve `truncated:true` (`apps/shared/odata-paging.js:95`, `:124`); os três JSDoc declaram o teto ao lado do `console.warn` |",
+    "estado": "concluído",
+    "sede": "shell/apps/ctx-onboarding/webapp/service/Api.js:128",
+    "trecho": "* `Paging.readAll` para em 20 páginas e devolve `truncated:true`; o WARN",
+    "prova": "onda6-etapa8-declaracoes.json",
+    "alvos": [
+      "shell/apps/ctx-onboarding/webapp/service/Api.js:128",
+      "shell/apps/ctx-matrices/webapp/service/Backend.js:183",
+      "shell/apps/ctx-rules/webapp/model/backend.js:193",
+      "shell/apps/shared/odata-paging.js:39"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa8-conferir.cjs"
+  },
+  {
+    "id": "B37",
+    "origem": "| [B37](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) | `webapp/view/fragments/AddTargetDialog.fragment.xml:22` | São 18 outros diálogos — 15 com `sapUiSmallMargin` e os 3 do `ctx-sources` sem |",
+    "estado": "concluído",
+    "sede": "shell/apps/ctx-onboarding/webapp/view/fragments/AddTargetDialog.fragment.xml:23",
+    "trecho": "borda. Medição atual: entre os 19 outros Dialog do shell, 16 usam",
+    "prova": "onda6-etapa8-declaracoes.json",
+    "alvos": [
+      "shell/apps/ctx-onboarding/webapp/view/fragments/AddTargetDialog.fragment.xml:23"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa8-conferir.cjs"
+  },
+  {
+    "id": "B38",
+    "origem": "| [B38](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) | `webapp/model/models.js:10-14` (× `Wizard.controller.js:292`, `:344`, `:525`, `:559`) | Onde cada flag é escrita: `/canContinue` em `_recompute`, `/modeExisting` em `_setSystemMode`, `/hasAvailable` em `_loadCandidates` |",
+    "estado": "concluído",
+    "sede": "shell/apps/ctx-onboarding/webapp/model/models.js:10",
+    "trecho": "* Tudo o que a tela mostra sai daqui. `/modeExisting` é escrito por",
+    "prova": "onda6-etapa8-declaracoes.json",
+    "alvos": [
+      "shell/apps/ctx-onboarding/webapp/model/models.js:10",
+      "shell/apps/ctx-onboarding/webapp/controller/Wizard.controller.js:479",
+      "shell/apps/ctx-onboarding/webapp/controller/Wizard.controller.js:792"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa8-conferir.cjs"
+  },
+  {
+    "id": "B61",
+    "origem": "| [B61](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) | `webapp/view/Wizard.view.xml:41-42` | O módulo de escopos resolve `{}` quando o `user-api` falha (`apps/shared/user-scopes.js:46-51`); a somente-leitura vem da falha de `myScopes()` |",
+    "estado": "concluído",
+    "sede": "shell/apps/ctx-onboarding/webapp/view/Wizard.view.xml:42",
+    "trecho": "identidade como `{}`; a leitura de `myScopes()` é que pode cair",
+    "prova": "onda6-etapa8-declaracoes.json",
+    "alvos": [
+      "shell/apps/ctx-onboarding/webapp/view/Wizard.view.xml:42",
+      "shell/apps/shared/user-scopes.js:60"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa8-conferir.cjs"
+  },
+  {
+    "id": "B96",
+    "origem": "| [B96](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) | `webapp/controller/Wizard.controller.js:112`, `:202`, `:508` | A data dos três fatos é 2026-09-07 (commit `4575a41`) |",
+    "estado": "concluído",
+    "sede": "shell/apps/ctx-onboarding/webapp/controller/Wizard.controller.js:1725",
+    "trecho": "this._pTargetDialog = this.loadFragment(\"AddTargetDialog\");",
+    "prova": "onda6-etapa8-declaracoes.json",
+    "alvos": [
+      "shell/apps/ctx-onboarding/webapp/controller/Wizard.controller.js:1725",
+      "shell/apps/ctx-onboarding/webapp/controller/Wizard.controller.js:2181"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa8-conferir.cjs"
+  },
+  {
+    "id": "B111",
+    "origem": "| [B111](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) | `webapp/service/Api.js:76` | O bloco de transporte (`makeError`/`readBody`/`errorFrom`/`fetchToken`/`send`) é o molde vivo; quem copiar cita o **símbolo**, não a linha de um documento arquivado |",
+    "estado": "concluído",
+    "sede": "shell/apps/ctx-onboarding/webapp/service/Api.js:78",
+    "trecho": "* O TRANSPORTE usa `Transporte.criar` de `apps/shared/odata-transport.js` — a mesma sede que o",
+    "prova": "onda6-etapa8-declaracoes.json",
+    "alvos": [
+      "shell/apps/ctx-onboarding/webapp/service/Api.js:78",
+      "shell/apps/shared/odata-transport.js:170"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa8-conferir.cjs"
+  },
+  {
+    "id": "B118",
+    "origem": "| [B118](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) | `webapp/controller/Wizard.controller.js:773-783` (× `ctx-notify/webapp/controller/Settings.controller.js:253-266`) | Por que a ênfase fica no cancelar nas duas confirmações destrutivas, contra o `this.confirm()` do core (`base-controller-core.js:634-647`), que sempre enfatiza a ação |",
+    "estado": "concluído",
+    "sede": "shell/apps/ctx-onboarding/webapp/controller/Wizard.controller.js:1190",
+    "trecho": "// conferida; CANCEL é a saída segura e fica enfatizado. `this.confirm`",
+    "prova": "onda6-etapa8-declaracoes.json",
+    "alvos": [
+      "shell/apps/ctx-onboarding/webapp/controller/Wizard.controller.js:1190",
+      "shell/apps/ctx-notify/webapp/controller/Settings.controller.js:246",
+      "shell/apps/shared/base-controller-core.js:588"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa8-conferir.cjs"
+  },
+  {
+    "id": "B31",
+    "origem": "| [B31](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) **(1ª)** | `webapp/controller/MatrixObjectPage.controller.js:480-482` | A cadeia é sequencial de propósito e mostra o erro do servidor **uma vez** (`fail(aFailed[0].err)`), sem nome de regra |",
+    "estado": "concluído",
+    "sede": "shell/apps/ctx-matrices/webapp/controller/MatrixObjectPage.controller.js:533",
+    "trecho": "// Sequencial de propósito: cada vínculo pode abrir rascunho no",
+    "prova": "onda6-etapa8-declaracoes.json",
+    "alvos": [
+      "shell/apps/ctx-matrices/webapp/controller/MatrixObjectPage.controller.js:533",
+      "shell/apps/ctx-matrices/webapp/controller/MatrixObjectPage.controller.js:534"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa8-conferir.cjs"
+  },
+  {
+    "id": "B33",
+    "origem": "| [B33](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) | `webapp/i18n/i18n.properties:41-53`, `:335-336` (× `ctx-onboarding/webapp/i18n/i18n.properties:18-27`, `:228-231`) | As chaves anunciadas moram em `apps/shared/i18n/shared.properties:21`, `:27`, estendido pelo manifest |",
+    "estado": "concluído",
+    "sede": "shell/apps/ctx-matrices/webapp/i18n/i18n.properties:50",
+    "trecho": "# `apps/shared/i18n/shared.properties`, estendido pelo manifest; este bundle",
+    "prova": "onda6-etapa8-declaracoes.json",
+    "alvos": [
+      "shell/apps/ctx-matrices/webapp/i18n/i18n.properties:50",
+      "shell/apps/ctx-onboarding/webapp/i18n/i18n.properties:23",
+      "shell/apps/shared/i18n/shared.properties:21"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa8-conferir.cjs"
+  },
+  {
+    "id": "B36",
+    "origem": "| [B36](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) **(1ª)** | `webapp/service/Backend.js:85-89` | `uuid()` (`:53-58`) lança frase fixa — contrato interno, rebaixado a `details` pelo core, não mensagem de usuário |",
+    "estado": "concluído",
+    "sede": "shell/apps/ctx-matrices/webapp/service/Backend.js:54",
+    "trecho": "* rebaixa a `details` e mostra o fallback i18n ao usuário.",
+    "prova": "onda6-etapa8-declaracoes.json",
+    "alvos": [
+      "shell/apps/ctx-matrices/webapp/service/Backend.js:54",
+      "shell/apps/ctx-matrices/webapp/service/Backend.js:59"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa8-conferir.cjs"
+  },
+  {
+    "id": "B135",
+    "origem": "| [B135](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) **(1ª)** | `webapp/view/MatrixObjectPage.view.xml:303` | `tblBindings` pagina de 100 em 100 por paridade com a referência (`MatrixObjectPage.view.xml:216`), para a próxima varredura não \"corrigir\" para 50 |",
+    "estado": "concluído",
+    "sede": "shell/apps/ctx-matrices/webapp/view/MatrixObjectPage.view.xml:298",
+    "trecho": "vigente da tela; não reduzir para 50 em revisão editorial. -->",
+    "prova": "onda6-etapa8-declaracoes.json",
+    "alvos": [
+      "shell/apps/ctx-matrices/webapp/view/MatrixObjectPage.view.xml:298",
+      "shell/apps/ctx-matrices/webapp/view/MatrixObjectPage.view.xml:305"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa8-conferir.cjs"
+  },
+  {
+    "id": "B43",
+    "origem": "| [B43](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) **(1ª)** | `webapp/controller/RulesList.controller.js:99-102` | Fonte sem tipo produz um terceiro estado — \"não sei\" —, respondido por `_enrich` (`:185-186`) e alinhado ao comentário do `RuleObjectPage` (`:314-320`) |",
+    "estado": "concluído",
+    "sede": "shell/apps/ctx-rules/webapp/controller/RulesList.controller.js:102",
+    "trecho": "// `bAnyUntypedSource` preserva o terceiro estado, \"não sei\", quando",
+    "prova": "onda6-etapa8-declaracoes.json",
+    "alvos": [
+      "shell/apps/ctx-rules/webapp/controller/RulesList.controller.js:102",
+      "shell/apps/ctx-rules/webapp/controller/RulesList.controller.js:102",
+      "shell/apps/ctx-rules/webapp/controller/RuleObjectPage.controller.js:380"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa8-conferir.cjs"
+  },
+  {
+    "id": "B44",
+    "origem": "| [B44](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) **(1ª)** | `webapp/controller/RulesList.controller.js:31-33` | São **três** requisições a mais: o `_load` também lê `Sources?$select=ID,connectorType` |",
+    "estado": "concluído",
+    "sede": "shell/apps/ctx-rules/webapp/controller/RulesList.controller.js:32",
+    "trecho": "* três requisições a mais no total (vínculos, matrizes e fontes; não por linha) e elas transformam",
+    "prova": "onda6-etapa8-declaracoes.json",
+    "alvos": [
+      "shell/apps/ctx-rules/webapp/controller/RulesList.controller.js:32",
+      "shell/apps/ctx-rules/webapp/controller/RulesList.controller.js:77"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa8-conferir.cjs"
+  },
+  {
+    "id": "B45",
+    "origem": "| [B45](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) **(1ª)** | `webapp/model/backend.js:41-44` | São **cinco** pontos de carimbo de idioma (`:81`, `:95`, `:123`, `:144`, `:173`) |",
+    "estado": "concluído",
+    "sede": "shell/apps/ctx-rules/webapp/model/backend.js:41",
+    "trecho": "*    São CINCO pontos de header neste arquivo (token, `send`, `read` e os",
+    "prova": "onda6-etapa8-declaracoes.json",
+    "alvos": [
+      "shell/apps/ctx-rules/webapp/model/backend.js:41",
+      "shell/apps/ctx-rules/webapp/model/backend.js:125"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa8-conferir.cjs"
+  },
+  {
+    "id": "B46",
+    "origem": "| [B46](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) **(1ª)** | `webapp/controller/RuleObjectPage.controller.js:18-21` | O invariante declara as duas mutações fora do padrão: o PATCH de limpeza de `connectorType` (`:672-674`) e o DELETE de `Rules` (`:785`) |",
+    "estado": "concluído",
+    "sede": "shell/apps/ctx-rules/webapp/controller/RuleObjectPage.controller.js:20",
+    "trecho": "*    copiar é `copyRule`. Há duas mutações diretas delimitadas: PATCH de",
+    "prova": "onda6-etapa8-declaracoes.json",
+    "alvos": [
+      "shell/apps/ctx-rules/webapp/controller/RuleObjectPage.controller.js:20",
+      "shell/apps/ctx-rules/webapp/controller/RuleObjectPage.controller.js:727",
+      "shell/apps/ctx-rules/webapp/controller/RuleObjectPage.controller.js:859",
+      "backend/srv/service.js:951"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa8-conferir.cjs"
+  },
+  {
+    "id": "B47",
+    "origem": "| [B47](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) | `webapp/controller/RuleObjectPage.controller.js:652-655` | A action apara a string vazia e faz `delete payload.connectorType` antes de qualquer conferência (`srv/service.js:975-981`); o `fieldInvalidValue` só existe no ramo do não-vazio (`:985`) |",
+    "estado": "concluído",
+    "sede": "shell/apps/ctx-rules/webapp/controller/RuleObjectPage.controller.js:706",
+    "trecho": "// payload; `field_invalid_value` só vale para tipo não vazio desconhecido.",
+    "prova": "onda6-etapa8-declaracoes.json",
+    "alvos": [
+      "shell/apps/ctx-rules/webapp/controller/RuleObjectPage.controller.js:706",
+      "backend/srv/service.js:1017",
+      "backend/srv/service.js:1021"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa8-conferir.cjs"
+  },
+  {
+    "id": "B49",
+    "origem": "| [B49](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) **(1ª)** | `webapp/controller/RuleObjectPage.controller.js:820-822` | O rascunho do `dryRun` omite `connectorType`, e por quê — para a divergência aparecer quando o `dryRunRule` passar a ler o tipo |",
+    "estado": "concluído",
+    "sede": "shell/apps/ctx-rules/webapp/controller/RuleObjectPage.controller.js:897",
+    "trecho": "// atual omite `connectorType`: o dry-run do rascunho não restringe por",
+    "prova": "onda6-etapa8-declaracoes.json",
+    "alvos": [
+      "shell/apps/ctx-rules/webapp/controller/RuleObjectPage.controller.js:897",
+      "shell/apps/ctx-rules/webapp/controller/RuleObjectPage.controller.js:914"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa8-conferir.cjs"
+  },
+  {
+    "id": "B65",
+    "origem": "| [B65](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) **(1ª)** | `webapp/view/RuleObjectPage.view.xml:204-210` | `editable` existe em `sap.m.Select` desde 1.66.0 e os manifests exigem 1.136.0: a escolha por `enabled` fica declarada pelo efeito (o controle sai da ordem de foco), e trocar a propriedade é decisão de UX ligada à DT-CTX-UI-ENABLED-VS-VISIBLE-01 |",
+    "estado": "concluído",
+    "sede": "shell/apps/ctx-rules/webapp/view/RuleObjectPage.view.xml:206",
+    "trecho": "FECHADO. `sap.m.Select` tem `editable`",
+    "prova": "onda6-etapa8-declaracoes.json",
+    "alvos": [
+      "shell/apps/ctx-rules/webapp/view/RuleObjectPage.view.xml:206",
+      "shell/apps/ctx-rules/webapp/view/RuleObjectPage.view.xml:211",
+      "shell/apps/ctx-rules/webapp/view/RuleObjectPage.view.xml:220"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa8-conferir.cjs"
+  },
+  {
+    "id": "B51",
+    "origem": "| [B51](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) | `ctx-notify/webapp/controller/Settings.controller.js:20-22`, `:288-291` | O backend assina `disabledBy`/`disabledAt` no `before(['CREATE','UPDATE'])` (`srv/service.js:2429`, `:2431-2432`): o CREATE já entra com trilha |",
+    "estado": "concluído",
+    "sede": "shell/apps/ctx-notify/webapp/controller/Settings.controller.js:23",
+    "trecho": "*     CREATE/UPDATE do serviço, inclusive na primeira criação.",
+    "prova": "onda6-etapa8-declaracoes.json",
+    "alvos": [
+      "shell/apps/ctx-notify/webapp/controller/Settings.controller.js:23",
+      "shell/apps/ctx-notify/webapp/controller/Settings.controller.js:294",
+      "backend/srv/service.js:2534"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa8-conferir.cjs"
+  },
+  {
+    "id": "B119",
+    "origem": "| [B119](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) **(1ª)** | `ctx-notify/webapp/controller/Settings.controller.js:513-528` | `// OVERRIDE-INTENCIONAL:` cache próprio de fragmentos, com destruição no `onExit` (`:93-99`) — o que o `loadFragment` do core não faz |",
+    "estado": "concluído",
+    "sede": "shell/apps/ctx-notify/webapp/controller/Settings.controller.js:517",
+    "trecho": "// OVERRIDE-INTENCIONAL: cache próprio dos diálogos deste app. Ao sair,",
+    "prova": "onda6-etapa8-declaracoes.json",
+    "alvos": [
+      "shell/apps/ctx-notify/webapp/controller/Settings.controller.js:517",
+      "shell/apps/ctx-notify/webapp/controller/Settings.controller.js:97"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa8-conferir.cjs"
+  },
+  {
+    "id": "B59",
+    "origem": "| [B59](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) | `ctx-runs/webapp/ext/ExtractionActions.js:294-297` | O UPDATE para `EXPIRED` roda em transação própria dentro de `req.on('done')` (`srv/service.js:2615-2617`) e o 410 sai antes (`:2622`): o refresh pode ler a linha antes do UPDATE |",
+    "estado": "concluído",
+    "sede": "shell/apps/ctx-runs/webapp/ext/ExtractionActions.js:357",
+    "trecho": "// mas pode ler a linha antes do UPDATE assíncrono; o janitor",
+    "prova": "onda6-etapa8-declaracoes.json",
+    "alvos": [
+      "shell/apps/ctx-runs/webapp/ext/ExtractionActions.js:357",
+      "backend/srv/service.js:2741",
+      "backend/srv/service.js:2748"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa8-conferir.cjs"
+  },
+  {
+    "id": "B56",
+    "origem": "| [B56](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) | `ctx-sources/webapp/ext/lib/nav.js:41-45`; `tools/test-verbos-runtime.js:113-115`, `:785-786`, `:1113` | `routing` **é** propriedade da ExtensionAPI (dublê `tools/fe-extension-api-double.js:51-59`; UI5 1.136.21): o fallback do hash é redundância, não correção de ausência — nos dois lados, no mesmo ato |",
+    "estado": "concluído",
+    "sede": "shell/apps/ctx-sources/webapp/ext/lib/nav.js:42",
+    "trecho": "* este módulo escolhe o método. O fallback do `HashChanger` é redundância",
+    "prova": "onda6-etapa8-declaracoes.json",
+    "alvos": [
+      "shell/apps/ctx-sources/webapp/ext/lib/nav.js:42",
+      "shell/apps/ctx-runs/webapp/ext/NavActions.js:19",
+      "shell/tools/test-verbos-runtime.js:114",
+      "shell/tools/fe-extension-api-double.js:51"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa8-conferir.cjs"
+  },
+  {
+    "id": "B57",
+    "origem": "| [B57](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) **(1ª)** | `ctx-sources/webapp/ext/lib/nav.js:115-117` | O carimbo de idioma vem do corpo comum (`Core.withLanguage`, `:125`), como o topo do arquivo já diz (`:7-13`) |",
+    "estado": "concluído",
+    "sede": "shell/apps/ctx-sources/webapp/ext/lib/nav.js:114",
+    "trecho": "* O carimbo vem de `Core.withLanguage`, no corpo comum usado também pelo",
+    "prova": "onda6-etapa8-declaracoes.json",
+    "alvos": [
+      "shell/apps/ctx-sources/webapp/ext/lib/nav.js:114",
+      "shell/apps/ctx-sources/webapp/ext/lib/nav.js:123"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa8-conferir.cjs"
+  },
+  {
+    "id": "B55",
+    "origem": "| [B55](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) **(1ª)** | `apps/shared/base-controller-core.js:2` | O corpo comum é dos `BaseController` de **9** apps, os dois FE incluídos — número que `node tools/check-shared.js` imprime |",
+    "estado": "concluído",
+    "sede": "shell/apps/shared/base-controller-core.js:2",
+    "trecho": "* base-controller-core.js — corpo COMUM dos BaseControllers dos 9 apps,",
+    "prova": "onda6-etapa8-declaracoes.json",
+    "alvos": [
+      "shell/apps/shared/base-controller-core.js:2"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa8-conferir.cjs"
+  },
+  {
+    "id": "B52",
+    "origem": "| [B52](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) | `tools/check-i18n.js:118-125` | Trocar o exemplo citado: nenhum app tem `onHelp` próprio desde o `ff2e6ca`, só o do core |",
+    "estado": "concluído",
+    "sede": "shell/tools/check-i18n.js:249",
+    "trecho": "// `help.<tópico>.title/.text`. Hoje os apps usam o método do core;",
+    "prova": "onda6-etapa8-declaracoes.json",
+    "alvos": [
+      "shell/tools/check-i18n.js:249",
+      "shell/tools/check-i18n.js:258"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa8-conferir.cjs"
+  },
+  {
+    "id": "B54",
+    "origem": "| [B54](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) | `tools/check-shared.js:246-249` | A mensagem emitida ao desenvolvedor diz o que o laço aceita (`:114-130`): o marcador `// OVERRIDE-INTENCIONAL` vale em qualquer linha do bloco de comentário imediatamente acima |",
+    "estado": "concluído",
+    "sede": "shell/tools/check-shared.js:315",
+    "trecho": "\"com 'OVERRIDE-INTENCIONAL: <motivo>' em qualquer linha do bloco de comentário imediatamente acima\");",
+    "prova": "onda6-etapa8-declaracoes.json",
+    "alvos": [
+      "shell/tools/check-shared.js:315",
+      "shell/tools/check-shared.js:93"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa8-conferir.cjs"
+  },
+  {
+    "id": "B60",
+    "origem": "| [B60](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) | `tools/check-verbos.js:408-412` | Os 7 verbos estão entregues e `node tools/check-verbos.js` sai 0; o modelo sintético existe para partir de um verde conhecido |",
+    "estado": "concluído",
+    "sede": "shell/tools/check-verbos.js:490",
+    "trecho": "* sete verbos já estão entregues e `check-verbos.js` passa no modelo real;",
+    "prova": "onda6-etapa8-declaracoes.json",
+    "alvos": [
+      "shell/tools/check-verbos.js:490",
+      "shell/tools/check-verbos.js:70"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa8-conferir.cjs"
+  },
+  {
+    "id": "B64",
+    "origem": "| [B64](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) | `tools/test-verbos-runtime.js:6973-6975` | A recusa do `$top` **para** o laço e mostra o erro (`Wizard.controller.js:1343-1345`) — o motivo verdadeiro da exigência de `Api.read` |",
+    "estado": "concluído",
+    "sede": "shell/tools/test-verbos-runtime.js:7061",
+    "trecho": "// compartilhado e RECUSA `$top` antes da rede. O `_tick` captura essa",
+    "prova": "onda6-etapa8-declaracoes.json",
+    "alvos": [
+      "shell/tools/test-verbos-runtime.js:7061",
+      "shell/apps/ctx-onboarding/webapp/controller/Wizard.controller.js:1992"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa8-conferir.cjs"
+  },
+  {
+    "id": "B149",
+    "origem": "| [B149](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) | `tools/test-verbos-runtime.js:396` (bloco `:488-496`) | O `montar` instala a **união** dos dublês de todos os apps porque instanciar controller exige dublê para toda dependência AMD — os extras não são engano a remover |",
+    "estado": "concluído",
+    "sede": "shell/tools/test-verbos-runtime.js:565",
+    "trecho": "// União dos dublês usados pelos apps deste bloco: instanciar um controller",
+    "prova": "onda6-etapa8-declaracoes.json",
+    "alvos": [
+      "shell/tools/test-verbos-runtime.js:565",
+      "shell/tools/test-verbos-runtime.js:253"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa8-conferir.cjs"
+  },
+  {
+    "id": "A22",
+    "origem": "| [A22](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) | FINDINGS do `PROMPT_REVISAO_MODULOS_DE_MAIOR_RISCO.md` (junto de M-A-8 e M-BRC-5), sobre `PROMPT:170` e `PLAN:85` | O discriminador do predicado NCLOB é a M-A-2 **com violação plantada** (MP33), e só TC-GRD-15b discrimina; a M-A-2 como escrita não planta violação (0 com a regex original e 0 com a mutada) |",
+    "estado": "concluído",
+    "sede": "backend/docs/work/PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_NORMA_E_PROSA.md:328",
+    "trecho": "| F-NP-09 | 9 — A22 | Registro — especificação histórica | [M-A-2 da revisão arquivada](done/PROMPT_REVISAO_MODULOS_DE_MAIOR_RISCO.md) troca a regex NCLOB, mas não planta violação em `srv/`: 0 antes e 0 depois | TC-GRD-15 não discrimina essa mutação | O discriminador é M-A-2 **com violação plantada** (MP33); [TC-GRD-15b](../../test/lib/test-lob-predicate-guard.js) acusa a regex mutada. Registro aqui, sem editar a revisão arquivada |",
+    "prova": "onda6-etapa9-registros.json",
+    "alvos": [
+      "backend/docs/work/PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_NORMA_E_PROSA.md:328",
+      "backend/docs/work/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO.md:201",
+      "backend/docs/work/done/PROMPT_REVISAO_MODULOS_DE_MAIOR_RISCO.md:170",
+      "backend/test/lib/test-lob-predicate-guard.js:109"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa9-conferir.cjs"
+  },
+  {
+    "id": "A24",
+    "origem": "| [A24](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) | FINDINGS do mesmo PROMPT, sobre `PROMPT:176` e `PLAN:172` | O caso atingido pela M-A-8 é o **TC-E1 abs** (`test/integration/test-extraction-pipeline.js:824`), que roda antes do TC-E5 (`:1200`); no `npm test` a suíte morre em `PER_SUITE_TIMEOUT_MS` e o runner dá FAIL sem nomear caso |",
+    "estado": "concluído",
+    "sede": "backend/docs/work/PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_NORMA_E_PROSA.md:329",
+    "trecho": "| F-NP-10 | 9 — A24 | Registro — ordem do caso | M-A-8 (abort multipart) alcança [TC-E1 abs](../../test/integration/test-extraction-pipeline.js) antes de TC-E5 abort | Em `npm test`, `PER_SUITE_TIMEOUT_MS` gera FAIL sem nome do caso, embora TC-E5 também dependa do abort | A ordem correta e o timeout ficam registrados; o [F3 histórico](done/PROMPT_REVISAO_MODULOS_DE_MAIOR_RISCO.md) conserva a saída original |",
+    "prova": "onda6-etapa9-registros.json",
+    "alvos": [
+      "backend/docs/work/PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_NORMA_E_PROSA.md:329",
+      "backend/docs/work/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO.md:201",
+      "backend/docs/work/done/PROMPT_REVISAO_MODULOS_DE_MAIOR_RISCO.md:176",
+      "backend/test/integration/test-extraction-pipeline.js:788",
+      "backend/test/integration/test-extraction-pipeline.js:1202"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa9-conferir.cjs"
+  },
+  {
+    "id": "A25",
+    "origem": "| [A25](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) | FINDINGS do mesmo PROMPT, sobre `PROMPT:181` | O par discriminador do cenário da probe é uma mutação no ramo `count` do classifier (`:827-848`), coberto por TC-AGG-9; a M-A-13 cai fora do caminho porque os três cenários fixam `metric: 'count'` (`test/integration/zz-skeptic-cachelag.js:71`) |",
+    "estado": "concluído",
+    "sede": "backend/docs/work/PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_NORMA_E_PROSA.md:330",
+    "trecho": "| F-NP-11 | 9 — A25 | Registro — discriminador da probe | Os três cenários da probe arquivada fixam `metric:'count'`; M-A-13 altera `distinctCount` e não atravessa esse ramo | A probe não discrimina a M-A-13 | Uma mutação no ramo `count` do classifier é o par correto, coberto por [TC-AGG-9](../../test/integration/test-aggregate-flow.js); a conclusão histórica de probe sem asserção permanece, com motivo preciso |",
+    "prova": "onda6-etapa9-registros.json",
+    "alvos": [
+      "backend/docs/work/PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_NORMA_E_PROSA.md:330",
+      "backend/docs/work/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO.md:201",
+      "backend/docs/work/done/PROMPT_REVISAO_MODULOS_DE_MAIOR_RISCO.md:181",
+      "backend/test/integration/test-aggregate-flow.js:298"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa9-conferir.cjs"
+  },
+  {
+    "id": "A96",
+    "origem": "| [A96](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) **(1ª)** | Esta §4 (o alvo, `docs/work/done/PROMPT_CTX_IA_CONVERSA.md:388`, é história) | As âncoras da F9 (`ai-service.js:511-522`, `:662`, `:864`) não resolvem em `a9b1e5c` — `turnoPersistido` não existe ali (a função é `arbitrarClientTurnId`, `:602`); documento arquivado não se reescreve e nenhum check da cadeia do lint age sobre ele |",
+    "estado": "concluído",
+    "sede": "backend/docs/work/PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_NORMA_E_PROSA.md:331",
+    "trecho": "| F-NP-12 | 9 — A96 | Registro — âncora histórica | [F9 da IA_CONVERSA](done/PROMPT_CTX_IA_CONVERSA.md) cita `turnoPersistido` em `ai-service.js:511-522/:662/:864` | Em `a9b1e5c` esse símbolo não existe: a função é `arbitrarClientTurnId:602`; nenhuma guarda da cadeia confere a prosa arquivada | A divergência fica neste registro e na §3 do PLAN; documento arquivado preservado |",
+    "prova": "onda6-etapa9-registros.json",
+    "alvos": [
+      "backend/docs/work/PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_NORMA_E_PROSA.md:331",
+      "backend/docs/work/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO.md:201",
+      "backend/docs/work/done/PROMPT_CTX_IA_CONVERSA.md:388",
+      "backend/srv/ai-service.js:811"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa9-conferir.cjs"
+  },
+  {
+    "id": "B68",
+    "origem": "| [B68](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) | §3 deste PLAN (detector D10) e nota de fecho | A escrita dupla medida no assistente é handler × handler em `/selectedPackId`; não há binding TwoWay de `wiz>/matrix` (`Wizard.view.xml:366`, `:384`, `:589`) — D10 entra na nota como detector que não mordeu |",
+    "estado": "concluído",
+    "sede": "backend/docs/work/PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_NORMA_E_PROSA.md:332",
+    "trecho": "| F-NP-13 | 9 — B68 | Registro — detector D10 | No assistente, `/selectedPackId` é escrito por handlers; a view lê `wiz>/matrix` sem binding TwoWay | A forma TwoWay do detector D10 não mordeu a escrita dupla observada | Classificada como handler × handler na §3/fecho do PLAN; não atribuir ao binding um efeito que não teve |",
+    "prova": "onda6-etapa9-registros.json",
+    "alvos": [
+      "backend/docs/work/PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_NORMA_E_PROSA.md:332",
+      "backend/docs/work/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO.md:203",
+      "shell/apps/ctx-onboarding/webapp/controller/Wizard.controller.js:1264",
+      "shell/apps/ctx-onboarding/webapp/view/Wizard.view.xml:546"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa9-conferir.cjs"
+  },
+  {
+    "id": "B107",
+    "origem": "| [B107](done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) **(1ª)** | §3 deste PLAN, D12(c) | O detector conta `catch` que **engolem** em suítes e guardas (11 + 11 de 33 blocos varridos, `scripts/medir-risco-revisao.js:146-159`); as 12 suítes têm 28 blocos e nenhum engole asserção |",
+    "estado": "concluído",
+    "sede": "backend/docs/work/PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_NORMA_E_PROSA.md:333",
+    "trecho": "| F-NP-14 | 9 — B107 | Registro — detector D12(c) | O instrumento mede `catch` que **engole** pelo corpo (`scripts/medir-risco-revisao.js:catches`); a medida histórica é 11 + 11 de 33 blocos | Nas 12 suítes há 28 `catch` e nenhum engole asserção | A §3 do PLAN conserva os dois denominadores e não interpreta o contador como fuga de asserção |",
+    "prova": "onda6-etapa9-registros.json",
+    "alvos": [
+      "backend/docs/work/PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_NORMA_E_PROSA.md:333",
+      "backend/docs/work/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO.md:203",
+      "backend/scripts/medir-risco-revisao.js:154"
+    ],
+    "comando": "node docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa9-conferir.cjs"
+  }
+]

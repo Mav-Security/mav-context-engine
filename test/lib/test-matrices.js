@@ -24,8 +24,9 @@
 const assert = require('node:assert');
 const crypto = require('node:crypto');
 const {
-  BINDING_FIELDS, buildSnapshot, snapshotHash, parseSnapshot, compareBindings,
+  BINDING_FIELDS, OPTIONAL_BINDING_FIELDS, buildSnapshot, snapshotHash, parseSnapshot, compareBindings,
   effectiveCriticality, effectiveNotify, effectiveCooldownMinutes,
+  effectiveSuppressionKeyFields, effectivePolicy, matchesOf,
 } = require('../../srv/lib/matrices.js');
 
 let failures = 0;
@@ -212,6 +213,132 @@ check('TC-AFN-3b: o tipo vem da versão CONGELADA, nunca da linha viva', () => {
   // `definition` ilegível não pode derrubar a publicação: entra sem tipo.
   const [f] = buildSnapshot([{ rule_ID: 't1', sortOrder: 0 }], linhaViva, new Map([['t1', 'nao é json']]));
   assert.ok(!('connectorType' in f), 'definition ilegível vazou um tipo para a entrada');
+});
+
+// ══════════════════════════════════════════════════════════════════════
+// Política efetiva e travessia (master E2)
+// ══════════════════════════════════════════════════════════════════════
+
+check('TC-POL-4 (TC-MRA-08): política efetiva com a ORIGEM; `false`, `0` e `[]` são valores', () => {
+  // O defeito que este caso trava é o clássico do `||`: um override `false`,
+  // `0` ou `[]` cair no default porque o código testou veracidade em vez de
+  // presença. Os três são escolhas explícitas do cliente.
+  const base = { criticality: 'HIGH', notify: true, cooldownMinutes: 30, suppressionKeyFields: ['actorId'] };
+
+  const semOverride = effectivePolicy({ ...base });
+  assert.strictEqual(semOverride.criticality, 'HIGH');
+  assert.strictEqual(semOverride.criticalitySource, 'rule');
+  assert.strictEqual(semOverride.notify, true);
+  assert.strictEqual(semOverride.notifySource, 'rule');
+  assert.strictEqual(semOverride.cooldownMinutes, 30);
+  assert.strictEqual(semOverride.cooldownMinutesSource, 'rule');
+  assert.deepStrictEqual(semOverride.suppressionKeyFields, ['actorId']);
+  assert.strictEqual(semOverride.suppressionKeyFieldsSource, 'rule');
+
+  const comOverride = effectivePolicy({
+    ...base,
+    criticalityOverride: 'LOW', notifyOverride: false, cooldownMinutesOverride: 0, suppressionKeyFieldsOverride: [],
+  });
+  assert.strictEqual(comOverride.criticality, 'LOW');
+  assert.strictEqual(comOverride.criticalitySource, 'override');
+  assert.strictEqual(comOverride.notify, false, '`notifyOverride: false` caiu no default');
+  assert.strictEqual(comOverride.notifySource, 'override');
+  assert.strictEqual(comOverride.cooldownMinutes, 0, '`cooldownMinutesOverride: 0` caiu no default');
+  assert.strictEqual(comOverride.cooldownMinutesSource, 'override');
+  assert.deepStrictEqual(comOverride.suppressionKeyFields, [],
+    '`suppressionKeyFieldsOverride: []` foi lido como "herdar" — dois atores voltariam a se silenciar');
+  assert.strictEqual(comOverride.suppressionKeyFieldsSource, 'override',
+    'lista vazia do override é PRESENÇA: a tela precisa poder dizer "ajustado aqui"');
+
+  // Entrada sem nada: defaults do catálogo, e a origem diz `default`.
+  const nua = effectivePolicy({});
+  assert.strictEqual(nua.criticality, 'MEDIUM');
+  assert.strictEqual(nua.criticalitySource, 'default');
+  assert.strictEqual(nua.notify, true);
+  assert.strictEqual(nua.notifySource, 'default');
+  assert.strictEqual(nua.cooldownMinutes, 60);
+  assert.strictEqual(nua.cooldownMinutesSource, 'default');
+  assert.deepStrictEqual(nua.suppressionKeyFields, []);
+  assert.strictEqual(nua.suppressionKeyFieldsSource, 'default');
+
+  // A função de chave isolada, que é quem o classificador chama.
+  assert.deepStrictEqual(effectiveSuppressionKeyFields({ suppressionKeyFields: ['actorId'] }), ['actorId']);
+  assert.deepStrictEqual(effectiveSuppressionKeyFields({ suppressionKeyFields: ['actorId'], suppressionKeyFieldsOverride: [] }), []);
+  assert.deepStrictEqual(effectiveSuppressionKeyFields({ suppressionKeyFields: ['actorId'], suppressionKeyFieldsOverride: ['target'] }), ['target']);
+  assert.deepStrictEqual(effectiveSuppressionKeyFields({ suppressionKeyFields: ['actorId'], suppressionKeyFieldsOverride: null }), ['actorId'],
+    'override null tem de HERDAR a chave da regra');
+  assert.deepStrictEqual(effectiveSuppressionKeyFields({}), []);
+});
+
+check('TC-POL-5 (TC-MRA-06): a chave nova NÃO muda o hash de quem não a usa', () => {
+  // `HASH_PRE_E2` foi medido na ETAPA 0.4 do PROMPT, contra o código ANTERIOR a
+  // esta entrega. É isso que faz o caso provar retrocompatibilidade em vez de
+  // comparar o código com ele mesmo: se a E2 acrescentar qualquer chave à
+  // entrada de quem não escolheu atributos, o hash muda e este caso cai — e com
+  // ele cairia a trilha de auditoria de toda matriz republicada sem mudança real.
+  const HASH_PRE_E2 = '0db0f2c64f4348ded0300aef76642587a84869dd1ea99a2feaa2d2c35a3713e0';
+  const snap = buildSnapshot(
+    [
+      { rule_ID: 'r-a', sortOrder: 0, criticalityOverride: 'LOW', notifyOverride: false, cooldownMinutesOverride: 0 },
+      { rule_ID: 'r-b', sortOrder: 1 },
+    ],
+    RULES, DEFS,
+  );
+  assert.strictEqual(snapshotHash(JSON.stringify(snap)), HASH_PRE_E2,
+    'o snapshot de vínculos SEM chave de supressão mudou de bytes desde a E2');
+  for (const e of snap) {
+    assert.ok(!('suppressionKeyFields' in e), 'entrada sem chave emitiu `suppressionKeyFields`');
+    assert.ok(!('suppressionKeyFieldsOverride' in e), 'vínculo sem override emitiu `suppressionKeyFieldsOverride`');
+  }
+
+  // COM chave na versão congelada, a entrada a carrega — e o override entra
+  // SOMENTE quando o vínculo o declara, inclusive quando é `[]`.
+  const defsComChave = new Map([
+    ['r-a', JSON.stringify({ field: 'eventType', operator: 'EQ', value: 'a', suppressionKeyFields: ['actorId'], sources: [] })],
+  ]);
+  const [comChave] = buildSnapshot([{ rule_ID: 'r-a', sortOrder: 0 }], RULES, defsComChave);
+  assert.deepStrictEqual(comChave.suppressionKeyFields, ['actorId'],
+    'a chave congelada na versão não viajou para a entrada do snapshot');
+  assert.ok(!('suppressionKeyFieldsOverride' in comChave), 'override ausente não pode virar chave na entrada');
+
+  const [comOverrideVazio] = buildSnapshot([{ rule_ID: 'r-a', sortOrder: 0, suppressionKeyFieldsOverride: '[]' }], RULES, defsComChave);
+  assert.deepStrictEqual(comOverrideVazio.suppressionKeyFieldsOverride, [],
+    "override '[]' tem de viajar como lista vazia — é a decisão de desligar os atributos neste vínculo");
+  const [comOverrideLista] = buildSnapshot([{ rule_ID: 'r-a', sortOrder: 0, suppressionKeyFieldsOverride: '["target"]' }], RULES, defsComChave);
+  assert.deepStrictEqual(comOverrideLista.suppressionKeyFieldsOverride, ['target']);
+
+  // Override ilegível não derruba a publicação nem inventa política: fica fora.
+  const [ilegivel] = buildSnapshot([{ rule_ID: 'r-a', sortOrder: 0, suppressionKeyFieldsOverride: '{' }], RULES, defsComChave);
+  assert.ok(!('suppressionKeyFieldsOverride' in ilegivel), 'override ilegível vazou para a entrada');
+
+  // A chave sai da versão CONGELADA, nunca da linha viva (mesmo regime do tipo).
+  const linhaViva = new Map([['r-a', { ...RULES.get('r-a'), suppressionKeyFields: '["naoDeveriaValer"]' }]]);
+  const [congelada] = buildSnapshot([{ rule_ID: 'r-a', sortOrder: 0 }], linhaViva, DEFS);
+  assert.ok(!('suppressionKeyFields' in congelada),
+    'o snapshot leu a chave da linha viva — uma edição em rascunho mudaria a supressão sem publicar');
+
+  assert.deepStrictEqual(OPTIONAL_BINDING_FIELDS, ['suppressionKeyFieldsOverride'],
+    'OPTIONAL_BINDING_FIELDS é a lista fechada do que o vínculo congela SÓ quando presente');
+});
+
+check('TC-POL-6: `matchesOf` é a travessia — ordem do snapshot e `firstMatchWins`', () => {
+  // A mesma função que o classificador usa no laço quente e que o `dryRunMatrix`
+  // usa para simular. Se as duas travessias divergirem, a simulação mente.
+  const casa = (v) => ({ ruleKey: v, predicate: { test: (ev) => ev.eventType === v } });
+  const entries = [casa('a'), casa('b'), casa('c')];
+  const ev = { eventType: 'a' };
+
+  assert.deepStrictEqual(matchesOf(entries, false, ev).map((e) => e.ruleKey), ['a']);
+  assert.deepStrictEqual(matchesOf(entries, false, { eventType: 'z' }).map((e) => e.ruleKey), [],
+    'nenhuma entrada casa: a lista tem de vir vazia');
+
+  // Duas entradas que casam o MESMO evento: sem firstMatchWins saem as duas, na
+  // ordem do snapshot; com firstMatchWins sai só a primeira.
+  const duas = [casa('a'), { ruleKey: 'a2', predicate: { test: (e) => e.eventType === 'a' } }, casa('c')];
+  assert.deepStrictEqual(matchesOf(duas, false, ev).map((e) => e.ruleKey), ['a', 'a2'],
+    'sem firstMatchWins, TODAS as entradas que casam entram, na ordem do snapshot');
+  assert.deepStrictEqual(matchesOf(duas, true, ev).map((e) => e.ruleKey), ['a'],
+    'com firstMatchWins, só a PRIMEIRA entrada material consome a vez');
 });
 
 check('TC-M: buildSnapshot é PURO — não muta os vínculos recebidos', () => {

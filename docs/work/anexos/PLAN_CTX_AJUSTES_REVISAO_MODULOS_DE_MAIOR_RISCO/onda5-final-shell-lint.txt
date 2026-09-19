@@ -1,0 +1,479 @@
+
+> mav-context-engine-shell@1.0.0 lint
+> eslint . && npm run check:ws && npm run check:deps && npm run check:apps && npm run check:front
+
+
+> mav-context-engine-shell@1.0.0 check:ws
+> node tools/check-workspaces.js
+
+[check-workspaces] self-test OK — 7 mutações detectadas
+[check-workspaces] 9 app(s) sob apps/* · 9 módulo(s) com commands inline no mta.yaml
+[check-workspaces] OK — instalação única: nenhum lock nem node_modules por app, todo app coberto, e nenhum 'npm ci' por módulo
+
+> mav-context-engine-shell@1.0.0 check:deps
+> node tools/check-deps.js
+
+[check-deps] self-test OK — 5 mutações detectadas, 2 controles negativos limpos
+[check-deps] 267 referência(s) verificada(s)
+[check-deps] OK — toda dependência e todo fragmento/view resolvem
+
+> mav-context-engine-shell@1.0.0 check:apps
+> node tools/check-apps.js
+
+[check-apps] self-test OK — 15 mutações detectadas
+[check-apps] 9 app(s) × 5 superfícies
+[check-apps] OK — toda superfície cita todo app (e nada além)
+
+> mav-context-engine-shell@1.0.0 check:front
+> node tools/check-bootstrap.js && node tools/check-view-integrity.js && node tools/check-verbos.js && node tools/check-shared.js && node tools/check-urls.js && node tools/test-app-url.js && node tools/test-user-scopes.js && node tools/check-http-lang.js && node tools/check-i18n.js && node tools/check-ux.js && node tools/check-ancoras.js && node tools/check-modelo-sem-leitor.js && node tools/check-amd-unused.js && node tools/check-membros-sem-uso.js && node tools/test-session-guard.js && node tools/test-odata-paging.js && node tools/test-scope-filter.js && node tools/check-paging-callsites.js && node tools/test-api-error.js && node tools/test-models-onboarding.js && node tools/test-nav.js && node tools/test-navegacao-fe.js && node tools/test-shell-home-link.js && node tools/test-write.js && node tools/test-verbos-runtime.js && node tools/check-fe-routing.js && node tools/check-dist.js
+
+[check-bootstrap] self-test OK — 11 mutações detectadas
+[check-bootstrap] 9 app(s) · tag de bootstrap tokenizada como o browser tokeniza
+[check-bootstrap] OK — todo atributo escrito no bootstrap realmente vale
+[check-view-integrity] self-test OK — 8 mutações detectadas, 5 controle(s) negativo(s) limpo(s)
+[check-view-integrity] 9 app(s) · 49 arquivo(s) varrido(s) — 31 fragmento(s), 3 compartilhado(s)
+[check-view-integrity] OK — id único por arquivo E por grupo de runtime, árvore fechada e aggregation do sap.f no namespace certo
+[chaves-properties] self-test OK — 5 forma(s) de chave, continuação sem fantasma, linha correta.
+[check-verbos] self-test OK — 13 mutações detectadas
+[check-verbos] OK — 7 verbo(s) + 31 press de manifest com handler + registro no galho da tela + rótulo amarrado ao i18n + visibilidade
+[check-shared] self-test OK — 1 mutação detectada, 2 controles negativos limpos
+[check-shared] 9 app(s) × 21 arquivo(s) compartilhado(s) · 28 método(s) no core · 11 classe(s) no base.css · 10 override(s) declarado(s) · 11417 linha(s) de controllers conferidas
+[check-shared] OK — cópias idênticas à fonte, fiação de CSS presente e nenhuma redeclaração silenciosa
+[check-urls] self-test OK — 32 casos (mutações detectadas, falsos positivos ausentes, allowlist cobrindo)
+[check-urls] 126 arquivo(s) em apps/shared + 9 app(s) · 45 rota(s) no approuter central · 21 linha(s) de corrida congelada · 9 preload(s) em dist/ · 0 exceção(ões)
+[check-urls] OK — nenhuma URL de dados raiz-absoluta (fonte e dist/); as duas superfícies roteiam a forma relativa; corrida do standalone inalterada
+
+── test-app-url ──
+    ok  declara a dependência especial "module" e nada mais
+    ok  não chama toUrl no carregamento (avaliação preguiçosa)
+    ok  standalone: toUrl(ns) = "." → base /ctx-runs/ (sem a query do documento)
+    ok  Work Zone: toUrl(ns) = prefixo com ~token~ → o documento /cp.portal/ NÃO aparece
+    ok  toUrl com barra final ou como URL absoluta de MESMA origem → mesmo pathname
+    ok  namespace sai do id do módulo — inclusive o sem hífen (ctxonboarding)
+    ok  id pontuado (br.com.mav.x → br/com/mav/x/shared/app-url): namespace multi-segmento INTEIRO
+    ok  GUARDA 1: id de módulo fora de <namespace>/shared/app-url LANÇA no carregamento
+    ok  GUARDA 2: namespace sem resource root (toUrl cai em /resources/<ns>) LANÇA em base()
+    ok  GUARDA 3: raiz do app em OUTRA origem LANÇA (pathname a descartaria em silêncio)
+    ok  invariante: base começa e termina por "/" nas duas superfícies
+    ok  resolve(): relativo concatena; barra inicial e esquema LANÇAM
+    ok  DATA_SERVICE é a string que os manifests declaram (check-urls R2b lê a mesma constante)
+[test-app-url] OK — 13 casos
+
+── test-user-scopes ──
+    ok  TUS-1: os papéis vêm do BACKEND (myScopes), não dos escopos do user-api
+    ok  TUS-2: identidade continua do user-api (nome/e-mail)
+    ok  TUS-3: myScopes 403 (sem role collection) → fail-closed, mesmo com user-api 200
+    ok  TUS-4: user-api caindo NÃO derruba os papéis
+    ok  TUS-5: cache — o segundo load() não refaz requisição
+    ok  TUS-6: nenhuma URL montada fora do helper (as duas saem do AppUrl)
+    ok  TUS-7: depende do helper de URL e do de idioma — e de mais nada
+    ok  TUS-8: a chamada ao backend carimba o idioma (nenhum cliente com exceção)
+[test-user-scopes] OK — 8 casos
+[check-http-lang] self-test OK — 23 mutações detectadas, 4 formas corretas não acusadas
+[check-http-lang] 9 app(s) · 66 módulo(s) varrido(s) (11 da fonte apps/shared/) · 7 cliente(s) descoberto(s) por código
+    cliente  ctx-admin: webapp/service/Api.js (2 sítio(s) de egresso + 1 uso(s) do paginador)
+    cliente  ctx-copilot: webapp/service/Api.js (2 sítio(s) de egresso + 1 uso(s) do paginador)
+    cliente  ctx-matrices: webapp/service/Backend.js (2 sítio(s) de egresso + 1 uso(s) do paginador)
+    cliente  ctx-onboarding: webapp/service/Api.js (2 uso(s) do paginador)
+    cliente  ctx-rules: webapp/model/backend.js (5 sítio(s) de egresso + 2 uso(s) do paginador)
+    cliente  apps/shared/odata-transport.js (2 sítio(s) de egresso)
+    cliente  apps/shared/user-scopes.js (1 sítio(s) de egresso)
+    fora     ctx-launchpad: webapp/Component.js:104 → /user-api/currentUser (rota do approuter, não chega ao CAP)
+    fora     apps/shared/base-controller-core.js:199 → /user-api/currentUser (rota do approuter, não chega ao CAP)
+    fora     apps/shared/user-scopes.js:49 → /user-api/currentUser (rota do approuter, não chega ao CAP)
+[check-http-lang] OK — todo cliente carimba o idioma, e o helper vem do módulo compartilhado
+[chaves-properties] self-test OK — 5 forma(s) de chave, continuação sem fantasma, linha correta.
+[check-i18n] self-test OK — 4 mutações detectadas, 2 controles negativos limpos
+[check-i18n] 9 app(s) · 1251 chave(s) no total (pt × en)
+[check-i18n] OK — pt e en com exatamente as mesmas chaves em todos os apps
+[check-ux] self-test OK — 16 mutações detectadas
+[check-ux] 9 app(s) · 46 view(s)/fragmento(s) · 35 controller(s)
+[check-ux] OK — Switch sem texto, placeholder só em busca, OverflowToolbar e confirmação na forma da norma
+[check-ancoras] self-test OK — 2 mutação(ões) detectada(s), 3 controle(s) negativo(s) limpo(s)
+[check-ancoras] 178 fonte(s) e normas coletadas
+[check-ancoras] OK — âncoras numéricas conferem o símbolo
+[check-modelo-sem-leitor] self-test OK — 5 mutação(ões) detectada(s), 3 controle(s) negativo(s) limpo(s)
+[check-modelo-sem-leitor] 117 fonte(s) JS/XML
+[check-modelo-sem-leitor] OK — escritas e projeções literais têm leitor
+[check-amd-unused] self-test OK — 3 mutação(ões) detectada(s), 2 controle(s) negativo(s) limpo(s)
+[check-amd-unused] 66 fonte(s) JS canônica(s)
+[check-amd-unused] OK — toda dependência AMD nomeada tem consumidor
+[check-membros-sem-uso] self-test OK — 4 mutação(ões) detectada(s), 5 controle(s) negativo(s) limpo(s)
+[check-membros-sem-uso] 103 fonte(s) JS canônica(s)
+[check-membros-sem-uso] OK — superfícies observáveis têm consumidor
+
+── test-session-guard ──
+    ok  o guard exporta a superfície esperada
+    ok  TC-CF-5: 401 SEMPRE dispara (com ou sem leitor de header)
+    ok  TC-CF-6: 403 NUNCA é sessão — nem de negócio, nem com desafio de CSRF
+    ok  REGRESSÃO: 403+CSRF de INFRAESTRUTURA do launchpad NÃO dispara
+    ok  com escopo, o 401/403 dos NOSSOS endpoints continua disparando
+    ok  REGRESSÃO: sessão morta aqui é HTML com 200, NÃO 401
+    ok  status normais e de erro de servidor não disparam
+    ok  leitor de header que LANÇA não derruba a decisão (degrada para 'não é sessão')
+    ok  TC-CF-6b: o hook do guard roda ANTES do handler que o app registra entre open() e send()
+    ok  o listener do guard não é registrado duas vezes quando open() é chamado de novo
+    ok  o interceptor de fetch devolve a MESMA resposta, sem alterar nada
+    ok  TC-CF-13: carregar o guard 2× não instala interceptor duas vezes
+    ok  trigger() aplica a mesma decisão e é idempotente
+  OK — nenhum caso falhou.
+
+
+── test-odata-paging ──
+    ok  _resolve: URL absoluta é preservada
+    ok  _resolve: caminho absoluto é preservado (não recebe base duas vezes)
+    ok  _resolve: relativo ao entity set recebe a raiz do serviço
+    ok  base PREFIXADA (Work Zone): o nextLink relativo continua sob o prefixo
+    ok  TC-CF-3: segue nextLink nas 3 formas e soma as linhas (truncated=false)
+    ok  REGRESSÃO: a 1ª página também é resolvida contra a base
+    ok  uma página só (sem nextLink) devolve tudo, sem pedir a segunda
+    ok  resposta sem `value` é RECUSADA — nunca lida como lista vazia
+    ok  coleção legitimamente VAZIA continua passando (`value: []`)
+    ok  TC-CF-4a: teto de páginas com link pendente devolve truncated=true
+    ok  TC-CF-4b: URL com $top é RECUSADA, com motivo
+    ok  $top no MEIO da query também é recusado (não só no fim)
+    ok  `$topico` NÃO é confundido com `$top` (a guarda casa o parâmetro, não o prefixo)
+    ok  sem opts.fetch é RECUSADO, com motivo (o default silencioso não voltou)
+    ok  opts ausente por inteiro também é RECUSADO (não cai em nenhum default)
+    ok  opts.fetch que não é função é RECUSADO (typeof, não truthiness)
+    ok  a recusa vem como REJEIÇÃO de promessa, nunca como throw síncrono
+  OK — nenhum caso falhou.
+
+
+── test-scope-filter ──
+    ok  TC-CEN-1: o módulo fala DOIS eixos, e o terceiro não vaza para o servidor
+    ok  TC-CPR-3: filtrarFontes recorta por sistema e deixa a desanexada só em "Todos"
+    ok  TC-CPR-5: manterSelecao preserva a key que sobreviveu e zera a que saiu da lista
+    ok  TC-CEN-2: cascata de UM elo — trocar de sistema limpa o conector inválido e preserva o válido
+  OK — nenhum caso falhou.
+
+[check-paging-callsites] self-test OK — 13 mutações detectadas (os 2 call sites históricos, literal e por variável; a remediação lida das 3 formas de porta)
+[check-paging-callsites] 9 app(s) · 154 arquivo(s) varrido(s) · 6 porta(s) lida(s) · 24 chamada(s) a verbo paginado · 0 problema(s)
+[check-paging-callsites] OK — nenhuma URL com $top entregue a verbo que passa pelo paginador
+
+── test-api-error ──
+    ok  TC-CF-7a: 401 SEM o guard carregado mostra 1 aviso (degradação declarada)
+    ok  TC-CF-7b: 401 COM o guard delega e NÃO mostra MessageBox
+    ok  403 de negócio mostra 'Sem permissão' — com E sem o guard
+    ok  409 e 410 seguem inalterados (o desvio não vazou para outras classes)
+  OK — nenhum caso falhou.
+
+
+── test-models-onboarding ──
+    ok  growSizeLimit está exportado
+    ok  REGRESSÃO: não usa getSizeLimit (getter que o UI5 NÃO tem)
+    ok  cresce até a maior coleção, com o +1 do último item
+    ok  coleção pequena NÃO encolhe o teto já aplicado (marca d'água)
+    ok  coleção abaixo do piso aplica o piso (uma vez) e não reescreve depois
+    ok  argumentos ausentes ou inválidos não derrubam a tela
+    ok  createWizardModel nasce com a marca d'água no piso
+  OK — nenhum caso falhou.
+
+
+── test-nav ──
+    ok  nav.js depende do CORPO COMUM, não da classe BaseController
+    ok  REGRESSÃO: toApp usa withLanguage do que foi injetado (e não estoura)
+    ok  REGRESSÃO: o fallback de toRoute escreve um hash que CASA uma rota do manifest
+    ok  o corpo comum EXPÕE withLanguage como função (a outra ponta)
+    ok  withLanguage funciona chamado COMO OBJETO PURO (this = o próprio módulo)
+  OK — nenhum caso falhou.
+
+── test-navegacao ──
+    ok  os apps Fiori Elements com Object Page foram encontrados (anti-vacuidade)
+    ok  ctx-runs — a moldura amarra a seta ao modelo e a um handler que existe
+    ok  ctx-runs — canGoBack acende em TODA Object Page e em NENHUMA outra rota
+    ok  ctx-runs — o voltar navega por rota do manifest, nunca pelo histórico do navegador
+    ok  ctx-runs — link direto numa Object Page: a seta nasce ACESA (sem esperar routeMatched)
+    ok  ctx-runs — roteador ainda não inicializado: a semente se ABSTÉM (não afirma rota nenhuma)
+    ok  ctx-sources — a moldura amarra a seta ao modelo e a um handler que existe
+    ok  ctx-sources — canGoBack acende em TODA Object Page e em NENHUMA outra rota
+    ok  ctx-sources — o voltar navega por rota do manifest, nunca pelo histórico do navegador
+    ok  ctx-sources — link direto numa Object Page: a seta nasce ACESA (sem esperar routeMatched)
+    ok  ctx-sources — roteador ainda não inicializado: a semente se ABSTÉM (não afirma rota nenhuma)
+    ok  as Object Pages dos apps FE foram exercitadas (anti-vacuidade)
+    ok  ctx-runs — cada verbo de navegação pede a MESMA rota que o hash de contingência casa
+  OK — 13 caso(s), 2 app(s) FE, 7 Object Page(s).
+
+── test-shell-home-link ──
+    ok  o módulo exporta a superfície esperada
+    ok  ① envolve o logo numa âncora com href, sem tirá-lo da caixa da esquerda
+    ok  ① a âncora fica FORA da ordem de tabulação (o foco continua no logo)
+    ok  ① idempotente: o segundo render não aninha uma segunda âncora, só atualiza o destino
+    ok  ② todo evento de ponteiro morre na âncora — e nenhum é preventDefault
+    ok  ② REGRESSÃO: click, auxclick e mousedown estão na lista
+    ok  ③ a folha é injetada uma vez e devolve ao logo a margem zero de primeiro item
+    ok  ③ a âncora assume o papel de ITEM da barra (é dela a margem agora)
+    ok  attach envolve o que já está renderizado e re-envolve a cada render
+    ok  attach é idempotente por ShellBar (não empilha delegates)
+    ok  attach recusa em silêncio o que não é ShellBar utilizável
+    ok  ④ a âncora e o onHome levam ao MESMO lugar, idioma incluído
+    ok  ④ sem ShellBar na view, setupHomeLink devolve false sem estourar
+    ok  ⑤ toda view que hospeda o ShellHeader chama setupHomeLink no seu controller
+  OK — nenhum caso falhou.
+
+── test-write ──
+    ok  TW-1: create busca o token ANTES do POST e o reaproveita no patch seguinte
+    ok  TW-2: patch monta URL, método, body e Content-Type
+    ok  TW-3: remove usa DELETE e 204 devolve null
+    ok  TW-4: 403 com x-csrf-token:Required retenta UMA vez; a segunda NÃO retenta
+    ok  TW-5: erro de negócio preserva status, code e message VERBATIM
+    ok  TW-6: fetch rejeitado vira network_error (texto próprio, do i18n)
+    ok  TW-7: falhou() delega ao api-error UMA vez e devolve false
+    ok  TW-8: nenhum módulo de ext/ escreve fora da porta (fetch/XHR direto)
+    ok  TW-10: a base do serviço vem do helper da superfície, não de literal
+    ok  TW-9: a busca do TOKEN também carimba o idioma (o fetch que ficava de fora)
+    ok  TW-10: sem idioma legível, o header NÃO é inventado (volta ao do navegador)
+    ok  TC-AJ-SHC-34: 502 sem corpo tipado NÃO vira texto de caixa (B42/S34)
+    ok  TC-AJ-SHC-37a: 200 com HTML é quebra de CONTRATO, não `{_raw}` (B115/S37)
+    ok  TC-AJ-SHC-37b: o transporte tem UMA sede, e os dois apps a usam (B115/S37)
+  OK — nenhum caso falhou.
+[test-verbos-runtime] self-test OK — 2 mutações detectadas, 2 controles negativos limpos.
+
+── test-verbos-runtime ──
+    ok  S1: o dublê LANÇA em getView (e a mensagem nomeia o caminho certo)
+    ok  S2: getModel('i18n').getResourceBundle().getText devolve a CHAVE pedida
+    ok  S3: getBindingContext só na ObjectPage; refresh nos dois; `routing` é PROPRIEDADE (não lança)
+    ok  S4: todo handler obrigatório dos dois apps está coberto por um clique
+    ok  S5: os 3 fragmentos referenciam handler no XML (anti-vacuidade da leitura)
+    ok  S6: a conferência do `controller` do fragmento MORDE (mutação)
+    ok  S7: a varredura de `this._x(...)` MORDE (mutação) — e o vazio é o estado CORRETO
+    ok  S8: todo handler do XML dos 3 diálogos tem caso de clique NA VIA DO FRAGMENTO
+    ok  S9: a leitura de handler do XML pega `press=".onX($event)"` (mutação sobre XML sintético)
+    ok  S10: nenhuma DICA do dublê contradiz a superfície sondada
+    ok  S11: a superfície do dublê bate, membro a membro, com a sondagem declarada
+    ok  S12: o dublê produz os 3 regimes que o produto diz tratar
+    ok  B: ctx-sources/SystemsListExt — todo `this._x(...)` é alcançável pelo `this` que o FE injeta
+    ok  B: ctx-sources/SourcesListExt — todo `this._x(...)` é alcançável pelo `this` que o FE injeta
+    ok  B: ctx-runs/NavActions — todo `this._x(...)` é alcançável pelo `this` que o FE injeta
+    ok  B: ctx-runs/ExtractionActions — todo `this._x(...)` é alcançável pelo `this` que o FE injeta
+    ok  V1 criar sistema — ListReport de Systems, sem seleção
+    ok  V1 criar sistema — ListReport de Systems, sem seleção  [bundle assíncrono]
+    ok  V2 renomear sistema — ListReport, linha marcada (arg0 = contexto da COLECAO): ramo da SELEÇÃO
+    ok  V2 renomear sistema — ListReport, linha marcada (arg0 = contexto da COLECAO): ramo da SELEÇÃO  [bundle assíncrono]
+    ok  V2c renomear sistema — ObjectPage com arg0 da LINHA e página em outro registro: ramo do ARGUMENTO
+    ok  V2c renomear sistema — ObjectPage com arg0 da LINHA e página em outro registro: ramo do ARGUMENTO  [bundle assíncrono]
+    ok  V2b renomear sistema — guard de lote (2 linhas): avisa em vez de estourar
+    ok  V2b renomear sistema — guard de lote (2 linhas): avisa em vez de estourar  [bundle assíncrono]
+    ok  V2d renomear sistema — ListReport SEM seleção: avisa, e não abre janela
+    ok  V2d renomear sistema — ListReport SEM seleção: avisa, e não abre janela  [bundle assíncrono]
+    ok  V3f excluir sistema — guard de lote (2 linhas): avisa em vez de apagar a primeira
+    ok  V3f excluir sistema — guard de lote (2 linhas): avisa em vez de apagar a primeira  [bundle assíncrono]
+    ok  V4b vincular sistema — guard de lote (2 fontes): avisa em vez de abrir para a primeira
+    ok  V4b vincular sistema — guard de lote (2 fontes): avisa em vez de abrir para a primeira  [bundle assíncrono]
+    ok  V5e desvincular sistema — guard de lote (2 fontes): avisa em vez de soltar a primeira
+    ok  V5e desvincular sistema — guard de lote (2 fontes): avisa em vez de soltar a primeira  [bundle assíncrono]
+    ok  V6c ligar/desligar fonte — guard de lote (2 fontes): avisa em vez de alternar a primeira
+    ok  V6c ligar/desligar fonte — guard de lote (2 fontes): avisa em vez de alternar a primeira  [bundle assíncrono]
+    ok  V7b editar cadência — guard de lote (2 fontes): avisa em vez de abrir para a primeira
+    ok  V7b editar cadência — guard de lote (2 fontes): avisa em vez de abrir para a primeira  [bundle assíncrono]
+    ok  V3g excluir sistema — CANCELAR: nada é apagado
+    ok  V3g excluir sistema — CANCELAR: nada é apagado  [bundle assíncrono]
+    ok  V5f desvincular sistema — CANCELAR: o vínculo fica de pé
+    ok  V5f desvincular sistema — CANCELAR: o vínculo fica de pé  [bundle assíncrono]
+    ok  V3 excluir sistema — ObjectPage com arg0 da LINHA e página em outro registro: ramo do ARGUMENTO
+    ok  V3 excluir sistema — ObjectPage com arg0 da LINHA e página em outro registro: ramo do ARGUMENTO  [bundle assíncrono]
+    ok  V3c excluir sistema — ListReport, linha marcada (arg0 = contexto da COLECAO): ramo da SELEÇÃO
+    ok  V3c excluir sistema — ListReport, linha marcada (arg0 = contexto da COLECAO): ramo da SELEÇÃO  [bundle assíncrono]
+    ok  V3c-R1 excluir sistema — ListReport com refresh() REJEITANDO: a exclusão conclui e é anunciada
+    ok  V3c-R1 excluir sistema — ListReport com refresh() REJEITANDO: a exclusão conclui e é anunciada  [bundle assíncrono]
+    ok  V3c-R2 excluir sistema — ListReport com refresh() LANÇANDO: a exclusão conclui e é anunciada
+    ok  V3c-R2 excluir sistema — ListReport com refresh() LANÇANDO: a exclusão conclui e é anunciada  [bundle assíncrono]
+    ok  V3-R3 excluir sistema — ObjectPage com getModel().refresh() LANÇANDO: volta e conclui
+    ok  V3-R3 excluir sistema — ObjectPage com getModel().refresh() LANÇANDO: volta e conclui  [bundle assíncrono]
+    ok  V3b excluir sistema — ObjectPage SEM arg0 e SEM seleção: ramo da PÁGINA
+    ok  V3b excluir sistema — ObjectPage SEM arg0 e SEM seleção: ramo da PÁGINA  [bundle assíncrono]
+    ok  V3d excluir sistema — ListReport SEM seleção: avisa, e não apaga nada
+    ok  V3d excluir sistema — ListReport SEM seleção: avisa, e não apaga nada  [bundle assíncrono]
+    ok  V3e excluir sistema — registro SEM name: usa a chave sem nome, e não estampa "undefined"
+    ok  V3e excluir sistema — registro SEM name: usa a chave sem nome, e não estampa "undefined"  [bundle assíncrono]
+    ok  V4 vincular sistema — ObjectPage com arg0 da LINHA e página em outra fonte: ramo do ARGUMENTO
+    ok  V4 vincular sistema — ObjectPage com arg0 da LINHA e página em outra fonte: ramo do ARGUMENTO  [bundle assíncrono]
+    ok  V5 desvincular sistema — ObjectPage com arg0 da LINHA e página em outra fonte, confirma OK
+    ok  V5 desvincular sistema — ObjectPage com arg0 da LINHA e página em outra fonte, confirma OK  [bundle assíncrono]
+    ok  V5b desvincular sistema — ObjectPage SEM arg0 e SEM seleção: ramo da PÁGINA
+    ok  V5b desvincular sistema — ObjectPage SEM arg0 e SEM seleção: ramo da PÁGINA  [bundle assíncrono]
+    ok  V5c desvincular sistema — fonte PUSH (sem destinationName): chave sem nome
+    ok  V5c desvincular sistema — fonte PUSH (sem destinationName): chave sem nome  [bundle assíncrono]
+    ok  V5d desvincular sistema — fonte JÁ SOLTA: avisa, e não escreve
+    ok  V5d desvincular sistema — fonte JÁ SOLTA: avisa, e não escreve  [bundle assíncrono]
+    ok  V6 ligar/desligar fonte — ListReport, linha marcada (arg0 = contexto da COLECAO): ramo da SELEÇÃO
+    ok  V6 ligar/desligar fonte — ListReport, linha marcada (arg0 = contexto da COLECAO): ramo da SELEÇÃO  [bundle assíncrono]
+    ok  V6b ligar/desligar fonte — ObjectPage com arg0 da LINHA e página em outra fonte: ramo do ARGUMENTO
+    ok  V6b ligar/desligar fonte — ObjectPage com arg0 da LINHA e página em outra fonte: ramo do ARGUMENTO  [bundle assíncrono]
+    ok  V6c ligar/desligar fonte — ListReport SEM seleção: avisa, e não escreve
+    ok  V6c ligar/desligar fonte — ListReport SEM seleção: avisa, e não escreve  [bundle assíncrono]
+    ok  V7 editar cadência — ListReport, linha marcada (arg0 = contexto da COLECAO): ramo da SELEÇÃO
+    ok  V7 editar cadência — ListReport, linha marcada (arg0 = contexto da COLECAO): ramo da SELEÇÃO  [bundle assíncrono]
+    ok  V7b editar cadência — ObjectPage com arg0 da LINHA e página em outra fonte: ramo do ARGUMENTO
+    ok  V7b editar cadência — ObjectPage com arg0 da LINHA e página em outra fonte: ramo do ARGUMENTO  [bundle assíncrono]
+    ok  V7c editar cadência — ListReport SEM seleção: avisa, e não abre janela
+    ok  V7c editar cadência — ListReport SEM seleção: avisa, e não abre janela  [bundle assíncrono]
+    ok  N1 voltar para Fontes — ListReport de Systems
+    ok  N1 voltar para Fontes — ListReport de Systems  [bundle assíncrono]
+    ok  N2 abrir Sistemas — ListReport de Sources
+    ok  N2 abrir Sistemas — ListReport de Sources  [bundle assíncrono]
+    ok  N1r voltar para Fontes — o roteador REJEITA: cai no hash em vez de ficar mudo
+    ok  N1r voltar para Fontes — o roteador REJEITA: cai no hash em vez de ficar mudo  [bundle assíncrono]
+    ok  N2r abrir Sistemas — o roteador REJEITA: cai no hash 'Systems'
+    ok  N2r abrir Sistemas — o roteador REJEITA: cai no hash 'Systems'  [bundle assíncrono]
+    ok  N3 ctx-runs — Execuções: roteador do FE, sem tocar o hash do launchpad
+    ok  N3 ctx-runs — Execuções: roteador do FE, sem tocar o hash do launchpad  [bundle assíncrono]
+    ok  N4 ctx-runs — Achados: roteador do FE, sem tocar o hash do launchpad
+    ok  N4 ctx-runs — Achados: roteador do FE, sem tocar o hash do launchpad  [bundle assíncrono]
+    ok  N5 ctx-runs — Notificações: roteador do FE, sem tocar o hash do launchpad
+    ok  N5 ctx-runs — Notificações: roteador do FE, sem tocar o hash do launchpad  [bundle assíncrono]
+    ok  N6 ctx-runs — Extrações: roteador do FE, sem tocar o hash do launchpad
+    ok  N6 ctx-runs — Extrações: roteador do FE, sem tocar o hash do launchpad  [bundle assíncrono]
+    ok  N4r ctx-runs — Achados com o roteador REJEITANDO: cai no hash 'achados'
+    ok  N4r ctx-runs — Achados com o roteador REJEITANDO: cai no hash 'achados'  [bundle assíncrono]
+    ok  C1 o diálogo é carregado UMA vez por página: 2º clique reabre o mesmo
+    ok  C2 cache que NÃO envenena: carga falha na 1ª, e o 2º clique recomeça
+    ok  C3 duas páginas, dois diálogos: o prefixo de id não se repete
+    ok  D1 confirmar sistema (criar) — botão do SystemDialog  [via fragmento]
+    ok  D1 confirmar sistema (criar) — botão do SystemDialog  [via modulo]
+    ok  D2 confirmar sistema (renomear) — manda só nome e descrição, nunca o tipo  [via fragmento]
+    ok  D2 confirmar sistema (renomear) — manda só nome e descrição, nunca o tipo  [via modulo]
+    ok  D2b confirmar sistema (criar) SEM tipo escolhido — recusa na tela, não grava  [via fragmento]
+    ok  D2b confirmar sistema (criar) SEM tipo escolhido — recusa na tela, não grava  [via modulo]
+    ok  D2c confirmar sistema (criar) SEM nome — recusa na tela, e marca o campo  [via fragmento]
+    ok  D2c confirmar sistema (criar) SEM nome — recusa na tela, e marca o campo  [via modulo]
+    ok  D2d confirmar sistema (renomear) SEM nome — recusa, mesmo sem tipo em jogo  [via fragmento]
+    ok  D2d confirmar sistema (renomear) SEM nome — recusa, mesmo sem tipo em jogo  [via modulo]
+    ok  D3 cancelar sistema — fecha e não escreve  [via fragmento]
+    ok  D3 cancelar sistema — fecha e não escreve  [via modulo]
+    ok  D4 afterClose do SystemDialog não estoura  [via fragmento]
+    ok  D4 afterClose do SystemDialog não estoura  [via modulo]
+    ok  D5 confirmar vínculo — botão do SourceSystemDialog  [via fragmento]
+    ok  D5 confirmar vínculo — botão do SourceSystemDialog  [via modulo]
+    ok  D6 cancelar vínculo — fecha e não escreve  [via fragmento]
+    ok  D6 cancelar vínculo — fecha e não escreve  [via modulo]
+    ok  D7 confirmar cadência — só os três campos da janela  [via fragmento]
+    ok  D7 confirmar cadência — só os três campos da janela  [via modulo]
+    ok  D8 cancelar cadência — fecha e não escreve  [via fragmento]
+    ok  D8 cancelar cadência — fecha e não escreve  [via modulo]
+    ok  SA0: os 2 diálogos do ctx-admin referenciam handler no XML, e todos existem no controller
+    ok  AV1 salvar teto — grava {name, value}, fecha o diálogo e recarrega lista + extrato
+    ok  AV2 salvar teto — valor fora da faixa: recusa na tela, nada é enviado, diálogo aberto
+    ok  AV3 salvar teto — o servidor recusa: erro VERBATIM ao api-error, diálogo aberto, busy solto
+    ok  AV4 alternar modo de arquivo — grava {mode, destinationName}, fecha e aplica a linha devolvida
+    ok  AV5 alternar modo — TENANT_DESTINATION sem destination: recusa na tela, nada é enviado
+    ok  AV6 alternar modo — a sonda do servidor reprova: erro VERBATIM, diálogo aberto, busy solto
+    ok  CP1 enviar — cria a conversa com o ESCOPO, e a resposta vira bolha com tudo o que a sustenta
+    ok  CP2 lista POR CONVERSA — AiConversations, nunca AiTraces; escopo apagado não vira conversa sem recorte
+    ok  CP3 histórico renderizado — abre a conversa, monta o transcript na ordem e congela o recorte dela
+    ok  CP4 escopo congelado — o 2º turno manda `conversation` e NÃO manda escopo; só 'Nova conversa' descongela
+    ok  CP5 recusa — outcome FILTERED em 200 é BOLHA DE AVISO persistente (verbatim), não caixa de erro
+    ok  CP6 resposta cortada — aviso de incompleta DENTRO da bolha, e só quando truncated
+    ok  CP7 chips de análise — presentes com o plano aplicado, AUSENTES no FALLBACK
+    ok  CP8 fontes citadas — as âncoras validadas viram chips VERBATIM, e o que não é lista não vira nada
+    ok  CP9 perguntas seguintes — chips clicáveis que PREENCHEM o campo, e nunca enviam sozinhos
+    ok  TC-CEN-6 Desempenho em DIÁLOGO — fechado por default, carregado uma vez, e os números são da conversa aberta
+    ok  CP11 envio travado em voo — o 2º Enviar não vira 2º turno, e a tela diz que está pensando
+    ok  CP12 markdown SEGURO — negrito, listas e quebras; `<script>` vira TEXTO na tela
+    ok  CP13 estado vazio — sugestões i18n, e duas delas ANALÍTICAS (é o que separa isto de um resumo fixo)
+    ok  CP14 ZERO seletor de idioma e ZERO entrada de achado — as duas AUSÊNCIAS que o redesenho promete
+    ok  CP15 acessibilidade e foco — cada bolha é item de lista com REMETENTE legível, e o foco volta ao campo
+    ok  CP16 sem AI.Read — a tela NÃO chama o serviço para receber um 403 previsível
+    ok  CP17 erros tipados — 409 vira aviso, o resto vira erro VERBATIM, e a pergunta volta ao campo
+    ok  CP18 clientTurnId — a repetição de rede REUSA o id do turno (é o que impede a 2ª geração paga)
+    ok  TC-CPR-1 pageAi — a página de conversas passa pelo `send` (Accept-Language, 1 requisição) e NÃO pelo paginador
+    ok  TC-CPR-2 listAi com $top — o paginador REAL recusa na entrada, e nada sai na rede
+    ok  CP19 reload do transcript — o TRACE volta com a bolha: resposta cortada continua cortada
+    ok  CP20 cascata do escopo — o sistema filtra os conectores, e o filho inválido é limpo
+    ok  CP21 texto livre no seletor — o que não é item da lista NÃO vira recorte, e o campo diz por quê
+    ok  CP22 o VALOR EXIBIDO no seletor — 'Todos' aparece no campo, e a conversa aberta nunca herda o rótulo da anterior
+    ok  TC-CEN-8 busca de conversas — filtra a PÁGINA CARREGADA por título e por recorte, sem tocar a rede
+    ok  TC-CEN-11 janela PRÉ-BUNDLE — o estado inicial não carrega nenhuma chave de i18n crua
+    ok  TC-CEN-12 o `onInit` DE VERDADE — a tela destrava, o gating vem do backend e uma falha não deixa busy preso
+    ok  TC-CEN-13 validação local — pergunta em branco e pergunta longa marcam o CAMPO, e a marca é limpa ao corrigir
+    ok  CP23 alcance da PORTA — todo verbo que o controller invoca EXISTE no `service/Api.js` real
+    ok  TC-CPR-11 cards de sugestão — título e detalhe ABAIXO do campo, e o clique escreve a PERGUNTA (nunca o rótulo)
+    ok  TC-MAN-9 a PORTA dos dois verbos — método, URL e corpo do rename e do delete
+    ok  TC-MAN-10 o SEGUNDO alvo e as ações — abre sem abrir a conversa, renomeia com o título atual, e CANCELAR não chama o serviço
+    ok  TC-MAN-11 excluir a conversa ABERTA devolve a tela ao estado de conversa nova; excluir outra só recarrega
+    ok  TC-MAN-14 a lista é do DONO — a tela pede a coleção SEM filtro, e quem escopa é o serviço
+    ok  TC-MAN-15 o composer — o Enviar mora numa BARRA abaixo do campo, e nada o tira do fluxo
+    ok  TC-MAN-16 o item da lista — DUAS linhas, título que não empurra o ⋮ para fora
+    ok  TC-MAN-17 o contador de caracteres — conta o que FALTA, e nunca desce de zero
+    ok  TC-MAN-18 linguagem da tela — '1 mensagem'/'N mensagens', e nenhum termo de quem construiu o motor
+    ok  TC-BRC-UI-1 bifurcar — pede o preparo À ORIGEM e abre conversa nova com o cartão herdado, o ambiente da ORIGEM (do preview, não da tela), a ÚLTIMA pergunta no rascunho e o foco no seletor
+    ok  TC-BRC-UI-2 sem turno, sem conversa persistida, sem AI.Read, ou com o preparo FALHANDO, bifurcar não faz nada — e a conversa aberta continua aberta
+    ok  TC-BRC-UI-3 o envio depois da troca é conversa NOVA — `scope.system` novo, `branchOf` = origem e `branchContext` = o texto do cartão, sem `conversation`; a continuação não repete a herança
+    ok  TC-BRC-UI-4 a pergunta vem do TEXTO CRU, e a resposta do assistente nunca vira rascunho
+    ok  TC-BRC-UI-5 a view — Bifurcar e os dois seletores vivem na BARRA DE ENVIO (par rótulo/campo agrupado no overflow, dica explicando o congelamento); o cabeçalho ficou sem header, sem faixa e sem link
+    ok  TC-BRC-UI-6 reabrir uma conversa BIFURCADA remonta o cartão a partir da linha (origem, título, texto; nota 'herdado'); a origem excluída é dita; a conversa comum não herda o cartão da anterior; o `+` o limpa
+    ok  TC-TIT-7 o título do 1º turno chega ao cabeçalho — e o nulo do 2º NÃO o apaga
+    ok  TC-CPR-12 primeira varredura — o último SCAN sai por `read` (GET cru), com o `$top=1` intacto
+    ok  TC-CPR-13 erro do polling — sem `status` o laço PARA e mostra; com `status: 0` (rede) ele continua
+    ok  TC-ONB-1 selecionar por ID carrega a matriz e os destinatários dela
+    ok  TC-ONB-2 repetir a seleção mantém a matriz, destinatários e ativação
+    ok  TC-ONB-3 retirar a seleção limpa o estado e para o polling
+    ok  TC-ONB-4 resposta atrasada da matriz A não substitui B
+    ok  TC-ONB-5 falha de leitura é reportada e não recupera a matriz anterior
+    ok  TC-ONB-6 destinatários atrasados não vazam e digest usa o default da nova matriz
+    ok  TC-ONB-7 A → B → A descarta a primeira resposta de A
+    ok  TC-RUL-AFN-1 trocar SÓ a fonte de dados acende a tarja de alterações não publicadas
+    ok  TC-RUL-AFN-2 regra SEM fonte não acende tarja falsa (a versão OMITE a chave)
+    ok  TC-RUL-AFN-3 regra restrita a um tipo sem fonte no tenant NÃO é pintada de verde
+    ok  TC-RUL-AFN-4 o diagnóstico fala do tipo PUBLICADO, e a matriz desatualizada vence o 'sem fonte'
+    ok  TC-AJ-SHM-22 versão DESCONHECIDA não sai como 'Avaliando' em verde (B22/S22)
+    ok  TC-AJ-SHM-27 definição ILEGÍVEL responde 'não sei', nunca 'sem alterações' (B66/S27)
+    ok  TC-AJ-SHM-30 o ruleId da rota NÃO entra cru na URL (B125/S30)
+    ok  TC-AJ-SHM-26 PATCH que FALHA não descarta a edição em curso (B120/S26)
+    ok  TC-AJ-SHM-28 o item avulso de fonte NÃO vaza da regra A para a B (B121/S28)
+    ok  TC-AJ-SHM-29 reabrir o diálogo antes da resposta não DUPLICA o catálogo (B122/S29)
+    ok  TC-AJ-SHM-23 falha de REDE não chega crua à caixa do usuário (B107/S23)
+    ok  TC-AJ-SHM-24 200 com HTML não é lido como 'não tem nenhum' (B108/S24)
+    ok  TC-AJ-SHM-25 500 sem corpo não vira 'HTTP 500' na cara do usuário (B109/S25)
+    ok  TC-AJ-SHM-1 releitura do cabeçalho que falha vira AVISO, não silêncio (B1/S1)
+    ok  TC-AJ-SHM-2 cadeia de vínculos que rejeita chega a fail() (B23/S2)
+    ok  TC-AJ-SHM-3 salvar SÓ a cadência não anuncia rascunho (B27/S3)
+    ok  TC-AJ-SHM-5 subir vínculo com sortOrder empatado produz a ordem pedida (B30/S5)
+    ok  TC-AJ-SHM-6 lista vazia SOB FILTRO não afirma ausência total (B39/S6)
+    ok  TC-AJ-SHM-7 o termo de busca NÃO atravessa a troca de matriz (B81/S7)
+    ok  TC-AJ-SHM-8 leitura da matriz B que rejeita NÃO deixa a matriz A na tela (B82/S8)
+    ok  TC-AJ-SHM-9 clique na linha respeita a permissão do botão Ajustar (B94/S9)
+    ok  TC-AJ-SHA-10 contagem que FALHOU não vira '0 eventos, 0 achados' (B2/S10)
+    ok  TC-AJ-SHA-10b `Api.count` distingue AUSENTE de zero (B2/S10)
+    ok  TC-AJ-SHA-15 o polling não devolve o SCAN ANTERIOR à ativação (B24/S15)
+    ok  TC-AJ-SHA-17 'Eventos analisados' não sai VERDE com o laço esperando (B29/S17)
+    ok  TC-AJ-SHA-20 'Verificar agora' reentra com a graça ZERADA (B78/S20)
+    ok  TC-AJ-SHA-11 a fonte ADOTADA não recebe os textos de CRIAÇÃO (B3/S11)
+    ok  TC-AJ-SHA-14 matriz JÁ ATIVA não pede ativação no passo 5 (B10/S14)
+    ok  TC-AJ-SHA-19 a candidata ADOTADA sobrevive ao Continuar do passo 0 (B77/S19)
+    ok  TC-AJ-SHA-13 escopo NÃO LIDO não é lido como 'não é Admin' (B8/S13)
+    ok  TC-AJ-SHA-16 a escolha NOVA de grupo não é ignorada em silêncio (B28/S16)
+    ok  TC-AJ-SHA-12 o piso da cadência não é literal de view (B4/S12)
+    ok  TC-AJ-SHA-18 a restauração do conteúdo corre DENTRO do envelope de busy (B76/S18)
+    ok  TC-AJ-SHA-21 destinatário em BRANCO responde no campo (B153/S21)
+    ok  TC-AJ-SHA-31 a resposta do turno de A não cai na conversa B (B11/S31)
+    ok  TC-AJ-SHA-32 transcript que NÃO carregou não é conversa vazia (B80/S32)
+    ok  TC-AJ-SHA-33 Bifurcar recusa com o turno EM VOO (B93/S33)
+    ok  TC-AJ-SHC-36 a action de extração é CLICÁVEL, e o 409 recarrega a lista (B89/S36)
+    ok  TC-AJ-SHC-35 repinte que REJEITA não vira rejeição solta (B85/S35)
+    ok  TC-AJ-SHC-38 validação do pedido marca o CAMPO, não abre modal (B138/S38)
+    ok  TC-AJ-SHC-39 o cache de fragmento guarda só o SUCESSO (B143/S39)
+    ok  TC-AJ-SHC-43 o ramo do `forceSelection` é EXECUTADO e asseverado (B86/S43)
+    ok  TC-AJ-SHC-40 dois cliques depois de a carga falhar: o 2º abre (B88/S40)
+    ok  TC-AJ-SHC-41 a data tem UM formatador, e ele diz o mesmo nos três (B117/S41)
+    ok  TC-AJ-SHC-42 o tradutor do ctx-notify não devolve a CHAVE (B120/S42)
+    ok  TC-AJ-SHC-47a o id inválido é recusado ANTES de virar URL (ctx-matrices/Backend)
+    ok  TC-AJ-SHC-47b a 2ª falha de CSRF NÃO gera terceira tentativa (transporte)
+    ok  TC-AJ-SHC-47c `confirm` do corpo comum devolvendo CANCEL ABORTA
+    ok  TC-AJ-SHC-47d alterações não salvas BLOQUEIAM a saída (ctx-matrices)
+    ok  TC-AJ-SHC-47e `sortOrder` e cooldown NEGATIVOS são recusados no campo (ctx-matrices)
+    ok  TC-AJ-SHC-47f cadência inválida é recusada no campo, e não vira PATCH (ctx-matrices)
+    ok  TC-AJ-SHC-47g matriz sem versão publicada é `never`, nunca `draft` (Lifecycle)
+    ok  TC-AJ-SHC-47h o assistente recusa continuar sem candidata e sem grupo (ctx-onboarding)
+    ok  TC-AJ-SHC-47i o teto do template do ctx-notify é respeitado, e o token obrigatório também
+  80 clique(s) (40 × 2 modos de bundle) + 22 de diálogo (11 × 2 vias) + 3 de cache/id + 12 de sanidade + 4 de alcance do módulo + 7 de verbos freestyle do ctx-admin + 45 de verbos freestyle do ctx-copilot + 9 de verbos freestyle do ctx-onboarding + 13 de diagnóstico do ctx-rules + 8 de diagnóstico do ctx-matrices + 16 de ajustes do assistente e do copiloto + 17 de ajustes do corpo comum e do ctx-runs = 236 caso(s).
+  OK — nenhum caso falhou (236 = soma das parcelas, piso 200).
+[check-fe-routing] self-test OK — 20 casos (mutações detectadas, mudanças legítimas não acusadas)
+[check-fe-routing] 2 app(s) Fiori Elements · 13 rota(s) · 2 preload(s) de dist/ conferido(s)
+[check-fe-routing] OK — toda lista sem contexto de página, toda Object Page ligada ao caminho do próprio objeto (fonte e artefato buildado)
+[check-dist] self-test OK — 6 mutações detectadas
+[check-dist] 9 de 9 app(s) com dist/ + 1 pacote(s) em mta_archives/
+[check-dist] OK — cadeia webapp/ → dist/ → .mtar em ordem, e sem órfãos de i18n
+[user-scopes] sem papéis do backend (myScopes respondeu 403) — assumindo somente leitura
+
+PROCESS_EXIT=0

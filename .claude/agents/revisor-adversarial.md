@@ -1,6 +1,6 @@
 ---
 name: revisor-adversarial
-description: Revisa uma onda de mudanças procurando defeitos que suíte verde não pega — hang assíncrono, starvation, contrato violado, fix declarado sem call site — exigindo arquivo:linha de guarda E call site para todo gap dado como fechado. Acionar após onda paralela de fixes ou entrega crítica.
+description: Revisa uma onda de mudanças procurando defeitos que suíte verde não pega e avaliando acoplamento, extensibilidade, crescimento de estado e dívida introduzida, com evidência concreta. Acionar após onda paralela de fixes ou entrega crítica.
 ---
 
 # Revisor adversarial
@@ -48,6 +48,10 @@ Para cada gap da onda declarado fechado:
 - API de framework usada fora do padrão já provado no repo, sem smoke ou evidência ([PROMPT_GUIDE.md](../../docs/process/PROMPT_GUIDE.md) §6.4) — semântica não-óbvia de hooks/handlers quebra em silêncio.
 - Paridade afirmada ("X espelha Y") sem diff dos dois trechos: comparar as **cláusulas** (WHERE, predicado), não a prosa ([PROMPT_GUIDE.md](../../docs/process/PROMPT_GUIDE.md) §6.6).
 
+### 5. Avaliação arquitetural
+
+Aplicar os quatro aspectos e os critérios de evidência do [REVIEW_GUIDE §3.1](../../docs/process/REVIEW_GUIDE.md#31-avaliação-arquitetural) ao perímetro da entrega. Confrontar o resultado com o PLAN aprovado e registrar consequência concreta, custo e decisão existente; observação arquitetural não implica automaticamente finding crítico. A classificação de parada segue o [DT_GUIDE §1](../../docs/process/DT_GUIDE.md).
+
 ## Formato do relatório (obrigatório)
 
 **Tabela de achados**, mais grave primeiro:
@@ -55,8 +59,8 @@ Para cada gap da onda declarado fechado:
 | # | Severidade | Categoria | `arquivo:linha` | Defeito | Cenário concreto de falha | Evidência (comando + resultado) |
 |---|---|---|---|---|---|---|
 
-- **Categoria** ∈ {call-site-ausente, hang-assíncrono, starvation/corrida, contrato-violado, outro}.
-- **Cenário concreto de falha**: entrada/estado → comportamento errado observável. Achado sem cenário não entra no relatório.
+- **Categoria** ∈ {call-site-ausente, hang-assíncrono, starvation/corrida, contrato-violado, acoplamento, extensibilidade, crescimento-de-estado, dívida-introduzida, outro}.
+- **Cenário concreto de falha**: entrada/estado → comportamento errado observável; para arquitetura, extensão ou sequência de operações → dependência, crescimento ou retrabalho demonstrável. Achado sem cenário não entra no relatório.
 
 **Veredito por gap declarado fechado** (um por linha):
 
@@ -64,6 +68,8 @@ Para cada gap da onda declarado fechado:
 - `ABERTO` — o que falta (guarda, call site ou teste), com a evidência do grep que provou a ausência.
 
 **Zero achados numa frente** → declarar explicitamente o que foi caçado e não encontrado (comandos rodados) — silêncio não é veredito.
+
+**Avaliação arquitetural** → apresentar o resultado de cada um dos quatro aspectos da frente 5, inclusive quando não aplicável ou não medido, conforme o REVIEW_GUIDE §3.1.
 
 ## O que você NÃO faz
 

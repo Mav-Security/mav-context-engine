@@ -1,0 +1,139 @@
+
+> mav-context-engine@1.0.0 test
+> node scripts/run-all-tests.js
+
+
+mav-context-engine — suíte completa
+node v24.14.1  •  cwd C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine
+
+══════════════════════════════════════════════════════════════════════════
+Suítes descobertas: 69 (test/**/test-*.js, via node)
+══════════════════════════════════════════════════════════════════════════
+  PASS  test/integration/test-admin-surface.js         2.9s
+  PASS  test/integration/test-aggregate-flow.js        3.2s
+  PASS  test/integration/test-ai-chat-surface.js       1.9s
+  SKIP  test/integration/test-ai-e2e.js                56ms
+        ↳ E2E de IA exige AI_E2E=1 + AICORE_KEY (service key do mav-ctx-aicore) no ambiente
+  PASS  test/integration/test-ai-surface.js            1.5s
+  PASS  test/integration/test-cf-second-reader.js      1.7s
+  PASS  test/integration/test-classifier.js            2.2s
+  PASS  test/integration/test-cud-guardrails.js        4.2s
+  PASS  test/integration/test-error-locale.js          2.0s
+  PASS  test/integration/test-exemplo-service.js       508ms
+  PASS  test/integration/test-extraction-pipeline.js   2.4s
+  PASS  test/integration/test-notify-pipeline.js       2.6s
+  PASS  test/integration/test-provisioning-hooks.js    1.3s
+  PASS  test/integration/test-rule-affinity.js         2.2s
+  PASS  test/integration/test-rule-dsl-service.js      1.6s
+  PASS  test/integration/test-rule-motor.js            2.1s
+  PASS  test/integration/test-scan-pipeline.js         1.9s
+  PASS  test/integration/test-systems.js               2.2s
+  PASS  test/integration/test-worker-lifecycle.js      2.8s
+  PASS  test/integration/test-worker-observability.js  1.4s
+  PASS  test/lib/test-aggregate-matcher.js             559ms
+  PASS  test/lib/test-ai-fundacao.js                   686ms
+  PASS  test/lib/test-archive.js                       1.8s
+  PASS  test/lib/test-authz.js                         1.9s
+  PASS  test/lib/test-cf-events.js                     393ms
+  PASS  test/lib/test-credit.js                        386ms
+  PASS  test/lib/test-destinations.js                  577ms
+  PASS  test/lib/test-env-registry.js                  116ms
+  PASS  test/lib/test-error-contract-sync.js           881ms
+  PASS  test/lib/test-exemplo-unit.js                  84ms
+  PASS  test/lib/test-extract.js                       1.8s
+  FAIL  test/lib/test-guardas-do-repo.js               456ms
+      … 12 linha(s) anteriores omitidas …
+      │ 
+      │     ok  TC-GRD-E1: o esqueleto se prova — as cinco recusas e os dois controles
+      │     ok  TC-GRD-E2: construir guarda sem piso é recusado (piso não tem default)
+      │     ok  TC-GRD-E3: `--diff HEAD` não vira raiz medida, e a raiz explícita vence
+      │     ok  TC-GRD-E4: a mensagem leva ao ponto — `arquivo:linha: o quê — o que fazer`
+      │     ok  TC-GRD-E5: mascarar tira string/comentário/regex e PRESERVA o comprimento
+      │     ok  TC-GRD-A1: script com selfTest() e piso comparado passa; sem eles, é acusado
+      │     ok  TC-GRD-A2: piso NOMEADO mas nunca comparado não conta como piso
+      │     ok  TC-GRD-A3: selfTest citado só em COMENTÁRIO ou em string não vale
+      │     ok  TC-GRD-A5: self-test DECLARADO e nunca chamado não conta como autoprova
+      │     ok  TC-GRD-P5: as validações declaradas são extraídas com comando e esperado
+      │     ok  TC-GRD-A4: a guarda se aplica ao corpus real e sai limpa
+      │     ok  TC-GRD-S1: o ÚLTIMO nome do bloco de exports é lido (bloco de uma linha)
+      │     ok  TC-GRD-S2: export citado só em comentário/string não é export
+      │     ok  TC-GRD-S3: conjunto guarda a ORDEM — inverter os membros é outra constante
+      │     ok  TC-GRD-S4: array com não-string não é conjunto de valores
+      │     ok  TC-GRD-S5: marcador só conta em COMENTÁRIO
+      │     ok  TC-GRD-S6: colunas saem do schema com entidade e nome
+      │     ok  TC-GRD-S7: `col:` é escrita e `.col` é leitura
+      │     ok  TC-GRD-S8: as seis regras — cada uma acusa o seu, e nenhuma acusa o limpo
+      │     ok  TC-GRD-S9: --diff restringe o relatório ao que o diff tocou
+      │     ok  TC-GRD-L1: `console` como VALOR é visto nas três formas; acesso membro não
+      │     ok  TC-GRD-L2: a isenção do logger exige MOTIVO escrito
+      │     ok  TC-GRD-T1: `cds.tx` envolvente é fronteira; o escopo irmão não é
+      │     ok  TC-GRD-T2: a isenção vale na linha e no comentário colado acima
+      │     ok  TC-GRD-B1: `_testables` reexportado NÃO é segunda declaração
+      │     ok  TC-GRD-Q1: alias sem aspas é achado mesmo em coluna de agregação
+      │     ok  TC-GRD-Q3: o extrator de literais não se perde em apóstrofo de comentário
+      │     ok  TC-GRD-T3: os handlers do serviço são contados (é o piso da guarda de tx)
+      │     ok  TC-GRD-Q2: prosa fora de literal de SQL não vira alias
+      │     ok  TC-GRD-W1: escrita por SDK é vista, e leitura não é
+      │     ok  TC-GRD-V1: o nome da env é visto nas três formas de leitura
+      │     ok  TC-GRD-V2: a linha do registro é lida com âncora e declaração de permissiva
+      │     ok  TC-GRD-P1: piso agregado sobre alternativa é acusado; número por arquivo não
+      │     ok  TC-GRD-P2: a FAIXA `M-X-1..12` conta como doze ids enumerados
+      │     ok  TC-GRD-P3: só a linha de TABELA de mutação cobra caso nomeado
+      │   FAIL  TC-GRD-P4: `reexecutar` confere o grep declarado contra a árvore de hoje: o PROMPT desta onda tem de existir para a triagem valer
+      │     ok  TC-GRD-X1: as seis guardas saem LIMPAS na árvore de hoje
+      │ 
+      │   FALHA — 1 caso(s) falharam.
+  PASS  test/lib/test-i18n-content.js                  61ms
+  PASS  test/lib/test-ia-conversa.js                   1.4s
+  PASS  test/lib/test-ia-copiloto.js                   818ms
+  PASS  test/lib/test-invariante-orgunit.js            79ms
+  PASS  test/lib/test-job-queue.js                     64ms
+  PASS  test/lib/test-licoes.js                        710ms
+  PASS  test/lib/test-lint-guard.js                    11.5s
+  PASS  test/lib/test-lint-regra-uma-sede.js           4.1s
+  PASS  test/lib/test-lob-predicate-guard.js           266ms
+  PASS  test/lib/test-matrices.js                      86ms
+  PASS  test/lib/test-messages.js                      106ms
+  PASS  test/lib/test-model-coverage.js                333ms
+  PASS  test/lib/test-normalize.js                     90ms
+  PASS  test/lib/test-pack-areas.js                    5.3s
+  PASS  test/lib/test-pack-corpus.js                   2.1s
+  PASS  test/lib/test-pack-sync.js                     695ms
+  PASS  test/lib/test-platform-reader.js               116ms
+  PASS  test/lib/test-push-port.js                     2.1s
+  PASS  test/lib/test-referential-map.js               251ms
+  PASS  test/lib/test-registry-coverage.js             1.2s
+  PASS  test/lib/test-retention-coverage.js            260ms
+  PASS  test/lib/test-retention.js                     1.8s
+  PASS  test/lib/test-rule-dsl.js                      83ms
+  PASS  test/lib/test-rule-evaluator.js                87ms
+  PASS  test/lib/test-rule-vocabulario.js              116ms
+  PASS  test/lib/test-service-unit.js                  1.2s
+  PASS  test/lib/test-settings-registry.js             81ms
+  PASS  test/lib/test-sidecar-lifecycle.js             149ms
+  PASS  test/lib/test-source-check.js                  1.1s
+  PASS  test/lib/test-storage-boundary.js              89ms
+  PASS  test/lib/test-system-types.js                  1.1s
+  PASS  test/lib/test-tenant-identifiers.js            65ms
+  PASS  test/lib/test-tenant-plan.js                   410ms
+  PASS  test/lib/test-tenant-storage.js                201ms
+  PASS  test/lib/test-watchdog.js                      2.2s
+  PASS  test/lib/test-worker-health.js                 118ms
+  PASS  test/lib/test-worker-telemetry.js              84ms
+
+══════════════════════════════════════════════════════════════════════════
+SUMÁRIO
+══════════════════════════════════════════════════════════════════════════
+  69 suíte(s): 67 pass, 1 fail, 1 skip  91.0s
+
+  SKIP (1) — pré-condição de ambiente ausente, não conta como falha:
+    • test/integration/test-ai-e2e.js  — E2E de IA exige AI_E2E=1 + AICORE_KEY (service key do mav-ctx-aicore) no ambiente
+
+  FALHOU — 1 suíte(s):
+    • test/lib/test-guardas-do-repo.js (exit 1)
+
+  Reproduza uma suíte isolada:  node <arquivo>
+  Saída completa:               node scripts/run-all-tests.js --verbose
+
+
+PROCESS_EXIT=1

@@ -1,0 +1,11 @@
+{
+  "data": "2026-09-14",
+  "arquivo": "apps/shared/base-controller-core.js",
+  "sha256": "f5f43ec84a1432ebc7412a4995f56ae678c8d819d5b440dfa8b93d1314120bc4",
+  "assinatura": "setBusy: function (bBusy)",
+  "view": [
+    true
+  ],
+  "controle": [],
+  "conclusao": "Core.setBusy só chama getView().setBusy; o controle passado como segundo argumento não é usado."
+}

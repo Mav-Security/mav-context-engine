@@ -1,0 +1,41 @@
+{
+  "eventoReal": {
+    "ID": "MATRIZ-NOVA",
+    "name": "Matriz nova"
+  },
+  "chamadasSelecionarMatriz": [],
+  "estadoFinal": {
+    "matrix": null,
+    "matrizSelecionadaId": "MATRIZ-ANTERIOR",
+    "installDone": false,
+    "installText": "",
+    "matrixMissing": false,
+    "activated": false
+  },
+  "escritas": [
+    [
+      "/matrix",
+      null
+    ],
+    [
+      "/installDone",
+      false
+    ],
+    [
+      "/installText",
+      ""
+    ],
+    [
+      "/matrixMissing",
+      false
+    ],
+    [
+      "/activated",
+      false
+    ],
+    [
+      "/selectedPackId",
+      null
+    ]
+  ]
+}

@@ -38,7 +38,10 @@ const {
   effectiveCriticality,
   effectiveNotify,
   effectiveCooldownMinutes,
+  effectiveSuppressionKeyFields,
+  matchesOf,
 } = require('./matrices');
+const { attributeHashOf, ledgerKey, SuppressionLedger } = require('./suppression');
 const {
   // `cruzaThreshold` do matcher NÃO entra aqui: ele avalia igualdade
   // instantânea, correta para a simulação (evento a evento, estado efêmero) e
@@ -57,6 +60,7 @@ const MATRIX_SOURCES = 'mav.context.MatrixSources';
 const SOURCES = 'mav.context.Sources';
 const FINDINGS = 'mav.context.Findings';
 const COOLDOWNS = 'mav.context.CooldownStates';
+const SUPPRESSIONS = 'mav.context.SuppressionStates';
 const AGGREGATE_STATES = 'mav.context.AggregateStates';
 const AGGREGATE_CONTRIBUTIONS = 'mav.context.AggregateContributions';
 const CLASSIFY_LEASES = 'mav.context.ClassifyLeases';
@@ -339,8 +343,13 @@ async function hasAnyActiveMatrix(db, cds) {
  *   retorno. Sem este parâmetro o número se perderia exatamente no caso que ele
  *   existe para distinguir ("a matriz não avaliou nada porque nenhuma regra
  *   dela é desta fonte" × "a matriz não tinha o que avaliar").
+ * @param {{matrixId?: string}} [opts] `matrixId` carrega UMA matriz pelo ID,
+ *   ativa ou não — é o que a simulação de matriz pede, porque o "antes de
+ *   ativar" é justamente o que ela existe para mostrar. Todo o resto do
+ *   caminho (dormência, escopo por fonte, afinidade, `enabled` vivo) segue
+ *   idêntico: a simulação usa a MESMA elegibilidade do motor, nunca uma cópia.
  */
-async function loadEligibleMatrices(db, cds, sourceId, logger = LOG, connectorTypeInformado = null, stats = null) {
+async function loadEligibleMatrices(db, cds, sourceId, logger = LOG, connectorTypeInformado = null, stats = null, opts = {}) {
   const { SELECT } = cds.ql;
   // Acumulado da EXECUÇÃO inteira, e não por matriz: uma matriz cujas entradas
   // foram TODAS descartadas pelo filtro sai do retorno (`if (!entries.length)
@@ -360,7 +369,7 @@ async function loadEligibleMatrices(db, cds, sourceId, logger = LOG, connectorTy
   const active = await db.run(
     SELECT.from(RULE_MATRICES)
       .columns('ID', 'name', 'publishedVersion', 'connectorType')
-      .where({ active: true })
+      .where(opts.matrixId ? { ID: opts.matrixId } : { active: true })
   );
   // Dormência filtrada em JS, e não com `publishedVersion != null` no CQN: a
   // tabela é pequena (unidades de matrizes) e a semântica de `!=` com NULL varia
@@ -764,6 +773,8 @@ async function classifyPending(db, {
       return stats;
     }
 
+    const cds_now = new Date(now).toISOString();
+
     // Cooldown vivo em memória durante a execução: dois eventos da mesma regra no
     // MESMO lote precisam respeitar a janela que o primeiro acabou de armar. Uma
     // leitura só, da fonte inteira — a fonte é fixa nesta execução.
@@ -771,17 +782,31 @@ async function classifyPending(db, {
     // A chave carrega a MATRIZ: a mesma regra em duas matrizes tem duas janelas
     // independentes, porque tem dois públicos. Sem isso, a matriz que classificasse
     // primeiro suprimiria o achado da outra (defeito medido em 2026-08-08).
-    const cooldownKey = (ruleId, matrixId) => `${matrixId}#${ruleId}`;
-    const cooldownUntil = new Map();
+    //
+    // DUAS tabelas, um livro só: a legada (sem atributos) e a por atributos
+    // (master E2). Quem decide de qual a entrada se serve é a política efetiva,
+    // no laço adiante — aqui só se carrega o que existe.
+    const ledger = new SuppressionLedger();
     for (const row of await db.run(
       SELECT.from(COOLDOWNS).columns('rule_ID', 'matrix_ID', 'suppressUntil').where({ source_ID: sourceId })
     )) {
-      cooldownUntil.set(
-        cooldownKey(row.rule_ID, row.matrix_ID),
+      ledger.load(
+        ledgerKey(row.matrix_ID, row.rule_ID),
         row.suppressUntil ? new Date(row.suppressUntil).getTime() : 0
       );
     }
-    const cds_now = new Date(now).toISOString();
+    // Por atributos, SÓ as vigentes: vencida é indistinguível de ausente para
+    // este leitor, e é isso que deixa a varredura de retenção apagá-las sem
+    // coordenação nenhuma com a classificação (PLAN E2 §3.2).
+    for (const row of await db.run(
+      SELECT.from(SUPPRESSIONS).columns('rule_ID', 'matrix_ID', 'attributeHash', 'suppressUntil')
+        .where({ source_ID: sourceId, suppressUntil: { '>': cds_now } })
+    )) {
+      ledger.load(
+        ledgerKey(row.matrix_ID, row.rule_ID, row.attributeHash),
+        new Date(row.suppressUntil).getTime()
+      );
+    }
 
     // ── Contagem de agregação: exactly-once por evento (ADR-0036) ─────────────
     //
@@ -850,8 +875,11 @@ async function classifyPending(db, {
         const disparosPendentes = [];
         try {
           for (const matrix of matrices) {
-            for (const entry of matrix.entries) {
-              if (!entry.predicate.test(normalized)) continue;
+            // A travessia — quem casa e quando a vez acaba — é a MESMA que a
+            // simulação de matriz usa (`matrices.matchesOf`). Duas cópias dela
+            // divergiriam na primeira correção, e a simulação passaria a mentir
+            // sobre o que o motor faria.
+            for (const entry of matchesOf(matrix.entries, matrix.firstMatchWins, normalized)) {
               // Disparo já marcado no banco e ainda sem achado correspondente.
               let disparouAqui = false;
 
@@ -990,7 +1018,9 @@ async function classifyPending(db, {
 
                   // Livro para regra de distintos: evidência de quais eventos
                   // compuseram o grupo e dedupe de reapresentação. O total que
-                  // decide continua sendo o TAMANHO DO CONJUNTO.
+                  // decide continua sendo o TAMANHO DO CONJUNTO lido de
+                  // `AggregateStates.distinctJson` e atualizado por CAS; o
+                  // livro registra eventos, não fornece o limiar (ADR-0036 r.2).
                   await registrarContribuicao(db, cds, pk, event.ID);
                   valorAtual = tamanhoConjunto;
                 } else {
@@ -1044,9 +1074,15 @@ async function classifyPending(db, {
                 disparouAqui = true;
               }
 
-              const ckey = cooldownKey(entry.rule_ID, matrix.matrixId);
-              const until = cooldownUntil.get(ckey) ?? 0;
-              const suppressed = until > now;
+              // Chave da política EFETIVA (master E2): com atributos, o hash da
+              // combinação de valores entra na chave e dois atores distintos não
+              // se silenciam; sem atributos, a chave legada de sempre. É o único
+              // ponto do código que escolhe entre as duas tabelas, e a escolha
+              // vem de `effectiveSuppressionKeyFields` — nunca de um teste ad hoc.
+              const fields = effectiveSuppressionKeyFields(entry);
+              const attributeHash = fields.length ? attributeHashOf(normalized, fields) : '';
+              const ckey = ledgerKey(matrix.matrixId, entry.rule_ID, attributeHash);
+              const suppressed = ledger.isSuppressed(ckey, now);
               const notifiable = effectiveNotify(entry);
 
               let inserted = true;
@@ -1085,14 +1121,16 @@ async function classifyPending(db, {
                   // silenciar. Achado já existente (dedup) também não re-arma —
                   // reprocessar não pode esticar a janela.
                   if (notifiable) {
-                    const nextUntil = now + effectiveCooldownMinutes(entry) * 60_000;
-                    cooldownUntil.set(ckey, nextUntil);
-                    await db.run(UPSERT.into(COOLDOWNS).entries({
-                      rule_ID: entry.rule_ID,
-                      source_ID: sourceId,
-                      matrix_ID: matrix.matrixId,
-                      suppressUntil: new Date(nextUntil).toISOString(),
-                    }));
+                    const nextUntil = ledger.arm(ckey, now, effectiveCooldownMinutes(entry));
+                    const suppressUntil = new Date(nextUntil).toISOString();
+                    const chave = { rule_ID: entry.rule_ID, source_ID: sourceId, matrix_ID: matrix.matrixId };
+                    // UPSERT por PK nas duas tabelas: é ele que fecha a corrida
+                    // com a varredura de retenção (rearmada antes, o predicado do
+                    // DELETE não a alcança; rearmada depois, o UPSERT insere de
+                    // novo) e é o mesmo statement provado em produção na legada.
+                    await db.run(attributeHash
+                      ? UPSERT.into(SUPPRESSIONS).entries({ ...chave, attributeHash, suppressUntil })
+                      : UPSERT.into(COOLDOWNS).entries({ ...chave, suppressUntil }));
                   }
                 }
               }

@@ -29,8 +29,12 @@
  * comportamento é o da origem: fail-soft por regra (quem consome trata o
  * throw de compile() como regra inválida individual, nunca derruba o lote).
  *
- * Este módulo NÃO tem dependências (nem @sap/cds): roda com `require` direto
- * em unit, e é o mesmo código que a varredura usa no worker.
+ * Este módulo depende SOMENTE de `./aggregate-matcher` (que por sua vez só
+ * carrega `node:crypto`) — nada de @sap/cds, normalizador, catálogo de sistemas,
+ * persistência ou rede: roda com `require` direto em unit, e é o mesmo código
+ * que a varredura usa no worker. `TC-CTD-2` lê o `require.cache` depois de um
+ * `require` deste arquivo e é a SEDE desta afirmação: prosa que declara
+ * dependência é verificável, e esta é verificada.
  */
 
 /** Erro tipado; `code` segue o contrato snake_case (docs/api/00_Contrato_de_Erro.md). */
@@ -106,6 +110,28 @@ const WHEN_OPS = new Set([
 const VALUE_FIELD_SUPPORTED_OPS = new Set(['eq', 'neq', 'gt', 'gte', 'lt', 'lte']);
 
 /**
+ * FORMA DO VALOR por operador — o que cada um exige do campo "valor".
+ *
+ * Existem porque a projeção dizia QUAIS operadores há, e não o que cada um
+ * pede. Sem isso, um construtor que esconde o valor em `exists`, pede lista em
+ * `in` e teclado numérico em `gt` precisaria de uma lista própria — a terceira
+ * sede que o ADR-0039 r.2 existe para impedir.
+ *
+ * As DUAS primeiras são consultadas pela validação, logo abaixo. `NUMERIC_OPS`
+ * não é: ela DECLARA a forma que o `switch` de `evaluateLeaf` já impõe ao
+ * comparar com `Number()`. Por isso ela é a que mais precisa de prova — e
+ * `TC-CTD-7` a obtém pelo veredito, não pela recusa: com `value` '9', só os
+ * declarados numéricos dizem que '10' é maior.
+ *
+ * Quem não está em nenhuma das três exige um valor de texto — **salvo** os de
+ * `VALUE_FIELD_SUPPORTED_OPS`, que aceitam `valueField` no lugar do `value` e
+ * compilam sem nenhum dos dois ser texto.
+ */
+const NO_VALUE_OPS = new Set(['exists']);
+const LIST_VALUE_OPS = new Set(['in', 'notIn']);
+const NUMERIC_OPS = new Set(['gt', 'gte', 'lt', 'lte']);
+
+/**
  * Coage qualquer valor para string nas comparações textuais — origem :51-53.
  * `undefined` -> `'undefined'`, `null` -> `'null'` (as folhas de igualdade têm
  * guarda própria de ausência; ver CORREÇÃO abaixo).
@@ -152,6 +178,27 @@ function evaluateWhen(node, flat, ctx) {
     return !evaluateWhen(node.not, flat, ctx);
   }
 
+  return evaluateLeaf(node, flat, ctx);
+}
+
+/**
+ * Avalia UMA folha `{field, op, value|valueField}` — as guardas de `field`/`op`/
+ * `valueField` e o switch dos 15 operadores, que viviam DENTRO de
+ * `evaluateWhen` e foram MOVIDOS para cá sem alteração de semântica.
+ *
+ * Existe para que `explain()` componha a MESMA folha em vez de copiar o switch:
+ * um segundo comparador desgarraria na primeira correção esquecida, e o
+ * diagnóstico passaria a mentir sobre o veredito (PLAN E1 §3.1). A igualdade é
+ * guardada por dois casos: `TC-DSL-5` (paridade com a suíte da origem) e
+ * `TC-CTD-9` (paridade `explain` × `evaluateWhen` sobre 12 definições × 6
+ * eventos).
+ *
+ * @param {Object} node — folha ({ field, op, value } ou { field, op, valueField })
+ * @param {Object} flat — evento normalizado (chaves planas)
+ * @param {Object} [ctx] — { ruleId?, warnings?, logger? }
+ * @returns {boolean}
+ */
+function evaluateLeaf(node, flat, ctx) {
   const field = node.field;
   const op = node.op;
   const value = node.value;
@@ -395,10 +442,10 @@ function assertShape(node, path, depth, state) {
     if (state.knownKeys && !state.knownKeys.has(valueField)) {
       throw invalidDefinition(`${path}: 'valueField' '${valueField}' não existe no vocabulário avaliável`);
     }
-  } else if (op !== 'exists' && !temValue) {
+  } else if (!NO_VALUE_OPS.has(op) && !temValue) {
     throw invalidDefinition(`${path}: operador '${op}' exige 'value' (ou 'valueField', quando suportado)`);
   }
-  if ((op === 'in' || op === 'notIn')) {
+  if (LIST_VALUE_OPS.has(op)) {
     if (!Array.isArray(value) || value.length === 0) {
       throw invalidDefinition(`${path}: operador '${op}' exige 'value' como array não-vazio`);
     }
@@ -641,8 +688,138 @@ function evaluate(definition, events, opts) {
   return { evaluated: list.length, matched, sample };
 }
 
+// ═══════════════════════════════════════════════════════════════════════════
+// CONTRATO SERVIDO — diagnóstico por nó e capacidades da linguagem (E1)
+// ═══════════════════════════════════════════════════════════════════════════
+
+/**
+ * Diagnóstico por nó: percorre a árvore com a MESMA folha do avaliador
+ * (`evaluateLeaf`) e devolve, por nó, o caminho, o tipo, a presença das chaves
+ * lidas e o resultado parcial. O `result` da raiz é, por construção, o de
+ * `evaluateWhen` — TC-CTD-9 prova sobre 12 definições × 6 eventos.
+ *
+ * NUNCA devolve valores do evento. Nem `value`, nem `actual`, nem o conteúdo de
+ * `flat[...]`: o catálogo declara quais chaves são dado pessoal (ADR-0034), e
+ * quem decide mostrar um valor é a aplicação, com essa declaração em mãos. Um
+ * diagnóstico que vaza valor por padrão transforma a tela de autoria numa
+ * janela para o dado do tenant.
+ *
+ * Percorre TODOS os filhos, sem o curto-circuito de `every`/`some`: o ramo que
+ * a avaliação pularia é justamente o que o autor precisa ver para entender por
+ * que a regra não casou. A álgebra não muda — `every`/`some` sobre a lista
+ * completa dá o mesmo resultado na raiz.
+ *
+ * Os nós saem em pós-ordem (filhos antes do pai), então o ÚLTIMO é a raiz
+ * `when`. Quem quiser a ordem de leitura inverte; quem quiser o veredito lê
+ * `result` no retorno.
+ *
+ * @param {object|string} definition  snapshot em modo árvore ou agregação
+ * @param {object} event  evento normalizado (chaves planas)
+ * @param {{knownKeys?: string[]}} [opts]  o mesmo `opts` de `compile`
+ * @returns {{ kind: string, result: boolean, nodes: Array<object> }}
+ *   nó = { path, nodeType: 'all'|'any'|'not'|'leaf', result,
+ *          field?, op?, present?, valueField?, valueFieldPresent? }
+ */
+function explain(definition, event, opts = {}) {
+  // Compila ANTES de caminhar: definição inválida é recusada nomeando o nó,
+  // com a mesma mensagem das portas de escrita — nunca um diagnóstico parcial
+  // sobre uma árvore que o motor recusaria.
+  const predicate = compile(definition, opts);
+  if (predicate.field !== null) {
+    throw invalidDefinition("explain: só o modo árvore/agregação tem nós — regra simples é condição única");
+  }
+
+  let def = definition;
+  if (typeof def === 'string') def = JSON.parse(def);   // compile já provou que parseia
+
+  const flat = event && typeof event === 'object' ? event : {};
+  const presente = (k) => flat[k] !== undefined && flat[k] !== null;
+  const nodes = [];
+
+  const walk = (node, path) => {
+    if (Array.isArray(node.all)) {
+      const filhos = node.all.map((c, i) => walk(c, `${path}.all[${i}]`));
+      const result = filhos.every(Boolean);
+      nodes.push({ path, nodeType: 'all', result });
+      return result;
+    }
+    if (Array.isArray(node.any)) {
+      const filhos = node.any.map((c, i) => walk(c, `${path}.any[${i}]`));
+      const result = filhos.some(Boolean);
+      nodes.push({ path, nodeType: 'any', result });
+      return result;
+    }
+    if (node.not) {
+      const result = !walk(node.not, `${path}.not`);
+      nodes.push({ path, nodeType: 'not', result });
+      return result;
+    }
+    // `ctx` vazio de propósito: o diagnóstico não polui o `warnings` de quem
+    // chamou, e a folha malformada já foi recusada por `compile`.
+    const result = evaluateLeaf(node, flat, {});
+    const entry = {
+      path, nodeType: 'leaf', field: node.field, op: node.op,
+      present: presente(node.field), result,
+    };
+    if (node.valueField !== undefined && node.valueField !== null) {
+      entry.valueField = node.valueField;
+      entry.valueFieldPresent = presente(node.valueField);
+    }
+    nodes.push(entry);
+    return result;
+  };
+
+  const result = walk(def.when, 'when');
+  return { kind: predicate.kind, result, nodes };
+}
+
+/**
+ * Projeção das capacidades da linguagem — a SEDE é este módulo (e o
+ * `aggregate-matcher`, para a agregação): o serviço serve, a tela consome,
+ * ninguém mantém cópia. Um app com lista própria de operadores desgarra na
+ * primeira entrega que acrescenta um (ADR-0039 r.2); `TC-CTD-7` confere campo a
+ * campo contra as constantes, e `M-CTD-2` prova que a conferência discrimina.
+ *
+ * Plano de propósito — listas e inteiros, sem aninhamento: vira `type` OData
+ * simples, sem `$expand` e sem estrutura que a tela teria de percorrer.
+ *
+ * @returns {{v1Operators: string[], treeOperators: string[], valueFieldOperators: string[],
+ *   noValueOperators: string[], listValueOperators: string[], numericOperators: string[],
+ *   maxDepth: number, maxNodes: number, maxRegexLength: number, maxFieldNameLength: number,
+ *   regexIgnoreCasePrefix: string, aggregateMetrics: string[], thresholdOperators: string[],
+ *   windowUnits: string[], maxWindowMinutes: number}}
+ */
+function dslCapabilities() {
+  return {
+    v1Operators: [...OPERATOR_NAMES],
+    treeOperators: [...WHEN_OPS],
+    valueFieldOperators: [...VALUE_FIELD_SUPPORTED_OPS],
+    // Forma do valor, nos DOIS dialetos. O v1 declara a exigência por operador
+    // (`needsValue`), a árvore pelas sedes acima — e a projeção junta os dois,
+    // porque a tela oferece um campo só e não conhece dialeto.
+    noValueOperators: [...OPERATOR_NAMES.filter((n) => !OPERATORS[n].needsValue), ...NO_VALUE_OPS],
+    // `IN_LIST` é a sede v1 da lista: o único operador do registry cujo `test`
+    // consome `s.list`. Operador de lista novo no v1 entra NESTA linha.
+    listValueOperators: ['IN_LIST', ...LIST_VALUE_OPS],
+    numericOperators: [...NUMERIC_OPS],
+    maxDepth: MAX_WHEN_DEPTH,
+    maxNodes: MAX_WHEN_NODES,
+    maxRegexLength: MAX_REGEX_LEN,
+    maxFieldNameLength: MAX_FIELD_NAME_LEN,
+    regexIgnoreCasePrefix: '(?i)',
+    aggregateMetrics: [...AGGREGATE_METRICS],
+    thresholdOperators: [...THRESHOLD_OPS],
+    windowUnits: ['m', 'h'],
+    maxWindowMinutes: MAX_WINDOW_MINUTES,
+  };
+}
+
 module.exports = { OPERATOR_NAMES, compile, evaluate, invalidDefinition,
   // Modo árvore (ADR-0033) — consumidores: testes de paridade e catálogo.
   evaluateWhen, WHEN_OPS, VALUE_FIELD_SUPPORTED_OPS,
   MAX_WHEN_DEPTH, MAX_WHEN_NODES,
+  // Contrato servido (E1) — consumidor: srv/service.js.
+  // `evaluateLeaf` NÃO é exportada: é detalhe interno da composição, e quem
+  // precisa de uma folha usa `compile().test` ou `explain`.
+  explain, dslCapabilities,
 };

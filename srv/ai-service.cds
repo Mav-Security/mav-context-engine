@@ -14,8 +14,8 @@ using { mav.context as db } from '../db/schema';
  * `@path: '/ai'` é ABSOLUTO (mesma convenção do `/main`): o serviço responde
  * em `/ai`, não em `/odata/v4/ai`.
  *
- * Autorização: `AI.Read` — escopo próprio, nunca colapsado com Viewer/Admin
- * (§11.2). O agente executa sempre no contexto de um usuário e herda o escopo
+ * Autorização: `AI.Read` — escopo próprio herdado pelos três role templates
+ * (`PLAN_CTX_MASTER.md` §11.2). O agente executa no contexto de um usuário e herda o escopo
  * dele; não existe identidade técnica de IA com privilégio próprio.
  */
 // Título e descrição do SERVIÇO, não decoração: são eles que o gerador de
@@ -43,8 +43,9 @@ service AiAssistService {
    * abaixo: a regra é "nenhuma navegação sai daqui", e uma exceção pontual é o
    * primeiro passo para a próxima association entrar sem ninguém reparar.
    *
-   * VISIBILIDADE (PLAN §3.6): quem não é `Admin`/`TenantAdmin` só lê os traces
-   * que criou — a guarda é `before READ` em `srv/ai-service.js`, nunca a UI.
+   * VISIBILIDADE (PLAN §3.6): todo papel, inclusive `Admin`/`TenantAdmin`, só
+   * lê os traces que criou; `srv/ai-service.js` aplica o `before READ` por
+   * `createdBy`, nunca a UI.
    */
   @readonly
   entity AiTraces as projection on db.AiTraces {
@@ -209,7 +210,9 @@ service AiAssistService {
   }
 
   /**
-   * Manutenção da conversa — as duas ÚNICAS escritas de estado do `/ai`.
+   * Manutenção da conversa — duas actions públicas de escrita do `/ai`.
+   * O próprio handler de `chat` e a retenção também escrevem estado interno;
+   * as projeções continuam `@readonly` para o cliente.
    *
    * Nascem como ACTION, e não como afrouxamento das projeções, porque um
    * `PATCH` em `AiConversations` abriria a linha inteira: `turns` (o token de
@@ -220,7 +223,8 @@ service AiAssistService {
    * pertence ao usuário. Uma action com campos nomeados não encosta em nenhuma.
    *
    * Quem pode: o DONO ou `Admin`/`TenantAdmin`. É extensão deliberada da
-   * assimetria publicada (auditor LÊ tudo e CONTINUA só as próprias): resolve a
+   * assimetria publicada (auditor mantém estado alheio, mas as leituras destas
+   * projeções seguem filtradas por dono): resolve a
    * conversa de quem saiu da empresa e o pedido de titular de dados. Continuar
    * a conversa alheia segue proibido para todos — inclusive para o auditor.
    */

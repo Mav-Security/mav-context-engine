@@ -1,8 +1,10 @@
 'use strict';
 
 /**
- * janitor.js — política `storage-janitor`: o **único apagador** do Object Store
- * (P7 / lição L6). Nenhum outro caminho do produto chama `deleteObject`.
+ * janitor.js — política `storage-janitor`: sede da exclusão por expiração no
+ * Object Store (P7 / lição L6). A sonda autorizada do modo avançado em
+ * `srv/connectors/archive.js` também chama `deleteObject` para apagar o objeto
+ * que acabou de gravar, inclusive no bucket do cliente.
  *
  * Quatro varreduras, nesta ordem:
  *

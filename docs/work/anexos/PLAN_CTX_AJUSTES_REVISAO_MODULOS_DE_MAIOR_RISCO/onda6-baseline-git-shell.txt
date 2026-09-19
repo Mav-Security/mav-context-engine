@@ -1,0 +1,43 @@
+ M apps/ctx-admin/webapp/service/Api.js
+ M apps/ctx-copilot/webapp/controller/Copilot.controller.js
+ M apps/ctx-copilot/webapp/service/Api.js
+ M apps/ctx-copilot/webapp/view/fragments/StatsDialog.fragment.xml
+ M apps/ctx-matrices/webapp/Component.js
+ M apps/ctx-matrices/webapp/i18n/i18n.properties
+ M apps/ctx-matrices/webapp/i18n/i18n_en.properties
+ M apps/ctx-matrices/webapp/service/Backend.js
+ M apps/ctx-onboarding/webapp/controller/BaseController.js
+ M apps/ctx-onboarding/webapp/controller/Wizard.controller.js
+ M apps/ctx-onboarding/webapp/i18n/i18n.properties
+ M apps/ctx-onboarding/webapp/i18n/i18n_en.properties
+ M apps/ctx-onboarding/webapp/model/models.js
+ M apps/ctx-onboarding/webapp/service/Api.js
+ M apps/ctx-rules/webapp/controller/RuleObjectPage.controller.js
+ M apps/ctx-rules/webapp/controller/RulesList.controller.js
+ M apps/ctx-rules/webapp/model/backend.js
+ M apps/ctx-sources/webapp/ext/controller/SourcesListExt.js
+ M apps/ctx-sources/webapp/ext/lib/nav.js
+ M apps/shared/odata-transport.js
+ M apps/shared/user-scopes.js
+ M docs/plano-padronizacao-ui.md
+ M docs/qualidade-ui.md
+ M eslint.config.js
+ M package.json
+ M tools/check-deps.js
+ M tools/check-i18n.js
+ M tools/check-shared.js
+ M tools/check-verbos.js
+ M tools/fe-extension-api-double.js
+ M tools/lib/guarda.js
+ M tools/test-navegacao-fe.js
+ M tools/test-verbos-runtime.js
+?? docs/work/PROMPT_BACKEND_FINDINGS_ANALITICOS.md
+?? tools/check-amd-unused.js
+?? tools/check-ancoras.js
+?? tools/check-membros-sem-uso.js
+?? tools/check-modelo-sem-leitor.js
+?? tools/lib/fontes.js
+warning: unable to access 'C:\Users\Vinicius/.config/git/ignore': Permission denied
+warning: unable to access 'C:\Users\Vinicius/.config/git/ignore': Permission denied
+
+PROCESS_EXIT=0

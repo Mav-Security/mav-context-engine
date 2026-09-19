@@ -1,0 +1,39 @@
+[check-membros-sem-uso] self-test OK — 4 mutação(ões) detectada(s), 5 controle(s) negativo(s) limpo(s)
+[check-membros-sem-uso] 103 fonte(s) JS canônica(s)
+[check-membros-sem-uso] FALHA — 36 problema(s):
+    apps/ctx-admin/webapp/service/Api.js:169: membro só para teste '_resetToken' sem leitor — remova a superfície, dê-lhe um consumidor, ou declare MEMBRO-SEM-LEITOR: motivo ao lado
+    apps/ctx-copilot/webapp/service/Api.js:434: membro só para teste '_resetToken' sem leitor — remova a superfície, dê-lhe um consumidor, ou declare MEMBRO-SEM-LEITOR: motivo ao lado
+    apps/ctx-matrices/webapp/service/Backend.js:230: membro só para teste '_resetToken' sem leitor — remova a superfície, dê-lhe um consumidor, ou declare MEMBRO-SEM-LEITOR: motivo ao lado
+    apps/ctx-onboarding/webapp/service/Api.js:204: membro só para teste '_resetToken' sem leitor — remova a superfície, dê-lhe um consumidor, ou declare MEMBRO-SEM-LEITOR: motivo ao lado
+    apps/ctx-rules/webapp/model/backend.js:287: membro só para teste '_resetToken' sem leitor — remova a superfície, dê-lhe um consumidor, ou declare MEMBRO-SEM-LEITOR: motivo ao lado
+    apps/shared/odata-transport.js:166: membro só para teste 'resetToken' sem leitor — remova a superfície, dê-lhe um consumidor, ou declare MEMBRO-SEM-LEITOR: motivo ao lado
+    apps/shared/user-scopes.js:100: membro só para teste '_reset' sem leitor — remova a superfície, dê-lhe um consumidor, ou declare MEMBRO-SEM-LEITOR: motivo ao lado
+    tools/check-shared.js:203: campo coletado 'nLinhasBase' sem leitor — remova a superfície, dê-lhe um consumidor, ou declare MEMBRO-SEM-LEITOR: motivo ao lado
+    tools/fe-extension-api-double.js:293: campo registrado 'template' sem leitor — remova a superfície, dê-lhe um consumidor, ou declare MEMBRO-SEM-LEITOR: motivo ao lado
+    tools/fe-extension-api-double.js:294: campo registrado 'versaoSondada' sem leitor — remova a superfície, dê-lhe um consumidor, ou declare MEMBRO-SEM-LEITOR: motivo ao lado
+    tools/fe-extension-api-double.js:295: campo registrado 'getModel' sem leitor — remova a superfície, dê-lhe um consumidor, ou declare MEMBRO-SEM-LEITOR: motivo ao lado
+    tools/fe-extension-api-double.js:295: campo registrado 'getResourceBundle' sem leitor — remova a superfície, dê-lhe um consumidor, ou declare MEMBRO-SEM-LEITOR: motivo ao lado
+    tools/fe-extension-api-double.js:296: campo registrado 'byId' sem leitor — remova a superfície, dê-lhe um consumidor, ou declare MEMBRO-SEM-LEITOR: motivo ao lado
+    tools/fe-extension-api-double.js:296: campo registrado 'removeDependent' sem leitor — remova a superfície, dê-lhe um consumidor, ou declare MEMBRO-SEM-LEITOR: motivo ao lado
+    tools/fe-extension-api-double.js:296: campo registrado 'loadFragment' sem leitor — remova a superfície, dê-lhe um consumidor, ou declare MEMBRO-SEM-LEITOR: motivo ao lado
+    tools/fe-extension-api-double.js:305: campo registrado 'outros' sem leitor — remova a superfície, dê-lhe um consumidor, ou declare MEMBRO-SEM-LEITOR: motivo ao lado
+    tools/fe-extension-api-double.js:309: campo registrado 'leiturasToleradas' sem leitor — remova a superfície, dê-lhe um consumidor, ou declare MEMBRO-SEM-LEITOR: motivo ao lado
+    tools/fe-extension-api-double.js:311: campo registrado 'leiturasDePropriedade' sem leitor — remova a superfície, dê-lhe um consumidor, ou declare MEMBRO-SEM-LEITOR: motivo ao lado
+    tools/fe-extension-api-double.js:313: campo registrado 'escritas' sem leitor — remova a superfície, dê-lhe um consumidor, ou declare MEMBRO-SEM-LEITOR: motivo ao lado
+    tools/fe-extension-api-double.js:491: export 'VERSAO_SONDADA' sem leitor — remova a superfície, dê-lhe um consumidor, ou declare MEMBRO-SEM-LEITOR: motivo ao lado
+    tools/test-navegacao-fe.js:167: campo registrado 'historyBack' sem leitor — remova a superfície, dê-lhe um consumidor, ou declare MEMBRO-SEM-LEITOR: motivo ao lado
+    tools/test-verbos-runtime.js:241: campo registrado 'idFragmento' sem leitor — remova a superfície, dê-lhe um consumidor, ou declare MEMBRO-SEM-LEITOR: motivo ao lado
+    tools/test-verbos-runtime.js:515: campo registrado 'setModel' sem leitor — remova a superfície, dê-lhe um consumidor, ou declare MEMBRO-SEM-LEITOR: motivo ao lado
+    tools/test-verbos-runtime.js:7047: campo registrado 'contagens' sem leitor — remova a superfície, dê-lhe um consumidor, ou declare MEMBRO-SEM-LEITOR: motivo ao lado
+    tools/test-verbos-runtime.js:8062: campo registrado 'one' sem leitor — remova a superfície, dê-lhe um consumidor, ou declare MEMBRO-SEM-LEITOR: motivo ao lado
+    tools/test-verbos-runtime.js:8062: campo registrado 'create' sem leitor — remova a superfície, dê-lhe um consumidor, ou declare MEMBRO-SEM-LEITOR: motivo ao lado
+    tools/test-verbos-runtime.js:8062: campo registrado 'remove' sem leitor — remova a superfície, dê-lhe um consumidor, ou declare MEMBRO-SEM-LEITOR: motivo ao lado
+    tools/test-verbos-runtime.js:8062: campo registrado 'action' sem leitor — remova a superfície, dê-lhe um consumidor, ou declare MEMBRO-SEM-LEITOR: motivo ao lado
+    tools/test-verbos-runtime.js:8120: campo registrado 'noData' sem leitor — remova a superfície, dê-lhe um consumidor, ou declare MEMBRO-SEM-LEITOR: motivo ao lado
+    tools/test-verbos-runtime.js:2025: método de dublê 'ctx-admin/service/Api.getBase' sem leitor — remova a superfície, dê-lhe um consumidor, ou declare MEMBRO-SEM-LEITOR: motivo ao lado
+    tools/test-verbos-runtime.js:2026: método de dublê 'ctx-admin/service/Api._resetToken' sem leitor — remova a superfície, dê-lhe um consumidor, ou declare MEMBRO-SEM-LEITOR: motivo ao lado
+    tools/test-verbos-runtime.js:2849: método de dublê 'ctx-copilot/service/Api.getBase' sem leitor — remova a superfície, dê-lhe um consumidor, ou declare MEMBRO-SEM-LEITOR: motivo ao lado
+    tools/test-verbos-runtime.js:2850: método de dublê 'ctx-copilot/service/Api.getAiBase' sem leitor — remova a superfície, dê-lhe um consumidor, ou declare MEMBRO-SEM-LEITOR: motivo ao lado
+    tools/test-verbos-runtime.js:2851: método de dublê 'ctx-copilot/service/Api._resetToken' sem leitor — remova a superfície, dê-lhe um consumidor, ou declare MEMBRO-SEM-LEITOR: motivo ao lado
+    tools/test-verbos-runtime.js:2930: método de dublê 'ctx-copilot/shared/api-error.ok' sem leitor — remova a superfície, dê-lhe um consumidor, ou declare MEMBRO-SEM-LEITOR: motivo ao lado
+    tools/test-verbos-runtime.js:7070: método de dublê 'ctxonboarding/service/Api.getBase' sem leitor — remova a superfície, dê-lhe um consumidor, ou declare MEMBRO-SEM-LEITOR: motivo ao lado

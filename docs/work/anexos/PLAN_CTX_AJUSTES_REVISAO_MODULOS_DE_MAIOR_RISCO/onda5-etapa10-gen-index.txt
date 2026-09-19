@@ -1,0 +1,8 @@
+
+> mav-context-engine@1.0.0 gen:index
+> node scripts/gen-index.js
+
+[gen-index] self-test OK — 1 mutação detectada, 1 controle negativo limpo
+[gen-index] docs/INDEX.md gravado (110 documento(s) + 101 em work/done/).
+
+PROCESS_EXIT=0

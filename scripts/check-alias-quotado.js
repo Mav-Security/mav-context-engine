@@ -150,12 +150,12 @@ const guarda = criarGuarda({
   casos: [
     {
       nome: 'alias de agregação sem aspas é acusado (o que o teste antigo pulava)',
-      modelo: { literais: 9, itens: [{ rel: 'srv/x.js', linha: 3, alias: 'n', isento: false }] },
+      modelo: { literais: 9, itens: aliasesNusDe({ texto: 'SELECT COUNT(*) AS n FROM t', indice: 0 }).map((item) => ({ ...item, rel: 'srv/x.js', linha: 3, isento: false })) },
       espera: 'acusa',
     },
     {
       nome: 'controle: nenhum alias nu',
-      modelo: { literais: 9, itens: [] },
+      modelo: { literais: 9, itens: aliasesNusDe({ texto: 'SELECT COUNT(*) AS "n" FROM t', indice: 0 }) },
       espera: 'limpo',
     },
     {

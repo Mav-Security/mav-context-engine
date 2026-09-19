@@ -76,6 +76,8 @@ Formato de linha (exemplo fictício em [`DT_GUIDE.md §6.4`](../../process/DT_GU
 | [§46](#46--ajustes-da-revisão-onda-35-ctx-onboarding-e-ctx-copilot-prompt_ctx_ajustes_revisao_modulos_de_maior_risco_comportamento_shell_assistente) | Ajustes da revisão, onda 3.5: `ctx-onboarding` e `ctx-copilot` (PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_COMPORTAMENTO_SHELL_ASSISTENTE) | 0 (marco) |
 | [§47](#47--ajustes-da-revisão-onda-36-corpo-comum-ctx-sourcesctx-runs-e-bancada--fecho-da-onda-3-prompt_ctx_ajustes_revisao_modulos_de_maior_risco_comportamento_shell_comum) | Ajustes da revisão, onda 3.6: corpo comum, `ctx-sources`/`ctx-runs` e bancada — **fecho da ONDA 3** (PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_COMPORTAMENTO_SHELL_COMUM) | 0 (marco) |
 | [§48](#48--ajustes-da-revisão-onda-4-o-texto-que-o-usuário-lê-prompt_ctx_ajustes_revisao_modulos_de_maior_risco_texto) | Ajustes da revisão, onda 4: o texto que o usuário lê (PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_TEXTO) | 0 (marco) |
+| [§49](#49--ajustes-da-revisão-onda-5-as-guardas-executáveis-prompt_ctx_ajustes_revisao_modulos_de_maior_risco_guardas) | Ajustes da revisão, onda 5: as guardas executáveis (PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_GUARDAS) | 0 (marco) |
+| [§50](#50--findings-analíticos-prompt_backend_findings_analiticos) | Findings analíticos (PROMPT_BACKEND_FINDINGS_ANALITICOS) | 1 |
 
 ## §1 — Pós-F0 / decisões operacionais
 
@@ -951,7 +953,7 @@ FALHA  E7 (proxy) — a nova cabe na distribuição dos 1ºs turnos sem título 
 - **O que a revisão achou:** **304 achados** (149 na onda A, 155 na onda B) — 4 Alta, 59 Média, 239 Baixa —, cada um com `arquivo:linha`, comando ou mutação, rótulo observado/inferido e uma das quatro origens. **2 foram refutados** na passada cética (A146 e B154) e ficam na tabela com a refutação no lugar, para que ninguém os reabra sem lê-la.
 - **Como foi provado:** 141 mutações executadas nas cópias de mutação (13 M-A e 39 da segunda bateria na onda A; 89 em 5 lotes na onda B), cada uma revertida com `sha256` conferido antes e depois; passada cética de ônus invertido sobre os 70 achados ≥ Média, feita por contextos que não escreveram o achado — 27 sustentaram sem ajuste e 43 foram ajustados, com severidade final declarada.
 - **O que aconteceu depois:** a ETAPA 8 re-mediu 184 achados no repositório vivo, depois de a entrega concorrente ([PROMPT_CTX_PACKS_AUDITLOG_POR_AREA](../PROMPT_CTX_PACKS_AUDITLOG_POR_AREA.md)) terminar: 158 persistem, 23 foram re-ancorados, 2 foram corrigidos por ela e 1 é o refutado. Nenhum arquivo do perímetro mudou sem ela o declarar.
-- **Onde cada achado foi parar:** 94 "Correção num PROMPT" (par sucessor [PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO](../PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO.md), nascido desta revisão; o Status vivo é o do próprio PLAN, não um carimbo daqui), 72 "Aceito e declarado", 62 "Guarda executável", 20 "Endurecimento de norma" e 54 "DT".
+- **Onde cada achado foi parar:** 94 "Correção num PROMPT" (par sucessor [PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO](PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO.md), nascido desta revisão; o Status vivo é o do próprio PLAN, não um carimbo daqui), 72 "Aceito e declarado", 62 "Guarda executável", 20 "Endurecimento de norma" e 54 "DT".
 - **Dívidas nascidas aqui:** 15 DTs novas na [CONSOLIDADA §26](../../debt/DIVIDA_TECNICA_CONSOLIDADA.md), cada uma com linha na [PENDENTES](../../debt/DIVIDAS_PENDENTES.md) no mesmo ato; outras 23 DTs já abertas foram reescritas no lugar, reduzidas ao que a revisão mediu. Os quatro comandos canônicos da CONSOLIDADA passam a fechar em **58 = 54 + 1 + 3**.
 - **Evidência integral:** [anexos/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO/](../anexos/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO/) — catálogo das duas ondas, mutações com manifesto por lote, vereditos céticos na íntegra, delta final contra a entrega concorrente e as 549 linhas do que se sustenta e do que não pôde ser medido.
 
@@ -963,7 +965,7 @@ FALHA  E7 (proxy) — a nova cabe na distribuição dos 1ºs turnos sem título 
 - **A linha de base, que é contra o que as ondas 1–6 medem regressão:** backend `OK — nenhuma suíte falhou.` com `67 suíte(s): 66 pass, 0 fail, 1 skip  76.7s` (o único SKIP é o E2E de IA, que exige `AI_E2E=1` + `AICORE_KEY`), `npm run lint` e `npm run lint:docs` em `exit=0`; shell `= 166 caso(s).` e `OK — nenhum caso falhou.` em `exit=0`, com a cadeia inteira de `eslint` a `check-dist`.
 - **A fronteira conferida, nada escrito:** cada um dos 54 achados de destino DT da §5 da revisão tem DT na [CONSOLIDADA](../../debt/DIVIDA_TECNICA_CONSOLIDADA.md); as 15 DTs novas da §26 estão nos dois registries; nenhuma gêmea e nenhum tachado em 58 cabeçalhos; 23 blocos fora da §26 citam a revisão na Origem; e os quatro comandos canônicos fecham em **58 = 54 + 1 + 3**.
 - **O que a execução ensinou:** a primeira medição mediu **ambiente ausente, não produto** — com `node_modules` em 3 pacotes, a bateria deu `19 pass, 38 fail, 10 skip` em 7,5 s, todos os FAIL por `Cannot find module`, e o `npx cds` caiu no `@sap/cds-dk` global 9.9.4 em vez do local 10.0.6, gerando um CSN diferente do que a última onda vai comparar. `npm ci` restaurou 332 pacotes sem tocar o `package-lock.json` e a linha de base gravada é a da re-medição. Bateria que termina rápido demais mede o vácuo, não o código.
-- **Estado do par:** este PROMPT está arquivado aqui; o [PLAN](../PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO.md) permanece em `docs/work/` porque cobre seis PROMPTs irmãos ainda por nascer, e registra `ondas executadas: 0 (FRONTEIRA, 2026-09-12)` ao lado do Status. Detalhe por etapa em [PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_FRONTEIRA](PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_FRONTEIRA.md).
+- **Estado do par:** este PROMPT está arquivado aqui; o [PLAN](PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO.md) permanece em `docs/work/` porque cobre seis PROMPTs irmãos ainda por nascer, e registra `ondas executadas: 0 (FRONTEIRA, 2026-09-12)` ao lado do Status. Detalhe por etapa em [PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_FRONTEIRA](PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_FRONTEIRA.md).
 
 ## §40 — Ajustes da revisão, onda 1: bancada (PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_BANCADA)
 
@@ -975,7 +977,7 @@ FALHA  E7 (proxy) — a nova cabe na distribuição dos 1ºs turnos sem título 
 - **Como foi provado — cada item com a mutação que TEM de falhar:** `MP23` derruba as 4 suítes (antes: 3 saíam SKIP); o helper de boot decide FAIL com ambiente completo e SKIP sem driver, medido por injeção; `ML14` derruba o self-test do instrumento; trocar a entidade do CQN de rename/delete derruba a suíte de IA (antes passava verde); e `M-B-9a`, `M-B-9b` e `M-B-9c` derrubam **o caso nomeado** — as três **sobreviviam** antes desta onda. Todo arquivo mutado foi revertido com `sha256` conferido e texto reconferido.
 - **Vereditos finais:** backend `67 suíte(s): 66 pass, 0 fail, 1 skip`, `npm run lint` e `npm run lint:docs` em `exit=0`; shell `= 172 caso(s).` (eram 166) com `OK — nenhum caso falhou.` e `exit=0`. O CSN de `db/schema.cds` tem hash **idêntico** ao da onda 0 (`752870cb15cc`): sem schema change. Nenhum arquivo de `srv/`, `mtx/`, `db/` ou `apps/*/webapp/` alterado.
 - **O que a execução ensinou sobre o método:** duas provas por mutação quase se auto-aprovaram. Uma deixou o `throw` em `srv/service.js` e declarou reversão, porque conferia um `sha256` lido **pela própria execução** — o resíduo comparado consigo mesmo; nove suítes passaram a dar timeout de 90 s e o `eslint` acusou 52 blocos inalcançáveis. A outra rodava a bancada com `maxBuffer` de 1 MB, e o erro de buffer chegava como `exit ≠ 0`, fazendo qualquer mutação parecer que mordia. As duas correções valem para as ondas seguintes: **conferir reversão por texto, não só por hash**, e **abortar se a linha de base já estiver vermelha**.
-- **Estado do par:** este PROMPT está arquivado aqui; o [PLAN](../PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO.md) segue em `docs/work/` com `ondas executadas: 0 (FRONTEIRA), 1 (BANCADA)`. Detalhe por etapa, com a tabela de 8 findings, em [PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_BANCADA](PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_BANCADA.md).
+- **Estado do par:** este PROMPT está arquivado aqui; o [PLAN](PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO.md) segue em `docs/work/` com `ondas executadas: 0 (FRONTEIRA), 1 (BANCADA)`. Detalhe por etapa, com a tabela de 8 findings, em [PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_BANCADA](PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_BANCADA.md).
 
 ---
 
@@ -993,7 +995,7 @@ FALHA  E7 (proxy) — a nova cabe na distribuição dos 1ºs turnos sem título 
 - **A `MP29` deixou de terminar em `exit 124`:** o caso passou a correr com a transação de produção e a fechar. Sob a mutação que desfaz o A4, ele **falha nomeadamente** — antes pendurava sem imprimir nada, porque o fecho abre transação aninhada e o driver `node:sqlite` é síncrono. Mutação que pendura não prova; o prazo no fecho do tick é o que a obriga a derrubar o caso.
 - **Vereditos finais:** backend `67 suíte(s): 66 pass, 0 fail, 1 skip`, `npm run lint` (com `lint:guardas`) e `npm run lint:docs` em `exit=0`; shell `npm run lint` em `exit=0` (esta onda não edita o shell). CSN de `db/schema.cds` com hash **idêntico** ao da onda 0 (`752870cb15cc`): sem schema change. Nenhum arquivo de `apps/*/webapp/`, `mtx/` ou `db/` alterado.
 - **O que a execução ensinou:** uma guarda pode medir o estado errado sem que ninguém note. O `TC-S4P-9` afirmava "a porta push não tocou `srv/worker/loop.js`" lendo `git diff --name-only HEAD` — que carrega **toda** entrega não commitada do repositório, não a entrega que a suíte mede. A fronteira de transação do worker a derrubou sem ter relação nenhuma com o push. A asserção passou a medir **acoplamento** (o caminho push não depende do pipeline do pull nem do digest), que é o que o título dela promete e não envelhece com a working tree.
-- **Estado do par:** este PROMPT está arquivado aqui; o [PLAN](../PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO.md) segue em `docs/work/` com `ondas executadas: 0 (FRONTEIRA), 1 (BANCADA), 2 (CONCORRENCIA)`. Restam as ondas 3 a 6. Detalhe por etapa, com a tabela de findings, em [PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_CONCORRENCIA](PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_CONCORRENCIA.md).
+- **Estado do par:** este PROMPT está arquivado aqui; o [PLAN](PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO.md) segue em `docs/work/` com `ondas executadas: 0 (FRONTEIRA), 1 (BANCADA), 2 (CONCORRENCIA)`. Restam as ondas 3 a 6. Detalhe por etapa, com a tabela de findings, em [PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_CONCORRENCIA](PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_CONCORRENCIA.md).
 
 ---
 
@@ -1012,7 +1014,7 @@ FALHA  E7 (proxy) — a nova cabe na distribuição dos 1ºs turnos sem título 
 - **O A147 estava mais errado que o achado dizia:** medida a `M-EXA-2`, ela derruba `TC-AGG-7/8/9/10/15` e o `TC-EXA-3` — que o mapa nomeava — fica **verde**. A linha passou a nomear o caso medido, com a data.
 - **Vereditos finais:** backend `67 suíte(s): 66 pass, 0 fail, 1 skip`, `npm run lint` e `npm run lint:docs` em `exit=0`; shell `npm run lint` em `exit=0` (este irmão não edita o shell). CSN de `db/schema.cds` com hash **idêntico** ao da onda 0 (`752870cb15cc`): sem schema change. Nenhum arquivo de `apps/*/webapp/`, `mtx/` ou `db/` alterado.
 - **O que a execução ensinou:** a sonda do A14 **passou por motivo errado** — chamava `normalize` com os argumentos invertidos, a função lançou por outra causa e o caso deu por provada uma recusa inexistente. Quem pegou foi a asserção que exige a recusa **certa**, não qualquer exceção. É a mesma família do `maxBuffer` da onda 1: um caso que falha pela razão errada é indistinguível de um caso que prova, até alguém olhar a mensagem.
-- **Estado do par:** este PROMPT está arquivado aqui; o [PLAN](../PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO.md) segue em `docs/work/` com `3.1 (COMPORTAMENTO_PIPELINE)` registrado. Faltam os irmãos 3.2 a 3.6 e as ondas 4 a 6. Detalhe por etapa, com a tabela de 9 findings, em [PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_COMPORTAMENTO_PIPELINE](PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_COMPORTAMENTO_PIPELINE.md).
+- **Estado do par:** este PROMPT está arquivado aqui; o [PLAN](PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO.md) segue em `docs/work/` com `3.1 (COMPORTAMENTO_PIPELINE)` registrado. Faltam os irmãos 3.2 a 3.6 e as ondas 4 a 6. Detalhe por etapa, com a tabela de 9 findings, em [PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_COMPORTAMENTO_PIPELINE](PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_COMPORTAMENTO_PIPELINE.md).
 
 ---
 
@@ -1029,7 +1031,7 @@ FALHA  E7 (proxy) — a nova cabe na distribuição dos 1ºs turnos sem título 
 - **A mutação que NÃO derrubou, e o que se fez com ela:** `ML8a`/`ML8b` (A145) não derruba caso nenhum — `req.reject(e)` e `throw e` produzem a **mesma resposta** para um `TypeError`, mesmo status e mesma mensagem propagada pelo CAP. A correção ficou, porque é o molde do próprio arquivo e não regride nada, e o limite virou `DT-CTX-ERRO-NAO-TIPADO-INDISCRIMINAVEL-01` (Baixa): o que muda de fato está fora do alcance da bancada, e inventar um discriminador na marra produziria asserção tautológica.
 - **Vereditos finais:** backend `67 suíte(s): 66 pass, 0 fail, 1 skip`, `npm run lint` e `npm run lint:docs` em `exit=0`; shell `npm run lint` em `exit=0` (este irmão não edita o shell). CSN com hash **idêntico** ao da onda 0 (`752870cb15cc`): sem schema change. Nenhum arquivo de `db/`, `mtx/` ou `apps/*/webapp/` alterado.
 - **O que a execução ensinou:** a **ordem das guardas é contrato**. Pôr a guarda de modo antes da de conteúdo gerenciado quebrou o `TC-F2-4`: o mesmo pedido passou a responder `rule_definition_invalid` onde devia responder `rule_pack_content_immutable` — isto é, a correção de "contrato que vale num caminho e não no outro" produziu, por um instante, exatamente o mesmo defeito numa camada acima. Guarda nova entra na posição que a irmã dela já ocupa, e é o caso existente que diz qual é.
-- **Estado do par:** este PROMPT está arquivado aqui; o [PLAN](../PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO.md) segue em `docs/work/` com `3.1` e `3.2` registrados. Faltam os irmãos 3.3 a 3.6 e as ondas 4 a 6. Detalhe por etapa, com a tabela de 7 findings, em [PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_COMPORTAMENTO_SERVICO](PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_COMPORTAMENTO_SERVICO.md).
+- **Estado do par:** este PROMPT está arquivado aqui; o [PLAN](PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO.md) segue em `docs/work/` com `3.1` e `3.2` registrados. Faltam os irmãos 3.3 a 3.6 e as ondas 4 a 6. Detalhe por etapa, com a tabela de 7 findings, em [PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_COMPORTAMENTO_SERVICO](PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_COMPORTAMENTO_SERVICO.md).
 
 ---
 
@@ -1047,7 +1049,7 @@ FALHA  E7 (proxy) — a nova cabe na distribuição dos 1ºs turnos sem título 
 - **As três que não derrubaram, e o que se fez:** A79 e A135 foram aplicados **sem a sonda correspondente** — a ETAPA 1 foi pulada para os dois; e a mutação do A39 deixa `TC-AJ-IAC-1` verde porque o **sqlite serializa** o `Promise.all` e a segunda chamada vira cache hit, então a colisão na UNIQUE nunca acontece. É o mesmo limite de driver que a onda 2 encontrou no observador externo. As três correções ficaram — são o molde certo e nada regride — e viraram `DT-CTX-IA-TRES-CORRECOES-SEM-DISCRIMINADOR-01` (Média), cada uma com o gatilho do seu discriminador.
 - **Vereditos finais:** backend `68 suíte(s): 67 pass, 0 fail, 1 skip` (a suíte do leitor é nova), `npm run lint` e `npm run lint:docs` em `exit=0`; shell `npm run lint` em `exit=0`. CSN com hash **idêntico** ao da onda 0 (`752870cb15cc`): sem schema change. Nenhum arquivo de `db/` ou `apps/*/webapp/` alterado.
 - **O que a execução ensinou:** **pular a sonda é a forma mais fácil de entregar uma correção que ninguém defende.** Dois dos oito itens desta onda foram corrigidos direto, e as mutações deles não derrubaram nada — o código está certo e a bateria não sabe disso. A ordem "sonda antes" não é cerimônia: é o que separa a correção provada da correção declarada, e a bateria de mutação é o único lugar onde a diferença aparece.
-- **Estado do par:** este PROMPT está arquivado aqui; o [PLAN](../PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO.md) segue em `docs/work/` com `3.1`, `3.2` e `3.3` registrados — o **backend** da onda 3 está fechado. Restam os três irmãos do shell (3.4 a 3.6) e as ondas 4 a 6. Detalhe por etapa, com a tabela de 7 findings, em [PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_COMPORTAMENTO_IA](PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_COMPORTAMENTO_IA.md).
+- **Estado do par:** este PROMPT está arquivado aqui; o [PLAN](PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO.md) segue em `docs/work/` com `3.1`, `3.2` e `3.3` registrados — o **backend** da onda 3 está fechado. Restam os três irmãos do shell (3.4 a 3.6) e as ondas 4 a 6. Detalhe por etapa, com a tabela de 7 findings, em [PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_COMPORTAMENTO_IA](PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_COMPORTAMENTO_IA.md).
 
 ## §45 — Ajustes da revisão, onda 3.4: `ctx-matrices` e `ctx-rules` (PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_COMPORTAMENTO_SHELL_MATRIZES)
 
@@ -1065,7 +1067,7 @@ FALHA  E7 (proxy) — a nova cabe na distribuição dos 1ºs turnos sem título 
 - **Contrato compartilhado alterado, com a cadeia fechada:** `apps/shared/odata-paging.js` passou a **recusar** página sem `value` em vez de devolver lista vazia. O caso da suíte que fixava o contrato antigo ("não quebra, devolve lista vazia") foi reescrito para o contrato novo, com o gêmeo legítimo (`value: []`) ao lado; `sync-shared` re-sincronizou as 9 cópias e `check-shared` fechou.
 - **Vereditos finais:** shell `npm run lint` em `exit=0` com `= 189 caso(s).` e `OK — nenhum caso falhou.` (eram 172 antes da onda); backend `68 suíte(s): 67 pass, 0 fail, 1 skip`, `npm run lint` e `npm run lint:docs` em `exit=0`. CSN de `db/schema.cds` com hash **idêntico** ao da onda 0 (`752870cb15cc`): sem schema change. `dist/` reconstruído depois da bateria de mutação — ela reescreve os arquivos e o `check-dist` acusa o `mtime`.
 - **O que a execução ensinou:** **duas guardas que se cobrem ficam as duas sem prova.** O corpo HTML era barrado tanto pela porta quanto pelo paginador, e a mutação de qualquer uma delas deixava o caso verde — a redundância é boa em produção e cega na bateria. A saída não é remover uma: é dar a cada uma a asserção que só ela alcança (leitura de entidade para a porta, JSON sem `value` para o paginador).
-- **Estado do par:** este PROMPT está arquivado aqui; o [PLAN](../PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO.md) segue em `docs/work/` com `3.4` registrado. Restam `3.5` (`ctx-onboarding` + `ctx-copilot`, 15 itens), `3.6` (`ctx-sources`/`ctx-runs`, `shared`/`ctx-notify` e a bancada, 14 itens) e as ondas 4 a 6. Detalhe por etapa em [PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_COMPORTAMENTO_SHELL_MATRIZES](PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_COMPORTAMENTO_SHELL_MATRIZES.md).
+- **Estado do par:** este PROMPT está arquivado aqui; o [PLAN](PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO.md) segue em `docs/work/` com `3.4` registrado. Restam `3.5` (`ctx-onboarding` + `ctx-copilot`, 15 itens), `3.6` (`ctx-sources`/`ctx-runs`, `shared`/`ctx-notify` e a bancada, 14 itens) e as ondas 4 a 6. Detalhe por etapa em [PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_COMPORTAMENTO_SHELL_MATRIZES](PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_COMPORTAMENTO_SHELL_MATRIZES.md).
 
 ## §46 — Ajustes da revisão, onda 3.5: `ctx-onboarding` e `ctx-copilot` (PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_COMPORTAMENTO_SHELL_ASSISTENTE)
 
@@ -1083,7 +1085,7 @@ FALHA  E7 (proxy) — a nova cabe na distribuição dos 1ºs turnos sem título 
 - **Três sondas que passavam por motivo errado, apanhadas antes de valerem:** a do S15 afirmava sobre a URL inteira e casava com `createdAt` do `$select`; a do S13 media um registro que não existia na bancada (`reg.campos`) e por isso nunca acusava; e a do S32 chamava `_loadTranscript` com o estado já montado, quando o defeito mora no caminho em que `onSelectConversation` reseta o `/chat` ANTES de ler. Todas as três foram reescritas para medir o efeito pelo caminho real.
 - **Vereditos finais:** shell `npm run lint` em `exit=0` com `= 205 caso(s).` e `OK — nenhum caso falhou.` (eram 189 no fim da onda 3.4); backend `68 suíte(s): 67 pass, 0 fail, 1 skip`, `npm run lint` e `npm run lint:docs` em `exit=0` — **esta onda não tocou o backend**, e a bateria rodou para provar que não tocou. CSN de `db/schema.cds` idêntico ao da onda 0 (`752870cb15cc`).
 - **O que a execução ensinou:** **a bancada também é código, e o dublê estrito cobra o preço na hora certa.** Três correções desta onda exigiram mexer no instrumento antes de a sonda valer — declarar `_lastJob`, dar `fieldError`/`fieldOk` ao Wizard e não esperar a promessa que a confirmação pendura. O `Proxy` que derruba o caso ao tocar membro inexistente é o que transforma "a bancada não sabia medir isto" em erro visível, em vez de em caso verde.
-- **Estado do par:** este PROMPT está arquivado aqui; o [PLAN](../PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO.md) segue em `docs/work/` com `3.5` registrado. Resta `3.6` (`ctx-sources`/`ctx-runs`, `shared`/`ctx-notify` e a bancada `tools/`, 14 itens) para fechar a onda 3, e as ondas 4 a 6. Detalhe por etapa em [PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_COMPORTAMENTO_SHELL_ASSISTENTE](PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_COMPORTAMENTO_SHELL_ASSISTENTE.md).
+- **Estado do par:** este PROMPT está arquivado aqui; o [PLAN](PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO.md) segue em `docs/work/` com `3.5` registrado. Resta `3.6` (`ctx-sources`/`ctx-runs`, `shared`/`ctx-notify` e a bancada `tools/`, 14 itens) para fechar a onda 3, e as ondas 4 a 6. Detalhe por etapa em [PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_COMPORTAMENTO_SHELL_ASSISTENTE](PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_COMPORTAMENTO_SHELL_ASSISTENTE.md).
 
 ## §47 — Ajustes da revisão, onda 3.6: corpo comum, `ctx-sources`/`ctx-runs` e bancada — fecho da ONDA 3 (PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_COMPORTAMENTO_SHELL_COMUM)
 
@@ -1099,7 +1101,7 @@ FALHA  E7 (proxy) — a nova cabe na distribuição dos 1ºs turnos sem título 
 - **Vereditos finais:** shell `npm run lint` em `exit=0` com `= 236 caso(s).` e `OK — nenhum caso falhou.` (eram 205 no fim da onda 3.5); backend `68 suíte(s): 67 pass, 0 fail, 1 skip`, `npm run lint` e `npm run lint:docs` em `exit=0` — **esta onda não tocou o backend**. CSN de `db/schema.cds` idêntico ao da onda 0 (`752870cb15cc`).
 - **A ONDA 3 fecha aqui.** Seis irmãos, 77 itens: 3.1 PIPELINE (10 de 11), 3.2 SERVICO (10), 3.3 IA (8 de 9), 3.4 SHELL_MATRIZES (18), 3.5 SHELL_ASSISTENTE (15), 3.6 SHELL_COMUM (14). Três itens não entraram e viraram DT com a pergunta externa que falta responder (`A14` instante ausente, `A6` escopo congelado, `A145` erro não tipado); tudo o mais foi provado por mutação. A bancada do shell saiu de 172 para **236 casos**; a do backend permaneceu em 68 suítes, verde.
 - **O que a execução ensinou:** **corrigir em duas cópias é o defeito; a sede única é a correção.** O transporte deste irmão mostrou a forma completa do problema — o mesmo erro de contrato nos dois arquivos, a mesma correção devida duas vezes, e a guarda de idioma acusando o CERTO na hora em que o carimbo mudou de lugar (ela foi ensinada a reconhecer a delegação, não afrouxada). Quando a sede vira uma, a bancada também precisa mudar de alvo: metade das correções desta onda foi ensinar o instrumento a medir o produto onde ele media a própria cópia.
-- **Estado do par:** este PROMPT está arquivado aqui; o [PLAN](../PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO.md) segue em `docs/work/` com a **onda 3 inteira** registrada. Seguem as ondas 4 (TEXTO, 16 itens), 5 (GUARDAS, 64) e 6 (NORMA_E_PROSA, 91). Detalhe por etapa em [PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_COMPORTAMENTO_SHELL_COMUM](PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_COMPORTAMENTO_SHELL_COMUM.md).
+- **Estado do par:** este PROMPT está arquivado aqui; o [PLAN](PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO.md) segue em `docs/work/` com a **onda 3 inteira** registrada. Seguem as ondas 4 (TEXTO, 16 itens), 5 (GUARDAS, 64) e 6 (NORMA_E_PROSA, 91). Detalhe por etapa em [PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_COMPORTAMENTO_SHELL_COMUM](PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_COMPORTAMENTO_SHELL_COMUM.md).
 
 ## §48 — Ajustes da revisão, onda 4: o texto que o usuário lê (PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_TEXTO)
 
@@ -1114,4 +1116,270 @@ FALHA  E7 (proxy) — a nova cabe na distribuição dos 1ºs turnos sem título 
 - **O caso do A5 afirma as DUAS metades:** a frase não promete auditoria **e** o `before READ` filtra por dono. Se um dia o produto passar a permitir a leitura de auditoria, é a asserção sobre o código que muda primeiro — e só então o texto pode voltar a prometê-la. Texto e comportamento ficam amarrados no mesmo caso.
 - **Vereditos finais:** backend `68 suíte(s): 67 pass, 0 fail, 1 skip`, `npm run lint` e `npm run lint:docs` em `exit=0`; shell `npm run lint` em `exit=0` (esta onda não tocou o shell, e a bateria rodou para provar). CSN de `db/schema.cds` idêntico ao da onda 0 (`752870cb15cc`). `node scripts/gen-openapi.js --check` → OK: o contrato **já estava em dia** — a mudança de `srv/ai-service.cds` da onda 3.3 fora regerada na própria janela.
 - **O que a execução ensinou:** **a mesma frase falsa vivia em cinco lugares.** Catálogo embutido, três bundles, JSDoc do builder, tabela do contrato de erro e seção do doc de API — e nenhum deles sabia dos outros. A correção só fecha quando o caso varre as fontes: a mutação `M1b`, que reescreve a promessa **só no bundle**, existe exatamente para provar que a segunda fonte não escapa.
-- **Estado do par:** este PROMPT está arquivado aqui; o [PLAN](../PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO.md) segue em `docs/work/` com `4` registrado. Seguem as ondas **5 (GUARDAS, 64 itens)** e **6 (NORMA_E_PROSA, 91)**. Detalhe por etapa em [PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_TEXTO](PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_TEXTO.md).
+- **Estado do par:** este PROMPT está arquivado aqui; o [PLAN](PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO.md) segue em `docs/work/` com `4` registrado. Seguem as ondas **5 (GUARDAS, 64 itens)** e **6 (NORMA_E_PROSA, 91)**. Detalhe por etapa em [PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_TEXTO](PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_TEXTO.md).
+
+
+## §49 — Ajustes da revisão, onda 5: as guardas executáveis (PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_GUARDAS)
+
+### Marco da execução — 2026-09-14
+
+Foram entregues e provadas as 24 guardas da §4.3, com dez novas e ampliações das existentes. A cadeia do backend verifica fecho, autoprova, superfície exportada, ambiente, código e documentos; a do shell verifica referências, shared, i18n, views, UX e consumidores. Os leitores usados no disco são exercitados pelas fontes dos fixtures, e cada mutação do instrumento foi executada de fora em cópia com backup independente.
+
+| # | Sede | O que decide | Cadeia |
+|---|---|---|---|
+| 01 | `scripts/check-harness.js` | Fecho, watchdog referenciado e limpeza independente | lint:guardas → lint |
+| 02 | `scripts/check-autoprova.js` | Declaração e chamada reais de autoprova; piso | lint:guardas → lint |
+| 03 | `scripts/medir-risco-revisao.js` | Comentários/strings, exports reais, git indisponível e leitura sem refresh do índice | lint:guardas → lint |
+| 04 | `scripts/check-exports-sem-consumidor.js` | Exports sem leitor, conjunto duplicado, teste não descoberto, coluna só escrita, marcador órfão e diff | lint:guardas → lint |
+| 05 | `scripts/check-env-params.js` | Linha da leitura e leitor estrito do knob | lint:guardas → lint |
+| 06 | `scripts/check-prompt-validacoes.js` | Total de mutações e caso nomeado; validações por símbolo e reexecução conferível | lint:docs |
+| 07 | `scripts/check-console-logger.js` | console como valor, inclusive argumento | lint:guardas → lint |
+| 08 | `scripts/check-tx-fronteira.js` | Consulta direta ou db.run; transação própria e helpers com chamadores transacionados | lint:guardas → lint |
+| 09 | `scripts/check-testables.js` | Bloco único de _testables e superfície conferida pela suíte | lint:guardas → lint |
+| 10 | `scripts/gen-openapi.js` | Contrato OpenAPI de todo srv/*.cds | lint:docs |
+| 11 | `scripts/check-alias-quotado.js` | Alias SQL quotado em srv e mtx | lint:guardas → lint |
+| 12 | `scripts/check-escrita-em-conector.js` | Verbo HTTP e SDK de escrita; isenção declarada | lint:guardas → lint |
+| 13 | `tools/check-i18n.js` | Paridade, uso, core varrido e ajuda por controller | check:front → lint |
+| 14 | `tools/lib/chaves-properties.js` | Gramática properties com continuação e linha correta | i18n + verbos → check:front |
+| 15 | `tools/check-deps.js` | Referência resolvida, fragmento curto e piso | check:deps → lint |
+| 16 | `tools/check-shared.js` | Corpo comum sincronizado e redeclaração em todo controller | check:front → lint |
+| 17 | `tools/check-verbos.js` | Todo press do manifest resolve handler | check:front → lint |
+| 18 | `tools/test-verbos-runtime.js` | Soma independente, piso 200 e fecho da bancada | check:front → lint |
+| 19 | `tools/check-view-integrity.js` | Id no mesmo app, crescimento OData e busy imediato | check:front → lint |
+| 20 | `tools/check-ancoras.js` | Citação numérica confere símbolo; referência por símbolo é aceita | check:front → lint |
+| 21 | `tools/check-modelo-sem-leitor.js` | Modelo/projeção escrita sem leitor | check:front → lint |
+| 22 | `tools/check-ux.js` | Toast cru em controller e extensão FE | check:front → lint |
+| 23 | `tools/check-amd-unused.js` | Dependência AMD usada no corpo sem comentário | check:front → lint |
+| 24 | `tools/check-membros-sem-uso.js` | Registro, dublê, membro só para teste e variável coletada com leitor | check:front → lint |
+
+### Vereditos observados
+
+- Backend: `69 suíte(s): 68 pass, 0 fail, 1 skip`; `OK — nenhuma suíte falhou.`; PROCESS_EXIT=0. O skip é exclusivamente `test/integration/test-ai-e2e.js`, que exige AI_E2E=1 e AICORE_KEY.
+- Backend lint e lint:docs: PROCESS_EXIT=0. ESLint mantém os 25 avisos preexistentes, sem erro.
+- Shell lint: PROCESS_EXIT=0. Bancada: `= 236 caso(s).`; `OK — nenhum caso falhou (236 = soma das parcelas, piso 200).`; shared sincronizado, 9 apps com dist e 1 pacote MTAR conferidos.
+- CSN: `752870cb15cc08ead045896fd57b63bbb0bab6668a566a05c838d418ef15761f`, idêntico ao baseline da onda 0.
+- Inventário nominal: 24 arquivos, 24 baselines verdes e 24 mutantes reprovados pela autoprova, fontes vivas intactas. A contagem é por guarda nomeada; grep isolado de selfTest também encontra auxiliares e comentários.
+- Sondas: 44 provas por ID e 6 complementos, 43 IDs distintos. Todos os defeitos reintroduzidos foram detectados; os controles previstos passaram e as cópias foram restauradas. A149 mede mtime/ctime: baseline preserva os dois; tirar locks é reprovado antes de tocar o índice; tirar também a autoprova permite regravar somente a cópia.
+
+| # | Instrumento | Mutação no check | Baseline | Mutante/autoprova | Restauração/fonte |
+|---|---|---|---|---|---|
+| 01 | `scripts/check-harness.js` | recusa de unref | 0 | 1 / detectada | exata / intacta |
+| 02 | `scripts/check-autoprova.js` | declaração aceita sem símbolo | 0 | 1 / detectada | exata / intacta |
+| 03 | `scripts/medir-risco-revisao.js` | catch em comentário/string | 0 | 1 / detectada | exata / intacta |
+| 04 | `scripts/check-exports-sem-consumidor.js` | comentário conta como consumidor | 0 | 1 / detectada | exata / intacta |
+| 05 | `scripts/check-env-params.js` | ignorar linha da âncora | 0 | 1 / detectada | exata / intacta |
+| 06 | `scripts/check-prompt-validacoes.js` | aceitar total divergente | 0 | 1 / detectada | exata / intacta |
+| 07 | `scripts/check-console-logger.js` | ignorar console como argumento | 0 | 1 / detectada | exata / intacta |
+| 08 | `scripts/check-tx-fronteira.js` | aceitar cds.db como fronteira | 0 | 1 / detectada | exata / intacta |
+| 09 | `scripts/check-testables.js` | reduzir a uma declaração por arquivo | 0 | 1 / detectada | exata / intacta |
+| 10 | `scripts/gen-openapi.js` | achatar contratos diferentes | 0 | 1 / detectada | exata / intacta |
+| 11 | `scripts/check-alias-quotado.js` | ignorar alias não quotado | 0 | 1 / detectada | exata / intacta |
+| 12 | `scripts/check-escrita-em-conector.js` | somente method literal | 0 | 1 / detectada | exata / intacta |
+| 13 | `tools/check-i18n.js` | core volta a lista literal | 0 | 1 / detectada | exata / intacta |
+| 14 | `tools/lib/chaves-properties.js` | ignorar continuação | 0 | 1 / detectada | exata / intacta |
+| 15 | `tools/check-deps.js` | não resolver fragmento curto | 0 | 1 / detectada | exata / intacta |
+| 16 | `tools/check-shared.js` | coleta só BaseController | 0 | 1 / detectada | exata / intacta |
+| 17 | `tools/check-verbos.js` | ignorar press fora da lista fixa | 0 | 1 / detectada | exata / intacta |
+| 18 | `tools/test-verbos-runtime.js` | comparação tautológica | 0 | 1 / detectada | exata / intacta |
+| 19 | `tools/check-view-integrity.js` | aceitar id que só existe em outro app | 0 | 1 / detectada | exata / intacta |
+| 20 | `tools/check-ancoras.js` | comparar apenas arquivo | 0 | 1 / detectada | exata / intacta |
+| 21 | `tools/check-modelo-sem-leitor.js` | escrita conta como leitura | 0 | 1 / detectada | exata / intacta |
+| 22 | `tools/check-ux.js` | ignorar toast cru em extensão FE | 0 | 1 / detectada | exata / intacta |
+| 23 | `tools/check-amd-unused.js` | comentário conta como uso | 0 | 1 / detectada | exata / intacta |
+| 24 | `tools/check-membros-sem-uso.js` | aceitar membros sem leitor | 0 | 1 / detectada | exata / intacta |
+
+| ID/prova | Check/suíte | Baseline | Mutante | Controle | Restaurado |
+|---|---|---|---|---|---|
+| A26-lint-adr-principle | `scripts/lint-adr-principle.js` | 0 | 1 | — | sim |
+| A26-lint-doc-links | `scripts/lint-doc-links.js` | 0 | 1 | — | sim |
+| A104 | `scripts/medir-risco-revisao.js` | 0 | 1 | — | sim |
+| A105 | `scripts/medir-risco-revisao.js` | 0 | 1 | — | sim |
+| A106 | `scripts/medir-risco-revisao.js` | 0 | 1 | — | sim |
+| A107 | `scripts/medir-risco-revisao.js` | 0 | 1 | — | sim |
+| A124-autoprova | `scripts/medir-risco-revisao.js` | 0 | 1 | — | sim |
+| A149-autoprova | `scripts/medir-risco-revisao.js` | 0 | 1 | — | sim |
+| A134-status | `test/lib/test-error-contract-sync.js` | 0 | 1 | — | sim |
+| A134-filtrado | `test/lib/test-error-contract-sync.js` | 0 | 1 | — | sim |
+| A136 | `scripts/check-exports-sem-consumidor.js` | 0 | 1 | — | sim |
+| A137 | `scripts/check-exports-sem-consumidor.js` | 0 | 1 | — | sim |
+| A138 | `scripts/check-exports-sem-consumidor.js` | 0 | 1 | — | sim |
+| A139 | `test/integration/test-aggregate-flow.js` | 0 | 1 | — | sim |
+| A140 | `test/lib/test-retention.js` | 0 | 1 | — | sim |
+| A70 | `scripts/check-env-params.js` | 0 | 1 | 0 | sim |
+| A97 | `scripts/check-env-params.js` | 0 | 1 | — | sim |
+| A98 | `scripts/check-env-params.js` | 0 | 1 | — | sim |
+| A83 | `scripts/check-prompt-validacoes.js` | 0 | 1 | — | sim |
+| A94 | `scripts/check-prompt-validacoes.js` | 0 | 1 | 0 | sim |
+| A95 | `scripts/check-prompt-validacoes.js` | 0 | 1 | 0 | sim |
+| A119 | `scripts/check-console-logger.js` | 0 | 1 | — | sim |
+| A48 | `scripts/check-tx-fronteira.js` | 0 | 1 | — | sim |
+| A60 | `scripts/check-testables.js` | 0 | 1 | — | sim |
+| A19 | `scripts/check-alias-quotado.js` | 0 | 1 | — | sim |
+| A131 | `scripts/check-escrita-em-conector.js` | 0 | 1 | — | sim |
+| B145 | `tools/check-i18n.js` | 0 | 1 | 0 | sim |
+| B146 | `tools/check-i18n.js` | 0 | 1 | — | sim |
+| B62 | `tools/check-verbos.js` | 0 | 1 | — | sim |
+| B134 | `tools/check-view-integrity.js` | 0 | 1 | 0 | sim |
+| B136 | `tools/check-view-integrity.js` | 0 | 1 | — | sim |
+| B139 | `tools/check-ux.js` | 0 | 1 | — | sim |
+| B103 | `tools/check-ancoras.js` | 0 | 1 | — | sim |
+| B105 | `tools/check-ancoras.js` | 0 | 1 | — | sim |
+| B128 | `tools/check-modelo-sem-leitor.js` | 0 | 1 | 0 | sim |
+| B129 | `tools/check-modelo-sem-leitor.js` | 0 | 1 | — | sim |
+| B130 | `tools/check-modelo-sem-leitor.js` | 0 | 1 | 0 | sim |
+| B131 | `tools/check-modelo-sem-leitor.js` | 0 | 1 | — | sim |
+| B144 | `tools/check-amd-unused.js` | 0 | 1 | 0 | sim |
+| B147 | `tools/check-membros-sem-uso.js` | 0 | 1 | 0 | sim |
+| B148 | `tools/check-membros-sem-uso.js` | 0 | 1 | 0 | sim |
+| B150 | `tools/check-membros-sem-uso.js` | 0 | 1 | — | sim |
+| B151 | `tools/check-membros-sem-uso.js` | 0 | 1 | 0 | sim |
+| B152 | `tools/check-membros-sem-uso.js` | 0 | 1 | 0 | sim |
+| A81 | complemento externo | 0 | 1 | — | sim |
+| A134-422 | complemento externo | 0 | 1 | — | sim |
+| A83-execucao | complemento externo | 0 | 1 | — | sim |
+| B103-deslocamento | complemento externo | 0 | 1 | — | sim |
+| B105-deslocamento | complemento externo | 0 | 1 | — | sim |
+| A149-indice | complemento externo | 0 | 1 | sem autoprova/locks: índice regravado | sim |
+
+### Desfechos e rastreabilidade
+
+F-G39/F-G40 foram corrigidos com aprovação. F-G41–F-G51 foram corrigidos e provados dentro do escopo autorizado: parser real no discriminador, motivos independentes, autoprovas de i18n/shared/properties, piso de ADRs, exports reais, status do contrato, sede de TERMINAL, consulta via db.run, modo completo da medição e execução numérica do grep. O critério do operador de 2026-09-14 foi aplicado: parar quando houver decisão do operador, reavaliação do PLAN/PROMPT, geração de dívida técnica ou contrato divergente; findings corrigíveis dentro do escopo seguem sem nova consulta. Nenhum desses bloqueadores permaneceu.
+
+Os marcadores de db/schema.cds ficam nas frentes abertas IA-F5 e F5b; o comentário de readers.js foi removido conforme decisão registrada. Nenhuma DT nova foi gerada nem há DT encerrada para retirar dos registries nesta onda. DT-CTX-EXTRATO-CUSTO-POR-OPERACAO-01 permanece ativa, com a exceção declarada de operationGroup.
+
+B134 representa o binding de serviço em cópia da MatrixList (a fonte atual usa JSON local); a prova exige crescimento para OData e aceita a exceção declarada. B130 representa os dois escritores sem leitor após a limpeza dos derivados mortos. B103/B105 têm prova adicional de deslocamento real de linha após referência inicialmente correta.
+
+A revisão adversarial foi realizada no agente executor, sem revisão independente por subagente: [relatório](../anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda5-revisao-adversarial.md). Guarda e call site são identificados para os 24 gaps. As quatro frentes foram conferidas, sem finding residual. Conhecimento novo está em pitfalls §§6.15–6.18.
+
+Provas completas: [mutações](../anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda5-mutacoes.txt), [inventário](../anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda5-instrumentos-resultados.json), [sondas](../anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda5-sondas-resultados.json), [complementos](../anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda5-complementos-mutacoes.txt), [vereditos](../anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda5-final-vereditos.json). Runners reproduzíveis estão no mesmo anexo.
+
+Estado do par: [PROMPT de GUARDAS](PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_GUARDAS.md) arquivado; [PLAN](PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO.md) permanece ativo com onda 5 registrada. Segue a onda 6, NORMA_E_PROSA.
+
+## §50 — Findings analíticos (PROMPT_BACKEND_FINDINGS_ANALITICOS)
+
+**Origem:** par do repositório irmão, `../mav-context-engine-shell/docs/work/done/PLAN_BACKEND_FINDINGS_ANALITICOS.md` e `../mav-context-engine-shell/docs/work/done/PROMPT_BACKEND_FINDINGS_ANALITICOS.md`, caminhos a partir da raiz do motor. Evidências em `../mav-context-engine-shell/docs/work/anexos/PROMPT_BACKEND_FINDINGS_ANALITICOS/`.
+
+| # | DT | Status | Resolução |
+|---|---|---|---|
+| 1 | DT-VALIDATION-RUNTIME-PENDING-15 — Consulta analítica de Findings no HANA DEV | ✅ Resolvida em **2026-09-14** | A sessão CF válida permitiu publicar a projeção e observar as consultas no HANA do tenant DEV. `srv/service.cds:125` expõe matrixName, ruleName, sourceName, actorId, statusText e criticalityText; leitores em `docs/api/requests/notificacao.http:155` e na sonda abaixo. Não é fix de guarda: guarda/call site e mutação discriminadora de bug são n/a. O baseline implantado tinha zero aliases; o modelo posterior tem os seis. Porta estática: CSN/EDMX/SQL compilados, hashes de schema/classifier iguais ao baseline e 31 DDLs físicos idênticos. Porta de suíte: `npm.cmd test`, 70 suítes, 69 pass, 0 fail, 1 skip opt-in de IA, exit 0; lint/docs exit 0. Porta runtime: sonda HTTP no serviço implantado com adapter HANA, 15 GETs HTTP 200; count 191, HIGH 190/MEDIUM 1, todas as seis dimensões e fonte×criticidade somam 191, expand e modelo físico com hashes iguais ao baseline, rótulos pt/en iguais. |
+
+**Publicação observada:** operação CF `d9dd0f66-b088-11f1-ac30-eeee0a8f4439`, exit 0; apenas módulos `mav-ctx-srv` e `mav-ctx-mtx`. O pacote foi isolado a partir dos droplets implantados: JavaScript, manifests e locks preservados; só CSNs, metadata MainService e a view `MainService.Findings.hdbview` mudaram. A task 108 `upgrade`, comando `cds-mtx upgrade '*'`, terminou `SUCCEEDED`; srv/mtx/worker/shell com `web:1/1` (deployer de plataforma parado como esperado).
+
+**Comando exato da prova** (PowerShell, a partir da raiz do motor; desabilitar DEBUG/CF_TRACE no subprocesso CF):
+
+```powershell
+Get-Content -Raw -Encoding UTF8 '../mav-context-engine-shell/docs/work/anexos/PROMPT_BACKEND_FINDINGS_ANALITICOS/probe-hana.cjs' | cf ssh mav-ctx-srv -T -c 'cat > /tmp/ctx-findings-hana.cjs; /home/vcap/deps/0/bin/node /tmp/ctx-findings-hana.cjs'
+```
+
+Output real: `OK: HANA HTTP validation, count=191, requests=15, all status=200.` Tenant `90ea880a-45db-4c36-a2c9-59634e2e9715`; predicado estável em count/leitura/grupos: `detectedAt lt 2026-09-14T00:00:00Z`. São GET/SELECT em servidor diagnóstico loopback com auth mocked Viewer isolada, handlers e modelo do droplet e binding HANA reais; não é validação visual nem de login/approuter. Mapeamentos conferidos para dois IDs, fonte consultada via SELECT escopado ao mesmo tenant, sem gravar dados remotos.
+
+**Cobertura e limites:** o HANA contém 190 achados no grupo actorId NULL. Não há achado PUSH nem matrixName NULL no recorte; cobertura desses dois casos foi registrada como ausente no HANA e exercitada no SQLite descartável (PUSH NULL=3, matriz NULL=1, ator NULL=1; 14 requests 200). O expand de um nível da tabela ficou idêntico ao baseline; a variante diagnóstica adicional com fonte aninhada expirou antes do deploy e não faz parte da consulta existente. Carregamento do modelo e filtro PUSH da sonda foram corrigidos para usar `cds.load` e o campo real `connectorType='S4_EVENTS'`; as tentativas anteriores estão preservadas nos anexos. Não há pendência residual desta entrega. Frontend e dimensões temporais seguem o escopo posterior do PLAN.
+
+**Provas:** anexos `retomada-resultados.json`, `deploy-isolado-review.json`, `deploy-isolado-artifact.json`, `deploy-cf-isolado-result.json`, `deploy-cf-monitor.txt`, `hana-baseline.json`, `hana-runtime.json`, `hana-diff.json`, `cf-mtx-tasks-after.txt` e `cf-apps-after.txt`. Valores sensíveis do log inicial de DEBUG foram removidos; rastreamento desabilitado na retomada do monitor.
+
+## §51 — Ajustes da revisão, onda 6: norma e prosa e fecho global (PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_NORMA_E_PROSA)
+
+**Origem:** [PROMPT da onda 6](PROMPT_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO_NORMA_E_PROSA.md) e [PLAN global](PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO.md), concluídos em 2026-09-16. Evidências navegáveis no [anexo da execução](../anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-evidencias-ondas-0-a-6.md).
+
+**Marco:** as 20 normas e 72 declarações da última onda foram publicadas nas sedes reais. Dez mutações efetivamente executadas saíram 1 com o defeito e 0 depois da restauração; os conjuntos globais fecharam em 94 correções, 62 guardas, 20 normas, 72 declarações e 54 achados de fronteira sem faltantes. A revisão adversarial no agente executor terminou sem achado residual.
+
+**Três portas:** checklist e `lint:docs` verdes; backend com 70 suítes, 69 PASS, 0 FAIL e 1 SKIP opt-in de IA (`AI_E2E=1` + `AICORE_KEY`), exit 0; shell com lint completo, dist 9/9, pacote MTAR e 236 casos de runtime, exit 0. O CSN final tem 83.203 bytes e SHA-256 `752870cb15cc08ead045896fd57b63bbb0bab6668a566a05c838d418ef15761f`, idêntico byte a byte ao original da onda 0.
+
+**Dívida:** nenhuma DT foi criada ou encerrada pela onda 6. Os registries ativos permaneceram com 62 entradas canônicas, distribuídas em 59 pendentes e 3 represadas, uma view por entrada. Os dois `PENDENTE-CONSUMIDOR` restantes pertencem às frentes vivas IA-F5 e F5b; o shell não tem marcador em `apps/` ou `tools/`.
+
+**Fecho global:** os onze PROMPTs irmãos das ondas 0–5 já estavam em `done/`. Com NORMA_E_PROSA concluído, o último irmão e o PLAN global foram arquivados. Provas finais: [revisão adversarial](../anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-revisao-adversarial.md), [inventário e fecho](../anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-etapa12-fecho.md), [testes backend](../anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-final-backend-test.txt), [lint shell](../anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-final-shell-lint.txt) e [prova do CSN](../anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/onda6-final-csn-prova.json).
+
+## §52 — Afinidade de conector por regra e dry-run contextual (PROMPT_CTX_AFINIDADE_CONECTOR_POR_REGRA)
+
+**Origem:** [PROMPT](PROMPT_CTX_AFINIDADE_CONECTOR_POR_REGRA.md) e [PLAN](PLAN_CTX_AFINIDADE_CONECTOR_POR_REGRA.md), concluídos em 2026-09-16.
+
+| DT | Status | Resolução |
+|---|---|---|
+| DT-VALIDATION-RUNTIME-PENDING-13 | ✅ Resolvida em **2026-09-16** | O operador informou que avaliou B1–B8 do campo **Fonte de dados**. A conferência complementar atravessou HTTP autenticado real: `PATCH /main/Rules(<id>)` sobre regra de pack devolveu **403** com `rule_pack_content_immutable`, e a linha permaneceu protegida. |
+| DT-DRYRUN-CONNECTOR-AFFINITY-1 | ✅ Resolvida em **2026-09-16** | Adotada a opção (a). `dryRunRule` agora espelha a afinidade do motor; `listDryRunSources()` oferece somente fontes com alguma tentativa de execução, identificadas por sistema e fonte; a UI exige a fonte específica e envia a janela para consulta sob demanda. Fonte conhecida incompatível resulta em `evaluated=0`, `matched=0`, sem misturar eventos de outros sistemas. |
+
+**Porta de checklist/estática:** contrato CDS/OpenAPI e coleção HTTP atualizados; i18n/view/dist do `ctx-rules` conferidos; build completo do shell gerou os nove apps e `mav-ctx-shell_1.0.0.mtar`; `lint:docs` e os lints finais ficaram verdes. A revisão adversarial cobriu premissas, testes, segurança/robustez e análise estática, sem defeito funcional residual.
+
+**Porta de suíte:** `TC-AFN-16` cobre execução concluída e falha, exclusão de fonte sem tentativa, afinidade automática, fonte exata compatível/incompatível e a jornada HTTP fonte+janela. `TC-RUL-AFN-5` executa o controller UI5 real e verifica carregamento, payload e recusa sem fonte. As duas mutações dirigidas falharam nominalmente ao remover, respectivamente, o filtro de fonte no backend e o parâmetro no controller; os arquivos foram restaurados pelos hashes. Backend: 70 suítes, 69 PASS, 0 FAIL e 1 SKIP opt-in de IA. Shell: 237 casos, 0 FAIL.
+
+**Porta de runtime:** a entrega original já tinha E1–E8 no HANA DEV; B1–B8 foram observados pelo operador. A extensão do dry-run foi exercitada por HTTP real sobre uma instância CAP descartável com persistência SQLite: o catálogo trouxe a fonte com histórico, a consulta restrita à fonte e à janela avaliou/casou exatamente um evento e o caminho incompatível avaliou zero. Uma sonda HANA complementar foi preparada, mas o envio de código ao droplet foi bloqueado pela política antes de qualquer arquivo ou alteração no app; ela não é requisito do contrato sem mudança física desta extensão.
+
+**Fecho:** as duas entradas saíram dos registries ativos. O índice acionável ficou com 58 entradas após incorporar a frente concorrente do catálogo Sentinel; nenhuma nova dívida residual nasceu desta retomada. O par foi arquivado.
+
+---
+
+## §53 — E1 do motor agnóstico: contrato servido e diagnóstico (PROMPT_CTX_MOTOR_CONTRATO_E_DIAGNOSTICO)
+
+### Marco da entrega — concluída em **2026-09-16**, três portas atravessadas
+
+- **O que entrou:** o motor passou a **servir** o contrato que já sustentava. `ruleDslCapabilities` projeta operadores e limites das constantes do avaliador, para que nenhuma tela mantenha lista própria; `describeRuleDefinition` devolve validade com o **caminho do nó** recusado, resumo legível em pt/en e os atributos referenciados, por um módulo puro novo (`srv/lib/rule-describe.js`) que reaproveita a recusa de `compile` em vez de reimplementá-la; `dryRunRule` ganhou `explain`, com a árvore avaliada por evento da amostra — presença e resultado por nó, **nenhum valor do evento** — e o parâmetro `definition` virou `LargeString` (o teto de `String(4000)` valia até em chamada programática e recusava árvore que o produto aceita publicar). A folha de 15 operadores foi **movida** para `evaluateLeaf` sem uma linha alterada, para que o diagnóstico componha a mesma folha em vez de copiá-la. A validação com vocabulário virou **sede única** (`validarDefinicao`) nas seis portas de definição, e `revertRule` — a única que não validava — passou a recusar snapshot cuja chave saiu do vocabulário, fechando o caminho que republicava regra **muda**. `personalData` entrou no catálogo servido (13 das 40 chaves).
+- **Como foi provado:** `npm test` com 72 suítes (71 pass, 0 fail, 1 skip de ambiente) contra baseline de 70/69/0/1 — duas suítes novas, zero regressão; TC-CTD-1 a TC-CTD-15 e **9 mutações M-CTD-1..9, todas discriminadoras**, com `sha256` conferido em cada reversão. No HANA do tenant, os **sete elos** da cadeia observados por HTTP com overlay no droplet (sem deploy, porque a entrega não tem DDL): capacidades com 15 operadores, resumo `TODAS(…)`/`ALL(…)`, `errorPath=when.any`, definição de 5.010 caracteres aceita, diagnóstico em 5 eventos sem vazar valor, `revertRule` recusado com a maior versão inalterada em **SQL bruto** (`2 → 2`), catálogo com 13 chaves pessoais, e `dryRunRule` devolvendo 403 para Viewer.
+- **O que a execução ensinou:** quatro correções de percurso entraram como finding no PROMPT. Três contagens de validação escritas antes do código **reprovariam a implementação correta** (classe D5), inclusive um `grep` de `@sap/cds` que casava a prosa declarando a ausência. `TC-VOC-10` era o guardião da decisão oposta sobre `personalData` e caiu ao publicá-la — foi reescrito preservando a intenção. A suíte completa acusou o que as etapas isoladas não viam: as duas suítes novas não casavam o `FECHO_RE` do repositório, e três âncoras do registro de parâmetros deslocaram com as 37 linhas inseridas em `srv/service.js`. E a própria revisão adversarial pegou uma afirmação inflada no anexo (onze divergências "com o CTX indo além" quando o defensável são oito).
+- **Anexo:** [`inventario-capacidades.md`](../anexos/PLAN_CTX_MOTOR_CONTRATO_E_DIAGNOSTICO/inventario-capacidades.md) classifica **50 capacidades** do motor entre os dois produtos com âncora `arquivo:linha` nos dois lados (19 existem, 14 divergência deliberada, 14 faltam, 3 outro domínio) e fecha com o **Portão da E2**: as oito capacidades que o PLAN da entrega seguinte consome como escopo de partida.
+
+### Dívidas tocadas
+
+| DT | Status | Resolução |
+|---|---|---|
+| DT-CTX-VOCABULARIO-POR-CONECTOR-01 | ⏳ **Permanece aberta** | O lado do **diagnóstico** foi entregue (`explain` por nó distingue "o atributo não veio deste produtor" de "veio e não casou"; `personalData` publicado). Falta o **enriquecimento do produtor** — `isSystemUser` e demais derivados no adaptador CF, com fixtures —, que é E4/E5. A entrada da CONSOLIDADA registra a parte feita; a DT **não** saiu dos registries ativos, porque diagnóstico nenhum substitui o dado que o mapper não produz |
+
+**Porta de checklist/estática:** todos os greps do PLAN §7 verdes; `cds compile` sem erro; OpenAPI regenerado e `gen-openapi --check` OK; `npm run lint` e `npm run lint:docs` com exit 0.
+
+**Porta de suíte:** 72 suítes, 71 pass, 0 fail, 1 skip — sem regressão vs baseline; 14 casos TC-CTD novos e 9 mutações discriminadas.
+
+**Porta de runtime:** sete elos observados no HANA real do tenant `90ea880a-…`, com a fixture removida e o overlay apagado do droplet ao fim. **Nenhuma `DT-VALIDATION-RUNTIME-PENDING` aberta.**
+
+**Fecho:** nenhuma dívida nova nasceu desta entrega. O par foi arquivado; o master `PLAN_CTX_MOTOR_REGRAS_AGNOSTICO_MASTER` **permanece** em `docs/work/`, porque cobre E2–E5.
+
+---
+
+## §54 — E2 do motor agnóstico: política efetiva, supressão por atributos e simulação (PROMPT_CTX_MOTOR_POLITICAS_E_SIMULACAO)
+
+### Marco da entrega — concluída em **2026-09-16**, três portas atravessadas
+
+- **O que entrou:** a supressão deixou de conhecer só a regra. `Rules.suppressionKeyFields` declara quais atributos do evento formam a chave, e a janela passa a ser por **combinação de valores**: dois atores distintos disparando a mesma regra na mesma hora geram dois avisos, onde antes o segundo era engolido. O estado vive em `SuppressionStates` (PK `(regra, fonte, matriz, hash)`), irmã de `CooldownStates`, que **não mudou** — regra sem chave produz o mesmo snapshot byte a byte de antes da entrega. O que a tabela guarda é SHA-256 dos valores canonizados, nunca o valor. O ciclo de vida fechou sem fila nova: a retenção ganhou a classe `unit: 'expiry'`, com corte no vencimento que a própria linha carrega, num `DELETE` único com o predicado dentro do statement — é ele que fecha a corrida com o rearme concorrente. A política efetiva passou a ser servida **com a origem de cada campo** (`override`/`rule`/`default`) por uma projeção única, e a simulação ganhou os dois contextos que faltavam: `dryRunRule` com amostra **colada** (`sampleEvents`, teto 100, sem ler `Events`) e `dryRunMatrix`, que simula a matriz **publicada** numa fonte pela mesma elegibilidade e travessia do motor (`matchesOf`), inclusive antes de ativá-la, sem gravar nada.
+- **Como foi provado:** `npm test` com 75 suítes (74 pass, 0 fail, 1 skip de ambiente) contra baseline de 72/71/0/1 — três suítes novas, zero regressão; TC-POL-1 a TC-POL-26 e **12 mutações M-POL-1..12, todas discriminadoras**, com base verde conferida ANTES de mutar e reversão conferida por texto e `sha256`. A paridade que mais importa está em TC-POL-22: `classifyPending` e `dryRunMatrix` devolvem os mesmos `matched`/`notified`/`suppressed` por regra sobre a mesma fixture, com `firstMatchWins` e entrada de agregação material. No HANA do tenant, os **oito elos** observados **depois do deploy** (a entrega tem DDL): chave na versão publicada e no snapshot, dois atores gerando dois `NEW`, **SQL bruto** com 2 linhas em `MAV_CONTEXT_SUPPRESSIONSTATES` e 0 na legada, repetição virando `SUPPRESSED`, **SQL bruto** da expiração (`2 → 0`, removidas pela varredura real de retenção), amostra colada e simulação de matriz sem alterar contagem nenhuma.
+- **O que a execução ensinou:** um **defeito real de produção** apareceu na ETAPA 6 e é reincidência de classe conhecida — a action `installContentPack` tem um bloco de conteúdo próprio, separado do `pack-sync`, e o campo novo precisava entrar nos dois; o comentário do próprio arquivo registrava que o mesmo já acontecera com `definition`. A guarda anti-órfã de fragmentos i18n reprovou o desenho e **tinha razão**: o módulo puro carregava chaves de bundle, e a correção foi mudar o desenho (razões de domínio no módulo, tradução no service), não relaxar a guarda. A suíte completa acusou o que nenhuma etapa isolada via: a entidade nova precisava de decisão no mapa de integridade referencial, não só no de retenção. E três asserções minhas mediam o acaso — afirmavam qual evento avisa, quando o SELECT de pendentes não declara ordem.
+
+### Dívidas tocadas
+
+| DT | Status | Resolução |
+|---|---|---|
+| DT-CTX-VOCABULARIO-POR-CONECTOR-01 | ⏳ **Permanece aberta** | A E2 acrescentou a **simulação contextual** que a DT pedia (amostra colada e simulação de matriz, com política efetiva), registrada como parte entregue na CONSOLIDADA. Continua faltando o **enriquecimento do produtor** (`isSystemUser` e derivados no adaptador CF, com fixtures), que é E4/E5 — simulação nenhuma substitui o dado que o mapper não produz |
+| DT-GIT-PREREQ-MOTOR-E1 | 🆕 **Nova** | A E1 está no working tree e não na main (`git blame` → `00000000 Not Committed Yet`, quatro arquivos untracked). A E2 edita os mesmos blocos; as duas entram na main na mesma janela do operador. Operações git são exclusivas dele, e por isso a dívida existe em vez do commit |
+
+**Porta de checklist/estática:** todos os greps do PLAN §7 verdes; `cds compile` de `db/` e `srv/` sem erro; OpenAPI regenerado e `gen-openapi --check` OK; `check-env-params`, `check-exports-sem-consumidor --diff HEAD`, `check-prompt-validacoes --prompt` e `test-referential-map` verdes; `npm run lint` e `npm run lint:docs` com exit 0.
+
+**Porta de suíte:** 75 suítes, 74 pass, 0 fail, 1 skip — sem regressão vs baseline de 72/71/0/1; 25 casos TC-POL novos em cinco suítes e 12 mutações discriminadas.
+
+**Porta de runtime:** build com a guarda do `resources.tgz` (8314 bytes), `mbt build` e `cf deploy` exit 0 com o hook `upgrade-all` executado, e os **oito elos** observados no HANA real do tenant `90ea880a-…`, com a fixture removida ao fim. **Nenhuma `DT-VALIDATION-RUNTIME-PENDING` aberta.**
+
+**Fecho:** uma dívida nova (`DT-GIT-PREREQ-MOTOR-E1`, de integração, não de código). O par foi arquivado; o master `PLAN_CTX_MOTOR_REGRAS_AGNOSTICO_MASTER` **permanece** em `docs/work/`, porque cobre E3–E5.
+
+---
+
+## §55 — E3a do motor agnóstico: fundação da autoria completa (PROMPT_CTX_REGRAS_AUTORIA_COMPLETA_FUNDACAO)
+
+**Marco de execução (2026-09-17).** Primeiro dos três PROMPTs irmãos da E3. O vocabulário do motor deixou de existir em duas versões: o `ctx-rules` não mantém mais lista de operadores, criticidades nem origens, e a condição legível de uma regra passou a ser servida por `describeRuleDefinition` nos três modos. `ruleDslCapabilities` ganhou a forma do valor por operador (`noValueOperators`, `listValueOperators`, `numericOperators`), lida das mesmas sedes que a compilação consulta — a lacuna que a E1 tinha deixado e sem a qual um construtor precisaria da lista própria que o ADR-0039 r.2 proíbe.
+
+**Dívidas fechadas.**
+
+- **`B1` da auditoria de front-end de 2026-09-06** — coluna "Condição" vazia em 35 de 41 regras do DEV. O resumo é servido e aplicado por `apps/shared/rule-summary.js` (memo por definição, fila de 4); a célula nunca fica em branco, e sem resposta mostra "Resumo indisponível". Call sites em `RulesList.controller.js` (`_describe`) e `RuleObjectPage.controller.js` (`_describeRule` e o laço das versões).
+- **`B18`** — a busca não alcançava a condição de 35 de 41 regras. `_searchTextOf` reúne nome, chave, descrição, a condição servida e os atributos referenciados num campo único (`_searchText`), e `_applyFilters` passou a varrer esse campo em vez das cinco colunas do modo simples.
+- **`B19`** — resumo `" · Média"` com separador solto no diálogo de publicação e na coluna de versões. `formatter.publishSummary` só emite o separador quando há os dois lados; `conditionText` e `definitionSummary`, que produziam o defeito, foram removidos.
+- **Regressão de i18n não catalogada** — as chaves `criticality_*` e `operator_*` tinham saído dos bundles do `ctx-rules` no commit `53fd4d7` (2026-09-13, confirmado no `HEAD`), e a tela mostrava a chave crua desde então. Repostas nos dois bundles, agora com os 15 operadores do dialeto de árvore além dos 6 do modo simples.
+
+**Dívidas parcialmente fechadas (seguem abertas).**
+
+- **`DT-CTX-RULES-EVAL-FONTE-DESLIGADA-01`** — a metade (a), do `ctx-rules`, está feita: a cadeia de avaliação ganhou o degrau "existe fonte compatível, e nenhuma ligada", na lista (`RulesList.controller.js`, `_enrich`) e na página (`RuleObjectPage.controller.js`, `_applyEvaluationSummary` e o laço de efeito por matriz). A leitura de `Sources` passou a trazer `enabled`. A metade (b), o leitor de `_sourceEnabled` no `ctx-matrices`, é da E3c.
+- **`DT-CTX-UI-ENABLED-VS-VISIBLE-01`** — decidida e aplicada nos dois apps do domínio de regras: ação de escrita se esconde por papel, `enabled`/`editable` ficam para estado. No `ctx-rules` a única ligação de `enabled` a papel (`btnRunDryRun`) virou `visible`. Segue aberta para os outros sete apps.
+
+**Guarda nova.** `tools/check-registros-servidos.js` no shell, na cadeia `check:front`: quatro regras (enum espelhado, registry testado por pertinência, lista virando item de Select, catálogo em JSON dentro do app), com self-test de 4 mutações e 6 controles negativos. A regra de pertinência nasceu larga, produziu 5 falsos positivos em listas de coluna de entidade e foi estreitada antes de entrar — guarda que acusa o certo é desligada pela equipe.
+
+**Porta de checklist:** todas as validações estáticas declaradas do PROMPT conferem com a árvore (`node scripts/check-prompt-validacoes.js --prompt …` → OK).
+
+**Porta de suíte:** backend em 75 suítes, 74 pass, 0 fail, 1 skip — igual à baseline; `npm run lint` e `npm run lint:docs` exit 0. Shell com `npm run lint` exit 0: 21 guardas verdes e a bancada em **247 casos** (242 da linha de base + 5 novos), com **6 mutações** discriminando, cada uma revertida por sha.
+
+**Porta de runtime:** backend buildado, `mbt build` e `cf deploy` exit 0 com o hook `upgrade-all`; a sonda `scripts/probe-caps-runtime.js` (read-only, 4 elos) provou no HANA do tenant que as três listas chegam servidas, que `Viewer` as lê e que a declaração coincide com o **compilador deployado**. Shell buildado e deployado pelo operador; `check-dist` verde.
+
+**Fecho:** nenhuma dívida nova de produto. Duas lições foram catalogadas fora dos registries, por serem transversais: o CAP não poda a resposta pelo tipo declarado (um teste que compara a resposta com a função pura do handler se auto-aprova), e o `value` de `IN_LIST` é string de JSON na coluna e array no snapshot — descrever pelas colunas vivas sem converter dá duas condições para a mesma regra. As duas foram achadas por revisão adversarial, não pela suíte.

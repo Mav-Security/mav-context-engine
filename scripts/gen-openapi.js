@@ -27,7 +27,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 
-const RAIZ = path.join(__dirname, '..');
+const RAIZ = path.resolve(process.argv.slice(2).find((a) => !a.startsWith('--')) || path.join(__dirname, '..'));
 const PASTA_CDS = path.join(RAIZ, 'srv');
 const PASTA_ALVO = path.join(RAIZ, 'docs', 'api', 'openapi');
 

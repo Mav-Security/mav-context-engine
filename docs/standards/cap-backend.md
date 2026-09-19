@@ -9,12 +9,12 @@ Normas de organização de `srv/`, handlers, validação server-side, i18n, mode
 
 1. **Um domínio = um serviço primário (owner único).** Cada entidade tem exatamente um serviço responsável por CREATE/UPDATE/DELETE. Outros serviços só podem expor projeções `@readonly`, com justificativa em comentário no `.cds`.
 2. **Convenção sobre configuração.** Nomes, layout de pastas e padrões de autorização seguem as regras deste documento — qualquer desvio exige justificativa em comentário no próprio arquivo.
-3. **Não duplicar definições.** Tipos, projeções e helpers compartilhados vivem em `srv/lib/` e são importados com `using`/`require`. Lista de valores válidos (allowlist de enum) é declarada em **um único módulo** e importada por todos os consumidores — nunca redeclarada.
+3. **Não duplicar definições.** Tipos, projeções e helpers compartilhados vivem em `srv/lib/` e são importados com `using`/`require`. Lista de valores válidos (allowlist de enum) é declarada em **um único módulo** e importada por todos os consumidores — nunca redeclarada. Leitor de variável de ambiente também tem uma definição em `srv/lib/`: o consumidor importa a sede (`destinations.js`, `readPositiveIntEnv`) e mantém os defaults dos knobs opcionais. A extração de JSON de resposta do modelo vive em `srv/lib/ai/json-response.js`, `extrairJson`; validações próprias, como `answer` em `parseRespostaChat`, são camadas sobre esse resultado. O custo de carregar um SDK não autoriza cópia quando o grafo de imports já o carrega.
 4. **Comportamento primeiro, anotação depois.** Não declare action/entidade no `.cds` sem handler correspondente implementado.
 5. **Nunca confie em entrada externa.** Requests, payloads de fila, parâmetros de URL e webhooks são validados e sanitizados na fronteira do sistema — as anotações CDS sozinhas não bastam (ver §5).
 6. **Core fechado para modificação, aberto para extensão.** Variações de comportamento entram por composição: registro (mapa `TIPO → módulo`), estratégia ou handler adicional — nunca editando o núcleo a cada caso novo. Se adicionar uma variação exige mexer no core, redesenhe.
 7. **Fail loud, never silent.** Parâmetro obrigatório ausente ou configuração inválida lança erro claro e imediato, indicando o que falta e onde corrigir — nunca cai em default silencioso.
-8. **Escrita é CRUD guardado; action só com semântica própria.** A regra que decide se uma escrita é aceitável vive no `before` da entidade (§5), onde vale igual para tela, assistente, integração e teste. Action existe só quando o ato tem semântica que o CRUD não expressa: transição de estado com pré-condição, unidade de trabalho sobre mais de um recurso, efeito colateral que o chamador precisa conhecer, ou intenção a registrar. "Mudar um campo que o usuário edita" não justifica action — campo sensível pede guard no `before`. Action que altera dados delega ao próprio serviço para atravessar os mesmos guards; nunca escreve direto no banco (a regra teria duas sedes e divergiria na primeira correção).
+8. **Escrita é CRUD guardado; action só com semântica própria.** A regra que decide se uma escrita é aceitável vive no `before` da entidade (§5), onde vale igual para tela, assistente, integração e teste. Action existe só quando o ato tem semântica que o CRUD não expressa: transição de estado com pré-condição, unidade de trabalho sobre mais de um recurso, efeito colateral que o chamador precisa conhecer, ou intenção a registrar. "Mudar um campo que o usuário edita" não justifica action — campo sensível pede guard no `before`. O handler de action pode escrever direto no banco quando a entidade é do domínio do próprio serviço e a regra que governa a escrita já tem sede no `before` da entidade. Normalização do valor escrito tem um helper único importado pelos caminhos, inclusive para `connectorType`. Escrita em entidade de outro owner delega ao serviço responsável.
 
 ## 2. Organização de `srv/`
 
@@ -83,6 +83,9 @@ Todo módulo de runtime (`srv/`, `mtx/sidecar/`) loga por `cds.log('<módulo>')`
 | Tipos de retorno de action | **sempre nomeados**, com prefixo de domínio se houver risco de colisão | `PedidoCleanupResult` |
 
 Regras adicionais:
+
+- Comentário e JSDoc citam o símbolo: função, handler, entidade ou constante. Referência a outro arquivo usa arquivo + símbolo; linha só dentro do mesmo arquivo quando o alvo não tem nome.
+- `MainService` e `AiAssistService` mantêm seus nomes e actions OData publicados. Operação nova nesses serviços segue a grafia do hospedeiro; serviço novo segue a tabela acima, com action unbound em PascalCase.
 
 - **Bound é o padrão** para operação sobre instância (`Pedidos.cancel()`); unbound só para operações que não atuam em uma instância ou são cross-entity.
 - **Nunca** usar sufixo de ambiente em nome de endpoint (`*Dev`, `*Test`). Comportamento condicional vai atrás de feature flag/variável de ambiente, não no contrato.
@@ -194,6 +197,12 @@ Tudo em §5.1–§5.7 vale também para actions/functions: rejeitar parâmetros 
 
 Toda rejeição usa o envelope padronizado de [../api/00_Contrato_de_Erro.md](../api/00_Contrato_de_Erro.md): chave i18n estável em `error.code`, texto resolvido por idioma em `error.message`, status HTTP correto (`400` contrato inválido, `404` não encontrado, `409` conflito, `403` autorização). A mensagem identifica o campo/parâmetro **pelo nome técnico** e descreve por que falhou. Mensagens genéricas ("Invalid payload") são proibidas.
 
+### 5.10 Payload de fila e campo serializado
+
+Use um módulo único para ler o payload de job e devolver objeto válido ou erro tipado. Cada consumidor usa esse resultado; não reimplementa o parse. `catch` que engole declara na própria linha o motivo e o desfecho.
+
+A leitura de `Events.normalized` também tem uma sede, com veredito comum a todos os chamadores. Política particular do consumidor, como pular com contador ou usar texto cru, é explícita na chamada; não nasce num segundo parser.
+
 ## 6. Contrato de erro e i18n
 
 Resumo operacional (o contrato completo é [../api/00_Contrato_de_Erro.md](../api/00_Contrato_de_Erro.md)):
@@ -204,6 +213,7 @@ Resumo operacional (o contrato completo é [../api/00_Contrato_de_Erro.md](../ap
 4. Interpolação usa placeholders `{nome}`; placeholder sem valor correspondente **permanece literal** de propósito (denuncia o defeito em vez de virar "undefined" no meio da frase).
 5. O idioma vem de `Accept-Language`, com allowlist explícita de locales suportados e fallback deliberado para o idioma padrão do projeto — nunca delegado ao default do framework sem guard.
 6. Funções auxiliares de validação retornam `{ code, params }` (chave + parâmetros), nunca texto pronto — texto pronto no retorno impede a resolução de idioma no reject.
+7. Handler com `req` passa o envelope de `srv/lib/errors.js` direto a `req.reject`. `asError` converte o envelope em exceção nos caminhos sem `req`. Call site existente é convertido quando a chamada é tocada.
 
 ## 7. Autorização
 
@@ -267,10 +277,13 @@ Se o projeto é multi-cliente com isolamento lógico (banco compartilhado + colu
 - DDL manual no banco ou coluna criada fora de `db/schema.cds`.
 - Campo, função ou action **ativos sem consumidor** na mesma entrega ("já deixa pronto para a próxima frente") — o lugar deles é comentado com `PENDENTE-CONSUMIDOR(<frente>)` (§4, regra 6).
 - Default silencioso quando configuração obrigatória está ausente.
+- Reimplementar leitura de payload/campo serializado: aplique §5.10.
+- Citar linhas temporárias para símbolos nomeados: aplique §3.
 
 ## 12. Checklist de conformidade (PR de backend)
 
-- [ ] Serviço segue naming `<Projeto><Dominio>Service`; path singular kebab-case; entidades no plural.
+- [ ] Naming, símbolos em comentários e exceções nominais seguem §3; path singular kebab-case; entidades no plural.
+- [ ] DML de action respeita owner, sede de normalização e guards (§1, regra 8).
 - [ ] Nenhuma entidade tem owner de CUD duplicado; mirrors read-only justificados em comentário.
 - [ ] Lógica de domínio em `srv/lib/apply-<dominio>-service-handlers.js`; `*-service.js` só dispara o handler.
 - [ ] Tipos de retorno de actions nomeados; tipos compartilhados em `srv/lib/`.

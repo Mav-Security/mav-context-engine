@@ -1,0 +1,242 @@
+[
+  {
+    "id": "01",
+    "rel": "scripts/check-harness.js",
+    "nome": "recusa de unref",
+    "baseline": 0,
+    "mutante": 1,
+    "detectado": true,
+    "restaurado": true,
+    "intacto": true
+  },
+  {
+    "id": "02",
+    "rel": "scripts/check-autoprova.js",
+    "nome": "declaração aceita sem símbolo",
+    "baseline": 0,
+    "mutante": 1,
+    "detectado": true,
+    "restaurado": true,
+    "intacto": true
+  },
+  {
+    "id": "03",
+    "rel": "scripts/medir-risco-revisao.js",
+    "nome": "catch em comentário/string",
+    "baseline": 0,
+    "mutante": 1,
+    "detectado": true,
+    "restaurado": true,
+    "intacto": true
+  },
+  {
+    "id": "04",
+    "rel": "scripts/check-exports-sem-consumidor.js",
+    "nome": "comentário conta como consumidor",
+    "baseline": 0,
+    "mutante": 1,
+    "detectado": true,
+    "restaurado": true,
+    "intacto": true
+  },
+  {
+    "id": "05",
+    "rel": "scripts/check-env-params.js",
+    "nome": "ignorar linha da âncora",
+    "baseline": 0,
+    "mutante": 1,
+    "detectado": true,
+    "restaurado": true,
+    "intacto": true
+  },
+  {
+    "id": "06",
+    "rel": "scripts/check-prompt-validacoes.js",
+    "nome": "aceitar total divergente",
+    "baseline": 0,
+    "mutante": 1,
+    "detectado": true,
+    "restaurado": true,
+    "intacto": true
+  },
+  {
+    "id": "07",
+    "rel": "scripts/check-console-logger.js",
+    "nome": "ignorar console como argumento",
+    "baseline": 0,
+    "mutante": 1,
+    "detectado": true,
+    "restaurado": true,
+    "intacto": true
+  },
+  {
+    "id": "08",
+    "rel": "scripts/check-tx-fronteira.js",
+    "nome": "aceitar cds.db como fronteira",
+    "baseline": 0,
+    "mutante": 1,
+    "detectado": true,
+    "restaurado": true,
+    "intacto": true
+  },
+  {
+    "id": "09",
+    "rel": "scripts/check-testables.js",
+    "nome": "reduzir a uma declaração por arquivo",
+    "baseline": 0,
+    "mutante": 1,
+    "detectado": true,
+    "restaurado": true,
+    "intacto": true
+  },
+  {
+    "id": "10",
+    "rel": "scripts/gen-openapi.js",
+    "nome": "achatar contratos diferentes",
+    "baseline": 0,
+    "mutante": 1,
+    "detectado": true,
+    "restaurado": true,
+    "intacto": true
+  },
+  {
+    "id": "11",
+    "rel": "scripts/check-alias-quotado.js",
+    "nome": "ignorar alias não quotado",
+    "baseline": 0,
+    "mutante": 1,
+    "detectado": true,
+    "restaurado": true,
+    "intacto": true
+  },
+  {
+    "id": "12",
+    "rel": "scripts/check-escrita-em-conector.js",
+    "nome": "somente method literal",
+    "baseline": 0,
+    "mutante": 1,
+    "detectado": true,
+    "restaurado": true,
+    "intacto": true
+  },
+  {
+    "id": "13",
+    "rel": "tools/check-i18n.js",
+    "nome": "core volta a lista literal",
+    "baseline": 0,
+    "mutante": 1,
+    "detectado": true,
+    "restaurado": true,
+    "intacto": true
+  },
+  {
+    "id": "14",
+    "rel": "tools/lib/chaves-properties.js",
+    "nome": "ignorar continuação",
+    "baseline": 0,
+    "mutante": 1,
+    "detectado": true,
+    "restaurado": true,
+    "intacto": true
+  },
+  {
+    "id": "15",
+    "rel": "tools/check-deps.js",
+    "nome": "não resolver fragmento curto",
+    "baseline": 0,
+    "mutante": 1,
+    "detectado": true,
+    "restaurado": true,
+    "intacto": true
+  },
+  {
+    "id": "16",
+    "rel": "tools/check-shared.js",
+    "nome": "coleta só BaseController",
+    "baseline": 0,
+    "mutante": 1,
+    "detectado": true,
+    "restaurado": true,
+    "intacto": true
+  },
+  {
+    "id": "17",
+    "rel": "tools/check-verbos.js",
+    "nome": "ignorar press fora da lista fixa",
+    "baseline": 0,
+    "mutante": 1,
+    "detectado": true,
+    "restaurado": true,
+    "intacto": true
+  },
+  {
+    "id": "18",
+    "rel": "tools/test-verbos-runtime.js",
+    "nome": "comparação tautológica",
+    "baseline": 0,
+    "mutante": 1,
+    "detectado": true,
+    "restaurado": true,
+    "intacto": true
+  },
+  {
+    "id": "19",
+    "rel": "tools/check-view-integrity.js",
+    "nome": "aceitar id que só existe em outro app",
+    "baseline": 0,
+    "mutante": 1,
+    "detectado": true,
+    "restaurado": true,
+    "intacto": true
+  },
+  {
+    "id": "20",
+    "rel": "tools/check-ancoras.js",
+    "nome": "comparar apenas arquivo",
+    "baseline": 0,
+    "mutante": 1,
+    "detectado": true,
+    "restaurado": true,
+    "intacto": true
+  },
+  {
+    "id": "21",
+    "rel": "tools/check-modelo-sem-leitor.js",
+    "nome": "escrita conta como leitura",
+    "baseline": 0,
+    "mutante": 1,
+    "detectado": true,
+    "restaurado": true,
+    "intacto": true
+  },
+  {
+    "id": "22",
+    "rel": "tools/check-ux.js",
+    "nome": "ignorar toast cru em extensão FE",
+    "baseline": 0,
+    "mutante": 1,
+    "detectado": true,
+    "restaurado": true,
+    "intacto": true
+  },
+  {
+    "id": "23",
+    "rel": "tools/check-amd-unused.js",
+    "nome": "comentário conta como uso",
+    "baseline": 0,
+    "mutante": 1,
+    "detectado": true,
+    "restaurado": true,
+    "intacto": true
+  },
+  {
+    "id": "24",
+    "rel": "tools/check-membros-sem-uso.js",
+    "nome": "aceitar membros sem leitor",
+    "baseline": 0,
+    "mutante": 1,
+    "detectado": true,
+    "restaurado": true,
+    "intacto": true
+  }
+]

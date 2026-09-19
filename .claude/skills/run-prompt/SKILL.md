@@ -31,6 +31,7 @@ Executa `docs/work/PROMPT_<NOME>.md` etapa a etapa conforme o [PROMPT_GUIDE.md](
 4. **PARE somente** nas condições do §10.2 (premissa caída, âncora morta, contrato divergente, falha não trivial, ambiguidade sem caminho conservador claro, invenção necessária, finding crítico, dúvida de fronteira). **NÃO pare** para confirmar etapa verde nem para re-perguntar o que o PROMPT decide (§10.3).
 5. Findings e DTs novas entram na tabela `FINDINGS E DÍVIDA TÉCNICA` **durante** a execução (Diretiva 5), não no fim.
 6. Sem ambiente para a validação runtime → `DT-VALIDATION-RUNTIME-PENDING-<NN>` com comando exato + output esperado concreto + bloqueador ([DT_GUIDE.md](../../../docs/process/DT_GUIDE.md) §6.5) — nunca a fórmula vaga.
+7. **Com credencial de usuário temporário de DEV na conversa — informada agora ou antes —, invocar [`/sessao-dev`](../sessao-dev/SKILL.md) e exercitar o artefato deployado, sem perguntar.** É o degrau mais alto da porta de runtime ([PROMPT_GUIDE.md](../../../docs/process/PROMPT_GUIDE.md) §5.4), e é o que separa "a suíte passa" de "o produto no ar faz isso". A sessão **reduz** a dívida de runtime de frontend a confirmação visual; não a fecha.
 
 ## FASE 4 — Fecho: última etapa, DTs e arquivamento
 

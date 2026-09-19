@@ -196,12 +196,25 @@ function reexecutar(raiz, rel) {
     const esperado = v.esperado.replace(/`/g, '').trim();
     if (!/^\d+$/.test(esperado)) { continue; }   // só o que é número exato
     let saida;
+    const gitBash = path.join(process.env.ProgramFiles || 'C:\\Program Files', 'Git', 'bin', 'bash.exe');
+    const bash = process.platform === 'win32' && fs.existsSync(gitBash) ? gitBash : 'bash';
     try {
-      saida = execFileSync('bash', ['-c', v.comando], { cwd: raiz, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+      saida = execFileSync(bash, ['-c', v.comando], { cwd: raiz, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
     } catch (e) {
-      saida = (e && e.stdout) ? String(e.stdout) : '';
+      if (e.status !== 1 || !String(e.stdout || '').trim()) {
+        problemas.push(problema(rel, v.linha, `não foi possível executar \`${v.comando}\``,
+          'confira o shell e os arquivos do comando — falha de execução não é contagem zero'));
+        continue;
+      }
+      saida = String(e.stdout);
     }
-    const obtido = saida.trim().split('\n').map((l) => Number(l.split(':').pop())).filter((n) => !Number.isNaN(n));
+    const parcelas = saida.trim().split('\n').map(l => l.split(':').pop().trim());
+    if (!parcelas.length || parcelas.some(p => !/^\d+$/.test(p))) {
+      problemas.push(problema(rel, v.linha, `\`${v.comando}\` não devolveu contagem numérica`,
+        'confira o comando — ausência de output não é contagem zero'));
+      continue;
+    }
+    const obtido = parcelas.map(Number);
     const soma = obtido.reduce((a, b) => a + b, 0);
     if (String(soma) !== esperado) {
       problemas.push(problema(rel, v.linha,

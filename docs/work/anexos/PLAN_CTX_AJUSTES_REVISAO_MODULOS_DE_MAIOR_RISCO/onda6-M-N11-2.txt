@@ -1,0 +1,44 @@
+
+── test-api-error ──
+    ok  TC-CF-7a: 401 SEM o guard carregado mostra 1 aviso (degradação declarada)
+    ok  TC-CF-7b: 401 COM o guard delega e NÃO mostra MessageBox
+    ok  403 de negócio mostra 'Sem permissão' — com E sem o guard
+    ok  409 e 410 seguem inalterados (o desvio não vazou para outras classes)
+    ok  TC-N11-REDE api pt
+  FAIL  TC-N11-DETAILS api pt: details ausente em 401
++ actual - expected
+
++ undefined
+- 'business_code'
+
+    ok  TC-N11-CONFLICT api pt
+    ok  TC-N11-REDE core pt
+  FAIL  TC-N11-DETAILS core pt: details ausente em 401
++ actual - expected
+
++ undefined
+- 'business_code'
+
+    ok  TC-N11-CONFLICT core pt
+    ok  TC-N11-REDE api en
+  FAIL  TC-N11-DETAILS api en: details ausente em 401
++ actual - expected
+
++ undefined
+- 'business_code'
+
+    ok  TC-N11-CONFLICT api en
+    ok  TC-N11-REDE core en
+  FAIL  TC-N11-DETAILS core en: details ausente em 401
++ actual - expected
+
++ undefined
+- 'business_code'
+
+    ok  TC-N11-CONFLICT core en
+    ok  TC-N11-CORE-DELEGADO tradutor do Core preservado e 401 pertence ao guard
+    ok  TC-N17-TOAST-DELEGADO
+  4 caso(s) falharam.
+
+
+PROCESS_EXIT=1

@@ -48,3 +48,29 @@ Cada invariante é a regra em uma linha e o link para a sede do texto integral. 
 Leia [docs/ONBOARDING.md](docs/ONBOARDING.md) — os 5 minutos que evitam retrabalho: ordem de leitura por tipo de tarefa, como rodar testes e lints e o ciclo PLAN→PROMPT→DT resumido.
 
 Vai **executar** um PROMPT existente? Siga o protocolo de execução — sequência, lista fechada de paradas e RELATÓRIO FINAL — do [docs/process/PROMPT_GUIDE.md](docs/process/PROMPT_GUIDE.md) §10; a skill `/run-prompt` o aplica.
+
+## Codex — skills e adaptação de ferramentas
+
+As skills do Codex vivem em `.agents/skills/`. Cada uma referencia o fluxo mantido em `.claude/` e os guias normativos de `docs/`: leia o fluxo indicado inteiro ao ativar a skill e consulte as seções normativas que ele pede. Os guias são a autoridade em caso de divergência; mantenha o procedimento compartilhado na fonte, sem criar uma segunda cópia para o Codex.
+
+| Pedido | Skill do Codex |
+|---|---|
+| Criar PLAN de implementação ou de revisão | [$new-plan](.agents/skills/new-plan/SKILL.md) |
+| Derivar PROMPT de PLAN aprovado | [$new-prompt](.agents/skills/new-prompt/SKILL.md) |
+| Executar ou retomar PROMPT | [$run-prompt](.agents/skills/run-prompt/SKILL.md) |
+| Criar ou complementar ADR | [$new-adr](.agents/skills/new-adr/SKILL.md) |
+| Criar guia-receita | [$new-guide](.agents/skills/new-guide/SKILL.md) |
+| Fechar dívida técnica com prova | [$close-dt](.agents/skills/close-dt/SKILL.md) |
+| Verificar documentação e testes | [$verify-docs](.agents/skills/verify-docs/SKILL.md) |
+| Revisar mudanças procurando defeitos com evidência | [$revisor-adversarial](.agents/skills/revisor-adversarial/SKILL.md) |
+
+Na aplicação dos fluxos ao Codex:
+
+- `/nome-da-skill` corresponde a `$nome-da-skill`; `Read`, `Edit` e `Bash` correspondem às ferramentas disponíveis de leitura, edição e shell. Preserve as pré-condições e a evidência exigida pelo fluxo.
+- `TodoWrite` corresponde à ferramenta de plano/tarefas, quando disponível; na ausência dela, mantenha a lista equivalente visível nas linhas de progresso, conforme [PROMPT_GUIDE §10.1](docs/process/PROMPT_GUIDE.md). Marque uma ETAPA concluída somente após sua validação.
+- Execute os comandos na raiz de `mav-context-engine`. Em PowerShell, use `rg`/`rg --files` para buscas e cmdlets nativos para arquivos; traduza exemplos POSIX preservando o resultado exigido. Uma busca sem ocorrências retorna exit 1 no `rg`: interprete-o conforme a expectativa do checklist.
+- Se o PowerShell bloquear `npm.ps1`, invoque `npm.cmd` com os mesmos argumentos, sem alterar a política de execução. Os comandos e o contrato de testes permanecem os de [testing.md](docs/standards/testing.md).
+- A revisão adversarial usa a skill correspondente; delegue a revisão somente quando houver ferramenta e autorização para subagentes. Sem delegação, execute o roteiro no agente atual e identifique essa limitação no relatório.
+- Extraia entradas e autorização do pedido e da conversa antes de perguntar. Aprovação de PLAN e aceitação de ADR seguem as regras de [PLAN_GUIDE §7](docs/process/PLAN_GUIDE.md) e do [README de ADRs §4](docs/architecture/adr/README.md); a configuração de skills não aprova entregas futuras.
+
+O `SKILL.md` começa com o frontmatter YAML obrigatório (`name`, `description`), seguido de `# Título` e resumo; essa é a adaptação de formato do invariante 6 para skills. As skills locais são usadas em sessões abertas na pasta deste repositório ou em seus subdiretórios.

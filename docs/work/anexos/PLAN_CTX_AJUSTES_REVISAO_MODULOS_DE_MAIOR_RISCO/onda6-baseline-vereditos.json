@@ -1,0 +1,27 @@
+[
+  {
+    "nome": "csn",
+    "comando": "npx.cmd cds compile db/schema.cds --to csn",
+    "exit": 0
+  },
+  {
+    "nome": "backend-test",
+    "comando": "npm.cmd test",
+    "exit": 1
+  },
+  {
+    "nome": "backend-lint",
+    "comando": "npm.cmd run lint",
+    "exit": 0
+  },
+  {
+    "nome": "backend-docs",
+    "comando": "npm.cmd run lint:docs",
+    "exit": 0
+  },
+  {
+    "nome": "shell-lint",
+    "comando": "npm.cmd run lint",
+    "exit": 0
+  }
+]

@@ -1,0 +1,29 @@
+[check-modelo-sem-leitor] self-test OK — 5 mutação(ões) detectada(s), 3 controle(s) negativo(s) limpo(s)
+[check-modelo-sem-leitor] 117 fonte(s) JS/XML
+[check-modelo-sem-leitor] FALHA — 26 problema(s):
+    apps/ctx-matrices/webapp/Component.js:71: caminho '/canTenantAdmin' escrito sem leitor — remova a escrita, dê-lhe binding/leitura, ou declare MODELO-SEM-LEITOR: motivo ao lado
+    apps/ctx-matrices/webapp/Component.js:72: caminho '/scopesLoaded' escrito sem leitor — remova a escrita, dê-lhe binding/leitura, ou declare MODELO-SEM-LEITOR: motivo ao lado
+    apps/ctx-onboarding/webapp/controller/Wizard.controller.js:478: caminho '/systemMode' escrito sem leitor — remova a escrita, dê-lhe binding/leitura, ou declare MODELO-SEM-LEITOR: motivo ao lado
+    apps/ctx-onboarding/webapp/controller/Wizard.controller.js:1263: caminho '/installDone' escrito sem leitor — remova a escrita, dê-lhe binding/leitura, ou declare MODELO-SEM-LEITOR: motivo ao lado
+    apps/ctx-onboarding/webapp/controller/Wizard.controller.js:1264: caminho '/installText' escrito sem leitor — remova a escrita, dê-lhe binding/leitura, ou declare MODELO-SEM-LEITOR: motivo ao lado
+    apps/ctx-onboarding/webapp/controller/Wizard.controller.js:1271: caminho '/installDone' escrito sem leitor — remova a escrita, dê-lhe binding/leitura, ou declare MODELO-SEM-LEITOR: motivo ao lado
+    apps/ctx-onboarding/webapp/controller/Wizard.controller.js:1272: caminho '/installText' escrito sem leitor — remova a escrita, dê-lhe binding/leitura, ou declare MODELO-SEM-LEITOR: motivo ao lado
+    apps/ctx-onboarding/webapp/controller/Wizard.controller.js:1315: caminho '/editSourceId' escrito sem leitor — remova a escrita, dê-lhe binding/leitura, ou declare MODELO-SEM-LEITOR: motivo ao lado
+    apps/ctx-onboarding/webapp/controller/Wizard.controller.js:1607: caminho '/installDone' escrito sem leitor — remova a escrita, dê-lhe binding/leitura, ou declare MODELO-SEM-LEITOR: motivo ao lado
+    apps/ctx-onboarding/webapp/controller/Wizard.controller.js:1608: caminho '/installText' escrito sem leitor — remova a escrita, dê-lhe binding/leitura, ou declare MODELO-SEM-LEITOR: motivo ao lado
+    apps/ctx-onboarding/webapp/controller/Wizard.controller.js:1609: caminho '/matrixMissing' escrito sem leitor — remova a escrita, dê-lhe binding/leitura, ou declare MODELO-SEM-LEITOR: motivo ao lado
+    apps/ctx-onboarding/webapp/controller/Wizard.controller.js:1676: caminho '/matrixMissing' escrito sem leitor — remova a escrita, dê-lhe binding/leitura, ou declare MODELO-SEM-LEITOR: motivo ao lado
+    apps/ctx-onboarding/webapp/controller/Wizard.controller.js:1673: campo 'description' no $select sem leitor — remova a projeção sem uso, dê-lhe leitor, ou declare SELECT-SEM-LEITOR: motivo ao lado
+    apps/ctx-onboarding/webapp/controller/Wizard.controller.js:1673: campo 'status' no $select sem leitor — remova a projeção sem uso, dê-lhe leitor, ou declare SELECT-SEM-LEITOR: motivo ao lado
+    apps/ctx-onboarding/webapp/controller/Wizard.controller.js:1673: campo 'publishedVersion' no $select sem leitor — remova a projeção sem uso, dê-lhe leitor, ou declare SELECT-SEM-LEITOR: motivo ao lado
+    apps/ctx-onboarding/webapp/controller/Wizard.controller.js:1673: campo 'origin' no $select sem leitor — remova a projeção sem uso, dê-lhe leitor, ou declare SELECT-SEM-LEITOR: motivo ao lado
+    apps/ctx-onboarding/webapp/controller/Wizard.controller.js:1986: campo 'kind' no $select sem leitor — remova a projeção sem uso, dê-lhe leitor, ou declare SELECT-SEM-LEITOR: motivo ao lado
+    apps/ctx-onboarding/webapp/controller/Wizard.controller.js:1986: campo 'createdAt' no $select sem leitor — remova a projeção sem uso, dê-lhe leitor, ou declare SELECT-SEM-LEITOR: motivo ao lado
+    apps/ctx-onboarding/webapp/controller/Wizard.controller.js:1986: campo 'windowFrom' no $select sem leitor — remova a projeção sem uso, dê-lhe leitor, ou declare SELECT-SEM-LEITOR: motivo ao lado
+    apps/ctx-onboarding/webapp/controller/Wizard.controller.js:1986: campo 'windowTo' no $select sem leitor — remova a projeção sem uso, dê-lhe leitor, ou declare SELECT-SEM-LEITOR: motivo ao lado
+    apps/ctx-rules/webapp/controller/RuleObjectPage.controller.js:390: caminho '/typeHasNoSource' escrito sem leitor — remova a escrita, dê-lhe binding/leitura, ou declare MODELO-SEM-LEITOR: motivo ao lado
+    apps/ctx-rules/webapp/controller/RuleObjectPage.controller.js:467: caminho '/managedContent' escrito sem leitor — remova a escrita, dê-lhe binding/leitura, ou declare MODELO-SEM-LEITOR: motivo ao lado
+    apps/ctx-rules/webapp/controller/RuleObjectPage.controller.js:494: caminho '/liveMatrixCount' escrito sem leitor — remova a escrita, dê-lhe binding/leitura, ou declare MODELO-SEM-LEITOR: motivo ao lado
+    apps/ctx-rules/webapp/controller/RuleObjectPage.controller.js:495: caminho '/staleMatrixCount' escrito sem leitor — remova a escrita, dê-lhe binding/leitura, ou declare MODELO-SEM-LEITOR: motivo ao lado
+    apps/ctx-rules/webapp/controller/RulesList.controller.js:295: caminho '/total' escrito sem leitor — remova a escrita, dê-lhe binding/leitura, ou declare MODELO-SEM-LEITOR: motivo ao lado
+    apps/ctx-rules/webapp/controller/RulesList.controller.js:296: caminho '/shown' escrito sem leitor — remova a escrita, dê-lhe binding/leitura, ou declare MODELO-SEM-LEITOR: motivo ao lado

@@ -1,0 +1,4 @@
+[lint:regra-uma-sede] self-test OK — 1 mutação detectada, 1 controle negativo limpo
+[lint:regra-uma-sede] OK — 1080 regra(s) em 48 documento(s); nenhuma reenunciada sem referência à sede.
+
+PROCESS_EXIT=0

@@ -119,7 +119,7 @@ function createPlatformReader(opts = {}) {
      */
     async readTenant(tenantId) {
       if (!available) {
-        logger.warn("[platform-reader] sem binding 'platform-db' — tier do tenant não lido (defaults do gratuito valem)");
+        logger.warn("[platform-reader] sem binding 'platform-db' — plano do tenant desconhecido (sem limite comercial aplicado)");
         return null;
       }
       if (!tenantId) return null;

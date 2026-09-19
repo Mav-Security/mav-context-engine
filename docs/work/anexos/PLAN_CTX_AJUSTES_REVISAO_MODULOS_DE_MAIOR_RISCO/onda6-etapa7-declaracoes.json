@@ -1,0 +1,681 @@
+[
+  {
+    "id": "A46",
+    "alvos": [
+      {
+        "arquivo": "srv/lib/errors.js",
+        "linha": 642,
+        "trecho": "* Ler e CONTINUAR são portas diferentes, e as DUAS são só do dono: os três",
+        "comando": "rg -n -F \"Ler e CONTINUAR são portas diferentes\" srv/lib/errors.js"
+      },
+      {
+        "arquivo": "srv/ai-service.cds",
+        "linha": 46,
+        "trecho": "* VISIBILIDADE (PLAN §3.6): todo papel, inclusive `Admin`/`TenantAdmin`, só",
+        "comando": "rg -n -F \"VISIBILIDADE (PLAN §3.6): todo papel\" srv/ai-service.cds"
+      },
+      {
+        "arquivo": "srv/ai-service.cds",
+        "linha": 254,
+        "trecho": "* VISIBILIDADE: **do dono, sem exceção.** O `before READ` de",
+        "comando": "rg -n -F \"VISIBILIDADE: **do dono, sem exceção.**\" srv/ai-service.cds"
+      },
+      {
+        "arquivo": "srv/ai-service.js",
+        "linha": 836,
+        "trecho": "// ══ VISIBILIDADE POR DONO — SEM EXCEÇÃO NESTE SERVIÇO ══════════════════════",
+        "comando": "rg -n -F \"VISIBILIDADE POR DONO — SEM EXCEÇÃO\" srv/ai-service.js"
+      }
+    ]
+  },
+  {
+    "id": "A47",
+    "alvos": [
+      {
+        "arquivo": "srv/ai-service.cds",
+        "linha": 213,
+        "trecho": "* Manutenção da conversa — duas actions públicas de escrita do `/ai`.",
+        "comando": "rg -n -F \"Manutenção da conversa — duas actions públicas\" srv/ai-service.cds"
+      },
+      {
+        "arquivo": "srv/ai-service.js",
+        "linha": 59,
+        "trecho": "* O handler escreve `AiTraces`/`AiConversations`/`AiMessages` para chat e",
+        "comando": "rg -n -F \"O handler escreve `AiTraces`\" srv/ai-service.js"
+      },
+      {
+        "arquivo": "srv/lib/retention.js",
+        "linha": 24,
+        "trecho": "* `AiMessages` → `AiTraces` → `AiConversations` → `Findings` → `Notifications`",
+        "comando": "rg -n -F \"AiConversations\" srv/lib/retention.js"
+      }
+    ]
+  },
+  {
+    "id": "A49",
+    "alvos": [
+      {
+        "arquivo": "srv/ai-service.js",
+        "linha": 1322,
+        "trecho": "// Até QUATRO gerações no 1º turno (até dois planos, resposta e título),",
+        "comando": "rg -n -F \"Até QUATRO gerações no 1º turno\" srv/ai-service.js"
+      },
+      {
+        "arquivo": "srv/lib/ai/analysis-planner.js",
+        "linha": 336,
+        "trecho": "*                 recebe `{promptTokens, completionTokens}` do planner, incluindo",
+        "comando": "rg -n -F \"recebe `{promptTokens, completionTokens}` do planner\" srv/lib/ai/analysis-planner.js"
+      },
+      {
+        "arquivo": "srv/lib/errors.js",
+        "linha": 658,
+        "trecho": "* geração já foi paga: até quatro chamadas no primeiro turno (planner com uma",
+        "comando": "rg -n -F \"até quatro chamadas no primeiro turno\" srv/lib/errors.js"
+      },
+      {
+        "arquivo": "srv/lib/errors.js",
+        "linha": 677,
+        "trecho": "* na persistência pode aparecer depois de pagar até quatro gerações no primeiro",
+        "comando": "rg -n -F \"até quatro gerações no primeiro\" srv/lib/errors.js"
+      }
+    ]
+  },
+  {
+    "id": "A50",
+    "alvos": [
+      {
+        "arquivo": "srv/ai-service.js",
+        "linha": 1327,
+        "trecho": "// mesma expressão nos dois casos. FILTERED zera somente o uso da resposta",
+        "comando": "rg -n -F \"FILTERED zera somente o uso da resposta\" srv/ai-service.js"
+      },
+      {
+        "arquivo": "srv/lib/ai/orchestration.js",
+        "linha": 275,
+        "trecho": "const gasto = usageDeErro(err);",
+        "comando": "rg -n -F \"const gasto = usageDeErro(err)\" srv/lib/ai/orchestration.js"
+      }
+    ]
+  },
+  {
+    "id": "A51",
+    "alvos": [
+      {
+        "arquivo": "srv/ai-service.js",
+        "linha": 800,
+        "trecho": "*   `em_voo` — defesa para pergunta persistida sem resposta. Pergunta e",
+        "comando": "rg -n -F \"`em_voo` — defesa para pergunta persistida\" srv/ai-service.js"
+      },
+      {
+        "arquivo": "srv/ai-service.js",
+        "linha": 819,
+        "trecho": "if (!resposta) return { estado: 'em_voo' };",
+        "comando": "rg -n -F \"if (!resposta) return { estado: 'em_voo' }\" srv/ai-service.js"
+      }
+    ]
+  },
+  {
+    "id": "A52",
+    "alvos": [
+      {
+        "arquivo": "srv/lib/errors.js",
+        "linha": 158,
+        "trecho": "// saber para agir: escopo inválido e conversa ausente/alheia são recusados",
+        "comando": "rg -n -F \"escopo inválido e conversa ausente/alheia\" srv/lib/errors.js"
+      },
+      {
+        "arquivo": "srv/lib/errors.js",
+        "linha": 676,
+        "trecho": "* `tx0` recusa a chave alheia antes de qualquer geração; uma colisão residual",
+        "comando": "rg -n -F \"`tx0` recusa a chave alheia\" srv/lib/errors.js"
+      },
+      {
+        "arquivo": "srv/ai-service.js",
+        "linha": 1000,
+        "trecho": "// ── tx0 · FAST-PATH DE IDEMPOTÊNCIA (antes de QUALQUER chamada paga) ────",
+        "comando": "rg -n -F \"tx0 · FAST-PATH DE IDEMPOTÊNCIA\" srv/ai-service.js"
+      }
+    ]
+  },
+  {
+    "id": "A53",
+    "alvos": [
+      {
+        "arquivo": "srv/lib/errors.js",
+        "linha": 207,
+        "trecho": "* idioma; sem bundle legível, o fallback sai em inglês daqui (ADR-0032).",
+        "comando": "rg -n -F \"fallback sai em inglês daqui\" srv/lib/errors.js"
+      }
+    ]
+  },
+  {
+    "id": "A54",
+    "alvos": [
+      {
+        "arquivo": "srv/lib/ai/metering.js",
+        "linha": 8,
+        "trecho": "* Duas escritas síncronas no FECHO de cada chamada, antes de `orchestrate`",
+        "comando": "rg -n -F \"Duas escritas síncronas no FECHO\" srv/lib/ai/metering.js"
+      },
+      {
+        "arquivo": "srv/lib/ai/orchestration.js",
+        "linha": 281,
+        "trecho": "await emTxCurta(cds, tenant, (tx) => metering.record(tx, cds, {",
+        "comando": "rg -n -F \"await emTxCurta(cds, tenant, (tx) => metering.record\" srv/lib/ai/orchestration.js"
+      }
+    ]
+  },
+  {
+    "id": "A56",
+    "alvos": [
+      {
+        "arquivo": "srv/ai-service.cds",
+        "linha": 17,
+        "trecho": "* Autorização: `AI.Read` — escopo próprio herdado pelos três role templates",
+        "comando": "rg -n -F \"escopo próprio herdado pelos três role templates\" srv/ai-service.cds"
+      },
+      {
+        "arquivo": "xs-security.json",
+        "linha": 28,
+        "trecho": "\"role-templates\": [",
+        "comando": "rg -n -F \"\\\"role-templates\\\"\" xs-security.json"
+      }
+    ]
+  },
+  {
+    "id": "A57",
+    "alvos": [
+      {
+        "arquivo": "srv/lib/ai/analysis-planner.js",
+        "linha": 134,
+        "trecho": "* REGISTRAR entradas e implementar as duas pontas: `validarInventario` aqui",
+        "comando": "rg -n -F \"REGISTRAR entradas e implementar as duas pontas\" srv/lib/ai/analysis-planner.js"
+      },
+      {
+        "arquivo": "srv/lib/ai/analysis-planner.js",
+        "linha": 787,
+        "trecho": "function validarInventario(spec, vista, scope, notas, tetoLinhas) {",
+        "comando": "rg -n -F \"function validarInventario\" srv/lib/ai/analysis-planner.js"
+      },
+      {
+        "arquivo": "srv/lib/ai/context-builder-scoped.js",
+        "linha": 1164,
+        "trecho": "if (spec.view === INVENTORY_VIEW) return inventario(db, cds, { scope, notas, spec });",
+        "comando": "rg -n -F \"if (spec.view === INVENTORY_VIEW) return inventario\" srv/lib/ai/context-builder-scoped.js"
+      }
+    ]
+  },
+  {
+    "id": "A72",
+    "alvos": [
+      {
+        "arquivo": "srv/lib/tenant-plan.js",
+        "linha": 77,
+        "trecho": "* @returns {Promise<string|null>} tier conhecido, ou null sem tenant, sem",
+        "comando": "rg -n -F \"@returns {Promise<string|null>}\" srv/lib/tenant-plan.js"
+      },
+      {
+        "arquivo": "srv/lib/tenant-plan.js",
+        "linha": 135,
+        "trecho": "async function limitsFor(tenantId, ctx = {}) {",
+        "comando": "rg -n -F \"async function limitsFor\" srv/lib/tenant-plan.js"
+      }
+    ]
+  },
+  {
+    "id": "A141",
+    "alvos": [
+      {
+        "arquivo": "srv/lib/platform-reader.js",
+        "linha": 122,
+        "trecho": "logger.warn(\"[platform-reader] sem binding 'platform-db' — plano do tenant desconhecido (sem limite comercial aplicado)\");",
+        "comando": "rg -n -F \"plano do tenant desconhecido (sem limite comercial aplicado)\" srv/lib/platform-reader.js"
+      },
+      {
+        "arquivo": "srv/lib/tenant-plan.js",
+        "linha": 89,
+        "trecho": "// `null` = plano DESCONHECIDO, e é diferente de \"gratuito\" (ver `limitsFor`).",
+        "comando": "rg -n -F \"plano DESCONHECIDO\" srv/lib/tenant-plan.js"
+      }
+    ]
+  },
+  {
+    "id": "A59",
+    "alvos": [
+      {
+        "arquivo": "srv/service.js",
+        "linha": 1084,
+        "trecho": "/** `revertRule` republica o snapshot de uma versão anterior (nunca UPDATE). */",
+        "comando": "rg -n -F \"`revertRule` republica o snapshot\" srv/service.js"
+      },
+      {
+        "arquivo": "srv/service.js",
+        "linha": 2899,
+        "trecho": "* `checkSourceDestination` usa `srv/connectors/check.js`; a sonda de arquivo",
+        "comando": "rg -n -F \"`checkSourceDestination` usa `srv/connectors/check.js`\" srv/service.js"
+      },
+      {
+        "arquivo": "srv/service.js",
+        "linha": 1662,
+        "trecho": "// `ensureManagedMatrix` é a sede do pack-sync para criar/publicar a matriz",
+        "comando": "rg -n -F \"`ensureManagedMatrix` é a sede do pack-sync\" srv/service.js"
+      }
+    ]
+  },
+  {
+    "id": "A78",
+    "alvos": [
+      {
+        "arquivo": "srv/service.js",
+        "linha": 837,
+        "trecho": "* `req.reject` lança no CAP 10; o `return true` após ele é defesa inalcançável,",
+        "comando": "rg -n -F \"`req.reject` lança no CAP 10\" srv/service.js"
+      },
+      {
+        "arquivo": "srv/service.js",
+        "linha": 2049,
+        "trecho": "* `req.reject` lança no CAP 10; o `return true` após a recusa é defesa",
+        "comando": "rg -n -F \"o `return true` após a recusa é defesa\" srv/service.js"
+      }
+    ]
+  },
+  {
+    "id": "A143",
+    "alvos": [
+      {
+        "arquivo": "srv/service.js",
+        "linha": 1228,
+        "trecho": "// Evento fora da janela de `occurredAt` é descartado na consulta; o dry-run",
+        "comando": "rg -n -F \"Evento fora da janela de `occurredAt`\" srv/service.js"
+      },
+      {
+        "arquivo": "srv/service.js",
+        "linha": 1230,
+        "trecho": "if (windowFrom) query = query.where({ occurredAt: { '>=': windowFrom } });",
+        "comando": "rg -n -F \"if (windowFrom) query = query.where\" srv/service.js"
+      }
+    ]
+  },
+  {
+    "id": "A23",
+    "alvos": [
+      {
+        "arquivo": "srv/lib/referential-integrity.js",
+        "linha": 6,
+        "trecho": "* O que este módulo impede: `DELETE` de pai gravável sem action própria",
+        "comando": "rg -n -F \"pai gravável sem action própria\" srv/lib/referential-integrity.js"
+      },
+      {
+        "arquivo": "srv/lib/referential-integrity.js",
+        "linha": 26,
+        "trecho": "* `AiConversations`, o mapa classifica e o handler de `deleteConversation`",
+        "comando": "rg -n -F \"`AiConversations`, o mapa classifica\" srv/lib/referential-integrity.js"
+      },
+      {
+        "arquivo": "srv/lib/referential-integrity.js",
+        "linha": 166,
+        "trecho": "parent: 'mav.context.AiConversations',",
+        "comando": "rg -n -F \"parent: 'mav.context.AiConversations'\" srv/lib/referential-integrity.js"
+      }
+    ]
+  },
+  {
+    "id": "A64",
+    "alvos": [
+      {
+        "arquivo": "srv/lib/referential-integrity.js",
+        "linha": 60,
+        "trecho": "* Pais e arestas vêm de `CHILD_EDGES` (pais = tamanho do array; arestas = soma",
+        "comando": "rg -n -F \"Pais e arestas vêm de `CHILD_EDGES`\" srv/lib/referential-integrity.js"
+      },
+      {
+        "arquivo": "srv/lib/referential-integrity.js",
+        "linha": 148,
+        "trecho": "// Escopo de conversa (IA-F1c): ANULA a FK mesmo aqui, onde a matriz é a",
+        "comando": "rg -n -F \"Escopo de conversa (IA-F1c): ANULA a FK\" srv/lib/referential-integrity.js"
+      }
+    ]
+  },
+  {
+    "id": "A65",
+    "alvos": [
+      {
+        "arquivo": "srv/lib/extract/janitor.js",
+        "linha": 4,
+        "trecho": "* janitor.js — política `storage-janitor`: sede da exclusão por expiração no",
+        "comando": "rg -n -F \"sede da exclusão por expiração\" srv/lib/extract/janitor.js"
+      },
+      {
+        "arquivo": "db/schema.cds",
+        "linha": 853,
+        "trecho": "// de propósito: o janitor é a sede da exclusão por expiração e varre UM",
+        "comando": "rg -n -F \"o janitor é a sede da exclusão por expiração\" db/schema.cds"
+      },
+      {
+        "arquivo": "srv/connectors/archive.js",
+        "linha": 605,
+        "trecho": "await deps.storage.deleteObject(probeKey, target);",
+        "comando": "rg -n -F \"await deps.storage.deleteObject(probeKey, target)\" srv/connectors/archive.js"
+      }
+    ]
+  },
+  {
+    "id": "A66",
+    "alvos": [
+      {
+        "arquivo": "srv/lib/classifier.js",
+        "linha": 993,
+        "trecho": "// decide continua sendo o TAMANHO DO CONJUNTO lido de",
+        "comando": "rg -n -F \"TAMANHO DO CONJUNTO lido de\" srv/lib/classifier.js"
+      },
+      {
+        "arquivo": "srv/lib/classifier.js",
+        "linha": 997,
+        "trecho": "valorAtual = tamanhoConjunto;",
+        "comando": "rg -n -F \"valorAtual = tamanhoConjunto\" srv/lib/classifier.js"
+      }
+    ]
+  },
+  {
+    "id": "A43",
+    "alvos": [
+      {
+        "arquivo": "db/schema.cds",
+        "linha": 1053,
+        "trecho": "* `title` é gerado por IA no primeiro turno quando `AI_CHAT_TITLE_GENERATED`",
+        "comando": "rg -n -F \"`title` é gerado por IA no primeiro turno\" db/schema.cds"
+      },
+      {
+        "arquivo": "db/schema.cds",
+        "linha": 1068,
+        "trecho": "title      : String(120) not null;   // IA no 1º turno se AI_CHAT_TITLE_GENERATED; senão fallback truncado",
+        "comando": "rg -n -F \"IA no 1º turno se AI_CHAT_TITLE_GENERATED\" db/schema.cds"
+      },
+      {
+        "arquivo": "srv/ai-service.js",
+        "linha": 170,
+        "trecho": "const tituloGerado = () => readBoolEnv('AI_CHAT_TITLE_GENERATED', true);",
+        "comando": "rg -n -F \"readBoolEnv('AI_CHAT_TITLE_GENERATED', true)\" srv/ai-service.js"
+      }
+    ]
+  },
+  {
+    "id": "A126",
+    "alvos": [
+      {
+        "arquivo": "db/schema.cds",
+        "linha": 1058,
+        "trecho": "* VISIBILIDADE — todo papel, inclusive Admin/TenantAdmin, só lê e continua as",
+        "comando": "rg -n -F \"todo papel, inclusive Admin/TenantAdmin, só lê\" db/schema.cds"
+      },
+      {
+        "arquivo": "srv/ai-service.js",
+        "linha": 865,
+        "trecho": "this.before('READ', 'AiConversations', (req) => {",
+        "comando": "rg -n -F \"this.before('READ', 'AiConversations'\" srv/ai-service.js"
+      }
+    ]
+  },
+  {
+    "id": "A128",
+    "alvos": [
+      {
+        "arquivo": "db/schema.cds",
+        "linha": 895,
+        "trecho": "* Consumo por período (P8): alimentado pelo executor; lido pelo extrato em",
+        "comando": "rg -n -F \"Consumo por período (P8): alimentado pelo executor\" db/schema.cds"
+      },
+      {
+        "arquivo": "srv/lib/extract/exporter.js",
+        "linha": 63,
+        "trecho": "const COUNTERS = 'mav.context.ConsumptionCounters';",
+        "comando": "rg -n -F \"const COUNTERS = 'mav.context.ConsumptionCounters'\" srv/lib/extract/exporter.js"
+      },
+      {
+        "arquivo": "srv/lib/credit.js",
+        "linha": 140,
+        "trecho": "* Débitos mensais a partir das linhas de `ConsumptionCounters` — arredondamento",
+        "comando": "rg -n -F \"Débitos mensais a partir das linhas de `ConsumptionCounters`\" srv/lib/credit.js"
+      },
+      {
+        "arquivo": "srv/service.js",
+        "linha": 2632,
+        "trecho": "// 429: teto DIÁRIO, contado nas execuções do dia (UTC). Eixo diferente do",
+        "comando": "rg -n -F \"429: teto DIÁRIO, contado nas execuções do dia\" srv/service.js"
+      }
+    ]
+  },
+  {
+    "id": "A129",
+    "alvos": [
+      {
+        "arquivo": "db/schema.cds",
+        "linha": 702,
+        "trecho": "* Lease detido por outra execução pula esta fonte (`skippedByLease`); só a",
+        "comando": "rg -n -F \"Lease detido por outra execução pula esta fonte\" db/schema.cds"
+      },
+      {
+        "arquivo": "srv/lib/classifier.js",
+        "linha": 707,
+        "trecho": "stats.skippedByLease = true;",
+        "comando": "rg -n -F \"stats.skippedByLease = true\" srv/lib/classifier.js"
+      }
+    ]
+  },
+  {
+    "id": "A77",
+    "alvos": [
+      {
+        "arquivo": "docs/architecture/adr/ADR-0028-conectores-de-estado-transicao-e-heartbeat.md",
+        "linha": 28,
+        "trecho": "3. **A comparação de fotografias nunca vive na regra.** Para regra simples, a avaliação de um evento contra `RuleVersions` publicadas continua sem memória de ciclo anterior (ADR-0024). A [ADR-0035](ADR-0035-agregacao-janela-tumbling-e-estado-persistido.md) acrescentou estado persistido à regra de agregação; esse estado conta eventos da janela e não substitui a síntese de transição do conector.",
+        "comando": "rg -n -F \"A comparação de fotografias nunca vive na regra\" docs/architecture/adr/ADR-0028-conectores-de-estado-transicao-e-heartbeat.md"
+      },
+      {
+        "arquivo": "docs/architecture/adr/ADR-0035-agregacao-janela-tumbling-e-estado-persistido.md",
+        "linha": 23,
+        "trecho": "4. **Estado persistido, chaveado por escopo de avaliação.** O estado parcial vive em entidade no container do tenant, com chave `(matriz, regra, início-da-janela, hash-do-grupo)` — a **matriz faz parte da chave**, porque a unidade de avaliação e de achado do produto é a matriz ([ADR-0024](ADR-0024-matrizes-de-regras-como-unidade-de-ativacao.md)): a mesma regra em duas matrizes conta e dispara separadamente. A linha do grupo materializa a contagem da métrica de contagem e o conjunto serializado da métrica de distintos, com aviso em dez mil valores distintos e teto duro de um milhão (acima, novos valores são descartados com aviso — proteção contra grupo patológico, nunca falha do lote). A linha é a memória que atravessa lote, processo e reinício; **qual leitura arbitra o limiar, e como a contagem se torna exata sob reapresentação e concorrência, é decisão da [ADR-0036](ADR-0036-contagem-exactly-once-livro-de-contribuicoes.md)** — que mantém esta chave e este ciclo de vida.",
+        "comando": "rg -n -F \"Estado persistido\" docs/architecture/adr/ADR-0035-agregacao-janela-tumbling-e-estado-persistido.md"
+      }
+    ]
+  },
+  {
+    "id": "A90",
+    "alvos": [
+      {
+        "arquivo": "test/lib/test-service-unit.js",
+        "linha": 7,
+        "trecho": "// `srv/service.js` concentra handlers, e esta suíte dedicada cobre seus helpers:",
+        "comando": "rg -n -F \"`srv/service.js` concentra handlers\" test/lib/test-service-unit.js"
+      }
+    ]
+  },
+  {
+    "id": "A91",
+    "alvos": [
+      {
+        "arquivo": "test/integration/test-ai-e2e.js",
+        "linha": 8,
+        "trecho": "// Opt-in por DUAS envs (sem elas: SKIP e exit 42, pelo contrato 0/42/FAIL",
+        "comando": "rg -n -F \"SKIP e exit 42\" test/integration/test-ai-e2e.js"
+      },
+      {
+        "arquivo": "test/integration/test-ai-e2e.js",
+        "linha": 26,
+        "trecho": "process.exit(42);   // contrato 0/42/FAIL da casa: 42 = SKIP, nunca PASS disfarçado",
+        "comando": "rg -n -F \"process.exit(42)\" test/integration/test-ai-e2e.js"
+      }
+    ]
+  },
+  {
+    "id": "A92",
+    "alvos": [
+      {
+        "arquivo": "test/lib/test-ia-conversa.js",
+        "linha": 151,
+        "trecho": "// efeito. TC-IAC2-43 e TC-IAC2-44 capturam `LOG.error` por `comLogDeErro`",
+        "comando": "rg -n -F \"TC-IAC2-43 e TC-IAC2-44 capturam\" test/lib/test-ia-conversa.js"
+      },
+      {
+        "arquivo": "test/lib/test-ia-conversa.js",
+        "linha": 1100,
+        "trecho": "async function comLogDeErro(fn) {",
+        "comando": "rg -n -F \"async function comLogDeErro\" test/lib/test-ia-conversa.js"
+      }
+    ]
+  },
+  {
+    "id": "A93",
+    "alvos": [
+      {
+        "arquivo": "test/lib/test-ia-conversa.js",
+        "linha": 548,
+        "trecho": "const TETOS_DA_BANCADA = [MAX_TOKENS_PLANO, MAX_TOKENS_CHAT, MAX_TOKENS_EXPLAIN, MAX_TOKENS_TITULO, MAX_TOKENS_BRANCH];",
+        "comando": "rg -n -F \"TETOS_DA_BANCADA\" test/lib/test-ia-conversa.js"
+      },
+      {
+        "arquivo": "test/lib/test-ia-conversa.js",
+        "linha": 628,
+        "trecho": "assert.strictEqual(modelos.size, 1, 'model_name deve ser igual em todas as operações de porTeto');",
+        "comando": "rg -n -F \"model_name deve ser igual em todas as operações de porTeto\" test/lib/test-ia-conversa.js"
+      }
+    ]
+  },
+  {
+    "id": "A32",
+    "alvos": [
+      {
+        "arquivo": "docs/api/07_IA_Copiloto.md",
+        "linha": 240,
+        "trecho": "**Leitura aqui é do dono, sem exceção de papel** — o `before READ` das três projeções filtra por `createdBy` para todos. Este é o serviço do COPILOTO: alguém conversando sobre o próprio recorte.",
+        "comando": "rg -n -F \"Leitura aqui é do dono, sem exceção de papel\" docs/api/07_IA_Copiloto.md"
+      },
+      {
+        "arquivo": "docs/api/requests/ia.http",
+        "linha": 111,
+        "trecho": "# A leitura de conversa e trace é só do dono, inclusive para Admin/TenantAdmin:",
+        "comando": "rg -n -F \"A leitura de conversa e trace é só do dono\" docs/api/requests/ia.http"
+      }
+    ]
+  },
+  {
+    "id": "A99",
+    "alvos": [
+      {
+        "arquivo": "docs/api/07_IA_Copiloto.md",
+        "linha": 108,
+        "trecho": "| `durationMs` / `promptTokens` / `completionTokens` | Totais **do turno**: planner (incluindo uma retentativa quando necessária), resposta e título no primeiro turno. Até quatro gerações no primeiro turno e três nos seguintes; a régua soma o uso efetivo |",
+        "comando": "rg -n -F \"planner (incluindo uma retentativa\" docs/api/07_IA_Copiloto.md"
+      }
+    ]
+  },
+  {
+    "id": "A100",
+    "alvos": [
+      {
+        "arquivo": "docs/api/07_IA_Copiloto.md",
+        "linha": 301,
+        "trecho": "O filtro é módulo do Orchestration declarado **por operação** no registry de política (`srv/lib/ai/model-policy.js`) — trocar modelo ou ajustar categorias é editar o registry, nunca o call site. Toda operação de geração do registry declara `CONTENT_SAFETY_ESTRITO`; a sonda de fundação `ai.ping` não gera texto de produto e fica fora. Medição de 2026-09-03: sem o módulo declarado **não existe filtro** (o provedor responde 200 e o modelo apenas se recusa educadamente, o que é indistinguível de uma resposta boa).",
+        "comando": "rg -n -F \"Toda operação de geração do registry declara\" docs/api/07_IA_Copiloto.md"
+      },
+      {
+        "arquivo": "srv/lib/ai/model-policy.js",
+        "linha": 40,
+        "trecho": "const CONTENT_SAFETY_ESTRITO = Object.freeze({",
+        "comando": "rg -n -F \"CONTENT_SAFETY_ESTRITO\" srv/lib/ai/model-policy.js"
+      }
+    ]
+  },
+  {
+    "id": "A101",
+    "alvos": [
+      {
+        "arquivo": "docs/api/07_IA_Copiloto.md",
+        "linha": 263,
+        "trecho": "`POST /ai/renameConversation` · `{ conversation : UUID, title : String(120) }` — escreve **a coluna `title` e nenhuma outra**. `lastAt` é a chave temporal do expurgo e a conversa envelhece pelo uso: um rename que a tocasse adiaria o expurgo pela janela `RETENTION_FINDINGS_DAYS` (default 180 dias) sem que nada acusasse. Título vazio → `field_required`; acima de 120 **não é recusa**, é truncado (a coluna aceita truncado, e recusar seria inventar regra).",
+        "comando": "rg -n -F \"`RETENTION_FINDINGS_DAYS` (default 180 dias)\" docs/api/07_IA_Copiloto.md"
+      },
+      {
+        "arquivo": "docs/api/requests/ia.http",
+        "linha": 185,
+        "trecho": "# (default 180 dias) sem nada acusar.",
+        "comando": "rg -n -F \"default 180 dias\" docs/api/requests/ia.http"
+      },
+      {
+        "arquivo": "srv/ai-service.js",
+        "linha": 1631,
+        "trecho": "* é uso, adiando o expurgo por `RETENTION_FINDINGS_DAYS` de uma conversa parada, com a",
+        "comando": "rg -n -F \"adiando o expurgo por `RETENTION_FINDINGS_DAYS`\" srv/ai-service.js"
+      }
+    ]
+  },
+  {
+    "id": "A109",
+    "alvos": [
+      {
+        "arquivo": "docs/api/requests/ia.http",
+        "linha": 65,
+        "trecho": "# conversa é gerado no 1º turno com AI_CHAT_TITLE_GENERATED (default true);",
+        "comando": "rg -n -F \"AI_CHAT_TITLE_GENERATED (default true)\" docs/api/requests/ia.http"
+      },
+      {
+        "arquivo": "srv/ai-service.js",
+        "linha": 170,
+        "trecho": "const tituloGerado = () => readBoolEnv('AI_CHAT_TITLE_GENERATED', true);",
+        "comando": "rg -n -F \"readBoolEnv('AI_CHAT_TITLE_GENERATED', true)\" srv/ai-service.js"
+      }
+    ]
+  },
+  {
+    "id": "A125",
+    "alvos": [
+      {
+        "arquivo": "docs/api/07_IA_Copiloto.md",
+        "linha": 44,
+        "trecho": "| `code` / `message` | Preenchidos só em `FILTERED`: `ai_chat_content_filtered` + texto pronto para exibir |",
+        "comando": "rg -n -F \"`ai_chat_content_filtered` + texto pronto\" docs/api/07_IA_Copiloto.md"
+      },
+      {
+        "arquivo": "docs/api/requests/ia.http",
+        "linha": 164,
+        "trecho": "# preenchidos (ai_chat_content_filtered). Não é erro HTTP: a operação completou e o",
+        "comando": "rg -n -F \"preenchidos (ai_chat_content_filtered)\" docs/api/requests/ia.http"
+      },
+      {
+        "arquivo": "srv/ai-service.js",
+        "linha": 732,
+        "trecho": "code: filtrado ? 'ai_chat_content_filtered' : null,",
+        "comando": "rg -n -F \"'ai_chat_content_filtered'\" srv/ai-service.js"
+      }
+    ]
+  },
+  {
+    "id": "A103",
+    "alvos": [
+      {
+        "arquivo": "docs/work/PROMPT_CTX_AFINIDADE_CONECTOR_POR_REGRA.md",
+        "linha": 612,
+        "trecho": "| F25 | Info — inventário re-medido em 2026-09-15 | A precondição da ETAPA 0.2 diz que há três chamadas diretas `deps.classify(db`; há duas, em `srv/connectors/ingest.js:117` e `srv/connectors/archive.js:543`. `srv/connectors/watchdog.js:270` chama o alias local `classify(db` | A contagem literal de três falharia mesmo com os três caminhos de classificação presentes | Registro da premissa atual para a próxima leitura deste PROMPT; nenhum caminho de produto alterado e nenhuma reexecução desta frente por esta onda |",
+        "comando": "rg -n -F \"| F25 | Info — inventário re-medido\" docs/work/PROMPT_CTX_AFINIDADE_CONECTOR_POR_REGRA.md"
+      },
+      {
+        "arquivo": "srv/connectors/ingest.js",
+        "linha": 117,
+        "trecho": "const classified = await deps.classify(db, { cds, sourceId: source.ID, tenant: ctx.tenant, now: nowMs, logger });",
+        "comando": "rg -n -F \"await deps.classify(db\" srv/connectors/ingest.js"
+      },
+      {
+        "arquivo": "srv/connectors/archive.js",
+        "linha": 543,
+        "trecho": "? await deps.classify(db, { cds, sourceId, tenant: ctx.tenant, now: Date.now(), logger })",
+        "comando": "rg -n -F \"await deps.classify(db\" srv/connectors/archive.js"
+      },
+      {
+        "arquivo": "srv/connectors/watchdog.js",
+        "linha": 270,
+        "trecho": "const classified = await classify(db, {",
+        "comando": "rg -n -F \"await classify(db\" srv/connectors/watchdog.js"
+      }
+    ]
+  }
+]

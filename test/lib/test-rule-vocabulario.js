@@ -292,16 +292,32 @@ check('TC-VOC-9: mapS4Event produz ⊆ S4_FIELDS e mantém o contrato de ausênc
 // ═══════════════════════════════════════════════════════════════════════════
 // TC-VOC-10 — a superfície publicada pela API: projeção, idioma e domínios
 // ═══════════════════════════════════════════════════════════════════════════
-check('TC-VOC-10: listAttributes projeta 40 entradas, bilíngues, sem vazar a flag', () => {
+check('TC-VOC-10: listAttributes projeta 40 entradas, bilíngues, com shape deliberado', () => {
   const pt = listAttributes('pt-BR');
   const en = listAttributes('en');
   assert.strictEqual(pt.length, 40, `esperava 40 atributos, veio ${pt.length}`);
   assert.strictEqual(en.length, 40);
   for (const a of pt) {
-    assert.deepStrictEqual(Object.keys(a).sort(), ['description', 'example', 'key', 'label', 'values'],
-      `a projeção de '${a.key}' mudou de shape (personalData não pode vazar para a API)`);
+    // O shape publicado é DELIBERADO e travado aqui: campo novo na projeção
+    // aparece neste diff, nunca por acidente. `personalData` entrou na E1
+    // (PLAN_CTX_MOTOR_CONTRATO_E_DIAGNOSTICO §3.6) porque ganhou consumidor —
+    // a autoria marca o atributo e o diagnóstico decide com ele o que mostrar.
+    // `pick` continua FORA: é a função de extração, não metadado.
+    assert.deepStrictEqual(Object.keys(a).sort(),
+      ['description', 'example', 'key', 'label', 'personalData', 'values'],
+      `a projeção de '${a.key}' mudou de shape`);
     assert.ok(a.label && a.description, `'${a.key}' sem texto em pt`);
+    // Booleano SEMPRE — o registry só carrega a flag quando é verdadeira, e um
+    // `undefined` faria a tela confundir "não declarado" com "não é pessoal".
+    assert.strictEqual(typeof a.personalData, 'boolean',
+      `'${a.key}' publicou personalData não-booleano`);
   }
+  // A projeção diz a mesma coisa que a entrada crua: 13 chaves pessoais.
+  const pessoaisNaApi = pt.filter((a) => a.personalData).map((a) => a.key).sort();
+  const pessoaisNoRegistry = catalogFields().filter((f) => f.personalData === true).map((f) => f.key).sort();
+  assert.deepStrictEqual(pessoaisNaApi, pessoaisNoRegistry,
+    'a flag publicada divergiu da declarada no registry');
+  assert.ok(pessoaisNaApi.includes('actorId') && !pessoaisNaApi.includes('eventType'));
   const ptEvento = pt.find((a) => a.key === 'isSystemUser');
   const enEvento = en.find((a) => a.key === 'isSystemUser');
   assert.notStrictEqual(ptEvento.label, enEvento.label, 'o rótulo deveria mudar com o idioma');

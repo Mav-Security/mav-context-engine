@@ -1,0 +1,38 @@
+PASS: TC-N6-VAZIO
+PASS: TC-N6-AUSENTE
+PASS: TC-N6-VALIDO
+PASS: TC-N6-ZERO
+PASS: TC-N6-NEGATIVO
+PASS: TC-N7-VAZIO
+PASS: TC-N7-PROSA
+PASS: TC-N7-OBJETO
+PASS: TC-N7-CERCA-TEXTO
+PASS: TC-N7-CERCA
+PASS: TC-N7-CERCA-SEGUIDA-TEXTO
+PASS: TC-N7-ANSWER-NUMERICO
+PASS: TC-N7-SEM-ANSWER
+PASS: TC-N7-ARRAY
+PASS: TC-N7-CONSUMIDORES
+Resultado: 15 passed, 4 failed
+FAIL: TC-N6-UNICA: leitor numérico deve ter uma definição
++ actual - expected
+
+  [
+    'C:\\Users\\Vinicius\\OneDrive - MAV Soluções\\Projetos GIT - MAV\\mav-context-engine\\temp\\onda6-backend-440\\srv\\lib\\destinations.js',
++   'C:\\Users\\Vinicius\\OneDrive - MAV Soluções\\Projetos GIT - MAV\\mav-context-engine\\temp\\onda6-backend-440\\srv\\service.js'
+  ]
+
+FAIL: TC-N6-EXPONENCIAL: service
+
+1200000 !== 2000
+
+FAIL: TC-N6-FRACAO-CONSUMIDOR: service
+
+1.5 !== 2000
+
+FAIL: TC-N6-HEX: service
+
+16 !== 2000
+
+
+PROCESS_EXIT=1

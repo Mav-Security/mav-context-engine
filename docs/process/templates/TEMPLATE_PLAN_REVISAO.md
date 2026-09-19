@@ -89,6 +89,17 @@ Regras completas: docs/process/REVIEW_GUIDE.md (caminho a partir da raiz).
 | D15 | Divergência da referência sem decisão declarada | diff por padrão contra a referência | |
 | D16 | Dano de sessão paralela ou merge | `check-view-integrity`; grep antes/depois; conteúdo do `dist` | |
 
+### 3.1 Avaliação arquitetural
+
+<!-- Aplicar REVIEW_GUIDE §3.1. Para desenho ainda não executado, separar observado de previsto. -->
+
+| Aspecto | Evidência neste perímetro | Resultado |
+|---|---|---|
+| Acoplamento | <responsabilidades, imports e call sites> | <conforme / achado / não aplicável — motivo / não pôde ser medido> |
+| Extensibilidade | <próxima extensão concreta, arquivos atingidos e custo inicial/recorrente> | |
+| Crescimento de estado | <chaves, cardinalidade, retenção/limites e executor da limpeza> | |
+| Dívida introduzida | <resíduo e custo × decisão aprovada; distinguir preexistente> | |
+
 ---
 
 ## 4. Achados

@@ -1,0 +1,182 @@
+[
+  {
+    "id": "N1",
+    "origem": "A15",
+    "estado": "concluído",
+    "etapa": 5,
+    "sede": "docs/standards/testing.md:35",
+    "trecho": "3. **Toda suíte imprime o fecho.** Em PASS e FAIL a suíte termina com um resumo `Resultado: N passed, M failed` e cada cenário reprovado aparece com o rótulo `FAIL: <cenário>`.",
+    "prova": "onda6-etapa5-sede.txt"
+  },
+  {
+    "id": "N2",
+    "origem": "A33",
+    "estado": "concluído",
+    "etapa": 4,
+    "sede": "docs/standards/cap-backend.md:202",
+    "trecho": "Use um módulo único para ler o payload de job e devolver objeto válido ou erro tipado. Cada consumidor usa esse resultado; não reimplementa o parse. `catch` que engole declara na própria linha o motivo e o desfecho.",
+    "prova": "onda6-etapa4-sede.txt"
+  },
+  {
+    "id": "N3",
+    "origem": "A71",
+    "estado": "concluído",
+    "etapa": 5,
+    "sede": "docs/standards/testing.md:59",
+    "trecho": "**Convenção de `scripts/`:** runner e lints do caminho de pré-install usam Node puro, sem dependências externas e sem bash. Geradores e probes podem exigir devDependency declarada e ficar fora desse caminho; ausência imprime o nome da dependência e o comando de instalação. A cadeia `lint:docs`, que inclui `gen-openapi.js --check`, roda após o install. O contrato de exit code é `0` = OK, `1` = falha e, para suítes, `42` = SKIP conforme §2.",
+    "prova": "onda6-etapa5-sede.txt"
+  },
+  {
+    "id": "N4",
+    "origem": "A102",
+    "estado": "concluído",
+    "etapa": 4,
+    "sede": "docs/standards/cap-backend.md:87",
+    "trecho": "- Comentário e JSDoc citam o símbolo: função, handler, entidade ou constante. Referência a outro arquivo usa arquivo + símbolo; linha só dentro do mesmo arquivo quando o alvo não tem nome.",
+    "prova": "onda6-etapa4-sede.txt"
+  },
+  {
+    "id": "N5",
+    "origem": "A114",
+    "estado": "concluído",
+    "etapa": 4,
+    "sede": "docs/standards/cap-backend.md:204",
+    "trecho": "A leitura de `Events.normalized` também tem uma sede, com veredito comum a todos os chamadores. Política particular do consumidor, como pular com contador ou usar texto cru, é explícita na chamada; não nasce num segundo parser.",
+    "prova": "onda6-etapa4-sede.txt"
+  },
+  {
+    "id": "N6",
+    "origem": "A115",
+    "estado": "concluído",
+    "etapa": 4,
+    "sede": "docs/standards/cap-backend.md:12",
+    "trecho": "3. **Não duplicar definições.** Tipos, projeções e helpers compartilhados vivem em `srv/lib/` e são importados com `using`/`require`. Lista de valores válidos (allowlist de enum) é declarada em **um único módulo** e importada por todos os consumidores — nunca redeclarada. Leitor de variável de ambiente também tem uma definição em `srv/lib/`: o consumidor importa a sede (`destinations.js`, `readPositiveIntEnv`) e mantém os defaults dos knobs opcionais. A extração de JSON de resposta do modelo vive em `srv/lib/ai/json-response.js`, `extrairJson`; validações próprias, como `answer` em `parseRespostaChat`, são camadas sobre esse resultado. O custo de carregar um SDK não autoriza cópia quando o grafo de imports já o carrega.",
+    "prova": "onda6-backend-provas.json"
+  },
+  {
+    "id": "N7",
+    "origem": "A117",
+    "estado": "concluído",
+    "etapa": 4,
+    "sede": "docs/standards/cap-backend.md:12",
+    "trecho": "3. **Não duplicar definições.** Tipos, projeções e helpers compartilhados vivem em `srv/lib/` e são importados com `using`/`require`. Lista de valores válidos (allowlist de enum) é declarada em **um único módulo** e importada por todos os consumidores — nunca redeclarada. Leitor de variável de ambiente também tem uma definição em `srv/lib/`: o consumidor importa a sede (`destinations.js`, `readPositiveIntEnv`) e mantém os defaults dos knobs opcionais. A extração de JSON de resposta do modelo vive em `srv/lib/ai/json-response.js`, `extrairJson`; validações próprias, como `answer` em `parseRespostaChat`, são camadas sobre esse resultado. O custo de carregar um SDK não autoriza cópia quando o grafo de imports já o carrega.",
+    "prova": "onda6-backend-provas.json"
+  },
+  {
+    "id": "N8",
+    "origem": "A121",
+    "estado": "concluído",
+    "etapa": 4,
+    "sede": "docs/standards/cap-backend.md:17",
+    "trecho": "8. **Escrita é CRUD guardado; action só com semântica própria.** A regra que decide se uma escrita é aceitável vive no `before` da entidade (§5), onde vale igual para tela, assistente, integração e teste. Action existe só quando o ato tem semântica que o CRUD não expressa: transição de estado com pré-condição, unidade de trabalho sobre mais de um recurso, efeito colateral que o chamador precisa conhecer, ou intenção a registrar. \"Mudar um campo que o usuário edita\" não justifica action — campo sensível pede guard no `before`. O handler de action pode escrever direto no banco quando a entidade é do domínio do próprio serviço e a regra que governa a escrita já tem sede no `before` da entidade. Normalização do valor escrito tem um helper único importado pelos caminhos, inclusive para `connectorType`. Escrita em entidade de outro owner delega ao serviço responsável.",
+    "prova": "onda6-etapa4-sede.txt"
+  },
+  {
+    "id": "N9",
+    "origem": "A122",
+    "estado": "concluído",
+    "etapa": 4,
+    "sede": "docs/standards/cap-backend.md:88",
+    "trecho": "- `MainService` e `AiAssistService` mantêm seus nomes e actions OData publicados. Operação nova nesses serviços segue a grafia do hospedeiro; serviço novo segue a tabela acima, com action unbound em PascalCase.",
+    "prova": "onda6-etapa4-sede.txt"
+  },
+  {
+    "id": "N10",
+    "origem": "A144",
+    "estado": "concluído",
+    "etapa": 4,
+    "sede": "docs/standards/cap-backend.md:216",
+    "trecho": "7. Handler com `req` passa o envelope de `srv/lib/errors.js` direto a `req.reject`. `asError` converte o envelope em exceção nos caminhos sem `req`. Call site existente é convertido quando a chamada é tocada.",
+    "prova": "onda6-etapa4-sede.txt"
+  },
+  {
+    "id": "N11",
+    "origem": "B18",
+    "estado": "concluído",
+    "etapa": 6,
+    "sede": "mav-context-engine-shell/docs/qualidade-ui.md:149",
+    "trecho": "**Regra:** `ApiError.handle` é a sede da reação ao erro; `Core.fail` delega com o tradutor do Core. Com status HTTP, preserve a mensagem do servidor e acrescente a reação por classe (403 = sem permissão; 409 = recarregar; 410 = expirou), com `code` em `details`. Sem status, mostre `errGenericText` e mantenha o técnico em `details`. O callback `onConflict` roda ao fechar o diálogo 409. Sessão segue §12.",
+    "prova": "onda6-etapa6-normas.md"
+  },
+  {
+    "id": "N12",
+    "origem": "B20",
+    "estado": "concluído",
+    "etapa": 5,
+    "sede": "docs/standards/testing.md:99",
+    "trecho": "### 4.6 Relato retornado pelo verbo",
+    "prova": "onda6-shell-provas.json"
+  },
+  {
+    "id": "N13",
+    "origem": "B106",
+    "estado": "concluído",
+    "etapa": 5,
+    "sede": "docs/standards/testing.md:148",
+    "trecho": "### 6.1 Correspondência entre mutação e caso",
+    "prova": "onda6-etapa5-sede.txt"
+  },
+  {
+    "id": "N14",
+    "origem": "B113",
+    "estado": "concluído",
+    "etapa": 5,
+    "sede": "docs/standards/testing.md:123",
+    "trecho": "### 5.3 Medição em ambiente vivo",
+    "prova": "onda6-etapa5-sede.txt"
+  },
+  {
+    "id": "N15",
+    "origem": "B116",
+    "estado": "concluído",
+    "etapa": 6,
+    "sede": "mav-context-engine-shell/docs/qualidade-ui.md:235",
+    "trecho": "- Helper nomeado com mesmo nome, parâmetros e corpo equivalente em dois arquivos do mesmo app tem uma sede em `ext/lib` (extensão FE) ou no `BaseController` do app (freestyle). `check-shared.js` compara declarações reais, ignorando comentários e espaços e preservando literais; recusa cópia entre irmãos. `ctx-sources/ext/lib/list-helpers` mantém os helpers das duas extensões, inclusive o contador de prefixo independente por módulo.",
+    "prova": "onda6-etapa6-normas.md"
+  },
+  {
+    "id": "N16",
+    "origem": "B121",
+    "estado": "concluído",
+    "etapa": 6,
+    "prova": "onda6-etapa6-normas.md",
+    "sede": "mav-context-engine-shell/docs/qualidade-ui.md:429",
+    "trecho": "O ocupado da página inteira vive no modelo de view e é ligado à raiz do floorplan, com `busyIndicatorDelay=\"0\"`. Para controle pontual sem propriedade ligada, use `setBusy` do próprio controle e nomeie o alvo na chamada. `Core.setBusy(bBusy)` mantém o contrato de ocupar a view sem binding de busy; chamadas existentes preservam esse alcance."
+  },
+  {
+    "id": "N17",
+    "origem": "B122",
+    "estado": "concluído",
+    "etapa": 6,
+    "sede": "mav-context-engine-shell/docs/qualidade-ui.md:283",
+    "trecho": "O toast compartilhado de sucesso tem sede em `ApiError.ok`; `Core.toast` delega a ele. A regra vale também para `apps/shared/`: nenhum outro corpo chama `MessageToast.show` diretamente.",
+    "prova": "onda6-etapa6-normas.md"
+  },
+  {
+    "id": "N18",
+    "origem": "B126",
+    "estado": "concluído",
+    "etapa": 6,
+    "sede": "mav-context-engine-shell/docs/qualidade-ui.md:201",
+    "trecho": "Todo `ComboBox` filtra por **contém**. O freestyle usa `Core.applyContainsFilter`; extensão FE aplica `setFilterFunction` no fragmento que monta o controle, casando texto ou chave.",
+    "prova": "onda6-etapa6-normas.md"
+  },
+  {
+    "id": "N19",
+    "origem": "B137",
+    "estado": "concluído",
+    "etapa": 6,
+    "sede": "mav-context-engine-shell/docs/qualidade-ui.md:95",
+    "trecho": "A fonte da moldura é `apps/shared/fragments/ShellHeader.fragment.xml` + `UserMenu.fragment.xml`, parametrizada por `shell` (`Core.setupShellModel`: `secondTitle`, `logoUrl`, `canGoBack`). Cada app referencia `<ns>.shared.fragments.ShellHeader` e resolve `UserMenu` pelo `Core.loadFragment`, sem cópia local homônima; `<ns>` vem de `sap.app.id` no manifest. `node tools/check-shared.js` confere referências, namespace e ausência da cópia nos nove apps.",
+    "prova": "onda6-etapa6-normas.md"
+  },
+  {
+    "id": "N20",
+    "origem": "B140",
+    "estado": "concluído",
+    "etapa": 6,
+    "sede": "mav-context-engine-shell/docs/qualidade-ui.md:318",
+    "trecho": "**Regra:** toda tabela/lista alimentada pelo servidor tem `growing=\"true\"` com `growingThreshold=\"50\"`; listas de **versões** usam `20` (padrão de fato já coerente entre matrices e rules). Tabela de conjunto fixo e pequeno (parâmetros, tokens) pode não paginar — mas isso é decisão declarável em comentário, não omissão. Toolbar de tabela é `OverflowToolbar`, com `OverflowToolbarLayoutData priority=\"NeverOverflow\"` nas ações críticas. Ação crítica confirma, publica, ativa ou salva o objeto da página; todas essas ações declaram `priority=\"NeverOverflow\"`.",
+    "prova": "onda6-etapa6-normas.md"
+  }
+]

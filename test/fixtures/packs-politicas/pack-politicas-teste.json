@@ -1,0 +1,19 @@
+{
+  "packId": "pack-politicas-teste",
+  "name": { "pt": "Políticas — fixture de teste", "en": "Policies — test fixture" },
+  "area": "SECURITY",
+  "version": "1.0.0",
+  "rules": [
+    {
+      "ruleKey": "POL_TESTE_ATOR",
+      "name": { "pt": "Criação de usuário, um aviso por ator", "en": "User creation, one alert per actor" },
+      "description": { "pt": "Chave de supressão por ator.", "en": "Suppression key by actor." },
+      "field": "eventType",
+      "operator": "EQ",
+      "value": "user.created",
+      "criticality": "HIGH",
+      "cooldownMinutes": 60,
+      "suppressionKeyFields": ["actorId"]
+    }
+  ]
+}

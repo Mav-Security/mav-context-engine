@@ -1,0 +1,56 @@
+{
+  "cf": {
+    "catalog": "ACCESS/ACCESS_PRINCIPAL_GRANT/CF_EVENTS.md",
+    "block": 2,
+    "input": {
+      "guid": "synthetic-cf-1",
+      "created_at": "2026-09-16T12:00:00Z",
+      "type": "audit.user.space_manager_add",
+      "actor": {
+        "guid": "synthetic-actor",
+        "type": "user",
+        "name": "operator@example.invalid"
+      },
+      "target": {
+        "guid": "synthetic-target",
+        "name": "member@example.invalid",
+        "type": "user"
+      },
+      "space": {
+        "guid": "synthetic-space"
+      },
+      "organization": {
+        "guid": "synthetic-org"
+      },
+      "data": {}
+    },
+    "compiledByCTX": "ok",
+    "sentinelIsSystemUser": false,
+    "ctxHasIsSystemUser": false,
+    "sentinelMatch": true,
+    "ctxMatch": false
+  },
+  "crud": {
+    "input": {
+      "message_uuid": "synthetic-crud-1",
+      "time": "2026-09-16T12:00:00Z",
+      "category": "audit.configuration",
+      "user": "operator@example.invalid",
+      "message": {
+        "object": {
+          "type": "DELETE",
+          "id": {}
+        },
+        "success": true
+      }
+    },
+    "sentinelCrud": "DELETE",
+    "ctxCrud": null,
+    "sentinelMatch": true,
+    "ctxMatch": false
+  },
+  "absentNeq": {
+    "sentinel": true,
+    "ctx": false
+  }
+}

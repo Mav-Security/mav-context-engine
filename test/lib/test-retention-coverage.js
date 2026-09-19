@@ -114,8 +114,13 @@ const NAO_TERMINAL = {
         assert.ok(alvo.elements[ref.fk] || (assoc && assoc.type === 'cds.Association'),
           `${entidade}: nullify.fk '${ref.fk}' não é coluna nem chave de associação em ${ref.entity}`);
       }
-      // Janela vem de knob por tenant OU de env de plataforma — nunca de nada.
-      assert.ok(spec.knob || spec.env, `${entidade}: sem knob nem env que dimensione a janela`);
+      // Janela vem de knob por tenant, de env de plataforma OU do vencimento
+      // que a própria linha carrega (`unit: 'expiry'`) — nunca de nada. A
+      // terceira forma existe para estado cuja vida é decidida por quem o
+      // gravou (a política que armou a supressão), não pela retenção: ali não
+      // há janela a parametrizar, e um knob em dias só adiaria espaço morto.
+      assert.ok(spec.knob || spec.env || spec.unit === 'expiry',
+        `${entidade}: sem knob, env nem vencimento na própria linha que dimensione a janela`);
     }
   });
 
@@ -143,6 +148,34 @@ const NAO_TERMINAL = {
           'estado novo precisa de decisão explícita');
       }
     }
+  });
+
+  check('TC-POL-8: a supressão por atributos sai por VENCIMENTO, e a legada continua isenta', () => {
+    // As duas tabelas de supressão são irmãs com destinos OPOSTOS na retenção, e
+    // é essa assimetria que este caso trava: a legada não acumula (a linha é
+    // reutilizada por UPSERT, |rules × sources × matrices|), a por atributos
+    // acumula uma linha por COMBINAÇÃO DE VALORES e por isso precisa de varredura.
+    const spec = RETENTION_OWNED['mav.context.SuppressionStates'];
+    assert.ok(spec, 'SuppressionStates precisa estar em RETENTION_OWNED — senão o estado por atributos é imortal');
+    assert.strictEqual(spec.key, 'suppressUntil', 'o corte tem de ser o próprio vencimento da linha');
+    assert.strictEqual(spec.unit, 'expiry');
+    assert.strictEqual(spec.bulk, true,
+      'sem `bulk` o expurgo vira "seleciona e apaga por ID", e a linha rearmada entre as duas idas seria apagada');
+    assert.ok(!spec.knob && !spec.env,
+      'vencimento na própria linha não se parametriza: knob aqui seria um parâmetro cujo único valor sensato é zero');
+
+    assert.ok(RETENTION_EXEMPT['mav.context.CooldownStates'],
+      'a chave legada continua isenta — esta entrega não muda o regime dela');
+    assert.ok(!RETENTION_OWNED['mav.context.CooldownStates'],
+      'CooldownStates não pode ter ganhado varredura por tabela');
+
+    // A chave temporal existe no CSN e é Timestamp (o TC-RET-1d já cobra a
+    // existência; aqui o TIPO, porque `cutoffPredicates` compara com ISO).
+    const els = model.definitions['mav.context.SuppressionStates']?.elements ?? {};
+    assert.strictEqual(els.suppressUntil?.type, 'cds.Timestamp',
+      `suppressUntil deveria ser cds.Timestamp, veio ${els.suppressUntil?.type}`);
+    assert.strictEqual(els.attributeHash?.type, 'cds.String');
+    assert.ok(els.attributeHash?.key, 'attributeHash precisa ser PK — é o que separa um ator do outro');
   });
 
   check('TC-RET-11: inventário de índices ↔ arquivos em db/src (paridade nos dois sentidos)', () => {

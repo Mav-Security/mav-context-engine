@@ -1,7 +1,7 @@
 # PLAN — Afinidade de conector por REGRA: a matriz é a área, a regra diz de que fonte é
 
-**TL;DR:** Hoje a afinidade de conector vive na **matriz** (`RuleMatrices.connectorType`, M5): uma matriz avalia um tipo de fonte, e por isso conteúdo por área exigiria um pack e uma matriz por conector. Esta frente move a afinidade para onde a M5 já dizia que ela pertence — *"regra é sempre específica de um conector"* — com a coluna nova `Rules.connectorType` (nullable; `NULL` = qualquer fonte), carregada na versão publicada da regra e no snapshot da matriz, e filtrada **por entrada** no classificador na carga do job: uma matriz `Gestão de acessos` passa a conter a mesma detecção duas vezes (`…auditlog` e `…cf-events`, cada uma com a sua condição), atende fontes dos dois tipos e, ao avaliar uma fonte, só compila as entradas do conector dela. O pack declara o tipo por regra, o app de regras expõe o campo, e a coluna da matriz permanece como escopo grosso opcional do cliente. Resultado observável: uma matriz **sem** afinidade com uma regra `AUDITLOG` e uma `CF_EVENTS` avalia a primeira na fonte de Audit Log e a segunda na fonte CF — e nunca o contrário —, com o snapshot publicado carregando o tipo de cada entrada. Pré-requisito de [PLAN_CTX_PACKS_AUDITLOG_POR_AREA](PLAN_CTX_PACKS_AUDITLOG_POR_AREA.md), que passa a consumir este contrato.
-**Status:** Executado *(parcial — ver a nota de fecho: falta só o elo da tela)*
+**TL;DR:** Hoje a afinidade de conector vive na **matriz** (`RuleMatrices.connectorType`, M5): uma matriz avalia um tipo de fonte, e por isso conteúdo por área exigiria um pack e uma matriz por conector. Esta frente move a afinidade para onde a M5 já dizia que ela pertence — *"regra é sempre específica de um conector"* — com a coluna nova `Rules.connectorType` (nullable; `NULL` = qualquer fonte), carregada na versão publicada da regra e no snapshot da matriz, e filtrada **por entrada** no classificador na carga do job: uma matriz `Gestão de acessos` passa a conter a mesma detecção duas vezes (`…auditlog` e `…cf-events`, cada uma com a sua condição), atende fontes dos dois tipos e, ao avaliar uma fonte, só compila as entradas do conector dela. O pack declara o tipo por regra, o app de regras expõe o campo, e a coluna da matriz permanece como escopo grosso opcional do cliente. Resultado observável: uma matriz **sem** afinidade com uma regra `AUDITLOG` e uma `CF_EVENTS` avalia a primeira na fonte de Audit Log e a segunda na fonte CF — e nunca o contrário —, com o snapshot publicado carregando o tipo de cada entrada. Pré-requisito de [PLAN_CTX_PACKS_AUDITLOG_POR_AREA](../PLAN_CTX_PACKS_AUDITLOG_POR_AREA.md), que passa a consumir este contrato.
+**Status:** ✅ Concluído e arquivado em 2026-09-16 *(B1–B8 avaliados pelo operador; P10 resolvida pela opção (a), com seleção adicional de sistema/fonte com histórico)*
 
 > ## ✅ EXECUTADO E VALIDADO EM RUNTIME — 2026-09-10 (nota de fecho)
 >
@@ -28,10 +28,10 @@
 >
 > **Conhecimento novo versionado:** pitfall **§4.19** — serviço PROVIDO pelo app se **serve** (`cds.serve(...).from(cds.model)`), não se **conecta**; `cds.connect.to('MainService')` num probe de `cf ssh` morre com `Didn't find a configuration for 'cds.requires.MainService'`. Pitfall **§5.10** — `Select` com `forceSelection="false"` não seleciona a chave vazia e renderiza o campo em branco. Pitfall **§6.14** — suíte e `mbt build` simultâneos produzem falso vermelho em bloco.
 >
-> **Resíduo:** `DT-VALIDATION-RUNTIME-PENDING-13` — o campo "Fonte de dados" do `ctx-rules` não foi aberto em navegador (ato do operador), agora com três alvos a mais vindos da revisão. E `DT-DRYRUN-CONNECTOR-AFFINITY-1` — a simulação não conhece a afinidade e pode responder o oposto do que o motor fará; a decisão de não filtrar é a P10 e continua do operador, mas a justificativa que a acompanhava era falsa e foi reescrita. O par permanece em `docs/work/` até as duas fecharem.
+> **Retomada de fecho concluída (2026-09-16):** o operador informou a avaliação de B1–B8 e decidiu a dívida de dry-run pela opção (a). A UI agora seleciona uma fonte específica entre as que possuem histórico de execução e consulta essa fonte na janela escolhida. `TC-AFN-16` atravessou também HTTP real; `TC-RUL-AFN-5` provou o controller; as mutações de backend e UI falharam nominalmente; as suítes, lints, docs e build ficaram verdes. As duas DTs foram transferidas para o histórico resolvido §52 e o par foi arquivado.
 >
-> **Sucessor:** [PLAN_CTX_PACKS_AUDITLOG_POR_AREA](PLAN_CTX_PACKS_AUDITLOG_POR_AREA.md), já realinhado ao contrato desta entrega — a área deixou de ser "um pack por conector" e passou a ser a matriz que reúne as variantes, com o tipo declarado em cada regra.
-**Dependências:** [PLAN_CTX_MOTOR_PORTE_REGRAS](done/PLAN_CTX_MOTOR_PORTE_REGRAS.md) (M5 — Executado; afinidade na matriz, P9) · [ADR-0024](../architecture/adr/ADR-0024-matrizes-de-regras-como-unidade-de-ativacao.md) (matriz = unidade de ativação; snapshot de conteúdo × interruptores vivos) · [ADR-0033](../architecture/adr/ADR-0033-representacao-da-definicao-de-regra-colunas-x-arvore.md) (snapshot de regra autossuficiente, v1 byte a byte) · [ADR-0034](../architecture/adr/ADR-0034-vocabulario-de-avaliacao-normalizado-x-payload-cru.md) (vocabulário por conector — a razão de a regra ser específica) · [ADR-0022](../architecture/adr/ADR-0022-content-packs-built-in-sync-e-copia.md) (conteúdo managed imutável; `CONTENT_FIELDS`) · [ADR-0023](../architecture/adr/ADR-0023-destinations-de-fonte-na-subaccount-do-tenant.md) (o tipo da fonte vem da destination). **Sem ADR nova:** é atributo do modelo do motor, não muda nenhum princípio aceito — a ADR-0034 já enuncia que a superfície avaliável é por conector.
+> **Sucessor:** [PLAN_CTX_PACKS_AUDITLOG_POR_AREA](../PLAN_CTX_PACKS_AUDITLOG_POR_AREA.md), já realinhado ao contrato desta entrega — a área deixou de ser "um pack por conector" e passou a ser a matriz que reúne as variantes, com o tipo declarado em cada regra.
+**Dependências:** [PLAN_CTX_MOTOR_PORTE_REGRAS](PLAN_CTX_MOTOR_PORTE_REGRAS.md) (M5 — Executado; afinidade na matriz, P9) · [ADR-0024](../../architecture/adr/ADR-0024-matrizes-de-regras-como-unidade-de-ativacao.md) (matriz = unidade de ativação; snapshot de conteúdo × interruptores vivos) · [ADR-0033](../../architecture/adr/ADR-0033-representacao-da-definicao-de-regra-colunas-x-arvore.md) (snapshot de regra autossuficiente, v1 byte a byte) · [ADR-0034](../../architecture/adr/ADR-0034-vocabulario-de-avaliacao-normalizado-x-payload-cru.md) (vocabulário por conector — a razão de a regra ser específica) · [ADR-0022](../../architecture/adr/ADR-0022-content-packs-built-in-sync-e-copia.md) (conteúdo managed imutável; `CONTENT_FIELDS`) · [ADR-0023](../../architecture/adr/ADR-0023-destinations-de-fonte-na-subaccount-do-tenant.md) (o tipo da fonte vem da destination). **Sem ADR nova:** é atributo do modelo do motor, não muda nenhum princípio aceito — a ADR-0034 já enuncia que a superfície avaliável é por conector.
 **Escopo:** Schema (**1 coluna NOVA** em `Rules` — DDL: `resources.tgz` obrigatório) | Lib (`matrices.js` snapshot, `rule-definition.js` versão, `classifier.js` filtro por entrada, `content-packs.js` gate/`CONTENT_FIELDS`, `pack-sync.js` install/sync) | Service (`Rules` guard, `UpsertSimpleRule`, `copyRule`, guarda de vínculo incompatível) | Testes | Docs de API | **App UI5** `ctx-rules` (campo no formulário e no diálogo de criação — §9).
 **Arquivos afetados:**
 - `db/schema.cds` — `Rules.connectorType : String(30)` (`:237-266`)
@@ -63,7 +63,7 @@
 | P7 | **Snapshots publicados não mudam de string** para regra sem tipo: `connectorType` só é emitido quando presente, na versão da regra e na entrada da matriz | `TC-DSL-12` (byte a byte) e os hashes de republicação sem mudança real continuam válidos; entrada sem a chave = `NULL` |
 | P8 | **Convenção de chave para variantes por conector** no pack: `ruleKey` = `<detecção>.<conector-minúsculo>` (ex.: `admin-access-grant.auditlog`, `admin-access-grant.cf-events`); regra de conector único mantém a chave simples | `ruleKey` continua único por pack; o agrupador lógico entre variantes (para relatório cross-conector) fica **fora** — sem consumidor hoje (invariante 11) |
 | P9 | **Valores válidos = `knownConnectorTypes()`** do catálogo de tipos de sistema (`srv/lib/system-types.js:116`), aparados, inclusive os `planned` — conteúdo pode chegar antes do leitor | Validação no service e no `assertValid` do pack; lista servida ao app pelo `listSystemTypes` já existente (sem função nova) |
-| P10 | **Simulação (`dryRunRule`) não filtra por tipo** — simula a CONDIÇÃO, não a elegibilidade | Sem mudança no dry-run. A amostra é a tabela `Events` na janela pedida, de todas as fontes: a simulação responde "esta condição casaria com estes eventos", nunca "o motor produziria estes achados". Onde as duas respostas divergem — regra tipada num tenant com fontes de outro tipo — a diferença fica registrada em `DT-DRYRUN-CONNECTOR-AFFINITY-1` |
+| P10 | **Simulação (`dryRunRule`) prevê o motor** (decisão do operador, 2026-09-16): aplica a afinidade da definição e aceita uma fonte exata. A UI exige a escolha de sistema/fonte entre as que possuem qualquer execução iniciada; a janela e a fonte são consultadas na hora | `listDryRunSources()` deriva o catálogo de `JobRuns.attempts > 0`; `dryRunRule(source?)` restringe `Events.source_ID`. Fonte explícita incompatível com a regra produz zero avaliados; sem `source`, clientes antigos continuam funcionando com filtro pelos tipos compatíveis |
 
 ### 0.1 Correção de premissa herdada
 
@@ -286,6 +286,10 @@ const CONTENT_FIELDS = ['field', 'operator', 'value', 'criticality', 'definition
 
 `srv/lib/classifier.js:363-371` e `:511-515` passam a descrever a resolução real (P5/§0.1). Sem trilha "era assim".
 
+### 4.7 Dry-run contextual — fonte com histórico + afinidade
+
+`listDryRunSources()` lista uma fonte uma única vez quando existe `JobRuns.source_ID` com `attempts > 0`; execução concluída ou falha contam, job apenas enfileirado não. O retorno inclui os IDs e nomes de `Systems` e `Sources`, o tipo e um rótulo identificável. `dryRunRule(source?)` consulta somente os eventos da fonte explícita na janela pedida. Se os tipos conhecidos da fonte e da definição divergem, devolve zero avaliados, como o classificador; sem `source`, preserva retrocompatibilidade e restringe a amostra aos tipos compatíveis (fonte sem tipo continua elegível por P4). A consulta continua sem escrita e não dispara coleta.
+
 ---
 
 ## 5. Testes
@@ -306,6 +310,7 @@ const CONTENT_FIELDS = ['field', 'operator', 'value', 'criticality', 'definition
 | TC-AFN-10 | Pack por regra | pack fixture com regras `AUDITLOG` e `CF_EVENTS` (cabeçalho sem tipo) | `installContentPack` | coluna gravada por regra; matriz `NULL`; pack com cabeçalho `AUDITLOG` e regra `CF_EVENTS` → `content_pack_invalid`; regra com tipo desconhecido → `content_pack_invalid` |
 | TC-AFN-11 | Sync converge o default | corpus instalado v1.0.0 com coluna `NULL` nas 32 | `syncInstalledPacks` (catálogo 1.0.1) | 32 `toUpdate`, `RULES.CONNECTORTYPE='AUDITLOG'`, versão nova de cada regra com a chave, matriz republicada; 2ª passada no-op (mutação M-AFN-4: `contentOf` sem resolver o default → 32 atualizações a **cada** tick → FAIL) |
 | TC-AFN-12 | Erro tipado | — | `rule_connector_mismatch` em `errors.js`, 3 bundles, contrato | `test-error-contract-sync` verde |
+| TC-AFN-16 | Dry-run contextual | duas fontes com execução (`AUDITLOG` concluída, `CF_EVENTS` falha), uma sem histórico e um evento igual em cada conector | `listDryRunSources`; `dryRunRule` sem fonte, com fonte compatível e com fonte incompatível | só as duas fontes com tentativa aparecem; filtro automático e seleção AUDITLOG casam 1; seleção CF para regra AUDITLOG avalia 0. `TC-RUL-AFN-5` prova fonte, janela e `connectorType` no payload da UI |
 
 Suítes existentes a estender: `test-rule-dsl.js` (TC-DSL-12 permanece; TC-AFN-2 ao lado), `test-matrices.js` (TC-AFN-3), `test-classifier.js` (TC-M10/M10b intocados), `test-pack-corpus.js` (TC-PORT-11/12 continuam; TC-PORT-5 confere a coluna nas 32 após install).
 
@@ -319,6 +324,7 @@ Suítes existentes a estender: `test-rule-dsl.js` (TC-DSL-12 permanece; TC-AFN-2
 | 4 | Filtro na varredura real | vincular a regra CF a uma matriz `NULL` ativa que já tem regras `AUDITLOG`; próximo SCAN da fonte de Audit Log → log `[classifier] source=… matrices=N rules=<sem a CF> skippedByType=1` | `skippedByType=0` → tipo não chegou pelo parâmetro |
 | 5 | Guarda P6 | `POST MatrixRules` ligando a regra CF à matriz do corpus (`AUDITLOG`) → **400** `rule_connector_mismatch` | 201 → guarda sem call site |
 | 6 | App de regras | no Work Zone, `ctx-rules`: object page mostra "Fonte de dados = CF_EVENTS" na regra do elo 3; criar regra pelo diálogo com o campo → `GET Rules(…)` devolve `connectorType` | campo ausente → `dist/` não reconstruído |
+| 7 | Simulação contextual | `listDryRunSources()` contém a fonte que já executou; `dryRunRule` nessa fonte e janela encontra somente seus eventos; a mesma fonte contra regra de tipo incompatível retorna `evaluated=0` | fonte sem histórico listada → critério do picker frouxo; evento de outra fonte contado → filtro ausente; incompatível contado → afinidade não espelhada |
 
 ---
 
@@ -334,22 +340,24 @@ Suítes existentes a estender: `test-rule-dsl.js` (TC-DSL-12 permanece; TC-AFN-2
 | R6 | Cliente amarra regra tipada a matriz de outro tipo | regra muda | P6 recusa na escrita; TC-AFN-8 |
 | R7 | Lista de tipos no app inclui `planned` | cliente cria regra para leitor inexistente | é legítimo (P9); o rótulo mostra disponibilidade |
 | R8 | Alteração em `buildDefinition` derruba TC-DSL-12 | regressão de contrato | a chave entra **só** com valor; TC-DSL-12 continua exigindo a string antiga |
+| R9 | O picker confunde job enfileirado com histórico ou o dry-run mistura fontes | amostra não auditável e previsão diferente do motor | `attempts > 0`, filtro por `source_ID`, TC-AFN-16 e TC-RUL-AFN-5 |
 
 ---
 
 ## 7. Checklist
 
-- [ ] `grep -n "connectorType" db/schema.cds` → 2 (em `RuleMatrices` **e** em `Rules`)
-- [ ] `grep -n "connectorType" srv/lib/rule-definition.js srv/lib/matrices.js` → chave emitida condicionalmente nos dois
-- [ ] Guarda **e** call site: filtro por entrada `srv/lib/classifier.js:<linha>` chamado no laço de `loadEligibleMatrices` **e** TC-AFN-4/5; `rule_connector_mismatch` `srv/service.js:<linha>` (MatrixRules) **e** `:<linha>` (publishMatrix/rollback) **e** TC-AFN-8
-- [ ] `grep -n "'connectorType'" srv/lib/content-packs.js` → em `CONTENT_FIELDS` e na validação por regra · `grep -n "connectorType" srv/lib/pack-sync.js` → SELECT `:168`, SELECT `:448`, INSERT do `toCreate`
-- [ ] `grep -n "connectorType" srv/service.cds` → `UpsertSimpleRule` · `npm run gen:openapi` executado
-- [ ] `grep -n "rule_connector_mismatch" srv/lib/errors.js _i18n/messages*.properties docs/api/00_Contrato_de_Erro.md` → 5
-- [ ] `grep -n '"version": "1.0.1"' srv/packs/btp-auditlog-corpus.v1.json` → 1
-- [ ] `grep -n "PUSH apenas" srv/lib/classifier.js` → 0 (comentário corrigido — §0.1)
-- [ ] `npm test` → 0 FAIL; mutações M-AFN-1..4 discriminam com revert por hash · `npm run lint:docs` → 0 · `npm run gen:index` incluído
-- [ ] Shell: `grep -n "selConnectorType" mav-context-engine-shell/apps/ctx-rules/webapp/view/RuleObjectPage.view.xml view/fragments/CreateRuleDialog.fragment.xml` → 2; `dist/` reconstruído
-- [ ] Cadeia §5.2 elos 1–6 com outputs reais na nota de fecho
+- [x] `grep -n "connectorType" db/schema.cds` → 2 (em `RuleMatrices` **e** em `Rules`)
+- [x] `grep -n "connectorType" srv/lib/rule-definition.js srv/lib/matrices.js` → chave emitida condicionalmente nos dois
+- [x] Guarda **e** call site: filtro por entrada `srv/lib/classifier.js:<linha>` chamado no laço de `loadEligibleMatrices` **e** TC-AFN-4/5; `rule_connector_mismatch` `srv/service.js:<linha>` (MatrixRules) **e** `:<linha>` (publishMatrix/rollback) **e** TC-AFN-8
+- [x] `grep -n "'connectorType'" srv/lib/content-packs.js` → em `CONTENT_FIELDS` e na validação por regra · `grep -n "connectorType" srv/lib/pack-sync.js` → SELECT `:168`, SELECT `:448`, INSERT do `toCreate`
+- [x] `grep -n "connectorType" srv/service.cds` → `UpsertSimpleRule` · `npm run gen:openapi` executado
+- [x] `grep -n "rule_connector_mismatch" srv/lib/errors.js _i18n/messages*.properties docs/api/00_Contrato_de_Erro.md` → 5
+- [x] `grep -n '"version": "1.0.1"' srv/packs/btp-auditlog-corpus.v1.json` → 1
+- [x] `grep -n "PUSH apenas" srv/lib/classifier.js` → 0 (comentário corrigido — §0.1)
+- [x] `npm test` → 0 FAIL; mutações M-AFN-1..4 discriminam com revert por hash · `npm run lint:docs` → 0 · `npm run gen:index` incluído
+- [x] Shell: `grep -n "selConnectorType" mav-context-engine-shell/apps/ctx-rules/webapp/view/RuleObjectPage.view.xml view/fragments/CreateRuleDialog.fragment.xml` → 2; `dist/` reconstruído
+- [x] Cadeia §5.2 elos 1–6 com outputs reais na nota de fecho
+- [x] `listDryRunSources` e parâmetro `source` presentes no CSN/OpenAPI; TC-AFN-16 + TC-RUL-AFN-5 verdes; cadeia §5.2 elo 7 observada
 
 ---
 
@@ -367,7 +375,9 @@ Suítes existentes a estender: `test-rule-dsl.js` (TC-DSL-12 permanece; TC-AFN-2
 | 7 | App de regras: campo no formulário e no diálogo, coluna na lista, i18n, rebuild (§9) | `mav-context-engine-shell/apps/ctx-rules/` |
 | 8 | Docs de API (afinidade: regra canônica, matriz opcional; forma da regra), coleção `.http`, features; `gen:index`, `gen:openapi` | `docs/` |
 | 9 | Suítes, lints, `mbt build` com `resources.tgz` conferido; deploy DEV; cadeia §5.2 | — |
-| 10 | Sync de registries + nota de fecho + revisão do [PLAN_CTX_PACKS_AUDITLOG_POR_AREA](PLAN_CTX_PACKS_AUDITLOG_POR_AREA.md) para o contrato novo | registries + os dois PLANs |
+| 10 | Sync de registries + nota de fecho + revisão do [PLAN_CTX_PACKS_AUDITLOG_POR_AREA](../PLAN_CTX_PACKS_AUDITLOG_POR_AREA.md) para o contrato novo | registries + os dois PLANs |
+| 11 | Dry-run contextual: catálogo de fontes com histórico, afinidade no backend, seleção sistema/fonte na UI, testes e docs | `srv/service.*`, `test-rule-motor.js`, `ctx-rules`, docs de API |
+| 12 | Revalidar as três portas, fechar as duas DTs, registrar a revisão adversarial e arquivar o par | suíte, runtime, registries, `docs/work/done/` |
 
 Estimativa: ~250 linhas de código (lib/service ~130, shell ~60, erro/i18n ~15, comentários) + ~220 de teste — dentro do alvo. Um PLAN só: região única (motor + contrato de pack) e um eixo de risco (regra avaliada no conector errado / nunca avaliada).
 
@@ -381,13 +391,13 @@ Estimativa: ~250 linhas de código (lib/service ~130, shell ~60, erro/i18n ~15, 
 |---|---|
 | **Shell** | `mav-context-engine-shell` — app existente `apps/ctx-rules` (freestyle; Work Zone do cliente + standalone) |
 | **Justificativa** | o campo é conteúdo da regra e o app de regras é a única tela de autoria; sem ele o cliente só grava o tipo por API |
-| **Serviços consumidos** | `MainService`: `Rules` (leitura, já expõe a coluna nova), `UpsertSimpleRule` (parâmetro novo), `listSystemTypes` (valores do `Select` — função existente, `srv/service.cds:410`) |
+| **Serviços consumidos** | `MainService`: `Rules`, `UpsertSimpleRule`, `listSystemTypes`; na simulação, `listDryRunSources` e `dryRunRule(source, janela, regra/definição)` |
 | **Roles** | as do app (inalteradas); campo editável sob `page>/canEditContent` (conteúdo — bloqueado em regra de pack, como criticidade) |
 | **App de referência** | o próprio `ctx-rules` — `Select` de criticidade (`RuleObjectPage.view.xml:253-269`, `_fillSelects` `:128-142`) |
 
 ### 9.2 Escopo do app
 
-Faz: `Select` "Fonte de dados" no formulário principal da object page (abaixo de criticidade) e no diálogo de criação; item vazio "Qualquer fonte" (= `NULL`); itens = `connectorType` distintos de `listSystemTypes().sources[]`, texto `código — nome da fonte` com sufixo de disponibilidade quando `planned`; coluna "Fonte" na lista (popin em telas menores). **Fora de escopo:** filtro por fonte na lista e agrupador lógico de variantes — sem consumidor (P8); construtor visual de árvore — frente própria (ADR-0033).
+Faz: `Select` "Fonte de dados" no formulário principal da object page (abaixo de criticidade) e no diálogo de criação; item vazio "Qualquer fonte" (= `NULL`); itens = `connectorType` distintos de `listSystemTypes().sources[]`, texto `código — nome da fonte` com sufixo de disponibilidade quando `planned`; coluna "Fonte" na lista (popin em telas menores). Na seção de simulação, um segundo `Select` obrigatório escolhe o par sistema/fonte exato devolvido por `listDryRunSources`; a janela continua editável e a consulta acontece ao clicar em Simular. **Fora de escopo:** filtro por fonte na lista e agrupador lógico de variantes — sem consumidor (P8); construtor visual de árvore — frente própria (ADR-0033).
 
 ### 9.3 Integração com backend
 
@@ -396,6 +406,8 @@ Faz: `Select` "Fonte de dados" no formulário principal da object page (abaixo d
 | `Rules.connectorType` | campo da entidade | leitura na object page e na lista |
 | `UpsertSimpleRule.connectorType` | parâmetro de action | payload do salvar (`RuleObjectPage.controller.js:457-467`) e do criar (`RulesList.controller.js:403-413`); item vazio → **omitir** o parâmetro na criação e enviar `PATCH Rules {connectorType:null}` para limpar numa regra existente (o `UpsertSimpleRule` descarta `null`) |
 | `listSystemTypes` | function | itens do `Select`, carregados uma vez em `_fillSelects` (mesmo padrão dos demais; `forceSelection="false"`) |
+| `listDryRunSources` | function | catálogo do seletor da simulação; só fontes com qualquer execução iniciada, identificadas pelo sistema e pela fonte |
+| `dryRunRule.source` | parâmetro opcional no serviço, obrigatório na UI | fonte exata da amostra; combinado com `windowFrom`/`windowTo` no pedido feito na hora |
 
 ### 9.4 UX
 
@@ -432,6 +444,7 @@ Modificar: `view/RuleObjectPage.view.xml`, `view/fragments/CreateRuleDialog.frag
 
 ### 9.8 Verificação do frontend
 
-- [ ] técnico: `grep -n "selConnectorType" view/*.xml view/fragments/*.xml` → 2; `grep -n "lblConnectorType" i18n/i18n*.properties` → 3
-- [ ] integração: `dist/` reconstruído e deployado; `listSystemTypes` respondendo no navegador
-- [ ] funcional: elo 6 da §5.2 (criar com tipo, ver na object page e na lista; regra de pack com o campo travado)
+- [x] técnico: `grep -n "selConnectorType" view/*.xml view/fragments/*.xml` → 2; `grep -n "lblConnectorType" i18n/i18n*.properties` → 3
+- [x] integração: `dist/` reconstruído e deployado; `listSystemTypes` respondendo no navegador
+- [x] funcional: elo 6 da §5.2 (criar com tipo, ver na object page e na lista; regra de pack com o campo travado)
+- [x] simulação: selecionar sistema/fonte com histórico + janela; conferir o payload no TC-RUL-AFN-5 e o elo 7 no runtime

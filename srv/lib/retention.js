@@ -267,6 +267,28 @@ const RETENTION_OWNED = Object.freeze({
     env: 'RETENTION_COUNTERS_MONTHS',
     bulk: true,
   },
+
+  // ── Estado de supressão por atributos (master E2) ─────────────────────────
+  // A linha carrega o PRÓPRIO vencimento (`suppressUntil`): vencida, é
+  // indistinguível de ausente para o único leitor (o classificador só carrega
+  // `suppressUntil > agora`), então o corte é AGORA, sem knob — não há decisão
+  // de negócio a parametrizar, e um knob em dias só adiaria espaço morto.
+  //
+  // `bulk` porque a PK é composta (sem `ID`) e porque UM statement com o
+  // predicado no próprio DELETE é o que fecha a corrida com o rearme por UPSERT
+  // do classificador (PLAN E2 §3.2): rearmada antes, `suppressUntil` é futuro e
+  // o predicado não a alcança; rearmada depois, o UPSERT insere de novo. A
+  // cardinalidade do lote é a dos armes vencidos desde a última passada (a
+  // linha é REUTILIZADA por UPSERT enquanto a chave se repete) — limitada, e
+  // por isso o DELETE único é aceitável (ver `purgeEntity`).
+  //
+  // O legado `CooldownStates` continua EXEMPT: sem atributo, a chave é
+  // |rules × sources × matrices| e nunca acumula.
+  'mav.context.SuppressionStates': {
+    key: 'suppressUntil',
+    unit: 'expiry',
+    bulk: true,
+  },
 });
 
 /**
@@ -467,8 +489,13 @@ async function purgeEntity(db, cds, entity, spec, { predicado, batch, signal, lo
   const { SELECT, DELETE, UPDATE } = cds.ql;
 
   // Entidade sem chave surrogate (PK composta): DELETE direto pelo predicado.
-  // Só é aceitável porque `bulk` é declarado no mapa apenas para entidade de
-  // cardinalidade limitada — ver o comentário da entrada em RETENTION_OWNED.
+  // Só é aceitável para as DUAS classes que o mapa declara com `bulk` — ver o
+  // comentário de cada entrada em RETENTION_OWNED:
+  //   • cardinalidade limitada por construção (contadores: meses × métricas);
+  //   • linha que carrega o próprio vencimento e é REUTILIZADA por UPSERT
+  //     (`SuppressionStates`), onde o lote é só o que venceu desde a última
+  //     passada — e onde o predicado PRECISA viajar no statement, porque é ele
+  //     que fecha a corrida com o rearme concorrente.
   if (spec.bulk) {
     const where = { ...(spec.where || {}), ...predicado };
     const res = await db.run(DELETE.from(entity).where(where));
@@ -614,6 +641,11 @@ async function executor(job, ctx = {}) {
 
     if (spec.unit === 'months') {
       cutoffPeriod = periodOf(now, -months);
+    } else if (spec.unit === 'expiry') {
+      // A linha carrega o próprio vencimento: vencida = elegível, sem folga e
+      // sem knob (PLAN E2 §3.3). Não há janela a dimensionar aqui — o que
+      // define a vida da linha é a política que a armou, não a retenção.
+      cutoffIso = iso(now);
     } else {
       const dias = windows[spec.knob];
       if (!dias) {                       // 0 = desligado (Events, por default)

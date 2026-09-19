@@ -1,0 +1,118 @@
+[
+  {
+    "nome": "n6-n7-controle",
+    "comando": [
+      "C:\\Program Files\\nodejs\\node.exe",
+      "C:\\Users\\Vinicius\\OneDrive - MAV Soluções\\Projetos GIT - MAV\\mav-context-engine\\test\\lib\\test-norma-helpers.js"
+    ],
+    "exit": 0,
+    "casos": []
+  },
+  {
+    "nome": "M-N6-1",
+    "comando": [
+      "C:\\Program Files\\nodejs\\node.exe",
+      "C:\\Users\\Vinicius\\OneDrive - MAV Soluções\\Projetos GIT - MAV\\mav-context-engine\\test\\lib\\test-norma-helpers.js",
+      "C:\\Users\\Vinicius\\OneDrive - MAV Soluções\\Projetos GIT - MAV\\mav-context-engine\\temp\\onda6-backend-440"
+    ],
+    "exit": 1,
+    "casos": [
+      "TC-N6-UNICA",
+      "TC-N6-FRACAO-CONSUMIDOR"
+    ],
+    "restauradoSha256": "dd3137f50363913b65a4500177e7b6b9e0c15b3a1b8df78a50f0da3a012fd5d6"
+  },
+  {
+    "nome": "M-N6-1-restaurado",
+    "comando": [
+      "C:\\Program Files\\nodejs\\node.exe",
+      "C:\\Users\\Vinicius\\OneDrive - MAV Soluções\\Projetos GIT - MAV\\mav-context-engine\\test\\lib\\test-norma-helpers.js",
+      "C:\\Users\\Vinicius\\OneDrive - MAV Soluções\\Projetos GIT - MAV\\mav-context-engine\\temp\\onda6-backend-440"
+    ],
+    "exit": 0,
+    "casos": []
+  },
+  {
+    "nome": "M-N7-1",
+    "comando": [
+      "C:\\Program Files\\nodejs\\node.exe",
+      "C:\\Users\\Vinicius\\OneDrive - MAV Soluções\\Projetos GIT - MAV\\mav-context-engine\\test\\lib\\test-norma-helpers.js",
+      "C:\\Users\\Vinicius\\OneDrive - MAV Soluções\\Projetos GIT - MAV\\mav-context-engine\\temp\\onda6-backend-440"
+    ],
+    "exit": 1,
+    "casos": [
+      "TC-N7-CERCA-TEXTO"
+    ],
+    "restauradoSha256": "a7c133f8567ca3298263233235f32d0ce600c0b09cbd5a2a5dafbbbacd2c3e75"
+  },
+  {
+    "nome": "M-N7-1-restaurado",
+    "comando": [
+      "C:\\Program Files\\nodejs\\node.exe",
+      "C:\\Users\\Vinicius\\OneDrive - MAV Soluções\\Projetos GIT - MAV\\mav-context-engine\\test\\lib\\test-norma-helpers.js",
+      "C:\\Users\\Vinicius\\OneDrive - MAV Soluções\\Projetos GIT - MAV\\mav-context-engine\\temp\\onda6-backend-440"
+    ],
+    "exit": 0,
+    "casos": []
+  },
+  {
+    "nome": "check-service.js",
+    "comando": [
+      "C:\\Program Files\\nodejs\\node.exe",
+      "--check",
+      "srv/service.js"
+    ],
+    "exit": 0,
+    "casos": []
+  },
+  {
+    "nome": "check-exporter.js",
+    "comando": [
+      "C:\\Program Files\\nodejs\\node.exe",
+      "--check",
+      "srv/lib/extract/exporter.js"
+    ],
+    "exit": 0,
+    "casos": []
+  },
+  {
+    "nome": "check-ai-service.js",
+    "comando": [
+      "C:\\Program Files\\nodejs\\node.exe",
+      "--check",
+      "srv/ai-service.js"
+    ],
+    "exit": 0,
+    "casos": []
+  },
+  {
+    "nome": "check-analysis-planner.js",
+    "comando": [
+      "C:\\Program Files\\nodejs\\node.exe",
+      "--check",
+      "srv/lib/ai/analysis-planner.js"
+    ],
+    "exit": 0,
+    "casos": []
+  },
+  {
+    "nome": "check-json-response.js",
+    "comando": [
+      "C:\\Program Files\\nodejs\\node.exe",
+      "--check",
+      "srv/lib/ai/json-response.js"
+    ],
+    "exit": 0,
+    "casos": []
+  },
+  {
+    "nome": "check-test-norma-helpers.js",
+    "comando": [
+      "C:\\Program Files\\nodejs\\node.exe",
+      "--check",
+      "test/lib/test-norma-helpers.js"
+    ],
+    "exit": 0,
+    "casos": []
+  }
+]

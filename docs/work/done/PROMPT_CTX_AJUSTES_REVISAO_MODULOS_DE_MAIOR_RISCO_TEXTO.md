@@ -1,6 +1,6 @@
 # PROMPT — Ajustes da revisão, ONDA 4: o texto que o usuário lê
 
-**Ref:** [PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO.md](../PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO.md) — a linha 4 da tabela de ondas na §3.3, a frente **F3** da §3.2 (16 ids), o §7 "ONDA 4 — texto (janela única)" e as etapas 23–25 do §8 são a fonte da verdade; este PROMPT executa, não re-decide. [§4 da revisão](PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) — evidência de cada achado.
+**Ref:** [PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO.md](PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO.md) — a linha 4 da tabela de ondas na §3.3, a frente **F3** da §3.2 (16 ids), o §7 "ONDA 4 — texto (janela única)" e as etapas 23–25 do §8 são a fonte da verdade; este PROMPT executa, não re-decide. [§4 da revisão](PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) — evidência de cada achado.
 **Pré-requisito:** ondas 0, 1, 2 e a onda 3 inteira (os seis irmãos) fechadas — os nove PROMPTs em `docs/work/done/` e o PLAN com `ONDA 3 FECHADA` ao lado do Status (conferido na ETAPA 0).
 **Resultado:** a mensagem do 403 de conversa alheia deixa de prometer uma leitura de auditoria que o serviço não faz; o 409 genérico para de misturar português dentro da frase em inglês; a coleção de requests de IA deixa de trazer uma "prova" que não pode falhar e chaves de turno que só funcionam na primeira execução; e o contrato OpenAPI fica em dia com o CDS.
 

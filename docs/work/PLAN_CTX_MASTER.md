@@ -325,6 +325,8 @@ Cliente (subaccount)                          Provider (MAV)
 
 ## 8. Ordem de execução — portfólio
 
+**Adequação aprovada (2026-09-16):** [PLAN_CTX_MOTOR_REGRAS_AGNOSTICO_MASTER](PLAN_CTX_MOTOR_REGRAS_AGNOSTICO_MASTER.md) define o portfólio E1–E5 de contrato do motor, políticas/simulação, autoria M4 nos apps `ctx-rules` e `ctx-matrices`, extensões de origem e conteúdo compartilhável, sobre a [ADR-0039](../architecture/adr/ADR-0039-motor-agnostico-e-adaptadores-de-eventos.md) (Aceita). A tabela de dependências, custo único versus recorrente e comparação das decomposições vive nesse master; a prioridade solicitada pelo operador é motor e autoria (E1 → E2 → E3). Os PLANs de entrega nascem dele e não alteram o status de aprovação das frentes abaixo.
+
 | # | PLAN | TL;DR | Depende de | Linhas est. |
 |---|---|---|---|---|
 | F0 | `PLAN_CTX_FUNDACAO` | Instanciar template **adaptado a HANA/mtxs**, CI, ADRs 0013–0018 (+ supersede de 0003/0004/0005), pitfalls L1–L10, entitlements verificados | — | ~200 |

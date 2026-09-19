@@ -5,7 +5,9 @@
  * medido desde a PRIMEIRA entrega, em contador próprio, separado do consumo
  * de plataforma) + gate de teto.
  *
- * Duas escritas no FECHO de cada chamada, nenhuma no caminho da resposta:
+ * Duas escritas síncronas no FECHO de cada chamada, antes de `orchestrate`
+ * devolver a resposta. Essa escolha custa latência e conexão; falha de medição
+ * gera WARN e não derruba o turno:
  *   a) linha RICA em `AiConsumptionCounters` (period, operation, model) —
  *      upsert com retry otimista, molde EXATO do `bumpCounter` da F8a
  *      (`srv/lib/extract/exporter.js`): SELECT → INSERT com catch de UNIQUE →

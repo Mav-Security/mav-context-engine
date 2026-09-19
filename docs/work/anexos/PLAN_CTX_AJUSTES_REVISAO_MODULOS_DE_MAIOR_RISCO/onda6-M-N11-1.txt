@@ -1,0 +1,44 @@
+
+── test-api-error ──
+    ok  TC-CF-7a: 401 SEM o guard carregado mostra 1 aviso (degradação declarada)
+    ok  TC-CF-7b: 401 COM o guard delega e NÃO mostra MessageBox
+    ok  403 de negócio mostra 'Sem permissão' — com E sem o guard
+    ok  409 e 410 seguem inalterados (o desvio não vazou para outras classes)
+  FAIL  TC-N11-REDE api pt: Expected values to be strictly equal:
++ actual - expected
+
++ 'Failed to fetch'
+- 'Não foi possível concluir a operação.'
+
+    ok  TC-N11-DETAILS api pt
+    ok  TC-N11-CONFLICT api pt
+  FAIL  TC-N11-REDE core pt: Expected values to be strictly equal:
++ actual - expected
+
++ 'Failed to fetch'
+- 'Não foi possível concluir a operação.'
+
+    ok  TC-N11-DETAILS core pt
+    ok  TC-N11-CONFLICT core pt
+  FAIL  TC-N11-REDE api en: Expected values to be strictly equal:
++ actual - expected
+
++ 'Failed to fetch'
+- 'Could not complete the operation.'
+
+    ok  TC-N11-DETAILS api en
+    ok  TC-N11-CONFLICT api en
+  FAIL  TC-N11-REDE core en: Expected values to be strictly equal:
++ actual - expected
+
++ 'Failed to fetch'
+- 'Could not complete the operation.'
+
+    ok  TC-N11-DETAILS core en
+    ok  TC-N11-CONFLICT core en
+    ok  TC-N11-CORE-DELEGADO tradutor do Core preservado e 401 pertence ao guard
+    ok  TC-N17-TOAST-DELEGADO
+  4 caso(s) falharam.
+
+
+PROCESS_EXIT=1

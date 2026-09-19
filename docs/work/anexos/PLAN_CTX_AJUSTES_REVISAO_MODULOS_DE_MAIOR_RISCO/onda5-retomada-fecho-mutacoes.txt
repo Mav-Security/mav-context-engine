@@ -1,0 +1,14 @@
+BASE: exit 0; esperado 0; fecho true; FAILs 0
+    ok  TC-BRC-UI-2 sem turno, sem conversa persistida, sem AI.Read, ou com o preparo FALHANDO, bifurcar não faz nada — e a conversa aberta continua aberta
+    ok  TC-AJ-SHM-26 PATCH que FALHA não descarta a edição em curso (B120/S26)
+  OK — nenhum caso falhou (236 = soma das parcelas, piso 200).
+FECHO-PENDENTE: exit 1; esperado 1; fecho false; FAILs 0
+[test-verbos-runtime] FALHA — execução incompleta; fecho e piso não alcançados.
+CASO-REPROVADO: exit 1; esperado 1; fecho true; FAILs 1
+    ok  TC-BRC-UI-2 sem turno, sem conversa persistida, sem AI.Read, ou com o preparo FALHANDO, bifurcar não faz nada — e a conversa aberta continua aberta
+    ok  TC-AJ-SHM-26 PATCH que FALHA não descarta a edição em curso (B120/S26)
+  FALHA — 1 caso(s) falharam.
+ERRO-ASSINCRONO: exit 1; esperado 1; fecho false; FAILs 0
+[test-verbos-runtime] FALHA — Error: sonda de erro assincrono
+[test-verbos-runtime] FALHA — execução incompleta; fecho e piso não alcançados.
+Restauracao por texto: OK; arvore de produto preservada.

@@ -1,0 +1,74 @@
+[
+  {
+    "id": "B103",
+    "guard": "check-ancoras",
+    "rel": "docs/qualidade-ui.md",
+    "text": "\n`apps/ctx-onboarding/webapp/view/Wizard.view.xml:1` (IllustratedMessage)\n"
+  },
+  {
+    "id": "B105",
+    "guard": "check-ancoras",
+    "rel": "apps/ctx-onboarding/webapp/model/models.js",
+    "text": "\n// apps/ctx-matrices/webapp/controller/MatrixObjectPage.controller.js:1 (setSizeLimit)\n"
+  },
+  {
+    "id": "B128",
+    "guard": "check-modelo-sem-leitor",
+    "rel": "apps/ctx-onboarding/webapp/controller/Sonda128.js",
+    "text": "sap.ui.define([],function(){return {sonda:function(m){m.setProperty(\"/naoLido128\",true);}};});\n"
+  },
+  {
+    "id": "B129",
+    "guard": "check-modelo-sem-leitor",
+    "rel": "apps/ctx-onboarding/webapp/controller/Sonda129.js",
+    "text": "sap.ui.define([],function(){return {sonda:function(Api){return Api.read(\"RuleMatrices?$select=sondaSemLeitor129\");}};});\n"
+  },
+  {
+    "id": "B130",
+    "guard": "check-modelo-sem-leitor",
+    "rel": "apps/ctx-rules/webapp/controller/Sonda130.js",
+    "text": "sap.ui.define([],function(){return {sonda:function(m){m.setProperty(\"/totalSonda130\",1);m.setProperty(\"/shownSonda130\",1);}};});\n"
+  },
+  {
+    "id": "B131",
+    "guard": "check-modelo-sem-leitor",
+    "rel": "apps/ctx-rules/webapp/controller/Sonda131.js",
+    "text": "sap.ui.define([],function(){return {sonda:function(m){m.setProperty(\"/typeHasNoSourceSonda131\",true);}};});\n"
+  },
+  {
+    "id": "B144",
+    "guard": "check-amd-unused",
+    "rel": "apps/ctx-onboarding/webapp/controller/Sonda144.js",
+    "text": "sap.ui.define([\"sap/ui/model/json/JSONModel\"],function(JSONModel){/* JSONModel */ return {};});\n"
+  },
+  {
+    "id": "B147",
+    "guard": "check-membros-sem-uso",
+    "rel": "tools/sonda147.js",
+    "text": "const registro={campoSemLeitor147:[]};registro.campoSemLeitor147.push(1);\n"
+  },
+  {
+    "id": "B148",
+    "guard": "check-membros-sem-uso",
+    "rel": "tools/sonda148.js",
+    "text": "const oDlg={fragmentoSonda148:\"x\"};\n"
+  },
+  {
+    "id": "B150",
+    "guard": "check-membros-sem-uso",
+    "rel": "tools/sonda150.js",
+    "text": "const stubs={};stubs[\"ctxonboarding/service/Api\"]={getBase:function(){return \"\";}};\n"
+  },
+  {
+    "id": "B151",
+    "guard": "check-membros-sem-uso",
+    "rel": "apps/ctx-onboarding/webapp/service/Sonda151.js",
+    "text": "sap.ui.define([],function(){/** Só para teste: esquece token. */ function _resetTokenSonda151(){} return {_resetTokenSonda151:_resetTokenSonda151};});\n"
+  },
+  {
+    "id": "B152",
+    "guard": "check-membros-sem-uso",
+    "rel": "tools/sonda152.js",
+    "text": "const nLinhasSonda152=[1,2].length;\n"
+  }
+]

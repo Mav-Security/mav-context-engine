@@ -6,6 +6,24 @@ Registro versionado da evolução da metodologia PLAN/PROMPT/DT deste template; 
 
 Mudança de metodologia (regra nova, formato alterado, correção de processo) entra aqui como nova entrada **no topo**, no formato `## X.Y.Z (AAAA-MM-DD)`, dizendo o que mudou e por quê. Na mesma mudança: o arquivo [`TEMPLATE_VERSION`](../../TEMPLATE_VERSION) é atualizado para o mesmo valor e os guias/templates afetados são atualizados junto — o CHANGELOG registra a evolução, não substitui os guias. Projetos instanciados absorvem mudanças comparando o seu `TEMPLATE_VERSION` com o do template.
 
+## 1.6.4 (2026-09-18)
+
+**Sessão autenticada no DEV como degrau mais alto da porta de runtime** — pedido do operador, depois de a prática achar três defeitos que a suíte não via, um deles reproduzido no artefato deployado:
+
+- [PROMPT_GUIDE §5.4](PROMPT_GUIDE.md) passa a exigir, **sem perguntar**, que havendo credencial de usuário temporário de DEV na conversa o executor abra a sessão e exercite o artefato deployado. A seção nomeia os três degraus (bancada com dublês, sonda com autenticação simulada, sessão autenticada), o que a sessão tem de provar, o que ela **não** fecha (renderização) e a higiene da credencial.
+- Skill nova [`/sessao-dev`](../../.claude/skills/sessao-dev/SKILL.md) carrega a receita executável — rotas, *password grant* no subdomínio do assinante, o fluxo de navegador até o cookie do approuter, a bateria e o cruzamento em cinco lentes. Ela referencia a norma em vez de repeti-la.
+- A skill [`/run-prompt`](../../.claude/skills/run-prompt/SKILL.md) ganha o passo correspondente na FASE 3.
+
+**Por que virou norma:** a mesma entrega tinha passado por suíte verde, sonda no contêiner e roteiro conferido, e ainda assim três defeitos sobreviveram — o mais grave travava os campos de conteúdo da segunda regra aberta em diante. Nenhum caso encadeava os verbos na ordem em que o usuário os usa. Sessão autenticada e comparação do artefato servido contra a fonte é o que os achou.
+
+## 1.6.3 (2026-09-16)
+
+**Classificação de findings e avaliação arquitetural na revisão** — ajustes solicitados pelo operador:
+
+- [DT_GUIDE §1](DT_GUIDE.md) consolida a definição de finding crítico, o tratamento de correções ordinárias e a consideração de decisões já autorizadas. [PROMPT_GUIDE §10.2](PROMPT_GUIDE.md) referencia essa sede; a parada por contrato divergente e o critério de custo do §6.11 permanecem.
+- [REVIEW_GUIDE §3.1](REVIEW_GUIDE.md) acrescenta avaliação explícita de acoplamento, extensibilidade, crescimento de estado e dívida introduzida. O [template de revisão](templates/TEMPLATE_PLAN_REVISAO.md), o [roteiro compartilhado](../../.claude/agents/revisor-adversarial.md) e a [skill do Codex](../../.agents/skills/revisor-adversarial/SKILL.md) incorporam essa avaliação.
+- Aplicação ao [PLAN do motor agnóstico](../work/PLAN_CTX_MOTOR_REGRAS_AGNOSTICO_MASTER.md): custos de extensão, ciclo de vida do estado e aceites correspondentes, com decisões de custo anteriores à implementação.
+
 ## 1.6.2 (2026-09-12)
 
 **A regra de consumidor ganha leitor, condição de saída e portão executável** — correção de processo ORIGINADA neste repositório, medida sobre a própria regra: desde 2026-08-07 nove marcadores entraram no código e cinco foram consumidos em dias, mas os três vivos pertencem a frentes já arquivadas ou nunca abertas, e a revisão de 2026-09-11 achou coluna gravada e nunca lida sem marcador. A regra cobria só o código antecipado; o código morto real vinha de sobre-exportação, de coluna com escritor sem leitor e de sobra. O que passou a valer:

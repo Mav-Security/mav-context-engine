@@ -1,0 +1,132 @@
+
+> mav-context-engine@1.0.0 lint
+> eslint . && npm run lint:guardas
+
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\docs\work\anexos\PLAN_CTX_WORKZONE_URLS_RELATIVAS\check-urls.js
+  250:68  warning  'e' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\scripts\check-alias-quotado.js
+  42:77  warning  '_e' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\scripts\check-console-logger.js
+  45:77  warning  '_e' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\scripts\check-env-params.js
+  49:77  warning  '_e' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\scripts\check-escrita-em-conector.js
+  42:75  warning  '_e' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\scripts\check-exports-sem-consumidor.js
+   73:77  warning  '_e' is defined but never used  no-unused-vars
+  243:12  warning  '_e' is defined but never used  no-unused-vars
+  362:91  warning  '_e' is defined but never used  no-unused-vars
+  363:85  warning  '_e' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\scripts\check-prompt-validacoes.js
+  59:68  warning  '_e' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\scripts\check-testables.js
+  38:77  warning  '_e' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\scripts\gen-index.js
+  230:67  warning  '_e' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\scripts\lint-doc-links.js
+  229:62  warning  '_e' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\srv\lib\ai\analysis-planner.js
+  240:10  warning  '_clearCatalog' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\srv\lib\ai\context-builder-scoped.js
+  99:9  warning  'canonical' is assigned a value but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\srv\lib\ai\prompt-registry.js
+  77:10  warning  '_clearCache' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\srv\lib\ai\redactor.js
+  175:10  warning  '_clearCatalog' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\srv\lib\classifier.js
+  698:43  warning  'DELETE' is assigned a value but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\srv\lib\errors.js
+  615:10  warning  'aiContentFiltered' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\srv\lib\extract\exporter.js
+  455:9  warning  'now' is assigned a value but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\srv\service.js
+  155:12  warning  'e' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\test\integration\test-ai-surface.js
+  113:9   warning  'db' is assigned a value but never used      no-unused-vars
+  114:27  warning  'DELETE' is assigned a value but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\test\lib\test-pack-sync.js
+  215:40  warning  'ruleKey' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\test\lib\test-sidecar-lifecycle.js
+  154:23  warning  'r' is defined but never used  no-unused-vars
+
+✖ 25 problems (0 errors, 25 warnings)
+
+
+> mav-context-engine@1.0.0 lint:guardas
+> node scripts/check-harness.js && node scripts/check-autoprova.js && node scripts/check-exports-sem-consumidor.js && node scripts/check-env-params.js && node scripts/check-console-logger.js && node scripts/check-tx-fronteira.js && node scripts/check-testables.js && node scripts/check-alias-quotado.js && node scripts/check-escrita-em-conector.js && node scripts/medir-risco-revisao.js --self-test && node scripts/lib/guarda.js --self-test
+
+[check-harness] self-test OK — 7 fixtures, 3 violações detectadas e 4 controles limpos
+[check-harness] OK — 69 suíte(s): todas fecham, e todo boot cds.test tem cão de guarda que segura o processo.
+[check-autoprova] self-test OK — 4 mutação(ões) detectada(s), 2 controle(s) negativo(s) limpo(s)
+[check-autoprova] 17 script(s) que decidem por outro código
+[check-autoprova] OK — todo script que julga outro código tem self-test e piso
+[check-exports-sem-consumidor] self-test OK — 9 mutação(ões) detectada(s), 11 controle(s) negativo(s) limpo(s)
+[check-exports-sem-consumidor] 169 arquivo(s), 467 export(s), 255 coluna(s), 71 arquivo(s) de teste, 3 marcador(es)
+[check-exports-sem-consumidor] OK — toda superfície exportada tem leitor, e todo marcador tem frente viva
+[check-env-params] self-test OK — 3 mutação(ões) detectada(s), 2 controle(s) negativo(s) limpo(s)
+[check-env-params] 60 knob(s) no registro, 60 env(s) lida(s) no código
+[check-env-params] OK — toda âncora aponta para a leitura, e toda leitura numérica é estrita
+[check-console-logger] self-test OK — 3 mutação(ões) detectada(s), 2 controle(s) negativo(s) limpo(s)
+[check-console-logger] 70 arquivo(s) de runtime, 0 uso(s) de `console` como valor
+[check-console-logger] OK — `console` não é usado como logger em nenhum módulo de runtime
+[check-tx-fronteira] self-test OK — 4 mutação(ões) detectada(s), 3 controle(s) negativo(s) limpo(s)
+[check-tx-fronteira] 9 handler(s) do /ai, 28 consulta(s) com await
+[check-tx-fronteira] OK — toda consulta do /ai tem fronteira de transação própria ou isenção declarada
+[check-testables] self-test OK — 2 mutação(ões) detectada(s), 1 controle(s) negativo(s) limpo(s)
+[check-testables] 2 serviço(s) com `_testables`, 18 chave(s) declarada(s)
+[check-testables] OK — uma declaração por serviço, e toda chave exercitada por alguma suíte
+[check-alias-quotado] self-test OK — 1 mutação(ões) detectada(s), 2 controle(s) negativo(s) limpo(s)
+[check-alias-quotado] 94 literal(is) de SQL cru em srv/ e mtx/, 0 alias sem aspas
+[check-alias-quotado] OK — todo alias de SQL cru vem quotado
+[check-escrita-em-conector] self-test OK — 2 mutação(ões) detectada(s), 2 controle(s) negativo(s) limpo(s)
+[check-escrita-em-conector] 11 conector(es), 4 escrita(s) encontrada(s)
+[check-escrita-em-conector] OK — nenhuma escrita de conector fora da isenção declarada
+  ok  exports: comentário com vírgula no meio do bloco não inventa nem come nome
+  ok  exports: bloco sem comentário é lido igual
+  ok  exports: forma exports.X e descarte de _testables
+  ok  exports: módulo sem exports devolve lista vazia
+  ok  catch: string e comentário não entram na contagem
+  ok  exports: o nome logo APÓS um comentário continua sendo lido
+  ok  exports: nome citado só em comentário/string não vira export
+  ok  exports: spread e chave calculada vêm do módulo real
+  ok  consumidor: comentário e string não contam como chamada
+  ok  consumidor: chamada executável é lida
+  ok  git: comando real desliga travas opcionais
+  ok  git: falha fica distinguível de churn zero
+
+[medir-risco] self-test OK — 8 convenção(ões) conferida(s), nenhuma falhou.
+  ok  construção SEM piso é recusada
+  ok  piso constante é recusado (não vê corpus vazio)
+  ok  self-test só com positivo é recusado
+  ok  self-test só com negativo é recusado
+  ok  self-test com um caso só é recusado
+  ok  controle: construção completa é aceita
+  ok  raizPadrao: opção com valor não vira raiz, e a raiz explícita continua valendo
+  ok  mascarar: literal de regex com aspas dentro não abre string
+  ok  semComentarios: comentário some, string fica, comprimento se mantém
+  ok  mascarar: string e comentário saem da conta, e o comprimento se mantém
+
+[guarda] self-test OK — 10 caso(s), nenhum falhou.
+
+PROCESS_EXIT=0

@@ -1,0 +1,42 @@
+[
+  {
+    "arquivo": "apps/shared/api-error.js",
+    "exit": 0,
+    "saida": ""
+  },
+  {
+    "arquivo": "apps/shared/base-controller-core.js",
+    "exit": 0,
+    "saida": ""
+  },
+  {
+    "arquivo": "apps/ctx-sources/webapp/ext/lib/list-helpers.js",
+    "exit": 0,
+    "saida": ""
+  },
+  {
+    "arquivo": "apps/ctx-sources/webapp/ext/controller/SystemsListExt.js",
+    "exit": 0,
+    "saida": ""
+  },
+  {
+    "arquivo": "apps/ctx-sources/webapp/ext/controller/SourcesListExt.js",
+    "exit": 0,
+    "saida": ""
+  },
+  {
+    "arquivo": "tools/test-api-error.js",
+    "exit": 0,
+    "saida": ""
+  },
+  {
+    "arquivo": "tools/check-shared.js",
+    "exit": 0,
+    "saida": ""
+  },
+  {
+    "arquivo": "tools/test-verbos-runtime.js",
+    "exit": 0,
+    "saida": ""
+  }
+]

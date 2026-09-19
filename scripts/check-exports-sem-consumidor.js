@@ -51,6 +51,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const Module = require('node:module');
 const { execFileSync } = require('node:child_process');
 const { criarGuarda, problema, mascarar } = require('./lib/guarda');
 
@@ -84,6 +85,13 @@ function listarArquivos(raiz, pastas, extensoes) {
 }
 
 /** Nomes que o arquivo declara em `module.exports` / `exports.x`. */
+function exportsReaisDe(fonte, carregar) {
+  const arquivo = __filename + '.fixture';
+  const modulo = new Module(arquivo);
+  if (!carregar) modulo._compile(fonte, arquivo);
+  return Object.keys(carregar ? carregar() : modulo.exports);
+}
+
 function exportsDe(mascarado) {
   const achados = [];
   const bloco = /module\.exports\s*=\s*\{([\s\S]*?)\}\s*;/g;
@@ -400,7 +408,7 @@ function coletar(raiz) {
 
   // A sede da gramática CITA a gramática: o corpus de marcadores exclui este
   // arquivo, cujo cabeçalho define o formato do marcador.
-  const esteArquivo = path.relative(raiz, __filename).split(path.sep).join('/');
+  const esteArquivo = 'scripts/check-exports-sem-consumidor.js';
   const arquivosJs = listarArquivos(raiz, PASTAS_JS, ['.js']);
   const fontes = new Map();
   for (const rel of arquivosJs) {
@@ -420,10 +428,15 @@ function coletar(raiz) {
     const { cru, mascarado } = fontes.get(rel);
     requires[rel] = requiresDe(raiz, rel, mascarado, cru);
     usos[rel] = identificadoresDe(mascarado);
-    for (const e of exportsDe(mascarado)) {
+    const declarados = exportsDe(mascarado);
+    const reais = /^(srv|mtx)\//.test(rel)
+      ? exportsReaisDe(cru, () => require(path.join(raiz, rel))).map(nome =>
+        declarados.find(e => e.nome === nome) || { nome, indice: 0 })
+      : declarados;
+    for (const e of reais) {
       exportados.push({ rel, nome: e.nome, linha: linhaDoIndice(cru, e.indice) });
     }
-    const nomesExportadosAqui = new Set(exportsDe(mascarado).map((e) => e.nome));
+    const nomesExportadosAqui = new Set(reais.map((e) => e.nome));
     for (const c of conjuntosDe(cru)) {
       const item = { rel, nome: c.nome, membros: c.membros, linha: linhaDoIndice(cru, c.indice) };
       // Conjunto com nome EXPORTADO é sede; os demais são candidatos a cópia.
@@ -628,6 +641,14 @@ const MODELO_LIMPO = {
 };
 
 const CASOS = [
+  { nome: '(a) export calculado real sem leitor é acusado', espera: 'acusa', modelo: {
+    ...MODELO_LIMPO, exportados: exportsReaisDe('const nome="morto"; module.exports={ [nome]: 1 };')
+      .map(nome => ({ rel: 'srv/a.js', nome, linha: 1 }))
+  } },
+  { nome: 'controle: require real ignora export citado em comentário', espera: 'limpo', modelo: {
+    ...MODELO_LIMPO, exportados: exportsReaisDe('// module.exports = { fantasma };\nmodule.exports={vivo:1};')
+      .map(nome => ({ rel: 'srv/a.js', nome, linha: 2 }))
+  } },
   { nome: 'controle: tudo com consumidor, nada é acusado', modelo: MODELO_LIMPO, espera: 'limpo' },
   {
     nome: '(a) export sem consumidor é acusado',
@@ -637,8 +658,8 @@ const CASOS = [
   {
     nome: '(a) citação só em COMENTÁRIO não é consumidor',
     espera: 'acusa',
-    // O mascarador já tirou o comentário: o consumidor não cita mais o nome.
-    modelo: { ...MODELO_LIMPO, usos: { 'srv/a.js': ['vivo'], 'srv/b.js': [] } },
+    // A fonte do fixture passa pelo mesmo mascarador da coleta.
+    modelo: { ...MODELO_LIMPO, usos: { 'srv/a.js': ['vivo'], 'srv/b.js': identificadoresDe(mascarar('// vivo();\nconst doc="vivo";')) } },
   },
   {
     nome: '(a) símbolo comentado com marcador válido é a exceção declarada',

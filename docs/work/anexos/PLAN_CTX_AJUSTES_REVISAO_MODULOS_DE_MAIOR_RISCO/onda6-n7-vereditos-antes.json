@@ -1,0 +1,83 @@
+[
+  {
+    "input": "",
+    "expected": {
+      "answer": "",
+      "anchorIds": [],
+      "followUps": [],
+      "degraded": true
+    }
+  },
+  {
+    "input": "texto bruto",
+    "expected": {
+      "answer": "texto bruto",
+      "anchorIds": [],
+      "followUps": [],
+      "degraded": true
+    }
+  },
+  {
+    "input": "{\"answer\":\"x\"}",
+    "expected": {
+      "answer": "x",
+      "anchorIds": [],
+      "followUps": [],
+      "degraded": false
+    }
+  },
+  {
+    "input": "pre {\"answer\":\"x\"} pos",
+    "expected": {
+      "answer": "x",
+      "anchorIds": [],
+      "followUps": [],
+      "degraded": false
+    }
+  },
+  {
+    "input": "```json\n{\"answer\":\"x\"}\n```",
+    "expected": {
+      "answer": "x",
+      "anchorIds": [],
+      "followUps": [],
+      "degraded": false
+    }
+  },
+  {
+    "input": "```json\n{\"answer\":\"x\"}\n``` trailing",
+    "expected": {
+      "answer": "```json\n{\"answer\":\"x\"}\n``` trailing",
+      "anchorIds": [],
+      "followUps": [],
+      "degraded": true
+    }
+  },
+  {
+    "input": "{\"answer\":123}",
+    "expected": {
+      "answer": "{\"answer\":123}",
+      "anchorIds": [],
+      "followUps": [],
+      "degraded": true
+    }
+  },
+  {
+    "input": "{\"a\":1}",
+    "expected": {
+      "answer": "{\"a\":1}",
+      "anchorIds": [],
+      "followUps": [],
+      "degraded": true
+    }
+  },
+  {
+    "input": "[]",
+    "expected": {
+      "answer": "[]",
+      "anchorIds": [],
+      "followUps": [],
+      "degraded": true
+    }
+  }
+]

@@ -1,0 +1,16 @@
+[check-membros-sem-uso] self-test OK — 4 mutação(ões) detectada(s), 5 controle(s) negativo(s) limpo(s)
+[check-membros-sem-uso] 76 fonte(s) JS canônica(s)
+[check-membros-sem-uso] FALHA — 13 problema(s):
+    apps/ctx-admin/webapp/service/Api.js:169: membro só para teste '_resetToken' sem leitor — remova a superfície, dê-lhe um consumidor, ou declare MEMBRO-SEM-LEITOR: motivo ao lado
+    apps/ctx-copilot/webapp/service/Api.js:434: membro só para teste '_resetToken' sem leitor — remova a superfície, dê-lhe um consumidor, ou declare MEMBRO-SEM-LEITOR: motivo ao lado
+    apps/ctx-matrices/webapp/service/Backend.js:230: membro só para teste '_resetToken' sem leitor — remova a superfície, dê-lhe um consumidor, ou declare MEMBRO-SEM-LEITOR: motivo ao lado
+    apps/ctx-onboarding/webapp/service/Api.js:204: membro só para teste '_resetToken' sem leitor — remova a superfície, dê-lhe um consumidor, ou declare MEMBRO-SEM-LEITOR: motivo ao lado
+    apps/ctx-onboarding/webapp/service/Sonda151.js:1: membro só para teste '_resetTokenSonda151' sem leitor — remova a superfície, dê-lhe um consumidor, ou declare MEMBRO-SEM-LEITOR: motivo ao lado
+    apps/ctx-rules/webapp/model/backend.js:287: membro só para teste '_resetToken' sem leitor — remova a superfície, dê-lhe um consumidor, ou declare MEMBRO-SEM-LEITOR: motivo ao lado
+    apps/shared/odata-transport.js:166: membro só para teste 'resetToken' sem leitor — remova a superfície, dê-lhe um consumidor, ou declare MEMBRO-SEM-LEITOR: motivo ao lado
+    apps/shared/user-scopes.js:100: membro só para teste '_reset' sem leitor — remova a superfície, dê-lhe um consumidor, ou declare MEMBRO-SEM-LEITOR: motivo ao lado
+    tools/sonda147.js:1: campo registrado 'campoSemLeitor147' sem leitor — remova a superfície, dê-lhe um consumidor, ou declare MEMBRO-SEM-LEITOR: motivo ao lado
+    tools/sonda148.js:1: campo registrado 'fragmentoSonda148' sem leitor — remova a superfície, dê-lhe um consumidor, ou declare MEMBRO-SEM-LEITOR: motivo ao lado
+    tools/sonda148.js:1: variável coletada 'oDlg' sem leitor — remova a superfície, dê-lhe um consumidor, ou declare MEMBRO-SEM-LEITOR: motivo ao lado
+    tools/sonda150.js:1: método de dublê 'ctxonboarding/service/Api.getBase' sem leitor — remova a superfície, dê-lhe um consumidor, ou declare MEMBRO-SEM-LEITOR: motivo ao lado
+    tools/sonda152.js:1: variável coletada 'nLinhasSonda152' sem leitor — remova a superfície, dê-lhe um consumidor, ou declare MEMBRO-SEM-LEITOR: motivo ao lado

@@ -1,0 +1,26 @@
+[check-exports-sem-consumidor] self-test OK — 9 mutação(ões) detectada(s), 11 controle(s) negativo(s) limpo(s)
+[check-exports-sem-consumidor] 169 arquivo(s), 467 export(s), 255 coluna(s), 71 arquivo(s) de teste, 3 marcador(es) — modo --diff, 21 arquivo(s) tocado(s)
+[check-exports-sem-consumidor] OK — toda superfície exportada tem leitor, e todo marcador tem frente viva
+warning: unable to access 'C:\Users\Vinicius/.config/git/ignore': Permission denied
+warning: in the working copy of 'AGENTS.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'docs/INDEX.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'docs/standards/pitfalls.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'docs/work/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'docs/work/anexos/PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO/execucao-estado.txt', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'docs/work/done/DIVIDA_TECNICA_RESOLVIDA.md', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'scripts/check-alias-quotado.js', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'scripts/check-autoprova.js', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'scripts/check-console-logger.js', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'scripts/check-escrita-em-conector.js', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'scripts/check-exports-sem-consumidor.js', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'scripts/check-harness.js', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'scripts/check-prompt-validacoes.js', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'scripts/check-tx-fronteira.js', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'scripts/gen-openapi.js', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'scripts/lib/guarda.js', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'scripts/lint-doc-links.js', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'scripts/medir-risco-revisao.js', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'test/lib/test-error-contract-sync.js', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'test/lib/test-retention.js', LF will be replaced by CRLF the next time Git touches it
+
+PROCESS_EXIT=0

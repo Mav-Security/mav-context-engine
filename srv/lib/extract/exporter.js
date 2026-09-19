@@ -75,17 +75,8 @@ const KEY_ROOT = 'extractions';
 
 const DAY_MS = 86_400_000;
 
-/**
- * Leitura de env inteiro positivo (mesma semântica do `readPositiveIntEnv` do
- * `destinations.js`, copiada em vez de importada: puxar aquele módulo traria o
- * Cloud SDK inteiro para o caminho do executor por causa de três knobs).
- */
-function positiveIntEnv(name, fallback) {
-  const raw = process.env[name];
-  if (typeof raw !== 'string' || !/^\d+$/.test(raw.trim())) return fallback;
-  const v = Number(raw.trim());
-  return Number.isInteger(v) && v > 0 ? v : fallback;
-}
+// Sede do leitor estrito; os knobs continuam lidos por chamada.
+const { readPositiveIntEnv: positiveIntEnv } = require('../destinations');
 
 const pageSize = () => positiveIntEnv('EXPORT_PAGE_SIZE', 2000);
 const maxRowsPerFile = () => positiveIntEnv('XLSX_MAX_ROWS_PER_FILE', 100_000);

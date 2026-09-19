@@ -1,0 +1,489 @@
+
+> mav-context-engine@1.0.0 lint
+> eslint . && npm run lint:guardas
+
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\docs\work\anexos\PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO\onda6-provar-backend.cjs
+  23:3  warning  Unexpected console statement  no-console
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\docs\work\anexos\PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO\onda6-provar-shell.cjs
+  22:3  warning  Unexpected console statement  no-console
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\docs\work\anexos\PLAN_CTX_WORKZONE_URLS_RELATIVAS\check-urls.js
+  250:68  warning  'e' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\scripts\check-alias-quotado.js
+  42:77  warning  '_e' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\scripts\check-console-logger.js
+  45:77  warning  '_e' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\scripts\check-env-params.js
+  49:77  warning  '_e' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\scripts\check-escrita-em-conector.js
+  42:75  warning  '_e' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\scripts\check-exports-sem-consumidor.js
+   73:77  warning  '_e' is defined but never used  no-unused-vars
+  243:12  warning  '_e' is defined but never used  no-unused-vars
+  362:91  warning  '_e' is defined but never used  no-unused-vars
+  363:85  warning  '_e' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\scripts\check-prompt-validacoes.js
+  59:68  warning  '_e' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\scripts\check-testables.js
+  38:77  warning  '_e' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\scripts\gen-index.js
+  230:67  warning  '_e' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\scripts\lint-doc-links.js
+  229:62  warning  '_e' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\srv\lib\ai\analysis-planner.js
+  241:10  warning  '_clearCatalog' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\srv\lib\ai\context-builder-scoped.js
+  99:9  warning  'canonical' is assigned a value but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\srv\lib\ai\prompt-registry.js
+  77:10  warning  '_clearCache' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\srv\lib\ai\redactor.js
+  175:10  warning  '_clearCatalog' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\srv\lib\classifier.js
+  698:43  warning  'DELETE' is assigned a value but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\srv\lib\errors.js
+  615:10  warning  'aiContentFiltered' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\srv\lib\extract\exporter.js
+  446:9  warning  'now' is assigned a value but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\srv\service.js
+  155:12  warning  'e' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-backend-440\srv\lib\ai\analysis-planner.js
+  241:10  warning  '_clearCatalog' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-backend-440\srv\lib\ai\context-builder-scoped.js
+  99:9  warning  'canonical' is assigned a value but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-backend-440\srv\lib\ai\prompt-registry.js
+  77:10  warning  '_clearCache' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-backend-440\srv\lib\ai\redactor.js
+  175:10  warning  '_clearCatalog' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-backend-440\srv\lib\classifier.js
+  698:43  warning  'DELETE' is assigned a value but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-backend-440\srv\lib\errors.js
+  615:10  warning  'aiContentFiltered' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-backend-440\srv\lib\extract\exporter.js
+  446:9  warning  'now' is assigned a value but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-backend-440\srv\service.js
+  155:12  warning  'e' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\ctx-admin\webapp\service\Api.js
+   39:14  warning  'e' is defined but never used                                      no-unused-vars
+   54:48  warning  'e' is defined but never used                                      no-unused-vars
+  126:11  error    The value assigned to 'sUri' is not used in subsequent statements  no-useless-assignment
+  130:16  warning  'e' is defined but never used                                      no-unused-vars
+  142:16  warning  'e2' is defined but never used                                     no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\ctx-admin\webapp\shared\base-controller-core.js
+  394:16  warning  'oError' is defined but never used  no-unused-vars
+  406:16  warning  'oError' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\ctx-admin\webapp\shared\http-lang.js
+  54:14  warning  'e' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\ctx-admin\webapp\shared\odata-transport.js
+  63:14  warning  'e' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\ctx-admin\webapp\shared\session-guard.js
+   76:14  warning  'e' is defined but never used    no-unused-vars
+  298:14  warning  'e' is defined but never used    no-unused-vars
+  323:26  error    'XMLHttpRequest' is not defined  no-undef
+  324:26  error    'XMLHttpRequest' is not defined  no-undef
+  326:3   error    'XMLHttpRequest' is not defined  no-undef
+  347:3   error    'XMLHttpRequest' is not defined  no-undef
+  445:8   error    'navigator' is not defined       no-undef
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\ctx-admin\webapp\shared\surface.js
+  52:16  warning  'e' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\ctx-copilot\webapp\controller\Copilot.controller.js
+  244:14  warning  'e' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\ctx-copilot\webapp\service\Api.js
+   68:14  warning  'e' is defined but never used   no-unused-vars
+   83:48  warning  'e' is defined but never used   no-unused-vars
+  201:16  warning  'e' is defined but never used   no-unused-vars
+  220:16  warning  'e2' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\ctx-copilot\webapp\shared\base-controller-core.js
+  394:16  warning  'oError' is defined but never used  no-unused-vars
+  406:16  warning  'oError' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\ctx-copilot\webapp\shared\http-lang.js
+  54:14  warning  'e' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\ctx-copilot\webapp\shared\odata-transport.js
+  63:14  warning  'e' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\ctx-copilot\webapp\shared\session-guard.js
+   76:14  warning  'e' is defined but never used    no-unused-vars
+  298:14  warning  'e' is defined but never used    no-unused-vars
+  323:26  error    'XMLHttpRequest' is not defined  no-undef
+  324:26  error    'XMLHttpRequest' is not defined  no-undef
+  326:3   error    'XMLHttpRequest' is not defined  no-undef
+  347:3   error    'XMLHttpRequest' is not defined  no-undef
+  445:8   error    'navigator' is not defined       no-undef
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\ctx-copilot\webapp\shared\surface.js
+  52:16  warning  'e' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\ctx-launchpad\webapp\shared\base-controller-core.js
+  394:16  warning  'oError' is defined but never used  no-unused-vars
+  406:16  warning  'oError' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\ctx-launchpad\webapp\shared\http-lang.js
+  54:14  warning  'e' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\ctx-launchpad\webapp\shared\odata-transport.js
+  63:14  warning  'e' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\ctx-launchpad\webapp\shared\session-guard.js
+   76:14  warning  'e' is defined but never used    no-unused-vars
+  298:14  warning  'e' is defined but never used    no-unused-vars
+  323:26  error    'XMLHttpRequest' is not defined  no-undef
+  324:26  error    'XMLHttpRequest' is not defined  no-undef
+  326:3   error    'XMLHttpRequest' is not defined  no-undef
+  347:3   error    'XMLHttpRequest' is not defined  no-undef
+  445:8   error    'navigator' is not defined       no-undef
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\ctx-launchpad\webapp\shared\surface.js
+  52:16  warning  'e' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\ctx-matrices\webapp\Component.js
+  116:16  warning  'oError' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\ctx-matrices\webapp\controller\MatrixObjectPage.controller.js
+  798:73  error  The value assigned to 'iTo' is not used in subsequent statements  no-useless-assignment
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\ctx-matrices\webapp\service\Backend.js
+  102:47  warning  'e' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\ctx-matrices\webapp\shared\base-controller-core.js
+  394:16  warning  'oError' is defined but never used  no-unused-vars
+  406:16  warning  'oError' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\ctx-matrices\webapp\shared\http-lang.js
+  54:14  warning  'e' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\ctx-matrices\webapp\shared\odata-transport.js
+  63:14  warning  'e' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\ctx-matrices\webapp\shared\session-guard.js
+   76:14  warning  'e' is defined but never used    no-unused-vars
+  298:14  warning  'e' is defined but never used    no-unused-vars
+  323:26  error    'XMLHttpRequest' is not defined  no-undef
+  324:26  error    'XMLHttpRequest' is not defined  no-undef
+  326:3   error    'XMLHttpRequest' is not defined  no-undef
+  347:3   error    'XMLHttpRequest' is not defined  no-undef
+  445:8   error    'navigator' is not defined       no-undef
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\ctx-matrices\webapp\shared\surface.js
+  52:16  warning  'e' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\ctx-notify\webapp\controller\Settings.controller.js
+  357:25  error  'FileReader' is not defined  no-undef
+  480:23  error  'Blob' is not defined        no-undef
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\ctx-notify\webapp\shared\base-controller-core.js
+  394:16  warning  'oError' is defined but never used  no-unused-vars
+  406:16  warning  'oError' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\ctx-notify\webapp\shared\http-lang.js
+  54:14  warning  'e' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\ctx-notify\webapp\shared\odata-transport.js
+  63:14  warning  'e' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\ctx-notify\webapp\shared\session-guard.js
+   76:14  warning  'e' is defined but never used    no-unused-vars
+  298:14  warning  'e' is defined but never used    no-unused-vars
+  323:26  error    'XMLHttpRequest' is not defined  no-undef
+  324:26  error    'XMLHttpRequest' is not defined  no-undef
+  326:3   error    'XMLHttpRequest' is not defined  no-undef
+  347:3   error    'XMLHttpRequest' is not defined  no-undef
+  445:8   error    'navigator' is not defined       no-undef
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\ctx-notify\webapp\shared\surface.js
+  52:16  warning  'e' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\ctx-onboarding\webapp\controller\Wizard.controller.js
+  1133:18  warning  'e' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\ctx-onboarding\webapp\service\Api.js
+   70:14  warning  'e' is defined but never used                                      no-unused-vars
+   91:11  error    The value assigned to 'sUri' is not used in subsequent statements  no-useless-assignment
+   95:16  warning  'e' is defined but never used                                      no-unused-vars
+  112:16  warning  'e2' is defined but never used                                     no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\ctx-onboarding\webapp\shared\base-controller-core.js
+  394:16  warning  'oError' is defined but never used  no-unused-vars
+  406:16  warning  'oError' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\ctx-onboarding\webapp\shared\http-lang.js
+  54:14  warning  'e' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\ctx-onboarding\webapp\shared\odata-transport.js
+  63:14  warning  'e' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\ctx-onboarding\webapp\shared\session-guard.js
+   76:14  warning  'e' is defined but never used    no-unused-vars
+  298:14  warning  'e' is defined but never used    no-unused-vars
+  323:26  error    'XMLHttpRequest' is not defined  no-undef
+  324:26  error    'XMLHttpRequest' is not defined  no-undef
+  326:3   error    'XMLHttpRequest' is not defined  no-undef
+  347:3   error    'XMLHttpRequest' is not defined  no-undef
+  445:8   error    'navigator' is not defined       no-undef
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\ctx-onboarding\webapp\shared\surface.js
+  52:16  warning  'e' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\ctx-rules\webapp\controller\RuleObjectPage.controller.js
+  374:73  warning  'e' is defined but never used  no-unused-vars
+  582:66  warning  'e' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\ctx-rules\webapp\model\backend.js
+  80:14  warning  'e' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\ctx-rules\webapp\model\formatter.js
+  142:16  warning  'e' is defined but never used  no-unused-vars
+  184:54  warning  'e' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\ctx-rules\webapp\shared\base-controller-core.js
+  394:16  warning  'oError' is defined but never used  no-unused-vars
+  406:16  warning  'oError' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\ctx-rules\webapp\shared\http-lang.js
+  54:14  warning  'e' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\ctx-rules\webapp\shared\odata-transport.js
+  63:14  warning  'e' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\ctx-rules\webapp\shared\session-guard.js
+   76:14  warning  'e' is defined but never used    no-unused-vars
+  298:14  warning  'e' is defined but never used    no-unused-vars
+  323:26  error    'XMLHttpRequest' is not defined  no-undef
+  324:26  error    'XMLHttpRequest' is not defined  no-undef
+  326:3   error    'XMLHttpRequest' is not defined  no-undef
+  347:3   error    'XMLHttpRequest' is not defined  no-undef
+  445:8   error    'navigator' is not defined       no-undef
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\ctx-rules\webapp\shared\surface.js
+  52:16  warning  'e' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\ctx-runs\webapp\Component.js
+  219:16  warning  'oError' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\ctx-runs\webapp\controller\App.controller.js
+  182:16  warning  'oErr' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\ctx-runs\webapp\ext\EmptyStates.controller.js
+   97:14  warning  'oIgnored' is defined but never used  no-unused-vars
+  103:14  warning  'oIgnored' is defined but never used  no-unused-vars
+  107:14  warning  'oIgnored' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\ctx-runs\webapp\ext\ExtractionActions.js
+   98:14  warning  'oIgnored' is defined but never used  no-unused-vars
+  107:14  warning  'oIgnored' is defined but never used  no-unused-vars
+  310:61  warning  'oIgnored' is defined but never used  no-unused-vars
+  375:61  warning  'oIgnored' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\ctx-runs\webapp\ext\NavActions.js
+  56:14  warning  'oError' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\ctx-runs\webapp\shared\base-controller-core.js
+  394:16  warning  'oError' is defined but never used  no-unused-vars
+  406:16  warning  'oError' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\ctx-runs\webapp\shared\http-lang.js
+  54:14  warning  'e' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\ctx-runs\webapp\shared\odata-transport.js
+  63:14  warning  'e' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\ctx-runs\webapp\shared\session-guard.js
+   76:14  warning  'e' is defined but never used    no-unused-vars
+  298:14  warning  'e' is defined but never used    no-unused-vars
+  323:26  error    'XMLHttpRequest' is not defined  no-undef
+  324:26  error    'XMLHttpRequest' is not defined  no-undef
+  326:3   error    'XMLHttpRequest' is not defined  no-undef
+  347:3   error    'XMLHttpRequest' is not defined  no-undef
+  445:8   error    'navigator' is not defined       no-undef
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\ctx-runs\webapp\shared\surface.js
+  52:16  warning  'e' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\ctx-sources\webapp\Component.js
+  251:16  warning  'oError' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\ctx-sources\webapp\controller\App.controller.js
+  140:16  warning  'oErr' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\ctx-sources\webapp\ext\controller\EmptyStates.controller.js
+  112:14  warning  'oIgnored' is defined but never used  no-unused-vars
+  118:14  warning  'oIgnored' is defined but never used  no-unused-vars
+  122:14  warning  'oIgnored' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\ctx-sources\webapp\ext\controller\SourcesListExt.js
+  84:7  warning  'ehDeUmaEntidade' is assigned a value but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\ctx-sources\webapp\ext\controller\SystemsListExt.js
+  113:7  warning  'ehDeUmaEntidade' is assigned a value but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\ctx-sources\webapp\ext\lib\list-helpers.js
+  56:14  warning  'oErr' is defined but never used  no-unused-vars
+  65:14  warning  'oErr' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\ctx-sources\webapp\ext\lib\write.js
+  59:14  warning  'e' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\ctx-sources\webapp\shared\base-controller-core.js
+  394:16  warning  'oError' is defined but never used  no-unused-vars
+  406:16  warning  'oError' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\ctx-sources\webapp\shared\http-lang.js
+  54:14  warning  'e' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\ctx-sources\webapp\shared\odata-transport.js
+  63:14  warning  'e' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\ctx-sources\webapp\shared\session-guard.js
+   76:14  warning  'e' is defined but never used    no-unused-vars
+  298:14  warning  'e' is defined but never used    no-unused-vars
+  323:26  error    'XMLHttpRequest' is not defined  no-undef
+  324:26  error    'XMLHttpRequest' is not defined  no-undef
+  326:3   error    'XMLHttpRequest' is not defined  no-undef
+  347:3   error    'XMLHttpRequest' is not defined  no-undef
+  445:8   error    'navigator' is not defined       no-undef
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\ctx-sources\webapp\shared\surface.js
+  52:16  warning  'e' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\shared\api-error.js
+    1:1   error  'sap' is not defined     no-undef
+  102:22  error  'window' is not defined  no-undef
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\shared\app-url.js
+  34:1   error  'sap' is not defined       no-undef
+  57:23  error  'sap' is not defined       no-undef
+  58:33  error  'sap' is not defined       no-undef
+  62:59  error  'document' is not defined  no-undef
+  63:30  error  'document' is not defined  no-undef
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\shared\base-controller-core.js
+   32:1   error    'sap' is not defined                no-undef
+  244:18  error    'sap' is not defined                no-undef
+  276:9   error    'window' is not defined             no-undef
+  289:30  error    'window' is not defined             no-undef
+  301:33  error    'window' is not defined             no-undef
+  333:26  error    'window' is not defined             no-undef
+  335:7   error    'window' is not defined             no-undef
+  353:7   error    'window' is not defined             no-undef
+  384:7   error    'window' is not defined             no-undef
+  393:16  error    'window' is not defined             no-undef
+  394:16  warning  'oError' is defined but never used  no-unused-vars
+  405:9   error    'window' is not defined             no-undef
+  406:16  warning  'oError' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\shared\date-format.js
+  1:1  error  'sap' is not defined  no-undef
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\shared\http-lang.js
+   1:1   error    'sap' is not defined           no-undef
+  54:14  warning  'e' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\shared\odata-paging.js
+  48:37  error  'sap' is not defined  no-undef
+  48:47  error  'sap' is not defined  no-undef
+  49:5   error  'sap' is not defined  no-undef
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\shared\odata-transport.js
+   1:1   error    'sap' is not defined           no-undef
+  63:14  warning  'e' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\shared\session-guard.js
+   49:7   error    'window' is not defined          no-undef
+   74:20  error    'localStorage' is not defined    no-undef
+   76:14  warning  'e' is defined but never used    no-unused-vars
+  116:20  error    'document' is not defined        no-undef
+  125:17  error    'document' is not defined        no-undef
+  132:17  error    'document' is not defined        no-undef
+  141:18  error    'document' is not defined        no-undef
+  145:20  error    'document' is not defined        no-undef
+  149:19  error    'document' is not defined        no-undef
+  157:7   error    'window' is not defined          no-undef
+  168:9   error    'document' is not defined        no-undef
+  169:7   error    'document' is not defined        no-undef
+  171:7   error    'document' is not defined        no-undef
+  172:9   error    'document' is not defined        no-undef
+  298:14  warning  'e' is defined but never used    no-unused-vars
+  306:24  error    'window' is not defined          no-undef
+  307:3   error    'window' is not defined          no-undef
+  323:26  error    'XMLHttpRequest' is not defined  no-undef
+  324:26  error    'XMLHttpRequest' is not defined  no-undef
+  326:3   error    'XMLHttpRequest' is not defined  no-undef
+  347:3   error    'XMLHttpRequest' is not defined  no-undef
+  361:24  error    'document' is not defined        no-undef
+  372:9   error    'document' is not defined        no-undef
+  373:7   error    'document' is not defined        no-undef
+  403:3   error    'window' is not defined          no-undef
+  415:24  error    'document' is not defined        no-undef
+  426:9   error    'document' is not defined        no-undef
+  427:7   error    'document' is not defined        no-undef
+  429:7   error    'document' is not defined        no-undef
+  430:33  error    'document' is not defined        no-undef
+  442:3   error    'window' is not defined          no-undef
+  443:3   error    'window' is not defined          no-undef
+  445:8   error    'navigator' is not defined       no-undef
+  455:3   error    'window' is not defined          no-undef
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\shared\shell-home-link.js
+  48:1  error  'sap' is not defined  no-undef
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\shared\surface.js
+   1:1   error    'sap' is not defined           no-undef
+  50:13  error    'window' is not defined        no-undef
+  50:27  error    'window' is not defined        no-undef
+  50:48  error    'window' is not defined        no-undef
+  51:17  error    'window' is not defined        no-undef
+  52:16  warning  'e' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\temp\onda6-shell-10040\apps\shared\user-scopes.js
+  1:1  error  'sap' is not defined  no-undef
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\test\integration\test-ai-surface.js
+  113:9   warning  'db' is assigned a value but never used      no-unused-vars
+  114:27  warning  'DELETE' is assigned a value but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\test\lib\test-pack-sync.js
+  215:40  warning  'ruleKey' is defined but never used  no-unused-vars
+
+C:\Users\Vinicius\OneDrive - MAV Soluções\Projetos GIT - MAV\mav-context-engine\test\lib\test-sidecar-lifecycle.js
+  154:23  warning  'r' is defined but never used  no-unused-vars
+
+✖ 258 problems (113 errors, 145 warnings)
+
+
+PROCESS_EXIT=1

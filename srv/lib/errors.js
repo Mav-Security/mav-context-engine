@@ -61,6 +61,8 @@ const MESSAGES = {
   rule_baseline_protected: "Rule '{name}' belongs to a protected baseline and cannot be changed or removed.",
   rule_not_published: "Rule '{rule}' has no published version yet.",
   rule_connector_mismatch: "Rule '{name}' is written for connector '{ruleType}' but matrix '{matrix}' is scoped to '{matrixType}': it would never be evaluated there.",
+  rule_suppression_key_invalid: "Invalid suppression key: {detail}",
+  dry_run_sample_invalid: "Invalid sample for the simulation: {detail}",
 
   // ── Content packs ────────────────────────────────────────────────
   content_pack_not_found: "Content pack '{packId}' does not exist in the catalog.",
@@ -81,6 +83,7 @@ const MESSAGES = {
   // ── Matrizes de regras (ADR-0024) ───────────────────────────────
   matrix_version_not_found: "Version {version} of matrix '{matrix}' not found.",
   matrix_version_conflict: "Another publication of matrix '{matrix}' happened at the same time. Try again.",
+  matrix_not_published: "Matrix '{matrix}' has no published version yet.",
   matrix_managed_composition: "Matrix '{name}' is managed by MAV: {detail}. The operational state (activation, recipients, binding overrides) remains yours — to change the composition, make a copy.",
 
   // ── Extração de evidência (F6 / ADR-0008, ADR-0009) ─────────────
@@ -155,9 +158,10 @@ const MESSAGES = {
 
   // ── Conversa do copiloto (IA-F1c, ADR-0038) ──────────────────────────────
   // Cada frase diz o que NÃO aconteceu, porque é isso que o usuário precisa
-  // saber para agir: nas quatro primeiras nada foi gerado nem cobrado, e a
-  // última (recusa do filtro) viaja no RESULTADO do turno, com 200 — a conversa
-  // continua viva e a próxima pergunta funciona.
+  // saber para agir: escopo inválido e conversa ausente/alheia são recusados
+  // antes de gerar; disputa de turno ou id pode surgir depois da geração, mas
+  // nada desse turno é gravado. Recusa do filtro viaja no RESULTADO com 200:
+  // a conversa continua viva e a próxima pergunta funciona.
   ai_scope_not_found: "The conversation scope points to a {dimension} that does not exist in this tenant ('{id}'). The scope is checked before any AI call, so nothing was generated and nothing was charged. Reload the selectors and open the conversation again.",
   ai_conversation_not_found: "Conversation '{conversation}' does not exist in this tenant. It may have been removed by the retention housekeeper — start a new conversation with the same scope.",
   ai_conversation_forbidden: "Conversation '{conversation}' belongs to another user. Only the owner reads and continues it — start your own conversation with the same scope.",
@@ -199,11 +203,11 @@ function interpolate(template, params) {
  * Monta o envelope de erro { code, status, message }.
  *
  * Resolução da mensagem: `messageOverride` (se informado) > template do
- * BUNDLE no locale da request > template de MESSAGES[code] (pt embutido) > a
+ * BUNDLE no locale da request > template de MESSAGES[code] (inglês) > a
  * própria chave crua. A chave crua na tela é falha VISÍVEL (código sem
  * template registrado) — política deliberada: falha aparente, nunca texto
  * plausível errado. O bundle entra ANTES do mapa porque é ele que carrega o
- * idioma; sem bundle legível, tudo continua saindo em pt daqui.
+ * idioma; sem bundle legível, o fallback sai em inglês daqui (ADR-0032).
  *
  * @param {string} code               chave semântica snake_case (estável)
  * @param {number} [status]           HTTP status; default 400
@@ -373,6 +377,21 @@ function ruleVersionNotFound(rule, versionNo) {
 /** 409 — regra ainda sem publicação (não há snapshot a avaliar/reverter). */
 function ruleNotPublished(rule) {
   return buildError('rule_not_published', 409, { rule });
+}
+
+/** 400 — chave de supressão fora do contrato (o `{detail}` é fragmento, §5.1). */
+function ruleSuppressionKeyInvalid(detail) {
+  return buildError('rule_suppression_key_invalid', 400, { detail });
+}
+
+/** 409 — matriz ainda sem publicação: não há snapshot a simular. */
+function matrixNotPublished(matrix) {
+  return buildError('matrix_not_published', 409, { matrix });
+}
+
+/** 400 — amostra colada da simulação fora do contrato (o `{detail}` é fragmento). */
+function dryRunSampleInvalid(detail) {
+  return buildError('dry_run_sample_invalid', 400, { detail });
 }
 
 /** 403 — regra de baseline protegida por content pack. */
@@ -638,13 +657,11 @@ function aiConversationNotFound(conversation) {
 /**
  * 403 — a conversa é de OUTRO dono (PLAN §3.6).
  *
- * Ler e CONTINUAR são portas diferentes, e hoje as DUAS são só do dono: os três
+ * Ler e CONTINUAR são portas diferentes, e as DUAS são só do dono: os três
  * `before READ` de `/ai` filtram por `createdBy` para todo papel, sem exceção
  * para `Admin`/`TenantAdmin`. Este 403 fecha a de continuar — um turno de
  * terceiro entraria no transcript como se fosse do dono.
  *
- * A mensagem prometia a leitura de auditoria que o serviço não faz; quem a lia
- * pedia a um Admin que "auditasse" pela API o que ninguém lê por ela.
  */
 function aiConversationForbidden(conversation) {
   return buildError('ai_conversation_forbidden', 403, { conversation });
@@ -656,7 +673,9 @@ function aiConversationForbidden(conversation) {
  * `[conversation, seq]` arbitrou a janela residual).
  *
  * Nada fica meio-gravado (a fase de persistência é uma transação atômica). A
- * geração já foi paga — é o custo honesto e raro de dois envios simultâneos, e
+ * geração já foi paga: até quatro chamadas no primeiro turno (planner com uma
+ * retentativa, resposta e título), até três nos seguintes. É o custo raro de
+ * dois envios simultâneos, e
  * a UI evita o caso desabilitando o envio em voo: o erro é o cinto, não o fluxo.
  */
 function aiConversationBusy(conversation) {
@@ -672,7 +691,10 @@ function aiConversationBusy(conversation) {
  * UNIQUE que o guarda é global no tenant (é o que faz o retry do PRIMEIRO turno
  * casar sem `conversationId`), então uma colisão entre dois usuários é possível
  * — e é TERMINAL: enquanto o id não mudar, toda tentativa morre na mesma chave,
- * depois de pagar duas gerações e depositar uma conversa nova. Por isso a frase
+ * `tx0` recusa a chave alheia antes de qualquer geração; uma colisão residual
+ * na persistência pode aparecer depois de pagar até quatro gerações no primeiro
+ * turno ou três nos seguintes. A conversa nova só é depositada se a tx inteira
+ * concluir. Por isso a frase
  * manda gerar um id novo, que é a única saída que existe.
  *
  * O `clientTurnId` no texto é dado do próprio pedido (o cliente o gerou e o
@@ -902,6 +924,7 @@ function tierLimitExceeded(resource, limit, plan) {
 /**
  * Converte o envelope { code, status, message } num Error lançável — para os
  * caminhos SEM `req` (worker/conectores), onde não existe `req.reject`. O
+ * Em handler com `req`, passe o envelope diretamente a `req.reject`.
  * `code` vai junto: quem trata (fila → `lastError`, testes) discrimina por ele.
  * @param {{code: string, status: number, message: string}} envelope
  * @returns {Error & {code: string, status: number}}
@@ -932,6 +955,8 @@ module.exports = {
   ruleNotPublished,
   ruleBaselineProtected,
   ruleConnectorMismatch,
+  ruleSuppressionKeyInvalid,
+  dryRunSampleInvalid,
   contentPackNotFound,
   contentPackInvalid,
   contentPackDeprecated,
@@ -945,6 +970,7 @@ module.exports = {
   destinationWrongConnector,
   matrixVersionNotFound,
   matrixVersionConflict,
+  matrixNotPublished,
   matrixManagedComposition,
   templateManagedImmutable,
   templateInvalid,

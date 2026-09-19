@@ -217,6 +217,22 @@ Cada ETAPA termina com um bloco de validação em duas camadas:
 - [ ] Output esperado **concreto** — valor específico, nunca "sem erros". Ex.: `SELECT campo FROM tabela WHERE id='<uuid>'` retorna `'VALOR'`.
 - [ ] Quando o ambiente do executor não permite (sem `node_modules`, sem banco, sem login na plataforma): registrar `DT-VALIDATION-RUNTIME-PENDING` na tabela de findings com **3 campos obrigatórios**: (1) comando exato, (2) output esperado concreto, (3) bloqueador — o par não pode ser arquivado antes de o operador rodar (§7).
 
+**Sessão autenticada no DEV — obrigatória quando há credencial, sem pedir.** Havendo na conversa credencial de **usuário temporário de DEV**, informada pelo operador agora ou antes, o executor **abre a sessão e exercita o artefato deployado** como parte da validação de runtime, sem perguntar se deve. O mesmo vale quando o operador pede a verificação com outras palavras. A receita executável é a skill [`/sessao-dev`](../../.claude/skills/sessao-dev/SKILL.md); esta seção diz **quando** ela se aplica e **o que** ela tem de provar.
+
+O degrau importa porque são três, e só o terceiro fala do produto:
+
+| Degrau | O que exercita | O que ainda não prova |
+|---|---|---|
+| Bancada com dublês | O código do working tree | Que o deployado é esse código; que o servidor concorda |
+| Sonda no contêiner | O servidor deployado, com autenticação **simulada** | Autorização real; que o artefato servido é o esperado; o caminho do usuário |
+| **Sessão autenticada** | Rota pública, token real, autorização real, **artefato baixado de `dist/`** | **Renderização** |
+
+Com a sessão aberta, a validação inclui, no mínimo: (1) o serviço **recusa** sem token e responde com ele; (2) os dados chegam pelo **mesmo caminho da tela**, não por atalho; (3) os artefatos que o navegador baixaria são comparados com a fonte — paridade de conteúdo, bundles de idioma depois de desescapar, coluna×célula das tabelas e todo caminho de binding da view contra quem o escreve no controller.
+
+**O que a sessão NÃO fecha:** renderização. Nenhum pixel é pintado, e dizer o contrário é falso. A `DT-VALIDATION-RUNTIME-PENDING` de frontend **reduz** de "roteiro inteiro" para "confirmação visual", e o par segue sem arquivar até o operador confirmar (§7).
+
+**Higiene da credencial, sem exceção:** a senha entra por variável de ambiente e **nunca** é escrita em arquivo, nem em log, nem em linha de comando repetida; o token pode ficar em cache no diretório de rascunho durante a bateria e é **apagado no fim**; nada disso entra no repositório. Credencial de DEV é temporária e rotacionável — o que a torna utilizável, não descartável.
+
 **ETAPAs sem efeito observável** (docs, rename, limpeza de comentários, arquivamento):
 
 - [ ] Linha `**Runtime:** n/a (only static)` + 1 frase justificando por que não há caminho observável a validar.
@@ -290,6 +306,8 @@ Corolários para CAP + Postgres (generalizáveis):
 3. Paridade sobre comportamento em runtime (quem chega primeiro, o que é selecionado): grep não basta — exige probe executável. Código lido prova estrutura; só execução prova quem vence a corrida.
 
 ### 6.7 Guardas precisam de teste discriminador
+
+A correspondência entre mutação, caso e desfecho segue [testing.md §6.1](../standards/testing.md#61-correspondência-entre-mutação-e-caso).
 
 Toda guarda introduzida (filtro de tenant, anti-órfão, dedup, fencing) precisa de teste que **falha quando a guarda é removida**. Validação: rodar a suíte com a guarda comentada — pelo menos 1 teste deve falhar; se passa com ou sem, a guarda pode ser dead code. Para guardas críticas, elevar a **prova por mutação**: tabela de mutações (remover predicado, comentar call site, trocar literal) × caso de teste que TEM de falhar, com hash do arquivo conferido após cada revert.
 
@@ -495,7 +513,7 @@ Interromper e devolver ao operador **somente** nestes casos:
 4. **Falha não trivial de validação** — comando do bloco de Validação da etapa (`cds compile`, `node --check`, `npx tsc --noEmit`, `npm test`, grep) falha por causa fora do escopo da etapa ou cuja correção re-decidiria o PLAN.
 5. **Ambiguidade real** — decisão não coberta pelo PROMPT, com 2+ caminhos razoáveis e **nenhum claramente mais conservador**. Existindo caminho conservador claro: tomá-lo e registrar como finding/DT ([DT_GUIDE §1](DT_GUIDE.md)) — sem parar.
 6. **Invenção** — prosseguir exigiria inventar nome, caminho, shape, valor ou endpoint não derivável do PROMPT/PLAN/repo (Diretiva 4).
-7. **Finding crítico** — risco de regressão ou dado incorreto: interromper a etapa e informar antes de continuar ([DT_GUIDE §1](DT_GUIDE.md)).
+7. **Finding crítico** — classificar pelo [DT_GUIDE §1](DT_GUIDE.md), sede da definição e do tratamento: interromper a etapa afetada e informar a decisão necessária antes de continuar. Correções ordinárias seguem o tratamento de finding não crítico; autorizações já dadas continuam válidas.
 8. **Dúvida de fronteira** — shell/tenancy/exposição de serviço ([PLAN_GUIDE §4.1](PLAN_GUIDE.md)) ou categoria MEIO-TERMO do atalho de validação (§5.5): parar e alinhar.
 
 ### 10.3 NÃO PARE PARA

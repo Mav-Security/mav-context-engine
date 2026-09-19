@@ -62,8 +62,9 @@ GET {{ai}}/AiTraces?$filter=findingId eq <uuid-de-um-achado>
 ### 7. Criar conversa com escopo (1º turno — sem `conversation`)
 # O escopo é o TETO do que esta conversa pode enxergar, e congela aqui: os 3
 # campos são opcionais e independentes (nenhum = tenant inteiro). O título da
-# conversa é a 1ª mensagem truncada em 120 chars — sem geração extra.
-# Resposta: conversationId (guarde-o), seq, content, plannerOutcome='DEFAULT'
+# conversa é gerado no 1º turno com AI_CHAT_TITLE_GENERATED (default true);
+# se desligado ou a geração falhar, cai na 1ª mensagem truncada em 120 chars.
+# Resposta: conversationId (guarde-o), title, seq, content, plannerOutcome='DEFAULT'
 # (pergunta sem recorte analítico), replayed=false.
 POST {{ai}}/chat
 Content-Type: application/json
@@ -107,6 +108,8 @@ Accept-Language: pt-BR
 # não ganha linha, `AiTraces` não ganha trace e o metering não se move.
 # A mesma chamada SEM `conversation` também casa (a chave do turno é global):
 # é assim que o retry do 1º turno descobre o conversationId que se perdeu.
+# A leitura de conversa e trace é só do dono, inclusive para Admin/TenantAdmin:
+# os três `before READ` de `/ai` filtram `createdBy` em todo papel.
 POST {{ai}}/chat
 Content-Type: application/json
 Accept-Language: pt-BR
@@ -158,9 +161,10 @@ Accept-Language: pt-BR
 
 # NOTA — desfecho FILTERED: quando o content filter do Orchestration bloqueia,
 # a resposta é 200 com outcome='FILTERED', content=null e code/message
-# preenchidos (ai_content_filtered). Não é erro HTTP: a operação completou e o
+# preenchidos (ai_chat_content_filtered). Não é erro HTTP: a operação completou e o
 # bloqueio fica registrado no Trace Store. Vale para explainFinding E para o
-# chat — no chat, tanto o bloqueio no planner quanto o na resposta.
+# chat quando a resposta é bloqueada. Bloqueio no planner degrada o plano;
+# a geração da resposta ainda pode terminar em OK.
 #
 # NOTA — plannerOutcome: PLANNED (recorte aplicado) | DEFAULT (pergunta sem
 # recorte analítico) | FALLBACK (plano inválido — a resposta sai com o retrato
@@ -177,7 +181,8 @@ Accept-Language: pt-BR
 ### 15. RENOMEAR a conversa — escreve `title` e NADA mais
 # `lastAt` é a chave temporal do expurgo, e a conversa envelhece pelo USO:
 # renomear não é uso. Confira depois no request 12 que `lastAt` não mudou —
-# um rename que a tocasse adiaria o expurgo em 90 dias sem nada acusar.
+# um rename que a tocasse adiaria o expurgo por RETENTION_FINDINGS_DAYS
+# (default 180 dias) sem nada acusar.
 # Vazio → 400 field_required. Acima de 120 NÃO é recusa: é truncado.
 POST {{ai}}/renameConversation
 Content-Type: application/json

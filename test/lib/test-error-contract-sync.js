@@ -25,7 +25,8 @@
 // SEM call site. Ninguém emite, ninguém percebe — o par código+doc está
 // coerente e a condição não existe. Daí a varredura de call sites.
 //
-// ESCOPO: `error.code` apenas. Os 17 fragmentos `detail_*` dos bundles NÃO
+// ESCOPO: código e status das fábricas exportadas; os desfechos FILTERED
+// viajam no resultado bem-sucedido (200). Os fragmentos `detail_*` dos bundles NÃO
 // entram — não são code, não estão em `MESSAGES` (contrato §5.1), e quem os
 // guarda é `test/lib/test-messages.js` (paridade MESSAGES ↔ bundles). Este
 // arquivo guarda MESSAGES ↔ doc §6. Complementares, sem sobreposição.
@@ -36,7 +37,8 @@
 const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
-const { MESSAGES } = require('../../srv/lib/errors.js');
+const errors = require('../../srv/lib/errors.js');
+const { MESSAGES } = errors;
 
 const ROOT = path.resolve(__dirname, '../..');
 const DOC = path.join(ROOT, 'docs/api/00_Contrato_de_Erro.md');
@@ -147,6 +149,25 @@ const documentadas = new Set([...todas].filter((k) => !reservadas.has(k)));
 const implementadas = new Set(Object.keys(MESSAGES));
 const callSites = scanCallSites(jsFiles(SRV), [...implementadas]);
 
+function tableStatuses(region) {
+  const out = new Map();
+  let colunaStatus = -1;
+  for (const linha of region.split(/\r?\n/)) {
+    const colunas = linha.split('|');
+    if (/^\s*Chave/.test(colunas[1] || '')) {
+      colunaStatus = colunas.findIndex(c => /^\s*Status\b/.test(c));
+      continue;
+    }
+    const chave = /^\s*`([a-z][a-z0-9_]*)`\s*$/.exec(colunas[1] || '');
+    const status = /^\s*(\d{3})(?:\s*\([^)]*\))?\s*$/.exec(colunas[colunaStatus] || '');
+    if (chave && status) {
+      if (!out.has(chave[1])) out.set(chave[1], new Set());
+      out.get(chave[1]).add(Number(status[1]));
+    }
+  }
+  return out;
+}
+
 console.log(`     ${implementadas.size} implementadas · ${documentadas.size} documentadas · `
   + `${reservadas.size} reservadas (§6.3) · doc com ${linhasDoc} linhas`);
 
@@ -188,6 +209,36 @@ check('todo código implementado tem ao menos 1 call site em srv/ (fora de error
 });
 
 // ── DISCRIMINADORES ──────────────────────────────────────────────────────────
+
+check('TC-GC-3: CODE e STATUS de cada fábrica exportada casam com §6', () => {
+  const statuses = tableStatuses(regiao);
+  let conferidas = 0;
+  for (const chave of implementadas) {
+    const fabrica = errors[camel(chave)];
+    if (typeof fabrica !== 'function') continue;
+    const erro = fabrica('sonda', 'sonda', 'sonda', 'sonda');
+    assert.strictEqual(erro.code, chave, `${camel(chave)} emite outro code`);
+    assert.ok(statuses.get(chave)?.has(erro.status), `${chave}: ${erro.status} diverge do contrato`);
+    conferidas++;
+  }
+  assert.ok(conferidas >= 50, `${conferidas} fábricas — piso 50`);
+  assert.deepStrictEqual([...implementadas].filter(k => typeof errors[camel(k)] !== 'function').sort(),
+    ['ai_chat_content_filtered', 'ai_content_filtered'], 'chave sem fábrica e sem desfecho conferido');
+  const { respostaDe } = require('../../srv/ai-service.js')._testables;
+  const resultados = [respostaDe({ outcome: 'FILTERED', finding_ID: 'sonda' }, { cached: false })];
+  assert.deepStrictEqual([...statuses.get('ai_chat_content_filtered')], [200]);
+  for (const resultado of resultados) {
+    assert.deepStrictEqual([...statuses.get(resultado.code)], [200], `${resultado.code}: desfecho deve ser 200`);
+    assert.strictEqual(resultado.outcome, 'FILTERED');
+    assert.ok(!Object.hasOwn(resultado, 'status'), 'resultado normal não é envelope de rejeição');
+  }
+});
+
+check('DISCRIMINADOR: status lê a coluna correta e distingue 200 de 422', () => {
+  const statuses = tableStatuses('| Chave | Uso | Status | Params |\n| `filtrado` | menciona 422 na explicação | 200 (no resultado) | — |');
+  assert.deepStrictEqual([...statuses.get('filtrado')], [200]);
+  assert.ok(!statuses.get('filtrado').has(422));
+});
 
 check('DISCRIMINADOR: tableCodes lê a 1ª COLUNA, nunca menção em prosa', () => {
   const sintetico = [

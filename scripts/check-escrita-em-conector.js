@@ -97,6 +97,7 @@ function verificar(m) {
 }
 
 const ITEM = (extra) => ({ rel: 'srv/connectors/x.js', linha: 1, forma: 'verbo HTTP', o_que: 'POST', isento: false, ...extra });
+const fonteFixture = (src) => ({ arquivos: [], itens: escritasDe(semComentarios(src)).map((e) => ITEM(e)) });
 
 const guarda = criarGuarda({
   nome: 'check-escrita-em-conector',
@@ -108,10 +109,10 @@ const guarda = criarGuarda({
   sumario: (m) => `${m.arquivos.length} conector(es), ${m.itens.length} escrita(s) encontrada(s)`,
   ok: 'nenhuma escrita de conector fora da isenção declarada',
   casos: [
-    { nome: 'verbo HTTP de escrita literal é acusado', modelo: { arquivos: [], itens: [ITEM({})] }, espera: 'acusa' },
+    { nome: 'verbo HTTP de escrita literal é acusado', modelo: fonteFixture('fetch(url, { method: "POST" });'), espera: 'acusa' },
     {
       nome: 'chamada de SDK que grava é acusada (o que a regex de `method:` não via)',
-      modelo: { arquivos: [], itens: [ITEM({ forma: 'chamada de SDK', o_que: 'putStream' })] },
+      modelo: fonteFixture('store.putStream(key, stream);'),
       espera: 'acusa',
     },
     {
@@ -119,7 +120,7 @@ const guarda = criarGuarda({
       modelo: { arquivos: [], itens: [ITEM({ forma: 'chamada de SDK', o_que: 'putStream', isento: true })] },
       espera: 'limpo',
     },
-    { nome: 'controle: conector só de leitura', modelo: { arquivos: [], itens: [] }, espera: 'limpo' },
+    { nome: 'controle: conector só de leitura', modelo: fonteFixture('fetch(url, { method: "GET" }); // store.putStream(k,s)'), espera: 'limpo' },
   ],
 });
 
