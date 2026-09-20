@@ -1,0 +1,105 @@
+== LINHA DE BASE (sem mutação)
+   VERDE  node test/lib/test-metering.js  exit=0  (0.6s)
+   VERDE  node test/lib/test-credit.js  exit=0  (0.9s)
+
+== M-MET-1 (TC-MET-1) — srv/worker/loop.js: remover o emit de jobRuns em runJob
+   caso alvo : TC-MET-1   comando: node test/lib/test-metering.js
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-MET-1: fronteira de job — sucesso apura jobRuns e jobMillis DEPOIS do fecho; nada no banco antes do flush: jobRuns/X +1 não emitido
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=0a1ebdb64e837f9e  srv/worker/loop.js
+
+== M-MET-2 (TC-MET-2) — srv/worker/loop.js: emitir jobRuns também no ramo lost
+   caso alvo : TC-MET-2   comando: node test/lib/test-metering.js
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-MET-2: fronteira de job — falha do executor e posse perdida NÃO apuram: nada pode ser apurado em falha/lost — emitiu [{"tenant":"t1","metric":"jobRuns","dimension":"Y","units":1}]
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=0a1ebdb64e837f9e  srv/worker/loop.js
+
+== M-MET-3 (TC-MET-1/2) — srv/worker/loop.js: apurar ANTES do queue.complete (emit antes do fecho comitado)
+   caso alvo : TC-MET-1 (ordem) e TC-MET-2 (lost)   comando: node test/lib/test-metering.js
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-MET-1: fronteira de job — sucesso apura jobRuns e jobMillis DEPOIS do fecho; nada no banco antes do flush: a apuração tem de vir DEPOIS do fecho comitado
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=0a1ebdb64e837f9e  srv/worker/loop.js
+
+== M-MET-4 (TC-MET-4) — srv/connectors/ingest.js: ingest declara events.length (recebidos) em vez de inserted
+   caso alvo : TC-MET-4   comando: node test/lib/test-metering.js
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-MET-4: INGEST real declara `inserted` (3 novos + 2 replays deduplicados) — e fonte desligada não declara: INGEST tem de declarar SÓ os inseridos — veio {"usage":{"ingestedEvents":5}}
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=ad36a8a9e0f25f96  srv/connectors/ingest.js
+
+== M-MET-5 (TC-MET-5) — srv/worker/loop.js: policyTick emite também no catch
+   caso alvo : TC-MET-5   comando: node test/lib/test-metering.js
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-MET-5: fronteira de política — só o sucesso apura policyRuns/policyMillis; falha fica no summary: política que lançou não pode apurar
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=0a1ebdb64e837f9e  srv/worker/loop.js
+
+== M-MET-6 (TC-MET-6) — srv/lib/metering/index.js: flush não devolve as linhas ao acumulador quando withTenant lança
+   caso alvo : TC-MET-6   comando: node test/lib/test-metering.js
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-MET-6: emit/flush — chave por período, agregação, tx por tenant, retentativa sem duplicar: falha de tx tem de avisar
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=57391c6fc0246537  srv/lib/metering/index.js
+
+== M-MET-7 (TC-MET-7) — srv/lib/metering/channel.js: channel.express ignora o status (emite em 4xx/5xx)
+   caso alvo : TC-MET-7   comando: node test/lib/test-metering.js
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-MET-7: canal express — 2xx com tenant apura channelCalls/PUSH; 4xx e sem tenant não; canal fora do registry lança: só o 202 com tenant apura
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=bf25ce9270a55f48  srv/lib/metering/channel.js
+
+== M-MET-8 (TC-MET-8) — srv/lib/metering/channel.js: channel.odata emite sem testar system-user (humano paga por chamada)
+   caso alvo : TC-MET-8   comando: node test/lib/test-metering.js
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-MET-8: canal OData — só system-user e só no succeeded apura channelCalls/API: só o técnico que concluiu apura
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=bf25ce9270a55f48  srv/lib/metering/channel.js
+
+== M-MET-9 (TC-MET-9) — srv/lib/metering/occupancy.js: sample engole qualquer erro do INSERT como skipped
+   caso alvo : TC-MET-9   comando: node test/lib/test-metering.js
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-MET-9: amostra diária arbitrada pela UNIQUE — 2º tick do dia é skipped; dia seguinte amostra de novo; erro que não é UNIQUE propaga: Missing expected rejection: erro que NÃO é UNIQUE não pode virar skipped
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=7a550a1de137f354  srv/lib/metering/occupancy.js
+
+== M-MET-10 (TC-MET-10) — srv/connectors/scan.js: bumpCounter( plantado no fecho de scan.js
+   caso alvo : TC-MET-10   comando: node test/lib/test-metering.js
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-MET-10 [proibitivo]: ninguém fora de srv/lib/metering/ escreve ConsumptionCounters — com autoprova: escritor de contador fora do módulo
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=3226afb91f122756  srv/connectors/scan.js
+
+== M-MET-11 (TC-MET-11) — srv/lib/metering/index.js: flush abre UMA withTenant (a do 1º tenant) para todas as linhas
+   caso alvo : TC-MET-11   comando: node test/lib/test-metering.js
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-MET-11: isolamento de tenant — uma withTenant por tenant, cada uma só com as suas linhas: uma transação por tenant, nem mais nem menos
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=57391c6fc0246537  srv/lib/metering/index.js
+
+== M-MET-12 (TC-MET-12) — srv/lib/credit.js: statement põe linha de peso 0 em lines
+   caso alvo : TC-MET-12   comando: node test/lib/test-metering.js
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-MET-12: extrato — lines (cobrado, com weight/per) × included (peso 0); dimensão desconhecida cai no padrão; métrica desconhecida sai com WARN: kind sem linha na tarifa cai no padrão 0 e vai a included
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=776e07980b8c4a07  srv/lib/credit.js
+
+== M-CRD-10a (TC-CRD-10) — srv/lib/credit-weights.js: remover INGEST de WEIGHTS.jobRuns.byDimension (kind registrado sem linha na tarifa)
+   caso alvo : TC-CRD-10 (a)   comando: node test/lib/test-credit.js
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-CRD-10 [v2]: paridade ESTRUTURAL registry × tarifa nos dois sentidos, toda métrica emitida tem peso, toda linha do extrato traz weight/per da tarifa — com autoprova: kinds registrados × byDimension de jobRuns
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=ba51dce03338fe71  srv/lib/credit-weights.js
+
+== M-CRD-10b (TC-CRD-10) — srv/lib/credit.js: statement deixa de preencher per na linha
+   caso alvo : TC-CRD-10 (d)   comando: node test/lib/test-credit.js
+   exit      : 1  → DERRUBOU
+   saída     : FAIL  TC-CRD-10 [v2]: paridade ESTRUTURAL registry × tarifa nos dois sentidos, toda métrica emitida tem peso, toda linha do extrato traz weight/per da tarifa — com autoprova: linha aiTokens/ sem weight/per numéricos
+   reversão  : OK (idêntico ao backup, sem marcador)  sha=776e07980b8c4a07  srv/lib/credit.js
+
+== RESUMO
+OK   M-MET-1 TC-MET-1 TC-MET-1                                 exit=1    remover o emit de jobRuns em runJob
+OK   M-MET-2 TC-MET-2 TC-MET-2                                 exit=1    emitir jobRuns também no ramo lost
+OK   M-MET-3 TC-MET-1/2 TC-MET-1 (ordem) e TC-MET-2 (lost)       exit=1    apurar ANTES do queue.complete (emit antes do fecho comitado)
+OK   M-MET-4 TC-MET-4 TC-MET-4                                 exit=1    ingest declara events.length (recebidos) em vez de inserted
+OK   M-MET-5 TC-MET-5 TC-MET-5                                 exit=1    policyTick emite também no catch
+OK   M-MET-6 TC-MET-6 TC-MET-6                                 exit=1    flush não devolve as linhas ao acumulador quando withTenant lança
+OK   M-MET-7 TC-MET-7 TC-MET-7                                 exit=1    channel.express ignora o status (emite em 4xx/5xx)
+OK   M-MET-8 TC-MET-8 TC-MET-8                                 exit=1    channel.odata emite sem testar system-user (humano paga por chamada)
+OK   M-MET-9 TC-MET-9 TC-MET-9                                 exit=1    sample engole qualquer erro do INSERT como skipped
+OK   M-MET-10 TC-MET-10 TC-MET-10                                exit=1    bumpCounter( plantado no fecho de scan.js
+OK   M-MET-11 TC-MET-11 TC-MET-11                                exit=1    flush abre UMA withTenant (a do 1º tenant) para todas as linhas
+OK   M-MET-12 TC-MET-12 TC-MET-12                                exit=1    statement põe linha de peso 0 em lines
+OK   M-CRD-10a TC-CRD-10 TC-CRD-10 (a)                            exit=1    remover INGEST de WEIGHTS.jobRuns.byDimension (kind registrado sem linha na tarifa)
+OK   M-CRD-10b TC-CRD-10 TC-CRD-10 (d)                            exit=1    statement deixa de preencher per na linha
+
+14 mutação(ões); 0 não derrubaram o caso nomeado.

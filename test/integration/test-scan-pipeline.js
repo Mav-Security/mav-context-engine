@@ -139,7 +139,7 @@ const silent = { info: () => {}, warn: () => {}, error: () => {} };
   const readSource = (ID) => db.run(SELECT.one.from(SOURCES).where({ ID }));
 
   // ── Registro real do boot (call site da F4 sobre o registry da F3) ───────
-  await check('registerAll: executores SCAN/DIGEST/EXPORT/RETENTION/ARCHIVE e as 7 políticas do boot registrados', async () => {
+  await check('registerAll: executores SCAN/INGEST/DIGEST/EXPORT/RETENTION/ARCHIVE e as 9 políticas do boot registrados', async () => {
     executors._reset(); policies._reset();
     require('../../srv/connectors/index.js').registerAll();
     assert.strictEqual(typeof executors.get('SCAN'), 'function', 'SCAN ausente do registry');
@@ -147,11 +147,13 @@ const silent = { info: () => {}, warn: () => {}, error: () => {} };
     // `storage-janitor` — ÚNICO apagador do Object Store (P7); a F4c, o
     // `silence-watchdog` — quem transforma fonte muda em evento; a F6b, o
     // `archive-schedule` — sem ele nenhuma janela vira arquivo e o expurgo de
-    // `Events` fica bloqueado para sempre pelo archive-before-purge. Sem esta
-    // lista NOMINAL, apagar o registro de qualquer política deixaria a suíte
-    // VERDE com o housekeeping correspondente desligado (guarda E call site).
+    // `Events` fica bloqueado para sempre pelo archive-before-purge; a apuração
+    // (ADR-0040), o `usage-sampler` — sem ele nenhuma ocupação é amostrada e o
+    // extrato nunca mostra `recordDays`. Sem esta lista NOMINAL, apagar o
+    // registro de qualquer política deixaria a suíte VERDE com o housekeeping
+    // correspondente desligado (guarda E call site).
     assert.deepStrictEqual(policies.all().map(([n]) => n).sort(),
-      ['archive-schedule', 'credit-watch', 'digest-schedule', 'pack-sync', 'retention-schedule', 'scan-recovery', 'silence-watchdog', 'storage-janitor']);
+      ['archive-schedule', 'credit-watch', 'digest-schedule', 'pack-sync', 'retention-schedule', 'scan-recovery', 'silence-watchdog', 'storage-janitor', 'usage-sampler']);
     assert.strictEqual(typeof executors.get('DIGEST'), 'function', 'DIGEST ausente do registry');
     // F6: sem o executor registrado, todo job EXPORT morre sem dono e nenhuma
     // extração jamais materializa artefato — com as guardas do exporter verdes.

@@ -121,6 +121,12 @@ async function executor(job, ctx, overrides) {
     `inserted=${inserted} deduped=${deduped} ` +
     `classified=${classified?.scanned ?? 0} matched=${classified?.matched ?? 0} suppressed=${classified?.suppressed ?? 0}`
   );
+
+  // MEDIÇÃO (ADR-0040 r.2) — o MESMO número que o SCAN declara: evento NOVO
+  // (replay do broker deduplicado não conta). Rodou em produção desde a F4b sem
+  // somar nada — a omissão que a apuração por fronteira existe para tornar
+  // impossível: a fronteira grava isto só se o job concluir.
+  return { usage: { ingestedEvents: inserted } };
 }
 
 module.exports = { executor,};

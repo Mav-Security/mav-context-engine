@@ -60,11 +60,12 @@ const ROOT = path.resolve(__dirname, '../..');
 
 // `exceljs` e o SDK do S3 são dependências instaláveis: ausentes ⇒ SKIP de
 // AMBIENTE (§2 do testing.md). Erro vindo dos NOSSOS módulos é defeito e sobe.
-let ExcelJS, storage, exporter, excel, janitor, queue;
+let ExcelJS, storage, exporter, excel, janitor, queue, metering;
 try {
   ExcelJS = require('exceljs');
   storage = require('../../srv/lib/tenant-storage.js');
   exporter = require('../../srv/lib/extract/exporter.js');
+  metering = require('../../srv/lib/metering/index.js');
   excel = require('../../srv/lib/extract/excel.js');
   janitor = require('../../srv/lib/extract/janitor.js');
   queue = require('../../srv/lib/job-queue.js');
@@ -373,8 +374,18 @@ async function comEnv(vars, fn) {
     const job = await queue.claim(db, { owner: OWNER, leaseSeconds: 120, kinds: ['EXPORT'], logger: silent });
     assert.ok(job, 'nenhum job EXPORT elegível na fila');
     try {
-      await exporter.executor(job, { db: ctxDb || db, tenant: TENANT, logger: silent, ...ctx }, execDeps(deps));
-      await queue.complete(db, { ID: job.ID, owner: OWNER, logger: silent });
+      const resultado = await exporter.executor(job, { db: ctxDb || db, tenant: TENANT, logger: silent, ...ctx }, execDeps(deps));
+      const ok = await queue.complete(db, { ID: job.ID, owner: OWNER, logger: silent });
+      // A FRONTEIRA (ADR-0040), no contrato de `srv/worker/loop.js#runJob`: só o
+      // fecho comitado apura a run e o que o executor DECLAROU; o flush grava
+      // no mesmo db da suíte. A fronteira em si é provada por TC-MET-1..3 —
+      // aqui ela é emulada para que o contador siga sendo o oráculo do caso.
+      job.usage = resultado && resultado.usage;
+      if (ok) {
+        metering.emit({ tenant: TENANT, metric: 'jobRuns', dimension: job.kind, units: 1 });
+        for (const [metric, units] of Object.entries(job.usage || {})) metering.emit({ tenant: TENANT, metric, units });
+        await metering.flush({ withTenant: (_t, fn) => fn(db), logger: silent });
+      }
     } catch (e) {
       await queue.fail(db, {
         ID: job.ID, owner: OWNER, error: e,
@@ -389,9 +400,9 @@ async function comEnv(vars, fn) {
   const readRegistry = (extractionId) => db.run(
     SELECT.from(REGISTRY).where({ extraction_ID: extractionId }).orderBy('artifactType asc', 'part asc')
   );
-  const counter = async (metric) => {
+  const counter = async (metric, dimension = '') => {
     const period = new Date().toISOString().slice(0, 7);
-    const row = await db.run(SELECT.one.from(COUNTERS).columns('value').where({ period, metric }));
+    const row = await db.run(SELECT.one.from(COUNTERS).columns('value').where({ period, metric, dimension }));
     return Number(row?.value ?? 0);
   };
 
@@ -517,12 +528,14 @@ async function comEnv(vars, fn) {
     assert.deepStrictEqual(data[3].slice(3, 6).map(cel), ['', '', ''],
       'evento SEM achado deveria entrar com as colunas de detecção vazias');
 
-    // P8: o contador nasce com consumidor real — 2 execuções e a soma do que
-    // sobreviveu ao fecho.
-    assert.strictEqual(await counter('exportRuns'), 2, 'exportRuns não contou as duas execuções');
+    // ADR-0040: a run é da FRONTEIRA (`jobRuns/EXPORT`, emulada em `runExport`
+    // com o contrato de `loop.js`) e os bytes são DECLARADOS pelo executor —
+    // 2 execuções e a soma do que sobreviveu ao fecho.
+    assert.strictEqual(await counter('jobRuns', 'EXPORT'), 2, 'jobRuns/EXPORT não contou as duas execuções');
     const stored = await db.run(SELECT.from(REGISTRY).columns('sizeBytes').where({ status: 'STORED' }));
     const soma = stored.reduce((acc, o) => acc + Number(o.sizeBytes || 0), 0);
     assert.strictEqual(await counter('storageBytes'), soma, 'storageBytes ≠ soma dos objetos armazenados');
+    assert.strictEqual(await counter('exportRuns'), 0, 'a métrica legada exportRuns não pode voltar a ser somada');
   });
 
   await check('getDownloadUrl: URL assinada do REGISTRO + 1 linha de trilha por emissão (ADR-0008)', async () => {
@@ -1225,7 +1238,8 @@ async function comEnv(vars, fn) {
 
     const r = await readExtraction(x.ID);
     assert.notStrictEqual(r.status, 'COMPLETED', 'run abandonado pelo worker fechou a extração assim mesmo');
-    assert.strictEqual(await counter('exportRuns'), 0, 'run abandonado cobrou uma execução');
+    assert.strictEqual(await counter('jobRuns', 'EXPORT'), 0, 'run abandonado cobrou uma execução');
+    assert.strictEqual(await counter('storageBytes'), 0, 'run abandonado declarou bytes');
     const objetos = await readRegistry(x.ID);
     assert.ok(objetos.length > 0 && objetos.every((o) => o.status === 'PENDING'),
       'run abortado deixou registro STORED — artefato truncado anunciado como completo');
@@ -1236,9 +1250,10 @@ async function comEnv(vars, fn) {
     const sourceId = await seedSource('fonte-fecho');
     for (let i = 1; i <= 4; i++) await seedEvent(sourceId, i);
     const x = await call('requestExtraction', { source: sourceId, windowFrom: WINDOW_FROM, windowTo: WINDOW_TO });
-    await runExport();
-    assert.strictEqual(await counter('exportRuns'), 1, 'fixture: o run autoritativo deveria ter contado 1');
+    const autoritativo = await runExport();
+    assert.strictEqual(await counter('jobRuns', 'EXPORT'), 1, 'fixture: o run autoritativo deveria ter contado 1');
     const bytes = await counter('storageBytes');
+    assert.ok(autoritativo.usage && autoritativo.usage.storageBytes === bytes, 'fixture: o autoritativo declarou os bytes que o flush gravou');
 
     // O run que o worker abandonou foi solto ANTES do fecho do autoritativo e só
     // chega ao fim agora: encontra a extração já COMPLETED. `status != COMPLETED`
@@ -1251,12 +1266,16 @@ async function comEnv(vars, fn) {
       await db.run(UPDATE(EXTRACTIONS).set({ status: 'COMPLETED', eventCount: 99 }).where({ ID: x.ID }));
       return page;
     };
-    await runExport({ deps: { readEvents: fechaPorFora } });
+    const tardio = await runExport({ deps: { readEvents: fechaPorFora } });
 
     const r = await readExtraction(x.ID);
     assert.strictEqual(r.status, 'COMPLETED');
     assert.strictEqual(Number(r.eventCount), 99, 'o run atrasado sobrescreveu o fecho do run autoritativo');
-    assert.strictEqual(await counter('exportRuns'), 1, 'o run atrasado cobrou uma 2ª execução do MESMO pedido');
+    // ADR-0040 r.2: o run que encontra a extração já COMPLETED não DECLARA nada
+    // — sem `usage`, a fronteira não tem bytes para cobrar de novo. (A run em si
+    // é apurada pela fronteira só se o fecho da FILA vencer o fencing; no
+    // worker real o run abandonado perdeu a posse e sai `lost` — TC-MET-2.)
+    assert.strictEqual(tardio.usage, undefined, 'o run atrasado declarou consumo de um pedido já fechado');
     assert.strictEqual(await counter('storageBytes'), bytes, 'o run atrasado somou os bytes de novo');
   });
 

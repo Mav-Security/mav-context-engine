@@ -179,7 +179,7 @@ Esta seção é o **mapa de roteamento**: ache a linha cuja pergunta é a sua e 
 | **UI** | Onde os apps de interface vivem e como são entregues? | [0002](adr/ADR-0002-apps-ui5-em-shell-separado.md) |
 | | Por onde o usuário entra no produto? | [0013](adr/ADR-0013-ui-hibrida-work-zone.md) |
 | **Comercial e conteúdo** | Em que unidade o cliente compra e o que ela cobre? | [0021](adr/ADR-0021-unidade-comercial-credito-unico.md) |
-| | Onde o consumo é apurado e o que decide se ele é cobrado? | [0040](adr/ADR-0040-apuracao-de-consumo-nas-fronteiras-de-execucao.md) *(Proposta)* |
+| | Onde o consumo é apurado e o que decide se ele é cobrado? | [0040](adr/ADR-0040-apuracao-de-consumo-nas-fronteiras-de-execucao.md) |
 | | Como conteúdo pronto da MAV chega e se atualiza no tenant? | [0022](adr/ADR-0022-content-packs-built-in-sync-e-copia.md) |
 | **Operação** | Como o provider opera sem console próprio? | [0007](adr/ADR-0007-operacao-provider-sem-servico-interno.md) |
 | | Onde fica a trilha oficial e como dado pessoal é tratado? | [0018](adr/ADR-0018-auditoria-via-cap-audit-logging.md) |

@@ -16,12 +16,15 @@ Severidades: `🔴 Alta` · `🟠 Média` · `🟢 Baixa` · `⚪ n/d`. Áreas e
 
 ---
 
-## 1. ✅ Acionável agora — 59 DTs
+## 1. ✅ Acionável agora — 66 DTs
 
 > Estas são de quem chega: nenhuma depende de decisão de terceiro nem de evento futuro. Ordenar da mais crítica para a menos.
 
 | DT | Sev | § | Área | Descrição |
 |---|---|---|---|---|
+| DT-VALIDATION-RUNTIME-PENDING-16 | 🟠 Média | [§29](DIVIDA_TECNICA_CONSOLIDADA.md#29--apuração-transversal-de-consumo-prompt_ctx_medicao_transversal) | Validação de runtime / ctx-admin | Elo 6 da cadeia da apuração: a tela do `ctx-admin` com o extrato v2 (coluna Regra, rótulo por dimensão, painel "Incluído na assinatura") precisa de confirmação visual do operador no DEV; elos 1–5 provados pelo probe. O par fica em `docs/work/` até ela fechar |
+| DT-CTX-CANAL-API-CLIENTE-TECNICO-01 | 🟠 Média | [§29](DIVIDA_TECNICA_CONSOLIDADA.md#29--apuração-transversal-de-consumo-prompt_ctx_medicao_transversal) | Canal / autorização | A fronteira apura `channelCalls/API` para `system-user`, mas o token client-credentials da instância não tem papel (`$metadata → 403`; `xs-security.json` sem `authorities`) — decisão de como autorizar o cliente técnico; gatilho: primeiro integrador ou adaptador MCP/A2A |
+| DT-CTX-ENGINES-NODE-SQLITE-01 | 🟢 Baixa | [§29](DIVIDA_TECNICA_CONSOLIDADA.md#29--apuração-transversal-de-consumo-prompt_ctx_medicao_transversal) | Toolchain | `engines.node >=20` aceita um Node em que `@cap-js/sqlite` não carrega `node:sqlite` (precisa ≥ 22.13): 30 suítes `cds.test` mortas em vez de uma recusa do npm; alinhar `engines` ao plugin |
 | DT-GIT-PREREQ-MOTOR-E1 | 🔴 Alta | [§28](DIVIDA_TECNICA_CONSOLIDADA.md#28--integração-das-entregas-do-motor-agnóstico) | Integração | E1 e E2 do motor agnóstico vivem no working tree, não na main (`git blame` → `00000000 Not Committed Yet`; 4 arquivos untracked). As duas editam os mesmos blocos e o DEV já está deployado com elas. Fecha quando o operador integrar — git é ato dele. |
 | DT-CTX-RULES-CARGA-CONCORRENTE-01 | 🔴 Alta | [§tela](DIVIDA_TECNICA_CONSOLIDADA.md#tela-dt-ctx-rules-carga-concorrente-01--publicar-ou-excluir-pode-agir-sobre-outra-regra) | Frontend / ctx-rules | `_load()` não carrega marca de geração: navegar de A para B com rede lenta deixa duas cargas em voo e a última a chegar vence, podendo ser a de A. A confirmação de excluir nomeia o que está no modelo e a chamada usa `_ruleId` — a tela pergunta por A e o servidor apaga B. Achado na revisão adversarial de 2026-09-18; **pré-existente** |
 | DT-CTX-VOCABULARIO-POR-CONECTOR-01 | 🟠 Média | [§27](DIVIDA_TECNICA_CONSOLIDADA.md#27--compatibilidade-do-catálogo-sentinel) | Adaptadores / conteúdo | O mapper CF não produz `isSystemUser`; falta enriquecimento para a variante e diagnóstico da cobertura de dados. Resolver por contrato/conformidade do produtor e simulação contextual, mantendo o motor agnóstico. Master E1/E4/E5 proposto. |

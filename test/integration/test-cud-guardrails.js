@@ -671,8 +671,16 @@ const codeOf = (e) => String(e?.code ?? e?.error?.code ?? e?.reason?.code);
     const audit = await cds.connect.to('audit-log');
     const TEN = 't-aud';
     const contador = async () => Number((await db.tx({ tenant: TEN }, (tx) =>
-      tx.run(cds.ql.SELECT.one.from('mav.context.ConsumptionCounters').columns('value').where({ metric: 'auditRecords' }))))?.value ?? 0);
-    const flush = () => new Promise((r) => setTimeout(r, 800));
+      tx.run(cds.ql.SELECT.one.from('mav.context.ConsumptionCounters').columns('value').where({ metric: 'auditRecords', dimension: '' }))))?.value ?? 0);
+    // ADR-0040 r.7: o observador DECLARA ao acumulador (depois do flush da
+    // outbox); quem grava é o flush do módulo de apuração, em transação própria
+    // por tenant — aqui invocado explicitamente, no db da suíte, em vez de
+    // esperar o relógio de METER_FLUSH_MS.
+    const metering = require(path.join(ROOT, 'srv/lib/metering/index.js'));
+    const flush = async () => {
+      await new Promise((r) => setTimeout(r, 300));   // o setImmediate do observador, depois do flush da outbox
+      await metering.flush({ withTenant: (t, fn) => db.tx({ tenant: t }, (tx) => fn(tx)), logger: { warn() {} } });
+    };
 
     const antes = await contador();
     // 3 emissões na MESMA requisição → UMA escrita de +3, não três de +1.
@@ -821,11 +829,13 @@ const codeOf = (e) => String(e?.code ?? e?.error?.code ?? e?.reason?.code);
       new Date().getUTCFullYear(), new Date().getUTCMonth() - 1, 15
     )).toISOString().slice(0, 7);
 
+    // Tarifa 2.0.0 (ADR-0040): a run é `jobRuns` com o kind como DIMENSÃO —
+    // SCAN pesa 1, EXPORT pesa 5, os mesmos valores de `scanRuns`/`exportRuns`.
     await db.tx({ tenant: TEN }, (tx) => tx.run(cds.ql.INSERT.into('mav.context.ConsumptionCounters').entries([
-      { period: mesCorrente, metric: 'scanRuns', value: 10 },        // 10 créditos
-      { period: mesCorrente, metric: 'ingestedEvents', value: 500 }, // 5
-      { period: mesCorrente, metric: 'exportRuns', value: 2 },       // 10
-      { period: mesAnterior, metric: 'scanRuns', value: 40 },        // 40 créditos — NÃO entram no mês
+      { period: mesCorrente, metric: 'jobRuns', dimension: 'SCAN', value: 10 },     // 10 créditos
+      { period: mesCorrente, metric: 'ingestedEvents', dimension: '', value: 500 }, // 5
+      { period: mesCorrente, metric: 'jobRuns', dimension: 'EXPORT', value: 2 },    // 10
+      { period: mesAnterior, metric: 'jobRuns', dimension: 'SCAN', value: 40 },     // 40 créditos — NÃO entram no mês
     ])));
 
     const s = await srv.tx({ tenant: TEN, user: new cds.User.Privileged() }, (tx) => tx.send('getCreditStatement', {}));
@@ -839,11 +849,14 @@ const codeOf = (e) => String(e?.code ?? e?.error?.code ?? e?.reason?.code);
     assert.ok(grupos.has('PLATFORM') && grupos.has('AI'), `decomposição incompleta: ${[...grupos]}`);
     // A decomposição é ACUMULADA (todos os períodos), ao contrário do
     // `monthDebit`: os 40 do mês anterior aparecem aqui e não lá.
-    const scan = s.lines.find((l) => l.metric === 'scanRuns');
+    const scan = s.lines.find((l) => l.metric === 'jobRuns' && l.dimension === 'SCAN');
     assert.strictEqual(Number(scan.units), 50,
       `a decomposição acumula todos os períodos (10+40) — veio ${scan && scan.units}`);
+    assert.strictEqual(Number(scan.weight), 1, 'a linha traz o peso EFETIVO da tarifa (weightOf jobRuns/SCAN = 1)');
+    assert.strictEqual(Number(scan.per), 1, 'a linha traz o lote da tarifa');
     const ai = s.lines.find((l) => l.metric === 'aiTokens');
-    assert.strictEqual(Number(ai.units), 0, 'a linha de IA deveria sair zerada até a IA-F0');
+    assert.strictEqual(Number(ai.units), 0, 'a linha de IA sai zerada quando não há consumo de IA');
+    assert.ok(Array.isArray(s.included), 'o extrato v2 devolve included[] (apurado com peso zero)');
 
     // limpeza
     credit._clearCache();

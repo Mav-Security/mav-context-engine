@@ -59,16 +59,20 @@ Quando uma DT é **resolvida**:
 | [§25](#25--m6-packs-de-audit-log-por-área-prompt_ctx_packs_auditlog_por_area) | M6: packs de Audit Log por área (PROMPT_CTX_PACKS_AUDITLOG_POR_AREA) | ativa | 9 |
 | [§26](#26--revisão-de-módulos-de-maior-risco-plan_revisao_modulos_de_maior_risco) | Revisão de módulos de maior risco (PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO) | ativa | 15 |
 
-**Total: 62 DTs ativas** nas seções acima. Este número é **conferível**, e as três contagens têm de fechar entre si:
+| [§27](#27--compatibilidade-do-catálogo-sentinel) | Compatibilidade do catálogo SENTINEL | ativa | 1 |
+| [§28](#28--integração-das-entregas-do-motor-agnóstico) | Integração das entregas do motor agnóstico | ativa | 1 |
+| [§29](#29--apuração-transversal-de-consumo-prompt_ctx_medicao_transversal) | Apuração transversal de consumo (PROMPT_CTX_MEDICAO_TRANSVERSAL) | ativa | 3 |
+
+**Total: 70 DTs ativas** nas seções acima. Este número é **conferível**, e as três contagens têm de fechar entre si:
 
 ```bash
-grep -c "^### " docs/debt/DIVIDA_TECNICA_CONSOLIDADA.md          # 62 — o corpo
-awk '/^## 1\./{f=1;next} /^## 2\./{f=0} f&&/^\| DT-/{n++} END{print n}' docs/debt/DIVIDAS_PENDENTES.md   # 58 — acionáveis
+grep -c "^### " docs/debt/DIVIDA_TECNICA_CONSOLIDADA.md          # 70 — o corpo
+awk '/^## 1\./{f=1;next} /^## 2\./{f=0} f&&/^\| DT-/{n++} END{print n}' docs/debt/DIVIDAS_PENDENTES.md   # 66 — acionáveis
 awk '/^## 2\./{f=1;next} /^## 3\./{f=0} f&&/^\| DT-/{n++} END{print n}' docs/debt/DIVIDAS_PENDENTES.md   #  1 — aguardando decisão
 grep -c "^| DT-" docs/debt/DIVIDAS_REPRESADAS.md                 #  3 — represadas
 ```
 
-**58 + 1 + 3 = 62.** Uma diferença aqui significa DT em registry só, e é isso que faz uma dívida sumir sem ser resolvida. As seções vazias (`§7`, `§10`, `§13`, `§14`, `§15`) ficam listadas com **0** porque a origem existe e é referenciada pela RESOLVIDA; uma origem sem seção nenhuma sai da tabela.
+**66 + 1 + 3 = 70.** Uma diferença aqui significa DT em registry só, e é isso que faz uma dívida sumir sem ser resolvida. As seções vazias (`§7`, `§10`, `§13`, `§14`, `§15`) ficam listadas com **0** porque a origem existe e é referenciada pela RESOLVIDA; uma origem sem seção nenhuma sai da tabela.
 
 ## §2 — F1 / SaaS multitenant (PROMPT_CTX_SAAS_MTXS)
 
@@ -896,3 +900,32 @@ Entrega de 2026-09-10: `Rules.connectorType` passou a ser a sede canônica da af
 - **Gatilho para reabrir:** não se aplica — fecha quando a integração acontecer.
 - **Prioridade Alta** (não pelo risco técnico, mas porque cresce a cada entrega que empilha no mesmo working tree).
 - **Origem:** execução do `PROMPT_CTX_MOTOR_POLITICAS_E_SIMULACAO`, finding `F0-git`.
+
+## §29 — Apuração transversal de consumo (PROMPT_CTX_MEDICAO_TRANSVERSAL)
+
+### DT-CTX-CANAL-API-CLIENTE-TECNICO-01 — a rota HTTP do canal `API` não tem cliente técnico autorizado
+
+- **O que acontece:** a fronteira de canal apura `channelCalls/API` para requisição OData de `system-user` que **conclui** (`srv/lib/metering/channel.js#odata`). O token client-credentials da instância `mav-ctx-auth` é reconhecido como `system-user` (medido: `docs/work/anexos/PLAN_CTX_MEDICAO_TRANSVERSAL/etapa0-system-user.txt`), mas chega ao `MainService` com scope só `uaa.resource` — `$metadata → 403`. `xs-security.json` não declara `authorities`, então nenhum cliente técnico consegue hoje uma leitura autorizada pela rota pública, e o `+1` do elo 5 só foi provado pelo handler real no serviço servido dentro do droplet (`scripts/probe-medicao-runtime.js`, E5), não por HTTP.
+- **Impacto:** o produto ainda não tem um caminho de integração técnica autorizado; quando o primeiro integrador (ou o adaptador MCP/A2A das IA-F7/F8) chegar, a decisão de COMO autorizar o cliente técnico (`authorities` na instância, service key com papel, ou instância/plano próprio) decide também o que a tarifa cobra por chamada.
+- **Tratamento:** decisão de produto/segurança do operador; a apuração já está pronta e não muda com a escolha.
+- **Critério de aceite:** `GET /odata/v4/main/Systems?$top=1` com token client-credentials → `200` e, após `METER_FLUSH_MS`, `channelCalls/API +1` no `SELECT` do runbook §5.6; o mesmo `GET` com token de usuário → contador inalterado.
+- **Gatilho para reabrir/fechar:** o primeiro cliente técnico do produto (integração de cliente ou adaptador de canal de IA).
+- **Prioridade Média.**
+- **Origem:** [PROMPT_CTX_MEDICAO_TRANSVERSAL](../work/PROMPT_CTX_MEDICAO_TRANSVERSAL.md), findings F5 e F21 (2026-09-19).
+
+### DT-CTX-ENGINES-NODE-SQLITE-01 — `engines.node >=20` deixa entrar um Node que não roda a suíte
+
+- **O que acontece:** `package.json` declara `engines.node >=20`, mas `@cap-js/sqlite@3` carrega `node:sqlite` com `DatabaseSync.function`, que só existe a partir do Node 22.13 (e 23.4). Numa máquina com Node 22.12 as 30 suítes `cds.test` morrem com `ERR_UNKNOWN_BUILTIN_MODULE` (linha de base desta entrega: `75 suítes, 44 pass, 30 fail`), e o CI, que lê `engines` do `package.json`, aceitaria a mesma versão.
+- **Impacto:** porta 2 impossível numa máquina que o próprio `engines` declara suportada; o desenvolvedor gasta a sessão diagnosticando o toolchain.
+- **Tratamento:** alinhar `engines.node` ao requisito real do plugin (`>=22.13`), com o motivo no `package.json`, e conferir que o `node-version-file` do CI acompanha.
+- **Critério de aceite:** `npm test` numa máquina com Node < 22.13 falha no `engines` (mensagem do npm), não em 30 suítes.
+- **Gatilho para reabrir:** próximo bump de `@cap-js/sqlite` ou de Node.
+- **Prioridade Baixa.**
+- **Origem:** [PROMPT_CTX_MEDICAO_TRANSVERSAL](../work/PROMPT_CTX_MEDICAO_TRANSVERSAL.md), finding F2 (2026-09-19).
+
+### DT-VALIDATION-RUNTIME-PENDING-16 — elo 6 da cadeia: a tela do `ctx-admin` com o extrato v2
+
+- **Comando exato:** abrir o `ctx-admin` do tenant do DEV (`customer-consumer-subaccount`) num navegador com usuário `Viewer`/`Admin`, seção *Consumo e crédito*, depois do deploy de 2026-09-19 (shell `mav-ctx-shell_1.0.0.mtar`, operação `5357d0a6-…`).
+- **Output esperado (concreto):** (1) a tabela mostra a linha **"Eventos ingeridos"** com unidades ≥ 2332 e a coluna **Regra** visível com "1 cr a cada 100 eventos"; (2) linhas **"Execuções de job · Varredura"** (regra "1 cr por execução") e **"Execuções de job · Extração de relatório"**; (3) o painel recolhido **"Incluído na assinatura (apurado, sem débito)"** abre e lista "Execuções de job · Ingestão por push", "Execuções de política · usage-sampler" (e as demais políticas), "Chamadas de canal · Entrega por push", cada uma com a regra "incluído na assinatura"; (4) o cabeçalho diz `pesos v2.0.0`; (5) nenhuma chave crua (`jobRuns`, `dimension.SCAN`) aparece na tela.
+- **Bloqueador:** renderização exige navegador e credencial de usuário do DEV, ausentes na sessão de execução. Os elos 1 a 5 estão provados por `scripts/probe-medicao-runtime.js` (`final-cadeia.txt` do anexo); o contrato que a tela consome está provado pela bancada do shell (`AV-MET`, 238 casos).
+- **Origem:** [PROMPT_CTX_MEDICAO_TRANSVERSAL](../work/PROMPT_CTX_MEDICAO_TRANSVERSAL.md), ETAPA 11 (2026-09-19). O par não sai de `docs/work/` antes desta confirmação.

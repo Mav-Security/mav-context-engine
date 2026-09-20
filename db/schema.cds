@@ -931,23 +931,47 @@ entity ObjectAccessLog : cuid {
 }
 
 /**
- * Consumo por período (P8): alimentado pelo executor; lido pelo extrato em
- * `srv/lib/extract/exporter.js` e pelo watch de crédito em `srv/lib/credit.js`.
+ * Consumo por período e classe (ADR-0040 r.5): a classe do trabalho é DIMENSÃO
+ * da métrica, nunca métrica nova — kind do job (`SCAN`…), nome da política
+ * (`credit-watch`…), identidade do canal (`PUSH`, `API`), entidade amostrada
+ * (`mav.context.Events`…). `''` para métrica sem dimensão. Quantidade FÍSICA,
+ * sempre: peso e conversão em crédito são da tarifa (`credit-weights.js`,
+ * ADR-0021). Lido pelo extrato e pelo watch de crédito em `srv/lib/credit.js`.
  * O teto diário de extrações conta linhas de `Extractions` em `srv/service.js`,
  * não estas linhas mensais.
+ *
+ * ÚNICO escritor: `srv/lib/metering/` — as fronteiras (job, política, canal)
+ * apuram, e o flush grava em transação própria (TC-MET-10 é proibitivo).
+ * Métrica é LINHA, não coluna: acrescentar uma não migra nada. Vigentes:
+ *   'jobRuns' / 'jobMillis'       (fronteira de job — dimensão = kind)
+ *   'policyRuns' / 'policyMillis' (fronteira de política — dimensão = nome)
+ *   'channelCalls'                (fronteira de canal — dimensão = canal)
+ *   'ingestedEvents'              eventos NOVOS declarados por SCAN/INGEST
+ *   'storageBytes'                bytes gravados no Object Store (EXPORT/ARCHIVE)
+ *   'auditRecords'                registros emitidos ao Audit Log (repasse — P15)
+ *   'notificationsSent'           mensagens entregues pelo DIGEST
+ *   'aiTokens'                    espelho mensal de AiConsumptionCounters (abaixo)
+ *   'recordDays'                  ocupação amostrada — dimensão = entidade retida
+ * `dimension` entrou na chave com linhas existentes: o HDI recria a tabela e
+ * copia os dados (shadow table migration — medido em 2026-09-19, ETAPA 0.3).
  */
 entity ConsumptionCounters {
-  key period : String(7);      // 'YYYY-MM'
-  // Métrica é LINHA, não coluna: acrescentar uma não migra nada. Vigentes:
-  //   'exportRuns'     (F6)  · execuções de extração
-  //   'storageBytes'   (F6/F6b) · bytes gravados no Object Store
-  //   'scanRuns'       (F8a) · varreduras concluídas
-  //   'ingestedEvents' (F8a) · eventos NOVOS (dedupe do overlap não conta)
-  //   'auditRecords'   (F8a) · registros emitidos ao Audit Log (repasse — P15)
-  //   'aiTokens'       (IA-F0) · espelho mensal de AiConsumptionCounters (abaixo)
-  // Quantidade FÍSICA, sempre: peso e conversão em crédito são da F8b (ADR-0021).
-  key metric : String(30);
-      value  : Integer64 not null default 0;
+  key period    : String(7);       // 'YYYY-MM' (UTC)
+  key metric    : String(30);
+  key dimension : String(40) not null default '';   // '' = sem dimensão
+      value     : Integer64 not null default 0;
+}
+
+/**
+ * Árbitro da amostra diária de ocupação (ADR-0040 r.3): a UNIQUE da chave é o
+ * que torna a amostra única por dia — o segundo tick do mesmo dia colide no
+ * INSERT e não soma. Sem coluna de estado, sem "último dia amostrado" em
+ * memória: um restart do worker não produz dupla contagem. Escritor:
+ * `srv/lib/metering/occupancy.js` (política `usage-sampler`).
+ */
+entity UsageSamples {
+  key day       : String(10);      // 'YYYY-MM-DD' (UTC)
+      sampledAt : Timestamp not null;
 }
 
 /**

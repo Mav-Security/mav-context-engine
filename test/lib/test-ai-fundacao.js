@@ -35,6 +35,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const orchestration = require('../../srv/lib/ai/orchestration.js');
 const metering = require('../../srv/lib/ai/metering.js');
+// A apuração da PLATAFORMA (ADR-0040): desde o PROMPT_CTX_MEDICAO_TRANSVERSAL o
+// espelho `aiTokens` é quantidade DECLARADA em memória, não escrita na tx do
+// chamador — TC-IAF-4 lê o acumulador, e afirma que o db NÃO recebeu o espelho.
+const plataforma = require('../../srv/lib/metering/index.js');
 const rg = require('../../srv/lib/ai/resource-groups.js');
 const destinations = require('../../srv/lib/destinations.js');
 const credit = require('../../srv/lib/credit.js');
@@ -206,11 +210,12 @@ function fontes(sub) {
   });
 
   // ── TC-IAF-4: record grava as DUAS pontas ─────────────────────────────────
-  await it('TC-IAF-4: metering.record — linha rica + espelho aiTokens numa chamada', async () => {
+  await it('TC-IAF-4: metering.record — linha rica na tx + espelho aiTokens DECLARADO ao acumulador da plataforma', async () => {
     reset();
+    plataforma._reset();
     const db = fakeDb();
     await metering.record(db, cdsFake, {
-      operation: 'ai.ping', group: 'INTERACTIVE', model: 'gpt-4o-mini',
+      tenant: 't-iaf', operation: 'ai.ping', group: 'INTERACTIVE', model: 'gpt-4o-mini',
       usage: { promptTokens: 16, completionTokens: 2, totalTokens: 18 }, logger: { warn() {} },
     });
     const insRico = db.calls.find((q) => q.op === 'INSERT' && q.entity === metering.AI_COUNTERS);
@@ -219,10 +224,19 @@ function fontes(sub) {
     assert.strictEqual(insRico.data.totalTokens, 18);
     assert.strictEqual(insRico.data.period, new Date().toISOString().slice(0, 7),
       'período tem de vir do relógio (pitfalls §6.13)');
-    const espelho = db.calls.find((q) => q.entity === 'mav.context.ConsumptionCounters' && q.op === 'INSERT');
-    assert.ok(espelho, 'espelho aiTokens não gravado');
-    assert.strictEqual(espelho.data.metric, 'aiTokens');
-    assert.strictEqual(espelho.data.value, 18);
+    // O espelho NÃO toca o banco na tx do chamador (ADR-0040 r.7): vai ao
+    // acumulador, por tenant, e o flush do módulo é quem grava.
+    assert.ok(!db.calls.some((q) => q.entity === 'mav.context.ConsumptionCounters'),
+      'o espelho aiTokens escreveu ConsumptionCounters na tx do chamador — só o flush de srv/lib/metering escreve contador');
+    const chave = [new Date().toISOString().slice(0, 7), 't-iaf', 'aiTokens', ''].join(' ');
+    assert.strictEqual(plataforma._pending().get(chave), 18, `espelho aiTokens não declarado ao acumulador (chave ${chave})`);
+    // Sem tenant não é volume de cliente: nada é declarado (a linha rica segue).
+    plataforma._reset();
+    await metering.record(fakeDb(), cdsFake, {
+      operation: 'ai.ping', group: 'INTERACTIVE', model: 'gpt-4o-mini',
+      usage: { promptTokens: 1, completionTokens: 1, totalTokens: 2 }, logger: { warn() {} },
+    });
+    assert.strictEqual(plataforma._pending().size, 0, 'sem tenant, o espelho não pode ser declarado');
   });
 
   // ── TC-IAF-5: upsert AGREGA na linha existente (retry otimista) ───────────

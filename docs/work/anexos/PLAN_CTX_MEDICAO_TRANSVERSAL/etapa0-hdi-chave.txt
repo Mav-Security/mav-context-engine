@@ -1,0 +1,276 @@
+== 0.3 HDI chave (container descartável mav-ctx-probe-hdi) — 2026-09-19T16:51:09-03:00
+OK
+
+  1:    status:    create in progress
+  2:    status:    create succeeded
+Create in progress.
+node:fs:441
+    return binding.readFileUtf8(path, stringToFlags(options.flag));
+                   ^
+
+Error: ENOENT: no such file or directory, open 'C:\tmp\key.txt'
+    at Object.readFileSync (node:fs:441:20)
+    at [eval]:1:23
+    at runScriptInThisContext (node:internal/vm:209:10)
+    at node:internal/process/execution:118:14
+    at [eval]-wrapper:6:24
+    at runScript (node:internal/process/execution:101:62)
+    at evalScript (node:internal/process/execution:136:3)
+    at node:internal/main/eval_string:55:3 {
+  errno: -4058,
+  code: 'ENOENT',
+  syscall: 'open',
+  path: 'C:\\tmp\\key.txt'
+}
+
+Node.js v22.12.0
+undefined:1
+
+
+SyntaxError: Unexpected end of JSON input
+    at JSON.parse (<anonymous>)
+    at [eval]:1:14
+    at runScriptInThisContext (node:internal/vm:209:10)
+    at node:internal/process/execution:118:14
+    at [eval]-wrapper:6:24
+    at runScript (node:internal/process/execution:101:62)
+    at evalScript (node:internal/process/execution:136:3)
+    at node:internal/main/eval_string:55:3
+
+Node.js v22.12.0
+undefined:1
+
+
+SyntaxError: Unexpected end of JSON input
+    at JSON.parse (<anonymous>)
+    at [eval]:1:14
+    at runScriptInThisContext (node:internal/vm:209:10)
+    at node:internal/process/execution:118:14
+    at [eval]-wrapper:6:24
+    at runScript (node:internal/process/execution:101:62)
+    at evalScript (node:internal/process/execution:136:3)
+    at node:internal/main/eval_string:55:3
+
+Node.js v22.12.0
+  service key obtida (schema=)
+FALHA — PROBE_VCAP ausente (service key do container descartável)
+exit=1
+== limpeza
+Delete in progress.
+FAILED
+== 0.3 HDI chave — 2ª tentativa 2026-09-19T16:52:08-03:00
+  container:    status:    delete failed
+Service instance mav-ctx-probe-hdi already exists
+   status:    delete failed
+Create in progress.
+  service key obtida (schema=26ABC3C8585E4809A9B95B1C345E31CD)
+medida: container=mav-ctx-probe-hdi plan=hdi-shared schema=26ABC3C8585E4809A9B95B1C345E31CD host=8210c56d-8bba-4f76-96ab-e3fa54f93b26.hna0.prod-us10.hanacloud.ondemand.com
+medida: hdi-deploy=/home/vcap/app/node_modules/@sap/hdi-deploy/deploy.js versão=5.7.0
+
+== deploy v1 (.hdiconfig, mav.context.ConsumptionCounters.hdbtable)
+
+   exit=1
+FALHA — deploy v1 (linha de base) não aplicou
+exit=1
+== limpeza
+Delete in progress.
+
+  container apagado
+== 0.3 HDI chave — 3ª tentativa (saída crua do deploy) 2026-09-19T17:01:42-03:00
+
+   status:    create succeeded
+Create in progress.
+  chaves da credencial: certificate,database_id,driver,hdi_password,hdi_user,host,password,port,schema,url,user
+medida: container=mav-ctx-probe-hdi plan=hdi-shared schema=13F69C51358749B6990DAF76EAF55E32 host=8210c56d-8bba-4f76-96ab-e3fa54f93b26.hna0.prod-us10.hanacloud.ondemand.com
+medida: hdi-deploy=/home/vcap/app/node_modules/@sap/hdi-deploy/deploy.js versão=5.7.0
+
+== deploy v1 (.hdiconfig, mav.context.ConsumptionCounters.hdbtable)
+   | Unknown value for HDI_DEPLOY_MODE: HDI
+   exit=1
+FALHA — deploy v1 (linha de base) não aplicou
+exit=1
+== limpeza
+Delete in progress.
+
+  container apagado
+== 0.3 HDI chave — 4ª tentativa (sem HDI_DEPLOY_MODE) 2026-09-19T17:03:01-03:00
+
+   status:    create succeeded
+Create in progress.
+medida: container=mav-ctx-probe-hdi plan=hdi-shared schema=0689725E1DE541B88640A1AD96FFF6BD host=8210c56d-8bba-4f76-96ab-e3fa54f93b26.hna0.prod-us10.hanacloud.ondemand.com
+medida: hdi-deploy=/home/vcap/app/node_modules/@sap/hdi-deploy/deploy.js versão=5.7.0
+
+== deploy v1 (.hdiconfig, mav.context.ConsumptionCounters.hdbtable)
+   | Deployment started at 2026-09-19 20:03:29
+   | Could not determine status of last build: Could not find any information about the previous deployment.
+   |   "src/mav.context.ConsumptionCounters.hdbtable"
+   | Deploying to the container "0689725E1DE541B88640A1AD96FFF6BD"...
+   |   Disabling table replication for the container schema "0689725E1DE541B88640A1AD96FFF6BD"... 
+   |   Disabling table replication for the container schema "0689725E1DE541B88640A1AD96FFF6BD"... ok (0s 16ms)
+   |   Migrating libraries... 
+   |   Migrating libraries... ok (0s 21ms)
+   |   Making... 
+   |    Deploying the configuration file "src/.hdiconfig"... 
+   |    Deploying the configuration file "src/.hdiconfig"... ok (0s 53ms)
+   |    Adding "src/mav.context.ConsumptionCounters.hdbtable" for deploy... 
+   |    Adding "src/mav.context.ConsumptionCounters.hdbtable" for deploy... ok (0s 38ms)
+   |      Expanding "src/mav.context.ConsumptionCounters.hdbtable"... 
+   |      Expanding "src/mav.context.ConsumptionCounters.hdbtable"... ok (0s 10ms)
+   |      Precompiling "src/mav.context.ConsumptionCounters.hdbtable"... 
+   |      Precompiling "src/mav.context.ConsumptionCounters.hdbtable"... ok (0s 5ms)
+   |     Deploying "src/mav.context.ConsumptionCounters.hdbtable"... 
+   |     Deploying "src/mav.context.ConsumptionCounters.hdbtable"... ok (0s 178ms)
+   |    Make succeeded (0 warnings): 2 files deployed (effective 2), 0 files undeployed (effective 0), 0 dependent files redeployed 
+   |   Making... ok (1s 274ms)
+   |   Enabling table replication for the container schema "0689725E1DE541B88640A1AD96FFF6BD"... 
+   |   Enabling table replication for the container schema "0689725E1DE541B88640A1AD96FFF6BD"... ok (0s 10ms)
+   | Deploying to the container "0689725E1DE541B88640A1AD96FFF6BD"... ok (1s 570ms)
+   | Deployment to container 0689725E1DE541B88640A1AD96FFF6BD done [Deployment ID: none].
+   | Deployment ended at 2026-09-19 20:03:32
+   exit=0
+FALHA — Error: Cannot find module 'hdb'
+Require stack:
+- /tmp/probe.js
+    at Module._resolveFilename (node:internal/modules/cjs/loader:1517:15)
+    at wrapResolveFilename (node:internal/modules/cjs/loader:1071:27)
+    at defaultResolveImplForCJSLoading (node:internal/modules/cjs/loader:1095:10)
+    at resolveForCJSWithHooks (node:internal/modules/cjs/loader:1122:12)
+    at Module._load (node:internal/modules/cjs/loader:1294:5)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:255:19)
+    at Module.require (node:internal/modules/cjs/loader:1617:12)
+    at require (node:internal/modules/helpers:153:16)
+    at conectar (/tmp/probe.js:158:17)
+    at /tmp/probe.js:178:20
+exit=1
+== limpeza
+Delete in progress.
+
+  container apagado
+== 0.3 HDI chave — 5ª tentativa (cliente SQL do app) 2026-09-19T17:04:37-03:00
+
+   status:    create succeeded
+Create in progress.
+medida: container=mav-ctx-probe-hdi plan=hdi-shared schema=4529DBC1B8014D64808759FA0343B0B1 host=8210c56d-8bba-4f76-96ab-e3fa54f93b26.hna0.prod-us10.hanacloud.ondemand.com
+medida: hdi-deploy=/home/vcap/app/node_modules/@sap/hdi-deploy/deploy.js versão=5.7.0
+
+== deploy v1 (.hdiconfig, mav.context.ConsumptionCounters.hdbtable)
+   | Deployment started at 2026-09-19 20:05:05
+   | Could not determine status of last build: Could not find any information about the previous deployment.
+   |   "src/mav.context.ConsumptionCounters.hdbtable"
+   | Deploying to the container "4529DBC1B8014D64808759FA0343B0B1"...
+   |   Disabling table replication for the container schema "4529DBC1B8014D64808759FA0343B0B1"... 
+   |   Disabling table replication for the container schema "4529DBC1B8014D64808759FA0343B0B1"... ok (0s 15ms)
+   |   Migrating libraries... 
+   |   Migrating libraries... ok (0s 30ms)
+   |   Making... 
+   |    Deploying the configuration file "src/.hdiconfig"... 
+   |    Deploying the configuration file "src/.hdiconfig"... ok (0s 49ms)
+   |    Adding "src/mav.context.ConsumptionCounters.hdbtable" for deploy... 
+   |    Adding "src/mav.context.ConsumptionCounters.hdbtable" for deploy... ok (0s 18ms)
+   |      Expanding "src/mav.context.ConsumptionCounters.hdbtable"... 
+   |      Expanding "src/mav.context.ConsumptionCounters.hdbtable"... ok (0s 6ms)
+   |      Precompiling "src/mav.context.ConsumptionCounters.hdbtable"... 
+   |      Precompiling "src/mav.context.ConsumptionCounters.hdbtable"... ok (0s 6ms)
+   |     Deploying "src/mav.context.ConsumptionCounters.hdbtable"... 
+   |     Deploying "src/mav.context.ConsumptionCounters.hdbtable"... ok (0s 15ms)
+   |    Make succeeded (0 warnings): 2 files deployed (effective 2), 0 files undeployed (effective 0), 0 dependent files redeployed 
+   |   Making... ok (0s 551ms)
+   |   Enabling table replication for the container schema "4529DBC1B8014D64808759FA0343B0B1"... 
+   |   Enabling table replication for the container schema "4529DBC1B8014D64808759FA0343B0B1"... ok (0s 15ms)
+   | Deploying to the container "4529DBC1B8014D64808759FA0343B0B1"... ok (0s 851ms)
+   | Deployment to container 4529DBC1B8014D64808759FA0343B0B1 done [Deployment ID: none].
+   | Deployment ended at 2026-09-19 20:05:07
+   exit=0
+medida: cliente SQL = hdb
+FALHA — invalid table name:  Could not find table/view mav_context_ConsumptionCounters in schema 4529DBC1B8014D64808759FA0343B0B1: line 1 col 13 (at pos 12)
+exit=1
+== limpeza
+Delete in progress.
+
+  container apagado
+== 0.3 HDI chave — 6ª tentativa (nomes físicos em maiúsculas) 2026-09-19T17:06:58-03:00
+
+   status:    create succeeded
+Create in progress.
+medida: container=mav-ctx-probe-hdi plan=hdi-shared schema=4DA61522576445EA8C37BF66470C23EC host=8210c56d-8bba-4f76-96ab-e3fa54f93b26.hna0.prod-us10.hanacloud.ondemand.com
+medida: hdi-deploy=/home/vcap/app/node_modules/@sap/hdi-deploy/deploy.js versão=5.7.0
+
+== deploy v1 (.hdiconfig, mav.context.ConsumptionCounters.hdbtable)
+   | Deployment started at 2026-09-19 20:07:25
+   | Could not determine status of last build: Could not find any information about the previous deployment.
+   |   "src/mav.context.ConsumptionCounters.hdbtable"
+   | Deploying to the container "4DA61522576445EA8C37BF66470C23EC"...
+   |   Disabling table replication for the container schema "4DA61522576445EA8C37BF66470C23EC"... 
+   |   Disabling table replication for the container schema "4DA61522576445EA8C37BF66470C23EC"... ok (0s 17ms)
+   |   Migrating libraries... 
+   |   Migrating libraries... ok (0s 23ms)
+   |   Making... 
+   |    Deploying the configuration file "src/.hdiconfig"... 
+   |    Deploying the configuration file "src/.hdiconfig"... ok (0s 47ms)
+   |    Adding "src/mav.context.ConsumptionCounters.hdbtable" for deploy... 
+   |    Adding "src/mav.context.ConsumptionCounters.hdbtable" for deploy... ok (0s 15ms)
+   |      Expanding "src/mav.context.ConsumptionCounters.hdbtable"... 
+   |      Expanding "src/mav.context.ConsumptionCounters.hdbtable"... ok (0s 5ms)
+   |      Precompiling "src/mav.context.ConsumptionCounters.hdbtable"... 
+   |      Precompiling "src/mav.context.ConsumptionCounters.hdbtable"... ok (0s 6ms)
+   |     Deploying "src/mav.context.ConsumptionCounters.hdbtable"... 
+   |     Deploying "src/mav.context.ConsumptionCounters.hdbtable"... ok (0s 10ms)
+   |    Make succeeded (0 warnings): 2 files deployed (effective 2), 0 files undeployed (effective 0), 0 dependent files redeployed 
+   |   Making... ok (0s 416ms)
+   |   Enabling table replication for the container schema "4DA61522576445EA8C37BF66470C23EC"... 
+   |   Enabling table replication for the container schema "4DA61522576445EA8C37BF66470C23EC"... ok (0s 9ms)
+   | Deploying to the container "4DA61522576445EA8C37BF66470C23EC"... ok (0s 702ms)
+   | Deployment to container 4DA61522576445EA8C37BF66470C23EC done [Deployment ID: none].
+   | Deployment ended at 2026-09-19 20:07:27
+   exit=0
+medida: cliente SQL = hdb
+medida: linhas ANTES do upgrade = 3 → [{"PERIOD":"2026-08","METRIC":"scanRuns","VALUE":75},{"PERIOD":"2026-09","METRIC":"ingestedEvents","VALUE":12300},{"PERIOD":"2026-09","METRIC":"scanRuns","VALUE":68}]
+medida: PK ANTES = PERIOD,METRIC
+
+== deploy v2 (.hdiconfig, mav.context.ConsumptionCounters.hdbtable, mav.context.UsageSamples.hdbtable)
+   | Deployment started at 2026-09-19 20:07:28
+   | Previous build with request ID 1030 finished at 2026-09-19T20:07:27.554 with status Committed and message: Make succeeded (0 warnings): 2 files deployed (effective 2), 0 files undeployed (effective 0), 0 dependent files redeployed.
+   |   "src/mav.context.UsageSamples.hdbtable"
+   |   "src/mav.context.ConsumptionCounters.hdbtable"
+   | Deploying to the container "4DA61522576445EA8C37BF66470C23EC"...
+   |   Disabling table replication for the container schema "4DA61522576445EA8C37BF66470C23EC"... 
+   |   Disabling table replication for the container schema "4DA61522576445EA8C37BF66470C23EC"... ok (0s 15ms)
+   |   Migrating libraries... 
+   |   Migrating libraries... ok (0s 17ms)
+   |   Making... 
+   |    Adding "src/mav.context.ConsumptionCounters.hdbtable" for deploy... 
+   |    Adding "src/mav.context.ConsumptionCounters.hdbtable" for deploy... ok (0s 95ms)
+   |    Adding "src/mav.context.UsageSamples.hdbtable" for deploy... 
+   |    Adding "src/mav.context.UsageSamples.hdbtable" for deploy... ok (0s 0ms)
+   |      Expanding "src/mav.context.ConsumptionCounters.hdbtable"... 
+   |      Expanding "src/mav.context.UsageSamples.hdbtable"... 
+   |      Expanding "src/mav.context.UsageSamples.hdbtable"... ok (0s 11ms)
+   |      Expanding "src/mav.context.ConsumptionCounters.hdbtable"... ok (0s 11ms)
+   |      Precompiling "src/mav.context.ConsumptionCounters.hdbtable"... 
+   |      Precompiling "src/mav.context.UsageSamples.hdbtable"... 
+   |      Precompiling "src/mav.context.UsageSamples.hdbtable"... ok (0s 14ms)
+   |      Precompiling "src/mav.context.ConsumptionCounters.hdbtable"... ok (0s 14ms)
+   |     Deploying "src/mav.context.UsageSamples.hdbtable"... 
+   |     Replacing "src/mav.context.ConsumptionCounters.hdbtable"... 
+   |      "MAV_CONTEXT_CONSUMPTIONCOUNTERS": the table cannot be altered; falling back to shadow table migration. Reason: After executing alter statements, tables' definitions are still different. source table's definition: CREATE COLUMN TABLE "4DA61522576445EA8C37BF66470C23EC"."MAV_CONTEXT_CONSUMPTIONCOUNTERS" ("DIMENSION" NVARCHAR(40) DEFAULT '' NOT NULL , "METRIC" NVARCHAR(30) NOT NULL , "PERIOD" NVARCHAR(7) NOT NULL , "VALUE" BIGINT DEFAULT 0 NOT NULL , PRIMARY KEY INVERTED INDIVIDUAL("PERIOD", "METRIC")) UNLOAD PRIORITY 5  AUTO MERGE , target table's definition: CREATE COLUMN TABLE "4DA61522576445EA8C37BF66470C23EC"."MAV_CONTEXT_CONSUMPTIONCOUNTERS" ("DIMENSION" NVARCHAR(40) DEFAULT '' NOT NULL , "METRIC" NVARCHAR(30) NOT NULL , "PERIOD" NVARCHAR(7) NOT NULL , "VALUE" BIGINT DEFAULT 0 NOT NULL , PRIMARY KEY INVERTED INDIVIDUAL("PERIOD", "METRIC", "DIMENSION")) UNLOAD PRIORITY 5  AUTO MERGE  
+   |     Deploying "src/mav.context.UsageSamples.hdbtable"... ok (0s 226ms)
+   |      "MAV_CONTEXT_CONSUMPTIONCOUNTERS": the table contains data; recreating it and copying the data 
+   |     Replacing "src/mav.context.ConsumptionCounters.hdbtable"... ok (1s 66ms)
+   |    Make succeeded (0 warnings): 2 files deployed (effective 2), 0 files undeployed (effective 0), 0 dependent files redeployed 
+   |   Making... ok (1s 555ms)
+   |   Enabling table replication for the container schema "4DA61522576445EA8C37BF66470C23EC"... 
+   |   Enabling table replication for the container schema "4DA61522576445EA8C37BF66470C23EC"... ok (0s 11ms)
+   | Deploying to the container "4DA61522576445EA8C37BF66470C23EC"... ok (1s 819ms)
+   | Deployment to container 4DA61522576445EA8C37BF66470C23EC done [Deployment ID: none].
+   | Deployment ended at 2026-09-19 20:07:31
+   exit=0
+medida: linhas DEPOIS do upgrade = 3 → [{"PERIOD":"2026-08","METRIC":"scanRuns","DIMENSION":"","VALUE":75},{"PERIOD":"2026-09","METRIC":"ingestedEvents","DIMENSION":"","VALUE":12300},{"PERIOD":"2026-09","METRIC":"scanRuns","DIMENSION":"","VALUE":68}]
+medida: PK DEPOIS = PERIOD,METRIC,DIMENSION
+medida: UsageSamples criada, linhas = 0
+medida: 2º INSERT do mesmo dia → code=301 unique constraint violated: Table(MAV_CONTEXT_USAGESAMPLES), Index(_SYS_TREE_CS_#192252_#0_#P0) with error: unique const
+OK — o HDI migrou a tabela com linhas para a chave (period, metric, dimension); linhas preservadas com dimension vazia; UsageSamples.day colide na repetição
+exit=0
+== limpeza
+Delete in progress.
+
+  container apagado
