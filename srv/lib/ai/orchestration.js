@@ -279,7 +279,7 @@ async function orchestrate({ tenant, operation, input, system, history, cds, tim
         // repete quando algo está errado, e medi-lo dentro da transação do
         // chamador é o que prendia o pool no pior momento possível.
         await emTxCurta(cds, tenant, (tx) => metering.record(tx, cds, {
-          operation, group: policy.group, model: policy.model_name, usage: gasto, logger,
+          tenant, operation, group: policy.group, model: policy.model_name, usage: gasto, logger,
         }));
         logger.warn?.(`[ai] operation=${operation} FALHOU consumindo ${gasto.totalTokens} token(s) — medido mesmo assim`);
       } catch (e) {
@@ -315,7 +315,7 @@ async function orchestrate({ tenant, operation, input, system, history, cds, tim
   // livre, e é só agora que o banco é tocado de novo.
   try {
     await emTxCurta(cds, tenant, (tx) => metering.record(tx, cds, {
-      operation, group: policy.group, model: policy.model_name, usage, logger,
+      tenant, operation, group: policy.group, model: policy.model_name, usage, logger,
     }));
   } catch (e) {
     logger.warn?.(`[ai] metering falhou para ${operation} (${e.message}) — resposta entregue mesmo assim`);

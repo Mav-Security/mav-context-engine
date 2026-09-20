@@ -42,7 +42,12 @@ function load(id, version) {
   const arquivo = path.join(PROMPTS_DIR, `${id}.${version}.md`);
   let raw;
   try {
-    raw = fs.readFileSync(arquivo, 'utf8');
+    // Fim de linha normalizado: o template chega com CRLF num checkout Windows
+    // (`core.autocrlf=true`) e o prompt renderizado passa a carregar `\r` — a
+    // moldura `CONTEXT:\n\nINHERITED CONTEXT:` deixa de casar e o modelo recebe
+    // bytes que ninguém escreveu. O conteúdo do prompt é o mesmo nos dois
+    // checkouts; o hash do contexto também tem de ser (medido em 2026-09-19).
+    raw = fs.readFileSync(arquivo, 'utf8').replace(/\r\n/g, '\n');
   } catch {
     throw new Error(`[prompt-registry] template inexistente: ${id}.${version} (${arquivo})`);
   }

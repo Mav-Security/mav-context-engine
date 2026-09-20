@@ -1,8 +1,8 @@
 # PLAN — Apuração transversal de consumo: fronteiras do worker e dos canais, tarifa por dimensão e ocupação amostrada
 
 **TL;DR:** Tirar a apuração de consumo dos cinco call sites explícitos e colocá-la nas três fronteiras por onde todo trabalho passa — `runJob` e `policyTick` do worker e a requisição de canal (webhook push e cliente técnico OData) — com um módulo único `srv/lib/metering/` (acumulador em memória + flush em transação própria), dimensão no contador (`kind`, política, canal, entidade), tarifa v2 por (métrica, dimensão) com peso zero explícito para o que é custo do fornecedor, e amostragem diária de ocupação derivada do mapa de retenção. Resultado observável: todo kind de job, toda política e toda chamada de canal aparecem no extrato (cobrados ou "incluídos na assinatura"), evento que entra por push debita como o que entra por varredura, e um executor novo é apurado sem escrever uma linha de contador — provado por teste estrutural que reprova nomeando a classe sem entrada na tarifa.
-**Status:** Planejamento
-**Dependências:** [ADR-0040](../architecture/adr/ADR-0040-apuracao-de-consumo-nas-fronteiras-de-execucao.md) (Proposta — aceitar antes de derivar o PROMPT) · [ADR-0021](../architecture/adr/ADR-0021-unidade-comercial-credito-unico.md) · [ADR-0016](../architecture/adr/ADR-0016-job-orchestration-unica.md) · [ADR-0037](../architecture/adr/ADR-0037-motor-de-ia-embarcado-e-canal-de-agente.md) · [PLAN_CTX_CREDITO_CONSUMO](done/PLAN_CTX_CREDITO_CONSUMO.md) (executado)
+**Status:** Executado (parcial, 2026-09-19) — código, testes, docs, deploy no DEV e elos 1–5 da cadeia §5.2 entregues; falta a confirmação visual do elo 6 (`DT-VALIDATION-RUNTIME-PENDING-16`). O par sai de `docs/work/` quando ela fechar. Nota de fecho na §10. *(Aprovado pelo operador em 2026-09-19, no mesmo ato em que aceitou a ADR-0040, com três decisões: os pesos v2 de partida do §3.4 entram como estão; a coluna "Regra" do `ctx-admin` — `weight`/`per` por linha, pendente em `mav-context-engine-shell/docs/work/PLAN_BACKEND_CREDIT_LINE_REGRA.md` desde 2026-09-16 — é absorvida nesta frente (§4.8, §9); e as duas medições de contrato da P8 ficam na ETAPA 0 do PROMPT, não antes da aprovação)*
+**Dependências:** [ADR-0040](../architecture/adr/ADR-0040-apuracao-de-consumo-nas-fronteiras-de-execucao.md) (Aceita em 2026-09-19) · [ADR-0021](../architecture/adr/ADR-0021-unidade-comercial-credito-unico.md) · [ADR-0016](../architecture/adr/ADR-0016-job-orchestration-unica.md) · [ADR-0037](../architecture/adr/ADR-0037-motor-de-ia-embarcado-e-canal-de-agente.md) · [PLAN_CTX_CREDITO_CONSUMO](done/PLAN_CTX_CREDITO_CONSUMO.md) (executado)
 **Escopo:** Schema | Service | Worker | App UI5 (`ctx-admin`, rótulos do extrato) | Docs
 **Arquivos afetados:**
 - `srv/lib/metering/index.js` — **NOVO**: `emit`/`flush`/`start`/`stop` — o único escritor de `ConsumptionCounters`
@@ -518,7 +518,7 @@ module.exports = { WEIGHTS_VERSION, WEIGHTS, weightOf, debitOf, groupOf };
 
 - `monthlyDebitsFrom`: `debitOf(row.metric, row.value, row.dimension ?? '')`; métrica sem peso continua ignorada com WARN.
 - `statement`: `lines` = uma linha por (métrica, dimensão) com `weightOf(...).weight > 0`, união de (métricas da tarifa × dimensões explícitas em `byDimension` com peso > 0, zeradas quando sem contador) e (linhas observadas com peso > 0); `included` = linhas observadas com peso 0 — `{metric, dimension, group, units, credits: 0}`. `readCounters` (`:288-291` e `service.js:1791`) projeta também `dimension`.
-- `srv/service.cds`: `CreditLine.dimension : String(40)`; `CreditStatement.included : array of CreditLine`. Aditivo — nenhum campo muda de tipo.
+- `srv/service.cds`: `CreditLine.dimension : String(40)`; `CreditLine.weight : Decimal(9,4)` e `CreditLine.per : Integer64` — o peso e o lote **efetivos** da linha, lidos de `weightOf(metric, dimension)` (absorve o `PLAN_BACKEND_CREDIT_LINE_REGRA` do shell, cuja versão v1 lia `WEIGHTS[metric]` direto — com `byDimension` isso mostraria na tela uma regra diferente da que o débito usa); `CreditStatement.included : array of CreditLine` (com `weight = 0`). Aditivo — nenhum campo muda de tipo. TC-CRD-10 v2 afirma também que toda linha de `lines`/`included` traz `weight`/`per` numéricos iguais aos de `weightOf`.
 
 ### 4.9 Schema, retenção, env
 
@@ -587,6 +587,7 @@ module.exports = { WEIGHTS_VERSION, WEIGHTS, weightOf, debitOf, groupOf };
 - [ ] `grep -n "usage-sampler" srv/connectors/index.js` → 1 hit
 - [ ] `grep -n "WEIGHTS_VERSION = '2.0.0'" srv/lib/credit-weights.js` → 1 hit; `grep -c "byDimension" srv/lib/credit-weights.js` → ≥ 3
 - [ ] `grep -n "included" srv/service.cds srv/lib/credit.js` → tipo e extrato
+- [ ] `grep -cE "^\s+(weight|per)\s+:" srv/service.cds` → 2 (os dois campos em `CreditLine`); `grep -n "weight, per" srv/lib/credit.js` → na montagem das linhas
 - [ ] `grep -n "METER_FLUSH_MS" docs/runtime/ENVIRONMENT_PARAMS.md srv/lib/metering/index.js` → declaração E call site
 - [ ] `grep -n "metric.jobRuns\|metric.jobMillis\|metric.channelCalls\|metric.notificationsSent\|metric.recordDays" mav-context-engine-shell/apps/ctx-admin/webapp/i18n/i18n.properties` → 5 hits (e em `i18n_en.properties`)
 - [ ] `node --check` em todos os `.js` tocados
@@ -607,7 +608,7 @@ module.exports = { WEIGHTS_VERSION, WEIGHTS, weightOf, debitOf, groupOf };
 | 4 | Executores declaram `usage` (§4.3) | `scan.js`, `ingest.js`, `archive.js`, `exporter.js`, `digest.js` |
 | 5 | Fronteira de canal (§4.4) + `res.locals.tenant` + bootstrap | `srv/lib/metering/channel.js`, `srv/connectors/push.js`, `srv/server.js` |
 | 6 | Ocupação (§4.5) + registro da política | `srv/lib/metering/occupancy.js`, `srv/connectors/index.js` |
-| 7 | Emissores do `srv` (§4.6); tarifa v2 e extrato (§4.7, §4.8); tipos CDS | `srv/service.js`, `srv/lib/ai/metering.js`, `srv/lib/credit-weights.js`, `srv/lib/credit.js`, `srv/service.cds` |
+| 7 | Emissores do `srv` (§4.6); tarifa v2 e extrato (§4.7, §4.8) com `weight`/`per` por linha; tipos CDS | `srv/service.js`, `srv/lib/ai/metering.js`, `srv/lib/credit-weights.js`, `srv/lib/credit.js`, `srv/service.cds` |
 | 8 | Testes (§5.1): suíte nova + TC-CRD-10 v2 | `test/lib/test-metering.js`, `test/lib/test-credit.js` |
 | 9 | Docs e coleção na mesma janela (§5.2 do guia): tarifa v2, métricas de fronteira, `METER_FLUSH_MS`, receita de renomeação das linhas legadas no runbook | `docs/api/06_Credito_e_Consumo.md`, `docs/api/02_Ingestao_e_Fontes.md`, `docs/runtime/ENVIRONMENT_PARAMS.md`, `docs/api/requests/credito.http`, runbook DEV |
 | 10 | Frontend (§9) + rebuild de `dist/` | `mav-context-engine-shell/apps/ctx-admin/` |
@@ -633,7 +634,7 @@ Rotular cada linha por (métrica, dimensão) e mostrar, em seção recolhida, o 
 
 ### 9.3 Integração com backend
 
-`lines[]`: `{metric, dimension, group, units, credits}` — rótulo = `metric.<metric>` + (`dimension` ? ` · ` + `dimension.<dimension>` : ``), fallback ao valor cru. `included[]`: mesma forma, `credits = 0`. Contrato em [06_Credito_e_Consumo.md](../api/06_Credito_e_Consumo.md) §3.
+`lines[]`: `{metric, dimension, group, units, credits, weight, per}` — rótulo = `metric.<metric>` + (`dimension` ? ` · ` + `dimension.<dimension>` : ``), fallback ao valor cru. `included[]`: mesma forma, `credits = 0` e `weight = 0`. A coluna "Regra" já existente no app (`_ruleText`, escondida enquanto `hasRules` é falso) passa a aparecer com os campos do backend: "1 cr por varredura" / "1 cr a cada 100 eventos" para peso > 0, e o texto de `section.included` ("incluído na assinatura") para peso 0. Contrato em [06_Credito_e_Consumo.md](../api/06_Credito_e_Consumo.md) §3.
 
 ### 9.4 UX
 
@@ -671,10 +672,23 @@ Sem mudança de permissões; a UI só rotula. Quem barra é o backend.
 
 ### 9.7 Arquivos e integração no shell
 
-Modificar: `apps/ctx-admin/webapp/controller/Admin.controller.js` (mapeamento de `included`, rótulo composto), `apps/ctx-admin/webapp/view/Admin.view.xml` (painel recolhível), `apps/ctx-admin/webapp/i18n/i18n.properties` + `i18n_en.properties` (chaves `metric.jobRuns`, `metric.jobMillis`, `metric.policyRuns`, `metric.policyMillis`, `metric.channelCalls`, `metric.notificationsSent`, `metric.recordDays`, `dimension.SCAN`, `dimension.INGEST`, `dimension.DIGEST`, `dimension.EXPORT`, `dimension.RETENTION`, `dimension.ARCHIVE`, `dimension.PUSH`, `dimension.API`, `section.included`). Rebuild do `dist/` do app (os apps são servidos do artefato buildado).
+Modificar: `apps/ctx-admin/webapp/controller/Admin.controller.js` (mapeamento de `included`, rótulo composto, `_ruleText` com o ramo de peso zero), `apps/ctx-admin/webapp/view/Admin.view.xml` (painel recolhível), `apps/ctx-admin/webapp/i18n/i18n.properties` + `i18n_en.properties` (chaves `metric.jobRuns`, `metric.jobMillis`, `metric.policyRuns`, `metric.policyMillis`, `metric.channelCalls`, `metric.notificationsSent`, `metric.recordDays`, `dimension.SCAN`, `dimension.INGEST`, `dimension.DIGEST`, `dimension.EXPORT`, `dimension.RETENTION`, `dimension.ARCHIVE`, `dimension.PUSH`, `dimension.API`, `section.included`). Rebuild do `dist/` do app (os apps são servidos do artefato buildado).
 
 ### 9.8 Verificação do frontend
 
 - [ ] técnico: nenhum datasource novo; chaves i18n presentes nos dois arquivos
 - [ ] integração: `dist/` do `ctx-admin` reconstruído e servido
 - [ ] funcional: extrato de um tenant com INGEST mostra "Eventos ingeridos" com as unidades e "Execuções de job · Ingestão por push" na seção recolhida
+- [ ] funcional: a coluna "Regra" aparece (`hasRules` verdadeiro) com "1 cr a cada 100 eventos" na linha de eventos e "incluído na assinatura" nas linhas de peso zero
+
+## 10. Nota de fecho (2026-09-19)
+
+Executado no mesmo dia da aprovação, com deploy no DEV e a cadeia §5.2 observada de ponta a ponta pelo instrumento versionado `scripts/probe-medicao-runtime.js` (elos 1–5); o elo 6 é a `DT-VALIDATION-RUNTIME-PENDING-16`. O que a execução mudou ou ensinou em relação a este PLAN:
+
+- **As duas medições da P8 confirmaram os caminhos principais** (HDI migra a chave com dados por *shadow table*; `system-user` sai da fábrica do CAP com token real). Os fallbacks do §2 e do R2 não foram usados, mas ficam escritos.
+- **R1 tem um custo que o PLAN não nomeou:** o upgrade do tenant RECRIA `ConsumptionCounters` (cópia de dados) — dezenas de linhas, sem efeito prático; conta para uma tabela grande no futuro.
+- **Um defeito só visível no SQLite** (o corte de meses da retenção presumia a coluna `period`) mostrou que "entidade nova em `RETENTION_OWNED`" é mudança de contrato do executor, não só de mapa — o cutoff passou a honrar a `key` (F13).
+- **A fronteira apura o job concluído mesmo quando o executor não declara nada** (um `EXPORT` que encontra a extração já COMPLETED): no worker real esse run é `lost` pelo fencing; o único jeito de produzir um job no-op concluído é um enfileiramento duplicado que o 409 impede. Registrado no F15; não é caso de produto.
+- **O elo 5 por HTTP depende de uma decisão que não é desta frente:** o cliente técnico precisa de papel (`DT-CTX-CANAL-API-CLIENTE-TECNICO-01`). A apuração e a tarifa já o esperam.
+- **Custo recorrente confirmado como uma linha de dado:** o `usage-sampler` entrou no registry e a paridade de TC-CRD-10 exigiu exatamente isso — nenhum emissor novo, nenhuma métrica nova.
+- **Portabilidade:** `prompt-registry` normaliza CRLF; `engines.node` ficou desalinhado do plugin de SQLite (`DT-CTX-ENGINES-NODE-SQLITE-01`).

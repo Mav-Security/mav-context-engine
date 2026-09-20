@@ -18,26 +18,37 @@ Contrato da camada comercial da [ADR-0021](../architecture/adr/ADR-0021-unidade-
 
 | Conceito | Onde vive | Regra |
 |---|---|---|
-| **Consumo físico** | `ConsumptionCounters` (container do tenant, por `YYYY-MM`) | Quantidades, nunca valor — [02_Ingestao_e_Fontes.md §10.1](02_Ingestao_e_Fontes.md) |
-| **Pesos** | Código versionado (`credit-weights.js`, `WEIGHTS_VERSION`) | Peso muda por **release**, nunca por UPDATE; a versão sai em todo extrato |
+| **Consumo físico** | `ConsumptionCounters` (container do tenant, por `YYYY-MM` × métrica × **dimensão**) | Quantidades, nunca valor — [02_Ingestao_e_Fontes.md §10.1](02_Ingestao_e_Fontes.md). A classe do trabalho (kind, política, canal, entidade) é **dimensão** da métrica, nunca métrica nova |
+| **Apuração** | As três fronteiras de execução — job (`runJob`), política (`policyTick`) e canal (webhook push / OData com cliente técnico) — e o módulo `srv/lib/metering/` (acumula em memória, grava a cada `METER_FLUSH_MS` em transação própria por tenant) | [ADR-0040](../architecture/adr/ADR-0040-apuracao-de-consumo-nas-fronteiras-de-execucao.md): o módulo que executa **não chama contador**; só o trabalho **concluído** apura; recurso de terceiro é **declarado** ao fecho pelo executor (`usage`); ocupação é **amostrada** uma vez por dia (`recordDays`); humano na tela não gera débito por chamada |
+| **Pesos** | Código versionado (`credit-weights.js`, `WEIGHTS_VERSION`) | Peso muda por **release**, nunca por UPDATE; a versão sai em todo extrato. **Apurado ≠ cobrado**: toda classe apurada tem entrada na tarifa, e peso **zero** é entrada válida — "custo do fornecedor, incluído na assinatura" |
 | **Concessões** | `CreditGrants` (container do provider) | Append-only por prática; `SUBSCRIPTION` (ciclo), `PACKAGE` (12 meses — d.6), `BONUS`; `credits > 0` sempre |
 | **Saldo** | **Não vive em lugar nenhum** | Derivado a cada leitura: concessões vigentes − Σ(counters × pesos), FIFO por expiração. Zero estado duplicado ⇒ zero reconciliação |
 | **Teto do cliente** | Knob `CREDIT_MONTHLY_CAP` (`TenantSettings`) | Escolha do **cliente** (instrumento de alçada — D6a); `0` = sem teto adicional; atingiu ⇒ mesmo efeito de saldo esgotado |
 | **Teto de IA** | Knob `AI_MONTHLY_TOKEN_CAP` (`TenantSettings`, grupo AI — IA-F0) | Alçada ADICIONAL do cliente sobre tokens de IA (`0` = sem teto, default); estourou ⇒ `ai_budget_exhausted` 429 **antes** de qualquer chamada — detecção/coleta/notificação seguem intactas (ADR-0011 r.4) |
 | **Degradação** | Cache em memória do worker → agendamento do `SCAN` | Espaça a **próxima** varredura por `CREDIT_DEGRADE_FACTOR`; **nunca** para nada (§4) |
 
-## 2. Pesos v1 (versão `1.0.0`)
+## 2. Pesos v2 (versão `2.0.0`) — por métrica e dimensão
 
-| Métrica | Grupo | Peso | Denominador |
-|---|---|---|---|
-| `scanRuns` | PLATFORM | 1 | por varredura |
-| `ingestedEvents` | PLATFORM | 1 | por 100 eventos novos |
-| `exportRuns` | PLATFORM | 5 | por extração |
-| `storageBytes` | PLATFORM | 1 | por GB gravado |
-| `auditRecords` | PLATFORM | 1 | por 1000 registros de auditoria |
-| `aiTokens` | AI | 1 | por 1000 tokens — **emissor: IA-F0** (`srv/lib/ai/metering.js`): cada chamada via Orchestration grava a linha RICA em `AiConsumptionCounters` (período+operação+modelo, 3 contadores de token) e soma o espelho mensal `aiTokens` em `ConsumptionCounters` — o extrato lê o espelho pelo peso desta tabela, sem nenhuma mudança na F8b |
+A tarifa pesa por **(métrica, dimensão)**: cada métrica tem um peso **padrão** e pode sobrescrevê-lo por dimensão (`byDimension`). Dimensão desconhecida de métrica conhecida cai no padrão da métrica — **nunca inventa preço, nunca ignora em silêncio**; métrica desconhecida fica fora do débito com WARN nominal. Kind, política e canal registrados no código têm de ter a sua entrada (teste de paridade nos dois sentidos, TC-CRD-10).
 
-O débito de um período é `round(Σ unidades/denominador × peso)` — arredondado **no total, uma vez** (por métrica acumularia erro sistemático). Números redondos de partida: a calibração real é ato de pricing (D14) e entra por release.
+| Métrica | Dimensão | Grupo | Peso | Denominador | Por quê |
+|---|---|---|---|---|---|
+| `jobRuns` | padrão | PLATFORM | 0 | 1 execução | Kind novo é apurado e **não cobrado** até a tarifa o nomear |
+| `jobRuns` | `SCAN` / `EXPORT` | PLATFORM | 1 / 5 | 1 execução | O mesmo débito por varredura e por extração da v1 |
+| `jobRuns` | `INGEST`, `DIGEST`, `RETENTION`, `ARCHIVE` | PLATFORM | 0 | — | Ingestão cobra pelos eventos, digest pelas mensagens; retenção e arquivo são decisão do produto |
+| `jobMillis` | padrão (`SCAN`, `EXPORT`, `INGEST`, `DIGEST`) | PLATFORM | 1 | 60 000 ms | 1 crédito por minuto de execução **concluída** — a unidade de processamento |
+| `jobMillis` | `RETENTION`, `ARCHIVE` | PLATFORM | 0 | — | Housekeeping incluído na assinatura |
+| `policyRuns`, `policyMillis` | padrão | PLATFORM | 0 | — | Políticas são custo do fornecedor; apuradas para o custo de servir |
+| `channelCalls` | `API` | PLATFORM | 1 | 100 chamadas | Cliente técnico (token client-credentials) — humano na tela não conta |
+| `channelCalls` | `PUSH` | PLATFORM | 0 | — | A entrega push já cobra pelos eventos aceitos |
+| `ingestedEvents` | — | PLATFORM | 1 | 100 eventos novos | Declarado por `SCAN` e `INGEST`; duplicata deduplicada não conta |
+| `storageBytes` | — | PLATFORM | 1 | 1 GB gravado | Declarado por `EXPORT` e `ARCHIVE` |
+| `auditRecords` | — | PLATFORM | 1 | 1000 registros | Repasse do Audit Log (observador, uma vez por requisição) |
+| `notificationsSent` | — | PLATFORM | 1 | 100 mensagens | Recurso de terceiro (relay SMTP), declarado pelo `DIGEST` |
+| `aiTokens` | — | AI | 1 | 1000 tokens | Espelho mensal da linha rica de `AiConsumptionCounters` (IA-F0) |
+| `recordDays` | entidade retida | PLATFORM | 1 | 1 000 000 registro-dias | Ocupação: 100 mil eventos retidos por 30 dias = 3 créditos/mês |
+
+O débito de um período é `round(Σ unidades/denominador × peso)` — arredondado **no total, uma vez** (por métrica acumularia erro sistemático). Números redondos de partida: a calibração real é ato de pricing (D14) e entra por release. `scanRuns`/`exportRuns` da v1 são `jobRuns/SCAN` e `jobRuns/EXPORT` (linhas legadas em containers antigos são renomeadas por SQL — [runbook §5.6](../operations/runbooks/RUNBOOK_DEV_HANA_FREE.md); não há alias em código).
 
 > **Retroatividade declarada:** peso novo recalcula o extrato **inteiro** (o débito é derivado). O saldo de um tenant pode mudar num deploy que altere pesos — `weightsVersion` é o rastro. Congelar débito por período exigiria materializá-lo; revisitável na F8c se a Store exigir extrato imutável.
 
@@ -54,7 +65,8 @@ O débito de um período é `round(Σ unidades/denominador × peso)` — arredon
 | `uncovered` | Débito que nenhuma concessão cobriu (o "negativo") |
 | `monthlyCap` / `monthDebit` | Teto do cliente e débito do mês corrente |
 | `burn30d` / `projectionDays` | Consumo aproximado dos últimos 30 dias (pelos períodos) e dias até o esgotamento (`null` sem burn) |
-| `lines[]` | Uma linha por métrica: `{metric, group, units, credits}` — a conta é conferível à mão contra `ConsumptionCounters` |
+| `lines[]` | O **cobrado**: uma linha por (métrica, dimensão) com peso > 0 — `{metric, dimension, group, units, credits, weight, per}`. `weight`/`per` são o peso e o lote **efetivos** da linha (a "Regra" da tela: "1 cr a cada 100 eventos"), os mesmos que o débito usa. As dimensões que a tarifa nomeia aparecem sempre, zeradas quando sem contador; a conta é conferível à mão contra `ConsumptionCounters` |
+| `included[]` | O **apurado com peso zero** — mesma forma, `credits: 0`, `weight: 0`: execuções de job incluídas, políticas, chamadas push. Só o que foi observado. É o custo de servir visível ao cliente como "incluído na assinatura" |
 | `status` | `OK` \| `WARN` \| `EXHAUSTED` — derivado NA LEITURA pela **mesma** função pura do worker (`deriveStatus`, ADMIN_CONSUMO §3.2): a tela nunca diverge do comportamento real da cadência. `null` em `QUOTA` e em plataforma indisponível (a UI mostra "indisponível", nunca inventa OK) |
 | `degradeFactor` | Fator aplicado à cadência quando `EXHAUSTED` (`CREDIT_DEGRADE_FACTOR`, default 4); `null` fora disso |
 
@@ -87,5 +99,6 @@ Janela declarada: o status vive num cache com TTL de 2 ticks — um tenant recé
 | `CREDIT_DEGRADE_FACTOR` | 4 | Multiplicador do intervalo de varredura sob esgotamento |
 | `CREDIT_WARN_PCT` | 20 | % do concedido vigente abaixo do qual o watch loga WARN |
 | `CREDIT_STATUS_TTL_TICKS` | 2 | Vida do fator no cache, em ticks de política — expira sozinho |
+| `METER_FLUSH_MS` | 5000 | Cadência do flush do acumulador de apuração (`srv/lib/metering/`) — é a janela máxima de contagem perdida num crash, sempre a favor do cliente; o shutdown faz o flush final |
 
 Knob por tenant: `CREDIT_MONTHLY_CAP` (créditos/mês, `0` = sem teto adicional) — [runbook §5](../operations/runbooks/RUNBOOK_DEV_HANA_FREE.md).

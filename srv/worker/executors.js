@@ -18,9 +18,13 @@
  * permite provar a mecânica em runtime real antes do primeiro executor existir.
  *
  * Contrato do executor:
- *   async (job, ctx) => void        // lança para sinalizar falha
+ *   async (job, ctx) => void | { usage?: Record<string, number> }
  *     job = { ID, kind, payload, source, attempts, maxAttempts, runtimeCapSeconds }
  *     ctx = { tenant, db, logger, signal }   // `signal` aborta no teto/lease
+ *   Lançar sinaliza falha. `usage` é a quantidade FÍSICA produzida, por métrica
+ *   da tarifa (`ingestedEvents`, `storageBytes`, `notificationsSent`…): a
+ *   fronteira do worker (`loop.js#runJob`) a grava só se o job CONCLUIR — o
+ *   executor nunca soma contador (ADR-0040 r.2; TC-MET-10 é proibitivo).
  */
 
 const registry = new Map();

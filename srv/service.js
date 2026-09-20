@@ -39,7 +39,7 @@ const {
 // cadência). Fail-open por decisão: ver srv/lib/tenant-plan.js.
 const { limitsFor } = require('./lib/tenant-plan');
 // F8a — metering: mesmo incrementador do exporter/archive/scan (um só contador).
-const { bumpCounter } = require('./lib/extract/exporter');
+const metering = require('./lib/metering');
 // G4 — mapa canônico de arestas pai→filha + helpers de bloqueio/limpeza.
 const refIntegrity = require('./lib/referential-integrity');
 // G3 — reconhecedor da recusa nativa de propriedade desconhecida.
@@ -1789,7 +1789,7 @@ module.exports = cds.service.impl(function () {
     const credit = require('./lib/credit');
     return credit.statement({
       readCounters: async () => cds.tx(req).run(
-        SELECT.from('mav.context.ConsumptionCounters').columns('period', 'metric', 'value')
+        SELECT.from('mav.context.ConsumptionCounters').columns('period', 'metric', 'dimension', 'value')
       ),
     }, { tenant: req.tenant, logger: LOG });
   });
@@ -3449,22 +3449,16 @@ module.exports = cds.service.impl(function () {
         if (ctx._auditFlushAgendado) return;
         ctx._auditFlushAgendado = true;
         const tenant = ctx.tenant;
-        setImmediate(async () => {
+        setImmediate(() => {
           const n = ctx._auditTally;
           ctx._auditTally = 0;
           ctx._auditFlushAgendado = false;
           if (!n) return;
-          try {
-            await cds.tx({ tenant }, (tx) => bumpCounter(tx, cds, {
-              period: new Date().toISOString().slice(0, 7),
-              metric: 'auditRecords',
-              delta: n,
-              logger: LOG,
-            }));
-          } catch (e) {
-            // Contador é subproduto: nunca interfere na trilha que já foi emitida.
-            LOG.warn('[metering] auditRecords não atualizado:', e.message);
-          }
+          // Quantidade DECLARADA (ADR-0040 r.2): em memória, sem transação
+          // aqui — quem persiste é o flush do módulo de apuração. O
+          // `setImmediate` e o tally por contexto continuam sendo o que
+          // garante "requisição que falha não conta".
+          metering.emit({ tenant, metric: 'auditRecords', units: n });
         });
       });
       LOG.info('[metering] observador do audit-log registrado — AUDIT_TRAIL medido');

@@ -160,6 +160,9 @@ Object.defineProperty(cds, 'log', { value: () => MUDO, configurable: true, writa
 const orchestration = require('../../srv/lib/ai/orchestration.js');
 const destinations = require('../../srv/lib/destinations.js');
 const metering = require('../../srv/lib/ai/metering.js');
+// A apuração da PLATAFORMA (ADR-0040): o espelho `aiTokens` é DECLARADO ao
+// acumulador em memória — TC-IAC2-13 o lê de lá; o banco do dublê nunca o vê.
+const plataforma = require('../../srv/lib/metering/index.js');
 const planner = require('../../srv/lib/ai/analysis-planner.js');
 const executor = require('../../srv/lib/ai/context-builder-scoped.js');
 const redactor = require('../../srv/lib/ai/redactor.js');
@@ -1537,6 +1540,7 @@ const CAO_DE_GUARDA = setTimeout(() => {
   // ══ TC-IAC2-13 ══════════════════════════════════════════════════════════
   await it('TC-IAC2-13: metering separa plano e resposta, e o trace soma o TURNO inteiro', async () => {
     const banco = montar();
+    plataforma._reset();
     await turno('quanto custa?');
 
     const ricas = banco.linhas(ENT.AI_COUNTERS);
@@ -1553,9 +1557,15 @@ const CAO_DE_GUARDA = setTimeout(() => {
     assert.strictEqual(resposta.totalTokens, USO_CHAT.prompt + USO_CHAT.completion);
     assert.strictEqual(titulo.totalTokens, USO_TITULO.prompt + USO_TITULO.completion);
 
-    const espelho = banco.linhas(ENT.COUNTERS).find((l) => l.metric === 'aiTokens');
-    assert.ok(espelho, 'o espelho mensal aiTokens é o emissor que o extrato espera');
-    assert.strictEqual(espelho.value,
+    // ADR-0040 r.7: o espelho mensal `aiTokens` é DECLARADO ao acumulador da
+    // plataforma (por tenant), nunca escrito na tx do chamador — o banco do
+    // dublê não pode ter recebido ConsumptionCounters, e o acumulador soma as
+    // TRÊS gerações do 1º turno.
+    assert.strictEqual(banco.linhas(ENT.COUNTERS).length, 0,
+      'o espelho aiTokens escreveu ConsumptionCounters na tx do chamador — só o flush de srv/lib/metering escreve contador');
+    const espelhos = [...plataforma._pending().entries()].filter(([k]) => k.split(' ')[2] === 'aiTokens');
+    assert.strictEqual(espelhos.length, 1, `o espelho mensal aiTokens tem de ser declarado UMA chave (tenant, período) — ${JSON.stringify(espelhos)}`);
+    assert.strictEqual(espelhos[0][1],
       USO_PLANO.prompt + USO_PLANO.completion
       + USO_CHAT.prompt + USO_CHAT.completion
       + USO_TITULO.prompt + USO_TITULO.completion,

@@ -1,0 +1,5 @@
+== sonda 5.2 — req.on('succeeded') num before('*') do MainService (cds.test, sqlite) — 2026-09-19T19:33:33-03:00
+medida: marcador = ["succeeded:READ:MainService.Systems","failed:CREATE:MainService.Systems","succeeded:READ:MainService.Systems"]
+medida: succeeded=2 failed=1 escritaRejeitada=true
+OK — succeeded dispara só para a operação que concluiu; a que falhou não
+exit=0

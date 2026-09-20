@@ -57,7 +57,13 @@ function logTerminalFailure(logger, fields) {
  *     unidade que torna o estado da fila visível fora deste processo.
  *   - `logger`, `owner`, `config`
  */
-function createLoop({ listTenants, withTenant, logger = LOG, owner = makeOwner(), config = {} }) {
+function createLoop({
+  listTenants, withTenant, logger = LOG, owner = makeOwner(), config = {},
+  // FRONTEIRAS de apuração (ADR-0040 r.1): injetáveis para a suíte provar a
+  // fronteira sem banco; o default é o módulo real e a tarifa real.
+  metering = require('../lib/metering'),
+  weights = require('../lib/credit-weights').WEIGHTS,
+}) {
   const cfg = {
     leaseSeconds: Number(config.leaseSeconds) > 0 ? Number(config.leaseSeconds) : 60,
     backoffBaseSeconds: Number(config.backoffBaseSeconds) > 0 ? Number(config.backoffBaseSeconds) : 30,
@@ -159,10 +165,12 @@ function createLoop({ listTenants, withTenant, logger = LOG, owner = makeOwner()
 
       // Transação do EXECUTOR: o que ele escreve comita junto, e só isso. Uma
       // falha no meio desfaz o efeito parcial dele sem levar o fecho junto.
-      await Promise.race([
+      const execStartedAt = Date.now();
+      const resultado = await Promise.race([
         withTenant(tenantId, (db) => executor(job, { tenant: tenantId, subdomain, plan, db, logger, signal: controller.signal })),
         capped,
       ]);
+      const execMs = Date.now() - execStartedAt;
 
       // Transação do FECHO, separada: é ela que o observador externo enxerga.
       const ok = await withTenant(tenantId, (db) => queue.complete(db, { ID: job.ID, owner: job.owner, logger }));
@@ -170,7 +178,20 @@ function createLoop({ listTenants, withTenant, logger = LOG, owner = makeOwner()
         logger.warn(`[worker] job ${job.ID} concluído mas posse já era de outro dono — sucesso NÃO reportado`);
         return { outcome: 'lost' };
       }
-      logger.info(`[worker] job ${job.ID} (${job.kind}) concluído em ${Date.now() - startedAt}ms`);
+      // FRONTEIRA (ADR-0040 r.1/r.2): só o `completed` apura — e apura DEPOIS do
+      // fecho comitado, em memória, sem tocar o banco aqui. `usage` é a
+      // quantidade que o executor DECLAROU (evento aceito, byte gravado,
+      // mensagem entregue); chave fora da tarifa é WARN, nunca preço inventado.
+      metering.emit({ tenant: tenantId, metric: 'jobRuns', dimension: job.kind, units: 1 });
+      metering.emit({ tenant: tenantId, metric: 'jobMillis', dimension: job.kind, units: execMs });
+      for (const [metric, units] of Object.entries((resultado && resultado.usage) || {})) {
+        if (!weights[metric]) {
+          logger.warn(`[metering] executor ${job.kind} declarou '${metric}' sem tarifa — ignorado`);
+          continue;
+        }
+        metering.emit({ tenant: tenantId, metric, units });
+      }
+      logger.info(`[worker] job ${job.ID} (${job.kind}) concluído em ${execMs}ms`);
       return { outcome: 'completed' };
     } catch (e) {
       // Fecho de falha em transação própria: roda DEPOIS do rollback da
@@ -271,10 +292,16 @@ function createLoop({ listTenants, withTenant, logger = LOG, owner = makeOwner()
     for (const t of tenants) {
       const tenantId = t.tenantId ?? t;
       for (const [name, fn] of registered) {
+        const inicio = Date.now();
         try {
           // Mesma identidade do ctx do executor: política que enfileira/resolve
           // fonte precisa do subdomínio do assinante (ADR-0023).
           await withTenant(tenantId, (db) => fn(db, { tenant: tenantId, subdomain: t?.subdomain, plan: t?.plan, logger, now: Date.now() }));
+          // FRONTEIRA de política (ADR-0040 r.1): só o sucesso apura; a falha
+          // fica no WARN abaixo. Peso zero na tarifa = custo do fornecedor,
+          // visível no custo de servir, nunca no débito.
+          metering.emit({ tenant: tenantId, metric: 'policyRuns', dimension: name, units: 1 });
+          metering.emit({ tenant: tenantId, metric: 'policyMillis', dimension: name, units: Date.now() - inicio });
         } catch (e) {
           summary.failures++;
           logger.warn(`[worker] política '${name}' falhou no tenant ${tenantId}:`, e.message);

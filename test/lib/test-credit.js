@@ -86,7 +86,7 @@ const iso = (y, m, d) => new Date(Date.UTC(y, m - 1, d)).toISOString();
     });
     const deps = {
       limitsFor: async () => ({ plan: 'STANDARD', conhecido: true }),
-      readCounters: async () => [{ period: '2026-08', metric: 'scanRuns', value: 100 }],   // débito 100 no mês
+      readCounters: async () => [{ period: '2026-08', metric: 'jobRuns', dimension: 'SCAN', value: 100 }],   // débito 100 no mês
     };
     const s = await credit.statement(deps, { tenant: 't1', logger: silent, now: NOW });
     assert.strictEqual(s.mode, 'CREDIT');
@@ -105,7 +105,7 @@ const iso = (y, m, d) => new Date(Date.UTC(y, m - 1, d)).toISOString();
     });
     const r = await credit.watch(null, { tenant: 't-cap', logger: silent, now: NOW }, {
       limitsFor: async () => ({ plan: 'STANDARD', conhecido: true }),
-      readCounters: async () => [{ period: '2026-08', metric: 'scanRuns', value: 60 }],   // débito 60 > teto 50
+      readCounters: async () => [{ period: '2026-08', metric: 'jobRuns', dimension: 'SCAN', value: 60 }],   // débito 60 > teto 50
     });
     assert.strictEqual(r.status, 'EXHAUSTED', `teto atingido deveria esgotar — veio ${r.status} (saldo ${r.balance})`);
     assert.ok(credit.degradeFactorFor('t-cap', NOW) > 1, 'o fator não subiu com o teto estourado');
@@ -116,7 +116,7 @@ const iso = (y, m, d) => new Date(Date.UTC(y, m - 1, d)).toISOString();
     credit._setPlatformReader({ readCreditGrants: async () => { throw new Error('não deveria ser chamado para FREE'); }, listTenantSettings: async () => [] });
     const deps = {
       limitsFor: async () => ({ plan: 'FREE', conhecido: true }),
-      readCounters: async () => [{ period: '2026-08', metric: 'scanRuns', value: 5 }],
+      readCounters: async () => [{ period: '2026-08', metric: 'jobRuns', dimension: 'SCAN', value: 5 }],
     };
     const s = await credit.statement(deps, { tenant: 't-free', logger: silent, now: NOW });
     assert.strictEqual(s.mode, 'QUOTA');
@@ -138,7 +138,7 @@ const iso = (y, m, d) => new Date(Date.UTC(y, m - 1, d)).toISOString();
     const deps = {
       // Plataforma fora e tenant sem linha: é o estado que `limitsFor` declara.
       limitsFor: async () => ({ plan: null, conhecido: false }),
-      readCounters: async () => [{ period: '2026-08', metric: 'scanRuns', value: 5 }],
+      readCounters: async () => [{ period: '2026-08', metric: 'jobRuns', dimension: 'SCAN', value: 5 }],
     };
     const s = await credit.statement(deps, { tenant: 't-desconhecido', logger: silent, now: NOW });
     assert.notStrictEqual(s.mode, 'QUOTA',
@@ -164,7 +164,7 @@ const iso = (y, m, d) => new Date(Date.UTC(y, m - 1, d)).toISOString();
     });
     const deps = {
       limitsFor: async () => ({ plan: 'STANDARD', conhecido: true }),
-      readCounters: async () => [{ period: '2026-08', metric: 'scanRuns', value: 1 }],
+      readCounters: async () => [{ period: '2026-08', metric: 'jobRuns', dimension: 'SCAN', value: 1 }],
     };
     const r = await credit.watch(null, { tenant: 't-ttl', logger: silent, now: NOW }, deps);
     assert.strictEqual(r.status, 'EXHAUSTED');
@@ -182,7 +182,7 @@ const iso = (y, m, d) => new Date(Date.UTC(y, m - 1, d)).toISOString();
     });
     const deps = {
       limitsFor: async () => ({ plan: 'STANDARD', conhecido: true }),
-      readCounters: async () => [{ period: '2026-08', metric: 'scanRuns', value: 5 }],
+      readCounters: async () => [{ period: '2026-08', metric: 'jobRuns', dimension: 'SCAN', value: 5 }],
     };
     const s = await credit.statement(deps, { tenant: 't-off', logger: silent, now: NOW });
     assert.strictEqual(s.balance, null, '"não sei" virou número');
@@ -196,19 +196,80 @@ const iso = (y, m, d) => new Date(Date.UTC(y, m - 1, d)).toISOString();
     assert.strictEqual(credit.degradeFactorFor('t-off', NOW), 1);
   });
 
-  await check('TC-CRD-10: peso×métrica síncronos — emitida sem peso (e vice-versa) reprova; exceção nominal: AI', async () => {
-    const emissores = ['srv/lib/extract/exporter.js', 'srv/connectors/archive.js', 'srv/connectors/scan.js', 'srv/service.js']
-      .map((f) => fs.readFileSync(path.join(ROOT, f), 'utf8')).join('\n');
-    const emitidas = new Set([...emissores.matchAll(/metric:\s*'([A-Za-z]+)'/g)].map((m) => m[1]));
-    const pesadas = new Set(Object.keys(WEIGHTS));
-    for (const m of emitidas) {
-      assert.ok(pesadas.has(m), `métrica '${m}' é emitida e NÃO tem peso — o débito a ignoraria em silêncio`);
+  await check('TC-CRD-10 [v2]: paridade ESTRUTURAL registry × tarifa nos dois sentidos, toda métrica emitida tem peso, toda linha do extrato traz weight/per da tarifa — com autoprova', async () => {
+    // (a) O registry de executores/políticas é a FRONTEIRA (ADR-0040 r.1): kind
+    //     registrado ≡ chave de `byDimension` de jobRuns e jobMillis; canal do
+    //     registry ≡ chave de channelCalls. Política tem peso PADRÃO (0) por
+    //     desenho (PLAN §3.4) — se um dia ganhar byDimension, a paridade vale.
+    const executors = require(path.join(ROOT, 'srv/worker/executors.js'));
+    const policies = require(path.join(ROOT, 'srv/worker/policies.js'));
+    const { CHANNELS } = require(path.join(ROOT, 'srv/lib/metering/channel.js'));
+    const { weightOf } = require(path.join(ROOT, 'srv/lib/credit-weights.js'));
+    const sorted = (a) => [...a].sort();
+    const paridade = () => {
+      assert.deepStrictEqual(sorted(executors.registeredKinds()), sorted(Object.keys(WEIGHTS.jobRuns.byDimension)),
+        'kinds registrados × byDimension de jobRuns');
+      assert.deepStrictEqual(sorted(executors.registeredKinds()), sorted(Object.keys(WEIGHTS.jobMillis.byDimension)),
+        'kinds registrados × byDimension de jobMillis');
+      assert.deepStrictEqual(sorted(CHANNELS), sorted(Object.keys(WEIGHTS.channelCalls.byDimension)),
+        'canais do registry × byDimension de channelCalls');
+      for (const m of ['policyRuns', 'policyMillis']) {
+        for (const dim of Object.keys(WEIGHTS[m].byDimension || {})) {
+          assert.ok(policies.all().some(([n]) => n === dim), `tarifa nomeia a política '${dim}' que ninguém registra`);
+        }
+      }
+    };
+    executors._reset(); policies._reset();
+    require(path.join(ROOT, 'srv/connectors/index.js')).registerAll();
+    paridade();
+    // Autoprova: kind fantasma registrado reprova nomeando-o.
+    executors.register('FANTASMA', async () => {});
+    assert.throws(paridade, /FANTASMA/, 'kind sem linha na tarifa passou na paridade');
+    executors._reset(); policies._reset();
+    require(path.join(ROOT, 'srv/connectors/index.js')).registerAll();
+
+    // (b) Toda métrica EMITIDA em srv/ (`metric: '…'` de emit e as chaves de
+    //     `usage: { … }` dos executores) tem peso; e toda métrica da tarifa
+    //     tem emissor — o mapa é fechado nos dois sentidos, sem exceção.
+    const fontes = [];
+    const visitar = (dir) => {
+      for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+        const abs = path.join(dir, e.name);
+        if (e.isDirectory()) { if (e.name !== 'node_modules') visitar(abs); } else if (e.name.endsWith('.js')) fontes.push(fs.readFileSync(abs, 'utf8'));
+      }
+    };
+    visitar(path.join(ROOT, 'srv'));
+    const corpo = fontes.join('\n');
+    const emitidas = new Set([...corpo.matchAll(/metric:\s*'([A-Za-z]+)'/g)].map((m) => m[1]));
+    for (const m of corpo.matchAll(/usage:\s*\{([^}]*)\}/g)) {
+      for (const k of m[1].matchAll(/([A-Za-z]+)\s*:/g)) emitidas.add(k[1]);
     }
+    const pesadas = new Set(Object.keys(WEIGHTS));
+    for (const m of emitidas) assert.ok(pesadas.has(m), `métrica '${m}' é emitida e NÃO tem peso — o débito a ignoraria em silêncio`);
     const semEmissor = [...pesadas].filter((m) => !emitidas.has(m));
-    assert.deepStrictEqual(semEmissor, ['aiTokens'],
-      `pesos sem emissor além da exceção declarada (aiTokens/IA-F0): ${JSON.stringify(semEmissor)}`);
+    assert.deepStrictEqual(semEmissor, [], `pesos sem emissor: ${JSON.stringify(semEmissor)}`);
     assert.strictEqual(WEIGHTS.aiTokens.group, 'AI');
     assert.ok(/^\d+\.\d+\.\d+$/.test(WEIGHTS_VERSION), 'WEIGHTS_VERSION precisa ser semver');
+
+    // (d) Toda linha de `lines`/`included` traz weight/per numéricos IGUAIS aos
+    //     de weightOf — a "Regra" da tela é a mesma que o débito usa.
+    credit._clearCache();
+    credit._setPlatformReader({ readCreditGrants: async () => [], listTenantSettings: async () => [] });
+    const s = await credit.statement({
+      limitsFor: async () => ({ plan: 'STANDARD', conhecido: true }),
+      readCounters: async () => [
+        { period: '2026-08', metric: 'jobRuns', dimension: 'SCAN', value: 2 },
+        { period: '2026-08', metric: 'jobRuns', dimension: 'RETENTION', value: 1 },
+        { period: '2026-08', metric: 'recordDays', dimension: 'mav.context.Events', value: 10 },
+      ],
+    }, { tenant: 't1', logger: silent, now: NOW });
+    assert.ok(s.lines.length > 0 && s.included.length > 0, 'o caso precisa de linha cobrada E incluída para discriminar');
+    for (const l of s.lines.concat(s.included)) {
+      const w = weightOf(l.metric, l.dimension);
+      assert.ok(Number.isFinite(l.weight) && Number.isFinite(l.per), `linha ${l.metric}/${l.dimension} sem weight/per numéricos`);
+      assert.strictEqual(l.weight, w.weight, `weight de ${l.metric}/${l.dimension} ≠ tarifa`);
+      assert.strictEqual(l.per, w.per, `per de ${l.metric}/${l.dimension} ≠ tarifa`);
+    }
   });
 
   await check('TC-CRD-11: concessão inválida é ignorada — nunca vira crédito nem NaN', async () => {
@@ -256,7 +317,7 @@ const iso = (y, m, d) => new Date(Date.UTC(y, m - 1, d)).toISOString();
       // counters e limitsFor devolvendo plan STANDARD.
       const base = {
         limitsFor: async () => ({ plan: 'STANDARD', conhecido: true }),
-        readCounters: async () => [{ period: '2026-08', metric: 'scanRuns', value: 60 }],   // débito 60 no mês
+        readCounters: async () => [{ period: '2026-08', metric: 'jobRuns', dimension: 'SCAN', value: 60 }],   // débito 60 no mês
         reader: {
           readCreditGrants: async () => [{ ID: 'G', credits: 10, grantedAt: iso(2026, 8, 1), expiresAt: iso(2027, 8, 1) }],
           listTenantSettings: async () => [],

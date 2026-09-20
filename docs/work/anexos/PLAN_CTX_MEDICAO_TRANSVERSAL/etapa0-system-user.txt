@@ -1,0 +1,15 @@
+medida: cds.version=10.0.5 auth.kind=xsuaa
+medida: xsappname=mav-context-engine-dev!t692087 uaadomain=authentication.us10.hana.ondemand.com url=https://mav-context-engine-dev.authentication.us10.hana.ondemand.com
+medida: token.grant_type=client_credentials token.zid=bb8e6a70-14b6-41ce-acb9-e3808073b6a0 token.scope=["uaa.resource"]
+medida: user.id=system is('system-user')=true is('internal-user')=true tokenInfo.getGrantType()=client_credentials zoneId=bb8e6a70-14b6-41ce-acb9-e3808073b6a0
+medida: GET localhost:8080/main/$metadata com o token → 403
+FALHA — system-user não derivado (ou o token não autentica): vale o fallback R2 do PLAN (grant type)
+exit=1
+== 0.4 system-user — 2ª execução (critério E3: ≠ 401) 2026-09-19T17:05:33-03:00
+medida: cds.version=10.0.5 auth.kind=xsuaa
+medida: xsappname=mav-context-engine-dev!t692087 uaadomain=authentication.us10.hana.ondemand.com url=https://mav-context-engine-dev.authentication.us10.hana.ondemand.com
+medida: token.grant_type=client_credentials token.zid=bb8e6a70-14b6-41ce-acb9-e3808073b6a0 token.scope=["uaa.resource"]
+medida: user.id=system is('system-user')=true is('internal-user')=true tokenInfo.getGrantType()=client_credentials zoneId=bb8e6a70-14b6-41ce-acb9-e3808073b6a0
+medida: GET localhost:8080/main/$metadata com o token → 403 (autenticou, sem papel)
+OK — token client-credentials real é reconhecido como system-user pela fábrica de usuário do CAP e autentica no serviço
+exit=0

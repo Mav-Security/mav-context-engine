@@ -33,7 +33,7 @@ Ou seja: linha nova aqui sem código, ou env nova sem linha aqui, quebram a suí
 | `CONNECTOR_HTTP_TIMEOUT_MS` | `120000` | ms | `srv/lib/destinations.js:96` — teto de toda chamada HTTP a sistema de origem | [02_Ingestao_e_Fontes.md](../api/02_Ingestao_e_Fontes.md) |
 | `CONNECTOR_DESTINATION_TIMEOUT_MS` | `min(30000, CONNECTOR_HTTP_TIMEOUT_MS)` | ms | `srv/lib/destinations.js:99` — teto do lookup de destination (menor que o HTTP: resolver destination é metadado, não leitura de dado) | [02_Ingestao_e_Fontes.md](../api/02_Ingestao_e_Fontes.md) |
 | `SOURCE_CHECK_TIMEOUT_MS` | `15000` | ms | `srv/connectors/check.js:65` — teto da leitura mínima do `checkSourceDestination`; estourar vira `source_check_timeout` | [05_Autorizacao_e_Onboarding.md](../api/05_Autorizacao_e_Onboarding.md) §4 |
-| `SOURCE_BUDGET_PAGES_PER_HOUR` | `120` | páginas/h | `srv/connectors/scan.js:52` — capacidade do token bucket por fonte; esgotar devolve `source_budget_exhausted` | [02_Ingestao_e_Fontes.md](../api/02_Ingestao_e_Fontes.md) |
+| `SOURCE_BUDGET_PAGES_PER_HOUR` | `120` | páginas/h | `srv/connectors/scan.js:51` — capacidade do token bucket por fonte; esgotar devolve `source_budget_exhausted` | [02_Ingestao_e_Fontes.md](../api/02_Ingestao_e_Fontes.md) |
 | `WATCHDOG_SILENCE_CYCLES` | `3` | ciclos | `srv/connectors/watchdog.js:94` — quantos ciclos de cadência da fonte a janela de silêncio cobre (`janela = max(ciclos × scanEveryMinutes, mínimo)`); 3 tolera 1 falha transitória + o recovery sem alarmar | [02_Ingestao_e_Fontes.md](../api/02_Ingestao_e_Fontes.md) §9 |
 | `WATCHDOG_MIN_WINDOW_MINUTES` | `30` | min | `srv/connectors/watchdog.js:96` — piso anti-ruído da janela de silêncio: em cadência de 10 min a janela não desce de 30 por default. Baixar para `10` com `WATCHDOG_SILENCE_CYCLES=1` é o ajuste de "qualquer silêncio é anômalo" | [02_Ingestao_e_Fontes.md](../api/02_Ingestao_e_Fontes.md) §9 |
 | `PUSH_MAX_BODY_BYTES` | `256kb` | tamanho (sintaxe do `express.json`) | `srv/connectors/push.js:65` — teto do corpo aceito no webhook da porta push; acima disso o broker recebe 413 | [02_Ingestao_e_Fontes.md](../api/02_Ingestao_e_Fontes.md) §8 |
@@ -44,26 +44,27 @@ Ou seja: linha nova aqui sem código, ou env nova sem linha aqui, quebram a suí
 | `NOTIFY_MAIL_DESTINATION` | `SMTP_MAIL` | nome de destination | `srv/lib/notify/mail-channel.js:40` — destination usada como canal de e-mail | [04_Notificacao_e_Digest.md](../features/04_Notificacao_e_Digest.md) |
 | `NOTIFY_MAIL_FROM` | `no-reply@mavhub.com` | endereço | `srv/lib/notify/mail-channel.js:47` — remetente do digest | [04_Notificacao_e_Digest.md](../features/04_Notificacao_e_Digest.md) |
 | `NOTIFY_MAIL_TIMEOUT_MS` | `30000` | ms | `srv/lib/notify/mail-channel.js:50` — teto do envio SMTP | [04_Notificacao_e_Digest.md](../features/04_Notificacao_e_Digest.md) |
-| `WORKER_ENABLED` | `true` | booleano (`'false'` desliga) | `srv/worker/index.js:37` — mata o loop inteiro; é o kill-switch do worker | [job-queue.md](job-queue.md) |
-| `WORKER_POLL_INTERVAL_MS` | `5000` | ms | `srv/worker/index.js:38` — intervalo entre varreduras da fila | [job-queue.md](job-queue.md) |
-| `WORKER_REAPER_INTERVAL_MS` | `60000` | ms | `srv/worker/index.js:39` — cadência do reaper de leases vencidos | [job-queue.md](job-queue.md) |
-| `WORKER_POLICY_INTERVAL_MS` | `600000` | ms (10 min) | `srv/worker/index.js:40` — cadência das políticas de fundo (scan-recovery, silence-watchdog, pack-sync, digest-schedule, storage-janitor, retention-schedule) | [job-queue.md](job-queue.md) |
-| `WORKER_LEASE_SECONDS` | `60` | s | `srv/worker/index.js:41` — validade do lease de um job em execução | [job-queue.md](job-queue.md) |
-| `WORKER_BACKOFF_BASE_SECONDS` | `30` | s | `srv/worker/index.js:42` — base do backoff exponencial de retentativa | [job-queue.md](job-queue.md) |
-| `WORKER_TELEMETRY_INTERVAL_MS` | `300000` | ms (5 min) | `srv/worker/index.js:43` — cadência do snapshot de telemetria do worker | [job-queue.md](job-queue.md) |
-| `WORKER_BACKLOG_WARN_SECONDS` | `1800` | s (30 min) | `srv/worker/index.js:44` — idade do job mais velho a partir da qual o worker avisa | [job-queue.md](job-queue.md) |
-| `WORKER_BACKLOG_WARN_COOLDOWN_SECONDS` | `3600` | s (1 h) | `srv/worker/index.js:45` — silêncio entre dois avisos de backlog (evita inundar o log) | [job-queue.md](job-queue.md) |
-| `RETENTION_EVERY_HOURS` | `24` | h | `srv/lib/retention.js:417` — cadência do housekeeping de retenção | [job-queue.md](job-queue.md) |
-| `RETENTION_BATCH_SIZE` | `500` | linhas | `srv/lib/retention.js:632` — tamanho do lote de exclusão por passada | [job-queue.md](job-queue.md) |
-| `RETENTION_COUNTERS_MONTHS` | `24` | meses | `srv/lib/retention.js:633` — janela de contadores mantida | [job-queue.md](job-queue.md) |
+| `WORKER_ENABLED` | `true` | booleano (`'false'` desliga) | `srv/worker/index.js:38` — mata o loop inteiro; é o kill-switch do worker | [job-queue.md](job-queue.md) |
+| `WORKER_POLL_INTERVAL_MS` | `5000` | ms | `srv/worker/index.js:39` — intervalo entre varreduras da fila | [job-queue.md](job-queue.md) |
+| `WORKER_REAPER_INTERVAL_MS` | `60000` | ms | `srv/worker/index.js:40` — cadência do reaper de leases vencidos | [job-queue.md](job-queue.md) |
+| `WORKER_POLICY_INTERVAL_MS` | `600000` | ms (10 min) | `srv/worker/index.js:41` — cadência das políticas de fundo (scan-recovery, silence-watchdog, pack-sync, digest-schedule, storage-janitor, retention-schedule) | [job-queue.md](job-queue.md) |
+| `WORKER_LEASE_SECONDS` | `60` | s | `srv/worker/index.js:42` — validade do lease de um job em execução | [job-queue.md](job-queue.md) |
+| `WORKER_BACKOFF_BASE_SECONDS` | `30` | s | `srv/worker/index.js:43` — base do backoff exponencial de retentativa | [job-queue.md](job-queue.md) |
+| `WORKER_TELEMETRY_INTERVAL_MS` | `300000` | ms (5 min) | `srv/worker/index.js:44` — cadência do snapshot de telemetria do worker | [job-queue.md](job-queue.md) |
+| `WORKER_BACKLOG_WARN_SECONDS` | `1800` | s (30 min) | `srv/worker/index.js:45` — idade do job mais velho a partir da qual o worker avisa | [job-queue.md](job-queue.md) |
+| `WORKER_BACKLOG_WARN_COOLDOWN_SECONDS` | `3600` | s (1 h) | `srv/worker/index.js:46` — silêncio entre dois avisos de backlog (evita inundar o log) | [job-queue.md](job-queue.md) |
+| `RETENTION_EVERY_HOURS` | `24` | h | `srv/lib/retention.js:431` — cadência do housekeeping de retenção | [job-queue.md](job-queue.md) |
+| `RETENTION_BATCH_SIZE` | `500` | linhas | `srv/lib/retention.js:650` — tamanho do lote de exclusão por passada | [job-queue.md](job-queue.md) |
+| `RETENTION_COUNTERS_MONTHS` | `24` | meses | `srv/lib/retention.js:651` — janela de contadores mantida | [job-queue.md](job-queue.md) |
+| `METER_FLUSH_MS` | `5000` | ms | `srv/lib/metering/index.js:29` — cadência do flush do acumulador de apuração (ADR-0040 r.7): as fronteiras emitem em memória e o flush grava em transação própria por tenant; é a janela máxima de contagem perdida num crash (a favor do cliente); o shutdown do worker faz o flush final | [06_Credito_e_Consumo.md](../api/06_Credito_e_Consumo.md) §6 |
 | `EXPORT_MAX_WINDOW_DAYS` | `90` | dias | `srv/service.js:345` — teto da janela pedida numa extração | [04_Extracao_e_Evidencia.md](../api/04_Extracao_e_Evidencia.md) §10 |
 | `EXPORT_MAX_RUNS_PER_DAY` | `20` | execuções/dia | `srv/service.js:347` — cota diária; estourar devolve `quota_exceeded` (429) | [04_Extracao_e_Evidencia.md](../api/04_Extracao_e_Evidencia.md) §10 |
 | `PRESIGNED_TTL_SECONDS` | `300` | s | `srv/service.js:349` — validade da URL assinada; curta por decisão ([ADR-0008](../architecture/adr/ADR-0008-isolamento-object-store-por-prefixo.md)) | [04_Extracao_e_Evidencia.md](../api/04_Extracao_e_Evidencia.md) §10 |
-| `EXPORT_PAGE_SIZE` | `2000` | linhas | `srv/lib/extract/exporter.js:81` — paginação da leitura durante a exportação | [04_Extracao_e_Evidencia.md](../api/04_Extracao_e_Evidencia.md) §10 |
-| `XLSX_MAX_ROWS_PER_FILE` | `100000` | linhas | `srv/lib/extract/exporter.js:82` — corte por arquivo antes de abrir o próximo | [04_Extracao_e_Evidencia.md](../api/04_Extracao_e_Evidencia.md) §10 |
-| `XLSX_MAX_ROWS_ABS` | `1000000` | linhas | `srv/lib/extract/exporter.js:83` — teto absoluto da exportação (marca `[TRUNCADO]`) | [04_Extracao_e_Evidencia.md](../api/04_Extracao_e_Evidencia.md) §10 |
-| `EVIDENCE_RETENTION_DAYS` | `30` | dias | `srv/lib/extract/exporter.js:84` — retenção dos artefatos de evidência no bucket | [04_Extracao_e_Evidencia.md](../api/04_Extracao_e_Evidencia.md) §10 |
-| `CORPUS_RETENTION_DAYS` | `= EVIDENCE_RETENTION_DAYS` | dias | `srv/lib/extract/exporter.js:91` — retenção do corpus bruto; herda a da evidência quando não definida | [04_Extracao_e_Evidencia.md](../api/04_Extracao_e_Evidencia.md) §10 |
+| `EXPORT_PAGE_SIZE` | `2000` | linhas | `srv/lib/extract/exporter.js:80` — paginação da leitura durante a exportação | [04_Extracao_e_Evidencia.md](../api/04_Extracao_e_Evidencia.md) §10 |
+| `XLSX_MAX_ROWS_PER_FILE` | `100000` | linhas | `srv/lib/extract/exporter.js:81` — corte por arquivo antes de abrir o próximo | [04_Extracao_e_Evidencia.md](../api/04_Extracao_e_Evidencia.md) §10 |
+| `XLSX_MAX_ROWS_ABS` | `1000000` | linhas | `srv/lib/extract/exporter.js:82` — teto absoluto da exportação (marca `[TRUNCADO]`) | [04_Extracao_e_Evidencia.md](../api/04_Extracao_e_Evidencia.md) §10 |
+| `EVIDENCE_RETENTION_DAYS` | `30` | dias | `srv/lib/extract/exporter.js:83` — retenção dos artefatos de evidência no bucket | [04_Extracao_e_Evidencia.md](../api/04_Extracao_e_Evidencia.md) §10 |
+| `CORPUS_RETENTION_DAYS` | `= EVIDENCE_RETENTION_DAYS` | dias | `srv/lib/extract/exporter.js:90` — retenção do corpus bruto; herda a da evidência quando não definida | [04_Extracao_e_Evidencia.md](../api/04_Extracao_e_Evidencia.md) §10 |
 | `ARCHIVE_GRACE_HOURS` | `24` | h | `srv/connectors/archive.js:66` — carência após o fim do dia UTC antes de fechar a janela de arquivo (precisa cobrir o lookback do SCAN) | [04_Extracao_e_Evidencia.md](../api/04_Extracao_e_Evidencia.md) §12 |
 | `ARCHIVE_MAX_STAGING_AGE_HOURS` | `72` | h | `srv/connectors/archive.js:67` — idade de staging sem fecho a partir da qual a política alerta fail-closed (purge bloqueado) | [04_Extracao_e_Evidencia.md](../api/04_Extracao_e_Evidencia.md) §12 |
 | `ARCHIVE_BATCH_ROWS` | `5000` | linhas | `srv/connectors/archive.js:68` — lote de leitura do staging/legado durante a consolidação NDJSON | [04_Extracao_e_Evidencia.md](../api/04_Extracao_e_Evidencia.md) §12 |

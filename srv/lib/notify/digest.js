@@ -390,6 +390,7 @@ async function deliver(db, cds, deps, { notification, template, logger = LOG }) 
     err.code = 'notification_delivery_failed';
     throw err;
   }
+  return verdict.outcome;
 }
 
 /**
@@ -488,9 +489,11 @@ async function executor(job, ctx, overrides) {
   const template = await deps.loadTemplate(db, cds, { logger });
 
   let firstError = null;
+  let enviados = 0;
   for (const notification of groups) {
     try {
-      await deliver(db, cds, deps, { notification, template, logger });
+      const outcome = await deliver(db, cds, deps, { notification, template, logger });
+      if (DELIVERED.includes(outcome)) enviados += 1;
     } catch (e) {
       // Um grupo que falha não pode calar os outros: cada matriz tem público
       // próprio. O job ainda falha no fim — a fila reagenda e a retomada reenvia
@@ -500,6 +503,11 @@ async function executor(job, ctx, overrides) {
     }
   }
   if (firstError) throw firstError;
+
+  // MEDIÇÃO (ADR-0040 r.2) — recurso de terceiro (relay SMTP) DECLARADO ao
+  // fecho: só as entregas que o canal confirmou (`DELIVERED`). O job que lançou
+  // acima não declara nada; a fronteira do worker grava isto só no `completed`.
+  return { usage: { notificationsSent: enviados } };
 }
 
 /**

@@ -227,17 +227,22 @@ Estourar a cota responde **`409 tier_limit_exceeded`**, nomeando plano e limite.
 
 ### 10.1 O que é medido
 
-`ConsumptionCounters` acumula por período (`YYYY-MM`) **quantidade física** — nunca valor:
+`ConsumptionCounters` acumula por período (`YYYY-MM`), métrica e **dimensão** (a classe do trabalho: kind do job, nome da política, canal, entidade) **quantidade física** — nunca valor. Quem apura é a **fronteira** por onde o trabalho passa ([ADR-0040](../architecture/adr/ADR-0040-apuracao-de-consumo-nas-fronteiras-de-execucao.md)), não o módulo que o executa: um executor novo é apurado desde o dia em que nasce, sem escrever contador. Só trabalho **concluído** apura; a persistência é do módulo `srv/lib/metering/`, em transação própria, a cada `METER_FLUSH_MS`.
 
-| Métrica | O que conta | Onde nasce |
-|---|---|---|
-| `scanRuns` | Varreduras concluídas | fecho do executor `SCAN` |
-| `ingestedEvents` | Eventos **novos** — duplicata deduplicada pelo overlap **não** conta | fecho do executor `SCAN` |
-| `exportRuns` | Execuções de extração | executor `EXPORT` |
-| `storageBytes` | Bytes gravados no Object Store (evidência, corpus e arquivo) | `EXPORT` e `ARCHIVE` |
-| `auditRecords` | Registros emitidos ao Audit Log Service — repasse do custo do plano premium | observador do serviço `audit-log`, **uma** escrita por requisição |
+| Métrica | Dimensão | O que conta | Onde nasce |
+|---|---|---|---|
+| `jobRuns` | kind (`SCAN`, `INGEST`, `DIGEST`, `EXPORT`, `RETENTION`, `ARCHIVE`) | 1 por job **concluído** | fronteira de job do worker (`runJob`), depois do fecho comitado |
+| `jobMillis` | kind | Tempo de parede do executor, em ms (inclui espera por fonte/relay/modelo) | fronteira de job |
+| `policyRuns` / `policyMillis` | nome da política (`scan-recovery`, `credit-watch`, `usage-sampler`…) | 1 por tick concluído / duração | fronteira de política (`policyTick`) |
+| `channelCalls` | `PUSH` / `API` | 1 por requisição **concluída** de canal: entrega do webhook aceita (2xx), operação OData com token client-credentials (`system-user`). Humano na tela **não** conta | fronteira de canal (middleware do webhook; `before('*')` do OData) |
+| `ingestedEvents` | — | Eventos **novos** — duplicata deduplicada (overlap do pull, replay do broker) **não** conta | **declarado** pelo `SCAN` e pelo `INGEST` no retorno (`usage`); gravado pela fronteira só se o job concluir |
+| `storageBytes` | — | Bytes gravados no Object Store (evidência, corpus e arquivo) | declarado por `EXPORT` e `ARCHIVE` |
+| `notificationsSent` | — | Mensagens **entregues** pelo canal (`SENT`/`ACCEPTED_NO_ID`) | declarado pelo `DIGEST` |
+| `auditRecords` | — | Registros emitidos ao Audit Log Service — repasse do custo do plano premium | observador do serviço `audit-log`, **uma** declaração por requisição |
+| `aiTokens` | — | Espelho mensal dos tokens de IA (a linha rica vive em `AiConsumptionCounters`) | `srv/lib/ai/metering.js` |
+| `recordDays` | entidade retida (`mav.context.Events`…) | Registros × dias: `COUNT(*)` de cada entidade de `RETENTION_OWNED`, **uma vez por dia UTC** (a UNIQUE de `UsageSamples.day` arbitra) | política `usage-sampler` |
 
-Requisição que falha não conta `auditRecords` — e por construção, não por convenção: o serviço de auditoria é *outboxed*, a emissão só atravessa os handlers **depois** do commit, e operação revertida nunca chega a flushar. Pela mesma razão, a gravação do contador é feita pelo próprio observador (agregada por requisição, em transação própria), nunca no fecho da requisição — que acontece **antes** do flush.
+Requisição que falha não conta `auditRecords` — e por construção, não por convenção: o serviço de auditoria é *outboxed*, a emissão só atravessa os handlers **depois** do commit, e operação revertida nunca chega a flushar. Pela mesma razão, a declaração é feita pelo próprio observador (agregada por requisição, em memória — quem persiste é o flush do módulo de apuração), nunca no fecho da requisição — que acontece **antes** do flush.
 
 > **`auditRecords = 0` é o valor esperado hoje**, e não um defeito: a superfície atual não tem operação que emita auditoria — o único campo anotado do modelo (`Events.actorId`, `IsPotentiallyPersonal`) só geraria registro em **modificação**, e `Events` é somente leitura no `/main`; leitura só é logada para campos `IsPotentiallySensitive`, que não existem. O contador passa a se mover quando o produto ganhar entidade pessoal modificável ou campo sensível legível — o mecanismo está provado de ponta a ponta (emissão real ao ALS → `+1` exato, medido no DEV em 2026-08-19).
 

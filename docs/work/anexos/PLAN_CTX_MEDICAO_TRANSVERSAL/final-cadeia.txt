@@ -1,0 +1,45 @@
+== probe-medicao-runtime.js no droplet do mav-ctx-srv — 2026-09-19T21:40:07-03:00
+  tenant: 90ea880a-45db-4c36-a2c9-59634e2e9715  subdomain: customer-consumer-subaccount
+  (pool aquecido na tentativa 1)
+medida: métricas ANTES da renomeação = aiTokens, auditRecords, exportRuns, ingestedEvents, policyMillis, policyRuns, recordDays, scanRuns, storageBytes
+  renomeada: 2026-08 scanRuns=75 → jobRuns/SCAN
+  renomeada: 2026-09 scanRuns=77 → jobRuns/SCAN
+  renomeada: 2026-09 exportRuns=2 → jobRuns/EXPORT
+medida: métricas DEPOIS da renomeação = aiTokens, auditRecords, ingestedEvents, jobRuns, policyMillis, policyRuns, recordDays, storageBytes
+  ok   E0 nenhuma métrica legada no container
+medida: contadores de 2026-09 antes = [["policyRuns/usage-sampler",1],["policyMillis/storage-janitor",149],["policyMillis/retention-schedule",77],["policyRuns/digest-schedule",1],["policyRuns/silence-watchdog",1],["recordDays/mav.context.Findings",477],["recordDays/mav.context.Events",3761],["policyMillis/pack-sync",15],["policyRuns/storage-janitor",1],["auditRecords/",4],["ingestedEvents/",2329],["storageBytes/",458453],["policyRuns/archive-schedule",1],["aiTokens/",197177],["recordDays/mav.context.AiConversations",19],["policyMillis/silence-watchdog",788],["recordDays/mav.context.Notifications",71],["policyMillis/scan-recovery",141],["jobRuns/EXPORT",2],["policyMillis/usage-sampler",223],["recordDays/mav.context.UsageSamples",1],["policyRuns/retention-schedule",1],["recordDays/mav.context.AiConsumptionCounters",6],["recordDays/mav.context.AiMessages",62],["policyRuns/credit-watch",1],["recordDays/mav.context.AiTraces",33],["recordDays/mav.context.Jobs",6888],["jobRuns/SCAN",77],["policyMillis/digest-schedule",449],["recordDays/mav.context.ConsumptionCounters",10],["policyRuns/scan-recovery",1],["policyMillis/credit-watch",182],["policyMillis/archive-schedule",188],["policyRuns/pack-sync",1]]
+  ok   E1 segredo do webhook emitido
+medida: POST lote → 202 {"accepted":3,"job":"0fe928ee-d348-4fe2-ac1d-4c404ee6e462"}
+  ok   E1 lote de 3 aceito com 202
+medida: POST replay → 202 {"accepted":3,"job":"84924987-70b2-4424-942c-4de84a1d0ca6"}
+  ok   E1 replay aceito com 202 (o dedupe é do executor)
+medida: jobs INGEST = [["COMPLETED",null],["COMPLETED",null]]
+  ok   E2 os 2 jobs INGEST concluíram
+  ok   E2 3 eventos inseridos (o replay deduplicou)
+medida: contadores de 2026-09 depois = [["policyRuns/usage-sampler",1],["policyMillis/storage-janitor",149],["policyMillis/retention-schedule",77],["policyRuns/digest-schedule",1],["policyRuns/silence-watchdog",1],["recordDays/mav.context.Findings",477],["recordDays/mav.context.Events",3761],["policyMillis/pack-sync",15],["policyRuns/storage-janitor",1],["auditRecords/",4],["recordDays/mav.context.UsageSamples",1],["storageBytes/",458453],["policyRuns/archive-schedule",1],["aiTokens/",197177],["recordDays/mav.context.AiConversations",19],["policyMillis/silence-watchdog",788],["recordDays/mav.context.Notifications",71],["policyMillis/scan-recovery",141],["ingestedEvents/",2332],["policyRuns/retention-schedule",1],["jobRuns/EXPORT",2],["policyMillis/usage-sampler",223],["recordDays/mav.context.AiConsumptionCounters",6],["recordDays/mav.context.AiMessages",62],["channelCalls/PUSH",2],["policyRuns/credit-watch",1],["recordDays/mav.context.AiTraces",33],["recordDays/mav.context.Jobs",6888],["jobMillis/INGEST",323],["jobRuns/SCAN",77],["policyMillis/digest-schedule",449],["recordDays/mav.context.ConsumptionCounters",10],["policyRuns/scan-recovery",1],["policyMillis/credit-watch",182],["jobRuns/INGEST",2],["policyMillis/archive-schedule",188],["policyRuns/pack-sync",1]]
+  ok   E3 ingestedEvents +3 (replay não conta)
+  ok   E3 jobRuns/INGEST +2
+  ok   E3 jobMillis/INGEST > 0
+  ok   E3 channelCalls/PUSH +2
+medida: extrato weightsVersion=2.0.0 lines=25 included=20
+  ok   E4 lines: ingestedEvents com weight 1 / per 100
+  ok   E4 included: jobRuns/INGEST com peso 0
+  ok   E4 included: channelCalls/PUSH com peso 0
+  ok   E4 nenhuma linha de peso 0 em lines
+  ok   E5 channelCalls/API +1 (técnico conta, humano não)
+medida: amostra 1 = {"skipped":"amostra de 2026-09-20 já existe","sampledAt":"2026-09-20T00:34:30.716Z"}
+medida: amostra 2 = {"skipped":"amostra de 2026-09-20 já existe","sampledAt":"2026-09-20T00:34:30.716Z"}
+  ok   E6 a 2ª amostra do dia é skipped com sampledAt
+  ok   E6 UsageSamples tem a linha de hoje
+  ok   E6 worker já amostrou hoje: recordDays/mav.context.Events existe
+OK — cadeia da apuração observada de ponta a ponta no DEV
+  (fonte, eventos e jobs do probe removidos)
+exit=0
+
+== cf logs mav-ctx-worker --recent (INGEST concluído / metering)
+   2026-09-19T21:34:30.93-0300 [APP/PROC/WEB/0] OUT {"level":"info","logger":"worker","correlation_id":"bec50d8e-05ce-4b80-9439-378fde080cc3","tenant_id":"90ea880a-45db-4c36-a2c9-59634e2e9715","timestamp":"2026-09-20T00:34:30.936Z","layer":"cds","component_type":"application","container_id":"10.0.201.32","component_id":"a84e4ad4-edef-498d-b343-8d26624a4c62","component_name":"mav-ctx-worker","component_instance":0,"source_instance":0,"organization_name":"MAV-context-engine-cf-dev","organization_id":"abc7a55d-7708-48b5-b1d1-4d8d9435cbce","space_name":"mav-context-engine-dev","space_id":"028c2d0c-a021-4e59-9d23-8b3e75333ccd","msg":"[metering] amostra de ocupação 2026-09-20: 11 entidade(s)","type":"log"}
+   2026-09-19T21:40:14.01-0300 [APP/PROC/WEB/0] OUT {"level":"info","logger":"worker","timestamp":"2026-09-20T00:40:14.013Z","layer":"cds","component_type":"application","container_id":"10.0.201.32","component_id":"a84e4ad4-edef-498d-b343-8d26624a4c62","component_name":"mav-ctx-worker","component_instance":0,"source_instance":0,"organization_name":"MAV-context-engine-cf-dev","organization_id":"abc7a55d-7708-48b5-b1d1-4d8d9435cbce","space_name":"mav-context-engine-dev","space_id":"028c2d0c-a021-4e59-9d23-8b3e75333ccd","msg":"[worker] job 0fe928ee-d348-4fe2-ac1d-4c404ee6e462 (INGEST) concluído em 232ms","type":"log"}
+   2026-09-19T21:40:18.85-0300 [APP/PROC/WEB/0] OUT {"level":"info","logger":"worker","timestamp":"2026-09-20T00:40:18.859Z","layer":"cds","component_type":"application","container_id":"10.0.201.32","component_id":"a84e4ad4-edef-498d-b343-8d26624a4c62","component_name":"mav-ctx-worker","component_instance":0,"source_instance":0,"organization_name":"MAV-context-engine-cf-dev","organization_id":"abc7a55d-7708-48b5-b1d1-4d8d9435cbce","space_name":"mav-context-engine-dev","space_id":"028c2d0c-a021-4e59-9d23-8b3e75333ccd","msg":"[worker] job 84924987-70b2-4424-942c-4de84a1d0ca6 (INGEST) concluído em 91ms","type":"log"}
+== cf logs mav-ctx-srv --recent (push / metering)
+   2026-09-19T21:40:13.07-0300 [APP/PROC/WEB/0] OUT {"level":"info","logger":"push","correlation_id":"cd6a1333-0c74-4680-b75a-b90b49044b75","tenant_id":"90ea880a-45db-4c36-a2c9-59634e2e9715","timestamp":"2026-09-20T00:40:13.079Z","layer":"cds","component_type":"application","container_id":"10.0.201.13","component_id":"00f19799-d65e-4694-9872-ce0f1f74286d","component_name":"mav-ctx-srv","component_instance":0,"source_instance":0,"organization_name":"MAV-context-engine-cf-dev","organization_id":"abc7a55d-7708-48b5-b1d1-4d8d9435cbce","space_name":"mav-context-engine-dev","space_id":"028c2d0c-a021-4e59-9d23-8b3e75333ccd","msg":"[push] tenant=90ea880a-45db-4c36-a2c9-59634e2e9715 source=00000000-0000-4000-8000-0000000000e1 type=S4_EVENTS events=3 job=0fe928ee-d348-4fe2-ac1d-4c404ee6e462","type":"log"}
+   2026-09-19T21:40:13.10-0300 [APP/PROC/WEB/0] OUT {"level":"info","logger":"push","correlation_id":"ece576b1-72b7-4b64-8a75-391dd001ce8e","tenant_id":"90ea880a-45db-4c36-a2c9-59634e2e9715","timestamp":"2026-09-20T00:40:13.109Z","layer":"cds","component_type":"application","container_id":"10.0.201.13","component_id":"00f19799-d65e-4694-9872-ce0f1f74286d","component_name":"mav-ctx-srv","component_instance":0,"source_instance":0,"organization_name":"MAV-context-engine-cf-dev","organization_id":"abc7a55d-7708-48b5-b1d1-4d8d9435cbce","space_name":"mav-context-engine-dev","space_id":"028c2d0c-a021-4e59-9d23-8b3e75333ccd","msg":"[push] tenant=90ea880a-45db-4c36-a2c9-59634e2e9715 source=00000000-0000-4000-8000-0000000000e1 type=S4_EVENTS events=3 job=84924987-70b2-4424-942c-4de84a1d0ca6","type":"log"}

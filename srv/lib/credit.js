@@ -28,7 +28,7 @@
  */
 
 const { readPositiveIntEnv } = require('./destinations');
-const { WEIGHTS_VERSION, WEIGHTS, debitOf, groupOf } = require('./credit-weights');
+const { WEIGHTS_VERSION, WEIGHTS, weightOf, debitOf, groupOf } = require('./credit-weights');
 
 const cds = require('@sap/cds');
 const LOG = cds.log('credit');
@@ -145,7 +145,7 @@ const periodOf = (ms) => new Date(ms).toISOString().slice(0, 7);
 function monthlyDebitsFrom(counterRows, logger = LOG) {
   const porPeriodo = new Map();
   for (const row of counterRows || []) {
-    const bruto = debitOf(row.metric, row.value);
+    const bruto = debitOf(row.metric, row.value, row.dimension ?? '');
     if (bruto === null) {
       logger.warn?.(`[credit] métrica '${row.metric}' sem peso — ignorada no débito (sincronismo: TC-CRD-10)`);
       continue;
@@ -169,18 +169,8 @@ async function statement(deps, ctx) {
   const limitsFor = deps.limitsFor || require('./tenant-plan').limitsFor;
 
   const { plan, conhecido } = await limitsFor(ctx.tenant, { logger, now: nowMs });
-  const counters = await deps.readCounters(ctx);   // [{period, metric, value}]
-
-  // Linhas do extrato: por métrica, TODAS as do mapa (a linha de IA sai zerada
-  // até a IA-F0 — transparência da decomposição), unidades acumuladas.
-  const unidades = new Map();
-  for (const row of counters || []) {
-    unidades.set(row.metric, (unidades.get(row.metric) || 0) + Number(row.value || 0));
-  }
-  const lines = Object.keys(WEIGHTS).map((metric) => {
-    const units = unidades.get(metric) || 0;
-    return { metric, group: groupOf(metric), units, credits: Math.round((debitOf(metric, units) || 0) * 100) / 100 };
-  });
+  const counters = await deps.readCounters(ctx);   // [{period, metric, dimension?, value}]
+  const { lines, included } = linesFrom(counters, logger);
 
   // FREE opera sob COTA (P8): extrato transparente, sem saldo nem degradação.
   // `status`/`degradeFactor` nulos por CONTRATO (ADMIN_CONSUMO §3.2): em QUOTA
@@ -191,14 +181,14 @@ async function statement(deps, ctx) {
   // segue para o ramo de indisponível abaixo, como já acontece quando as
   // concessões não podem ser lidas — é o que `06_Credito_e_Consumo.md` descreve.
   if (conhecido && plan === 'FREE') {
-    return { weightsVersion: WEIGHTS_VERSION, mode: 'QUOTA', plan: plan ?? null, balance: null, monthlyCap: 0, monthDebit: null, burn30d: null, projectionDays: null, lines, status: null, degradeFactor: null };
+    return { weightsVersion: WEIGHTS_VERSION, mode: 'QUOTA', plan: plan ?? null, balance: null, monthlyCap: 0, monthDebit: null, burn30d: null, projectionDays: null, lines, included, status: null, degradeFactor: null };
   }
 
   const grants = await platformOrDeps(deps).readCreditGrants(ctx.tenant);
   if (grants === null) {
     // "Não sei" ≠ "não tem": plataforma indisponível ⇒ extrato honesto, nada bloqueia.
     logger.warn?.(`[credit] concessões indisponíveis para ${ctx.tenant} — extrato sem saldo (fail-open)`);
-    return { weightsVersion: WEIGHTS_VERSION, mode: 'CREDIT', plan, balance: null, monthlyCap: await capOf(deps, ctx, plan, logger), monthDebit: null, burn30d: null, projectionDays: null, lines, status: null, degradeFactor: null };
+    return { weightsVersion: WEIGHTS_VERSION, mode: 'CREDIT', plan, balance: null, monthlyCap: await capOf(deps, ctx, plan, logger), monthDebit: null, burn30d: null, projectionDays: null, lines, included, status: null, degradeFactor: null };
   }
 
   const debitosMensais = monthlyDebitsFrom(counters, logger);
@@ -223,10 +213,60 @@ async function statement(deps, ctx) {
     weightsVersion: WEIGHTS_VERSION, mode: 'CREDIT', plan,
     balance, expired, uncovered,
     monthlyCap,
-    monthDebit, burn30d, projectionDays, lines,
+    monthDebit, burn30d, projectionDays, lines, included,
     status: st.status,
     degradeFactor: st.status === 'EXHAUSTED' ? st.factor : null,
   };
+}
+
+/**
+ * As linhas do extrato a partir dos contadores (ADR-0040 r.4): `lines` é o
+ * COBRADO — uma linha por (métrica, dimensão) com peso > 0, sempre presentes
+ * as dimensões que a tarifa nomeia (zeradas quando sem contador: a decomposição
+ * é transparente) mais qualquer (métrica, dimensão) observada com peso > 0;
+ * `included` é o APURADO com peso 0 (custo do fornecedor, incluído na
+ * assinatura) — só o que foi observado, com `credits: 0`. Cada linha carrega
+ * `weight`/`per` EFETIVOS (`weightOf`): é a "Regra" que a tela mostra, e ela
+ * tem de ser a mesma que o débito usa. Métrica fora da tarifa fica de fora com
+ * WARN — contador desconhecido não inventa preço.
+ */
+function linesFrom(counterRows, logger = LOG) {
+  const unidades = new Map();   // `${metric}\u0000${dimension}` → units
+  for (const row of counterRows || []) {
+    const dim = String(row.dimension ?? '');
+    const k = `${row.metric}\u0000${dim}`;
+    unidades.set(k, (unidades.get(k) || 0) + Number(row.value || 0));
+  }
+  // As chaves que SEMPRE aparecem: métrica com peso padrão > 0 (dimensão '') e
+  // toda dimensão nomeada com peso > 0.
+  const chaves = new Set();
+  for (const [metric, spec] of Object.entries(WEIGHTS)) {
+    if (spec.weight > 0) chaves.add(`${metric}\u0000`);
+    for (const [dim, w] of Object.entries(spec.byDimension || {})) if (w > 0) chaves.add(`${metric}\u0000${dim}`);
+  }
+  for (const k of unidades.keys()) chaves.add(k);
+
+  const lines = [];
+  const included = [];
+  for (const k of chaves) {
+    const [metric, dimension] = k.split('\u0000');
+    const w = weightOf(metric, dimension);
+    if (!w) {
+      logger.warn?.(`[credit] métrica '${metric}' sem peso — fora do extrato (sincronismo: TC-CRD-10)`);
+      continue;
+    }
+    const units = unidades.get(k) || 0;
+    const linha = { metric, dimension, group: w.group, units, weight: w.weight, per: w.per };
+    if (w.weight > 0) {
+      lines.push({ ...linha, credits: Math.round((debitOf(metric, units, dimension) || 0) * 100) / 100 });
+    } else if (unidades.has(k)) {
+      included.push({ ...linha, credits: 0 });
+    }
+  }
+  const ordem = (a, b) => (a.group !== b.group ? a.group.localeCompare(b.group) : a.metric.localeCompare(b.metric) || a.dimension.localeCompare(b.dimension));
+  lines.sort(ordem);
+  included.sort(ordem);
+  return { lines, included };
 }
 
 /** Teto mensal do CLIENTE (knob validado pelo registry; 0 = sem teto adicional). */
@@ -287,7 +327,7 @@ async function watch(db, ctx, overrides = {}) {
       limitsFor: overrides.limitsFor,
       readCounters: overrides.readCounters || (async () => {
         const cds = require('@sap/cds');
-        return db.run(cds.ql.SELECT.from('mav.context.ConsumptionCounters').columns('period', 'metric', 'value'));
+        return db.run(cds.ql.SELECT.from('mav.context.ConsumptionCounters').columns('period', 'metric', 'dimension', 'value'));
       }),
     };
     const s = await statement(deps, { tenant, logger, now: nowMs });

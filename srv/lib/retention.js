@@ -268,6 +268,20 @@ const RETENTION_OWNED = Object.freeze({
     bulk: true,
   },
 
+  // ADR-0040 r.3 — o árbitro da amostra diária de ocupação. `day` é String(10)
+  // 'YYYY-MM-DD': o cutoff 'YYYY-MM' compara LEXICOGRAFICAMENTE na mesma direção
+  // de `period` ('2026-08-15' < '2026-09'; '2026-09-01' > '2026-09'), então a
+  // mesma janela dos contadores (RETENTION_COUNTERS_MONTHS) vale sem conversão.
+  // PK simples sem surrogate ⇒ `bulk`, como os dois contadores acima. Entidade
+  // que entra aqui entra na AMOSTRA (occupancy.js itera este mapa) — sem lista
+  // paralela.
+  'mav.context.UsageSamples': {
+    key: 'day',
+    unit: 'months',
+    env: 'RETENTION_COUNTERS_MONTHS',
+    bulk: true,
+  },
+
   // ── Estado de supressão por atributos (master E2) ─────────────────────────
   // A linha carrega o PRÓPRIO vencimento (`suppressUntil`): vencida, é
   // indistinguível de ausente para o único leitor (o classificador só carrega
@@ -467,7 +481,11 @@ function cutoffPredicates(spec, { cutoffIso, cutoffPeriod, now }) {
     // nem com a env adulterada. Insumo de billing do período aberto não se apaga.
     const corrente = periodOf(now);
     const limite = cutoffPeriod < corrente ? cutoffPeriod : corrente;
-    return [{ period: { '<': limite } }];
+    // A coluna é a `key` da entrada: `period` ('YYYY-MM') nos contadores, `day`
+    // ('YYYY-MM-DD') em `UsageSamples` — a comparação lexicográfica vale nas
+    // duas ('2026-08-15' < '2026-09'; '2026-09-01' > '2026-09', então o dia do
+    // mês corrente também nunca entra no lote).
+    return [{ [spec.key]: { '<': limite } }];
   }
   if (spec.fallbackKey) {
     return [

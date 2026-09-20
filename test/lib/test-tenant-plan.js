@@ -160,28 +160,29 @@ function dbFake(linhas) {
     );
   });
 
-  await check('TC-GTM-9 [M4]: a varredura mede eventos NOVOS, nunca o total lido', async () => {
-    // Discriminador textual sobre o fecho do executor: `inserted` é o que entra
-    // no contador; `total` inclui as duplicatas do overlap, que o produto
-    // escolhe reler e não pode cobrar.
-    const scan = fs.readFileSync(path.join(ROOT, 'srv/connectors/scan.js'), 'utf8');
-    const bloco = scan.slice(scan.indexOf("metric: 'ingestedEvents'") - 200, scan.indexOf("metric: 'ingestedEvents'") + 200);
-    assert.ok(/delta: inserted/.test(bloco), `o contador não usa \`inserted\`: ${bloco.slice(0, 120)}`);
-    assert.ok(!/metric: 'ingestedEvents'[^}]*delta: total/.test(scan), 'o contador está somando o total lido');
-    assert.ok(/metric: 'scanRuns'[^}]*delta: 1/.test(scan.replace(/\s+/g, ' ')), 'scanRuns não incrementa 1 por varredura');
+  await check('TC-GTM-9 [M4]: a varredura DECLARA eventos NOVOS (`inserted`), nunca o total lido — e não soma contador', async () => {
+    // Discriminador textual sobre o fecho do executor (ADR-0040 r.2): `inserted`
+    // é o que o executor declara; `total` inclui as duplicatas do overlap, que o
+    // produto escolhe reler e não pode cobrar. A run é da FRONTEIRA do worker.
+    const scan = fs.readFileSync(path.join(ROOT, 'srv/connectors/scan.js'), 'utf8').replace(/\s+/g, ' ');
+    assert.ok(/return \{ usage: \{ ingestedEvents: inserted \} \}/.test(scan), 'o SCAN não declara `usage.ingestedEvents = inserted`');
+    assert.ok(!/ingestedEvents: total/.test(scan), 'o SCAN está declarando o total lido');
+    assert.ok(!/bumpCounter\s*\(/.test(scan), 'o SCAN soma contador — a apuração é da fronteira (TC-MET-10)');
+    const loop = fs.readFileSync(path.join(ROOT, 'srv/worker/loop.js'), 'utf8').replace(/\s+/g, ' ');
+    assert.ok(/metric: 'jobRuns', dimension: job\.kind, units: 1/.test(loop), 'a fronteira não apura 1 run por job concluído');
   });
 
-  await check('TC-GTM-14: as 5 métricas documentadas são exatamente as 5 emitidas', async () => {
-    const emissores = ['srv/lib/extract/exporter.js', 'srv/connectors/archive.js', 'srv/connectors/scan.js', 'srv/service.js']
-      .map((f) => fs.readFileSync(path.join(ROOT, f), 'utf8')).join('\n');
-    const emitidas = new Set([...emissores.matchAll(/metric:\s*'([A-Za-z]+)'/g)].map((m) => m[1]));
-    const documentadas = new Set(
-      [...fs.readFileSync(path.join(ROOT, 'db/schema.cds'), 'utf8')
-        .matchAll(/\/\/\s+'([a-zA-Z]+)'\s+\((F\d[a-z]?[^)]*)\)/g)].map((m) => m[1])
-    );
-    assert.ok(emitidas.size >= 5, `só ${emitidas.size} métricas emitidas: ${[...emitidas]}`);
-    assert.deepStrictEqual([...emitidas].sort(), [...documentadas].sort(),
-      `emitidas ${JSON.stringify([...emitidas].sort())} × documentadas ${JSON.stringify([...documentadas].sort())}`);
+  await check('TC-GTM-14: as métricas documentadas no schema são exatamente as chaves da tarifa', async () => {
+    // O comentário de `ConsumptionCounters` em db/schema.cds é a lista VIGENTE
+    // (ADR-0040 r.5: classe é dimensão, métrica é linha); a tarifa é o mapa
+    // fechado. As duas listas têm de ser a mesma — nos dois sentidos.
+    const { WEIGHTS } = require(path.join(ROOT, 'srv/lib/credit-weights.js'));
+    const schema = fs.readFileSync(path.join(ROOT, 'db/schema.cds'), 'utf8');
+    const bloco = schema.slice(schema.lastIndexOf('/**', schema.indexOf('entity ConsumptionCounters')), schema.indexOf('entity ConsumptionCounters'));
+    const documentadas = new Set([...bloco.matchAll(/'([a-zA-Z]+)'/g)].map((m) => m[1]).filter((n) => /^[a-z]/.test(n)));
+    assert.ok(documentadas.size >= 5, `só ${documentadas.size} métricas documentadas: ${[...documentadas]}`);
+    assert.deepStrictEqual([...documentadas].sort(), Object.keys(WEIGHTS).sort(),
+      `documentadas ${JSON.stringify([...documentadas].sort())} × tarifa ${JSON.stringify(Object.keys(WEIGHTS).sort())}`);
   });
 
   await check('TC-GTM-10: o repasse do AUDIT_TRAIL respeita a temporalidade da outbox', async () => {
@@ -193,12 +194,21 @@ function dbFake(linhas) {
     // transação PRÓPRIA por tenant (a da requisição já commitou).
     const svc = fs.readFileSync(path.join(ROOT, 'srv/service.js'), 'utf8');
     assert.ok(/connect\.to\('audit-log'\)/.test(svc), 'nenhum observador do audit-log registrado');
-    const obs = svc.slice(svc.indexOf("connect.to('audit-log')"));
+    // O observador é o ÚLTIMO `connect.to('audit-log')` antes do seu log de
+    // registro (há outro, no handler de emissão, antes dele no arquivo).
+    const fimObs = svc.indexOf('observador do audit-log registrado');
+    const obs = svc.slice(svc.lastIndexOf("cds.connect.to('audit-log')", fimObs));
     assert.ok(/_auditTally = \(ctx\._auditTally \|\| 0\) \+ 1/.test(obs), 'o tally não acumula no observador');
     assert.ok(/setImmediate/.test(obs), 'sem flush agregado — gravaria uma vez POR REGISTRO');
     assert.ok(/_auditFlushAgendado/.test(obs), 'sem guarda de agendamento — N registros = N escritas');
-    assert.ok(/cds\.tx\(\{ tenant \}/.test(obs), 'o bump não usa transação própria — a da requisição já commitou no flush');
-    assert.ok(/metric: 'auditRecords'/.test(obs), 'o contador não é gravado pelo observador');
+    // ADR-0040 r.7: o observador DECLARA (`metering.emit`, em memória) e quem
+    // persiste é o flush do módulo, em transação própria — nenhuma `cds.tx` e
+    // nenhum contador dentro do observador.
+    const fim = obs.indexOf('observador do audit-log registrado');
+    const trecho = obs.slice(0, fim > 0 ? fim : 2500);
+    assert.ok(/metering\.emit\(\{ tenant, metric: 'auditRecords', units: n \}\)/.test(trecho), 'o observador não declara auditRecords ao acumulador');
+    assert.ok(!/cds\.tx\(/.test(trecho), 'o observador abriu transação — a persistência é do flush de srv/lib/metering');
+    assert.ok(!/bumpCounter/.test(trecho), 'o observador soma contador — só srv/lib/metering escreve');
     // A regressão exata do finding F6: gravar auditRecords num after('*') do
     // MainService é o desenho que NUNCA conta (roda antes do flush da outbox).
     const idxAfter = svc.indexOf("this.after('*'");

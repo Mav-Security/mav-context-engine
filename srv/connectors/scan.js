@@ -29,7 +29,6 @@ const { normalize } = require('./normalize');
 const classifier = require('../lib/classifier');
 // F8a — metering de plataforma. Mesmo incrementador do exporter e do archive:
 // contador é UM só, com uma implementação só (retry otimista lá dentro).
-const { bumpCounter } = require('../lib/extract/exporter');
 const {
   isUniqueViolation, sourceBudgetExhausted, asError, entityNotFoundById, connectorNotAvailable,
 } = require('../lib/errors');
@@ -286,27 +285,19 @@ async function executor(job, ctx, overrides) {
   }
   await scheduleNext(db, source, nowMs, deps, logger, job.ID, fatorCredito);
 
-  // MEDIÇÃO (F8a) — quantidade física, nunca preço: peso e conversão em crédito
-  // são da F8b (ADR-0021). `inserted`, e não `total`: duplicata deduplicada não
-  // é evento ingerido, e cobrá-la seria cobrar pelo overlap que o próprio
-  // produto escolhe fazer. Depois do fecho e fora do caminho crítico: falha de
-  // contador não pode derrubar uma varredura que já gravou tudo.
-  const periodo = new Date(nowMs).toISOString().slice(0, 7);
-  try {
-    await bumpCounter(db, cds, { period: periodo, metric: 'scanRuns', delta: 1, logger });
-    if (inserted > 0) {
-      await bumpCounter(db, cds, { period: periodo, metric: 'ingestedEvents', delta: inserted, logger });
-    }
-  } catch (e) {
-    logger.warn?.(`[scan] contadores de consumo não atualizados (${e.message}) — a varredura foi concluída`);
-  }
-
   logger.info?.(
     `[scan] source=${source.ID} connector=${connectorType} window=[${windowFrom} → ${windowTo}] pages=${pages} ` +
     `records=${total} inserted=${inserted} deduped=${deduped} budget=${budget.remaining} ` +
     `classified=${classified.scanned} matched=${classified.matched} suppressed=${classified.suppressed} ` +
     `skippedByType=${classified.skippedByType ?? 0}`
   );
+
+  // MEDIÇÃO (ADR-0040 r.2) — o executor DECLARA a quantidade física; quem
+  // apura é a fronteira do worker, só se o job concluir. `inserted`, e não
+  // `total`: duplicata deduplicada não é evento ingerido, e cobrá-la seria
+  // cobrar pelo overlap que o próprio produto escolhe fazer. A run (`jobRuns/
+  // SCAN`) e a duração são da fronteira; aqui nenhum contador é somado.
+  return { usage: { ingestedEvents: inserted } };
 }
 
 /**

@@ -1,0 +1,26 @@
+== test/lib/test-retention.js
+FAIL  TC-RET-13: counters com cutoff lexicográfico; período CORRENTE intocável: "period" not found in the elements of "mav.context.UsageSamples"
+FAIL  TC-POL-15 (TC-MRA-17): o vencido sai, o vigente fica, e a segunda passada não remove nada: "period" not found in the elements of "mav.context.UsageSamples"
+FAIL  TC-POL-16 (TC-MRA-18): rearme × varredura termina igual nas duas ordens, com UM delete predicado: "period" not found in the elements of "mav.context.UsageSamples"
+13 caso(s) falharam.
+exit=1
+== test/integration/test-worker-lifecycle.js
+OK — 15 caso(s), nenhum falhou.
+exit=0
+== test/lib/test-push-port.js
+OK — 14 caso(s), nenhum falhou.
+exit=0
+== test/integration/test-scan-pipeline.js
+FAIL  registerAll: executores SCAN/DIGEST/EXPORT/RETENTION/ARCHIVE e as 7 políticas do boot registrados: Expected values to be strictly deep-equal:
+1 caso(s) falharam.
+exit=1
+== test/integration/test-notify-pipeline.js
+0 failed
+OK — 43 caso(s), nenhum falhou.
+exit=0
+== test/integration/test-extraction-pipeline.js
+FAIL  TC-CTX-14: contagens declaradas conferem com o artefato REALMENTE escrito: AssertionError [ERR_ASSERTION]: exportRuns não contou as duas execuções
+FAIL  TC-E5 (fecho idempotente): run abandonado que chega ATRASADO não re-fecha nem re-cobra: AssertionError [ERR_ASSERTION]: fixture: o run autoritativo deveria ter contado 1
+Resultado: 24 passed, 2 failed
+2 caso(s) falharam.
+exit=1
