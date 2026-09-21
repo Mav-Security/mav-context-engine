@@ -220,7 +220,7 @@ Expiração lógica e hash de chave não limitam, por si, o número de linhas. E
 
 ### 4.3 E3 — Autoria completa no ctx-rules e leitura/escopo no ctx-matrices
 
-**Desdobramento:** [`PLAN_CTX_REGRAS_AUTORIA_COMPLETA.md`](PLAN_CTX_REGRAS_AUTORIA_COMPLETA.md) — **Planejado em 2026-09-17**; desdobra a execução em três PROMPTs irmãos, derivados um por vez. O primeiro, [`PROMPT_CTX_REGRAS_AUTORIA_COMPLETA_FUNDACAO.md`](PROMPT_CTX_REGRAS_AUTORIA_COMPLETA_FUNDACAO.md) (E3a — incremento de contrato, sedes compartilhadas do shell, guarda da TC-MRA-21 e lista/página do `ctx-rules`), está pronto para execução; E3b (autoria no `ctx-rules`) e E3c (`ctx-matrices`) são derivados depois que o anterior executar, porque as âncoras que citam mudam.
+**Desdobramento:** [`PLAN_CTX_REGRAS_AUTORIA_COMPLETA.md`](PLAN_CTX_REGRAS_AUTORIA_COMPLETA.md) — **Planejado em 2026-09-17**; desdobra a execução em três PROMPTs irmãos, derivados um por vez. O primeiro, [`PROMPT_CTX_REGRAS_AUTORIA_COMPLETA_FUNDACAO.md`](done/PROMPT_CTX_REGRAS_AUTORIA_COMPLETA_FUNDACAO.md) (E3a — incremento de contrato, sedes compartilhadas do shell, guarda da TC-MRA-21 e lista/página do `ctx-rules`), está pronto para execução; E3b (autoria no `ctx-rules`) e E3c (`ctx-matrices`) são derivados depois que o anterior executar, porque as âncoras que citam mudam.
 
 - Entregar M4: grupos E/OU/NÃO aninhados, comparação entre campos, contagem/distintos, janela, agrupamento e limiar, com editor JSON alternativo, validação, resumo e campos referenciados servidos pelo backend.
 - Exibir metadados/políticas de E2; managed tem leitura completa e cópia custom.

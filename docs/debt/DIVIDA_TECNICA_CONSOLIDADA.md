@@ -40,7 +40,7 @@ Quando uma DT é **resolvida**:
 | Seção | Origem | Status | DTs ativas |
 |---|---|---|---|
 | [§2](#2--f1--saas-multitenant-prompt_ctx_saas_mtxs) | F1 / SaaS multitenant (PROMPT_CTX_SAAS_MTXS) | ativa | 1 (represada) |
-| [§8](#8--f7--ui-e-work-zone-prompt_ctx_ui_workzone) | F7 / UI e Work Zone (PROMPT_CTX_UI_WORKZONE) | ativa | 2 |
+| [§8](#8--f7--ui-e-work-zone-prompt_ctx_ui_workzone) | F7 / UI e Work Zone (PROMPT_CTX_UI_WORKZONE) | ativa | 1 |
 | [§10](#10--consolidação-do-front-end-do-shell-prompt_ctx_consolidacao_front) | Consolidação do front-end do shell (PROMPT_CTX_CONSOLIDACAO_FRONT) | ativa | 0 |
 | [§11](#11--porta-push-event-mesh-prompt_ctx_ingestao_s4_push) | Porta push Event Mesh (PROMPT_CTX_INGESTAO_S4_PUSH) | ativa | 1 |
 | [§12](#12--f6b--arquivamento-contínuo-prompt_ctx_arquivo_retencao) | F6b / Arquivamento contínuo (PROMPT_CTX_ARQUIVO_RETENCAO) | ativa | 1 |
@@ -49,26 +49,29 @@ Quando uma DT é **resolvida**:
 | [§15](#15--correções-pós-revisão-da-m-exa-contagem-exactly-once) | Correções pós-revisão da M-EXA (contagem exactly-once) | ativa | 0 |
 | [§16](#16--manutenção-de-sistemas-e-fontes-prompt_ctx_sources_manutencao) | Manutenção de sistemas e fontes (PROMPT_CTX_SOURCES_MANUTENCAO) | ativa | 2 |
 | [§17](#17--acesso-pelo-work-zone-prompt_ctx_workzone_serving) | Acesso pelo Work Zone (PROMPT_CTX_WORKZONE_SERVING) | ativa | 1 |
-| [§18](#18--administração-do-tenant-prompt_ctx_admin_consumo) | Administração do tenant (PROMPT_CTX_ADMIN_CONSUMO) | ativa | 1 |
+| [§18](#18--administração-do-tenant-prompt_ctx_admin_consumo) | Administração do tenant (PROMPT_CTX_ADMIN_CONSUMO) | ativa | 0 |
 | [§19](#19--copiloto-de-ia-prompt_ctx_ia_copiloto) | Copiloto de IA (PROMPT_CTX_IA_COPILOTO) | ativa | 1 |
 | [§20](#20--copiloto-conversacional-prompt_ctx_ia_conversa) | Copiloto conversacional (PROMPT_CTX_IA_CONVERSA) | ativa | 1 |
-| [§21](#21--navegação-dos-apps-fiori-elements-conserto-em-operação) | Navegação dos apps Fiori Elements (conserto em operação) | ativa | 2 |
-| [§22](#22--refino-do-copiloto-prompt_ctx_copilot_refino) | Refino do copiloto (PROMPT_CTX_COPILOT_REFINO) | ativa | 8 |
+| [§21](#21--navegação-dos-apps-fiori-elements-conserto-em-operação) | Navegação dos apps Fiori Elements (conserto em operação) | ativa | 1 |
+| [§22](#22--refino-do-copiloto-prompt_ctx_copilot_refino) | Refino do copiloto (PROMPT_CTX_COPILOT_REFINO) | ativa | 7 |
 | [§23](#23--revisão-de-arquitetura-do-copiloto-prompt_ctx_copilot_escopo_e_navegacao) | Revisão de arquitetura do copiloto (PROMPT_CTX_COPILOT_ESCOPO_E_NAVEGACAO) | ativa | 9 (1 represada) |
-| [§24](#24--afinidade-de-conector-por-regra-prompt_ctx_afinidade_conector_por_regra) | Afinidade de conector por regra (PROMPT_CTX_AFINIDADE_CONECTOR_POR_REGRA) | ativa | 4 |
-| [§25](#25--m6-packs-de-audit-log-por-área-prompt_ctx_packs_auditlog_por_area) | M6: packs de Audit Log por área (PROMPT_CTX_PACKS_AUDITLOG_POR_AREA) | ativa | 9 |
-| [§26](#26--revisão-de-módulos-de-maior-risco-plan_revisao_modulos_de_maior_risco) | Revisão de módulos de maior risco (PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO) | ativa | 15 |
+| [§24](#24--afinidade-de-conector-por-regra-prompt_ctx_afinidade_conector_por_regra) | Afinidade de conector por regra (PROMPT_CTX_AFINIDADE_CONECTOR_POR_REGRA) | ativa | 5 |
+| [§25](#25--m6-packs-de-audit-log-por-área-prompt_ctx_packs_auditlog_por_area) | M6: packs de Audit Log por área (PROMPT_CTX_PACKS_AUDITLOG_POR_AREA) | ativa | 8 |
+| [§26](#26--revisão-de-módulos-de-maior-risco-plan_revisao_modulos_de_maior_risco) | Revisão de módulos de maior risco (PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO) | ativa | 19 |
+| [§7](#7--ciclo-de-vida-de-tenant-achado-em-operação) | Ciclo de vida de tenant (achado em operação) | ativa | 0 |
+| [§27](#27--compatibilidade-do-catálogo-sentinel) | Compatibilidade do catálogo SENTINEL | ativa | 1 |
+| [§29](#29--achados-da-sessão-autenticada-no-dev-2026-09-19) | Achados da sessão autenticada no DEV (2026-09-19) | ativa | 2 |
 
-**Total: 62 DTs ativas** nas seções acima. Este número é **conferível**, e as três contagens têm de fechar entre si:
+**Total: 61 DTs ativas** nas seções acima. Este número é **conferível**, e as três contagens têm de fechar entre si:
 
 ```bash
-grep -c "^### " docs/debt/DIVIDA_TECNICA_CONSOLIDADA.md          # 62 — o corpo
+grep -c "^### " docs/debt/DIVIDA_TECNICA_CONSOLIDADA.md          # 61 — o corpo
 awk '/^## 1\./{f=1;next} /^## 2\./{f=0} f&&/^\| DT-/{n++} END{print n}' docs/debt/DIVIDAS_PENDENTES.md   # 58 — acionáveis
-awk '/^## 2\./{f=1;next} /^## 3\./{f=0} f&&/^\| DT-/{n++} END{print n}' docs/debt/DIVIDAS_PENDENTES.md   #  1 — aguardando decisão
+awk '/^## 2\./{f=1;next} /^## 3\./{f=0} f&&/^\| DT-/{n++} END{print n}' docs/debt/DIVIDAS_PENDENTES.md   #  0 — aguardando decisão
 grep -c "^| DT-" docs/debt/DIVIDAS_REPRESADAS.md                 #  3 — represadas
 ```
 
-**58 + 1 + 3 = 62.** Uma diferença aqui significa DT em registry só, e é isso que faz uma dívida sumir sem ser resolvida. As seções vazias (`§7`, `§10`, `§13`, `§14`, `§15`) ficam listadas com **0** porque a origem existe e é referenciada pela RESOLVIDA; uma origem sem seção nenhuma sai da tabela.
+**58 + 0 + 3 = 61.** Uma diferença aqui significa DT em registry só, e é isso que faz uma dívida sumir sem ser resolvida. As seções vazias (`§7`, `§10`, `§13`, `§14`, `§15`, `§18`) ficam listadas com **0** porque a origem existe e é referenciada pela RESOLVIDA; uma origem sem seção nenhuma sai da tabela.
 
 ## §2 — F1 / SaaS multitenant (PROMPT_CTX_SAAS_MTXS)
 
@@ -100,18 +103,6 @@ grep -c "^| DT-" docs/debt/DIVIDAS_REPRESADAS.md                 #  3 — repres
 - **Gatilho:** a decisão de produto sobre de quem é o idioma do destinatário do digest (tenant, usuário ou matriz) — enquanto ela não existir, (a) não entra em PLAN nenhum.
 - **Critério de aceite (conferível):** `grep -rn "redigida em" mav-context-engine-shell/apps` → **0** (hoje **12**: `apps/shared/api-error.js:10` e as **9 cópias vendorizadas** dele, uma por app, mais `ctx-matrices/webapp/i18n/i18n.properties:9` e `ctx-onboarding/webapp/i18n/i18n.properties:10`) — e, no corpo do bloco, acrescentar em "os cabeçalhos de … repetem a frase" que o arquivo do corpo comum é copiado em cada app, senão o conserto alcança 3 e o comando continua devolvendo 9. **e** a mesma ação recusada com `Accept-Language: en` devolver a frase inteira em inglês, sem nenhum fragmento em pt no `detail`.
 - **Origem:** [PROMPT_CTX_UI_WORKZONE](../work/done/PROMPT_CTX_UI_WORKZONE.md) F18 (2026-08-10); reduzida ao resíduo por [PROMPT_CTX_I18N_BACKEND](../work/done/PROMPT_CTX_I18N_BACKEND.md) em 2026-08-16; remedida e reescrita por [PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO](../work/done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md), achados A88, B34 e B50 (2026-09-11).
-### [F7] DT-CTX-CHECKDEST-RUNTIME-01 ⚠️ PARCIAL — falta observar a ponta da credencial adulterada
-
-- **Tipo:** Validação de runtime pendente (herdada da DT-VALIDATION-RUNTIME-PENDING-02; ato do operador).
-- **O que falta observar:** `POST /odata/v4/main/checkSourceDestination {"destinationName":"CTX_CHECKDEST_BROKEN"}`, com token de **usuário Admin** do assinante e o `clientSecret` da destination **adulterado** → esperado `{"ok":false,"stage":"CREDENTIAL","code":"source_check_read_failed"}`, exibido inline no passo Fonte do wizard com "testar de novo". A camada 3 é a única chamada de rede real, e é ela que dá valor à ação. A ponta sadia (`{"ok":true,"stage":"CREDENTIAL","connectorType":"AUDITLOG"}`, HTTP 200) e a destination inexistente (404 `destination_not_found`) já foram observadas em navegador com sessão real em 2026-09-01 — o resíduo é só a credencial quebrada.
-- **A saída esperada NÃO traz `HTTP 401`:** em `OAuth2ClientCredentials` o token recusado chega ao produto como `Error` **sem** `response.status`, e `detailOf` só redige `HTTP <n>` quando há status — sem ele o texto é `falha de rede` (`srv/connectors/check.js:238-245`, com `httpStatusOf` percorrendo a cadeia `cause` em `:209-217`). Medido com a cadeia `cause` real do SDK 4.8.0 (mutação ML26). **O desfecho em TELA continua não observado.**
-- **Papel exigido, e o que significa não ver veredito:** a action é `@(requires: ['Admin'])` (`srv/service.cds:470`) e o assistente **pula** a verificação quando `/isAdmin` é falso (`apps/ctx-onboarding/webapp/controller/Wizard.controller.js:628`, racional declarado em `:624-627` — quem não é Admin já viu o aviso do topo e será recusado na gravação). Ausência de veredito em tela, para usuário sem Admin, é o comportamento desenhado, não falha da sonda: o roteiro precisa rodar com usuário Admin.
-- **Por que não foi corrigido aqui — bloqueador MEDIDO (2026-09-01):** a resolução de destination do `checkSourceDestination` é **escopada ao ASSINANTE**, não agregada com o provider. Uma destination de teste `CTX_CHECKDEST_BROKEN` criada na subaccount do PROVIDER (`POST /destination-configuration/v1/subaccountDestinations` → 201) não alterou a resposta: a action seguiu devolvendo 404 `destination_not_found`, inclusive após 45 s de espera para descartar cache; a `Central_Audit_Log_Service`, que a action resolve, não aparece na listagem do provider. A destination de teste foi apagada. Logo, a ponta adulterada exige criar a destination **na subaccount do assinante**, cujo cockpit o agente não acessa — **autorização do operador**.
-- **Como criar sem risco:** destination de TESTE com segredo errado (`CTX_CHECKDEST_BROKEN`, `Type=HTTP`, `OAuth2ClientCredentials`, `MAV.connectorType=AUDITLOG`), apagada ao fim. **Nunca** quebrar a `Central_Audit_Log_Service`, que é a fonte viva do cliente.
-- **Critério de aceite (conferível):** a chamada acima devolvendo `ok:false` / `stage:CREDENTIAL` / `code:source_check_read_failed` com `falha de rede` na `message`, a mensagem aparecendo inline no passo Fonte com o botão "testar de novo", e a destination de teste apagada depois (nova chamada → 404 `destination_not_found`).
-- **Nota de arquitetura (achado colateral):** o escopo estrito ao assinante é **isolamento correto**, e contrasta com a armadilha conhecida do `getDestination` agregador, cujo default `subscriberFirst` cai no provider. Este caminho não cai.
-- **Origem:** resíduo da DT-VALIDATION-RUNTIME-PENDING-02, decisão do operador em 2026-08-14; reduzida ao resíduo e roteiro corrigido (papel e saída real do SDK) por PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO, achados B17 e B108.
-
 ## §10 — Consolidação do front-end do shell (PROMPT_CTX_CONSOLIDACAO_FRONT)
 
 ## §11 — Porta push Event Mesh (PROMPT_CTX_INGESTAO_S4_PUSH)
@@ -139,11 +130,12 @@ grep -c "^| DT-" docs/debt/DIVIDAS_REPRESADAS.md                 #  3 — repres
 - **Por que não foi corrigido aqui:** não existe bucket de cliente nem Destination `ARCHIVE` na subaccount de teste, e criar uma exige acesso ao cockpit **e** uma conta de Object Store fora do provider — credencial que o produto deliberadamente não custodia.
 - **Papel exigido:** `checkArchiveDestination` e `setArchiveMode` são `@(requires: ['TenantAdmin'])` (`srv/service.cds:288` e `:292`); as duas leituras de conferência do passo 4 exigem `Viewer` (`JobRuns` é `@readonly` com `READ` para `Viewer` em `srv/service.cds:200-202` e preserva `lastError`; `Sources` é a projeção de `:68`). Quem chamar sem o papel não recebe veredito de sonda nenhum — ausência de veredito aqui é falta de papel, não falha do bucket.
 - **Cadência (o "próximo objeto arquivado" não é imediato):** o `archive-schedule` roda no tick de políticas do worker — `WORKER_POLICY_INTERVAL_MS`, default **600000 ms = 10 min** (`srv/worker/index.js:35`; registro da política em `srv/connectors/index.js:84`) — e a janela de um dia UTC `D` só fica elegível quando `now ≥ fim(D) + ARCHIVE_GRACE_HOURS`, default **24 h** (`srv/connectors/archive.js:17` e `:64`). Um evento gravado hoje vira objeto **até ~48 h depois**: quem esperar o objeto em minutos conclui falha onde só há espera.
+- **Estado em 2026-09-20 — passos 1 a 4 FEITOS; resta só o passo 5.** O ativo que faltava existe: a chave `ctx-archive-key` na instância `mav-ctx-object-store` do espaço do CF, de onde saem `bucket = hcp-5778113a-ce5e-4a21-90ab-3456e2c78f77`, `host = s3.amazonaws.com` e `region = us-east-1`; o User é o `access_key_id` e a senha o `secret_access_key` da mesma chave, lidos com `cf service-key mav-ctx-object-store ctx-archive-key` e **nunca** copiados para documento nenhum. **Passo 1:** Destination `CTX_ARCHIVE` criada na subaccount do assinante. **Duas armadilhas de preenchimento, medidas:** o `User` é o *access key id*, e **não** o campo `username` da chave (que é identificador do lado da SAP e faz a AWS responder "The AWS Access Key Id you provided does not exist in our records"); e `MAV.bucket` é o nome do bucket, não o endereço do serviço. O esquema em `MAV.host` é indiferente: `normalizeEndpoint` só acrescenta `https://` quando falta. **Passo 2:** `POST /main/checkArchiveDestination {"destinationName":"CTX_ARCHIVE"}` → `ok:true` · `stage:PROBE` · "Archive destination CTX_ARCHIVE verified: probe object written, read and removed in your bucket." **Passo 3:** `POST /main/setArchiveMode {"mode":"TENANT_DESTINATION","destinationName":"CTX_ARCHIVE"}` → 200, com `mode = TENANT_DESTINATION` e `changedAt = 2026-09-19T23:45:57Z`. **Passo 4, observado na virada de 2026-09-20:** seis jobs `ARCHIVE` às 00:06, todos `COMPLETED` na primeira tentativa e sem `lastError`, incluindo o da fonte que tem dados (`Central_Audit_Log_Service`); as réguas de arquivo avançaram de 2026-09-18 para 2026-09-19; e os oito objetos nasceram com chave `ctx-archive/<uuid da fonte>/2026-09-18.ndjson.gz`, **sem** o prefixo do tenant, que é o que distingue o bucket do cliente. O conteúdo foi conferido baixando um deles direto do bucket com a credencial da chave: 6372 B comprimidos, 62173 B crus, **18 linhas NDJSON, iguais ao `recordCount` declarado**, todas JSON válido, com os campos `eventId, sourceId, nativeEventId, occurredAt, payloadHash, actorId, normalized, raw`. **Resta só o passo 5** (adulterar a credencial da Destination e ver o job falhar com a régua parada), que custa um dia: a janela seguinte só fecha na próxima virada. Ressalva deliberada do atalho: este é o **mesmo** bucket que o modo `PROVIDER` já usa; os dois não colidem, porque o modo tenant grava sob `ctx-archive/` e o do provider sob o prefixo do tenant, mas quem quiser provar o isolamento de conta precisa de uma instância separada.
 - **Roteiro (comando exato + saída esperada):**
   1. Criar no cockpit da subaccount do assinante a Destination pela receita de [04_Extracao_e_Evidencia.md §12.4](../api/04_Extracao_e_Evidencia.md) (`Type=HTTP`, `BasicAuthentication`, `MAV.connectorType=ARCHIVE`, `MAV.bucket`, `MAV.host`, `MAV.region`).
   2. Como **TenantAdmin**: `POST /odata/v4/main/checkArchiveDestination { "destinationName": "CTX_ARCHIVE" }` → **esperado:** `200` com `{ ok: true, stage: 'PROBE', code: '', message: "Archive destination 'CTX_ARCHIVE' verified: probe object written, read and removed in your bucket." }`.
   3. Como **TenantAdmin**: `POST /odata/v4/main/setArchiveMode { "mode": "TENANT_DESTINATION", "destinationName": "CTX_ARCHIVE" }` → **esperado:** `200` com `mode = TENANT_DESTINATION`.
-  4. Respeitada a cadência acima, ler a fila e a régua: `GET /odata/v4/main/JobRuns?$filter=kind eq 'ARCHIVE'&$orderby=modifiedAt desc&$top=5&$select=kind,status,attempts,lastError,windowFrom,windowTo` → **esperado:** a linha mais nova em `status = DONE` com `lastError` nulo; e `GET /odata/v4/main/Sources?$select=ID,name,archiveWatermarkTo` → **esperado:** `archiveWatermarkTo` da fonte igual ao `windowTo` daquele job. O objeto nasce com `objectKey` começando em `ctx-archive/` (sem `t_<hash>/`), e o `GET`/`gunzip` dele **no bucket do cliente** devolve `recordCount` linhas.
+  4. Respeitada a cadência acima, ler a fila e a régua: `GET /odata/v4/main/JobRuns?$filter=kind eq 'ARCHIVE'&$orderby=modifiedAt desc&$top=5&$select=kind,status,attempts,lastError,windowFrom,windowTo` → **esperado:** a linha mais nova em `status = COMPLETED` com `lastError` nulo (o literal `DONE` que esta linha trazia **não existe** no vocabulário de `JobRuns`, medido em 2026-09-20); e `GET /odata/v4/main/Sources?$select=ID,name,archiveWatermarkTo` → **esperado:** `archiveWatermarkTo` da fonte igual ao `windowTo` daquele job. O objeto nasce com `objectKey` começando em `ctx-archive/` (sem `t_<hash>/`), e o `GET`/`gunzip` dele **no bucket do cliente** devolve `recordCount` linhas.
   5. Adulterar a credencial da Destination e repetir o passo 4 → **esperado:** job `ARCHIVE` em `status = FAILED` com `lastError` tipado, `archiveWatermarkTo` **não** avança e a fonte para de perder linha na retenção (fail-closed, provado no `PROVIDER`; aqui é a repetição no canal do cliente).
 - **Critério de aceite (conferível):** passos 2, 3 e 4 observados com as saídas acima e o passo 5 com `FAILED` + watermark parado. Enquanto o `GET` de `JobRuns` com `kind eq 'ARCHIVE'` não devolver linha alguma no tenant de teste, nada do roteiro rodou.
 - **Prioridade 🟠 Média** — inalterada.
@@ -203,15 +195,6 @@ Resíduos da execução de [PROMPT_CTX_WORKZONE_SERVING](../work/done/PROMPT_CTX
 ## §18 — Administração do tenant (PROMPT_CTX_ADMIN_CONSUMO)
 
 Resíduos da execução de [PROMPT_CTX_ADMIN_CONSUMO](../work/done/PROMPT_CTX_ADMIN_CONSUMO.md) (2026-09-02) — split `ctx-settings` → `ctx-notify`/`ctx-admin`, extrato/parametrização na tela.
-
-### [F1] DT-GIT-PREREQ-ADMIN_CONSUMO — entregas na working tree sem registro em git
-
-- **Tipo:** Processo — pré-requisito de integração.
-- **Sintoma:** a ETAPA 0.1 mediu working tree com dezenas de arquivos modificados/não commitados (entregas de 2026-09-01/02, incluindo o `myScopes` do token exchange); a onda IA-F0 + ADMIN_CONSUMO executou por cima.
-- **O que precisa ser feito:** o operador registrar em git as entregas acumuladas (commit/branch/PR são atos exclusivos dele) — os pares em `done/` descrevem cada onda.
-- **Gatilho:** próximo ato de git do operador. **Bloqueia** a leitura de `git blame`/histórico como fonte de verdade até lá.
-- **Prioridade Alta.**
-- **Origem:** [PROMPT_CTX_ADMIN_CONSUMO](../work/done/PROMPT_CTX_ADMIN_CONSUMO.md) ETAPA 0.1 (2026-09-02).
 
 ## §19 — Copiloto de IA (PROMPT_CTX_IA_COPILOTO)
 
@@ -331,15 +314,6 @@ Resíduo da execução de [PROMPT_CTX_COPILOT_REFINO](../work/done/PROMPT_CTX_CO
 - **Consequência de escopo:** com a (c), esta DT deixa de ser sobre o botão Excluir e passa a ser sobre instrumentar a falha de persistência — ou seja, ela se funde na `DT-CTX-AI-TURNO-PAGO-E-PERDIDO-01`, que é dona daquele ponto do código. Quem retomar aquela retoma esta junto.
 - **Prioridade Média** — inalterada. O que a sustenta não é o extrato (que está correto e medido) e sim o dinheiro queimado sem ninguém ver: geração paga que a persistência perdeu. Sem o detector isso volta a acontecer em silêncio.
 - **Origem:** pergunta do operador em 2026-09-07 ("o registro de consumo continua funcionando?"), medida ponta a ponta. O extrato continua; o detector é que não.
-
-### [novo] ⚠️ PARCIAL DT-CTX-ONBOARDING-SEGUNDA-VISITA-01 — falta observar em tela a 2ª visita do assistente
-
-- **Tipo:** Validação em tela pendente (o mecanismo está entregue e provado por leitura, bancada e artefato).
-- **Resíduo:** ver, em navegador, o assistente numa segunda visita de um tenant já configurado — o passo 1 adotando a fonte existente sem `POST Sources`, o passo 2 com a área instalada pré-selecionada, a troca de área instalando a nova, e o passo 5 com o polling da primeira varredura emitindo `GET …/JobRuns?$top=1&…` a cada 5 s.
-- **O que já está entregue:** a adoção da fonte existente e o casamento das candidatas (commit `4575a41`: `_loadCandidates`, `_ensureSource`, `_restoreInstalledContent`) e, na M6, o `onPackSelect` que descarta a matriz da área anterior, zera `/activated` e para o polling, com os casos TC-ONB-1 a TC-ONB-7 na bancada do shell e o `dist/` reconstruído e deployado.
-- **Critério de aceite:** o roteiro e os outputs esperados estão em `DT-VALIDATION-RUNTIME-PENDING-14` (§25). Fechando aquela, esta fecha junto.
-- **Prioridade Média** — o beco sem saída que a criou não existe mais; o que resta é a observação.
-- **Origem:** investigação adversarial de 2026-09-07; mecanismo entregue em 2026-09-07 (`4575a41`) e completado pela M6 em 2026-09-11.
 
 ## §23 — Revisão de arquitetura do copiloto (PROMPT_CTX_COPILOT_ESCOPO_E_NAVEGACAO)
 
@@ -468,20 +442,6 @@ Primeira aplicação do [`REVIEW_GUIDE`](../process/REVIEW_GUIDE.md) sobre uma e
 
 Resíduo do conserto de 2026-09-04 no `mav-context-engine-shell`: as três visões secundárias do `ctx-runs` (Achados, Notificações, Extrações) levavam a uma página de erro sem saída (`Invalid resource path "MainService.achados"`, 404), e a Object Page não tinha volta para a lista. As duas causas foram corrigidas — `bindingContextPattern: ""` nos alvos de List Report dos dois apps Fiori Elements e seta de voltar por rota-pai na moldura —, com duas guardas novas (`tools/check-fe-routing.js`, `tools/test-navegacao-fe.js`) na cadeia do `npm run lint`. Sobram estes dois itens.
 
-### [conserto] DT-VALIDATION-RUNTIME-PENDING-10 — o conserto da navegação do ctx-runs não foi observado em navegador
-
-- **Tipo:** Validação de runtime pendente (ato do operador).
-- **Precondições:**
-  1. **Papel:** usuário com `Viewer` no backend — as três listas são `@(restrict: [{ grant: 'READ', to: 'Viewer' }])` em `srv/service.cds:124` (Findings), `:129` (Notifications) e `:164` (Extractions).
-  2. **Dados:** pelo menos **um achado, uma notificação e uma extração** no tenant. Conferir antes, na mesma sessão: `GET /odata/v4/main/Findings?$top=1`, `.../Notifications?$top=1` e `.../Extractions?$top=1` devolverem `value` com uma linha. **Sem essa conferência, lista vazia não se distingue de defeito** — que é justamente o que esta DT quer observar.
-  3. **Superfícies:** o approuter por assinante (RUNBOOK §8.2, `docs/operations/runbooks/RUNBOOK_DEV_HANA_FREE.md:695`) e o Work Zone do assinante com o canal atribuído ao site e o papel `~mavctxengine_mavctxengine.role.viewer` (RUNBOOK §8.3, `:713`, Passos 3 e 4).
-- **Comando exato:** abrir `https://<host-do-approuter>/ctx-runs/index.html`, clicar em **Achados**, **Notificações** e **Extrações** (`apps/ctx-runs/webapp/i18n/i18n.properties:23-25`); depois abrir um item de cada lista e clicar na seta de voltar do cabeçalho; por fim colar direto a URL de um item (`.../ctx-runs/index.html#Findings(ID=<uuid>)`) numa aba nova. Repetir o mesmo roteiro pela superfície Work Zone (tile do launchpad do assinante).
-- **Output esperado:** as três listas ABREM (nada de página de erro) e trazem ao menos a linha da precondição 2; na aba Rede **não** existe `GET .../odata/v4/main/achados|notificacoes|extracoes` — `achados` e os irmãos são apelido de rota (`apps/ctx-runs/webapp/manifest.json:217`, com o alvo real em `:222` e a ação de navegação em `:272`), não entity set; a seta aparece na Object Page, não aparece nas listas, e leva à lista **da mesma família** (achado → Achados); no link direto a seta já nasce acesa. No Work Zone, a barra do app **não** é a nossa (uma barra só) e o voltar é o do launchpad.
-- **Bloqueador:** o conserto foi provado por leitura da fonte do UI5 1.136.21, pelas guardas executáveis (`tools/check-fe-routing.js`, `tools/test-navegacao-fe.js`) e pelo artefato buildado (`dist/Component-preload.js` e `.mtar` contêm a chave e a seta) — mas nenhuma das duas superfícies foi aberta em navegador, e a superfície federada segue sem observação de runtime desde o início do produto.
-- **Nota de ID:** o sufixo `-03` nomeia duas dívidas já fechadas na RESOLVIDA; o `grep` de conferência do fechamento (`DT_GUIDE` §8) só vale com o ID inteiro, `DT-VALIDATION-RUNTIME-PENDING-10`.
-- **Prioridade Média.**
-- **Origem:** conserto do `ctx-runs` em 2026-09-04 (404 nas visões secundárias e ausência de volta na Object Page); precondições acrescentadas por `PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO`, achado A112.
-
 ### [conserto] DT-CTX-SOURCES-HASH-SYSTEMS-01 — no ctx-sources o voltar do NAVEGADOR não retorna à lista de Sistemas
 
 - **Tipo:** Defeito de navegação (desenho de rota), com conserto conhecido e call sites a acompanhar.
@@ -508,30 +468,6 @@ Entrega de 2026-09-10: `Rules.connectorType` passou a ser a sede canônica da af
 - **Prioridade Baixa** — mantida.
 - **Origem:** revisão adversarial multi-lente de 2026-09-09 (lente `contrato-snapshot`; sobreviveu a 1 de 2 verificadores — registrada como dívida em vez de corrigida por isso, e por ser de outro subsistema); [PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO](../work/done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md), achado A85.
 
-### [tela] DT-CTX-RULES-CAPSREADY-RESET-01 — navegar entre regras trava os campos de conteúdo em leitura
-
-- **Tipo:** Regressão de estado de tela (uma flag de **view** é zerada pelo estado da **regra**).
-- **O que acontece:** na página de uma regra, `capsReady` tem um único escritor de `true` — o callback de `backend.capabilities()` dentro do `onInit` (`ctx-rules/webapp/controller/RuleObjectPage.controller.js:68`). O `_emptyPageState()` traz `capsReady: false` (`:112`), e `_onRouteMatched` (`:263`) chama `setData(this._emptyPageState())` a cada navegação. O alvo de rota tem id fixo no `manifest.json`, então a view é reaproveitada e o `onInit` **não** roda de novo. Da segunda regra aberta em diante a flag fica `false` para sempre, `_recomputeEditability` (`:745`) derruba `canEditContent`, e os **oito** campos de conteúdo que a view liga a ele ficam travados em leitura — sem mensagem nenhuma. O mesmo vale para `capsFailed` (`:72`/`:113`): a faixa que explica a indisponibilidade some da segunda regra em diante, deixando o usuário bloqueado **e** sem explicação.
-- **Como foi achado:** sessão autenticada no DEV em 2026-09-17, com os 41 artefatos baixados do `dist/` no ar e cruzamento view × controller. Reproduzido sobre o artefato **servido**, não sobre o working tree: `onInit` → `capsReady true` → `canEditContent true`; `_onRouteMatched` → `capsReady false` → `canEditContent false`.
-- **Por que a suíte não pega:** a bancada exercita verbos isolados; nenhum caso encadeia `onInit` → `_onRouteMatched` → `_recomputeEditability`, que é a sequência real de "abrir uma regra, voltar, abrir outra".
-- **Correção APLICADA na fonte em 2026-09-18, aguardando build e deploy do operador.** As duas marcas saíram de `_emptyPageState()` e ganharam sede própria em `_publishCapsState()`, que as escreve a partir de `this._caps` e `this._capsError`; o método é chamado na criação do modelo, nos dois callbacks das capacidades e logo depois do `setData` da navegação. Resposta **vazia** passou a ir pelo caminho de falha: antes ela chegava pelo ramo de resolução e teria produzido o estado mudo — conteúdo travado **sem** a faixa que explica.
-- **Guardas:** `TC-E3-41` (a marca sobrevive à navegação **e** governa o portão — a direção *fail-closed* é afirmada) e `TC-E3-43` (a marca de falha sobrevive, e corpo vazio não é tomado por sucesso). Cinco mutações discriminam: tirar a reaplicação, reconstruir o defeito inteiro, tirar o dialeto do portão, parar de publicar a marca de falha, e tomar resposta vazia por sucesso.
-- **Por que não está fechada:** o artefato servido (`dist/`) ainda é o anterior. "Consertado na fonte" e "em pé para o usuário" são afirmações diferentes, e só o build e o deploy do operador as unem. Fecha via `/close-dt` quando o operador rodar e confirmar.
-- **Prioridade Alta** — o caminho é o de uso normal, e o sintoma é a tela recusar edição sem dizer por quê.
-- **Origem:** E3a (`PROMPT_CTX_REGRAS_AUTORIA_COMPLETA_FUNDACAO`), findings F9-capsready e F10-capsfailed, 2026-09-17.
-
-### [tela] DT-CTX-RULES-ORDEM-AVALIACAO-01 — a coluna "Avaliação" ordena por um número que ela não mostra
-
-- **Tipo:** Incoerência entre o que a coluna exibe e a chave por que ela ordena.
-- **O que acontece:** na lista de regras, a coluna "Avaliação" exibe `_evaluationText` e declara `sortKey = _activeMatrixCount` (`ctx-rules/webapp/view/RulesList.view.xml`, `<core:CustomData>` da coluna). Os ramos que escrevem "Fonte desligada" e "Não avalia nada" não zeram a contagem, que já foi calculada antes da cadeia de diagnóstico. Ordenar por "Avaliação" em ordem decrescente — que é como se pergunta "o que está mesmo avaliando?" — põe uma linha "Fonte desligada" com contagem 3 **acima** de uma "Avaliando em 1".
-- **Norma que isto viola:** a própria view, no comentário da coluna Condição, normatiza que a ordenação é pelo texto exibido. "Avaliação" é a única coluna que foge.
-- **Correção APLICADA na fonte em 2026-09-18, aguardando build e deploy do operador.** Ao fim da cadeia de diagnóstico, quem não avalia — e quem não se sabe — passa a contar zero. A contagem significa agora o que o nome promete: matrizes em que a regra avalia de fato.
-- **Guardas:** `TC-E3-42`, com os três estados (avalia, não avalia, não se sabe). Duas mutações discriminam: deixar a contagem sobreviver, e zerá-la só para quem não avalia, esquecendo o "não sei".
-- **O que a correção NÃO entrega, dito para não prometer demais:** os quatro textos de "não avalia" empatam em zero entre si, então ordenar pela coluna não os distingue. O que está garantido é o sentido — nenhum deles sobe acima de quem avalia. Desempatá-los é outra decisão, de UX.
-- **Por que não está fechada:** o artefato servido ainda é o anterior; fecha com o build e o deploy do operador.
-- **Prioridade Média** — a coluna informa certo; só a ordenação mentia.
-- **Origem:** E3a, finding F11-ordem-avaliacao, 2026-09-17.
-
 ### [tela] DT-CTX-RULES-CARGA-CONCORRENTE-01 — publicar ou excluir pode agir sobre OUTRA regra
 
 - **Tipo:** Corrida entre cargas de rota, sem token de geração.
@@ -546,7 +482,7 @@ Entrega de 2026-09-10: `Rules.connectorType` passou a ser a sede canônica da af
 
 - **Tipo:** Incoerência entre o que a lista exibe e as chaves por que ela ordena e filtra.
 - **O que acontece:** (a) a coluna "Criticidade" exibe o texto traduzido e ordena pelo código cru — crescente devolve *Crítica, Alta, Baixa, Média*, que não é nem a ordem alfabética do que está escrito nem a escala de severidade, e decrescente joga as críticas para o fim; (b) a coluna "Estado" ordena pelo booleano, e crescente começa por *Inativa*; (c) o filtro de "Avaliação" tem só sim e não, enquanto o diagnóstico tem **três** estados — quem filtra por qualquer um dos dois não vê as regras de "não verificado", que somem dos dois recortes sem nada dizer.
-- **Por que agora:** a mesma classe foi consertada na coluna "Avaliação" (`DT-CTX-RULES-ORDEM-AVALIACAO-01`); a varredura que generalizou o defeito achou estas três. A própria view normatiza, no comentário da coluna Condição, que a ordenação é pelo texto exibido.
+- **Por que agora:** a mesma classe foi consertada na coluna "Avaliação" em 2026-09-18, conserto que está no ar desde 2026-09-19 ([RESOLVIDA §56](../work/done/DIVIDA_TECNICA_RESOLVIDA.md)); a varredura que generalizou o defeito achou estas três. A própria view normatiza, no comentário da coluna Condição, que a ordenação é pelo texto exibido.
 - **Correção conhecida:** para (a) e (b), publicar um campo de ordenação derivado do texto ou da escala pretendida e apontar `sortKey` para ele — a escolha entre alfabética e escala de severidade é decisão de UX do operador; para (c), o filtro ganha o terceiro estado.
 - **Critério de aceite (conferível):** caso por coluna, com pelo menos três linhas, afirmando a ordem resultante; para o filtro, caso que afirma que nenhuma linha some dos três recortes somados.
 - **Prioridade Média** — a informação exibida está certa; erram a ordem e o recorte.
@@ -652,22 +588,6 @@ Entrega de 2026-09-10: `Rules.connectorType` passou a ser a sede canônica da af
 - **Gatilho:** primeiro tenant de cliente com os packs instalados.
 - **Prioridade Baixa.**
 - **Origem:** ETAPA 10 do PROMPT (verificação independente, rodadas 2 e 3).
-
-### [validação] DT-VALIDATION-RUNTIME-PENDING-14 — a 2ª visita do assistente e o digest da matriz de área não foram observados
-
-- **Tipo:** Validação de runtime pendente (ato do operador — exige sessão de usuário no navegador e um achado real numa matriz de área ativa).
-- **Comando exato:** no Work Zone do assinante, tile do assistente, numa mesma carga da página, com a aba Rede filtrada por `Sources|JobRuns|installContentPack|listContentPacks`: (1) o passo 1 lista a destination já conectada com o selo de "já conectada" e continua **sem** `POST Sources`; (2) o passo 2 lista 5 packs, com a área instalada pré-selecionada e o selo `installed`; (3) escolher **outra** área → o botão troca para instalar → `installContentPack` responde `skipped:false` e o passo 3 configura a matriz **dessa** área; (4) o passo 5 ativa **essa** matriz pelo botão do rodapé **"Ativar monitoramento"** (`apps/ctx-onboarding/webapp/i18n/i18n.properties:38`; o `en` correspondente é *Turn on monitoring*; `webapp/view/Wizard.view.xml:690`) e o polling emite `GET …/JobRuns?$top=1&…`; (5) com o JWT da mesma sessão, `POST /odata/v4/main/installContentPack {"packId":"btp-audit-baseline"}` → 409; (6) com a matriz do passo 4 ativa e um destinatário cadastrado, esperar um evento real e a cadência do digest, e ler a última linha de `Notifications` dessa matriz no contêiner do `mav-ctx-srv`.
-- **Precondição do passo (4) — ler o último SCAN antes de apertar:** `GET /odata/v4/main/JobRuns?$top=1&$orderby=createdAt desc&$filter=source_ID eq <guid da fonte> and kind eq 'SCAN'` (é a mesma leitura do laço, `apps/ctx-onboarding/webapp/controller/Wizard.controller.js:1289-1291`). O desfecho do polling depende dela, e **só um deles observa a cadência**:
-  - **SCAN aberto** (nem `COMPLETED` nem `FAILED`): a tela repete o `GET` a cada **5 s** (`POLL_INTERVAL_MS`, `:22`) até o teto de 5 min (`SCAN_WAIT_MAX_MS`, `:29`) — é o único desfecho em que "a cada 5 s" é observável;
-  - **último SCAN já `COMPLETED` e com achado na matriz**: `_finishRun` no 1º ciclo (`:1315`, `:1330-1333`) — **um** `GET` e o laço para; é o resultado correto, não defeito;
-  - **último SCAN `FAILED`**: o laço para no 1º ciclo (`:1304-1312`) e a tela mostra o `lastError`;
-  - **`COMPLETED` sem achado**: a tela fica em "classificando" e o laço dura no máximo os **60 s** de graça (`CLASSIFY_GRACE_MS`, `:35`; orçamento em `:1255-1258`).
-- **Não medido:** o estado do último SCAN da fonte adotada no DEV não foi medido — por isso o roteiro manda **ler** antes de apertar, em vez de afirmar qual desfecho vem.
-- **Output esperado:** (1) nenhum `POST Sources`; (2) exatamente 5 entradas, sem `btp-audit-baseline` nem `btp-auditlog-corpus`; (3) `skipped:false` e a matriz da área nova; (4) `setMatrixActive` sobre o ID dessa matriz e o desfecho que a precondição previu — o `GET` repetido a cada 5 s só é exigível com o SCAN aberto; (5) HTTP 409 com `code: content_pack_deprecated` e os 4 ids das áreas na `message`; (6) linha entregue com `deliveryId` de provedor.
-- **Bloqueador:** o JWT de usuário só sai de login interativo (o `xs-security.json` não concede Admin a token `client_credentials`), nenhuma superfície foi aberta em navegador, e o digest só entrega para matriz ativa com destinatário e achado real — que a sonda apaga de propósito no `finally`.
-- **Ordem:** rodar **depois** dos elos 4–6 da cadeia: o assistente ativa uma área no passo 4 e pode republicá-la no passo 3, e a `E4a` da sonda exige as 4 matrizes de área inativas em v1.
-- **Prioridade Média.**
-- **Origem:** ETAPA 9 do PROMPT (elos 3, 7 e 8 da cadeia de observação do PLAN §5.2); é o critério de aceite da `DT-CTX-ONBOARDING-SEGUNDA-VISITA-01`. Desfechos do polling declarados por `PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO`, achado B16.
 
 ## §26 — Revisão de módulos de maior risco (PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO)
 
@@ -884,15 +804,23 @@ Entrega de 2026-09-10: `Rules.connectorType` passou a ser a sede canônica da af
 
 ---
 
-## §28 — Integração das entregas do motor agnóstico
+## §29 — Achados da sessão autenticada no DEV (2026-09-19)
 
-### DT-GIT-PREREQ-MOTOR-E1 — E1 e E2 estão no working tree, não na main
+### [op] DT-CTX-SCAN-ERRO-CREDENCIAL-OPACO-01 — o job de leitura diz "Failed to build headers." onde a verificação diz o que houve
 
-- **Tipo:** dívida de **integração**, não de código. Nenhuma linha de produto está errada; o que falta é o ato do operador.
-- **Evidência (2026-09-16, ETAPA 0.1 do PROMPT da E2):** `git blame -L1282,1282 srv/service.js` → `00000000 (Not Committed Yet)`; `git status --short` lista `srv/lib/rule-describe.js`, `test/lib/test-rule-contrato.js`, `test/integration/test-rule-contrato-service.js` e `scripts/probe-contrato-runtime.js` como untracked. O último commit que tocou `srv/service.js` é `2b533ef` (ondas 1-5 da revisão).
-- **Impacto:** as duas entregas do motor agnóstico (E1 e E2) editam os **mesmos blocos** de `srv/service.js` e `srv/service.cds`. Enquanto vivem só no working tree, qualquer `git checkout`/`stash` mal calibrado leva as duas juntas, e o DEV já está deployado com elas — o que torna a árvore de trabalho a única cópia do que está em produção no ambiente de desenvolvimento.
-- **Tratamento:** o operador integra as duas entregas na main, na mesma janela. Operações git são exclusivas dele ([PROMPT_GUIDE §7.2](../process/PROMPT_GUIDE.md)), e por isso a execução registrou a dívida em vez de commitar.
-- **Critério de aceite:** `git blame` da linha do helper `validarDefinicao` em `srv/service.js` sem `00000000`, e `git status --short` sem os quatro arquivos untracked da E1.
-- **Gatilho para reabrir:** não se aplica — fecha quando a integração acontecer.
-- **Prioridade Alta** (não pelo risco técnico, mas porque cresce a cada entrega que empilha no mesmo working tree).
-- **Origem:** execução do `PROMPT_CTX_MOTOR_POLITICAS_E_SIMULACAO`, finding `F0-git`.
+- **Tipo:** Texto cru do SDK exposto ao usuário.
+- **O que foi medido (2026-09-19):** nas sete fontes com segredo errado do DEV, o último SCAN está `FAILED` com `lastError` = "Failed to build headers." — frase do SDK de conectividade, em inglês, sem nomear a destination nem a causa. Para as **mesmas** destinations, `checkSourceDestination` produz mensagem tipada e traduzida: "A destination '…' foi encontrada, mas a leitura de teste no sistema de origem falhou (falha de rede). Confira…".
+- **Efeito:** quem investiga um SCAN falho no `ctx-runs` lê uma frase técnica que não diz o que corrigir, enquanto o produto já sabe dizer.
+- **Correção conhecida:** o SCAN classificar a falha de obtenção de credencial pelo mesmo caminho da verificação — código tipado e mensagem do catálogo —, deixando o texto do SDK só no log.
+- **Critério de aceite (conferível):** SCAN de fonte com segredo errado grava `lastError` com o código tipado; caso na suíte com o erro real do SDK; mutação que devolve o texto cru derruba o caso.
+- **Prioridade Baixa.**
+- **Origem:** sessão autenticada de 2026-09-19, ao responder o item 4 do operador.
+
+### [op] DT-CTX-SCAN-CADENCIA-OBSERVADA-01 — a fonte de Audit Log varre a cada 8 h ou mais com cadência configurada de 120 min
+
+- **Tipo:** Investigação — medido, **não diagnosticado**.
+- **O que foi medido (2026-09-19, fonte `Central_Audit_Log_Service`, `scanEveryMinutes = 120`):** os SCANs foram criados às 01:51, 09:51 e 17:51 de 18/09 e às 01:51 de 19/09, com intervalos de 8 h; o seguinte só às 18:11 de 19/09, 16 h 20 min depois. Cada SCAN tem `modifiedAt` igual ao instante de criação do seguinte. No mesmo período a matriz `Connectivity — ingestion silence` acumulou 345 achados e mandou digest várias vezes por dia.
+- **Hipóteses a separar, nenhuma verificada:** o SCAN fica em execução até o próximo ser criado; o orçamento de API da fonte segura a cadência; ou o limiar de silêncio é menor que o intervalo real.
+- **Primeiro passo:** ler os `JobRuns` desses SCANs com os campos de início e fim, se existirem, e os logs do worker no intervalo.
+- **Prioridade Média** — o DEV manda alertas de silêncio por um motivo que ninguém explicou, e o cliente receberia o mesmo.
+- **Origem:** sessão autenticada de 2026-09-19, ao investigar por que a matriz de área não notificava.
