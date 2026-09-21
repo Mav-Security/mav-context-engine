@@ -120,6 +120,11 @@
       },
       "MainService.ConsumptionCounters": {
         "properties": {
+          "dimension": {
+            "default": "",
+            "maxLength": 40,
+            "type": "string"
+          },
           "metric": {
             "maxLength": 30,
             "type": "string"
@@ -239,6 +244,11 @@
             "x-sap-precision": 12,
             "x-sap-scale": 2
           },
+          "dimension": {
+            "maxLength": 40,
+            "nullable": true,
+            "type": "string"
+          },
           "group": {
             "maxLength": 10,
             "nullable": true,
@@ -248,6 +258,19 @@
             "maxLength": 30,
             "nullable": true,
             "type": "string"
+          },
+          "per": {
+            "anyOf": [
+              {
+                "format": "int64",
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "example": "42",
+            "nullable": true
           },
           "units": {
             "anyOf": [
@@ -261,6 +284,24 @@
             ],
             "example": "42",
             "nullable": true
+          },
+          "weight": {
+            "anyOf": [
+              {
+                "format": "decimal",
+                "maximum": 99999.9999,
+                "minimum": -99999.9999,
+                "multipleOf": 0.0001,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "example": 0,
+            "nullable": true,
+            "x-sap-precision": 9,
+            "x-sap-scale": 4
           }
         },
         "title": "CreditLine",
@@ -287,6 +328,17 @@
             "format": "int32",
             "nullable": true,
             "type": "integer"
+          },
+          "included": {
+            "items": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/MainService.CreditLine"
+                }
+              ],
+              "nullable": true
+            },
+            "type": "array"
           },
           "lines": {
             "items": {
@@ -4257,6 +4309,8 @@
                   "period desc",
                   "metric",
                   "metric desc",
+                  "dimension",
+                  "dimension desc",
                   "value",
                   "value desc"
                 ],
@@ -4276,6 +4330,7 @@
                 "enum": [
                   "period",
                   "metric",
+                  "dimension",
                   "value"
                 ],
                 "type": "string"
@@ -4318,7 +4373,7 @@
         ]
       }
     },
-    "/ConsumptionCounters(period='{period}',metric='{metric}')": {
+    "/ConsumptionCounters(period='{period}',metric='{metric}',dimension='{dimension}')": {
       "get": {
         "parameters": [
           {
@@ -4331,6 +4386,7 @@
                 "enum": [
                   "period",
                   "metric",
+                  "dimension",
                   "value"
                 ],
                 "type": "string"
@@ -4378,6 +4434,17 @@
           "required": true,
           "schema": {
             "maxLength": 30,
+            "type": "string"
+          }
+        },
+        {
+          "description": "key: dimension",
+          "in": "path",
+          "name": "dimension",
+          "required": true,
+          "schema": {
+            "default": "",
+            "maxLength": 40,
             "type": "string"
           }
         }

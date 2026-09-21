@@ -167,6 +167,10 @@ function mountEmWebhook(app, overrides = {}) {
     enqueue: overrides.enqueue || ((db, job) => queue.enqueue(db, job)),
     tx: overrides.tx || ((tenant, fn) => cds.tx({ tenant }, fn)),
     logger: overrides.logger || cds.log('push'),
+    // FRONTEIRA de canal (ADR-0040 r.6): apura `channelCalls/PUSH` no 2xx da
+    // resposta, pela identidade que o handler grava em `res.locals.tenant`.
+    // Instalado ANTES do parser: a contagem não depende de o corpo ser legível.
+    channel: overrides.channel || require('../lib/metering/channel').express('PUSH'),
   };
 
   /**
@@ -181,7 +185,7 @@ function mountEmWebhook(app, overrides = {}) {
     res.status(200).end();
   });
 
-  app.post(WEBHOOK_PATH, express.json({ limit: MAX_BODY, type: ['application/json', 'application/cloudevents+json', 'application/cloudevents-batch+json'] }), async (req, res) => {
+  app.post(WEBHOOK_PATH, deps.channel, express.json({ limit: MAX_BODY, type: ['application/json', 'application/cloudevents+json', 'application/cloudevents-batch+json'] }), async (req, res) => {
     const { subdomain, sourceId } = req.params;
     try {
       // 1. Assinante pelo subdomínio da URL — o webhook não tem token do
@@ -189,6 +193,9 @@ function mountEmWebhook(app, overrides = {}) {
       const tenants = await deps.listTenants();
       const tenant = (tenants || []).find((t) => t.subdomain === subdomain);
       if (!tenant) return reject(res, 404, entityNotFoundById('Tenant', subdomain));
+      // Identidade para a fronteira de canal (não contagem): quem conta é o
+      // middleware, e só se a resposta for 2xx.
+      res.locals.tenant = tenant.tenantId;
 
       // A transação DEVOLVE o que o broker vai receber; a resposta 202 é
       // escrita depois do commit (abaixo). Escrevê-la aqui dentro dava o evento

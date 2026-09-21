@@ -20,6 +20,7 @@ const { createPlatformReader } = require('../lib/platform-reader');
 const { createLoop } = require('./loop');
 const { createHealthServer } = require('./health');
 const executors = require('./executors');
+const metering = require('../lib/metering');
 // F4: registra executor SCAN + política scan-recovery — o call site que tira
 // o registry do estado vazio da F3.
 require('../connectors').registerAll();
@@ -88,6 +89,9 @@ async function main() {
     listTenants: () => reader.listActiveTenants(),
     withTenant: (tenantId, fn) => cds.tx({ tenant: tenantId }, (tx) => fn(tx)),
   });
+  // Apuração (ADR-0040 r.7): o acumulador das fronteiras persiste a cada
+  // METER_FLUSH_MS em transação própria; o `stop()` do shutdown faz o flush final.
+  metering.start({ logger: LOG });
 
   LOG.info('[worker] configuração efetiva:', JSON.stringify({
     ...CONFIG,
@@ -219,6 +223,13 @@ async function main() {
     } catch (e) {
       LOG.error('[worker] falha ao devolver jobs no shutdown:', e.message);
     } finally {
+      // Flush final ANTES de fechar o resto: é a última escrita do processo, em
+      // transação própria — o que ficou no acumulador desde o último tick.
+      try {
+        await metering.stop({ logger: LOG });
+      } catch (e) {
+        LOG.warn('[worker] flush final de apuração falhou:', e.message);
+      }
       await health.close();
       reader.close();
       process.exit(0);

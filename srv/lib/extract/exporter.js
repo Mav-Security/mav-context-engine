@@ -56,11 +56,10 @@ const storage = require('../tenant-storage');
 const excel = require('./excel');
 const ndjson = require('./ndjson');
 const { affectedRows } = require('../job-queue');
-const { asError, entityNotFoundById, fieldInvalidValue, isUniqueViolation } = require('../errors');
+const { asError, entityNotFoundById, fieldInvalidValue } = require('../errors');
 
 const EXTRACTIONS = 'mav.context.Extractions';
 const REGISTRY = 'mav.context.ObjectRegistry';
-const COUNTERS = 'mav.context.ConsumptionCounters';
 const EVENTS = 'mav.context.Events';
 const FINDINGS = 'mav.context.Findings';
 const RULES = 'mav.context.Rules';
@@ -398,41 +397,6 @@ function corpusLine(event) {
   };
 }
 
-// ── Consumo (P8) ────────────────────────────────────────────────────────────
-
-/**
- * Soma `delta` ao contador do período. UPSERT com guard otimista (o padrão do
- * orçamento da fonte em `scan.js`): sem `value` na condição, duas execuções
- * simultâneas leriam o mesmo valor e uma sobrescreveria a outra.
- *
- * Contador é telemetria/quota, nunca integridade do artefato: esgotar as
- * tentativas registra warn e SEGUE. Derrubar o job aqui reprocessaria a extração
- * inteira — e os objetos já estão no bucket.
- */
-async function bumpCounter(db, cds, { period, metric, delta, logger = LOG, attempts = 5 }) {
-  if (!delta) return true;
-  const { SELECT, INSERT, UPDATE } = cds.ql;
-  for (let i = 0; i < attempts; i++) {
-    const row = await db.run(SELECT.one.from(COUNTERS).columns('value').where({ period, metric }));
-    if (!row) {
-      try {
-        await db.run(INSERT.into(COUNTERS).entries({ period, metric, value: delta }));
-        return true;
-      } catch (e) {
-        if (!isUniqueViolation(e)) throw e;
-        continue;   // outra transação criou a linha entre o SELECT e o INSERT
-      }
-    }
-    // `Number` antes do guard: Integer64 pode chegar como string/BigInt do
-    // adaptador, e comparar texto com coluna numérica não é portável.
-    const current = Number(row.value ?? 0);
-    const res = await db.run(UPDATE(COUNTERS).set({ value: current + delta }).where({ period, metric, value: current }));
-    if (affectedRows(res, logger) === 1) return true;
-  }
-  logger.warn?.(`[export] contador '${metric}' de ${period} não pôde ser somado (+${delta}) — concorrência`);
-  return false;
-}
-
 // ── Execução ────────────────────────────────────────────────────────────────
 
 /**
@@ -677,15 +641,17 @@ async function executor(job, ctx, overrides) {
       return;
     }
 
-    const period = iso(nowMs).slice(0, 7);   // 'YYYY-MM'
-    await bumpCounter(db, cds, { period, metric: 'exportRuns', delta: 1, logger });
-    await bumpCounter(db, cds, { period, metric: 'storageBytes', delta: out.storageBytes, logger });
-
     logger.info?.(
       `[export] extração ${extractionId} COMPLETED events=${out.eventCount} findings=${out.findingCount} `
       + `xlsxParts=${out.xlsxParts} pages=${out.pages} bytes=${out.storageBytes}`
       + (out.xlsxOmittedReason ? ' (XLSX omitido)' : '')
     );
+
+    // MEDIÇÃO (ADR-0040 r.2) — quantidade DECLARADA ao fecho: os bytes gravados
+    // no Object Store. A run (`jobRuns/EXPORT`, peso 5) e a duração são da
+    // fronteira do worker, que só grava se o job concluir; a extração já
+    // COMPLETED em fecho concorrente devolveu `undefined` acima e não declara.
+    return { usage: { storageBytes: out.storageBytes } };
   } catch (e) {
     // `FAILED` só quando a fila NÃO vai mais tentar: com tentativa restante o
     // histórico continua RUNNING (é retomável), e anunciar falha definitiva ali
@@ -718,7 +684,6 @@ module.exports = {
   defaultDeps,
   createMeter,
   readEvents,
-  bumpCounter,
   evidenceKey,
   corpusKey,
   extractionIdFromKey,

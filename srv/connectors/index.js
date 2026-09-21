@@ -86,6 +86,10 @@ function registerAll() {
   // publica o fator de degradação no cache em memória; quem o consome é o
   // scheduleNext do SCAN. Espaça a varredura — coleta e notificação nunca param.
   policies.register('credit-watch', (db, ctx) => require('../lib/credit').watch(db, ctx));
+  // ADR-0040 r.3 — ocupação por amostra diária: registros × dias por entidade
+  // de RETENTION_OWNED, arbitrada pela UNIQUE de `UsageSamples`. Peso zero para
+  // políticas na tarifa: a amostra apura `recordDays`, o custo de servir.
+  policies.register('usage-sampler', (db, ctx) => require('../lib/metering/occupancy').sample(db, ctx));
 }
 
 module.exports = { registerAll, IMPLEMENTED_CONNECTOR_TYPES };

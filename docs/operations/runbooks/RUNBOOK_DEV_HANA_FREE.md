@@ -524,12 +524,26 @@ No log do `srv`, o WARN `[tenant-plan] …` diz por que o plano não foi resolvi
 ### Consumo do período (schema do TENANT)
 
 ```sql
-SELECT PERIOD, METRIC, VALUE FROM "<schema>".MAV_CONTEXT_CONSUMPTIONCOUNTERS
- ORDER BY PERIOD DESC, METRIC;
--- esperado: scanRuns, ingestedEvents, exportRuns, storageBytes, auditRecords
+SELECT PERIOD, METRIC, DIMENSION, VALUE FROM "<schema>".MAV_CONTEXT_CONSUMPTIONCOUNTERS
+ ORDER BY PERIOD DESC, METRIC, DIMENSION;
+-- esperado: jobRuns/<kind>, jobMillis/<kind>, policyRuns/<política>, policyMillis/<política>,
+--           channelCalls/PUSH|API, ingestedEvents, storageBytes, auditRecords,
+--           notificationsSent, aiTokens, recordDays/<entidade>
 ```
 
-`ingestedEvents` conta evento **novo** (duplicata do overlap não entra) e `auditRecords` conta **uma vez por requisição**, não por registro emitido. São quantidades físicas: peso e conversão em crédito são da frente seguinte ([ADR-0021](../../architecture/adr/ADR-0021-unidade-comercial-credito-unico.md)).
+A **dimensão** é a classe do trabalho (kind do job, nome da política, canal, entidade retida; `''` para métrica sem classe). Quem grava é o flush do módulo `srv/lib/metering/` (a cada `METER_FLUSH_MS`, transação própria por tenant): as fronteiras do worker e dos canais apuram, os executores só **declaram** quantidade. `ingestedEvents` conta evento **novo** (duplicata do overlap não entra) e `auditRecords` conta **uma vez por requisição**, não por registro emitido. São quantidades físicas: peso e conversão em crédito são da tarifa ([06_Credito_e_Consumo.md §2](../../api/06_Credito_e_Consumo.md); [ADR-0021](../../architecture/adr/ADR-0021-unidade-comercial-credito-unico.md), [ADR-0040](../../architecture/adr/ADR-0040-apuracao-de-consumo-nas-fronteiras-de-execucao.md)).
+
+### Renomear linhas legadas (`scanRuns`/`exportRuns` → `jobRuns/<kind>`)
+
+A tarifa 2.0.0 não conhece `scanRuns` nem `exportRuns` (são `jobRuns/SCAN` e `jobRuns/EXPORT`), e não há alias em código: linha legada no container produz WARN `[credit] métrica 'scanRuns' sem peso` a cada extrato e some do débito histórico. Ato do operador, uma vez por container que tinha consumo antes da tarifa v2:
+
+```sql
+UPDATE "<schema>".MAV_CONTEXT_CONSUMPTIONCOUNTERS SET METRIC = 'jobRuns', DIMENSION = 'SCAN'   WHERE METRIC = 'scanRuns';
+UPDATE "<schema>".MAV_CONTEXT_CONSUMPTIONCOUNTERS SET METRIC = 'jobRuns', DIMENSION = 'EXPORT' WHERE METRIC = 'exportRuns';
+SELECT DISTINCT METRIC FROM "<schema>".MAV_CONTEXT_CONSUMPTIONCOUNTERS;   -- sem scanRuns/exportRuns
+```
+
+Se já existir a linha `jobRuns/SCAN` do mesmo período (a fronteira já apurou depois do deploy), some antes de renomear: `UPDATE … SET VALUE = VALUE + (SELECT VALUE FROM … WHERE METRIC='scanRuns' AND PERIOD=…) …` e apague a legada — a chave é `(PERIOD, METRIC, DIMENSION)` e o `UPDATE` cego colidiria.
 
 ## 5.7 Crédito (F8b) — conceder, conferir e degradação
 

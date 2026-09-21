@@ -30,7 +30,9 @@
 
 const { isUniqueViolation } = require('../errors');
 const { affectedRows } = require('../job-queue');
-const { bumpCounter } = require('../extract/exporter');
+// A apuração da PLATAFORMA (ADR-0040): o espelho `aiTokens` é quantidade
+// declarada, emitida em memória — o flush do módulo é quem grava o contador.
+const plataforma = require('../metering');
 const { clampSetting } = require('../tenant-settings-registry');
 
 const cds = require('@sap/cds');
@@ -63,7 +65,7 @@ function _setPlatformReader(r) { _reader = r; }
  * Falha aqui é problema de quem chama decidir (o cliente de orchestration a
  * engole com warn — a resposta nunca é derrubada por contador).
  */
-async function record(db, cds, { operation, group, model, usage, logger = LOG, nowMs = Date.now() }) {
+async function record(db, cds, { tenant, operation, group, model, usage, logger = LOG, nowMs = Date.now() }) {
   const period = currentPeriod(nowMs);
   const { SELECT, INSERT, UPDATE } = cds.ql;
   const key = { period, operation, model };
@@ -109,11 +111,12 @@ async function record(db, cds, { operation, group, model, usage, logger = LOG, n
     logger.warn?.(`[ai] linha rica de ${period}/${operation}/${model} não pôde ser somada — concorrência`);
   }
 
-  // Espelho mensal — o emissor que o extrato da F8b espera.
-  const ok = await bumpCounter(db, cds, {
-    period, metric: 'aiTokens', delta: delta.totalTokens, logger,
-  });
-  if (!ok) logger.warn?.(`[ai] espelho aiTokens de ${period} não pôde ser somado — concorrência`);
+  // Espelho mensal — o emissor que o extrato da F8b espera. Sem tenant não é
+  // volume de cliente e o `emit` descarta (a linha rica acima já foi gravada
+  // na transação do chamador, que é por tenant).
+  if (!plataforma.emit({ tenant, metric: 'aiTokens', units: delta.totalTokens, nowMs })) {
+    if (delta.totalTokens > 0) logger.warn?.(`[ai] espelho aiTokens de ${period} não emitido — sem tenant no ctx`);
+  }
   return done;
 }
 

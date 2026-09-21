@@ -66,4 +66,4 @@ A decisão vale para todo consumo de plataforma e para o espelho do consumo de I
 
 ## Status
 
-Proposta — 2026-09-18.
+Aceita — 2026-09-19 (proposta em 2026-09-18).

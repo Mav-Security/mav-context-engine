@@ -11,17 +11,31 @@
 @main = {{host}}/main
 
 ### 1. O extrato — tenant pago com concessão
-# mode=CREDIT; `lines` decompostas PLATFORM × AI (a linha aiTokens sai zerada
-# até a IA-F0); a conta é conferível à mão: Σ counters × pesos v1 (§2 do doc).
+# mode=CREDIT; `lines` = o COBRADO, uma por (métrica, dimensão) com peso > 0 e
+# `weight`/`per` da tarifa v2 (§2 do doc); `included` = o APURADO com peso 0.
+# A conta é conferível à mão: Σ counters × pesos, arredondado no total.
 POST {{main}}/getCreditStatement
 Content-Type: application/json
 
 {}
 
-### 2. Conferência manual da conta — os contadores físicos do período
-# scanRuns 1/varredura · ingestedEvents 1/100 · exportRuns 5/extração ·
-# storageBytes 1/GB · auditRecords 1/1000. Débito = round da SOMA do período.
-GET {{main}}/ConsumptionCounters?$select=period,metric,value&$orderby=period desc,metric
+### 2. Conferência manual da conta — os contadores físicos do período, por dimensão
+# jobRuns/SCAN 1 por execução · jobRuns/EXPORT 5 · jobMillis 1 por minuto ·
+# ingestedEvents 1/100 · storageBytes 1/GB · auditRecords 1/1000 ·
+# notificationsSent 1/100 · channelCalls/API 1/100 · recordDays 1/1 000 000.
+# Débito = round da SOMA do período. Dimensão '' = métrica sem classe.
+GET {{main}}/ConsumptionCounters?$select=period,metric,dimension,value&$orderby=period desc,metric,dimension
+
+### 2b. included[] — o que foi apurado e NÃO é cobrado
+# Esperado num tenant que rodou jobs e políticas: `included` traz
+# jobRuns/INGEST, jobRuns/DIGEST, jobRuns/RETENTION, jobRuns/ARCHIVE,
+# policyRuns/<cada política>, policyMillis/<…>, channelCalls/PUSH e
+# jobMillis/RETENTION|ARCHIVE — todos com credits: 0 e weight: 0. Linha de
+# peso 0 NUNCA aparece em `lines`, e linha de peso > 0 nunca em `included`.
+POST {{main}}/getCreditStatement
+Content-Type: application/json
+
+{}
 
 ### 3. Tenant FREE → mode=QUOTA
 # Não é erro: o tier gratuito opera sob COTA (a cota é o funil — ADR-0021
@@ -68,3 +82,16 @@ POST {{main}}/setTenantParameter
 Content-Type: application/json
 
 { "name": "CREDIT_MONTHLY_CAP", "value": "-1" }
+
+### 7. channelCalls/API — a chamada de CLIENTE TÉCNICO é apurada; a humana não
+# Token client-credentials (grant_type=client_credentials numa service key do
+# `mav-ctx-auth` com o papel Viewer nas authorities) → o CAP marca o usuário
+# como `system-user` e a fronteira de canal apura channelCalls/API no
+# `succeeded`. O mesmo GET com token de usuário humano NÃO mexe no contador.
+# Conferir depois do flush (≤ METER_FLUSH_MS) no SQL do schema do tenant:
+#   SELECT METRIC, DIMENSION, VALUE FROM MAV_CONTEXT_CONSUMPTIONCOUNTERS
+#    WHERE METRIC = 'channelCalls'  → API +1 por leitura concluída.
+# Requisição recusada (401/403) NÃO apura — trabalho que falhou é custo do
+# fornecedor.
+GET {{main}}/Systems?$top=1
+Authorization: Bearer {{token_client_credentials}}

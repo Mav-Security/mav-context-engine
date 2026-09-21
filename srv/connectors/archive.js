@@ -38,7 +38,7 @@ const cds = require('@sap/cds');
 const destinations = require('../lib/destinations');
 const storage = require('../lib/tenant-storage');
 const { createNdjsonWriter } = require('../lib/extract/ndjson');
-const { createMeter, bumpCounter } = require('../lib/extract/exporter');
+const { createMeter } = require('../lib/extract/exporter');
 const classifier = require('../lib/classifier');
 const queue = require('../lib/job-queue');
 const { affectedRows } = require('../lib/job-queue');
@@ -481,7 +481,6 @@ async function executor(job, ctx, overrides) {
   await markArchiveStored(db, registryId, {
     sizeBytes: meter.sizeBytes, sha256: meter.digest(), recordCount, now: iso(Date.now()), logger,
   });
-  await bumpCounter(db, cds, { period: iso(now).slice(0, 7), metric: 'storageBytes', delta: meter.sizeBytes, logger });
 
   // ORDEM (Diretiva 9): confirmado → staging morre → watermark anda.
   const stagingRemovido = isSupplement
@@ -496,6 +495,12 @@ async function executor(job, ctx, overrides) {
     `records=${recordCount} bytes=${meter.sizeBytes} staging-removido=${stagingRemovido} ` +
     `destino=${settings.mode}${isSupplement ? ' (suplemento)' : ''}`
   );
+
+  // MEDIÇÃO (ADR-0040 r.2) — os bytes gravados no Object Store, DECLARADOS ao
+  // fecho: a fronteira do worker os grava só se o job concluir. A run
+  // (`jobRuns/ARCHIVE`) tem peso zero na tarifa — arquivar é decisão do
+  // produto, custo do fornecedor; o byte guardado continua sendo do cliente.
+  return { usage: { storageBytes: meter.sizeBytes } };
 }
 
 // ── Replay ──────────────────────────────────────────────────────────────────

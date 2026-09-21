@@ -1,0 +1,19 @@
+== mbt build backend — 2026-09-19T20:28:15-03:00
+
+2 vulnerabilities (1 moderate, 1 critical)
+
+To address all issues, run:
+  npm audit fix
+
+Run `npm audit` for details.
+[2026-09-19 20:36:05]  INFO the build results of the "mav-ctx-mtx" module will be packaged and saved in the "C:\Users\vinic\projects\mav-context-engine\.mav-context-engine_mta_build_tmp\mav-ctx-mtx" folder
+[2026-09-19 20:36:42]  INFO finished building the "mav-ctx-mtx" module
+[2026-09-19 20:36:42]  INFO running the "after-all" build...
+[2026-09-19 20:36:42]  INFO generating the metadata...
+[2026-09-19 20:36:42]  INFO generating the "C:\Users\vinic\projects\mav-context-engine\.mav-context-engine_mta_build_tmp\META-INF\mtad.yaml" file...
+[2026-09-19 20:36:42]  INFO generating the MTA archive...
+[2026-09-19 20:36:43]  INFO the MTA archive generated at: C:\Users\vinic\projects\mav-context-engine\mta_archives\mav-context-engine_1.0.0.mtar
+[2026-09-19 20:36:43]  INFO cleaning temporary files...
+exit=0
+drwxr-xr-x 1 vinic 197609        0 Sep 19 20:36 ..
+-rw-r--r-- 1 vinic 197609 50881601 Sep 19 20:36 mav-context-engine_1.0.0.mtar

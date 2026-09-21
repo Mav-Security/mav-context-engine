@@ -801,12 +801,20 @@ service MainService {
     jobs       : array of UUID;
   }
 
-  /** Uma linha do extrato de crédito: a métrica física e o que ela custou. */
+  /**
+   * Uma linha do extrato de crédito: a métrica física, a classe (dimensão) e o
+   * que ela custou. `weight`/`per` são o peso e o lote EFETIVOS da linha
+   * (`weightOf(metric, dimension)`) — a "Regra" que a tela mostra, a mesma que o
+   * débito usa; `weight = 0` é "incluído na assinatura" (ADR-0040 r.4).
+   */
   type CreditLine {
-    metric  : String(30);
-    group   : String(10);    // 'PLATFORM' | 'AI' (decomposição da ADR-0021 d.1)
-    units   : Integer64;     // unidades físicas acumuladas (a conta é conferível à mão)
-    credits : Decimal(12,2); // proporcional por linha; o débito oficial arredonda no TOTAL
+    metric    : String(30);
+    dimension : String(40);   // kind / política / canal / entidade; '' sem dimensão (ADR-0040 r.5)
+    group     : String(10);   // 'PLATFORM' | 'AI' (decomposição da ADR-0021 d.1)
+    units     : Integer64;    // unidades físicas acumuladas (a conta é conferível à mão)
+    credits   : Decimal(12,2); // proporcional por linha; o débito oficial arredonda no TOTAL
+    weight    : Decimal(9,4); // créditos cobrados por LOTE de unidades (credit-weights.js)
+    per       : Integer64;    // tamanho do lote em unidades físicas (1 = por unidade; 2^30 = por GB)
   }
 
   /**
@@ -826,7 +834,8 @@ service MainService {
     monthDebit     : Integer;      // débito do mês corrente (arredondado no total)
     burn30d        : Integer;
     projectionDays : Integer;      // saldo / burn diário; nulo sem burn
-    lines          : array of CreditLine;
+    lines          : array of CreditLine;   // o COBRADO: peso > 0 (ADR-0040 r.4)
+    included       : array of CreditLine;   // o APURADO com peso 0 — incluído na assinatura; credits = 0
     status         : String(10);   // 'OK'|'WARN'|'EXHAUSTED' — MESMA regra do worker (deriveStatus); nulo em QUOTA/indisponível
     degradeFactor  : Integer;      // fator aplicado à cadência quando EXHAUSTED; nulo fora disso
   }
