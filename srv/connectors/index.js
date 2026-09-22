@@ -58,6 +58,20 @@ function registerAll() {
   // carrega o ID da `Extractions`; a fila continua genérica.
   executors.register('EXPORT', (job, ctx) => exporter.executor(job, ctx));
   policies.register('scan-recovery', (db, ctx) => scan.recovery(db, ctx));
+  // F8b — crédito como limitador (ADR-0021): calcula o status por tenant e
+  // publica o fator de degradação no cache em memória. Espaça a varredura —
+  // coleta e notificação nunca param.
+  //
+  // A ORDEM IMPORTA, e é por isso que ela vem ANTES do vigia: o cache é em
+  // processo (`srv/lib/credit.js`), então todo restart do worker o zera, e o
+  // `degradeFactorFor` devolve 1 até alguém o preencher. Com o vigia rodando
+  // primeiro, o 1º tick depois de cada deploy media a janela de silêncio pela
+  // cadência CONFIGURADA enquanto o `scheduleNext` já praticava a degradada —
+  // e dava por muda uma fonte saudável cuja varredura o próprio produto tinha
+  // adiado. Medido no DEV em 2026-09-21: `Central_Audit_Log_Service`, com
+  // cadência 15 min e fator 4 em vigor, ganhou achado sintético de silêncio.
+  // Consumidores do fator: `scheduleNext` do SCAN e `windowFor` do vigia.
+  policies.register('credit-watch', (db, ctx) => require('../lib/credit').watch(db, ctx));
   // F4c — silêncio de fonte vira EVENTO no pipeline normal, nunca Finding
   // direto: detecção por ausência de eventos não-sintéticos na janela, síntese
   // idempotente pela UNIQUE de `Events` e classificação feita pelo próprio
@@ -82,10 +96,6 @@ function registerAll() {
   // de `Events` do retention respeita (archive-before-purge fail-closed).
   executors.register('ARCHIVE', (job, ctx) => archive.executor(job, ctx));
   policies.register('archive-schedule', (db, ctx) => archive.schedule(db, ctx));
-  // F8b — crédito como limitador (ADR-0021): calcula o status por tenant e
-  // publica o fator de degradação no cache em memória; quem o consome é o
-  // scheduleNext do SCAN. Espaça a varredura — coleta e notificação nunca param.
-  policies.register('credit-watch', (db, ctx) => require('../lib/credit').watch(db, ctx));
   // ADR-0040 r.3 — ocupação por amostra diária: registros × dias por entidade
   // de RETENTION_OWNED, arbitrada pela UNIQUE de `UsageSamples`. Peso zero para
   // políticas na tarifa: a amostra apura `recordDays`, o custo de servir.

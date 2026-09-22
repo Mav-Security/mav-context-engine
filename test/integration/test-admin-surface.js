@@ -397,7 +397,7 @@ const is403 = (e) => Number(e?.code) === 403 || /403|forbidden/i.test(`${codeDe(
     assert.ok(e && is403(e), `Admin sem TenantAdmin deveria receber 403 — veio ${e ? codeDe(e) : 'sucesso'}`);
   });
 
-  await check('TC-AJ-SVC-9: erro NÃO tipado é relançado como defeito, não vira resposta (A145)', async () => {
+  await check('TC-AJ-SVC-9 / TC-INS-6: erro NÃO tipado é relançado como defeito e deixa marcador no logger (A145)', async () => {
     // `catch (e) { return req.reject(e) }` converte qualquer erro em rejeição
     // tipada — inclusive um `TypeError`, que é defeito de programação. O cliente
     // recebe algo que parece resposta de negócio, o alerta não dispara e o
@@ -413,34 +413,55 @@ const is403 = (e) => Number(e?.code) === 403 || /403|forbidden/i.test(`${codeDe(
       tenant: 't-a145',
     }, fn);
 
+    // O que distingue `throw e` de `req.reject(e)` NÃO está na resposta (medido
+    // na onda 3.2, 2026-09-12): está no logger `main-service`, que é o MESMO
+    // objeto que o serviço capturou no boot — `cds.log` cacheia por id
+    // (`node_modules/@sap/cds/lib/log/cds-log.js:46-48`). Trocar `.error` aqui
+    // alcança o `LOG` de `srv/service.js`, e é isso que paga o limite que a
+    // onda 3.2 deixou registrado.
+    const LOGM = cds.log('main-service');
+    const errorOriginal = LOGM.error;
+    const coletado = [];
+    LOGM.error = (...args) => {
+      coletado.push(args.map((a) => (typeof a === 'string' ? a : JSON.stringify(a))).join(' '));
+    };
+
     try {
       // `checkSourceDestination` recusa antes da lib sem contexto de tenant
       // completo (destination_tenant_context_required): não é alcançável nesta
-      // suíte, e a prova dele fica com a mutação da ETAPA 6.
+      // suíte. Consequência DECLARADA: o marcador do `checkSourceDestination`
+      // (srv/service.js) fica sem caso que o defenda — apagá-lo não deixa
+      // nenhuma suíte vermelha. Registrado em `DT-CTX-MARCADOR-CHECKDEST-SEM-PROVA-01`,
+      // com o caminho para alcançá-lo (o contexto de tenant que a action exige).
       for (const acao of ['listSourceCandidates']) {
         destinos.modo = 'defeito';
+        coletado.length = 0;
         const e = await falha(comSubdominio((tx) => tx.send(acao, acao === 'checkSourceDestination' ? { destinationName: 'x' } : {})));
         assert.ok(e, `${acao}: o defeito não chegou a lugar nenhum`);
         const code = codeDe(e);
-        // LIMITE MEDIDO (2026-09-12): a correção do A145 — relançar em vez de
-        // `req.reject(e)` — NÃO é discriminável por esta bancada. Medido com a
-        // mutação: `req.reject(e)` e `throw e` produzem a MESMA resposta para
-        // um TypeError (mesmo status, mesma mensagem propagada pelo CAP). O que
-        // muda está fora do alcance daqui — o erro sobe como defeito não
-        // tratado, e é o log/alerta que enxerga a diferença. O que este caso
-        // prova é o lado que É observável: erro sem `code`/`status` não sai
-        // com código de negócio. Ver `DT-CTX-ERRO-NAO-TIPADO-INDISCRIMINAVEL-01`.
+        // O lado que a RESPOSTA prova: erro sem `code`/`status` não sai com
+        // código de negócio. A onda 3.2 mediu que este lado, sozinho, não
+        // discrimina — `req.reject(e)` e `throw e` produzem a mesma resposta
+        // para um TypeError. A asserção seguinte é a que paga esse limite.
         assert.ok(!/^[a-z_]+$/.test(code) || /platform|destination_tenant/i.test(code),
           `${acao}: TypeError saiu com código de negócio '${code}'`);
+        assert.ok(coletado.some((l) => l.includes(`${acao}: defeito não tratado, relançado`)),
+          `${acao}: o defeito subiu sem marcador no logger — é ele, e só ele, que distingue relançar de converter`);
 
-        // Par legítimo: erro TIPADO continua virando rejeição tipada.
+        // Par legítimo: erro TIPADO continua virando rejeição tipada — e NÃO
+        // escreve o marcador. Sem este sentido, um `LOG.error` incondicional no
+        // catch passaria pela asserção de cima.
         destinos.modo = 'tipado';
+        coletado.length = 0;
         const t = await falha(comSubdominio((tx) => tx.send(acao, acao === 'checkSourceDestination' ? { destinationName: 'x' } : {})));
         assert.ok(t, `${acao}: o erro tipado deixou de rejeitar`);
         assert.strictEqual(codeDe(t), 'destination_not_found', `${acao}: o erro tipado perdeu o código`);
+        assert.strictEqual(coletado.filter((l) => l.includes('defeito não tratado')).length, 0,
+          `${acao}: erro tipado escreveu o marcador de defeito — o marcador deixou de discriminar`);
       }
     } finally {
       destinos.modo = 'real';
+      LOGM.error = errorOriginal;
     }
   });
 

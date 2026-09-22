@@ -101,11 +101,14 @@ const MIN = 60_000;
    * Fonte com `createdAt` CONTROLADO: `managed` preenche o campo com o relógio
    * do banco, então o teste o reescreve — sem isso toda fonte cairia na grace.
    */
-  async function seedSource({ enabled = true, everyMinutes = 60, createdMsAgo = 30 * 24 * 3600_000, watermark = null } = {}) {
+  async function seedSource({ enabled = true, everyMinutes = 60, createdMsAgo = 30 * 24 * 3600_000, watermark = null, push = false } = {}) {
     const ID = cds.utils.uuid();
+    // `push: true` = fonte SEM destination (XOR de regime): quem entrega é o
+    // broker, não há varredura, e por isso a degradação por crédito não a
+    // espaça — o vigia tem de tratá-la com fator 1.
     await db.run(INSERT.into(S).entries({
-      ID, destinationName: `d-${ID.slice(0, 8)}`, enabled, scanEveryMinutes: everyMinutes,
-      scanWatermarkTo: watermark,
+      ID, destinationName: push ? null : `d-${ID.slice(0, 8)}`, enabled, scanEveryMinutes: everyMinutes,
+      scanWatermarkTo: watermark, ...(push ? { connectorType: 'S4_EVENTS' } : {}),
     }));
     // Ancorado em T0 (o "agora" dos sweeps), NUNCA em `Date.now()`: a grace é
     // medida contra o relógio INJETADO, e ancorar no relógio real faria o caso
@@ -185,6 +188,80 @@ const MIN = 60_000;
     const f = await findingsOf(ruleId);
     assert.strictEqual(f.length, 1, `${f.length} finding(s)`);
     assert.strictEqual(f[0].status, 'NEW', `status='${f[0].status}'`);
+  });
+
+  // ── A cadência EFETIVA: a que o scheduleNext praticou, não a configurada ──
+  //
+  // Grade dos dois casos: fonte de 120 min com `cycles: 3` dá janela de 360 min
+  // com fator 1 e de 1440 min com fator 4. Um evento real de 7 h atrás cai FORA
+  // da primeira e DENTRO da segunda — é o par que separa "muda" de "espaçada
+  // por crédito" com um número só de diferença.
+  await check('TC-INS-4: fator de degradação 4 alarga a janela de silêncio — a varredura espaçada por crédito NÃO é silêncio', async () => {
+    await clear();
+    await seedRuleAndMatrix();
+    const src = await seedSource({ everyMinutes: 120 });
+    await seedRealEvent(src, T0 - 7 * 60 * MIN);
+
+    const chamadas = [];
+    const out = await sweep({ now: T0, tenant: 't1' }, {
+      degradeFactorFor: (tenant, nowMs) => { chamadas.push([tenant, nowMs]); return 4; },
+    });
+
+    // O vigia LÊ a sede do fator — e lê com o tenant e o relógio INJETADOS, não
+    // com `Date.now()`: sem isso o caso passaria por acidente em qualquer hora.
+    assert.deepStrictEqual(chamadas, [['t1', T0]], 'o vigia não pediu o fator com o tenant e o relógio do ciclo');
+    assert.strictEqual(out.silent, 0, `silent=${out.silent} — a janela efetiva é 1440 min e o evento tem 7 h`);
+    assert.strictEqual((await synths(src)).length, 0, 'sintético criado sob fator 4');
+  });
+
+  await check('TC-INS-5: fator 1 é o de sempre — o MESMO cenário alarma', async () => {
+    await clear();
+    await seedRuleAndMatrix();
+    const src = await seedSource({ everyMinutes: 120 });
+    await seedRealEvent(src, T0 - 7 * 60 * MIN);
+
+    const out = await sweep({ now: T0, tenant: 't1' }, { degradeFactorFor: () => 1 });
+    assert.strictEqual(out.silent, 1, `silent=${out.silent} — janela de 360 min, evento há 7 h`);
+    assert.strictEqual((await synths(src)).length, 1, 'o alarme legítimo sumiu junto com o falso');
+  });
+
+  await check('TC-INS-12: o fator muda entre dois ticks e o MESMO silêncio continua sendo UM alarme — a grade de identidade não se move [M4]', async () => {
+    await clear();
+    await seedRuleAndMatrix();
+    const src = await seedSource({ everyMinutes: 120 });   // muda desde sempre
+
+    // Tick 1 com fator 1: alarma, como sempre alarmou.
+    const a = await sweep({ now: T0, tenant: 't1' }, { degradeFactorFor: () => 1 });
+    assert.strictEqual(a.silent, 1, `1º tick: silent=${a.silent}`);
+    const depoisDoPrimeiro = await synths(src);
+    assert.strictEqual(depoisDoPrimeiro.length, 1, '1º tick não produziu o sintético');
+
+    // Tick 2, dez minutos depois: o `credit-watch` publicou 4. NADA mudou na
+    // fonte — o silêncio é o mesmo, contínuo. Se o fator entrasse na GRADE, o
+    // `nativeEventId` mudaria e a UNIQUE não teria como absorver: dois alarmes
+    // para um silêncio só, e o cliente recebe a mesma notícia duas vezes.
+    const b = await sweep({ now: T0 + 10 * MIN, tenant: 't1' }, { degradeFactorFor: () => 4 });
+    const depoisDoSegundo = await synths(src);
+    assert.strictEqual(depoisDoSegundo.length, 1,
+      `${depoisDoSegundo.length} sintéticos para o mesmo silêncio — a grade de identidade se moveu com o fator`);
+    assert.strictEqual(depoisDoSegundo[0].nativeEventId, depoisDoPrimeiro[0].nativeEventId,
+      'o nativeEventId mudou entre os dois ticks — a identidade deixou de ser por fonte × slot');
+    assert.strictEqual(b.silent, 0, `2º tick: silent=${b.silent} — o alarme do slot já existia`);
+  });
+
+  await check('TC-INS-13: fonte PUSH não é alargada pelo fator — quem entrega é o broker, e a degradação não espaça entrega', async () => {
+    await clear();
+    await seedRuleAndMatrix();
+    // Sem destination: regime push. Último evento real há 7 h, cadência 120 min.
+    const src = await seedSource({ everyMinutes: 120, push: true });
+    await seedRealEvent(src, T0 - 7 * 60 * MIN);
+
+    // Fator 4 em vigor no tenant. Se ele valesse para a fonte push, a janela
+    // viraria 1440 min e o webhook quebrado ficaria 4× mais tempo invisível.
+    const out = await sweep({ now: T0, tenant: 't1' }, { degradeFactorFor: () => 4 });
+    assert.strictEqual(out.silent, 1,
+      `silent=${out.silent} — a fonte push tem de ser medida na janela de sempre (360 min), não em 1440`);
+    assert.strictEqual((await synths(src)).length, 1, 'o alarme da fonte push sumiu sob fator 4');
   });
 
   await check('TC-WDG-2: idempotência — 3 sweeps na mesma janela continuam 1/1 [M4]', async () => {
@@ -451,6 +528,21 @@ const MIN = 60_000;
     connectors.registerAll();
     const nomes = policies.all().map(([n]) => n);
     assert.ok(nomes.includes('silence-watchdog'), `políticas registradas: [${nomes}] — sem call site a guarda é inerte`);
+
+    // TC-INS-15 — a ORDEM, que é o que faz o fator existir quando o vigia
+    // pergunta por ele. O cache de `credit.js` é em processo: todo restart do
+    // worker o zera, e `degradeFactorFor` devolve 1 até alguém preenchê-lo.
+    // Com o vigia antes do `credit-watch`, o 1º tick de cada deploy media a
+    // janela pela cadência CONFIGURADA enquanto o `scheduleNext` já praticava a
+    // degradada — e dava por muda uma fonte saudável. Medido no DEV em
+    // 2026-09-21: `Central_Audit_Log_Service` (cad 15 min, fator 4) ganhou
+    // sintético de silêncio depois de um restart.
+    const iCredito = nomes.indexOf('credit-watch');
+    const iVigia = nomes.indexOf('silence-watchdog');
+    assert.ok(iCredito >= 0, `credit-watch não registrado: [${nomes}]`);
+    assert.ok(iCredito < iVigia,
+      `TC-INS-15: credit-watch (${iCredito}) tem de rodar ANTES do silence-watchdog (${iVigia}) — ` +
+      'senão o vigia lê fator 1 no 1º tick depois de todo restart e alarma fonte saudável');
   });
 
   say('');

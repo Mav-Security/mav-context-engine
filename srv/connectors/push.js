@@ -35,6 +35,7 @@ const { createPlatformReader } = require('../lib/platform-reader');
 const queue = require('../lib/job-queue');
 const {
   entityNotFoundById, connectorNotAvailable, fieldRequired, fieldInvalidValue, pushIngestFailed,
+  ingestEventTimeMissing,
 } = require('../lib/errors');
 
 const SOURCES = 'mav.context.Sources';
@@ -126,7 +127,7 @@ function eventsFromBody(body) {
  * Valida UM CloudEvent contra o contrato mínimo da spec 1.0 + o padrão do tipo.
  * Devolve `null` quando válido, ou o envelope de erro tipado.
  */
-function validateCloudEvent(ce, contrato) {
+function validateCloudEvent(ce, contrato, connectorType) {
   if (!ce || typeof ce !== 'object') return fieldInvalidValue('event', String(ce), 'objeto CloudEvent');
   for (const campo of ['specversion', 'id', 'source', 'type']) {
     if (!ce[campo] || typeof ce[campo] !== 'string') return fieldRequired(`event.${campo}`);
@@ -137,6 +138,11 @@ function validateCloudEvent(ce, contrato) {
   if (!contrato.sourcePattern.test(String(ce.source))) {
     return fieldInvalidValue('event.source', String(ce.source), String(contrato.sourcePattern));
   }
+  // `time` é opcional no CloudEvents, mas obrigatório aqui: sem instante o evento
+  // não tem onde existir no tempo (normalize.js). Recusar síncrono é o que faz o
+  // broker VER a recusa — enfileirar para o executor falhar depois seria um 202
+  // mentindo (decisão do operador, 2026-09-21). Mesmo código da normalização.
+  if (!ce.time || Number.isNaN(new Date(ce.time).getTime())) return ingestEventTimeMissing(connectorType);
   return null;
 }
 
@@ -233,7 +239,7 @@ function mountEmWebhook(app, overrides = {}) {
           return reject(res, 413, fieldInvalidValue('batch', String(events.length), `<= ${contrato.maxBatch}`));
         }
         for (const ce of events) {
-          const erro = validateCloudEvent(ce, contrato);
+          const erro = validateCloudEvent(ce, contrato, String(source.connectorType));
           if (erro) return reject(res, 422, erro);
         }
 

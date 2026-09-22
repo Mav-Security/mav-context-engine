@@ -204,8 +204,11 @@ check('TC-VOC-7: catálogo cobre todo mapper, sem ponto, sem metadado divergente
     () => MAPPERS.AUDITLOG(rawSec()),
     () => MAPPERS.AUDITLOG(rawConfig({ user: 'sb-x' })),
     () => MAPPERS.S4_EVENTS(ceS4),
-    //  obrigatório desde o A14: evento sem instante é recusado na porta.
-    () => MAPPERS.S4_EVENTS({ type: 'x.y.z', id: 'i', data: {} }),
+    // Tipo fora do padrão, para exercitar as chaves do fallback. O `time` é
+    // obrigatório desde que a porta passou a recusar evento sem instante
+    // (`ingest_event_time_missing`): sem ele o mapper lança, e esta fixture
+    // mede conjunto de chaves, não a recusa (que é de TC-VOC-9).
+    () => MAPPERS.S4_EVENTS({ type: 'x.y.z', id: 'i', time: '2026-08-20T00:00:00Z', data: {} }),
   ];
   for (const f of fixtures) for (const k of Object.keys(norm(f()))) produzidas.add(k);
   assert.ok(produzidas.size >= 24, `fixtures fracas: só ${produzidas.size} chaves exercitadas`);
@@ -276,16 +279,22 @@ check('TC-VOC-9: mapS4Event produz ⊆ S4_FIELDS e mantém o contrato de ausênc
   for (const k of Object.keys(completo)) assert.ok(chavesS4.has(k), `'${k}' fora de S4_FIELDS`);
 
   // CloudEvent mínimo: sem subject/actor/key as chaves somem (nunca viram '').
-  const minimo = MAPPERS.S4_EVENTS({ type: 'sap.s4.beh.salesorder.v1.SalesOrder.Changed.v1', id: 'ce-2' });
+  // O `time` fica, porque a ausência DELE não é omissão de chave — é recusa,
+  // afirmada logo abaixo.
+  const minimo = MAPPERS.S4_EVENTS({ type: 'sap.s4.beh.salesorder.v1.SalesOrder.Changed.v1', id: 'ce-2', time: '2026-08-20T00:00:00Z' });
   const n = norm(minimo);
   assert.deepStrictEqual(Object.keys(n), ['eventType', 'category', 'ceType'],
     'ausência tem de OMITIR a chave, não materializar vazio');
   assert.strictEqual(n.eventType, 'salesorder.updated');
-  // Sem `ce.time` a convenção da época continua valendo (contrato da F4b).
-  // O A14 pediria recusa aqui, e a recusa NÃO entrou: ver
-  // `DT-CTX-INSTANTE-AUSENTE-NA-PORTA-01` — 16 dos 55 payloads de referência do
-  // audit log não trazem instante, e descarte de evento é irreversível.
-  assert.strictEqual(minimo.occurredAt, new Date(0).toISOString());
+  assert.strictEqual(minimo.occurredAt, '2026-08-20T00:00:00.000Z');
+  // E o contrato do instante, que é o oposto da omissão: sem `ce.time` o mapper
+  // RECUSA (`ingest_event_time_missing`, 422) em vez de carimbar a época — a
+  // mesma regra que a porta push aplica síncrona.
+  assert.throws(
+    () => MAPPERS.S4_EVENTS({ type: 'sap.s4.beh.salesorder.v1.SalesOrder.Changed.v1', id: 'ce-3' }),
+    (e) => e.code === 'ingest_event_time_missing' && e.status === 422,
+    'CloudEvent sem instante deixou de ser recusado'
+  );
   assert.strictEqual(CANONICAL_TABLE['push.cloudevent'].fallback, 's4.event');
 });
 

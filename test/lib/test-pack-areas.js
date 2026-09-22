@@ -374,6 +374,15 @@ const regrasDasAreas = () => AREA_IDS.flatMap((packId) => packs.byId(packId).rul
 const vocab = ruleAttributes.catalogFields().map((f) => f.key);
 
 (async () => {
+  // O corpus é a entrada da normalização, e a porta agora RECUSA registro sem
+  // instante (`ingest_event_time_missing`): um recorte sem `time` deixaria de
+  // ser fixture e viraria reprovação de suíte, longe daqui.
+  await check('TC-INS-3: todo recorte com registro cru traz o instante — a recusa da porta não pode reprovar o corpus', () => {
+    const semInstante = casos.filter((c) => c.raw && !c.raw.time).map((c) => c.ruleKey);
+    assert.deepStrictEqual(semInstante, [], `recortes sem time: ${semInstante.join(', ')}`);
+    assert.strictEqual(casos.filter((c) => !c.raw).length, 1, 'só o sintético do vigia vem sem registro cru');
+  });
+
   // ══ Casos puros — antes do boot ══════════════════════════════════════════
 
   await check('TC-AREA-1: catálogo — as 4 áreas pelo nome, sem tipo no cabeçalho, regras AUDITLOG, ruleKey congelado (13/17/7/8)', () => {

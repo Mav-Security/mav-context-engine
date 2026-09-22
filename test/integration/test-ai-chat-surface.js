@@ -495,6 +495,54 @@ function contextoDoPrompt(template) {
     assert.strictEqual(conv.system_ID, seed.system, 'o escopo declarado tem de ficar gravado na conversa');
   });
 
+  // ══════════════════════════════════════════════════════════════════════
+  // TC-INS-8 — o plano inválido, forçado ponta a ponta (A135)
+  // ══════════════════════════════════════════════════════════════════════
+  //
+  // A correção do A135 fez o plano gravado passar pela fronteira nomeada
+  // `executedPlan(context)`, para que `analysisFallback` chegue ao
+  // `AiTraces.plan` e ao `ChatResult.plan`. Nenhum caso a exercitava: a mutação
+  // que troca `executedPlan(preparo.context)` por `preparo.context.analysis`
+  // deixava a bateria verde (onda 3.3).
+  //
+  // O que força o fallback é o próprio dublê de transporte desta suíte, que já
+  // distingue a geração do planner da geração da resposta pelo teto de saída da
+  // política (`tipoDe`): basta a chamada do planner devolver algo que não é
+  // JSON. O planner tem UMA retentativa (ADR-0038 r.6) — as duas caem, e a
+  // contagem de chamadas prova que a retentativa existe E que ela para.
+  await check('TC-INS-8: plano inválido do planner cai em FALLBACK e o marcador analysisFallback chega ao ChatResult.plan E ao AiTraces.plan (A135)', async () => {
+    const seed = await semear('fallback', [{ diasAtras: 1, criticality: 'HIGH' }]);
+    const eu = como('fallback@teste', READ);
+    armarTransporte();
+    // Prosa SEM JSON nenhum. Medido ao escrever este caso: `extrairJson` é
+    // tolerante e recupera um objeto embutido em prosa — um `{"view":"findings"}`
+    // no meio da frase seria ACEITO, e o caso passaria a medir o caminho feliz.
+    // Sem chave nenhuma, `spec` volta null e o perímetro cai no retrato padrão
+    // com `FALLBACK` (`analysis-planner.js`: `if (!vista) … FALLBACK`).
+    respostaPlan = completionOk('Desculpe, não consigo montar esse plano agora — pode reformular a pergunta?', PLAN_TOKENS);
+    respostaChat = respostaJson('Nos últimos 30 dias há 2 achados.', ['agg:total'], []);
+
+    const r = await eu((tx) => tx.send('chat', {
+      message: 'Compare as duas últimas janelas', scope: { system: seed.system },
+      clientTurnId: '11111111-1111-4111-8111-00000000f135',
+    }));
+
+    assert.strictEqual(r.outcome, 'OK', `o turno tem de responder mesmo com plano inválido — veio ${r.outcome}`);
+    const planoDaResposta = JSON.parse(r.plan);
+    assert.strictEqual(planoDaResposta.analysisFallback, true,
+      `ChatResult.plan sem analysisFallback: ${r.plan}`);
+
+    const planners = chamadas.filter((c) => c.tipo === 'plan').length;
+    assert.strictEqual(planners, 2,
+      `${planners} chamada(s) ao planner — a retentativa única (ADR-0038 r.6) tem de existir E parar`);
+
+    // E o outro lado da fronteira: o marcador também tem de estar no que foi
+    // PERSISTIDO — é o trace que a tela lê depois.
+    const traces = await contarTraces(r.conversationId);
+    const doTurno = traces.find((t) => t.plan && JSON.parse(t.plan).analysisFallback === true);
+    assert.ok(doTurno, `nenhum AiTraces.plan da conversa carrega analysisFallback:true (${traces.length} trace(s))`);
+  });
+
   // ═══════════════════════════════════════════════════════════════════════════
   // TC-IAC2-25 — retry idempotente, DUAS variantes
   // ═══════════════════════════════════════════════════════════════════════════
@@ -1026,7 +1074,7 @@ function contextoDoPrompt(template) {
   destinations._setLookup(null);
   metering._setPlatformReader(null);
 
-  const ESPERADOS = 8;
+  const ESPERADOS = 9;
   if (passed + failures !== ESPERADOS) {
     say(`ERRO DE VACUIDADE: esperados ${ESPERADOS} casos, executados ${passed + failures}`);
     process.exit(1);

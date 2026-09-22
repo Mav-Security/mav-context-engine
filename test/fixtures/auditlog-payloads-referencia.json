@@ -6,6 +6,7 @@
       "origem": "ACCESS/ACCESS_GROUP_CREATE/AUDITLOG.md:9-24",
       "casa": true,
       "raw": {
+        "time": "2026-04-15T20:10:00.000Z",
         "category": "audit.configuration",
         "user": "user/sap.default/admin@empresa.com",
         "message": {
@@ -25,6 +26,7 @@
       "origem": "ACCESS/ACCESS_GROUP_DELETE/AUDITLOG.md:5-20",
       "casa": true,
       "raw": {
+        "time": "2026-04-15T20:11:00.000Z",
         "category": "audit.configuration",
         "user": "user/sap.default/admin@empresa.com",
         "message": {
@@ -44,6 +46,7 @@
       "origem": "ACCESS/ACCESS_GROUP_ROLE_ADD/AUDITLOG.md:5-23",
       "casa": false,
       "raw": {
+        "time": "2026-04-15T20:12:00.000Z",
         "category": "audit.configuration",
         "user": "client/hcp_onboarding",
         "message": {
@@ -66,6 +69,7 @@
       "origem": "ACCESS/ACCESS_GROUP_ROLE_REMOVE/AUDITLOG.md:5-22",
       "casa": true,
       "raw": {
+        "time": "2026-04-15T20:13:00.000Z",
         "category": "audit.configuration",
         "user": "user/sap.default/admin@empresa.com",
         "message": {
@@ -87,6 +91,7 @@
       "origem": "ACCESS/ACCESS_GROUP_UPDATE/AUDITLOG.md:5-20",
       "casa": true,
       "raw": {
+        "time": "2026-04-15T20:14:00.000Z",
         "category": "audit.configuration",
         "user": "user/sap.default/admin@empresa.com",
         "message": {
@@ -106,6 +111,7 @@
       "origem": "ACCESS/ACCESS_PRINCIPAL_GRANT/AUDITLOG.md:5-21",
       "casa": true,
       "raw": {
+        "time": "2026-04-15T20:15:00.000Z",
         "category": "audit.configuration",
         "user": "user/sap.default/admin@empresa.com",
         "message": {
@@ -126,6 +132,7 @@
       "origem": "ACCESS/ACCESS_PRINCIPAL_REVOKE/AUDITLOG.md:19-35",
       "casa": true,
       "raw": {
+        "time": "2026-04-15T20:16:00.000Z",
         "category": "audit.configuration",
         "user": "user/sap.default/admin@empresa.com",
         "message": {
@@ -146,6 +153,7 @@
       "origem": "ACCESS/AUTH_CLIENT_AUTH_FAILED_BURST/AUDITLOG.md:9-25",
       "casa": true,
       "raw": {
+        "time": "2026-04-15T20:17:00.000Z",
         "category": "audit.security-events",
         "user": "UNKNOWN_USER",
         "tenant": "067d7fb0-dd24-40dc-8948-a86a147517c6",
@@ -166,6 +174,7 @@
       "origem": "ACCESS/AUTH_IDP_CREATE/AUDITLOG.md:9-33",
       "casa": true,
       "raw": {
+        "time": "2026-04-15T20:18:00.000Z",
         "category": "audit.configuration",
         "user": "user/sap.default/vinicius.asada@mavhub.com",
         "tenant": "067d7fb0-dd24-40dc-8948-a86a147517c6",
@@ -194,6 +203,7 @@
       "origem": "ACCESS/AUTH_IDP_DELETE/AUDITLOG.md:9-33",
       "casa": true,
       "raw": {
+        "time": "2026-04-15T20:19:00.000Z",
         "category": "audit.configuration",
         "user": "user/sap.default/vinicius.asada@mavhub.com",
         "tenant": "067d7fb0-dd24-40dc-8948-a86a147517c6",
@@ -222,6 +232,7 @@
       "origem": "ACCESS/AUTH_IDP_UPDATE/AUDITLOG.md:9-34",
       "casa": true,
       "raw": {
+        "time": "2026-04-15T20:20:00.000Z",
         "category": "audit.configuration",
         "user": "user/sap.default/vinicius.asada@mavhub.com",
         "tenant": "067d7fb0-dd24-40dc-8948-a86a147517c6",
@@ -758,6 +769,7 @@
       "origem": "ACCESS/ACCESS_PRINCIPAL_GRANT_SELF/AUDITLOG.md:16-23 (cópia adaptada do caso access-principal-grant: onBehalfOf = user_id)",
       "casa": true,
       "raw": {
+        "time": "2026-04-15T20:21:00.000Z",
         "category": "audit.configuration",
         "user": "user/sap.default/admin@empresa.com",
         "message": {
@@ -813,6 +825,7 @@
       "origem": "ACCESS/ACCESS_GROUP_ROLE_ADD/AUDITLOG.md:5-23 (cópia adaptada do negativo: ator humano)",
       "casa": true,
       "raw": {
+        "time": "2026-04-15T20:22:00.000Z",
         "category": "audit.configuration",
         "user": "user/sap.default/admin@empresa.com",
         "message": {
@@ -960,6 +973,7 @@
       "origem": "ACCESS/AUTH_CLIENT_AUTH_FAILED_BURST/AUDITLOG.md:9-25 (mesmo registro do caso auth-client-auth-failed-burst)",
       "casa": true,
       "raw": {
+        "time": "2026-04-15T20:23:00.000Z",
         "category": "audit.security-events",
         "user": "UNKNOWN_USER",
         "tenant": "067d7fb0-dd24-40dc-8948-a86a147517c6",
@@ -998,6 +1012,7 @@
       "origem": "ACCESS/AUTH_IDP_CREATE/AUDITLOG.md:9-33 (caso auth-idp-create: configuração de IdP, coberta pelos auth-idp-*)",
       "casa": false,
       "raw": {
+        "time": "2026-04-15T20:24:00.000Z",
         "category": "audit.configuration",
         "user": "user/sap.default/vinicius.asada@mavhub.com",
         "tenant": "067d7fb0-dd24-40dc-8948-a86a147517c6",
@@ -1178,6 +1193,7 @@
       "origem": "ACCESS/ACCESS_PRINCIPAL_GRANT_SELF/AUDITLOG.md:23 (cópia adaptada do caso access-principal-grant-self: user_id = o do caso access-principal-grant — no evento seguinte ao SELF, onBehalfOf e user_id são diferentes)",
       "casa": false,
       "raw": {
+        "time": "2026-04-15T20:25:00.000Z",
         "category": "audit.configuration",
         "user": "user/sap.default/admin@empresa.com",
         "message": {

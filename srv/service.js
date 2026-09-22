@@ -3339,6 +3339,10 @@ module.exports = cds.service.impl(function () {
       // o defeito de programação seguia vivo. Molde do irmão desta mesma classe
       // no arquivo: com `code` E `status` é contrato; sem eles, é defeito e sobe.
       if (e && e.code && e.status) return req.reject({ code: e.code, status: e.status, message: e.message });
+      // O caminho que sobe como defeito deixa rastro PRÓPRIO: a resposta HTTP é
+      // idêntica nos dois casos (medido), então é este marcador — e só ele —
+      // que distingue relançar de converter. É o que TC-INS-6 escuta.
+      LOG.error('listSourceCandidates: defeito não tratado, relançado', { message: e?.message, name: e?.name });
       throw e;
     }
   });
@@ -3389,6 +3393,9 @@ module.exports = cds.service.impl(function () {
       // o defeito de programação seguia vivo. Molde do irmão desta mesma classe
       // no arquivo: com `code` E `status` é contrato; sem eles, é defeito e sobe.
       if (e && e.code && e.status) return req.reject({ code: e.code, status: e.status, message: e.message });
+      // Mesmo marcador do irmão acima, com o nome desta ação: a resposta HTTP
+      // não distingue relançar de converter, o log distingue.
+      LOG.error('checkSourceDestination: defeito não tratado, relançado', { message: e?.message, name: e?.name });
       throw e;
     }
   });

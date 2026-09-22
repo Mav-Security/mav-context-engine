@@ -31,7 +31,34 @@
  */
 
 const crypto = require('node:crypto');
-const { ingestUnknownConnector, asError } = require('../lib/errors');
+const { ingestUnknownConnector, ingestEventTimeMissing, asError } = require('../lib/errors');
+
+/**
+ * Instante obrigatório. Sem ele o evento caía em 1970 e nenhum consumidor
+ * declarava o efeito: o vigia dava a fonte por muda, a agregação juntava tudo
+ * na janela da época e o arquivo o mandava para onde ninguém busca. Carimbar
+ * o relógio de agora está proibido (o mesmo evento reentregue mudaria de
+ * payloadHash e a dedupe morreria); medido no DEV em 2026-09-21 (~3,8 mil
+ * eventos, ZERO na época), o produtor SEMPRE manda o instante — recusar não
+ * descarta dado real.
+ *
+ * Instante ILEGÍVEL muda de natureza, não de destino: antes ele já derrubava a
+ * ingestão, mas como `RangeError: Invalid time value` cru saindo do
+ * `.toISOString()` — defeito de programação para quem lesse o log. Agora sai
+ * tipado, com o conector nomeado e 422, que é o que o remetente consegue
+ * agir. O que a recusa ELIMINA é a época silenciosa do instante AUSENTE.
+ *
+ * LIMITE CONHECIDO: `new Date(<número>)` é válido, então epoch em SEGUNDOS
+ * (1718000000) passa e vira 1970-01-20 — legível, implausível. Nenhum dos três
+ * produtores manda número (Audit Log e CF mandam ISO, CloudEvents manda RFC
+ * 3339), e exigir plausibilidade é regra nova: `DT-CTX-INSTANTE-IMPLAUSIVEL-01`.
+ */
+function instanteOu422(valor, connectorType) {
+  if (!valor) throw asError(ingestEventTimeMissing(connectorType));
+  const d = new Date(valor);
+  if (Number.isNaN(d.getTime())) throw asError(ingestEventTimeMissing(connectorType));
+  return d.toISOString();
+}
 
 // ── Vocabulário canônico ────────────────────────────────────────────
 // Registry FECHADO — mesmo padrão do registry de operadores do avaliador da
@@ -636,7 +663,7 @@ function mapAuditlog(raw) {
   return {
     eventType: derived.eventType,
     actorId: raw?.user ?? null,
-    occurredAt: raw?.time ? new Date(raw.time).toISOString() : new Date(0).toISOString(),
+    occurredAt: instanteOu422(raw?.time, 'AUDITLOG'),
     nativeEventId: String(raw?.message_uuid ?? ''),
     payloadHash: sha256(stableStringify(raw)),
     normalized: JSON.stringify(normalized),
@@ -749,10 +776,10 @@ function mapS4Event(ce) {
   return {
     eventType,
     actorId: normalized.actorId ?? null,
-    // `ce.time` é opcional na spec; sem ele o instante do fato é desconhecido e
-    // vale a mesma convenção do pull (época), nunca o relógio de agora — que
-    // faria o mesmo evento reentregue ter payload diferente.
-    occurredAt: ce?.time ? new Date(ce.time).toISOString() : new Date(0).toISOString(),
+    // `ce.time` é opcional na spec do CloudEvents, mas obrigatório aqui: a porta
+    // push o exige síncrona (push.js) e esta é a segunda linha, para o pull e
+    // para qualquer reentrega que chegue ao executor.
+    occurredAt: instanteOu422(ce?.time, 'S4_EVENTS'),
     nativeEventId: String(ce?.id ?? ''),
     payloadHash: sha256(stableStringify(ce)),
     normalized: JSON.stringify(normalized),
@@ -955,10 +982,9 @@ function mapCfEvent(raw) {
   return {
     eventType,
     actorId: normalized.actorId ?? null,
-    // Sem `created_at` o instante do fato é desconhecido e vale a mesma
-    // convenção das outras portas (época), nunca o relógio de agora — que
-    // faria o mesmo evento re-lido ter payload diferente.
-    occurredAt: raw?.created_at ? new Date(raw.created_at).toISOString() : new Date(0).toISOString(),
+    // Sem `created_at` o registro não tem onde existir no tempo: a mesma recusa
+    // tipada das outras portas, nunca a época e nunca o relógio de agora.
+    occurredAt: instanteOu422(raw?.created_at, 'CF_EVENTS'),
     nativeEventId: String(raw?.guid ?? ''),
     payloadHash: sha256(stableStringify(raw)),
     normalized: JSON.stringify(normalized),
