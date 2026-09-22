@@ -99,6 +99,7 @@ const MESSAGES = {
   destination_wrong_connector: "Destination '{name}' is of type '{actual}', but the source requires '{expected}'.",
   source_budget_exhausted: "Source page budget exhausted ({consumed} consumed); the window re-runs after the refill.",
   ingest_unknown_connector: "No normalizer for connectorType '{connectorType}' — ingestion refused (never 'half right').",
+  ingest_event_time_missing: "Record for connectorType '{connectorType}' has no timestamp — ingestion refused (an event without an instant has no window to live in).",
   notify_unknown_channel: "No channel registered for '{channel}' — delivery refused (never a silent default).",
 
   // ── Sistemas e catálogo de tipos (ADR-0027) ──────────────────────
@@ -568,6 +569,11 @@ function ingestUnknownConnector(connectorType) {
   return buildError('ingest_unknown_connector', 422, { connectorType });
 }
 
+/** 422 — registro sem instante; o evento não tem onde existir no tempo. Fail-closed, como o resto da porta. */
+function ingestEventTimeMissing(connectorType) {
+  return buildError('ingest_event_time_missing', 422, { connectorType });
+}
+
 /** 422 — o catálogo anuncia o tipo como `planned`; conector ainda não existe (ADR-0027). */
 function connectorNotAvailable(connectorType) {
   return buildError('connector_not_available', 422, { connectorType });
@@ -981,6 +987,7 @@ module.exports = {
   artifactExpired,
   sourceBudgetExhausted,
   ingestUnknownConnector,
+  ingestEventTimeMissing,
   connectorNotAvailable,
   connectorTypeChanged,
   destinationMissingProperty,

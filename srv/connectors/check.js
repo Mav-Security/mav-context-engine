@@ -30,19 +30,23 @@
  * inexistente e defeito de programação. Elas sobem, tipadas, e o handler as
  * rejeita.
  *
- * ══ O REGISTRY DE LEITURAS DE PROVA (`PROBES`) ══
- * Layer 2 pergunta ao `PROBES`, e não a `connectors/index.js`, por uma razão
- * de custo medida: `require('./index')` arrasta o worker inteiro — inclusive
- * `extract/exporter` → `exceljs` — para dentro do `mav-ctx-srv`, que hoje não
- * carrega nada disso. A lista não se duplica assim mesmo: a suíte
- * (`test/lib/test-source-check.js`) exige `Object.keys(PROBES)` idêntico a
- * `IMPLEMENTED_CONNECTOR_TYPES`, nos DOIS sentidos — é o mesmo mecanismo com
- * que o TC-F7-12 mantém o catálogo do ADR-0027 honesto.
+ * ══ DE ONDE VEM A LEITURA DE PROVA ══
+ * A camada 2 pergunta à projeção da composição dos adaptadores, e não a
+ * `connectors/index.js`, por uma razão de custo medida: `require('./index')`
+ * arrasta o worker inteiro — inclusive `extract/exporter` → `exceljs` — para
+ * dentro do `mav-ctx-srv`, que hoje não carrega nada disso. A lista não se
+ * duplica assim mesmo: ela é DERIVADA dos descritores, e a suíte
+ * (`test/lib/test-source-check.js`) exige que a projeção cubra exatamente os
+ * tipos implementados, nos DOIS sentidos — é o mesmo mecanismo com que o
+ * TC-F7-12 mantém o catálogo do ADR-0027 honesto.
+ *
+ * A prova de cada origem vive no diretório dela; origem nova não edita este
+ * arquivo.
  */
 
 const destinations = require('../lib/destinations');
-const auditlogClient = require('./auditlog');
-const cfEventsClient = require('./cf-events');
+const { PROBES, adapters } = require('./registry');
+const { SOURCE_CHECK_WINDOW_MINUTES } = require('./adapters/kit');
 
 const cds = require('@sap/cds');
 const LOG = cds.log('check');
@@ -64,15 +68,6 @@ const {
  */
 const SOURCE_CHECK_TIMEOUT_MS = destinations.readPositiveIntEnv('SOURCE_CHECK_TIMEOUT_MS', 15000);
 
-/**
- * Janela da leitura de prova, em minutos. A MENOR possível: o que se quer da
- * origem é o 200, não os dados. Cinco minutos porque uma janela de segundos
- * seria recusada por arredondamento de relógio em algumas APIs, e uma janela
- * maior só aumentaria a chance de a primeira página vir cheia sem nada provar
- * a mais.
- */
-const SOURCE_CHECK_WINDOW_MINUTES = 5;
-
 /** Camada em que a verificação parou. Vocabulário fechado — vai para a API. */
 const STAGE = Object.freeze({
   DESTINATION: 'DESTINATION',
@@ -82,118 +77,6 @@ const STAGE = Object.freeze({
 
 /** Confirmação do caminho feliz. Interpolada como qualquer outra mensagem. */
 const OK_MESSAGE = "Conexão verificada: a destination '{name}' respondeu e o produto sabe ler o tipo '{connectorType}'.";
-
-/**
- * Orçamento local de UMA página.
- *
- * Não é o token bucket da fonte — e não poderia ser: quando esta verificação
- * roda, a `Sources` ainda não existe. É também o teto que garante que uma
- * verificação nunca vire varredura disfarçada.
- */
-function oneCallBudget() {
-  let used = 0;
-  return {
-    consume(n = 1) {
-      used += n;
-      if (used > 1) {
-        const e = new Error('verificação pediu mais de uma página — o orçamento da prova é de 1');
-        e.code = 'SOURCE_CHECK_BUDGET';
-        throw e;
-      }
-    },
-  };
-}
-
-/**
- * Leitura mínima por `connectorType`. Chave nova aqui exige conector novo em
- * `connectors/index.js` (e vice-versa) — a suíte cobra os dois lados.
- */
-const PROBES = Object.freeze({
-  /**
-   * AUDITLOG — uma página, janela de minutos, orçamento de 1.
-   *
-   * ZERO REGISTRO É SUCESSO: o que prova a credencial é a API ter respondido,
-   * não ter havido evento nos últimos cinco minutos. Tratar lista vazia como
-   * falha reprovaria toda subaccount silenciosa — que é a maioria.
-   */
-  AUDITLOG: async ({ destination, timeoutMs, now, logger, readWindow }) => {
-    const windowTo = now();
-    const windowFrom = new Date(windowTo.getTime() - SOURCE_CHECK_WINDOW_MINUTES * 60_000);
-    try {
-      await readWindow({
-        destination,
-        windowFrom,
-        windowTo,
-        budget: oneCallBudget(),
-        maxPages: 1,
-        timeoutMs,
-        logger,
-      });
-    } catch (e) {
-      // Teto de páginas atingido COM handle pendente significa que a origem
-      // respondeu 200 e ainda havia página: a credencial FUNCIONA. Para a
-      // varredura isso é truncamento (e erro); para a prova é o desfecho
-      // ideal. Confundir os dois reprovaria justamente o tenant movimentado.
-      if (e && e.code === 'CONNECTOR_MAX_PAGES') return;
-      throw e;
-    }
-  },
-
-  /**
-   * S4_EVENTS (porta PUSH, F4b) — **prova sem chamada**.
-   *
-   * Não há o que sondar: o produto não conecta em lugar nenhum neste regime, é
-   * o broker do assinante que entrega no webhook. Chamar o Event Mesh (ou o
-   * S/4) daqui para "testar" seria exatamente a requisição de saída que o
-   * P12/TC-CTX-23 proíbe — e não provaria nada sobre a entrega, que depende da
-   * subscription configurada do lado do cliente.
-   *
-   * A entrada existe para manter a paridade dos registries (todo tipo
-   * implementado tem probe) e para que a camada 2 do `checkSourceDestination`
-   * não recuse o tipo como "conector indisponível". A prontidão real de uma
-   * fonte push é ter credencial emitida — verificada no próprio webhook, no
-   * único momento em que ela pode ser verificada de verdade: a entrega.
-   */
-  S4_EVENTS: async () => { /* no-op deliberado — ver o comentário acima */ },
-
-  /**
-   * CF_EVENTS — uma página, janela de minutos, orçamento de 1.
-   *
-   * Fecha sobre o PRÓPRIO leitor e IGNORA o `readWindow` injetado: aquele
-   * parâmetro é a costura do tempo em que havia um leitor só (`defaultDeps`
-   * abaixo aponta para o do AUDITLOG). Custo de mantê-la: nenhum — probe nova
-   * não a edita.
-   *
-   * ZERO REGISTRO É SUCESSO, como no AUDITLOG: o que prova a credencial é a
-   * API ter respondido. E há uma consequência honesta, específica do CF: a
-   * falha de PERMISSÃO dele é silenciosa — sem o papel `Org Auditor` na org, a
-   * API responde **200 com zero eventos** em vez de 403 (MEDIDO em 2026-09-01:
-   * o mesmo intervalo devolvia 0 para a credencial da fonte e 696 para um
-   * token com o papel). Esta camada não tem como distinguir isso de uma org
-   * quieta; quem alarma é o watchdog de silêncio, e quem previne é o `_hint`
-   * da receita no catálogo.
-   */
-  CF_EVENTS: async ({ destination, timeoutMs, now, logger }) => {
-    const windowTo = now();
-    const windowFrom = new Date(windowTo.getTime() - SOURCE_CHECK_WINDOW_MINUTES * 60_000);
-    try {
-      await cfEventsClient.readWindow({
-        destination,
-        windowFrom,
-        windowTo,
-        budget: oneCallBudget(),
-        maxPages: 1,
-        timeoutMs,
-        logger,
-      });
-    } catch (e) {
-      // Teto de páginas atingido COM página pendente significa que a origem
-      // respondeu 200 e ainda havia página: a credencial FUNCIONA.
-      if (e && e.code === 'CONNECTOR_MAX_PAGES') return;
-      throw e;
-    }
-  },
-});
 
 /**
  * Status HTTP de uma falha do http-client, percorrendo a cadeia `cause`.
@@ -265,7 +148,8 @@ function outcome({ destinationName, ok, stage, connectorType, code, message, che
 // resolvedor e leitor sem tocar em rede; produção usa os defaults.
 const defaultDeps = {
   resolve: (name, type, ctx) => destinations.resolveSourceDestination(name, type, ctx),
-  readWindow: (opts) => auditlogClient.readWindow(opts),
+  // tipo-literal-ok -- costura de custo único (PLAN E4 P4, master §3.3): só a prova do AUDITLOG lê esta injeção, e prova nova não a edita
+  readWindow: (opts) => adapters.AUDITLOG.reader.readWindow(opts),
   probes: PROBES,
 };
 

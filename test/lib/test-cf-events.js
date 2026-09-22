@@ -34,13 +34,16 @@
 //   M-CFE-2  `nextPathOf` volta a engolir o parse (catch → return null) → TC-CFE-7
 //   M-CFE-3  `budget.consume(1)` movido para DEPOIS do `http(...)`        → TC-CFE-3
 //   M-CFE-4  `deriveCfEventType` devolve o tipo cru no lugar do fallback  → TC-CFE-8
-//   M-CFE-5  remover `CF_EVENTS` do `FIELD_LISTS`                          → TC-CFE-15
+//   M-CFE-5  remover `fields`/`categories` do descritor do CF_EVENTS       → a composição
+//            recusa ANTES da suíte (ADAPTER_COMPOSITION_INVALID); com o descritor
+//            fora do índice, TC-CFE-15
 //
 // Node puro: sem banco, sem CAP, sem rede — o transporte entra por injeção
 // (`_setHttp`), no mesmo formato com que o repo dubla o resto.
 
 const assert = require('node:assert');
-const cfEvents = require('../../srv/connectors/cf-events.js');
+const cfEvents = require('../../srv/connectors/adapters/CF_EVENTS/reader.js');
+const cfNormalize = require('../../srv/connectors/adapters/CF_EVENTS/normalize.js');
 const check = require('../../srv/connectors/check.js');
 const normalize = require('../../srv/connectors/normalize.js');
 const ruleAttributes = require('../../srv/lib/rule-attributes.js');
@@ -313,7 +316,7 @@ function transporte(respostas) {
 
   // ── TC-CFE-8 — mapper: canônicos, fallback, lista fechada, hash ───────────
   await it('TC-CFE-8: eventType canônico, fallback determinístico e `normalized` só com chaves de CF_FIELDS', async () => {
-    const chaves = new Set(normalize.CF_FIELDS.map((f) => f.key));
+    const chaves = new Set(cfNormalize.fields.map((f) => f.key));
 
     const m = normalize.MAPPERS.CF_EVENTS(evento());
     assert.strictEqual(m.eventType, 'cf.app.ssh-authorized', 'o prefixo audit. sai e o cf. entra');
@@ -336,7 +339,7 @@ function transporte(respostas) {
 
     // Tipo sem o prefixo `audit.` e tipo ausente.
     assert.strictEqual(normalize.MAPPERS.CF_EVENTS(evento({ type: 'app.crash' })).eventType, 'cf.app.crash');
-    assert.strictEqual(normalize.MAPPERS.CF_EVENTS(evento({ type: '' })).eventType, normalize.CF_FALLBACK);
+    assert.strictEqual(normalize.MAPPERS.CF_EVENTS(evento({ type: '' })).eventType, cfNormalize.CF_FALLBACK);
     assert.strictEqual(normalize.MAPPERS.CF_EVENTS(evento({ type: undefined })).eventType, 'cf.event');
 
     // Hash estável por CONTEÚDO (mesmo evento → mesmo hash; campo diferente → outro).
@@ -443,7 +446,7 @@ function transporte(respostas) {
     //    mesma ordem — o catálogo servido a quem já usa não pode mudar.
     const antigas = [];
     const v2 = new Set();
-    for (const lista of [normalize.NORMALIZED_FIELDS, normalize.S4_FIELDS]) {
+    for (const lista of [normalize.FIELD_LISTS.AUDITLOG, normalize.FIELD_LISTS.S4_EVENTS]) {
       for (const f of lista) { if (!v2.has(f.key)) { v2.add(f.key); antigas.push(f.key); } }
     }
     assert.deepStrictEqual(uniao.slice(0, antigas.length), antigas,
@@ -460,7 +463,7 @@ function transporte(respostas) {
   await it('TC-CFE-17: a categoria e o fallback do CF estão no domínio publicado, e o fallback não diverge', async () => {
     const entrada = normalize.CANONICAL_TABLE['cf.audit'];
     assert.ok(entrada, 'a porta CF não está na CANONICAL_TABLE — o domínio publicado a exclui inteira');
-    assert.strictEqual(entrada.fallback, normalize.CF_FALLBACK,
+    assert.strictEqual(entrada.fallback, cfNormalize.CF_FALLBACK,
       'o fallback da tabela divergiu de CF_FALLBACK — duas fontes do mesmo valor');
 
     const atributos = ruleAttributes.listAttributes('en');
@@ -469,15 +472,15 @@ function transporte(respostas) {
       `o domínio de category não publica 'cf.audit': ${JSON.stringify(categorias)}`);
 
     const tipos = (atributos.find((a) => a.key === 'eventType') || {}).values || [];
-    assert.ok(tipos.includes(normalize.CF_FALLBACK), `o domínio de eventType não publica o fallback do CF`);
-    assert.ok(tipos.some((t) => t.startsWith('cf.') && t !== normalize.CF_FALLBACK),
+    assert.ok(tipos.includes(cfNormalize.CF_FALLBACK), `o domínio de eventType não publica o fallback do CF`);
+    assert.ok(tipos.some((t) => t.startsWith('cf.') && t !== cfNormalize.CF_FALLBACK),
       'o domínio de eventType não publica nenhum tipo concreto do CF');
 
     // E o que o mapper produz de verdade tem de caber no que se publica: todo
     // tipo enumerado é derivável de um `type` real do CF.
     for (const t of entrada.types) {
       const cru = t.replace(/^cf\./, '');
-      assert.strictEqual(normalize.deriveCfEventType(`audit.${cru}`), t,
+      assert.strictEqual(cfNormalize.deriveCfEventType(`audit.${cru}`), t,
         `o tipo publicado '${t}' não é o que o mapper deriva de 'audit.${cru}'`);
     }
   });

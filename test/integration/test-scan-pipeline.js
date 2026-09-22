@@ -598,17 +598,24 @@ const silent = { info: () => {}, warn: () => {}, error: () => {} };
 
   // ── TC-CTX-23a: GET-only estrutural (P6/P12) ────────────────────────────
   await check('TC-CTX-23a: nenhum método de escrita HTTP em srv/connectors/ + destinations.js', async () => {
+    // Recursivo desde que os leitores passaram a viver em
+    // `srv/connectors/adapters/<IDENTIDADE>/`: listar só o nível de cima
+    // deixaria de fora justamente o código que fala com o sistema do cliente.
+    const jsSob = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (
+      e.isDirectory() ? jsSob(path.join(dir, e.name)) : (e.name.endsWith('.js') ? [path.join(dir, e.name)] : [])
+    ));
     const targets = [
-      ...fs.readdirSync(path.join(ROOT, 'srv/connectors')).map((f) => path.join(ROOT, 'srv/connectors', f)),
+      ...jsSob(path.join(ROOT, 'srv/connectors')),
       path.join(ROOT, 'srv/lib/destinations.js'),
     ];
+    assert.ok(targets.length >= 20, `varredura fraca: só ${targets.length} arquivo(s) — os adaptadores não entraram`);
     const offender = /method:\s*['"](POST|PUT|PATCH|DELETE)/i;
     for (const file of targets) {
       const src = fs.readFileSync(file, 'utf8');
       assert.ok(!offender.test(src), `método de escrita HTTP em ${path.basename(file)}`);
     }
     // E o caminho positivo existe: o cliente declara GET literal.
-    const client = fs.readFileSync(path.join(ROOT, 'srv/connectors/auditlog.js'), 'utf8');
+    const client = fs.readFileSync(path.join(ROOT, 'srv/connectors/adapters/AUDITLOG/reader.js'), 'utf8');
     assert.match(client, /method:\s*'GET'/, 'cliente sem método GET literal');
   });
 

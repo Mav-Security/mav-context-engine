@@ -1,0 +1,91 @@
+[
+  {
+    "i": 0,
+    "origem": "test/lib/test-cf-events.js:75-90 (evento() — shape medido no DEV 2026-09-01)",
+    "saida": {
+      "eventType": "cf.app.ssh-authorized",
+      "actorId": "vinicius@empresa.com",
+      "occurredAt": "2026-09-01T23:58:51.000Z",
+      "nativeEventId": "ea60d5b6-4202-4dee-a78a-3492ac451d44",
+      "payloadHash": "fb86441d0781b4c8361a97a2006755523b1cf8869f7aec984ee920d41c0b179d",
+      "normalized": "{\"eventType\":\"cf.app.ssh-authorized\",\"category\":\"cf.audit\",\"cfEventType\":\"audit.app.ssh-authorized\",\"actorId\":\"vinicius@empresa.com\",\"actorGuid\":\"e2e473de-03ee-4a82-9892-c99357d3f235\",\"actorType\":\"user\",\"actorName\":\"vinicius@empresa.com\",\"targetGuid\":\"00f19799-d65e-4694-9872-ce0f1f74286d\",\"targetType\":\"app\",\"targetName\":\"mav-ctx-srv\",\"spaceGuid\":\"028c2d0c-a021-4e59-9d23-8b3e75333ccd\",\"orgGuid\":\"abc7a55d-7708-48b5-b1d1-4d8d9435cbce\",\"cfData\":\"{\\\"index\\\":\\\"0\\\"}\"}"
+    }
+  },
+  {
+    "i": 1,
+    "origem": "test/lib/test-cf-events.js:338 (type app.crash — sem o prefixo audit.)",
+    "saida": {
+      "eventType": "cf.app.crash",
+      "actorId": "vinicius@empresa.com",
+      "occurredAt": "2026-09-01T23:58:51.000Z",
+      "nativeEventId": "ea60d5b6-4202-4dee-a78a-3492ac451d44",
+      "payloadHash": "37f05426cc3a64c8cae421c0052b22023535eaaa5c962b6494658c9d05a894c2",
+      "normalized": "{\"eventType\":\"cf.app.crash\",\"category\":\"cf.audit\",\"cfEventType\":\"app.crash\",\"actorId\":\"vinicius@empresa.com\",\"actorGuid\":\"e2e473de-03ee-4a82-9892-c99357d3f235\",\"actorType\":\"user\",\"actorName\":\"vinicius@empresa.com\",\"targetGuid\":\"00f19799-d65e-4694-9872-ce0f1f74286d\",\"targetType\":\"app\",\"targetName\":\"mav-ctx-srv\",\"spaceGuid\":\"028c2d0c-a021-4e59-9d23-8b3e75333ccd\",\"orgGuid\":\"abc7a55d-7708-48b5-b1d1-4d8d9435cbce\",\"cfData\":\"{\\\"index\\\":\\\"0\\\"}\"}"
+    }
+  },
+  {
+    "i": 2,
+    "origem": "test/lib/test-cf-events.js:339 (type vazio — fallback)",
+    "saida": {
+      "eventType": "cf.event",
+      "actorId": "vinicius@empresa.com",
+      "occurredAt": "2026-09-01T23:58:51.000Z",
+      "nativeEventId": "ea60d5b6-4202-4dee-a78a-3492ac451d44",
+      "payloadHash": "eb012bfdcadbb92617a6daceb3be26dcf5cf7647d4addd27e4c7e391b396b275",
+      "normalized": "{\"eventType\":\"cf.event\",\"category\":\"cf.audit\",\"actorId\":\"vinicius@empresa.com\",\"actorGuid\":\"e2e473de-03ee-4a82-9892-c99357d3f235\",\"actorType\":\"user\",\"actorName\":\"vinicius@empresa.com\",\"targetGuid\":\"00f19799-d65e-4694-9872-ce0f1f74286d\",\"targetType\":\"app\",\"targetName\":\"mav-ctx-srv\",\"spaceGuid\":\"028c2d0c-a021-4e59-9d23-8b3e75333ccd\",\"orgGuid\":\"abc7a55d-7708-48b5-b1d1-4d8d9435cbce\",\"cfData\":\"{\\\"index\\\":\\\"0\\\"}\"}"
+    }
+  },
+  {
+    "i": 3,
+    "origem": "test/lib/test-cf-events.js:340 (type ausente — fallback)",
+    "saida": {
+      "eventType": "cf.event",
+      "actorId": "vinicius@empresa.com",
+      "occurredAt": "2026-09-01T23:58:51.000Z",
+      "nativeEventId": "ea60d5b6-4202-4dee-a78a-3492ac451d44",
+      "payloadHash": "5308550ccb43310d2add526a53fa28556cb2852b02783c4c3a5c1c0d31794f59",
+      "normalized": "{\"eventType\":\"cf.event\",\"category\":\"cf.audit\",\"actorId\":\"vinicius@empresa.com\",\"actorGuid\":\"e2e473de-03ee-4a82-9892-c99357d3f235\",\"actorType\":\"user\",\"actorName\":\"vinicius@empresa.com\",\"targetGuid\":\"00f19799-d65e-4694-9872-ce0f1f74286d\",\"targetType\":\"app\",\"targetName\":\"mav-ctx-srv\",\"spaceGuid\":\"028c2d0c-a021-4e59-9d23-8b3e75333ccd\",\"orgGuid\":\"abc7a55d-7708-48b5-b1d1-4d8d9435cbce\",\"cfData\":\"{\\\"index\\\":\\\"0\\\"}\"}"
+    }
+  },
+  {
+    "i": 4,
+    "origem": "test/lib/test-cf-events.js:344 (data diferente — payloadHash muda)",
+    "saida": {
+      "eventType": "cf.app.ssh-authorized",
+      "actorId": "vinicius@empresa.com",
+      "occurredAt": "2026-09-01T23:58:51.000Z",
+      "nativeEventId": "ea60d5b6-4202-4dee-a78a-3492ac451d44",
+      "payloadHash": "719854e80d83095f7acec24c29adaf4ece726f3200ea38f6f02fb4eadb40c9f6",
+      "normalized": "{\"eventType\":\"cf.app.ssh-authorized\",\"category\":\"cf.audit\",\"cfEventType\":\"audit.app.ssh-authorized\",\"actorId\":\"vinicius@empresa.com\",\"actorGuid\":\"e2e473de-03ee-4a82-9892-c99357d3f235\",\"actorType\":\"user\",\"actorName\":\"vinicius@empresa.com\",\"targetGuid\":\"00f19799-d65e-4694-9872-ce0f1f74286d\",\"targetType\":\"app\",\"targetName\":\"mav-ctx-srv\",\"spaceGuid\":\"028c2d0c-a021-4e59-9d23-8b3e75333ccd\",\"orgGuid\":\"abc7a55d-7708-48b5-b1d1-4d8d9435cbce\",\"cfData\":\"{\\\"index\\\":\\\"1\\\"}\"}"
+    }
+  },
+  {
+    "i": 5,
+    "origem": "test/lib/test-cf-events.js:347 (target ausente — chaves omitidas, nunca nulas)",
+    "saida": {
+      "eventType": "cf.app.ssh-authorized",
+      "actorId": "vinicius@empresa.com",
+      "occurredAt": "2026-09-01T23:58:51.000Z",
+      "nativeEventId": "ea60d5b6-4202-4dee-a78a-3492ac451d44",
+      "payloadHash": "a8e32724ab9c16cfad6a7b9607204ff499523d735f2a8221a989733ac7bd2cc1",
+      "normalized": "{\"eventType\":\"cf.app.ssh-authorized\",\"category\":\"cf.audit\",\"cfEventType\":\"audit.app.ssh-authorized\",\"actorId\":\"vinicius@empresa.com\",\"actorGuid\":\"e2e473de-03ee-4a82-9892-c99357d3f235\",\"actorType\":\"user\",\"actorName\":\"vinicius@empresa.com\",\"spaceGuid\":\"028c2d0c-a021-4e59-9d23-8b3e75333ccd\",\"orgGuid\":\"abc7a55d-7708-48b5-b1d1-4d8d9435cbce\",\"cfData\":\"{\\\"index\\\":\\\"0\\\"}\"}"
+    }
+  },
+  {
+    "i": 6,
+    "origem": "test/lib/test-cf-events.js:129 (segundo guid da mesma página)",
+    "saida": {
+      "eventType": "cf.app.ssh-authorized",
+      "actorId": "vinicius@empresa.com",
+      "occurredAt": "2026-09-01T23:58:51.000Z",
+      "nativeEventId": "g2",
+      "payloadHash": "c1a0fe8df730050eaee9aad27cb1835e9ad19c31bbd83883cdf53840f19f1a42",
+      "normalized": "{\"eventType\":\"cf.app.ssh-authorized\",\"category\":\"cf.audit\",\"cfEventType\":\"audit.app.ssh-authorized\",\"actorId\":\"vinicius@empresa.com\",\"actorGuid\":\"e2e473de-03ee-4a82-9892-c99357d3f235\",\"actorType\":\"user\",\"actorName\":\"vinicius@empresa.com\",\"targetGuid\":\"00f19799-d65e-4694-9872-ce0f1f74286d\",\"targetType\":\"app\",\"targetName\":\"mav-ctx-srv\",\"spaceGuid\":\"028c2d0c-a021-4e59-9d23-8b3e75333ccd\",\"orgGuid\":\"abc7a55d-7708-48b5-b1d1-4d8d9435cbce\",\"cfData\":\"{\\\"index\\\":\\\"0\\\"}\"}"
+    }
+  },
+  {
+    "i": 7,
+    "origem": "cópia adaptada de evento() SEM `created_at` — recusa esperada ingest_event_time_missing",
+    "erro": "ingest_event_time_missing"
+  }
+]

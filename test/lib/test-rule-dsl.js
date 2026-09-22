@@ -27,7 +27,7 @@ const {
 } = require('../../srv/lib/rule-evaluator.js');
 const { buildDefinition, parseWhen } = require('../../srv/lib/rule-definition.js');
 const packs = require('../../srv/lib/content-packs.js');
-const { NORMALIZED_FIELDS, CANONICAL_TABLE, MAPPERS } = require('../../srv/connectors/normalize.js');
+const { FIELD_LISTS, CANONICAL_TABLE, MAPPERS } = require('../../srv/connectors/normalize.js');
 const { listAttributes } = require('../../srv/lib/rule-attributes.js');
 
 let failures = 0;
@@ -500,10 +500,10 @@ check('TC-DSL-14: catálogo cobre TODA chave que mapAuditlog produz; nenhuma com
   // push entrou no mesmo regime. O que continua valendo aqui, e é o que este
   // caso guarda: TODA entrada do vocabulário do AUDITLOG está no catálogo, e o
   // catálogo não inventa chave (a paridade por porta é do TC-VOC-7).
-  for (const f of NORMALIZED_FIELDS) {
+  for (const f of FIELD_LISTS.AUDITLOG) {
     assert.ok(chavesCatalogo.has(f.key), `entrada '${f.key}' do vocabulário AUDITLOG sumiu do catálogo`);
   }
-  assert.ok(chavesCatalogo.size >= NORMALIZED_FIELDS.length, 'catálogo menor que o vocabulário do AUDITLOG');
+  assert.ok(chavesCatalogo.size >= FIELD_LISTS.AUDITLOG.length, 'catálogo menor que o vocabulário do AUDITLOG');
 
   const valoresEventType = new Set(catalogo.find((a) => a.key === 'eventType').values);
   for (const [cat, spec] of Object.entries(CANONICAL_TABLE)) {

@@ -559,6 +559,12 @@ Finalize probes HTTP com `await cds.shutdown()` para encerrar o servidor pelo te
 - **Causa:** no Windows PowerShell, o redirecionamento do fluxo de um comando nativo para arquivo pode serializar a saída em UTF-16LE. A extensão `.txt` ou `.log` não informa essa codificação, e o erro só aparece quando outro processo lê os bytes.
 - **Regra prática:** capture evidências portáveis com `child_process` usando `encoding: 'utf8'` e grave-as explicitamente como UTF-8. Se um log já foi redirecionado, normalize-o uma única vez, confira a ausência de BOM/NUL e preserve no próprio arquivo o código de saída do comando.
 
+### 7.7 `fs.cpSync` aborta o processo Node, sem exceção, copiando de pasta sincronizada em nuvem
+
+- **Sintoma:** um teste que copia a árvore do produto para um diretório temporário morre com **exit 127**, sem stdout depois da última linha impressa, com **stderr vazio** e sem passar pelo `catch` nem pelo `finally`. `process.on('exit')` também não roda: não é exceção, é aborto do processo.
+- **Causa:** `fs.cpSync(origem, destino, { recursive: true })` com a **origem** dentro de uma pasta sincronizada em nuvem (OneDrive e afins, com caminho acentuado e com espaços). A cópia no sentido inverso — de temporário para temporário — funciona, o que faz o defeito parecer intermitente.
+- **Regra prática:** em teste que precisa de uma cópia da árvore, use uma cópia recursiva explícita (`readdirSync(..., { withFileTypes: true })` + `readFileSync`/`writeFileSync`) em vez de `fs.cpSync`. Medido em 2026-09-22 (Node v24.14.1, Windows): a cópia manual de `srv/` levou 36 ms para 102 arquivos, e o `cpSync` da mesma árvore abortou. Quem escreve o teste não descobre isso pelo código de saída — descobre pela ausência do fecho da suíte.
+
 ## 8. Como registrar uma armadilha nova
 
 1. Escolha a seção temática (§2–§7) e acrescente um subitem numerado com título de uma linha que resuma a armadilha.

@@ -1,0 +1,262 @@
+{
+  "_comentario": "Corpus do adaptador CF_EVENTS — audit events v3 do Cloud Foundry, no shape medido na org do DEV em 2026-09-01. Cobre a derivação canônica, as duas formas de fallback, a omissão de chave quando o bloco não vem e a recusa por instante ausente. Cada registro declara sua `origem`.",
+  "registros": [
+    {
+      "origem": "test/lib/test-cf-events.js:75-90 (evento() — shape medido no DEV 2026-09-01)",
+      "raw": {
+        "guid": "ea60d5b6-4202-4dee-a78a-3492ac451d44",
+        "created_at": "2026-09-01T23:58:51Z",
+        "updated_at": "2026-09-01T23:58:51Z",
+        "type": "audit.app.ssh-authorized",
+        "actor": {
+          "guid": "e2e473de-03ee-4a82-9892-c99357d3f235",
+          "type": "user",
+          "name": "vinicius@empresa.com"
+        },
+        "target": {
+          "guid": "00f19799-d65e-4694-9872-ce0f1f74286d",
+          "type": "app",
+          "name": "mav-ctx-srv"
+        },
+        "data": {
+          "index": "0"
+        },
+        "space": {
+          "guid": "028c2d0c-a021-4e59-9d23-8b3e75333ccd"
+        },
+        "organization": {
+          "guid": "abc7a55d-7708-48b5-b1d1-4d8d9435cbce"
+        },
+        "links": {
+          "self": {
+            "href": "https://api.cf.us10-001.hana.ondemand.com/v3/audit_events/ea60d5b6"
+          }
+        }
+      }
+    },
+    {
+      "origem": "test/lib/test-cf-events.js:338 (type app.crash — sem o prefixo audit.)",
+      "raw": {
+        "guid": "ea60d5b6-4202-4dee-a78a-3492ac451d44",
+        "created_at": "2026-09-01T23:58:51Z",
+        "updated_at": "2026-09-01T23:58:51Z",
+        "type": "app.crash",
+        "actor": {
+          "guid": "e2e473de-03ee-4a82-9892-c99357d3f235",
+          "type": "user",
+          "name": "vinicius@empresa.com"
+        },
+        "target": {
+          "guid": "00f19799-d65e-4694-9872-ce0f1f74286d",
+          "type": "app",
+          "name": "mav-ctx-srv"
+        },
+        "data": {
+          "index": "0"
+        },
+        "space": {
+          "guid": "028c2d0c-a021-4e59-9d23-8b3e75333ccd"
+        },
+        "organization": {
+          "guid": "abc7a55d-7708-48b5-b1d1-4d8d9435cbce"
+        },
+        "links": {
+          "self": {
+            "href": "https://api.cf.us10-001.hana.ondemand.com/v3/audit_events/ea60d5b6"
+          }
+        }
+      }
+    },
+    {
+      "origem": "test/lib/test-cf-events.js:339 (type vazio — fallback)",
+      "raw": {
+        "guid": "ea60d5b6-4202-4dee-a78a-3492ac451d44",
+        "created_at": "2026-09-01T23:58:51Z",
+        "updated_at": "2026-09-01T23:58:51Z",
+        "type": "",
+        "actor": {
+          "guid": "e2e473de-03ee-4a82-9892-c99357d3f235",
+          "type": "user",
+          "name": "vinicius@empresa.com"
+        },
+        "target": {
+          "guid": "00f19799-d65e-4694-9872-ce0f1f74286d",
+          "type": "app",
+          "name": "mav-ctx-srv"
+        },
+        "data": {
+          "index": "0"
+        },
+        "space": {
+          "guid": "028c2d0c-a021-4e59-9d23-8b3e75333ccd"
+        },
+        "organization": {
+          "guid": "abc7a55d-7708-48b5-b1d1-4d8d9435cbce"
+        },
+        "links": {
+          "self": {
+            "href": "https://api.cf.us10-001.hana.ondemand.com/v3/audit_events/ea60d5b6"
+          }
+        }
+      }
+    },
+    {
+      "origem": "test/lib/test-cf-events.js:340 (type ausente — fallback)",
+      "raw": {
+        "guid": "ea60d5b6-4202-4dee-a78a-3492ac451d44",
+        "created_at": "2026-09-01T23:58:51Z",
+        "updated_at": "2026-09-01T23:58:51Z",
+        "actor": {
+          "guid": "e2e473de-03ee-4a82-9892-c99357d3f235",
+          "type": "user",
+          "name": "vinicius@empresa.com"
+        },
+        "target": {
+          "guid": "00f19799-d65e-4694-9872-ce0f1f74286d",
+          "type": "app",
+          "name": "mav-ctx-srv"
+        },
+        "data": {
+          "index": "0"
+        },
+        "space": {
+          "guid": "028c2d0c-a021-4e59-9d23-8b3e75333ccd"
+        },
+        "organization": {
+          "guid": "abc7a55d-7708-48b5-b1d1-4d8d9435cbce"
+        },
+        "links": {
+          "self": {
+            "href": "https://api.cf.us10-001.hana.ondemand.com/v3/audit_events/ea60d5b6"
+          }
+        }
+      }
+    },
+    {
+      "origem": "test/lib/test-cf-events.js:344 (data diferente — payloadHash muda)",
+      "raw": {
+        "guid": "ea60d5b6-4202-4dee-a78a-3492ac451d44",
+        "created_at": "2026-09-01T23:58:51Z",
+        "updated_at": "2026-09-01T23:58:51Z",
+        "type": "audit.app.ssh-authorized",
+        "actor": {
+          "guid": "e2e473de-03ee-4a82-9892-c99357d3f235",
+          "type": "user",
+          "name": "vinicius@empresa.com"
+        },
+        "target": {
+          "guid": "00f19799-d65e-4694-9872-ce0f1f74286d",
+          "type": "app",
+          "name": "mav-ctx-srv"
+        },
+        "data": {
+          "index": "1"
+        },
+        "space": {
+          "guid": "028c2d0c-a021-4e59-9d23-8b3e75333ccd"
+        },
+        "organization": {
+          "guid": "abc7a55d-7708-48b5-b1d1-4d8d9435cbce"
+        },
+        "links": {
+          "self": {
+            "href": "https://api.cf.us10-001.hana.ondemand.com/v3/audit_events/ea60d5b6"
+          }
+        }
+      }
+    },
+    {
+      "origem": "test/lib/test-cf-events.js:347 (target ausente — chaves omitidas, nunca nulas)",
+      "raw": {
+        "guid": "ea60d5b6-4202-4dee-a78a-3492ac451d44",
+        "created_at": "2026-09-01T23:58:51Z",
+        "updated_at": "2026-09-01T23:58:51Z",
+        "type": "audit.app.ssh-authorized",
+        "actor": {
+          "guid": "e2e473de-03ee-4a82-9892-c99357d3f235",
+          "type": "user",
+          "name": "vinicius@empresa.com"
+        },
+        "data": {
+          "index": "0"
+        },
+        "space": {
+          "guid": "028c2d0c-a021-4e59-9d23-8b3e75333ccd"
+        },
+        "organization": {
+          "guid": "abc7a55d-7708-48b5-b1d1-4d8d9435cbce"
+        },
+        "links": {
+          "self": {
+            "href": "https://api.cf.us10-001.hana.ondemand.com/v3/audit_events/ea60d5b6"
+          }
+        }
+      }
+    },
+    {
+      "origem": "test/lib/test-cf-events.js:129 (segundo guid da mesma página)",
+      "raw": {
+        "guid": "g2",
+        "created_at": "2026-09-01T23:58:51Z",
+        "updated_at": "2026-09-01T23:58:51Z",
+        "type": "audit.app.ssh-authorized",
+        "actor": {
+          "guid": "e2e473de-03ee-4a82-9892-c99357d3f235",
+          "type": "user",
+          "name": "vinicius@empresa.com"
+        },
+        "target": {
+          "guid": "00f19799-d65e-4694-9872-ce0f1f74286d",
+          "type": "app",
+          "name": "mav-ctx-srv"
+        },
+        "data": {
+          "index": "0"
+        },
+        "space": {
+          "guid": "028c2d0c-a021-4e59-9d23-8b3e75333ccd"
+        },
+        "organization": {
+          "guid": "abc7a55d-7708-48b5-b1d1-4d8d9435cbce"
+        },
+        "links": {
+          "self": {
+            "href": "https://api.cf.us10-001.hana.ondemand.com/v3/audit_events/ea60d5b6"
+          }
+        }
+      }
+    },
+    {
+      "origem": "cópia adaptada de evento() SEM `created_at` — recusa esperada ingest_event_time_missing",
+      "raw": {
+        "guid": "ea60d5b6-4202-4dee-a78a-3492ac451d44",
+        "updated_at": "2026-09-01T23:58:51Z",
+        "type": "audit.app.ssh-authorized",
+        "actor": {
+          "guid": "e2e473de-03ee-4a82-9892-c99357d3f235",
+          "type": "user",
+          "name": "vinicius@empresa.com"
+        },
+        "target": {
+          "guid": "00f19799-d65e-4694-9872-ce0f1f74286d",
+          "type": "app",
+          "name": "mav-ctx-srv"
+        },
+        "data": {
+          "index": "0"
+        },
+        "space": {
+          "guid": "028c2d0c-a021-4e59-9d23-8b3e75333ccd"
+        },
+        "organization": {
+          "guid": "abc7a55d-7708-48b5-b1d1-4d8d9435cbce"
+        },
+        "links": {
+          "self": {
+            "href": "https://api.cf.us10-001.hana.ondemand.com/v3/audit_events/ea60d5b6"
+          }
+        }
+      }
+    }
+  ]
+}

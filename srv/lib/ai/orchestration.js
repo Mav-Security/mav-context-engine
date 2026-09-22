@@ -3,8 +3,9 @@
 /**
  * orchestration.js — o cliente ÚNICO de LLM do produto (ADR-0011 r.1: todo
  * consumo passa pelo Orchestration do AI Core; nunca endpoint direto de
- * modelo). Molde estrutural: `srv/connectors/cf-events.js` — guardas de
- * entrada que falham alto, `_setHttp` para a suíte, timeout explícito SEMPRE.
+ * modelo). Molde estrutural: os `reader.js` dos adaptadores de eventos, em
+ * `srv/connectors/adapters/` — guardas de entrada que falham alto, `_setHttp`
+ * para a suíte, timeout explícito SEMPRE.
  *
  * CONTRATO MEDIDO (probe de 2026-09-02, re-medido na ETAPA 0 do PROMPT):
  *   - deployment de `orchestration` já nasce RUNNING no RG `default` do plano
@@ -15,7 +16,8 @@
  *     `orchestration_result.usage.{prompt_tokens,completion_tokens,total_tokens}`;
  *   - o `deploymentUrl` devolvido é ABSOLUTO e do MESMO host da destination:
  *     só o pathname é reaproveitado, e o SDK reinjeta `destination.url` + auth
- *     (mesma técnica do `nextPathOf` de cf-events.js — usar o href inteiro
+ *     (mesma técnica do `nextPathOf` do leitor de eventos do Cloud Foundry —
+ *     usar o href inteiro
  *     quebraria a autenticação).
  *
  * Decisões do PLAN §3.3 que este arquivo materializa:
@@ -52,7 +54,7 @@ const CALL_RESOURCE_GROUP = 'default';
 /** Chamadas de LLM são mais lentas que conectores: teto próprio, env própria. */
 const AI_HTTP_TIMEOUT_MS = readPositiveIntEnv('AI_HTTP_TIMEOUT_MS', 60000);
 
-// ── transporte indireto (mesmo motivo e forma de cf-events.js:90-95) ────────
+// ── transporte indireto (mesmo motivo e forma do leitor do CF_EVENTS) ──────
 let httpOverride = null;
 /** Hook de teste: substitui o transporte HTTP. null = volta ao SDK. */
 function _setHttp(fn) { httpOverride = typeof fn === 'function' ? fn : null; }

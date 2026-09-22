@@ -89,7 +89,8 @@ function readBoolEnv(name, defaultValue) {
   return defaultValue;
 }
 
-// Timeout POR REQUISIÇÃO DE PÁGINA do conector (consumido por auditlog.js):
+// Timeout POR REQUISIÇÃO DE PÁGINA do conector (consumido pelos leitores em
+// `srv/connectors/adapters/*/reader.js`):
 // executeHttpRequest NÃO tem timeout por default — socket pendurado = job
 // RUNNING eterno. Ao estourar, o axios rejeita com code 'ECONNABORTED'
 // (não 'ETIMEDOUT') — quem faz match por code precisa saber disso.

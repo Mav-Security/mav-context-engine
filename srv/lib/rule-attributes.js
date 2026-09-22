@@ -6,11 +6,13 @@
  *
  * GERADO, nunca mantido à mão: cada entrada vem de uma fonte que já é única —
  *
- *   • `FIELD_LISTS` (srv/connectors/normalize.js) — o registry das listas de
- *     campos POR PORTA de ingestão: as chaves que cada mapper PRODUZ, com
+ *   • `FIELD_LISTS` (srv/connectors/normalize.js) — a projeção das listas de
+ *     campos POR ORIGEM de ingestão, composta a partir dos descritores em
+ *     `srv/connectors/adapters/`: as chaves que cada mapper PRODUZ, com
  *     rótulo/descrição/exemplo. Como cada mapper itera a SUA lista, chave
  *     avaliável fora do catálogo é estruturalmente impossível (TC-DSL-14); e
- *     como a união deriva do registry, porta nova não edita este arquivo.
+ *     como a união deriva da composição, origem nova entra por um diretório
+ *     de adaptador e este arquivo não muda.
  *   • `CANONICAL_TABLE` + `SYNTHETIC_EVENT_TYPES` (idem) — o domínio fechado
  *     de `eventType` (tipos por categoria + fallbacks + sintéticos) e o de
  *     `category` (as categorias registradas, sem o curinga `*`).
@@ -34,9 +36,11 @@ const { resolveLocale, pickText } = require('./i18n-content');
  * descreve a mesma coisa vista por portas diferentes, nunca significados
  * diferentes (TC-VOC-7 acusa metadado divergente).
  *
- * A união DERIVA do registry `FIELD_LISTS` (`srv/connectors/normalize.js`) —
- * porta de ingestão nova entra lá e este arquivo não muda. A ordem é a de
- * inserção do registry, que é o que define a ordem do catálogo servido.
+ * A união DERIVA de `FIELD_LISTS` (`srv/connectors/normalize.js`), que por sua
+ * vez é a projeção da composição dos adaptadores — origem de ingestão nova
+ * entra por um diretório em `srv/connectors/adapters/` e este arquivo não
+ * muda. A ordem é a da composição (a data em que cada origem entrou no
+ * produto), e é ela que define a ordem do catálogo servido.
  *
  * Devolve as entradas CRUAS (com `pick` e `personalData`): é o insumo do teste
  * de drift de dado pessoal. O que sai pela API é a projeção de

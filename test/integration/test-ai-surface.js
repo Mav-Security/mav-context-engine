@@ -123,7 +123,7 @@ const is403 = (e) => Number(e?.code) === 403 || /403|forbidden/i.test(`${codeDe(
   // Isolamento por DADO, não por limpeza: cada caso tem o seu achado, então o
   // cache de um nunca contamina o outro (e um DELETE que falhe em silêncio não
   // vira falso verde no caso seguinte).
-  const CASOS = ['escopo', 'cache', 'redacao', 'filtro', 'locale'];
+  const CASOS = ['escopo', 'cache', 'redacao', 'filtro', 'locale', 'colisao'];
   const idDe = (nome, i) => `aaaaaaaa-0000-4000-8000-0000000000${String(i + 10).padStart(2, '0')}`;
   const finding = {};
   await cds.tx({ tenant: TENANT }, async (tx) => {
@@ -200,6 +200,71 @@ const is403 = (e) => Number(e?.code) === 403 || /403|forbidden/i.test(`${codeDe(
     const depois = chamadasHttp.filter((c) => c.url.includes('/completion')).length;
     assert.ok(depois - antes <= 2,
       `${depois - antes} chamadas ao modelo para 2 cliques do mesmo achado — a colisão não foi absorvida`);
+  });
+
+  // ── TC-INS-7: a colisão de UNIQUE, FORÇADA em vez de esperada ────────────
+  //
+  // `TC-AJ-IAC-1` dispara dois cliques em `Promise.all` e conta com a corrida
+  // acontecer. No sqlite ela não acontece: o banco serializa, o 2º clique acha
+  // o trace no cache e nem chega ao `catch` da UNIQUE — medido na onda 3.3, e é
+  // por isso que a mutação que remove esse `catch` deixava o caso VERDE.
+  //
+  // Aqui a colisão é produzida: um `before('INSERT')` lança a violação com a
+  // forma que `isUniqueViolation` reconhece no sqlite (errcode 2067), e um
+  // `on('READ')` devolve o "vencedor" SÓ DEPOIS disso — antes fica inerte, para
+  // não sequestrar a consulta de cache que roda ANTES do INSERT
+  // (`ai-service.js`: lookup → INSERT → releitura).
+  //
+  // Os dois ganchos são `async` DE PROPÓSITO (medido em
+  // `node_modules/@sap/cds/lib/srv/srv-handlers.js:137`): o CAP embrulha handler
+  // síncrono em `async(handler)`, e o embrulho quebra a identidade de que a
+  // remoção do `finally` depende — o gancho ficaria vivo e vazaria para os
+  // casos seguintes. Com handler já assíncrono, `async()` devolve a MESMA
+  // função. A asserção de sanidade no fim é o que torna um vazamento barulhento.
+  await check('TC-INS-7: colisão de UNIQUE FORÇADA — o perdedor relê e devolve a resposta do vencedor com cached:true (A39)', async () => {
+    const ALVO = finding['colisao'];
+    armarTransporte();
+    respostaCompletion = completionOk('Resposta do perdedor.\nANCHORS: []');
+
+    const ENT = 'mav.context.AiTraces';
+    let colidiu = false;
+    let chamadasBefore = 0;
+    let leiturasDepois = 0;
+    const VENCEDOR = {
+      ID: 'aaaaaaaa-0000-4000-8000-0000000000c1', finding_ID: ALVO, output: 'Resposta do VENCEDOR.', anchors: '[]',
+      model: 'gpt-teste', outcome: 'OK', locale: 'en', durationMs: 7, truncated: false, promptTokens: 1, completionTokens: 1,
+    };
+    const antesDoInsert = async () => {
+      chamadasBefore++;
+      colidiu = true;
+      throw Object.assign(new Error('UNIQUE constraint failed: mav_context_AiTraces.cacheKey'), { errcode: 2067 });
+    };
+    const leituraDoVencedor = async (req, next) => {
+      if (!colidiu) return next();
+      leiturasDepois++;
+      return req.query.SELECT?.one ? VENCEDOR : [VENCEDOR];
+    };
+    // prepend: antes do handler genérico do banco (srv-dispatch.js) — registrado
+    // depois, nunca rodaria.
+    db.prepend((s) => { s.before('INSERT', ENT, antesDoInsert); s.on('READ', ENT, leituraDoVencedor); });
+    try {
+      const r = await comAiRead((tx) => tx.send('explainFinding', { finding: ALVO }));
+      // Premissa de framework: os dois ganchos têm de ter agido, e nesta ordem.
+      assert.strictEqual(chamadasBefore, 1, `before INSERT chamado ${chamadasBefore}× — o gancho não alcançou o INSERT do trace`);
+      assert.ok(leiturasDepois >= 1, 'o on READ não respondeu depois da colisão — o perdedor não releu o vencedor');
+      assert.strictEqual(r.cached, true, 'o perdedor da UNIQUE tem de devolver cached:true');
+      assert.strictEqual(r.content, 'Resposta do VENCEDOR.', `o perdedor devolveu '${r.content}' em vez de reler o vencedor`);
+      assert.strictEqual(r.traceId, VENCEDOR.ID, 'o traceId devolvido não é o do vencedor');
+    } finally {
+      db.handlers.before = db.handlers.before.filter((h) => h.handler !== antesDoInsert);
+      db.handlers.on = db.handlers.on.filter((h) => h.handler !== leituraDoVencedor);
+    }
+    // Sanidade FORTE: se a remoção não tivesse funcionado, o on READ continuaria
+    // devolvendo o vencedor sintético — e um `Array.isArray` passaria feliz.
+    const linhas = await tracesDe(ALVO);
+    assert.ok(Array.isArray(linhas), 'a remoção dos ganchos não restaurou o READ do banco');
+    assert.ok(!linhas.some((t) => t.ID === VENCEDOR.ID),
+      'o gancho de READ sobreviveu ao finally — os casos seguintes leriam o vencedor sintético');
   });
 
   // ── TC-IAC-5b: cache ponta a ponta — 2ª chamada não toca o transporte ────
@@ -304,8 +369,8 @@ const is403 = (e) => Number(e?.code) === 403 || /403|forbidden/i.test(`${codeDe(
   destinations._setLookup(null);
   metering._setPlatformReader(null);
 
-  if (passed + failures !== 7) {
-    say(`ERRO DE VACUIDADE: esperados 7 casos, executados ${passed + failures}`);
+  if (passed + failures !== 8) {
+    say(`ERRO DE VACUIDADE: esperados 8 casos, executados ${passed + failures}`);
     process.exit(1);
   }
   say(failures === 0 ? `\nOK — ${passed} caso(s), nenhum falhou.\n` : `\n${failures} caso(s) falharam.\n`);

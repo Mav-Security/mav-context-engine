@@ -76,6 +76,8 @@ A atribuição débito→concessão é **FIFO por expiração**: consome primeir
 
 Quando `balance ≤ 0` **ou** `monthDebit ≥ monthlyCap` (teto > 0), a política `credit-watch` publica o fator e a **próxima** varredura é agendada com `scanEveryMinutes × CREDIT_DEGRADE_FACTOR` (default 4: 60 min → 240 min). O log avisa: `[scan] cadência degradada por crédito (fator N) — fonte X; coleta e notificação seguem`.
 
+O vigia de silêncio ([02_Ingestao_e_Fontes.md](02_Ingestao_e_Fontes.md) §9) lê o **mesmo** fator: a **cadência efetiva** é uma só, para agendar e para vigiar. Sem isso o produto espaçaria a varredura de propósito e depois alarmaria por tê-la espaçado. Três qualificações que a fórmula impõe: o fator entra na janela de **medição**, nunca na grade de identidade do alarme; vale só para fonte de **pull** (a push não varre); e o piso `WATCHDOG_MIN_WINDOW_MINUTES` é aplicado **depois** da multiplicação e não escala — onde o piso já dominava, a janela cresce menos que o fator. O log do worker registra `[watchdog] tenant=… fator=N — janela de silêncio usa a cadência efetiva (scanEveryMinutes × N) nas fontes de PULL`.
+
 **O que a degradação NUNCA faz** (ADR-0011 §4 — teste proibitivo TC-CRD-9): desabilitar fonte, recusar a porta push, suprimir digest/notificação, tocar retenção ou arquivo. O produto continua coletando, classificando e avisando — mais devagar. Recarga (concessão nova) volta o fator a 1 no tick seguinte, sem reiniciar nada.
 
 Janela declarada: o status vive num cache com TTL de 2 ticks — um tenant recém-esgotado pode agendar **uma** varredura na cadência cheia antes de o fator virar (≤ ~20 min). A divergência é sempre **para o lado do cliente**.

@@ -25,7 +25,9 @@
  * pública que o Event Mesh implementa — Abstract WebHook (handshake por
  * `OPTIONS` + `WebHook-Request-Origin`/`WebHook-Allowed-Origin`) e CloudEvents
  * 1.0 em modo structured. O que muda quando a medição existir está isolado em
- * três pontos, todos marcados com `MEDIR:` — nada além deles depende do broker.
+ * pontos marcados com `MEDIR:` — dois aqui e um em
+ * `adapters/S4_EVENTS/push.js` (o padrão do `ce.source`), que foi para lá com
+ * o contrato da porta; nada além deles depende do broker.
  */
 
 const crypto = require('node:crypto');
@@ -35,6 +37,7 @@ const { createPlatformReader } = require('../lib/platform-reader');
 const queue = require('../lib/job-queue');
 const {
   entityNotFoundById, connectorNotAvailable, fieldRequired, fieldInvalidValue, pushIngestFailed,
+  ingestEventTimeMissing,
 } = require('../lib/errors');
 
 const SOURCES = 'mav.context.Sources';
@@ -42,24 +45,11 @@ const SOURCES = 'mav.context.Sources';
 /** Prefixo da rota do webhook. `:subdomain` identifica o assinante; `:sourceId`, a fonte. */
 const WEBHOOK_PATH = '/ingest/em/:subdomain/:sourceId';
 
-/**
- * Registry FECHADO `connectorType → contrato da porta push` — mesmo padrão de
- * `readers.js` (pull) e `CHANNELS` (notify). Fonte push nova = entrada AQUI +
- * mapper no normalize + probe no check; o handler e o executor não são editados.
- */
-const PUSH_TYPES = Object.freeze({
-  S4_EVENTS: Object.freeze({
-    /**
-     * MEDIR: `ce.source` do S/4 é a URN do sistema emissor. Até a medição do
-     * emissor real, exige-se apenas que exista e seja uma URN plausível — o
-     * aperto do padrão é decisão de dado, não de código, e inventar um regex
-     * estreito agora recusaria eventos legítimos em silêncio.
-     */
-    sourcePattern: /^[A-Za-z0-9._:/-]{1,255}$/,
-    /** Teto de itens num lote (o broker pode entregar em lote no modo batch). */
-    maxBatch: 100,
-  }),
-});
+// Projeção `connectorType → contrato da porta que recebe`, derivada da
+// composição dos adaptadores. Porta nova entra por um diretório em
+// `adapters/` com regime de recebimento; este handler e o executor INGEST não
+// são editados.
+const { PUSH_TYPES } = require('./registry');
 
 /** Teto do corpo aceito no webhook. */
 const MAX_BODY = process.env.PUSH_MAX_BODY_BYTES || '256kb';
@@ -126,7 +116,7 @@ function eventsFromBody(body) {
  * Valida UM CloudEvent contra o contrato mínimo da spec 1.0 + o padrão do tipo.
  * Devolve `null` quando válido, ou o envelope de erro tipado.
  */
-function validateCloudEvent(ce, contrato) {
+function validateCloudEvent(ce, contrato, connectorType) {
   if (!ce || typeof ce !== 'object') return fieldInvalidValue('event', String(ce), 'objeto CloudEvent');
   for (const campo of ['specversion', 'id', 'source', 'type']) {
     if (!ce[campo] || typeof ce[campo] !== 'string') return fieldRequired(`event.${campo}`);
@@ -137,6 +127,11 @@ function validateCloudEvent(ce, contrato) {
   if (!contrato.sourcePattern.test(String(ce.source))) {
     return fieldInvalidValue('event.source', String(ce.source), String(contrato.sourcePattern));
   }
+  // `time` é opcional no CloudEvents, mas obrigatório aqui: sem instante o evento
+  // não tem onde existir no tempo (normalize.js). Recusar síncrono é o que faz o
+  // broker VER a recusa — enfileirar para o executor falhar depois seria um 202
+  // mentindo (decisão do operador, 2026-09-21). Mesmo código da normalização.
+  if (!ce.time || Number.isNaN(new Date(ce.time).getTime())) return ingestEventTimeMissing(connectorType);
   return null;
 }
 
@@ -233,7 +228,7 @@ function mountEmWebhook(app, overrides = {}) {
           return reject(res, 413, fieldInvalidValue('batch', String(events.length), `<= ${contrato.maxBatch}`));
         }
         for (const ce of events) {
-          const erro = validateCloudEvent(ce, contrato);
+          const erro = validateCloudEvent(ce, contrato, String(source.connectorType));
           if (erro) return reject(res, 422, erro);
         }
 
