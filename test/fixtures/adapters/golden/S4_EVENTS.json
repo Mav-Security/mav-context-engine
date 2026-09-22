@@ -1,0 +1,91 @@
+[
+  {
+    "i": 0,
+    "origem": "test/lib/test-push-port.js:61-68 (CE_VALIDO — CloudEvent do S/4, BusinessPartner.Created)",
+    "saida": {
+      "eventType": "businesspartner.created",
+      "actorId": null,
+      "occurredAt": "2026-08-19T10:00:00.000Z",
+      "nativeEventId": "ce-1",
+      "payloadHash": "8d4583cb9e9529ba942b4ab556cf630ac9cfefe40c545f919bf0652c1f5e0816",
+      "normalized": "{\"eventType\":\"businesspartner.created\",\"category\":\"push.cloudevent\",\"ceType\":\"sap.s4.beh.businesspartner.v1.BusinessPartner.Created.v1\",\"ceSource\":\"/sap/s4/T01\",\"objectKey\":\"BP-4711\"}"
+    }
+  },
+  {
+    "i": 1,
+    "origem": "test/lib/test-push-port.js:287 (SalesOrder.Changed → salesorder.updated)",
+    "saida": {
+      "eventType": "salesorder.updated",
+      "actorId": null,
+      "occurredAt": "2026-08-19T10:00:00.000Z",
+      "nativeEventId": "ce-2",
+      "payloadHash": "6592a4e099394441dad6fee43fb184a8a4cb889fca156c3ec52ee8241d7e44ba",
+      "normalized": "{\"eventType\":\"salesorder.updated\",\"category\":\"push.cloudevent\",\"ceType\":\"sap.s4.beh.salesorder.v1.SalesOrder.Changed.v1\",\"ceSource\":\"/sap/s4/T01\",\"objectKey\":\"BP-4711\"}"
+    }
+  },
+  {
+    "i": 2,
+    "origem": "test/lib/test-push-port.js:288 (PurchaseOrder.Deleted → purchaseorder.deleted)",
+    "saida": {
+      "eventType": "purchaseorder.deleted",
+      "actorId": null,
+      "occurredAt": "2026-08-19T10:00:00.000Z",
+      "nativeEventId": "ce-3",
+      "payloadHash": "5a6234bfe38298a1e0b118b62536be3576d317608cf739906bed3a1dc5e7c828",
+      "normalized": "{\"eventType\":\"purchaseorder.deleted\",\"category\":\"push.cloudevent\",\"ceType\":\"sap.s4.beh.purchaseorder.v1.PurchaseOrder.Deleted.v1\",\"ceSource\":\"/sap/s4/T01\",\"objectKey\":\"BP-4711\"}"
+    }
+  },
+  {
+    "i": 3,
+    "origem": "test/lib/test-push-port.js:292 (tipo fora do padrão — fallback s4.event)",
+    "saida": {
+      "eventType": "s4.event",
+      "actorId": null,
+      "occurredAt": "2026-08-19T10:00:00.000Z",
+      "nativeEventId": "ce-4",
+      "payloadHash": "9c403340738849362e866d8f7125c495028e596ac21f8ad410be2bb13c11279c",
+      "normalized": "{\"eventType\":\"s4.event\",\"category\":\"push.cloudevent\",\"ceType\":\"x.y.z\",\"ceSource\":\"/sap/s4/T01\",\"objectKey\":\"BP-4711\"}"
+    }
+  },
+  {
+    "i": 4,
+    "origem": "test/lib/test-rule-vocabulario.js:70-74 (ceS4 — com subject e data.actor)",
+    "saida": {
+      "eventType": "businesspartner.created",
+      "actorId": "joao",
+      "occurredAt": "2026-08-20T00:00:00.000Z",
+      "nativeEventId": "ce-1",
+      "payloadHash": "85a61e50c72e87192c50b95180eec808e4646b3ac256e3b4586646874c669c37",
+      "normalized": "{\"eventType\":\"businesspartner.created\",\"category\":\"push.cloudevent\",\"ceType\":\"sap.s4.beh.businesspartner.v1.BusinessPartner.Created.v1\",\"ceSource\":\"/default/sap.s4/1\",\"ceSubject\":\"BP-42\",\"actorId\":\"joao\",\"objectKey\":\"BP-42\"}"
+    }
+  },
+  {
+    "i": 5,
+    "origem": "cópia adaptada de CE_VALIDO SEM `data` — chaves de data omitidas",
+    "saida": {
+      "eventType": "businesspartner.created",
+      "actorId": null,
+      "occurredAt": "2026-08-19T10:00:00.000Z",
+      "nativeEventId": "ce-5",
+      "payloadHash": "bef5ee933706218c6f7c9a89885edc42df4a266278f16d96598f13784e7df5c6",
+      "normalized": "{\"eventType\":\"businesspartner.created\",\"category\":\"push.cloudevent\",\"ceType\":\"sap.s4.beh.businesspartner.v1.BusinessPartner.Created.v1\",\"ceSource\":\"/sap/s4/T01\"}"
+    }
+  },
+  {
+    "i": 6,
+    "origem": "cópia adaptada de CE_VALIDO com data aninhada — stableStringify recursivo no payloadHash",
+    "saida": {
+      "eventType": "businesspartner.created",
+      "actorId": null,
+      "occurredAt": "2026-08-19T10:00:00.000Z",
+      "nativeEventId": "ce-6",
+      "payloadHash": "f96a43751db303a82506c17be6388e71e62c45e99aec7a7ba6e110afac5042b9",
+      "normalized": "{\"eventType\":\"businesspartner.created\",\"category\":\"push.cloudevent\",\"ceType\":\"sap.s4.beh.businesspartner.v1.BusinessPartner.Created.v1\",\"ceSource\":\"/sap/s4/T01\",\"objectKey\":\"BP-1\"}"
+    }
+  },
+  {
+    "i": 7,
+    "origem": "cópia adaptada de CE_VALIDO SEM `time` — recusa esperada ingest_event_time_missing",
+    "erro": "ingest_event_time_missing"
+  }
+]

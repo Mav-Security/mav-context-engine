@@ -1,0 +1,36 @@
+{
+  "packId": "synthetic-bench",
+  "name": {
+    "pt": "Bancada — pack do ensaio de conformidade",
+    "en": "Bench — conformance trial pack"
+  },
+  "area": "SECURITY",
+  "version": "1.0.0",
+  "description": {
+    "pt": "Pack do ensaio da entrega E4a: existe para provar que uma regra sobre um atributo de origem NOVA é aceita pelo validador de conteúdo do produto sem que ele seja editado. Nunca é distribuído.",
+    "en": "Trial pack of delivery E4a: it exists to prove that a rule over an attribute of a NEW source is accepted by the product content validator with no edit to it. Never distributed."
+  },
+  "rules": [
+    {
+      "ruleKey": "synthetic-bench-field",
+      "name": {
+        "pt": "Atributo da origem sintética",
+        "en": "Synthetic source attribute"
+      },
+      "description": {
+        "pt": "Casa o atributo que só o adaptador da bancada produz — se o catálogo de vocabulário não o conhecesse, o validador recusaria este pack.",
+        "en": "Matches the attribute only the bench adapter produces — if the vocabulary catalog did not know it, the validator would refuse this pack."
+      },
+      "criticality": "MEDIUM",
+      "cooldownMinutes": 15,
+      "notify": true,
+      "definition": {
+        "when": {
+          "field": "synthField",
+          "op": "eq",
+          "value": "valor-da-bancada"
+        }
+      }
+    }
+  ]
+}

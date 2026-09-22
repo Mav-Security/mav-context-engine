@@ -1,0 +1,25 @@
+'use strict';
+
+/**
+ * SYNTHETIC_BENCH — a origem que só existe na bancada.
+ *
+ * É o ensaio de conformidade da ADR-0039 r.5 em forma de código: uma origem
+ * nova tem de entrar com os SEUS artefatos e mais nada. Este diretório é
+ * copiado para dentro de uma cópia de `srv/`, o índice é regerado lá, e os
+ * consumidores REAIS do produto são executados contra ela — sem que um byte
+ * de `srv/` mude.
+ *
+ * `since` no futuro de propósito: a ordem da composição é por data de
+ * entrada, então a origem da bancada entra SEMPRE por último e não desloca o
+ * catálogo servido das três reais.
+ */
+module.exports = Object.freeze({
+  identity: 'SYNTHETIC_BENCH',
+  contract: 1,
+  since: '2099-01-01',
+  regime: 'pull',
+  reader: require('./reader'),
+  probe: require('./probe'),
+  push: null,
+  normalize: require('./normalize'),
+});

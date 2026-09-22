@@ -53,42 +53,29 @@ Quando uma DT é **resolvida**:
 | [§19](#19--copiloto-de-ia-prompt_ctx_ia_copiloto) | Copiloto de IA (PROMPT_CTX_IA_COPILOTO) | ativa | 1 |
 | [§20](#20--copiloto-conversacional-prompt_ctx_ia_conversa) | Copiloto conversacional (PROMPT_CTX_IA_CONVERSA) | ativa | 1 |
 | [§21](#21--navegação-dos-apps-fiori-elements-conserto-em-operação) | Navegação dos apps Fiori Elements (conserto em operação) | ativa | 1 |
-| [§22](#22--refino-do-copiloto-prompt_ctx_copilot_refino) | Refino do copiloto (PROMPT_CTX_COPILOT_REFINO) | ativa | 7 |
+| [§22](#22--refino-do-copiloto-prompt_ctx_copilot_refino) | Refino do copiloto (PROMPT_CTX_COPILOT_REFINO) | ativa | 6 |
 | [§23](#23--revisão-de-arquitetura-do-copiloto-prompt_ctx_copilot_escopo_e_navegacao) | Revisão de arquitetura do copiloto (PROMPT_CTX_COPILOT_ESCOPO_E_NAVEGACAO) | ativa | 9 (1 represada) |
 | [§24](#24--afinidade-de-conector-por-regra-prompt_ctx_afinidade_conector_por_regra) | Afinidade de conector por regra (PROMPT_CTX_AFINIDADE_CONECTOR_POR_REGRA) | ativa | 5 |
 | [§25](#25--m6-packs-de-audit-log-por-área-prompt_ctx_packs_auditlog_por_area) | M6: packs de Audit Log por área (PROMPT_CTX_PACKS_AUDITLOG_POR_AREA) | ativa | 8 |
-| [§26](#26--revisão-de-módulos-de-maior-risco-plan_revisao_modulos_de_maior_risco) | Revisão de módulos de maior risco (PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO) | ativa | 19 |
+| [§26](#26--revisão-de-módulos-de-maior-risco-plan_revisao_modulos_de_maior_risco) | Revisão de módulos de maior risco (PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO) | ativa | 17 |
 | [§7](#7--ciclo-de-vida-de-tenant-achado-em-operação) | Ciclo de vida de tenant (achado em operação) | ativa | 0 |
 | [§27](#27--compatibilidade-do-catálogo-sentinel) | Compatibilidade do catálogo SENTINEL | ativa | 1 |
-| [§29](#29--achados-da-sessão-autenticada-no-dev-2026-09-19) | Achados da sessão autenticada no DEV (2026-09-19) | ativa | 2 |
+| [§29](#29--achados-da-sessão-autenticada-no-dev-2026-09-19) | Achados da sessão autenticada no DEV (2026-09-19) | ativa | 1 |
 
-<<<<<<< HEAD
-**Total: 61 DTs ativas** nas seções acima. Este número é **conferível**, e as três contagens têm de fechar entre si:
+| [§30](#30--apuração-transversal-de-consumo-prompt_ctx_medicao_transversal) | Apuração transversal de consumo (PROMPT_CTX_MEDICAO_TRANSVERSAL) | ativa | 3 |
+| [§31](#31--instrumentos-e-medição-prompt_ctx_instrumentos_e_medicao) | Instrumentos e medição (PROMPT_CTX_INSTRUMENTOS_E_MEDICAO) | ativa | 7 |
+| [§32](#32--composição-dos-adaptadores-de-eventos-prompt_ctx_adaptadores_eventos_extensiveis_composicao) | Composição dos adaptadores de eventos (PROMPT_CTX_ADAPTADORES_EVENTOS_EXTENSIVEIS_COMPOSICAO) | ativa | 5 |
+
+**Total: 71 DTs ativas** nas seções acima. Este número é **conferível**, e as três contagens têm de fechar entre si:
 
 ```bash
-grep -c "^### " docs/debt/DIVIDA_TECNICA_CONSOLIDADA.md          # 61 — o corpo
-awk '/^## 1\./{f=1;next} /^## 2\./{f=0} f&&/^\| DT-/{n++} END{print n}' docs/debt/DIVIDAS_PENDENTES.md   # 58 — acionáveis
+grep -c "^### " docs/debt/DIVIDA_TECNICA_CONSOLIDADA.md          # 71 — o corpo
+awk '/^## 1\./{f=1;next} /^## 2\./{f=0} f&&/^\| DT-/{n++} END{print n}' docs/debt/DIVIDAS_PENDENTES.md   # 68 — acionáveis
 awk '/^## 2\./{f=1;next} /^## 3\./{f=0} f&&/^\| DT-/{n++} END{print n}' docs/debt/DIVIDAS_PENDENTES.md   #  0 — aguardando decisão
 grep -c "^| DT-" docs/debt/DIVIDAS_REPRESADAS.md                 #  3 — represadas
 ```
 
-**58 + 0 + 3 = 61.** Uma diferença aqui significa DT em registry só, e é isso que faz uma dívida sumir sem ser resolvida. As seções vazias (`§7`, `§10`, `§13`, `§14`, `§15`, `§18`) ficam listadas com **0** porque a origem existe e é referenciada pela RESOLVIDA; uma origem sem seção nenhuma sai da tabela.
-=======
-| [§27](#27--compatibilidade-do-catálogo-sentinel) | Compatibilidade do catálogo SENTINEL | ativa | 1 |
-| [§28](#28--integração-das-entregas-do-motor-agnóstico) | Integração das entregas do motor agnóstico | ativa | 1 |
-| [§29](#29--apuração-transversal-de-consumo-prompt_ctx_medicao_transversal) | Apuração transversal de consumo (PROMPT_CTX_MEDICAO_TRANSVERSAL) | ativa | 3 |
-
-**Total: 70 DTs ativas** nas seções acima. Este número é **conferível**, e as três contagens têm de fechar entre si:
-
-```bash
-grep -c "^### " docs/debt/DIVIDA_TECNICA_CONSOLIDADA.md          # 70 — o corpo
-awk '/^## 1\./{f=1;next} /^## 2\./{f=0} f&&/^\| DT-/{n++} END{print n}' docs/debt/DIVIDAS_PENDENTES.md   # 66 — acionáveis
-awk '/^## 2\./{f=1;next} /^## 3\./{f=0} f&&/^\| DT-/{n++} END{print n}' docs/debt/DIVIDAS_PENDENTES.md   #  1 — aguardando decisão
-grep -c "^| DT-" docs/debt/DIVIDAS_REPRESADAS.md                 #  3 — represadas
-```
-
-**66 + 1 + 3 = 70.** Uma diferença aqui significa DT em registry só, e é isso que faz uma dívida sumir sem ser resolvida. As seções vazias (`§7`, `§10`, `§13`, `§14`, `§15`) ficam listadas com **0** porque a origem existe e é referenciada pela RESOLVIDA; uma origem sem seção nenhuma sai da tabela.
->>>>>>> 10a85f2300f82afd6ea518ad9cfe27f65d135f8f
+**68 + 0 + 3 = 71.** Uma diferença aqui significa DT em registry só, e é isso que faz uma dívida sumir sem ser resolvida. As seções vazias (`§7`, `§10`, `§13`, `§14`, `§15`, `§18`) ficam listadas com **0** porque a origem existe e é referenciada pela RESOLVIDA; uma origem sem seção nenhuma sai da tabela.
 
 ## §2 — F1 / SaaS multitenant (PROMPT_CTX_SAAS_MTXS)
 
@@ -267,22 +254,10 @@ Resíduo da execução de [PROMPT_CTX_COPILOT_REFINO](../work/done/PROMPT_CTX_CO
 - **Prioridade Média** — mantida. O que a sustenta é a lacuna estrutural, não o sintoma de 2026-09-07, que hoje não se reproduz.
 - **Origem:** medição em runtime da ETAPA 9 do [PROMPT_CTX_COPILOT_REFINO](../work/done/PROMPT_CTX_COPILOT_REFINO.md) (2026-09-07); [PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO](../work/done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md), achado A29.
 
-### [rev] DT-CTX-PAGING-GUARD-RECEPTOR-01 — a guarda não alcança os verbos de leitura com nome próprio
-
-- **Tipo:** Cobertura parcial de guarda executável.
-- **Sintoma:** `mav-context-engine-shell/tools/check-paging-callsites.js` fecha a classe "URL com `$top` entregue a verbo que passa pelo paginador" só para os dois padrões do `RE_VERBO` (:78): `Api.listAi(` / `Api.list(` e `.callFunction(` — este último casa QUALQUER receptor. Ficam fora da varredura os verbos de leitura batizados de outro jeito: as **7** chamadas `Backend.list(` do `ctx-matrices` (`webapp/controller/MatrixObjectPage.controller.js` 6, `webapp/controller/MatrixList.controller.js` 1), a **1** `backend.readAll(` do `ctx-rules` (`webapp/controller/RulesList.controller.js`) e o `write.read(` do `ctx-sources` (`webapp/ext/lib/write.js:161`, chamado em `ext/controller/SourcesListExt.js:263`). Contagens de 2026-09-11 por `grep -rn` em `apps/`.
-- **Medido por mutação:** `ML27a` — `$top` na URL do `backend.readAll` do `ctx-rules` → a guarda sai **0**, sem acusar nada; controle `ML27b` — o mesmo defeito no `Api.list` do `ctx-onboarding` → sai **1**, nomeando o call site. A linha de sumário (:618-619, hoje "16 chamada(s) a verbo paginado · 0 problema(s)") conta só o que o `RE_VERBO` enxerga: ela não distingue call site varrido de call site invisível, então o zero de problemas é lido como cobertura.
-- **Por que não foi feito antes:** generalizar o receptor exige decidir o que É uma porta de dados (hoje é convenção, não contrato); ampliar a regex sem esse critério faria a guarda acusar qualquer objeto com método `list`.
-- **Correção conhecida:** ampliar o `RE_VERBO` aos receptores reais (`Backend.list(`, `backend.readAll(`, `write.read(`) e **ampliar o `selfTest()` que a guarda já tem** (`tools/check-paging-callsites.js:471`, chamado em `:614`) com um fixture por receptor lendo sem paginação. — e, no critério de aceite, trocar "e o `selfTest()` reprova cada um dos quatro fixtures de receptor" por "e o `selfTest()` **ampliado** reprova cada um dos quatro fixtures de receptor".
-- **Critério de aceite (conferível):** `ML27a` passa a sair **1** nomeando o call site do `backend.readAll`, o controle `ML27b` continua saindo **1**, e o `selfTest()` reprova cada um dos quatro fixtures de receptor.
-- **Gatilho:** a próxima frente que tocar `tools/check-paging-callsites.js` ou qualquer uma das portas com nome próprio (`Backend.js`, `backend.js`, `ext/lib/write.js`). Fechar junto com a DT irmã `DT-CTX-PORTA-CONTRATO-DIVERGENTE-01`, que é o outro lado do mesmo buraco: aqui falta a vigilância, lá existe a leitura sem paginador.
-- **Prioridade Baixa** — mantida: o que esta DT registra é ponto cego de vigilância, e a leitura que já ocorre sem paginador está registrada na DT irmã.
-- **Origem:** finding do agente que fechou o achado A-06 da revisão adversarial (2026-09-07); perímetro remedido e texto reescrito por [PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO](../work/done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md), achado B109 (2026-09-11).
-
 ### [rev] DT-CTX-PORTA-CONTRATO-DIVERGENTE-01 — a porta do `ctx-sources` lê sem paginador
 
 - **Tipo:** Divergência de contrato entre as portas de dados dos apps.
-- **Sintoma:** o `ctx-sources` é o único cliente sem verbo paginado. Em `mav-context-engine-shell/apps/ctx-sources/webapp/ext/lib/write.js`, `read` (:161) é `send("GET", sPath)` e `callFunction` (:164) é `send("GET", sName + "()")` — GET cru nos dois casos, sem passar pelo `apps/shared/odata-paging.js`. O `callFunction` é ainda **homônimo** do verbo paginado dos apps irmãos (é um dos dois padrões que o `RE_VERBO` da guarda reconhece, `tools/check-paging-callsites.js:78`): mesmo nome, semântica oposta. Os chamadores são `ext/controller/SourcesListExt.js:263` (`write.read('Systems?…')`, cujo `.then` faz `value || []` e descarta o que vier junto) e `ext/controller/SystemsListExt.js:287` (`write.callFunction('listSystemTypes')`). A norma `mav-context-engine-shell/docs/qualidade-ui.md:242` manda toda leitura passar pelo paginador; o `check-paging-callsites` passa com 0 problema(s) porque só o `callFunction` casa o `RE_VERBO` e ele não carrega `$top` — essa face é a DT irmã `DT-CTX-PAGING-GUARD-RECEPTOR-01`.
+- **Sintoma:** o `ctx-sources` é o único cliente sem verbo paginado. Em `mav-context-engine-shell/apps/ctx-sources/webapp/ext/lib/write.js`, `read` (:161) é `send("GET", sPath)` e `callFunction` (:164) é `send("GET", sName + "()")` — GET cru nos dois casos, sem passar pelo `apps/shared/odata-paging.js`. O `callFunction` é ainda **homônimo** do verbo paginado dos apps irmãos (é um dos dois padrões que o `RE_VERBO` da guarda reconhece, `tools/check-paging-callsites.js:78`): mesmo nome, semântica oposta. Os chamadores são `ext/controller/SourcesListExt.js:263` (`write.read('Systems?…')`, cujo `.then` faz `value || []` e descarta o que vier junto) e `ext/controller/SystemsListExt.js:287` (`write.callFunction('listSystemTypes')`). A norma `mav-context-engine-shell/docs/qualidade-ui.md:242` manda toda leitura passar pelo paginador; o `check-paging-callsites` passa com 0 problema(s) porque só o `callFunction` casa o `RE_VERBO` e ele não carrega `$top` — a face da **vigilância** foi fechada em 2026-09-21 ([RESOLVIDA §58](../work/done/DIVIDA_TECNICA_RESOLVIDA.md)), e `write.read` ficou de fora de propósito: ele não pagina, então acusá-lo afirmaria o falso. É esta DT que trata disso.
 - **O que NÃO é divergência:** o retorno das portas não é uniforme, mas a divisão é de desenho e não tem defeito medido — `ctx-matrices/webapp/service/Backend.js:196`, `ctx-onboarding/webapp/service/Api.js:214` e `ctx-rules/webapp/service/backend.js:153` devolvem `oResult.rows`, enquanto `ctx-admin/webapp/service/Api.js:157-158` e `ctx-copilot/webapp/service/Api.js:183-184` devolvem o resultado do paginador com `{rows, truncated}`.
 - **Não medido:** que a leitura pare na primeira página decorre da ausência de paginador e do descarte do `@odata.nextLink` no call site; **quantas linhas cabem nessa página é inferido** (o corte de 1000 do CAP), não medido contra o serviço nesta revisão.
 - **Por que não foi feito agora:** é padronização de superfície num app que a entrega concorrente não toca, e fechar sem medir o corte real deixaria o critério de aceite sem número.
@@ -431,17 +406,6 @@ Primeira aplicação do [`REVIEW_GUIDE`](../process/REVIEW_GUIDE.md) sobre uma e
 - **Gatilho:** a próxima sessão de navegador em qualquer um dos apps citados; e, para a premissa 5, qualquer frente que endureça `tools/check-verbos.js` — endurecer antes de medir cimenta o erro nos dois sentidos.
 - **Prioridade Baixa** — mantida: a revisão classificou seis das sete como Baixa e só a premissa 1 (`_advance`) como Média, por ter porta em tela; isso não muda o custo de fechar, que é uma olhada por premissa.
 - **Origem:** §23 — revisão de arquitetura do copiloto (`PROMPT_CTX_COPILOT_ESCOPO_E_NAVEGACAO`); perímetro remedido e texto reescrito por [PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO](../work/done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md), achados B7, B69, B70, B71, B72, B73, B74 e B123 (2026-09-11).
-
-### [rev] DT-CTX-BANCADA-RETORNO-DESCARTADO-01 — nove pontos da bancada onde um verbo renomeado passaria calado
-
-- **Tipo:** Ponto cego de bancada, da mesma classe do defeito **já corrigido** na entrega que a originou (o CP16 invocava `onStatsExpand`, handler que o redesenho apagou, e descartava o relato de ausência — a guarda de `canUseAi` do `onOpenStats` ficava com cobertura zero, com a suíte verde).
-- **Medido (2026-09-11):** `clicarChat` devolve `["o módulo não expõe '<nome>'"]` quando o handler falta, e **9 dos 78** `await clicarChat(` de `tools/test-verbos-runtime.js` descartam esse retorno — linhas **3351, 3416, 3494, 3505, 3571, 3592, 3812, 3826 e 3903** (`grep -c "await clicarChat("` → 78; `grep -c "^[[:space:]]*await clicarChat("` → 9). Cada uma é um lugar onde renomear um verbo do controller não acusa nada.
-- **Junto, também medido:** nenhum dos dois runners tem **contador anti-vacuidade** comparado com piso — `tools/test-scope-filter.js:196` imprime só `"OK — nenhum caso falhou"` e o `test-verbos-runtime` imprime a tabulação sem compará-la —, então um caso inteiro pode desaparecer sem sinal.
-- **Não re-medido:** se algum caso exercita a tolerância a `null`/`undefined` do `texto()` (`apps/ctx-copilot/webapp/service/scope-filter.js:83-85`), que o cabeçalho do módulo declara como a defesa central. O que se sabe é que `tools/test-verbos-runtime.js` **carrega** o módulo (`require` em `:2113`, injetado no mapa de módulos em `:2666`) e que `tools/test-scope-filter.js:37` também o carrega e exercita o contrato exportado — o que não foi medido é se **algum caso** passa `null`/`undefined` pelo eixo.
-- **Correção:** varrer os **nove** call sites decidindo caso a caso se o descarte é intencional; piso de casos nos dois runners; um caso que passe `null`/`undefined` pelo eixo, para cobrir `texto()`. E a regra em `standards/testing.md`: todo `clicar*` COLETA o retorno, porque é ele que denuncia handler renomeado.
-- **Gatilho e critério de aceite (conferível):** a próxima frente que tocar `tools/test-verbos-runtime.js`. Fecha quando `grep -c "^[[:space:]]*await clicarChat(" tools/test-verbos-runtime.js` devolver **0** e cada runner falhar ao perder um caso (piso).
-- **Prioridade 🟠 Média** — inalterada: é o mecanismo que já deixou um caso medir o vácuo por uma entrega inteira.
-- **Origem:** revisão de arquitetura do copiloto ([PROMPT_CTX_COPILOT_ESCOPO_E_NAVEGACAO](../work/done/PROMPT_CTX_COPILOT_ESCOPO_E_NAVEGACAO.md), 2026-09-07); contagem re-medida por PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO, achado B97.
 
 ### [rev] DT-CTX-COPILOT-CAMPOS-SEM-LEITOR-01 — dois campos do modelo escritos e nunca lidos
 
@@ -758,28 +722,6 @@ Entrega de 2026-09-10: `Rules.connectorType` passou a ser a sede canônica da af
 - **Prioridade Baixa.**
 - **Origem:** PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO, achado B84 (classe D3).
 
-### [rev] DT-CTX-INSTANTE-AUSENTE-NA-PORTA-01 — evento sem instante entra na época, e recusá-lo descartaria evento real
-
-- **Tipo:** Decisão de produto com medição faltando (a correção está especificada; o que falta é saber se ela descarta dado legítimo).
-- **O que acontece:** os três produtores de `srv/connectors/normalize.js` carimbam `new Date(0)` quando o registro não traz instante (`raw.time`, `ce.time`, `raw.created_at`). O evento entra em 1970 e **nenhum consumidor declara o efeito**: o watchdog dá a fonte por muda (`srv/connectors/watchdog.js`), a agregação junta tudo na janela da época e o arquivamento o manda para uma janela que ninguém vai buscar. Carimbar o relógio de agora é proibido pelo motivo já escrito no arquivo — o mesmo evento reentregue mudaria de `payloadHash` e a dedupe pela UNIQUE deixaria de funcionar.
-- **O que a onda 3.1 mediu (2026-09-12):** a correção do A14 — recusar o evento na porta com erro tipado — foi **implementada e revertida**. Dos **55** payloads de referência do audit log (`test/fixtures/auditlog-payloads-referencia.json`, recortados cerca a cerca do catálogo real, com a linha de origem em cada caso), **16 não trazem `time`** — 29%. Com a recusa aplicada, `test-pack-areas` e `test-rule-vocabulario` reprovaram com `The 'time' field is required.` Descarte de evento é irreversível, e não há como distinguir, pelo fixture, se o instante falta no payload REAL do BTP ou se o recorte do catálogo o perdeu.
-- **Por que não foi corrigido aqui:** a pergunta que decide é externa ao repositório — **o Audit Log do BTP emite `time` em todo registro?** Se emite, a recusa é segura e os 16 fixtures precisam do campo; se não emite, recusar apaga quase um terço dos eventos de auditoria do cliente, e a saída é outra (marcar o instante como desconhecido sem descartar, o que hoje exigiria schema change).
-- **Gatilho para reabrir:** colher uma janela de 24 h do Audit Log do DEV e contar registros sem `time` (`SELECT` no container do tenant ou probe do conector). Zero registros sem instante ⇒ aplicar a recusa e completar os fixtures. Registros sem instante ⇒ decidir a representação do instante desconhecido, que é decisão de produto e provavelmente de schema.
-- **Critério de aceite:** `grep -c "new Date(0).toISOString()" srv/connectors/normalize.js` → 0 **e** nenhuma suíte reprovando por instante ausente **e** a decisão registrada com o número medido no DEV.
-- **Prioridade Média.**
-- **Origem:** PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO, achado A14 (classe D3); medição na onda 3.1 do PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO.
-
-### [rev] DT-CTX-ERRO-NAO-TIPADO-INDISCRIMINAVEL-01 — a correção do A145 está aplicada e NÃO é provável pela bancada
-
-- **Tipo:** Correção aplicada sem discriminador (o mecanismo mudou; o efeito não é observável por onde a suíte olha).
-- **O que foi corrigido:** os dois `catch` de `listSourceCandidates` e `checkSourceDestination` (`srv/service.js`) deixaram de converter **qualquer** erro em rejeição tipada. Agora só o que tem `code` **e** `status` vira resposta de negócio; o resto é relançado, no molde do irmão da mesma classe no próprio arquivo (`publishMatrix`).
-- **O que a onda 3.2 mediu (2026-09-12):** a mutação que desfaz a correção (`ML8a`/`ML8b` — voltar a `catch (e) { return req.reject(e) }`) **NÃO derruba** o caso `TC-AJ-SVC-9`: com um `TypeError` forçado dentro da lib, `req.reject(e)` e `throw e` produzem a **mesma resposta** — mesmo status e a mesma mensagem propagada pelo CAP. O que de fato muda fica fora do alcance da suíte: relançado, o erro sobe como defeito não tratado e é o log/alerta que o vê.
-- **Por que fica como dívida:** o item está no estado que este PLAN chama de "declarado, não provado". A correção é o molde certo e não regride nada — mas nenhuma mutação a defende, e por isso ela pode ser desfeita por acidente sem que a bateria acuse.
-- **Gatilho para reabrir:** quando houver como observar o caminho de erro **fora da resposta HTTP** — um coletor de `error` do serviço na bancada, ou a asserção sobre o que o logger recebeu. Aí o caso passa a discriminar e a DT fecha com a mutação derrubando-o.
-- **Critério de aceite:** a mutação `ML8a`/`ML8b` derruba `TC-AJ-SVC-9`, registrado no anexo da onda com a saída real.
-- **Prioridade Baixa.**
-- **Origem:** PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO, achado A145; medição na onda 3.2 do PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO.
-
 ### [rev] DT-CTX-ESCOPO-CONGELADO-SEM-REGISTRO-01 — o escopo da conversa vive só nas FKs, e elas são anuláveis
 
 - **Tipo:** Decisão de produto com consequência de modelo (a correção é clara; falta escolher ONDE o escopo congelado passa a viver).
@@ -791,19 +733,16 @@ Entrega de 2026-09-10: `Rules.connectorType` passou a ser a sede canônica da af
 - **Prioridade Média.**
 - **Origem:** PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO, achado A6 (classe D3); medição na onda 3.3 do PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO.
 
-### [rev] DT-CTX-IA-TRES-CORRECOES-SEM-DISCRIMINADOR-01 — A79, A135 e A39 estão aplicados e nenhuma mutação os defende
+### [rev] DT-CTX-IA-TRES-CORRECOES-SEM-DISCRIMINADOR-01 — ⚠️ PARCIAL: A79 está aplicado e nenhuma mutação o defende
 
-- **Tipo:** Correções aplicadas sem discriminador (o mecanismo mudou; a bancada não distingue o antes do depois).
-- **O que foi corrigido, e está no código:** (a) **A79** — a tx2 re-confere a origem antes do INSERT da conversa bifurcada (`srv/ai-service.js`); origem sumida ⇒ `branchOf_ID` nulo com `branchContext` preservado, nunca um ponteiro para linha inexistente. (b) **A135** — o plano gravado passa pela fronteira nomeada `executedPlan(context)` em vez de espalhar `context.analysis`, de modo que `analysisFallback` chega ao `AiTraces.plan` e ao `ChatResult.plan`. (c) **A39** — `TC-IAC-21` deixou de aferir texto do fonte e passou a **executar** `usageDeErro` nas três formas em que o provedor entrega o uso junto do erro, e `TC-IAC-7` virou `TC-AJ-IAC-1`, que roda a corrida de dois cliques contra o serviço.
-- **O que a onda 3.3 mediu (2026-09-12):** as três mutações correspondentes **não derrubam caso nenhum**. Para A79 e A135, o motivo é direto: os casos que os discriminariam **não foram escritos** — exercitar a exclusão da origem *entre duas transações* e forçar o fallback de análise *ponta a ponta* exige injeção em ponto que a bancada não expõe hoje. Para A39, a mutação que remove o `catch` da UNIQUE deixa `TC-AJ-IAC-1` **verde**: com `Promise.all` de duas chamadas ao mesmo achado, o sqlite serializa e a segunda vira cache hit — a colisão nunca acontece, e o `catch` não é alcançado. É o mesmo limite de driver que a onda 2 encontrou no observador externo.
-- **Por que fica como dívida:** as três correções são o molde certo e nenhuma regride (a bateria fecha em `68 suíte(s): 67 pass, 0 fail, 1 skip`), mas estão no estado que este PLAN chama de "declarado, não provado": podem ser desfeitas por acidente sem que a bateria acuse.
-- **Gatilho para reabrir:** (a) A79 — um gancho que apague a conversa de origem entre a tx de estado e a tx2 (o ponto existe: o `preparo` e o INSERT são transações distintas); (b) A135 — um caminho que force `analysisFallback` no builder e leia o plano gravado no trace; (c) A39 — um dublê de banco que **produza** a violação de UNIQUE em vez de esperar a corrida acontecer no sqlite.
-- **Critério de aceite:** as três mutações derrubam o caso nomeado, com a saída real no anexo da onda.
+- **Tipo:** Correção aplicada sem discriminador (o mecanismo mudou; a bancada não distingue o antes do depois).
+- **⚠️ PARCIAL:** das três correções que esta DT cobria, **A39 e A135 foram provadas** em 2026-09-21 e saíram daqui — ver [RESOLVIDA §58](../work/done/DIVIDA_TECNICA_RESOLVIDA.md). Sobra o **A79**.
+- **O que foi corrigido, e está no código (A79):** a tx2 re-confere a origem antes do INSERT da conversa bifurcada (`srv/ai-service.js`); origem sumida ⇒ `branchOf_ID` nulo com `branchContext` preservado, nunca um ponteiro para linha inexistente.
+- **Por que segue sem prova:** exercitar a exclusão da origem **entre** a tx de estado e a tx2 exige um gancho que apague a conversa no intervalo. A razão registrada em 2026-09-21 para adiar era "frágil e sem precedente no repositório" — e a própria entrega criou o precedente: `TC-INS-7` (`test/integration/test-ai-surface.js`) usa `db.prepend` com `before('INSERT')` e `on('READ')`, handlers `async` de propósito, com remoção conferida no `finally`.
+- **Correção conhecida:** um caso no molde de `TC-INS-7`, registrando `before('INSERT')` na entidade de `AiConversations` que apague a origem na primeira inserção; afirmar `branchOf_ID` nulo **e** `branchContext` preservado.
+- **Critério de aceite (conferível):** a mutação que remove a re-conferência da origem na tx2 derruba o caso novo, nomeando-o, com a saída real registrada.
 - **Prioridade Média.**
-- **Origem:** PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO, achados A79, A135 e A39; medição na onda 3.3 do PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO.
-
----
-
+- **Origem:** PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO, achado A79; medição na onda 3.3 do PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO; reduzida ao resíduo por [PROMPT_CTX_INSTRUMENTOS_E_MEDICAO](../work/done/PROMPT_CTX_INSTRUMENTOS_E_MEDICAO.md) (2026-09-21).
 ## §27 — Compatibilidade do catálogo SENTINEL
 
 ### DT-CTX-VOCABULARIO-POR-CONECTOR-01 — conformidade do produtor e diagnóstico de dados para regras importadas
@@ -825,7 +764,6 @@ Entrega de 2026-09-10: `Rules.connectorType` passou a ser a sede canônica da af
 
 ### [op] DT-CTX-SCAN-ERRO-CREDENCIAL-OPACO-01 — o job de leitura diz "Failed to build headers." onde a verificação diz o que houve
 
-<<<<<<< HEAD
 - **Tipo:** Texto cru do SDK exposto ao usuário.
 - **O que foi medido (2026-09-19):** nas sete fontes com segredo errado do DEV, o último SCAN está `FAILED` com `lastError` = "Failed to build headers." — frase do SDK de conectividade, em inglês, sem nomear a destination nem a causa. Para as **mesmas** destinations, `checkSourceDestination` produz mensagem tipada e traduzida: "A destination '…' foi encontrada, mas a leitura de teste no sistema de origem falhou (falha de rede). Confira…".
 - **Efeito:** quem investiga um SCAN falho no `ctx-runs` lê uma frase técnica que não diz o que corrigir, enquanto o produto já sabe dizer.
@@ -834,25 +772,7 @@ Entrega de 2026-09-10: `Rules.connectorType` passou a ser a sede canônica da af
 - **Prioridade Baixa.**
 - **Origem:** sessão autenticada de 2026-09-19, ao responder o item 4 do operador.
 
-### [op] DT-CTX-SCAN-CADENCIA-OBSERVADA-01 — a fonte de Audit Log varre a cada 8 h ou mais com cadência configurada de 120 min
-
-- **Tipo:** Investigação — medido, **não diagnosticado**.
-- **O que foi medido (2026-09-19, fonte `Central_Audit_Log_Service`, `scanEveryMinutes = 120`):** os SCANs foram criados às 01:51, 09:51 e 17:51 de 18/09 e às 01:51 de 19/09, com intervalos de 8 h; o seguinte só às 18:11 de 19/09, 16 h 20 min depois. Cada SCAN tem `modifiedAt` igual ao instante de criação do seguinte. No mesmo período a matriz `Connectivity — ingestion silence` acumulou 345 achados e mandou digest várias vezes por dia.
-- **Hipóteses a separar, nenhuma verificada:** o SCAN fica em execução até o próximo ser criado; o orçamento de API da fonte segura a cadência; ou o limiar de silêncio é menor que o intervalo real.
-- **Primeiro passo:** ler os `JobRuns` desses SCANs com os campos de início e fim, se existirem, e os logs do worker no intervalo.
-- **Prioridade Média** — o DEV manda alertas de silêncio por um motivo que ninguém explicou, e o cliente receberia o mesmo.
-- **Origem:** sessão autenticada de 2026-09-19, ao investigar por que a matriz de área não notificava.
-=======
-- **Tipo:** dívida de **integração**, não de código. Nenhuma linha de produto está errada; o que falta é o ato do operador.
-- **Evidência (2026-09-16, ETAPA 0.1 do PROMPT da E2):** `git blame -L1282,1282 srv/service.js` → `00000000 (Not Committed Yet)`; `git status --short` lista `srv/lib/rule-describe.js`, `test/lib/test-rule-contrato.js`, `test/integration/test-rule-contrato-service.js` e `scripts/probe-contrato-runtime.js` como untracked. O último commit que tocou `srv/service.js` é `2b533ef` (ondas 1-5 da revisão).
-- **Impacto:** as duas entregas do motor agnóstico (E1 e E2) editam os **mesmos blocos** de `srv/service.js` e `srv/service.cds`. Enquanto vivem só no working tree, qualquer `git checkout`/`stash` mal calibrado leva as duas juntas, e o DEV já está deployado com elas — o que torna a árvore de trabalho a única cópia do que está em produção no ambiente de desenvolvimento.
-- **Tratamento:** o operador integra as duas entregas na main, na mesma janela. Operações git são exclusivas dele ([PROMPT_GUIDE §7.2](../process/PROMPT_GUIDE.md)), e por isso a execução registrou a dívida em vez de commitar.
-- **Critério de aceite:** `git blame` da linha do helper `validarDefinicao` em `srv/service.js` sem `00000000`, e `git status --short` sem os quatro arquivos untracked da E1.
-- **Gatilho para reabrir:** não se aplica — fecha quando a integração acontecer.
-- **Prioridade Alta** (não pelo risco técnico, mas porque cresce a cada entrega que empilha no mesmo working tree).
-- **Origem:** execução do `PROMPT_CTX_MOTOR_POLITICAS_E_SIMULACAO`, finding `F0-git`.
-
-## §29 — Apuração transversal de consumo (PROMPT_CTX_MEDICAO_TRANSVERSAL)
+## §30 — Apuração transversal de consumo (PROMPT_CTX_MEDICAO_TRANSVERSAL)
 
 ### DT-CTX-CANAL-API-CLIENTE-TECNICO-01 — a rota HTTP do canal `API` não tem cliente técnico autorizado
 
@@ -880,4 +800,165 @@ Entrega de 2026-09-10: `Rules.connectorType` passou a ser a sede canônica da af
 - **Output esperado (concreto):** (1) a tabela mostra a linha **"Eventos ingeridos"** com unidades ≥ 2332 e a coluna **Regra** visível com "1 cr a cada 100 eventos"; (2) linhas **"Execuções de job · Varredura"** (regra "1 cr por execução") e **"Execuções de job · Extração de relatório"**; (3) o painel recolhido **"Incluído na assinatura (apurado, sem débito)"** abre e lista "Execuções de job · Ingestão por push", "Execuções de política · usage-sampler" (e as demais políticas), "Chamadas de canal · Entrega por push", cada uma com a regra "incluído na assinatura"; (4) o cabeçalho diz `pesos v2.0.0`; (5) nenhuma chave crua (`jobRuns`, `dimension.SCAN`) aparece na tela.
 - **Bloqueador:** renderização exige navegador e credencial de usuário do DEV, ausentes na sessão de execução. Os elos 1 a 5 estão provados por `scripts/probe-medicao-runtime.js` (`final-cadeia.txt` do anexo); o contrato que a tela consome está provado pela bancada do shell (`AV-MET`, 238 casos).
 - **Origem:** [PROMPT_CTX_MEDICAO_TRANSVERSAL](../work/PROMPT_CTX_MEDICAO_TRANSVERSAL.md), ETAPA 11 (2026-09-19). O par não sai de `docs/work/` antes desta confirmação.
->>>>>>> 10a85f2300f82afd6ea518ad9cfe27f65d135f8f
+
+
+## §31 — Instrumentos e medição (PROMPT_CTX_INSTRUMENTOS_E_MEDICAO)
+
+Dívidas abertas pela execução de 2026-09-21/22. A entrega fechou cinco DTs e uma parcial ([RESOLVIDA §58](../work/done/DIVIDA_TECNICA_RESOLVIDA.md)); estas sete são o que ela **descobriu** e decidiu não resolver no mesmo ato, por serem decisão de produto ou redesenho.
+
+### [rev] DT-CTX-INGESTAO-REGISTRO-ENVENENADO-01 — um registro sem instante derruba a página inteira do pull e o lote inteiro do push
+
+- **Tipo:** Raio de alcance de uma recusa fail-closed — decisão de produto não tomada.
+- **O que acontece:** com a recusa por instante (`ingest_event_time_missing`), `deps.normalize` está **fora** do try por registro em `srv/connectors/scan.js` (pull) e `srv/connectors/ingest.js` (executor push). UM registro sem instante legível aborta a passada inteira: os registros bons da mesma página são perdidos no rollback do worker, o `scanWatermarkTo` não avança e o `scan-recovery` re-enfileira — batendo na API do cliente indefinidamente e ainda deixando a fonte parecer muda para o vigia. Na porta push, o laço de validação recusa o **lote inteiro** no primeiro evento ruim (um CloudEvent sem `time` num lote de 100 descarta os 99 bons).
+- **Medido:** por sonda sobre o modelo real na revisão adversarial de 2026-09-21 (página AUDITLOG de 4 registros com o 3º sem `time`: nada entra em `Events`, watermark fica nulo; lote de 100 com o último sem `time`: `422` e zero job).
+- **Por que não foi resolvido junto:** a recusa foi a decisão do PLAN; o **regime** dela não. Escolher entre "descartar o registro envenenado com contador próprio (`skippedNoTime`) e deixar a janela fechar" × "falhar a passada inteira" é decisão de produto sobre perda de dado, e o risco é latente (3,8 mil eventos do DEV, zero sem instante).
+- **Correção conhecida:** mover `normalize` para dentro do try por registro com log tipado nomeando o `nativeEventId` descartado; ou manter tudo-ou-nada e declará-lo no contrato da porta.
+- **Critério de aceite (conferível):** caso com página/lote misto (um ruim, N bons) afirmando o número de linhas que entram e o estado do watermark; mutação que devolva o `normalize` para fora do try derruba o caso.
+- **Gatilho:** primeiro produtor real emitir registro sem instante, ou a decisão de produto acima.
+- **Prioridade Alta.**
+- **Origem:** [PROMPT_CTX_INSTRUMENTOS_E_MEDICAO](../work/done/PROMPT_CTX_INSTRUMENTOS_E_MEDICAO.md), revisão adversarial da ETAPA 9 (2026-09-21).
+
+### [op] DT-CTX-VIGIA-FATOR-OSCILANTE-01 — o vigia lê o fator de agora, não o que o agendamento praticou
+
+- **Tipo:** Falso alarme observado em produção.
+- **O que acontece:** `windowFor` usa o fator **vigente no instante da varredura**. Quando ele cai de 4 para 1 sem que a cadência praticada tenha voltado, a janela encolhe e a fonte fica "calada" por um adiamento que o próprio produto fez.
+- **Medido no DEV (2026-09-21):** com o tenant `EXHAUSTED` o tempo todo (`balance = -389`, `credit-watch` registrando fator 4), o vigia aplicou fator 4 às 19:30 (janelas de 12 h e 16 h) e fator 1 às 21:19 (3 h e 4 h) — e `Central_Audit_Log_Service`, **saudável**, cadência 15 min, ganhou achado sintético de silêncio.
+- **Três gatilhos possíveis, nenhum isolado como causa daquele tick:** (a) plataforma indisponível ou exceção no `credit-watch` — `srv/lib/credit.js` faz `statusCache.delete` por fail-open, envenenando o tick seguinte; (b) restart do worker, que zera o cache em processo (enfraquecida: o 1º tick depois dos dois boots aplicou fator 4); (c) recarga de crédito, com o próximo SCAN ainda agendado na cadência degradada.
+- **Já mitigado:** `credit-watch` passou a ser registrado **antes** do `silence-watchdog` (`srv/connectors/index.js`), de modo que o vigia lê cache escrito no mesmo tick — guarda `TC-INS-15`, mutação `M-INS-11`.
+- **Correção conhecida:** derivar a janela do `scheduledAt` do próximo SCAN da fonte — a alternativa que o PLAN §3.3 rejeitou de propósito ("cria uma segunda definição de cadência"), e reabri-la é decisão do operador. Instrumentar o `credit-watch` para registrar quando apaga o cache e por quê também é pré-requisito: hoje ele só loga o caminho feliz.
+- **Critério de aceite (conferível):** caso com dois sweeps e o fator caindo entre eles, afirmando que a fonte cuja varredura está agendada à frente **não** alarma.
+- **Gatilho:** já disparado — reabre a cada oscilação observada.
+- **Prioridade Alta.**
+- **Origem:** [PROMPT_CTX_INSTRUMENTOS_E_MEDICAO](../work/done/PROMPT_CTX_INSTRUMENTOS_E_MEDICAO.md), findings F30/F31 (2026-09-21).
+
+### [rev] DT-CTX-INSTANTE-IMPLAUSIVEL-01 — a porta exige instante legível, não plausível
+
+- **Tipo:** Lacuna de validação numa guarda nova.
+- **O que acontece:** `instanteOu422` (`srv/connectors/normalize.js`) e a gêmea em `validateCloudEvent` (`srv/connectors/push.js`) recusam instante ausente ou ilegível, mas `new Date(<número>)` é válido: epoch em **segundos** (`1718000000`) passa e vira `1970-01-20T21:13:20.000Z` (medido). Um produtor que mande número em segundos põe evento na época — o estado que a entrega existe para tornar impossível — sem nenhum `new Date(0)` no arquivo para o grep achar.
+- **Por que não foi resolvido junto:** nenhum dos três produtores manda número (ISO no Audit Log e no CF, RFC 3339 no CloudEvents), e exigir plausibilidade é **regra nova**, não a decidida no PLAN.
+- **Correção conhecida:** recusar `d.getTime()` anterior a um piso (ex.: 2000-01-01) com o mesmo código, cobrindo os três shapes numéricos (ms, s, string numérica).
+- **Critério de aceite (conferível):** `normalize(<conector>, { time: 1718000000 })` recusa com `ingest_event_time_missing`; caso e mutação nomeados.
+- **Gatilho:** aparecer `occurredAt` anterior a 2000 no DEV, ou entrar conector cujo instante seja numérico.
+- **Prioridade Baixa.**
+- **Origem:** [PROMPT_CTX_INSTRUMENTOS_E_MEDICAO](../work/done/PROMPT_CTX_INSTRUMENTOS_E_MEDICAO.md), revisão adversarial da ETAPA 9 (2026-09-21).
+
+### [rev] DT-CTX-PAGING-CADEADO-MEIA-VOLTA-01 — o cadeado da guarda de paginação prende um sentido só
+
+- **Tipo:** Cobertura parcial de guarda executável.
+- **O que acontece:** o self-test de `mav-context-engine-shell/tools/check-paging-callsites.js` confere `RECEPTORES → RE_VERBO`, nunca o inverso: acrescentar uma alternativa ao regex sem pôr na lista passa verde, e a contagem "N receptor(es) vigiado(s)" do sumário passa a mentir. Junto: `readAll` está no regex e **não** em `VERBOS_PAGINADOS`, então um app cujo módulo de dados exporte só `readAll` não é reconhecido como porta (`mapearPortas`) e cai na remediação genérica.
+- **Por que não foi resolvido junto:** fechar exige derivar uma das duas visões da outra (ou montar o `RE_VERBO` a partir da lista) — redesenho da guarda; e mexer em `VERBOS_PAGINADOS` muda reconhecimento de porta e remediação, fora do escopo do PLAN (P5).
+- **Critério de aceite (conferível):** acrescentar uma alternativa ao `RE_VERBO` sem tocar em `RECEPTORES` faz o self-test **reprovar**, nomeando a alternativa órfã.
+- **Gatilho:** próximo receptor novo, ou o fecho da DT irmã `DT-CTX-PORTA-CONTRATO-DIVERGENTE-01`.
+- **Prioridade Baixa.**
+- **Origem:** [PROMPT_CTX_INSTRUMENTOS_E_MEDICAO](../work/done/PROMPT_CTX_INSTRUMENTOS_E_MEDICAO.md), revisão adversarial da ETAPA 9 (2026-09-21).
+
+### [rev] DT-CTX-MARCADOR-CHECKDEST-SEM-PROVA-01 — o segundo marcador de defeito relançado não tem caso que o defenda
+
+- **Tipo:** Correção aplicada sem discriminador (metade da DT irmã, declarada).
+- **O que acontece:** `checkSourceDestination: defeito não tratado, relançado` (`srv/service.js`) foi acrescentado junto com o irmão de `listSourceCandidates`, mas `TC-INS-6` itera só `['listSourceCandidates']` — a outra action recusa antes da lib sem o contexto de tenant completo (`destination_tenant_context_required`). Apagar a linha não deixa nenhuma suíte vermelha (medido).
+- **Correção conhecida:** montar na suíte o contexto de tenant que a action exige e estender o laço de `TC-INS-6`.
+- **Critério de aceite (conferível):** apagar o `LOG.error` de `checkSourceDestination` derruba o caso, nomeando-o.
+- **Gatilho:** próxima frente que tocar `checkSourceDestination` ou a suíte `test-admin-surface`.
+- **Prioridade Baixa.**
+- **Origem:** [PROMPT_CTX_INSTRUMENTOS_E_MEDICAO](../work/done/PROMPT_CTX_INSTRUMENTOS_E_MEDICAO.md), revisão adversarial da ETAPA 9 (2026-09-21).
+
+### [rev] DT-CTX-FIXTURE-TIME-FABRICADO-01 — os instantes acrescentados ao corpus não estão marcados como fabricados
+
+- **Tipo:** Procedência de fixture.
+- **O que acontece:** os 16 `time` que a entrega acrescentou a `test/fixtures/auditlog-payloads-referencia.json` são uma rampa de um em um minuto (`2026-04-15T20:10` … `20:25`), enquanto os outros 39 casos carregam instantes de captura real com precisão de milissegundo. O `_comentario` do arquivo declara os payloads como recorte REAL e manda que cópia adaptada "nomeie o caso-irmão e o campo trocado" — nenhum `origem` foi atualizado.
+- **Impacto:** nada mede errado hoje (o teste afirma **presença**, nunca valor); o que falta é a marca de procedência que a convenção do próprio arquivo pede.
+- **Correção conhecida:** marcar em cada `origem` que `time` é campo acrescentado pela bancada, ou trazer os instantes reais do bloco citado; no caso `-severe`, usar o mesmo `time` do irmão que o `origem` declara.
+- **Critério de aceite (conferível):** todo caso cujo `raw.time` foi acrescentado tem a marca no `origem`.
+- **Gatilho:** próxima frente que tocar o corpus.
+- **Prioridade Baixa.**
+- **Origem:** [PROMPT_CTX_INSTRUMENTOS_E_MEDICAO](../work/done/PROMPT_CTX_INSTRUMENTOS_E_MEDICAO.md), revisão adversarial da ETAPA 9 (2026-09-21).
+
+### [op] DT-CTX-SONDA-INS-RESIDUO-01 — a fonte de sondagem do elo 4 ficou no tenant do DEV
+
+- **Tipo:** Resíduo de sondagem.
+- **O que acontece:** a fonte push criada para provar a recusa na porta deployada (`15dfc505-d420-41dc-8468-73c3ea95db03`, `S4_EVENTS`, sem destination) e o 1 evento de teste que ela ingeriu ficaram no tenant do DEV, **desabilitados**.
+- **Impacto:** nenhum em medição — fonte desabilitada não é varrida nem vigiada.
+- **Tratamento:** apagar pela tela do `ctx-sources`; é ato do operador.
+- **Critério de aceite (conferível):** a fonte não aparece em `GET /main/Sources`.
+- **Gatilho:** próxima limpeza do DEV.
+- **Prioridade Baixa.**
+- **Origem:** [PROMPT_CTX_INSTRUMENTOS_E_MEDICAO](../work/done/PROMPT_CTX_INSTRUMENTOS_E_MEDICAO.md), ETAPA 8 elo 4 (2026-09-21).
+---
+
+## §32 — Composição dos adaptadores de eventos (PROMPT_CTX_ADAPTADORES_EVENTOS_EXTENSIVEIS_COMPOSICAO)
+
+Dívidas abertas pela execução da E4a em 2026-09-22. A entrega não fechou nenhuma DT pré-existente (a `DT-CTX-VOCABULARIO-POR-CONECTOR-01` fecha em parte no irmão METADADOS). A primeira nasceu de um achado da ETAPA 7; as quatro seguintes, da revisão adversarial da ETAPA 10 — são os achados confirmados que ficaram **fora do escopo** desta entrega, cada um com a medição que o sustenta.
+
+### [rev] DT-CTX-REGRA-V1-CAMPO-FORA-DO-VOCABULARIO-01 — o modo v1 aceita campo que não existe; só o modo árvore recusa
+
+- **Tipo:** Lacuna de validação medida na execução — regra que instala, publica e nunca casa.
+- **O que acontece:** `compile` só confere o campo contra o vocabulário no modo ÁRVORE. No modo v1 (`field`/`operator`/`value`), o `knownKeys` passado por `content-packs.assertValid` **não é consultado**, e uma regra sobre um campo inexistente compila, publica e é avaliada para sempre como "campo ausente nunca casa".
+- **Medido (2026-09-22):** `compile({field:'synthField',operator:'EQ',value:'x'}, {knownKeys})` → passa; `compile({when:{field:'synthField',op:'eq',value:'x'}}, {knownKeys})` → `rule_definition_invalid`. O primeiro pack sintético do ensaio da E4a, escrito em v1 com um campo que só existe numa origem sintética, foi **aceito** pelo validador de conteúdo do produto.
+- **Por que isto importa:** é o mesmo modo de falha que a afinidade de conector já fecha com `connectorType` inventado — "alarme instalado e mudo". Vale para pack do produto (defeito de conteúdo que passa na validação) e para regra de cliente em modo simples.
+- **Por que não foi resolvido junto:** a E4a não toca o compilador. Fechar isto é decidir se o modo v1 passa a recusar (quebra regra de cliente já publicada com campo que sumiu do vocabulário) ou se recusa só na INSTALAÇÃO de pack — decisão de produto, não de refatoração.
+- **Correção conhecida:** aplicar `state.knownKeys` também no ramo v1 de `compile` (`srv/lib/rule-evaluator.js`), ou conferir o campo em `content-packs.assertValid` antes de compilar; nos dois casos com caso que discrimina os dois modos.
+- **Critério de aceite (conferível):** caso que compila a MESMA regra nos dois modos com um campo fora do vocabulário e exige a mesma recusa; mutação que remove a conferência derruba o caso.
+- **Gatilho:** primeiro pack ou regra de cliente com campo fora do vocabulário; ou a entrega E5, que revisa conteúdo.
+- **Prioridade Média.**
+- **Origem:** [PROMPT_CTX_ADAPTADORES_EVENTOS_EXTENSIVEIS_COMPOSICAO](../work/done/PROMPT_CTX_ADAPTADORES_EVENTOS_EXTENSIVEIS_COMPOSICAO.md), ETAPA 7 (finding F7-v1-vocabulario).
+
+---
+
+### [rev] DT-CTX-MASCARA-GUARDA-CEGA-APOS-DIVISAO-01 — o mascarador de TODAS as guardas fica cego depois de uma divisão
+
+- **Tipo:** Defeito pré-existente de instrumento, medido na revisão adversarial da E4a.
+- **O que acontece:** `mascarar()` apaga comentários, strings e literais de regex antes de qualquer guarda contar marcas no código. Para decidir se um `/` abre regex, `abreRegex()` (`scripts/lib/guarda.js:114`) devolve verdadeiro para **todo** caractere anterior que não seja letra minúscula. Uma divisão comum por número, constante em maiúsculas, `)` ou `]` é lida como abertura de regex, e o resto da **linha** some do texto que a guarda examina.
+- **Medido (2026-09-22):** das 6 formas de divisão, 4 cegam o resto da linha — `10 / 2`, `TOTAL / DOIS`, `f(x) / 2`, `a[0] / 2`; `total / 2` e `this.n / 2` passam. Varredura de `srv/`, `scripts/` e `test/` (206 arquivos): **25 linhas de código vivo** perdem o resto, entre elas `srv/lib/credit.js:204`, `srv/worker/loop.js:141` e `srv/service.js:3036`.
+- **Por que isto importa:** guarda cega diz "limpo". As sete guardas do repositório contam marcas sobre o texto mascarado, e nessas linhas elas não leem nada — uma linha nova que viole a regra logo depois de uma divisão passaria verde. É o modo de falha que o repositório já nomeou duas vezes (gap fechado com mecanismo inerte, alarme instalado e mudo).
+- **Por que não foi resolvido junto:** `guarda.js` é o instrumento compartilhado das sete guardas; mudar a heurística re-valida todas, com o self-test de cada uma. Fora do escopo de uma entrega que move adaptadores.
+- **Correção conhecida:** decidir a abertura de regex pelo **token** anterior (identificador, número, `)`, `]` fecham expressão → divisão; `=`, `(`, `,`, `return`, operador → regex), em vez de pelo caractere. Caso de self-test em `guarda.js` com as 6 formas medidas.
+- **Critério de aceite (conferível):** as 6 formas de divisão preservam o resto da linha; a varredura dos 206 arquivos volta **0 linhas cegadas**; as 7 guardas continuam limpas na árvore e cada self-test verde.
+- **Gatilho:** próxima guarda nova, ou o primeiro falso "limpo" observado.
+- **Prioridade Alta.**
+- **Origem:** [PROMPT_CTX_ADAPTADORES_EVENTOS_EXTENSIVEIS_COMPOSICAO](../work/done/PROMPT_CTX_ADAPTADORES_EVENTOS_EXTENSIVEIS_COMPOSICAO.md), ETAPA 10 (finding F10-mascara-guarda).
+
+---
+
+### [rev] DT-CTX-CONTRATO-ADAPTADOR-SEM-CASO-01 — 7 regras do contrato de adaptador são deletáveis com a suíte verde
+
+- **Tipo:** Lacuna de cobertura medida por neutralização.
+- **O que acontece:** `TC-ADP-5` prova que a composição junta violações e nomeia 8 delas. O compositor tem 25 recusas; neutralizando uma por vez as de uma linha e rodando `test/lib/test-adapters.js`, **7 das 12 sobrevivem**.
+- **Medido (2026-09-22):** sobrevivem `identity` fora do padrão (`compose.js:82`), `identity` diferente do diretório (`:84`), `regime` fora de {pull, push} (`:103`), `normalize.map` ausente (`:108`), `normalize.fields` ausente ou vazio (`:111`), `normalize.categories` ausente (`:123`) e categoria sem `types[]`/`fallback` (`:127`). Sha do arquivo revertido e conferido ao fim da varredura.
+- **Por que isto importa:** o contrato do descritor é o que sustenta a promessa "origem nova entra só com arquivos novos". Regra sem caso é regra que a próxima refatoração apaga sem que nada reclame.
+- **Por que não foi resolvido junto:** acrescentar sete casos é entrega de teste, não correção de achado; e o irmão METADADOS acrescenta V3/V5 com `type`/`presence` ao MESMO arquivo, então os casos nascem lá com o contrato completo.
+- **Correção conhecida:** um caso por regra, com descritor mínimo que viola só aquela; ou um caso tabelado que percorre as 12 recusas.
+- **Critério de aceite (conferível):** re-rodar a varredura de neutralização sobre `compose.js` → **0 sobreviventes**.
+- **Gatilho:** execução do irmão `PROMPT_CTX_ADAPTADORES_EVENTOS_EXTENSIVEIS_METADADOS`.
+- **Prioridade Média.**
+- **Origem:** [PROMPT_CTX_ADAPTADORES_EVENTOS_EXTENSIVEIS_COMPOSICAO](../work/done/PROMPT_CTX_ADAPTADORES_EVENTOS_EXTENSIVEIS_COMPOSICAO.md), ETAPA 10 (finding F10-compose-cobertura).
+
+---
+
+### [rev] DT-CTX-ADAPTADORES-MECANISMO-SEM-CASO-01 — dois mecanismos da composição sem caso que os defenda
+
+- **Tipo:** Lacuna de cobertura medida por neutralização.
+- **O que acontece:** (a) `limparCache` (`scripts/gen-adapters-index.js:100`, chamado em `:116`) existe porque o gerador carrega descritores duas vezes na mesma execução do `--packaged`; sem ele o segundo passe leria o descritor do cache do Node. (b) A linha de boot `[adapters] composição: … (contrato N)` (`srv/connectors/registry.js:73`) é o elo 2 da cadeia observada no DEV.
+- **Medido (2026-09-22):** neutralizando cada um e rodando `test-adapters.js`, `test-adapters-ensaio.js` e `test-guardas-do-repo.js`, os três saem **exit 0** nos dois casos. Shas revertidos.
+- **Por que isto importa:** o cache sujo daria índice empacotado igual ao da fonte por engano — exatamente o que `--packaged` existe para negar. A linha de boot é a única evidência de que a composição aconteceu em produção.
+- **Por que não foi resolvido junto:** teste novo, não correção de achado; e o irmão METADADOS toca os dois arquivos.
+- **Correção conhecida:** (a) caso que gera o índice de uma árvore, muda um descritor **no mesmo processo** e exige que a segunda geração veja a mudança; (b) caso que compõe com um `cds.log` de mentira e exige a linha com as identidades e o contrato.
+- **Critério de aceite (conferível):** as duas neutralizações acima passam a derrubar pelo menos uma suíte.
+- **Gatilho:** execução do irmão `PROMPT_CTX_ADAPTADORES_EVENTOS_EXTENSIVEIS_METADADOS`.
+- **Prioridade Baixa.**
+- **Origem:** [PROMPT_CTX_ADAPTADORES_EVENTOS_EXTENSIVEIS_COMPOSICAO](../work/done/PROMPT_CTX_ADAPTADORES_EVENTOS_EXTENSIVEIS_COMPOSICAO.md), ETAPA 10 (finding F10-sem-discriminador).
+
+---
+
+### [rev] DT-CTX-GUARDA-IDENTIDADE-SO-LITERAL-01 — a guarda de identidade enxerga só o literal inteiro
+
+- **Tipo:** Limite conhecido de guarda textual, medido e não documentado.
+- **O que acontece:** `scripts/check-tipo-fora-do-adaptador.js` procura a identidade como palavra inteira no fonte mascarado. A identidade montada em pedaços não casa.
+- **Medido (2026-09-22):** plantando cada forma em `srv/lib/destinations.js` e rodando a guarda — literal direto **acusa**; concatenação de duas metades, template com interpolação vazia, `String.fromCharCode(65,85,68,73,84,76,79,71)` e `join` de um array de duas metades **passam**. 4 de 5 formas escapam.
+- **Por que isto importa:** a guarda sustenta P4 do PLAN ("identidade só no descritor"). Ela impede o descuido, que é o caso real; não impede a contorção. O limite precisa estar escrito para ninguém a ler como prova forte.
+- **Por que não foi resolvido junto:** fechar exige percorrer a AST em vez de texto, o que muda a natureza da guarda e do instrumento compartilhado.
+- **Correção conhecida:** análise de AST com avaliação de literais constantes; ou, mais barato, aceitar o limite e registrá-lo no cabeçalho da guarda.
+- **Critério de aceite (conferível):** as 4 formas medidas passam a ser acusadas, com caso de self-test para cada uma; **ou** a decisão explícita de manter o limite, com ele declarado no docblock da guarda e um caso que congele o comportamento.
+- **Gatilho:** primeira tentativa observada de contornar, ou a adoção de análise por AST no repositório.
+- **Prioridade Baixa.**
+- **Origem:** [PROMPT_CTX_ADAPTADORES_EVENTOS_EXTENSIVEIS_COMPOSICAO](../work/done/PROMPT_CTX_ADAPTADORES_EVENTOS_EXTENSIVEIS_COMPOSICAO.md), ETAPA 10 (finding F10-identidade-bypass).
+

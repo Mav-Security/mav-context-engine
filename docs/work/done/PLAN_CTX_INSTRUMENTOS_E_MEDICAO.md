@@ -1,7 +1,7 @@
 # PLAN — Instrumentos que discriminam e medição que não mente: sete dívidas pagas antes de retomar o motor agnóstico
 
 **TL;DR:** Antes de voltar aos PROMPTs do `PLAN_CTX_MOTOR_REGRAS_AGNOSTICO_MASTER`, pagar as dívidas que fazem cada medição futura herdar dúvida: quatro provas que hoje não discriminam (uma correção sem mutação que a defenda, duas correções da IA sem caso, uma guarda de paginação cega para dois apps, e o resíduo do ponto cego da bancada do shell) e duas fontes de dado envenenado no DEV (evento sem instante caindo em 1970, e o vigia de silêncio alarmando uma varredura que o próprio produto espaçou por crédito esgotado). Ao fim, sete dívidas saem dos registries com prova por mutação, e nenhum evento novo pode entrar sem instante.
-**Status:** Planejado
+**Status:** Executado
 **Dependências:** Nenhum PLAN aberto. Fecha `DT-CTX-INSTANTE-AUSENTE-NA-PORTA-01`, `DT-CTX-SCAN-CADENCIA-OBSERVADA-01`, `DT-CTX-ERRO-NAO-TIPADO-INDISCRIMINAVEL-01`, `DT-CTX-IA-TRES-CORRECOES-SEM-DISCRIMINADOR-01` (as partes A39 e A135), `DT-CTX-PAGING-GUARD-RECEPTOR-01` e `DT-CTX-BANCADA-RETORNO-DESCARTADO-01`. Toca `ADR-0011` §4 (degradação por crédito) sem alterá-la.
 **Escopo:** Service | Worker | Testes (backend) | Ferramentas de guarda e bancada (shell) | Docs
 **Arquivos afetados:**

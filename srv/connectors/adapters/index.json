@@ -1,0 +1,44 @@
+{
+  "contract": 1,
+  "comuns": {
+    "compose.js": "9d09489e2969f4276eacf63fde969fb37ca015a5e9eba4b9096c0b2ffbbdaef3",
+    "kit.js": "d5617e19e2281a6a94eb88ddfb04e2a9ec4e4e978f23439d5d554b5a32112e14"
+  },
+  "adapters": [
+    {
+      "dir": "AUDITLOG",
+      "identity": "AUDITLOG",
+      "regime": "pull",
+      "since": "2026-08-08",
+      "files": {
+        "adapter.js": "69c894b23a3ea24318f9b0b5055948c1c9d8123d883f795675ac4f6e107d0f40",
+        "normalize.js": "6d1ff449e18def00fe0aa4bbb8d364c3f0c485da9f6e3ddd923373819c941b00",
+        "probe.js": "dd9cc3dee965261475f162761b2ccd9517847625536c977f22067385566b9f70",
+        "reader.js": "52bc4985e704cda41d0f94bd783d88c1bece092efac725b7f0a611a257a0fded"
+      }
+    },
+    {
+      "dir": "S4_EVENTS",
+      "identity": "S4_EVENTS",
+      "regime": "push",
+      "since": "2026-08-19",
+      "files": {
+        "adapter.js": "d8c5ad3c121af3faa5b58642099024b69f6b4cd55f3440a77433e77aecef7605",
+        "normalize.js": "2fcf41cb8b6979b5a64c7d077b487d2efe2a7de00956df64d91a805d0967ea89",
+        "push.js": "5dc122b3776875617c48792a23cb395627ba991df3012a7bdb8d1f6baac09394"
+      }
+    },
+    {
+      "dir": "CF_EVENTS",
+      "identity": "CF_EVENTS",
+      "regime": "pull",
+      "since": "2026-09-02",
+      "files": {
+        "adapter.js": "e02f6a509d6f0d0357201ce5a09c8280795293bc352b52c639a8b97fee66e2ee",
+        "normalize.js": "d7ead41dc182129cd9a9e90cd607b585e6e9fc31de92fb5f26c70bc60ea29b4b",
+        "probe.js": "4bc963aba248f340d0c5d82b1c85aa2a505ee834325cc25af1dea48314374610",
+        "reader.js": "024c1dbbb028ed87a9f4d72edb5b3837ec53a41f708a7d29ad716b0d358122fc"
+      }
+    }
+  ]
+}

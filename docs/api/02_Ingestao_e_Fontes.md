@@ -47,7 +47,7 @@ Token bucket na linha da fonte: `apiBudgetTokens` decrementa **por página lida*
 
 ## 4. Vocabulário canônico de `eventType`
 
-**Contrato do produto**: regras e content packs casam ESTE vocabulário, nunca o formato cru da fonte. Fonte de verdade em código: `CANONICAL_TABLE` de [`srv/connectors/normalize.js`](../../srv/connectors/normalize.js) (o teste `test-normalize.js` valida pack×tabela). Derivação **medida** contra o Audit Log real (probe de 2026-08-08, 387 registros, us10-001):
+**Contrato do produto**: regras e content packs casam ESTE vocabulário, nunca o formato cru da fonte. Fonte de verdade em código: as fatias `categories` de cada adaptador em `srv/connectors/adapters/*/normalize.js`, compostas em `CANONICAL_TABLE` por [`srv/connectors/normalize.js`](../../srv/connectors/normalize.js) (o teste `test-normalize.js` valida pack×tabela). Derivação **medida** contra o Audit Log real (probe de 2026-08-08, 387 registros, us10-001):
 
 | Categoria da fonte | Derivação | Tipos emitidos | Fallback |
 |---|---|---|---|

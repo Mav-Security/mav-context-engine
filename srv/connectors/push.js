@@ -25,7 +25,9 @@
  * pública que o Event Mesh implementa — Abstract WebHook (handshake por
  * `OPTIONS` + `WebHook-Request-Origin`/`WebHook-Allowed-Origin`) e CloudEvents
  * 1.0 em modo structured. O que muda quando a medição existir está isolado em
- * três pontos, todos marcados com `MEDIR:` — nada além deles depende do broker.
+ * pontos marcados com `MEDIR:` — dois aqui e um em
+ * `adapters/S4_EVENTS/push.js` (o padrão do `ce.source`), que foi para lá com
+ * o contrato da porta; nada além deles depende do broker.
  */
 
 const crypto = require('node:crypto');
@@ -43,24 +45,11 @@ const SOURCES = 'mav.context.Sources';
 /** Prefixo da rota do webhook. `:subdomain` identifica o assinante; `:sourceId`, a fonte. */
 const WEBHOOK_PATH = '/ingest/em/:subdomain/:sourceId';
 
-/**
- * Registry FECHADO `connectorType → contrato da porta push` — mesmo padrão de
- * `readers.js` (pull) e `CHANNELS` (notify). Fonte push nova = entrada AQUI +
- * mapper no normalize + probe no check; o handler e o executor não são editados.
- */
-const PUSH_TYPES = Object.freeze({
-  S4_EVENTS: Object.freeze({
-    /**
-     * MEDIR: `ce.source` do S/4 é a URN do sistema emissor. Até a medição do
-     * emissor real, exige-se apenas que exista e seja uma URN plausível — o
-     * aperto do padrão é decisão de dado, não de código, e inventar um regex
-     * estreito agora recusaria eventos legítimos em silêncio.
-     */
-    sourcePattern: /^[A-Za-z0-9._:/-]{1,255}$/,
-    /** Teto de itens num lote (o broker pode entregar em lote no modo batch). */
-    maxBatch: 100,
-  }),
-});
+// Projeção `connectorType → contrato da porta que recebe`, derivada da
+// composição dos adaptadores. Porta nova entra por um diretório em
+// `adapters/` com regime de recebimento; este handler e o executor INGEST não
+// são editados.
+const { PUSH_TYPES } = require('./registry');
 
 /** Teto do corpo aceito no webhook. */
 const MAX_BODY = process.env.PUSH_MAX_BODY_BYTES || '256kb';

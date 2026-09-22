@@ -1,0 +1,219 @@
+{
+  "_comentario": "Corpus do adaptador AUDITLOG — os EXTRAS do golden da entrega E4a. Os 55 payloads reais da janela medida entram pelo harness, direto de `test/fixtures/auditlog-payloads-referencia.json`; aqui ficam as fixtures que as suítes mantêm inline e que cobrem o que aquela janela não tem: as quatro categorias do catálogo, o curinga, os dois fallbacks, `message` não-JSON e a recusa por instante ausente. Cada registro declara sua `origem`.",
+  "registros": [
+    {
+      "origem": "test/lib/test-normalize.js:25-40 (RAW_CONFIG_ROLECOLLECTION, medido na probe us10-001 2026-08-08)",
+      "raw": {
+        "message_uuid": "95c6a515-b676-4e5c-b2d2-000000000001",
+        "time": "2026-08-07T14:01:05.864Z",
+        "tenant": "tenant-uuid",
+        "org_id": "org-uuid",
+        "space_id": "",
+        "app_or_service_id": "xsuaa",
+        "als_service_id": "auditlog",
+        "format_version": "2.2",
+        "user": "client/hcp_onboarding",
+        "category": "audit.configuration",
+        "message": "{\"uuid\":\"95c6a515-b676-4e5c-b2d2-000000000001\",\"user\":\"client/hcp_onboarding\",\"time\":\"2026-08-07T14:01:05.864929Z\",\"id\":\"id-uuid\",\"success\":true,\"object\":{\"type\":\"xsrolecollection2role\",\"id\":{\"tableName\":\"xsrolecollection2role\",\"crudType\":\"CREATE\",\"rolecollection_name\":\"Subaccount Administrator\"}},\"attributes\":[{\"name\":\"operation\",\"old\":\"\",\"new\":\"CREATE\"}],\"status\":\"END\",\"category\":\"audit.configuration\",\"tenant\":\"tenant-uuid\",\"customDetails\":{}}"
+      }
+    },
+    {
+      "origem": "test/lib/test-normalize.js:42-54 (RAW_CONFIG_USER, medido)",
+      "raw": {
+        "message_uuid": "95c6a515-b676-4e5c-b2d2-000000000002",
+        "time": "2026-08-07T14:01:05.864Z",
+        "tenant": "tenant-uuid",
+        "org_id": "org-uuid",
+        "space_id": "",
+        "app_or_service_id": "xsuaa",
+        "als_service_id": "auditlog",
+        "format_version": "2.2",
+        "user": "sb-ut-clone_b6267",
+        "category": "audit.configuration",
+        "message": "{\"uuid\":\"95c6a515-b676-4e5c-b2d2-000000000002\",\"user\":\"sb-ut-clone_b6267\",\"time\":\"2026-08-07T14:17:13.207Z\",\"id\":\"id2\",\"success\":true,\"object\":{\"type\":\"users\",\"id\":{\"tableName\":\"users\",\"crudType\":\"UPDATE\"}},\"attributes\":[{\"name\":\"operation\",\"old\":\"\",\"new\":\"UPDATE\"}],\"status\":\"END\",\"category\":\"audit.configuration\",\"tenant\":\"tenant-uuid\",\"customDetails\":{}}"
+      }
+    },
+    {
+      "origem": "test/lib/test-normalize.js:56-75 (RAW_SECURITY_IDP, medido)",
+      "raw": {
+        "message_uuid": "95c6a515-b676-4e5c-b2d2-000000000003",
+        "time": "2026-08-07T14:00:48.768Z",
+        "tenant": "tenant-uuid",
+        "org_id": "",
+        "space_id": "",
+        "app_or_service_id": "xsuaa",
+        "als_service_id": "auditlog",
+        "format_version": "2.2",
+        "user": "admin",
+        "category": "audit.security-events",
+        "message": "{\"uuid\":\"95c6a515-b676-4e5c-b2d2-000000000003\",\"user\":\"admin\",\"time\":\"2026-08-07T14:00:48.768670121Z\",\"ip\":\"10.36.195.10\",\"data\":\"{\\\"version\\\":\\\"1.0\\\",\\\"user\\\":\\\"admin\\\",\\\"origin\\\":\\\"admin\\\",\\\"level\\\":\\\"INFO\\\",\\\"msgId\\\":\\\"msg-uuid\\\",\\\"msgNo\\\":1,\\\"message\\\":\\\"IdentityProviderCreatedEvent ('id=x; type=uaa'): principal=IdentityProvider{...}\\\",\\\"correlationId\\\":\\\"corr-uuid\\\"}\",\"attributes\":[],\"id\":\"id3\",\"category\":\"audit.security-events\",\"tenant\":\"tenant-uuid\",\"customDetails\":{}}"
+      }
+    },
+    {
+      "origem": "test/lib/test-normalize.js:77-92 (RAW_SECURITY_AUTH_FAIL, sintético sobre o shape medido)",
+      "raw": {
+        "message_uuid": "95c6a515-b676-4e5c-b2d2-000000000004",
+        "time": "2026-08-07T14:00:48.768Z",
+        "tenant": "tenant-uuid",
+        "org_id": "",
+        "space_id": "",
+        "app_or_service_id": "xsuaa",
+        "als_service_id": "auditlog",
+        "format_version": "2.2",
+        "user": "admin",
+        "category": "audit.security-events",
+        "message": "{\"uuid\":\"95c6a515-b676-4e5c-b2d2-000000000004\",\"user\":\"atacante@example\",\"time\":\"2026-08-07T15:00:00.000Z\",\"ip\":\"203.0.113.9\",\"data\":\"{\\\"version\\\":\\\"1.0\\\",\\\"user\\\":\\\"atacante@example\\\",\\\"origin\\\":\\\"ldap\\\",\\\"level\\\":\\\"WARN\\\",\\\"msgId\\\":\\\"m\\\",\\\"msgNo\\\":2,\\\"message\\\":\\\"UserAuthenticationFailureEvent ('user=atacante@example'): principal=...\\\",\\\"correlationId\\\":\\\"c\\\"}\",\"attributes\":[],\"id\":\"id4\",\"category\":\"audit.security-events\",\"tenant\":\"tenant-uuid\",\"customDetails\":{}}"
+      }
+    },
+    {
+      "origem": "test/lib/test-normalize.js:125 (unknownConfig — objeto fora do catálogo, fallback configuration.changed)",
+      "raw": {
+        "message_uuid": "95c6a515-b676-4e5c-b2d2-000000000002",
+        "time": "2026-08-07T14:01:05.864Z",
+        "tenant": "tenant-uuid",
+        "org_id": "org-uuid",
+        "space_id": "",
+        "app_or_service_id": "xsuaa",
+        "als_service_id": "auditlog",
+        "format_version": "2.2",
+        "user": "sb-ut-clone_b6267",
+        "category": "audit.configuration",
+        "message": "{\"object\":{\"type\":\"coisa-nova\"},\"attributes\":[]}"
+      }
+    },
+    {
+      "origem": "test/lib/test-normalize.js:127 (unknownSec — evento fora do mapa, fallback security.event)",
+      "raw": {
+        "message_uuid": "95c6a515-b676-4e5c-b2d2-000000000003",
+        "time": "2026-08-07T14:00:48.768Z",
+        "tenant": "tenant-uuid",
+        "org_id": "",
+        "space_id": "",
+        "app_or_service_id": "xsuaa",
+        "als_service_id": "auditlog",
+        "format_version": "2.2",
+        "user": "admin",
+        "category": "audit.security-events",
+        "message": "{\"data\":\"{\\\"message\\\":\\\"EventoDesconhecidoEvent (x)\\\"}\"}"
+      }
+    },
+    {
+      "origem": "test/lib/test-normalize.js:129 (da — cópia adaptada de RAW_CONFIG_USER, categoria audit.data-access)",
+      "raw": {
+        "message_uuid": "95c6a515-b676-4e5c-b2d2-000000000002",
+        "time": "2026-08-07T14:01:05.864Z",
+        "tenant": "tenant-uuid",
+        "org_id": "org-uuid",
+        "space_id": "",
+        "app_or_service_id": "xsuaa",
+        "als_service_id": "auditlog",
+        "format_version": "2.2",
+        "user": "sb-ut-clone_b6267",
+        "category": "audit.data-access",
+        "message": "{\"uuid\":\"95c6a515-b676-4e5c-b2d2-000000000002\",\"user\":\"sb-ut-clone_b6267\",\"time\":\"2026-08-07T14:17:13.207Z\",\"id\":\"id2\",\"success\":true,\"object\":{\"type\":\"users\",\"id\":{\"tableName\":\"users\",\"crudType\":\"UPDATE\"}},\"attributes\":[{\"name\":\"operation\",\"old\":\"\",\"new\":\"UPDATE\"}],\"status\":\"END\",\"category\":\"audit.configuration\",\"tenant\":\"tenant-uuid\",\"customDetails\":{}}"
+      }
+    },
+    {
+      "origem": "cópia adaptada de RAW_CONFIG_USER, categoria audit.data-modification (cobertura da 4ª categoria do catálogo)",
+      "raw": {
+        "message_uuid": "95c6a515-b676-4e5c-b2d2-000000000002",
+        "time": "2026-08-07T14:01:05.864Z",
+        "tenant": "tenant-uuid",
+        "org_id": "org-uuid",
+        "space_id": "",
+        "app_or_service_id": "xsuaa",
+        "als_service_id": "auditlog",
+        "format_version": "2.2",
+        "user": "sb-ut-clone_b6267",
+        "category": "audit.data-modification",
+        "message": "{\"uuid\":\"95c6a515-b676-4e5c-b2d2-000000000002\",\"user\":\"sb-ut-clone_b6267\",\"time\":\"2026-08-07T14:17:13.207Z\",\"id\":\"id2\",\"success\":true,\"object\":{\"type\":\"users\",\"id\":{\"tableName\":\"users\",\"crudType\":\"UPDATE\"}},\"attributes\":[{\"name\":\"operation\",\"old\":\"\",\"new\":\"UPDATE\"}],\"status\":\"END\",\"category\":\"audit.configuration\",\"tenant\":\"tenant-uuid\",\"customDetails\":{}}"
+      }
+    },
+    {
+      "origem": "test/lib/test-normalize.js:131 (alien — cópia adaptada, categoria fora do catálogo: exercita o curinga)",
+      "raw": {
+        "message_uuid": "95c6a515-b676-4e5c-b2d2-000000000002",
+        "time": "2026-08-07T14:01:05.864Z",
+        "tenant": "tenant-uuid",
+        "org_id": "org-uuid",
+        "space_id": "",
+        "app_or_service_id": "xsuaa",
+        "als_service_id": "auditlog",
+        "format_version": "2.2",
+        "user": "sb-ut-clone_b6267",
+        "category": "audit.esquisita",
+        "message": "{\"uuid\":\"95c6a515-b676-4e5c-b2d2-000000000002\",\"user\":\"sb-ut-clone_b6267\",\"time\":\"2026-08-07T14:17:13.207Z\",\"id\":\"id2\",\"success\":true,\"object\":{\"type\":\"users\",\"id\":{\"tableName\":\"users\",\"crudType\":\"UPDATE\"}},\"attributes\":[{\"name\":\"operation\",\"old\":\"\",\"new\":\"UPDATE\"}],\"status\":\"END\",\"category\":\"audit.configuration\",\"tenant\":\"tenant-uuid\",\"customDetails\":{}}"
+      }
+    },
+    {
+      "origem": "test/lib/test-normalize.js:136 (broken — cópia adaptada, message não-JSON)",
+      "raw": {
+        "message_uuid": "95c6a515-b676-4e5c-b2d2-000000000002",
+        "time": "2026-08-07T14:01:05.864Z",
+        "tenant": "tenant-uuid",
+        "org_id": "org-uuid",
+        "space_id": "",
+        "app_or_service_id": "xsuaa",
+        "als_service_id": "auditlog",
+        "format_version": "2.2",
+        "user": "sb-ut-clone_b6267",
+        "category": "audit.configuration",
+        "message": "não sou json {"
+      }
+    },
+    {
+      "origem": "cópia adaptada de RAW_CONFIG_USER SEM `time` — recusa esperada ingest_event_time_missing",
+      "raw": {
+        "message_uuid": "95c6a515-b676-4e5c-b2d2-000000000002",
+        "tenant": "tenant-uuid",
+        "org_id": "org-uuid",
+        "space_id": "",
+        "app_or_service_id": "xsuaa",
+        "als_service_id": "auditlog",
+        "format_version": "2.2",
+        "user": "sb-ut-clone_b6267",
+        "category": "audit.configuration",
+        "message": "{\"uuid\":\"95c6a515-b676-4e5c-b2d2-000000000002\",\"user\":\"sb-ut-clone_b6267\",\"time\":\"2026-08-07T14:17:13.207Z\",\"id\":\"id2\",\"success\":true,\"object\":{\"type\":\"users\",\"id\":{\"tableName\":\"users\",\"crudType\":\"UPDATE\"}},\"attributes\":[{\"name\":\"operation\",\"old\":\"\",\"new\":\"UPDATE\"}],\"status\":\"END\",\"category\":\"audit.configuration\",\"tenant\":\"tenant-uuid\",\"customDetails\":{}}"
+      }
+    },
+    {
+      "origem": "test/lib/test-rule-vocabulario.js:43-59 (rawConfig() — grant de role collection com os derivados de identidade)",
+      "raw": {
+        "category": "audit.configuration",
+        "user": "joao@mav",
+        "tenant": "t1",
+        "org_id": "o1",
+        "space_id": "s1",
+        "app_or_service_id": "xsuaa",
+        "time": "2026-08-20T00:00:00Z",
+        "message_uuid": "u1",
+        "message": "{\"object\":{\"type\":\"xs_rolecollection2user\",\"id\":{\"crudType\":\"CREATE\",\"loggedBy\":\"admin@mav\",\"operationType\":\"GRANT\",\"entity\":\"RoleCollection\",\"onBehalfOf\":\"chefe@mav\",\"user_id\":\"alvo@mav\",\"type\":\"ROLE\"}},\"status\":\"OK\",\"attributes\":[{\"name\":\"role\",\"new\":\"Admin\"}],\"success\":true}"
+      }
+    },
+    {
+      "origem": "test/lib/test-rule-vocabulario.js:43-59 (rawConfig({user:\"sb-x\"}) — conta técnica pelo padrão sb-*)",
+      "raw": {
+        "category": "audit.configuration",
+        "user": "sb-x",
+        "tenant": "t1",
+        "org_id": "o1",
+        "space_id": "s1",
+        "app_or_service_id": "xsuaa",
+        "time": "2026-08-20T00:00:00Z",
+        "message_uuid": "u1",
+        "message": "{\"object\":{\"type\":\"xs_rolecollection2user\",\"id\":{\"crudType\":\"CREATE\",\"loggedBy\":\"admin@mav\",\"operationType\":\"GRANT\",\"entity\":\"RoleCollection\",\"onBehalfOf\":\"chefe@mav\",\"user_id\":\"alvo@mav\",\"type\":\"ROLE\"}},\"status\":\"OK\",\"attributes\":[{\"name\":\"role\",\"new\":\"Admin\"}],\"success\":true}"
+      }
+    },
+    {
+      "origem": "test/lib/test-rule-vocabulario.js:60-69 (rawSec() — PrincipalAuthenticationFailure com principalRef)",
+      "raw": {
+        "category": "audit.security-events",
+        "user": "sb-x",
+        "tenant": "t1",
+        "time": "2026-08-20T00:00:00Z",
+        "message_uuid": "u2",
+        "message": "{\"ip\":\"203.0.113.9\",\"data\":\"{\\\"level\\\":\\\"warning\\\",\\\"origin\\\":\\\"accounts.sap.com\\\",\\\"message\\\":\\\"PrincipalAuthenticationFailure (principal=sb-clone-1, other)\\\"}\"}"
+      }
+    }
+  ]
+}

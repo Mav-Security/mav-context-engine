@@ -33,17 +33,33 @@ const PASTA = 'srv/connectors';
 const VERBOS = /\bmethod\s*:\s*['"](POST|PUT|PATCH|DELETE)['"]/g;
 const SDK = /\b(putStream|putObject|deleteObject|deleteObjects|copyObject|upload)\s*\(/g;
 
-/** Piso anti-vacuidade: conector nenhum lido é varredura quebrada. */
-const PISO_ARQUIVOS = 3;
+/**
+ * Piso anti-vacuidade.
+ *
+ * 20, e não 3: o corpus real tem 23 arquivos desde que cada origem ganhou
+ * diretório próprio, e um piso de 3 passaria verde com a varredura voltando a
+ * enxergar só o primeiro nível — a regressão que esta guarda acabou de
+ * corrigir. Piso que não pega a última regressão conhecida é piso decorativo.
+ */
+const PISO_ARQUIVOS = 20;
 
-function listar(raiz) {
-  const dir = path.join(raiz, PASTA);
+/**
+ * Todo `.js` sob `srv/connectors/`, RECURSIVO.
+ *
+ * Recursivo, e não "dois níveis": os LEITORES — o código que fala com o
+ * sistema do cliente, e a única razão de esta guarda existir — mudaram de
+ * lugar uma vez e podem mudar de novo. Uma varredura com profundidade fixa
+ * deixa de ver o que foi posto um nível mais fundo, e cala exatamente sobre o
+ * arquivo que mais importa.
+ */
+function listar(raiz, rel = PASTA) {
   let entradas;
-  try { entradas = fs.readdirSync(dir, { withFileTypes: true }); } catch (_e) { return []; }
-  return entradas
-    .filter((e) => e.isFile() && e.name.endsWith('.js'))
-    .map((e) => `${PASTA}/${e.name}`)
-    .sort();
+  try { entradas = fs.readdirSync(path.join(raiz, rel), { withFileTypes: true }); } catch (_e) { return []; }
+  return entradas.flatMap((e) => {
+    const filho = `${rel}/${e.name}`;
+    if (e.isDirectory()) return listar(raiz, filho);
+    return e.isFile() && e.name.endsWith('.js') ? [filho] : [];
+  }).sort();
 }
 
 /** A isenção, com motivo, na linha ou no comentário colado acima. */

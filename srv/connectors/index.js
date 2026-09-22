@@ -32,20 +32,16 @@ const retention = require('../lib/retention');
  * conector aqui quebra a suíte (TC-F7-12), em vez de virar promessa falsa no
  * wizard.
  *
- * A lista **DERIVA** do registry de leitores (`readers.js`) — não convive com
- * ele. Era esta a promessa registrada aqui desde a F4 ("quando o despacho
- * virar registry, esta lista passa a derivar de lá"), e ela está cumprida: o
- * executor SCAN não tem mais tipo literal, e fonte nova entra por UMA porta
- * (entrada em `readers.js` + mapper no normalize + probe no check).
+ * A lista **DERIVA** da composição dos adaptadores, e a ordem é a dela: a data
+ * em que cada origem entrou no produto. Era esta a promessa registrada aqui
+ * desde a F4 ("quando o despacho virar registry, esta lista passa a derivar de
+ * lá"), e ela está cumprida sem meio-termo: os dois regimes de ingestão
+ * (ADR-0017) saem do MESMO conjunto de descritores, e origem nova entra por um
+ * diretório em `adapters/` — nunca por uma lista literal a envelhecer ao lado
+ * dos consumidores.
  */
-const { READERS } = require('./readers');
-const { PUSH_TYPES } = require('./push');
-// A lista é a UNIÃO dos dois regimes de ingestão (ADR-0017): o pull entra por
-// `READERS` (quem LÊ) e o push por `PUSH_TYPES` (quem RECEBE). Continua
-// DERIVADA — nunca uma lista literal a envelhecer ao lado dos registries.
-const IMPLEMENTED_CONNECTOR_TYPES = Object.freeze([
-  ...new Set([...Object.keys(READERS), ...Object.keys(PUSH_TYPES)]),
-]);
+const { identities } = require('./registry');
+const IMPLEMENTED_CONNECTOR_TYPES = Object.freeze([...identities]);
 
 function registerAll() {
   executors.register('SCAN', (job, ctx) => scan.executor(job, ctx));

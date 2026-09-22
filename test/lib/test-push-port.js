@@ -45,7 +45,8 @@ const ROOT = path.resolve(__dirname, '../..');
 const push = require('../../srv/connectors/push.js');
 // `ingest.js` NÃO é importado aqui de propósito: o despacho do job é pelo
 // REGISTRY do worker (ver `rodarJob`), que é o caminho da produção.
-const { deriveS4EventType, S4_FALLBACK, MAPPERS } = require('../../srv/connectors/normalize.js');
+const { MAPPERS } = require('../../srv/connectors/normalize.js');
+const { deriveS4EventType, S4_FALLBACK } = require('../../srv/connectors/adapters/S4_EVENTS/normalize.js');
 const { READERS } = require('../../srv/connectors/readers.js');
 const check = require('../../srv/connectors/check.js');
 const { publishMatrixVersion } = require('../../srv/lib/pack-sync.js');

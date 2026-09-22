@@ -234,7 +234,7 @@ Expiração lógica e hash de chave não limitam, por si, o número de linhas. E
 
 ### 4.4 E4 — Extensões de origem com conformidade
 
-**Desdobramento:** `PLAN_CTX_ADAPTADORES_EVENTOS_EXTENSIVEIS.md` — ainda não criado.
+**Desdobramento:** [`PLAN_CTX_ADAPTADORES_EVENTOS_EXTENSIVEIS.md`](PLAN_CTX_ADAPTADORES_EVENTOS_EXTENSIVEIS.md) — **Planejado em 2026-09-22** (aprovado após o mapeamento dos requisitos do Sentinel); desdobra a execução em dois PROMPTs irmãos, derivados um por vez. O primeiro, [`PROMPT_CTX_ADAPTADORES_EVENTOS_EXTENSIVEIS_COMPOSICAO.md`](done/PROMPT_CTX_ADAPTADORES_EVENTOS_EXTENSIVEIS_COMPOSICAO.md) (E4a — descritor por adaptador, composição, índice gerado, fachadas, guarda de literal e ensaio sintético; equivalência byte a byte, zero mudança de contrato), foi **executado em 2026-09-22** e arquivado, com as três portas atravessadas e a cadeia observada no DEV; a conformidade do master (TC-MRA-13) está provada pelo ensaio do adaptador sintético. O segundo, METADADOS (`type`/`presence`/`when`/`producers` em `listRuleAttributes` e catálogo v3 com `available` derivado do descritor), é derivado depois de o primeiro ser arquivado.
 
 - Reunir leitor/porta, normalização, campos/derivados, probe e descoberta por adaptador; preservar pull, push e produtores internos.
 - Derivar `READERS`, `MAPPERS`, `FIELD_LISTS`, `PROBES`, `PUSH_TYPES`, categorias/eventos e informações disponíveis de onboarding. Fachadas atuais podem preservar imports existentes.
@@ -349,7 +349,7 @@ SQL é alvo de observação no HDI do tenant de teste; os PLANs executáveis con
 | E1 | [`done/PLAN_CTX_MOTOR_CONTRATO_E_DIAGNOSTICO.md`](done/PLAN_CTX_MOTOR_CONTRATO_E_DIAGNOSTICO.md) | ✅ **executada em 2026-09-16** — contrato e diagnóstico agnósticos servidos; inventário de 50 capacidades com o Portão da E2 | Revisão arquitetural | 400–700 | 4–6 |
 | E2 | [`done/PLAN_CTX_MOTOR_POLITICAS_E_SIMULACAO.md`](done/PLAN_CTX_MOTOR_POLITICAS_E_SIMULACAO.md) | ✅ **executada em 2026-09-16** — supressão por atributos com estado próprio e limpeza pela retenção; política efetiva com origem; simulação em dois contextos. 25 casos TC-POL, 12 mutações, oito elos no HANA | E1 | 600–900 | 6–10 |
 | E3 | [`PLAN_CTX_REGRAS_AUTORIA_COMPLETA.md`](PLAN_CTX_REGRAS_AUTORIA_COMPLETA.md) | 📝 **PLAN criado em 2026-09-16 (Planejamento)** — editor M4 completo no `ctx-rules`; vínculos, política efetiva e simulação de matriz no `ctx-matrices`; guarda da TC-MRA-21 no shell; incremento aditivo em `ruleDslCapabilities` (forma do valor por operador) | E1/E2 | ~2.200 no detalhamento (o PLAN desdobra em E3a ≈650 · E3b ≈950 · E3c ≈600) | 7–12 |
-| E4 | `PLAN_CTX_ADAPTADORES_EVENTOS_EXTENSIVEIS.md` | Extensão coesa e conformidade | E1 | 500–800, além de código realocado | 5–8 |
+| E4 | [`PLAN_CTX_ADAPTADORES_EVENTOS_EXTENSIVEIS.md`](PLAN_CTX_ADAPTADORES_EVENTOS_EXTENSIVEIS.md) | 📝 **Planejado em 2026-09-22** — extensão coesa e conformidade; dois PROMPTs irmãos: COMPOSICAO derivado em 2026-09-22 (não executado), METADADOS por derivar | E1 | 500–800, além de código realocado | 5–8 |
 | E5 | `PLAN_CTX_CATALOGO_REGRAS_COMPARTILHADO.md` | Fonte comum e paridade de conteúdo | E2/E4 | 400–700, além de conteúdo | 4–7 |
 
 **Prioridade:** E1 → E2 → E3. E4 pode avançar após E1 sem ser pré-requisito do editor; E5 fecha integração do conteúdo. Dependência técnica não autoriza delegação de agentes.

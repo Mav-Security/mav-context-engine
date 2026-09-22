@@ -27,7 +27,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 const {
-  MAPPERS, NORMALIZED_FIELDS, S4_FIELDS, FIELD_LISTS, CANONICAL_TABLE,
+  MAPPERS, FIELD_LISTS, CANONICAL_TABLE,
 } = require('../../srv/connectors/normalize.js');
 const { listAttributes, catalogFields } = require('../../srv/lib/rule-attributes.js');
 const { evaluateWhen } = require('../../srv/lib/rule-evaluator.js');
@@ -187,7 +187,7 @@ check('TC-VOC-6: prefixo do JSON antigo intacto nos dois mappers (M-VOC-3)', () 
   // E as 12 chaves antigas continuam sendo as 12 PRIMEIRAS entradas da lista.
   const ANTIGAS = ['eventType', 'category', 'actorId', 'tenant', 'orgId', 'spaceId',
     'appOrServiceId', 'objectType', 'crudType', 'eventName', 'ip', 'success'];
-  assert.deepStrictEqual(NORMALIZED_FIELDS.slice(0, 12).map((f) => f.key), ANTIGAS,
+  assert.deepStrictEqual(FIELD_LISTS.AUDITLOG.slice(0, 12).map((f) => f.key), ANTIGAS,
     'entrada nova foi inserida no meio da lista — append-only quebrado');
 });
 
@@ -274,7 +274,7 @@ check('TC-VOC-8: chave pessoal no catálogo exige anotação de dado pessoal no 
 // TC-VOC-9 — a porta push segue o regime de lista
 // ═══════════════════════════════════════════════════════════════════════════
 check('TC-VOC-9: mapS4Event produz ⊆ S4_FIELDS e mantém o contrato de ausência', () => {
-  const chavesS4 = new Set(S4_FIELDS.map((f) => f.key));
+  const chavesS4 = new Set(FIELD_LISTS.S4_EVENTS.map((f) => f.key));
   const completo = norm(MAPPERS.S4_EVENTS(ceS4));
   for (const k of Object.keys(completo)) assert.ok(chavesS4.has(k), `'${k}' fora de S4_FIELDS`);
 

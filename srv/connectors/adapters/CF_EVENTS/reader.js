@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * cf-events.js — leitor dos audit events do Cloud Foundry (conector `CF_EVENTS`).
+ * CF_EVENTS/reader.js — leitor dos audit events do Cloud Foundry.
  *
  * Adaptado do conector operado em produção no Sentinel (harvest §1.5-① do
  * master; `sentinel/srv/lib/connectors/cf-events-connector.js`), com as
@@ -9,7 +9,7 @@
  * NÃO são herdadas (PLAN §0.1):
  *   - teto de páginas atingido COM página pendente **LANÇA** `CONNECTOR_MAX_PAGES`
  *     (lá retornava normal, e o cursor avançaria sobre janela incompleta —
- *     post-mortem DET-3/F-5, o mesmo desenho de `auditlog.js:142-150`);
+ *     post-mortem DET-3/F-5, o mesmo desenho do leitor do AUDITLOG);
  *   - `next.href` imparseável **LANÇA** (lá um catch vazio encerrava o loop em
  *     silêncio, dando a janela como completa sem estar);
  *   - orçamento por página (lição L7) e destination resolvida FORA (ponto único
@@ -43,8 +43,8 @@
  */
 
 const { executeHttpRequest } = require('@sap-cloud-sdk/http-client');
-const { CONNECTOR_HTTP_TIMEOUT_MS, additionalProperties } = require('../lib/destinations');
-const { asError, destinationMissingProperty } = require('../lib/errors');
+const { CONNECTOR_HTTP_TIMEOUT_MS, additionalProperties } = require('../../../lib/destinations');
+const { asError, destinationMissingProperty } = require('../../../lib/errors');
 
 const cds = require('@sap/cds');
 const LOG = cds.log('cf-events');
