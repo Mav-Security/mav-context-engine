@@ -5,15 +5,23 @@
  *
  * Lê o índice GERADO (`adapters/index.json`), carrega o descritor de cada
  * diretório que ele lista, compõe e expõe os registros que `readers.js`,
- * `normalize.js`, `check.js`, `push.js` e `index.js` projetam. Nenhum
- * consumidor fora de `srv/connectors/` importa este módulo: eles continuam
- * falando com as fachadas, e é isso que mantém a entrega sem quebra.
+ * `normalize.js`, `check.js`, `push.js` e `index.js` projetam.
+ *
+ * Fora de `srv/connectors/`, só `srv/lib/system-types.js` importa este módulo
+ * — o catálogo de tipos deriva a oferta do que a composição carregou, e a
+ * fachada `index.js` não serve para isso porque requer `pack-sync`, que requer
+ * `content-packs`, que requer o próprio `system-types`: o ciclo entregaria um
+ * módulo pela metade. Todos os demais consumidores continuam falando com as
+ * fachadas, e é isso que mantém a entrega sem quebra.
  *
  * POR QUE PELO ÍNDICE, E NÃO VARRENDO O DIRETÓRIO: a ordem da composição é a
  * ordem do catálogo de atributos que a API publica, e varredura dá a ordem do
  * filesystem. O índice materializa a ordem por `since` — a data em que cada
  * origem entrou no produto — e o `--check` do build recusa índice defasado
  * ANTES do deploy, que é o único momento em que isso ainda é barato.
+ *
+ * O contrato do descritor e o caminho de uma origem nova estão em
+ * `docs/architecture/adaptadores-de-eventos.md`.
  */
 
 const path = require('node:path');

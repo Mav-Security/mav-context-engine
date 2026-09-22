@@ -16,14 +16,14 @@ Severidades: `🔴 Alta` · `🟠 Média` · `🟢 Baixa` · `⚪ n/d`. Áreas e
 
 ---
 
-## 1. ✅ Acionável agora — 68 DTs
+## 1. ✅ Acionável agora — 66 DTs
 
 > Estas são de quem chega: nenhuma depende de decisão de terceiro nem de evento futuro. Ordenar da mais crítica para a menos.
 
 | DT | Sev | § | Área | Descrição |
 |---|---|---|---|---|
 | DT-CTX-RULES-CARGA-CONCORRENTE-01 | 🔴 Alta | [§tela](DIVIDA_TECNICA_CONSOLIDADA.md#tela-dt-ctx-rules-carga-concorrente-01--publicar-ou-excluir-pode-agir-sobre-outra-regra) | Frontend / ctx-rules | `_load()` não carrega marca de geração: navegar de A para B com rede lenta deixa duas cargas em voo e a última a chegar vence, podendo ser a de A. A confirmação de excluir nomeia o que está no modelo e a chamada usa `_ruleId` — a tela pergunta por A e o servidor apaga B. Achado na revisão adversarial de 2026-09-18; **pré-existente** |
-| DT-CTX-VOCABULARIO-POR-CONECTOR-01 | 🟠 Média | [§27](DIVIDA_TECNICA_CONSOLIDADA.md#27--compatibilidade-do-catálogo-sentinel) | Adaptadores / conteúdo | O mapper CF não produz `isSystemUser`; falta enriquecimento para a variante e diagnóstico da cobertura de dados. Resolver por contrato/conformidade do produtor e simulação contextual, mantendo o motor agnóstico. Master E1/E4/E5 proposto. |
+| DT-CTX-VOCABULARIO-POR-CONECTOR-01 ⚠️ PARCIAL | 🟠 Média | [§27](DIVIDA_TECNICA_CONSOLIDADA.md#27--compatibilidade-do-catálogo-sentinel) | Adaptadores / conteúdo | Contrato do produtor e presença por adaptador fecharam na E4b (RESOLVIDA §60). Sobra o **enriquecimento**: o mapper do CF não emite `isSystemUser`, então regra portada que distinga ação humana de rotina técnica compila e nunca casa nessa origem; e faltam as fixtures de derivados. Encaminhado à E5 |
 | DT-CTX-PACK-REGRA-SEM-EVIDENCIA-service-binding-created | 🟠 Média | [§25](DIVIDA_TECNICA_CONSOLIDADA.md#25--m6-packs-de-audit-log-por-área-prompt_ctx_packs_auditlog_por_area) | Conteúdo / packs | A detecção do catálogo de referência ficou fora do pack de SECURITY por falta de registro cru no DEV (portão fechado pela sonda em 2026-09-11); gatilho: a sonda `--gates` medir o portão com `RAW` |
 | DT-CTX-PACK-REGRA-SEM-EVIDENCIA-service-binding-deleted | 🟠 Média | [§25](DIVIDA_TECNICA_CONSOLIDADA.md#25--m6-packs-de-audit-log-por-área-prompt_ctx_packs_auditlog_por_area) | Conteúdo / packs | A detecção do catálogo de referência ficou fora do pack de SECURITY por falta de registro cru no DEV (portão fechado pela sonda em 2026-09-11); gatilho: a sonda `--gates` medir o portão com `RAW` |
 | DT-CTX-PACK-REGRA-SEM-EVIDENCIA-plat-saas-subscription-created | 🟠 Média | [§25](DIVIDA_TECNICA_CONSOLIDADA.md#25--m6-packs-de-audit-log-por-área-prompt_ctx_packs_auditlog_por_area) | Conteúdo / packs | A detecção do catálogo de referência ficou fora do pack de BASIS por falta de registro cru no DEV (portão fechado pela sonda em 2026-09-11); gatilho: a sonda `--gates` medir o portão com `RAW` |
@@ -87,8 +87,6 @@ Severidades: `🔴 Alta` · `🟠 Média` · `🟢 Baixa` · `⚪ n/d`. Áreas e
 | DT-CTX-SONDA-INS-RESIDUO-01 | 🟢 Baixa | [§31](DIVIDA_TECNICA_CONSOLIDADA.md#31--instrumentos-e-medição-prompt_ctx_instrumentos_e_medicao) | Resíduo no DEV | A fonte push de sondagem do elo 4 e o evento de teste ficaram no tenant, desabilitados; apagar pela tela do `ctx-sources` |
 | DT-CTX-REGRA-V1-CAMPO-FORA-DO-VOCABULARIO-01 | 🟠 Média | [§32](DIVIDA_TECNICA_CONSOLIDADA.md#32--composição-dos-adaptadores-de-eventos-prompt_ctx_adaptadores_eventos_extensiveis_composicao) | Motor / validação | O modo v1 (`field`/`operator`) não confere o campo contra o vocabulário — só o modo árvore confere; regra com campo inexistente instala, publica e nunca casa |
 | DT-CTX-MASCARA-GUARDA-CEGA-APOS-DIVISAO-01 | 🔴 Alta | [§32](DIVIDA_TECNICA_CONSOLIDADA.md#32--composição-dos-adaptadores-de-eventos-prompt_ctx_adaptadores_eventos_extensiveis_composicao) | Guardas / instrumento | O mascarador comum das 7 guardas lê `/` depois de número, MAIÚSCULA, `)` ou `]` como abertura de regex e apaga o resto da linha: 4 das 6 formas de divisão cegam, 25 linhas de código vivo em 206 arquivos |
-| DT-CTX-CONTRATO-ADAPTADOR-SEM-CASO-01 | 🟠 Média | [§32](DIVIDA_TECNICA_CONSOLIDADA.md#32--composição-dos-adaptadores-de-eventos-prompt_ctx_adaptadores_eventos_extensiveis_composicao) | Adaptadores / cobertura | 7 das 12 recusas de uma linha do compositor sobrevivem à neutralização com a suíte verde — sete regras do contrato de adaptador são deletáveis sem que nada reclame |
-| DT-CTX-ADAPTADORES-MECANISMO-SEM-CASO-01 | 🟢 Baixa | [§32](DIVIDA_TECNICA_CONSOLIDADA.md#32--composição-dos-adaptadores-de-eventos-prompt_ctx_adaptadores_eventos_extensiveis_composicao) | Adaptadores / cobertura | `limparCache` do gerador e a linha de boot `[adapters] composição:` sobrevivem à neutralização com as três suítes verdes |
 | DT-CTX-GUARDA-IDENTIDADE-SO-LITERAL-01 | 🟢 Baixa | [§32](DIVIDA_TECNICA_CONSOLIDADA.md#32--composição-dos-adaptadores-de-eventos-prompt_ctx_adaptadores_eventos_extensiveis_composicao) | Guardas / limite | `check-tipo-fora-do-adaptador` casa só o literal inteiro: concatenação, template, `fromCharCode` e `join` passam (4 de 5 formas medidas) |
 
 ---

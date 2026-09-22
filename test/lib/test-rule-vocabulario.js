@@ -229,7 +229,7 @@ check('TC-VOC-7: catálogo cobre todo mapper, sem ponto, sem metadado divergente
     // com a PRIMEIRA ocorrência, então divergência aqui significa (a) texto que
     // nunca chega à API — metadado morto — e (b) porta de entrada para a mesma
     // chave passar a significar coisas diferentes em portas diferentes.
-    for (const campo of ['label', 'description', 'example']) {
+    for (const campo of ['label', 'description', 'example', 'type']) {
       assert.strictEqual(JSON.stringify(f[campo]), JSON.stringify(primeira[campo]),
         `chave '${f.key}' diverge em '${campo}' entre portas — mesma chave, mesmo significado (use a definição compartilhada)`);
     }
@@ -311,10 +311,17 @@ check('TC-VOC-10: listAttributes projeta 40 entradas, bilíngues, com shape deli
     // aparece neste diff, nunca por acidente. `personalData` entrou na E1
     // (PLAN_CTX_MOTOR_CONTRATO_E_DIAGNOSTICO §3.6) porque ganhou consumidor —
     // a autoria marca o atributo e o diagnóstico decide com ele o que mostrar.
-    // `pick` continua FORA: é a função de extração, não metadado.
+    // `type` e `producers` entraram na E4b pela mesma razão: a autoria escolhe
+    // o operador pela natureza do valor e filtra o picker por origem, e sem
+    // eles a tela voltaria a manter lista própria. `pick` continua FORA: é a
+    // função de extração, não metadado.
     assert.deepStrictEqual(Object.keys(a).sort(),
-      ['description', 'example', 'key', 'label', 'personalData', 'values'],
+      ['description', 'example', 'key', 'label', 'personalData', 'producers', 'type', 'values'],
       `a projeção de '${a.key}' mudou de shape`);
+    // As duas chaves novas nunca saem vazias: natureza declarada e ao menos um
+    // produtor, que é quem a emite.
+    assert.ok(typeof a.type === 'string' && a.type, `'${a.key}' publicou sem a natureza do valor`);
+    assert.ok(Array.isArray(a.producers) && a.producers.length >= 1, `'${a.key}' publicou sem quem o produz`);
     assert.ok(a.label && a.description, `'${a.key}' sem texto em pt`);
     // Booleano SEMPRE — o registry só carrega a flag quando é verdadeira, e um
     // `undefined` faria a tela confundir "não declarado" com "não é pessoal".

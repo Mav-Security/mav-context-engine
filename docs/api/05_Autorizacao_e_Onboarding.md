@@ -74,16 +74,18 @@ Conteúdo **do produto** (não do tenant): que fontes cada tipo de sistema ofere
 
 | Valor | Significado | O cliente pode criar a fonte? |
 |---|---|---|
-| `available` | O conector existe no produto | **Sim** |
-| `planned` | O conector ainda não existe | **Não** — a criação é recusada com `422 connector_not_available`. Desde 2026-08-10 a entrada **não aparece** na superfície do produto (o campo continua no dado; quem esconde é a UI — adendo do [ADR-0027](../architecture/adr/ADR-0027-sistemas-como-ancora-de-fontes.md)) |
+| `available` | **Derivado**: existe adaptador para aquele `connectorType` no produto, e é do descritor dele que vêm o nome, o que a origem captura, o guia e a receita. O arquivo do catálogo não escreve esse valor | **Sim** |
+| `planned` | **Escrito** no arquivo, e o único valor que ele escreve. O conector ainda não existe | **Não** — a criação é recusada com `422 connector_not_available`. Desde 2026-08-10 a entrada **não aparece** na superfície do produto (o campo continua no dado; quem esconde é a UI — adendo do [ADR-0027](../architecture/adr/ADR-0027-sistemas-como-ancora-de-fontes.md)) |
 
-Uma entrada `available` sem conector correspondente **quebra a suíte** (verificação estrutural) — o catálogo não pode prometer o que o produto não entrega.
+Desde o catálogo v3.0.0 o arquivo diz **quem oferece o quê**, e a entrada de uma origem já implementada se reduz ao `connectorType`. Três coisas **quebram a suíte** (verificação estrutural), e cada uma corresponde a uma forma de o catálogo mentir: entrada de origem implementada que carregue texto ou `availability` (duas sedes para a mesma frase — é a divergência entre elas que aparece na tela do cliente); entrada sem adaptador que não se declare `planned` (promessa sem conector, que o wizard ofereceria como clicável); e `availability` escrita com qualquer valor que não seja `planned`. Para a resposta da API nada disso muda: o shape e o conteúdo são os mesmos de antes.
 
 `destinationRecipe` vem **serializado como string JSON** (o CDS não tem tipo aberto); parse no cliente.
 
 ### 2.1 O texto sai no idioma do request
 
 `name`, `description`, `captures` e as **instruções** da receita (`URL`, `_hint`) são resolvidos pelo `Accept-Language` da requisição, com a mesma regra do [contrato de erro §4](00_Contrato_de_Erro.md): allowlist `{pt, en}` e fallback **explícito** para `pt`. Locale não suportado (`ja-JP`) responde em português.
+
+A regra vale igual para os dois lados da sede: o texto de uma origem implementada vem do descritor do adaptador e é resolvido aqui, do mesmo jeito; o da entrada `planned` vem do arquivo. Quem cobra a paridade dos idiomas muda de lugar junto com o texto — para a origem implementada é a composição dos adaptadores, que recusa antes de o serviço subir.
 
 Isto **não é opcional para o cliente**: o catálogo é conteúdo do servidor, e a UI só traduz o que está nos bundles dela — um app que não carimbe o header exibe o catálogo em português no meio de uma tela em inglês (defeito medido em 2026-08-10 no assistente de onboarding, que usa `fetch` em vez de `ODataModel` e por isso mandava o `Accept-Language` do navegador, não o idioma escolhido pelo usuário).
 

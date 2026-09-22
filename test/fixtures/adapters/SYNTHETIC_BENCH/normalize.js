@@ -32,7 +32,11 @@ const fields = [
     label: { pt: 'Campo da bancada', en: 'Bench field' },
     description: { pt: 'Atributo que só a origem sintética produz.', en: 'Attribute only the synthetic source produces.' },
     example: 'valor-da-bancada',
-    pick: ({ raw }) => raw.field,
+    type: 'text',
+    // Sempre: o `pick` tem valor de reserva, então não há registro em que a
+    // chave falte. É o que torna a evidência do ensaio discriminante.
+    presence: 'always',
+    pick: ({ raw }) => String(raw.field ?? 'sem-valor'),
   },
   {
     key: 'synthEmail',
@@ -40,6 +44,8 @@ const fields = [
     description: { pt: 'Dado pessoal declarado pela origem sintética.', en: 'Personal data declared by the synthetic source.' },
     example: 'pessoa@exemplo.test',
     personalData: true,
+    type: 'text',
+    presence: 'conditional',
     pick: ({ raw }) => raw.email,
   },
 ];

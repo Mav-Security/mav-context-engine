@@ -58,6 +58,12 @@ function colher(raizDaCopia) {
     synthEmailPessoal: !!(porChave.synthEmail && porChave.synthEmail.personalData),
     eventTypeUmaVez: catalogo.filter((a) => a.key === 'eventType').length,
     total: catalogo.length,
+    // Os metadados que a E4b publica: a natureza do valor e quem o produz. A
+    // chave nova tem de chegar com os dois, e a compartilhada tem de ganhar um
+    // produtor a mais sem duplicar a entrada.
+    synthFieldType: porChave.synthField && porChave.synthField.type,
+    synthFieldProducers: porChave.synthField && porChave.synthField.producers,
+    eventTypeProdutores: porChave.eventType.producers.length,
   };
 
   // (4) a redação de dado pessoal conhece a chave nova
@@ -81,14 +87,16 @@ function colher(raizDaCopia) {
   try { packs.assertValid(pack); e6 = { aceito: true, erro: null }; }
   catch (err) { e6 = { aceito: false, erro: err.code || err.message }; }
 
-  // (7) o catálogo de TIPOS DE SISTEMA continua sendo a sede da oferta nesta
-  //     entrega: a origem nova é composta, mas não é ofertada até alguém a
-  //     citar no catálogo. A evidência registra o que É, não o que se queria.
+  // (7) o catálogo de TIPOS DE SISTEMA é a sede da OFERTA: a suíte acrescentou
+  //     `{ "connectorType": "<id>" }` ao catálogo DA CÓPIA — dado, não código —
+  //     e a origem nova passa a ser ofertada com a disponibilidade e o texto
+  //     vindos do descritor dela, sem que nada em `srv/` mude.
   const systemTypes = req('lib/system-types.js');
   const e7 = {
     conhecido: systemTypes.knownConnectorTypes().includes(ID),
     disponivel: systemTypes.isAvailable(ID),
     semViolacao: systemTypes.assertCatalogConsistent(connectors.IMPLEMENTED_CONNECTOR_TYPES).length === 0,
+    entrada: (systemTypes.listTypes('en').find((t) => t.type === 'OTHER') || { sources: [] }).sources[0] || null,
   };
 
   // (8) a verificação de destination atravessa as três camadas com a prova nova

@@ -18,7 +18,7 @@
  */
 
 const { ingestUnknownConnector, asError } = require('../lib/errors');
-const { MAPPERS, FIELD_LISTS, CANONICAL_TABLE } = require('./registry');
+const { MAPPERS, FIELD_LISTS, CANONICAL_TABLE, producersOf } = require('./registry');
 // Consumidores fora dos adaptadores: `watchdog.js` (hash do evento sintético)
 // e a suíte de normalização.
 const { stableStringify } = require('./adapters/kit');
@@ -57,4 +57,7 @@ module.exports = {
   FIELD_LISTS,
   SYNTHETIC_EVENT_TYPES,
   stableStringify,
+  // Consumidor: `srv/lib/rule-attributes.js`, que publica por entrada do
+  // catálogo quem emite a chave e com que alcance.
+  producersOf,
 };

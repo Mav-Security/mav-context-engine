@@ -86,6 +86,13 @@ function arquivosDe(dir, prefixo = '') {
       golden.copiarArvore(FIXTURE, path.join(tmp, 'srv/connectors/adapters', ID));
       fs.copyFileSync(path.join(FIXTURE, 'pack-sintetico.json'), path.join(tmp, 'pack-sintetico.json'));
       fs.rmSync(path.join(tmp, 'srv/connectors/adapters', ID, 'pack-sintetico.json'), { force: true });
+      // 2b. a OFERTA é dado do catálogo, não código: a origem nova é citada
+      //     sob o tipo aberto, com a entrada reduzida que o catálogo v3 usa.
+      //     Nenhuma linha de `srv/` muda por causa disso.
+      const arquivoCatalogo = path.join(tmp, 'srv/catalog/system-types.v1.json');
+      const catalogoDaCopia = JSON.parse(fs.readFileSync(arquivoCatalogo, 'utf8'));
+      catalogoDaCopia.types.find((t) => t.type === 'OTHER').sources.push({ connectorType: ID });
+      fs.writeFileSync(arquivoCatalogo, JSON.stringify(catalogoDaCopia, null, 2) + '\n', 'utf8');
       // 3. o índice é regerado NA CÓPIA, pelo COMANDO que uma origem nova roda
       //    (`npm run gen:adapters`), e num processo com `NODE_PATH`: a cópia
       //    vive fora da árvore e os leitores precisam do SDK para carregar.
@@ -128,6 +135,11 @@ function arquivosDe(dir, prefixo = '') {
       assert.ok(ev.e3.synthEmailPessoal, 'a chave de dado pessoal da origem nova não chegou marcada');
       assert.strictEqual(ev.e3.eventTypeUmaVez, 1, 'a chave compartilhada foi publicada duas vezes');
       assert.strictEqual(ev.e3.total, 42, 'o catálogo deveria ter as 40 chaves de hoje + as 2 da origem nova');
+      // Os metadados da E4b chegam pela origem nova sem ninguém os cadastrar.
+      assert.strictEqual(ev.e3.synthFieldType, 'text', 'a chave nova chegou sem a natureza do valor');
+      assert.deepStrictEqual(ev.e3.synthFieldProducers, [{ connectorType: ID, presence: 'always', categories: [] }],
+        'o catálogo não publicou quem produz a chave nova, ou publicou errado');
+      assert.strictEqual(ev.e3.eventTypeProdutores, 4, 'a chave compartilhada devia ganhar um quarto produtor');
       // (4) dado pessoal
       assert.ok(ev.e4.declarada, 'a redação não conhece a chave pessoal da origem nova');
       assert.ok(ev.e4.mascarou, 'o valor pessoal da origem nova saiu em claro');
@@ -135,10 +147,17 @@ function arquivosDe(dir, prefixo = '') {
       assert.ok(ev.e5.noCatalogo, 'o planejador de análise não enxerga a chave nova');
       // (6) validador de conteúdo
       assert.ok(ev.e6.aceito, `o validador de conteúdo recusou o pack na cópia: ${ev.e6.erro}`);
-      // (7) o catálogo de tipos continua sendo a sede da OFERTA
-      assert.strictEqual(ev.e7.conhecido, false, 'o catálogo de tipos passou a conhecer a origem sem ninguém a ofertar');
-      assert.strictEqual(ev.e7.disponivel, false);
-      assert.ok(ev.e7.semViolacao, 'a consistência do catálogo quebrou com a origem nova composta');
+      // (7) ofertada por DADO, com o texto vindo do descritor
+      assert.strictEqual(ev.e7.conhecido, true, 'o catálogo não reconheceu a origem citada');
+      assert.strictEqual(ev.e7.disponivel, true, 'a origem citada e composta não saiu disponível');
+      assert.ok(ev.e7.semViolacao, 'a consistência do catálogo quebrou com a origem nova ofertada');
+      assert.ok(ev.e7.entrada, 'a entrada da origem nova não apareceu no catálogo servido');
+      assert.strictEqual(ev.e7.entrada.connectorType, ID);
+      assert.strictEqual(ev.e7.entrada.availability, 'available', 'a disponibilidade não foi derivada do descritor');
+      assert.strictEqual(ev.e7.entrada.name, 'Synthetic bench', 'o nome não veio do descritor');
+      assert.strictEqual(ev.e7.entrada.captures, 'Conformance bench events.', 'o que a origem captura não veio do descritor');
+      assert.match(String(ev.e7.entrada.destinationRecipe), /"MAV\.connectorType":"SYNTHETIC_BENCH"/,
+        'a receita servida não é a do descritor da origem nova');
       // (8) verificação de destination — as três camadas, com a prova nova
       assert.strictEqual(ev.e8.ok, true, `a verificação não passou: stage ${ev.e8.stage} code ${ev.e8.code}`);
       assert.strictEqual(ev.e8.stage, 'CREDENTIAL');
@@ -154,7 +173,11 @@ function arquivosDe(dir, prefixo = '') {
       for (const rel of originais) {
         const naCopia = path.join(tmp, 'srv', rel);
         assert.ok(fs.existsSync(naCopia), `a cópia perdeu ${rel}`);
-        if (rel === 'connectors/adapters/index.json') continue;   // regerado de propósito
+        // Duas exceções, e só duas: o índice, regerado pelo comando real, e o
+        // catálogo de tipos, onde a suíte acrescentou a OFERTA da origem nova.
+        // As duas são dado; o que se está provando é que nenhum CÓDIGO mudou.
+        if (rel === 'connectors/adapters/index.json') continue;
+        if (rel === 'catalog/system-types.v1.json') continue;
         assert.strictEqual(sha(naCopia), sha(path.join(ROOT, 'srv', rel)), `a cópia de ${rel} foi alterada — o ensaio remendou o produto`);
         conferidos += 1;
       }

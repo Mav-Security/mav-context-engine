@@ -64,18 +64,18 @@ Quando uma DT é **resolvida**:
 
 | [§30](#30--apuração-transversal-de-consumo-prompt_ctx_medicao_transversal) | Apuração transversal de consumo (PROMPT_CTX_MEDICAO_TRANSVERSAL) | ativa | 3 |
 | [§31](#31--instrumentos-e-medição-prompt_ctx_instrumentos_e_medicao) | Instrumentos e medição (PROMPT_CTX_INSTRUMENTOS_E_MEDICAO) | ativa | 7 |
-| [§32](#32--composição-dos-adaptadores-de-eventos-prompt_ctx_adaptadores_eventos_extensiveis_composicao) | Composição dos adaptadores de eventos (PROMPT_CTX_ADAPTADORES_EVENTOS_EXTENSIVEIS_COMPOSICAO) | ativa | 5 |
+| [§32](#32--composição-dos-adaptadores-de-eventos-prompt_ctx_adaptadores_eventos_extensiveis_composicao) | Composição dos adaptadores de eventos (PROMPT_CTX_ADAPTADORES_EVENTOS_EXTENSIVEIS_COMPOSICAO) | ativa | 3 |
 
-**Total: 71 DTs ativas** nas seções acima. Este número é **conferível**, e as três contagens têm de fechar entre si:
+**Total: 69 DTs ativas** nas seções acima. Este número é **conferível**, e as três contagens têm de fechar entre si:
 
 ```bash
-grep -c "^### " docs/debt/DIVIDA_TECNICA_CONSOLIDADA.md          # 71 — o corpo
-awk '/^## 1\./{f=1;next} /^## 2\./{f=0} f&&/^\| DT-/{n++} END{print n}' docs/debt/DIVIDAS_PENDENTES.md   # 68 — acionáveis
+grep -c "^### " docs/debt/DIVIDA_TECNICA_CONSOLIDADA.md          # 69 — o corpo
+awk '/^## 1\./{f=1;next} /^## 2\./{f=0} f&&/^\| DT-/{n++} END{print n}' docs/debt/DIVIDAS_PENDENTES.md   # 66 — acionáveis
 awk '/^## 2\./{f=1;next} /^## 3\./{f=0} f&&/^\| DT-/{n++} END{print n}' docs/debt/DIVIDAS_PENDENTES.md   #  0 — aguardando decisão
 grep -c "^| DT-" docs/debt/DIVIDAS_REPRESADAS.md                 #  3 — represadas
 ```
 
-**68 + 0 + 3 = 71.** Uma diferença aqui significa DT em registry só, e é isso que faz uma dívida sumir sem ser resolvida. As seções vazias (`§7`, `§10`, `§13`, `§14`, `§15`, `§18`) ficam listadas com **0** porque a origem existe e é referenciada pela RESOLVIDA; uma origem sem seção nenhuma sai da tabela.
+**66 + 0 + 3 = 69.** Uma diferença aqui significa DT em registry só, e é isso que faz uma dívida sumir sem ser resolvida. As seções vazias (`§7`, `§10`, `§13`, `§14`, `§15`, `§18`) ficam listadas com **0** porque a origem existe e é referenciada pela RESOLVIDA; uma origem sem seção nenhuma sai da tabela.
 
 ## §2 — F1 / SaaS multitenant (PROMPT_CTX_SAAS_MTXS)
 
@@ -745,19 +745,17 @@ Entrega de 2026-09-10: `Rules.connectorType` passou a ser a sede canônica da af
 - **Origem:** PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO, achado A79; medição na onda 3.3 do PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO; reduzida ao resíduo por [PROMPT_CTX_INSTRUMENTOS_E_MEDICAO](../work/done/PROMPT_CTX_INSTRUMENTOS_E_MEDICAO.md) (2026-09-21).
 ## §27 — Compatibilidade do catálogo SENTINEL
 
-### DT-CTX-VOCABULARIO-POR-CONECTOR-01 — conformidade do produtor e diagnóstico de dados para regras importadas
+### DT-CTX-VOCABULARIO-POR-CONECTOR-01 ⚠️ PARCIAL — enriquecimento de derivados por origem
 
-- **Tipo:** lacuna de enriquecimento/conformidade do adaptador e de diagnóstico de conteúdo, identificada na análise de 2026-09-16. O ID é preservado; sua resolução não exige tornar o motor dependente da fonte.
-- **Evidência:** `srv/lib/rule-attributes.js` gera a união de `FIELD_LISTS`; `srv/service.js` passa as chaves dessa união para `compile`. O campo `isSystemUser` pertence a AUDITLOG, mas não a `CF_FIELDS` em `srv/connectors/normalize.js`. A regra `ACCESS_PRINCIPAL_GRANT/CF_EVENTS` do SENTINEL compila com esse catálogo e retorna `false` para a concessão humana sintética que retorna `true` após o enriquecimento do SENTINEL.
-- **Reprodução:** `node docs/work/anexos/PLAN_CTX_MOTOR_REGRAS_AGNOSTICO_MASTER/medir.cjs`; [sondas.json](../work/anexos/PLAN_CTX_MOTOR_REGRAS_AGNOSTICO_MASTER/sondas.json), objeto `cf`: `compiledByCTX="ok"`, `ctxHasIsSystemUser=false`, `sentinelMatch=true`, `ctxMatch=false`. Amostra sintética, sem tenant; não demonstra regra instalada nem incidente em produção.
-- **Impacto:** compilação válida não prova cobertura de uma detecção pelos dados produzidos. O `false` da sonda é compatível com a semântica do avaliador diante de atributo ausente; a equivalência pretendida depende do enriquecimento que o adaptador fornece.
-- **Tratamento proposto:** contrato declarado do produtor, fixtures de normalização/derivados e diagnóstico contextual na simulação/importação. A definição permanece validada pela linguagem e pelo vocabulário global injetado. Particularidades de CF/IAS/etc. não entram no compilador, e a ausência legítima em ramo opcional ou `not exists` não torna uma regra inválida.
-- **Critério de aceite:** casos positivos/negativos do enriquecimento comprovam a intenção da variante; importação não afirma equivalência sem essa evidência; simulação explica a ausência relevante sem bloquear genericamente campos por origem. Provar que adicionar o adaptador não altera o avaliador ou seus consumidores. A dívida permanece aberta: a proposta documental não é correção funcional.
+- **Tipo:** lacuna de ENRIQUECIMENTO do adaptador. O que era contrato do produtor e diagnóstico fechou; o que sobra é o dado que uma origem não produz.
+- **O que sobra:** o mapper do Cloud Foundry não emite `isSystemUser`, que o AUDITLOG emite em todo registro. Uma regra portada do catálogo de referência que distinga ação humana de rotina técnica compila contra o vocabulário — a chave existe no catálogo, porque outra origem a produz — e **nunca casa** nos eventos do CF, porque campo ausente não casa. Faltam também as fixtures de normalização dos derivados por origem, que é o que tornaria essa diferença visível antes de um cliente a encontrar.
+- **Medido (2026-09-22):** `producersOf('isSystemUser')` devolve **um** produtor. O catálogo servido publica isso por entrada desde a E4b — quem escreve a regra consegue ver que a chave vem de uma origem só, o que antes não era possível.
+- **O que JÁ fechou (E4b, 2026-09-22):** o **contrato declarado do produtor** — cada campo declara a natureza do valor e o alcance, a composição os exige e os recusa quando faltam, e o corpus mais o golden impedem a declaração de mentir — e a **presença por adaptador publicada** em `listRuleAttributes`. Registrado em [RESOLVIDA §60](../work/done/DIVIDA_TECNICA_RESOLVIDA.md). O **diagnóstico** e a **simulação contextual** fecharam antes, nas E1 e E2.
+- **Correção conhecida:** derivar `isSystemUser` também no mapper do CF (a heurística de conta técnica é do produto, não da origem), com fixtures que provem a equivalência da variante nos dois lados; ou declarar a diferença como deliberada e fazer a importação de regra avisar quando a origem alvo não produz uma chave que a regra endereça.
+- **Critério de aceite (conferível):** casos positivos e negativos do enriquecimento nos dois produtores; e a importação de uma regra que endereça chave de um só produtor deixa de afirmar equivalência em silêncio.
+- **Gatilho:** a entrega E5 do master, que revisa conteúdo e enriquecimento.
 - **Prioridade Média.**
-- **Parte já entregue (E2, 2026-09-16):** a **simulação contextual** que o tratamento proposto pedia chegou — `dryRunRule` aceita amostra colada (`sampleEvents`) e `dryRunMatrix` simula a matriz publicada numa fonte com a política efetiva de cada vínculo, os dois devolvendo `notified`/`suppressed` e a origem de cada campo. Quem investiga uma detecção que não saiu já consegue reproduzi-la sobre um evento colado, sem depender de dado ingerido (par em `docs/work/done/PLAN_CTX_MOTOR_POLITICAS_E_SIMULACAO.md`). **A DT permanece ABERTA pelo mesmo motivo de sempre:** simular explica o que o dado diz, não produz o dado que falta.
-- **Parte já entregue (E1, 2026-09-16):** o lado do **diagnóstico** foi atendido — `dryRunRule` com `explain: true` devolve, por evento da amostra, a condição avaliada nó a nó com `present` e `result`, que é o que distingue "o atributo não veio deste produtor" de "veio e não casou"; e `listRuleAttributes` passou a publicar `personalData`, para que a tela decida o que mostrar. Observado no HANA do tenant (par em `docs/work/done/PLAN_CTX_MOTOR_CONTRATO_E_DIAGNOSTICO.md`). **A DT permanece ABERTA**: o que falta é o outro lado, o **enriquecimento do produtor** — `isSystemUser` e demais derivados no adaptador CF, com fixtures positivas e negativas —, que é trabalho de E4/E5. Nenhuma linha de diagnóstico substitui o dado que o mapper não produz.
-- **Origem e esforço:** [análise de compatibilidade](../work/anexos/PLAN_CTX_MOTOR_REGRAS_AGNOSTICO_MASTER/analise.md); encaminhamento no [master do motor agnóstico](../work/PLAN_CTX_MOTOR_REGRAS_AGNOSTICO_MASTER.md), entregas E1 (diagnóstico, feita) / E2 (simulação contextual, feita) / E4 / E5.
-
+- **Origem e esforço:** [análise de compatibilidade](../work/anexos/PLAN_CTX_MOTOR_REGRAS_AGNOSTICO_MASTER/analise.md); encaminhamento no [master do motor agnóstico](../work/PLAN_CTX_MOTOR_REGRAS_AGNOSTICO_MASTER.md) — E1 e E2 feitas, E4 fechou a parte de contrato, E5 pendente.
 ---
 
 ## §29 — Achados da sessão autenticada no DEV (2026-09-19)
@@ -916,36 +914,6 @@ Dívidas abertas pela execução da E4a em 2026-09-22. A entrega não fechou nen
 - **Gatilho:** próxima guarda nova, ou o primeiro falso "limpo" observado.
 - **Prioridade Alta.**
 - **Origem:** [PROMPT_CTX_ADAPTADORES_EVENTOS_EXTENSIVEIS_COMPOSICAO](../work/done/PROMPT_CTX_ADAPTADORES_EVENTOS_EXTENSIVEIS_COMPOSICAO.md), ETAPA 10 (finding F10-mascara-guarda).
-
----
-
-### [rev] DT-CTX-CONTRATO-ADAPTADOR-SEM-CASO-01 — 7 regras do contrato de adaptador são deletáveis com a suíte verde
-
-- **Tipo:** Lacuna de cobertura medida por neutralização.
-- **O que acontece:** `TC-ADP-5` prova que a composição junta violações e nomeia 8 delas. O compositor tem 25 recusas; neutralizando uma por vez as de uma linha e rodando `test/lib/test-adapters.js`, **7 das 12 sobrevivem**.
-- **Medido (2026-09-22):** sobrevivem `identity` fora do padrão (`compose.js:82`), `identity` diferente do diretório (`:84`), `regime` fora de {pull, push} (`:103`), `normalize.map` ausente (`:108`), `normalize.fields` ausente ou vazio (`:111`), `normalize.categories` ausente (`:123`) e categoria sem `types[]`/`fallback` (`:127`). Sha do arquivo revertido e conferido ao fim da varredura.
-- **Por que isto importa:** o contrato do descritor é o que sustenta a promessa "origem nova entra só com arquivos novos". Regra sem caso é regra que a próxima refatoração apaga sem que nada reclame.
-- **Por que não foi resolvido junto:** acrescentar sete casos é entrega de teste, não correção de achado; e o irmão METADADOS acrescenta V3/V5 com `type`/`presence` ao MESMO arquivo, então os casos nascem lá com o contrato completo.
-- **Correção conhecida:** um caso por regra, com descritor mínimo que viola só aquela; ou um caso tabelado que percorre as 12 recusas.
-- **Critério de aceite (conferível):** re-rodar a varredura de neutralização sobre `compose.js` → **0 sobreviventes**.
-- **Gatilho:** execução do irmão `PROMPT_CTX_ADAPTADORES_EVENTOS_EXTENSIVEIS_METADADOS`.
-- **Prioridade Média.**
-- **Origem:** [PROMPT_CTX_ADAPTADORES_EVENTOS_EXTENSIVEIS_COMPOSICAO](../work/done/PROMPT_CTX_ADAPTADORES_EVENTOS_EXTENSIVEIS_COMPOSICAO.md), ETAPA 10 (finding F10-compose-cobertura).
-
----
-
-### [rev] DT-CTX-ADAPTADORES-MECANISMO-SEM-CASO-01 — dois mecanismos da composição sem caso que os defenda
-
-- **Tipo:** Lacuna de cobertura medida por neutralização.
-- **O que acontece:** (a) `limparCache` (`scripts/gen-adapters-index.js:100`, chamado em `:116`) existe porque o gerador carrega descritores duas vezes na mesma execução do `--packaged`; sem ele o segundo passe leria o descritor do cache do Node. (b) A linha de boot `[adapters] composição: … (contrato N)` (`srv/connectors/registry.js:73`) é o elo 2 da cadeia observada no DEV.
-- **Medido (2026-09-22):** neutralizando cada um e rodando `test-adapters.js`, `test-adapters-ensaio.js` e `test-guardas-do-repo.js`, os três saem **exit 0** nos dois casos. Shas revertidos.
-- **Por que isto importa:** o cache sujo daria índice empacotado igual ao da fonte por engano — exatamente o que `--packaged` existe para negar. A linha de boot é a única evidência de que a composição aconteceu em produção.
-- **Por que não foi resolvido junto:** teste novo, não correção de achado; e o irmão METADADOS toca os dois arquivos.
-- **Correção conhecida:** (a) caso que gera o índice de uma árvore, muda um descritor **no mesmo processo** e exige que a segunda geração veja a mudança; (b) caso que compõe com um `cds.log` de mentira e exige a linha com as identidades e o contrato.
-- **Critério de aceite (conferível):** as duas neutralizações acima passam a derrubar pelo menos uma suíte.
-- **Gatilho:** execução do irmão `PROMPT_CTX_ADAPTADORES_EVENTOS_EXTENSIVEIS_METADADOS`.
-- **Prioridade Baixa.**
-- **Origem:** [PROMPT_CTX_ADAPTADORES_EVENTOS_EXTENSIVEIS_COMPOSICAO](../work/done/PROMPT_CTX_ADAPTADORES_EVENTOS_EXTENSIVEIS_COMPOSICAO.md), ETAPA 10 (finding F10-sem-discriminador).
 
 ---
 

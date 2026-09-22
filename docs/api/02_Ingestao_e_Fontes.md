@@ -63,15 +63,22 @@ Notas de medição: service keys aparecem no Audit Log como **service_bindings**
 
 `Events.normalized` (JSON plano que o avaliador lê; campo ausente NUNCA casa):
 
-| Campo | Origem | Sempre? |
-|---|---|---|
-| `eventType` | vocabulário canônico | sim |
-| `category` | categoria crua da fonte | sim |
-| `actorId` | `user` do registro | quando presente |
-| `tenant`, `orgId`, `spaceId`, `appOrServiceId` | registro cru | quando presentes |
-| `objectType`, `crudType` | `audit.configuration` | quando derivados |
-| `eventName`, `ip` | `audit.security-events` | quando derivados |
-| `success` | `message.success` (string `"true"/"false"`) | quando presente |
+| Campo | Origem | Tipo | Sempre? |
+|---|---|---|---|
+| `eventType` | vocabulário canônico | `identifier` | sim |
+| `category` | categoria crua da fonte | `identifier` | sim |
+| `isSystemUser` | derivado de `user` | `boolean` | sim |
+| `actorId` | `user` do registro | `identifier` | quando presente |
+| `tenant`, `orgId`, `spaceId`, `appOrServiceId` | registro cru | `identifier` | quando presentes |
+| `success` | `message.success` (string `"true"/"false"`) | `boolean` | quando presente |
+| `objectType`, `objectTypeNorm`, `crudType`, `operationType`, `objectEntity`, `objectIdType`, `objectStatus` | derivados de `audit.configuration` | `identifier` | condicional, só nessa categoria |
+| `loggedBy`, `onBehalfOf`, `targetUserId` | derivados de `audit.configuration` | `identifier` | condicional, só nessa categoria |
+| `attributes` | derivado de `audit.configuration` | `json` | condicional, só nessa categoria |
+| `eventName`, `secLevel`, `secOrigin`, `ip` | derivados de `audit.security-events` | `identifier` | condicional, só nessa categoria |
+| `principalRef` | derivado de `audit.security-events` | `text` | condicional, só nessa categoria |
+| `secData` | derivado de `audit.security-events` | `json` | condicional, só nessa categoria |
+
+A tabela acima é a da porta AUDITLOG. A sede **executável e completa** — as três origens, 46 campos, com a natureza do valor, o alcance de cada chave e as categorias em que ela aparece — é `listRuleAttributes` (`type`, `producers[].presence`, `producers[].categories`); a lista de cada origem vive no diretório do adaptador dela, e o contrato que a sustenta está em [adaptadores-de-eventos.md](../architecture/adaptadores-de-eventos.md). "Condicional" aqui significa que o normalizador pode omitir a chave, não que ela falte nos dados de hoje: `spaceGuid` do CF sai em todos os eventos medidos e continua condicional, porque o Cloud Foundry emite evento de organização sem espaço.
 
 **Instante obrigatório.** `occurredAt` vem do registro (`time` no Audit Log, `time` do CloudEvent, `created_at` no CF). Registro sem instante — ou com instante ilegível — é recusado com `ingest_event_time_missing` (422): na porta push a recusa é síncrona (§8.1) e nenhum job nasce; no pull o job `SCAN` falha carregando a **mensagem** do erro no `lastError` (a fila grava `error.message`, não o código). Nenhuma linha entra em `Events`. Nunca a época, nunca o relógio de agora (o mesmo evento reentregue mudaria de `payloadHash` e a dedupe pela UNIQUE morreria).
 
