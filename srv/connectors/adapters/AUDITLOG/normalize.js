@@ -243,6 +243,12 @@ function deriveSecurityEvent(msg) {
  * OMITIR a chave ("campo ausente NUNCA casa"); `null` é valor e permanece.
  * `values` estático só quando o domínio é fechado AQUI (crudType, success);
  * eventType/category derivam do CANONICAL_TABLE no rule-attributes.
+ *
+ * O quanto a chave aparece é propriedade do `pick`, não do corpus: só é
+ * "sempre" quem não tem ramo que devolva `undefined`. E a condição por
+ * categoria só é declarada onde a derivação acontece DENTRO do ramo de uma —
+ * campo lido do registro cru não a declara, ainda que os dados de hoje o
+ * mostrem concentrado numa categoria.
  */
 const NORMALIZED_FIELDS = [
   { ...CAMPO_EVENT_TYPE, pick: ({ derived }) => derived.eventType },
@@ -256,6 +262,8 @@ const NORMALIZED_FIELDS = [
       en: 'Identifier of the tenant (zone) where the event happened.',
     },
     example: '90ea880a-45db-4c36-a2c9-59634e2e9715',
+    type: 'identifier',
+    presence: 'conditional',
     pick: ({ raw }) => raw?.tenant,
   },
   {
@@ -266,6 +274,8 @@ const NORMALIZED_FIELDS = [
       en: 'Cloud Foundry organization associated with the record.',
     },
     example: 'a1b2c3d4-0000-4000-8000-000000000001',
+    type: 'identifier',
+    presence: 'conditional',
     pick: ({ raw }) => raw?.org_id,
   },
   {
@@ -276,6 +286,8 @@ const NORMALIZED_FIELDS = [
       en: 'Cloud Foundry space associated with the record.',
     },
     example: 'a1b2c3d4-0000-4000-8000-000000000002',
+    type: 'identifier',
+    presence: 'conditional',
     pick: ({ raw }) => raw?.space_id,
   },
   {
@@ -286,6 +298,8 @@ const NORMALIZED_FIELDS = [
       en: 'Application or service that emitted the audit record.',
     },
     example: 'xsuaa',
+    type: 'identifier',
+    presence: 'conditional',
     pick: ({ raw }) => raw?.app_or_service_id,
   },
   {
@@ -296,6 +310,9 @@ const NORMALIZED_FIELDS = [
       en: 'Type of the configured object, as named by the source.',
     },
     example: 'xsrolecollection2role',
+    type: 'identifier',
+    presence: 'conditional',
+    when: { category: ['audit.configuration'] },
     pick: ({ derived }) => derived.objectType,
   },
   {
@@ -307,6 +324,9 @@ const NORMALIZED_FIELDS = [
     },
     example: 'CREATE',
     values: ['CREATE', 'UPDATE', 'DELETE'],
+    type: 'identifier',
+    presence: 'conditional',
+    when: { category: ['audit.configuration'] },
     pick: ({ derived }) => derived.crudType,
   },
   {
@@ -317,6 +337,9 @@ const NORMALIZED_FIELDS = [
       en: 'Security event name as reported by the emitter.',
     },
     example: 'IdentityProviderCreatedEvent',
+    type: 'identifier',
+    presence: 'conditional',
+    when: { category: ['audit.security-events'] },
     pick: ({ derived }) => derived.eventName,
   },
   {
@@ -328,6 +351,9 @@ const NORMALIZED_FIELDS = [
     },
     example: '203.0.113.10',
     personalData: true,
+    type: 'identifier',
+    presence: 'conditional',
+    when: { category: ['audit.security-events'] },
     pick: ({ derived }) => derived.ip,
   },
   {
@@ -339,6 +365,8 @@ const NORMALIZED_FIELDS = [
     },
     example: 'true',
     values: ['true', 'false'],
+    type: 'boolean',
+    presence: 'conditional',
     pick: ({ msg }) => (typeof msg?.success === 'boolean' ? String(msg.success) : undefined),
   },
   // ── ADR-0034: chaves DERIVADAS na ingestão (append-only a partir daqui) ──
@@ -353,6 +381,8 @@ const NORMALIZED_FIELDS = [
     },
     example: 'false',
     values: ['true', 'false'],
+    type: 'boolean',
+    presence: 'always',
     pick: ({ raw }) => String(isSystemUser(raw?.user)),
   },
   {
@@ -363,6 +393,9 @@ const NORMALIZED_FIELDS = [
       en: 'Object type in lowercase without underscores — one spelling for the same thing.',
     },
     example: 'xsrolecollection2user',
+    type: 'identifier',
+    presence: 'conditional',
+    when: { category: ['audit.configuration'] },
     pick: ({ derived }) => derived.objectTypeNorm,
   },
   {
@@ -374,6 +407,9 @@ const NORMALIZED_FIELDS = [
     },
     example: 'admin@empresa.com',
     personalData: true,
+    type: 'identifier',
+    presence: 'conditional',
+    when: { category: ['audit.configuration'] },
     pick: ({ derived }) => derived.loggedBy,
   },
   {
@@ -384,6 +420,9 @@ const NORMALIZED_FIELDS = [
       en: 'Specific operation on the object, as named by the source.',
     },
     example: 'GRANT',
+    type: 'identifier',
+    presence: 'conditional',
+    when: { category: ['audit.configuration'] },
     pick: ({ derived }) => derived.operationType,
   },
   {
@@ -394,6 +433,9 @@ const NORMALIZED_FIELDS = [
       en: 'Entity the configured object belongs to.',
     },
     example: 'RoleCollection',
+    type: 'identifier',
+    presence: 'conditional',
+    when: { category: ['audit.configuration'] },
     pick: ({ derived }) => derived.objectEntity,
   },
   {
@@ -405,6 +447,9 @@ const NORMALIZED_FIELDS = [
     },
     example: 'gestor@empresa.com',
     personalData: true,
+    type: 'identifier',
+    presence: 'conditional',
+    when: { category: ['audit.configuration'] },
     pick: ({ derived }) => derived.onBehalfOf,
   },
   {
@@ -416,6 +461,9 @@ const NORMALIZED_FIELDS = [
     },
     example: 'usuario@empresa.com',
     personalData: true,
+    type: 'identifier',
+    presence: 'conditional',
+    when: { category: ['audit.configuration'] },
     pick: ({ derived }) => derived.targetUserId,
   },
   {
@@ -426,6 +474,9 @@ const NORMALIZED_FIELDS = [
       en: 'Nature of the object identifier, when the source distinguishes it.',
     },
     example: 'ROLE',
+    type: 'identifier',
+    presence: 'conditional',
+    when: { category: ['audit.configuration'] },
     pick: ({ derived }) => derived.objectIdType,
   },
   {
@@ -436,6 +487,9 @@ const NORMALIZED_FIELDS = [
       en: 'Status reported for the object in the configuration record.',
     },
     example: 'OK',
+    type: 'identifier',
+    presence: 'conditional',
+    when: { category: ['audit.configuration'] },
     pick: ({ derived }) => derived.objectStatus,
   },
   {
@@ -447,6 +501,9 @@ const NORMALIZED_FIELDS = [
     },
     example: '[{"name":"role","new":"Admin"}]',
     personalData: true,
+    type: 'json',
+    presence: 'conditional',
+    when: { category: ['audit.configuration'] },
     pick: ({ derived }) => derived.attributes,
   },
   {
@@ -457,6 +514,9 @@ const NORMALIZED_FIELDS = [
       en: 'Severity the emitter assigned to the security event.',
     },
     example: 'WARNING',
+    type: 'identifier',
+    presence: 'conditional',
+    when: { category: ['audit.security-events'] },
     pick: ({ derived }) => derived.secLevel,
   },
   {
@@ -467,6 +527,9 @@ const NORMALIZED_FIELDS = [
       en: 'Identity service that originated the security event.',
     },
     example: 'accounts.sap.com',
+    type: 'identifier',
+    presence: 'conditional',
+    when: { category: ['audit.security-events'] },
     pick: ({ derived }) => derived.secOrigin,
   },
   {
@@ -478,6 +541,9 @@ const NORMALIZED_FIELDS = [
     },
     example: 'sb-cliente!b123',
     personalData: true,
+    type: 'text',
+    presence: 'conditional',
+    when: { category: ['audit.security-events'] },
     pick: ({ derived }) => derived.principalRef,
   },
   {
@@ -489,6 +555,9 @@ const NORMALIZED_FIELDS = [
     },
     example: '{"level":"WARNING","message":"…"}',
     personalData: true,
+    type: 'json',
+    presence: 'conditional',
+    when: { category: ['audit.security-events'] },
     pick: ({ derived }) => derived.secData,
   },
 ];

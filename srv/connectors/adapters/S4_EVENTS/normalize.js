@@ -60,6 +60,11 @@ const categories = {
  * AUDITLOG: o catálogo (rule-attributes) deduplica por chave e mantém os
  * metadados da PRIMEIRA ocorrência — as entradas daqui descrevem a MESMA
  * coisa vista pela porta push, nunca um significado diferente.
+ *
+ * O quanto a chave aparece é do `pick`, não do corpus nem da porta: aqui só
+ * `eventType` e `category` saem em todo registro. `ceType` é condicional mesmo
+ * com o webhook recusando CloudEvent sem tipo — o mapper aceita o registro sem
+ * ele, e é o mapper que esta lista descreve.
  */
 const S4_FIELDS = [
   { ...CAMPO_EVENT_TYPE, pick: ({ eventType }) => eventType },
@@ -72,6 +77,8 @@ const S4_FIELDS = [
       en: 'Event type exactly as declared by the emitter.',
     },
     example: 'sap.s4.beh.businesspartner.v1.BusinessPartner.Created.v1',
+    type: 'identifier',
+    presence: 'conditional',
     pick: ({ ce }) => (ce?.type ? String(ce.type) : undefined),
   },
   {
@@ -82,6 +89,8 @@ const S4_FIELDS = [
       en: 'System that emitted the business event.',
     },
     example: '/default/sap.s4.beh/123',
+    type: 'identifier',
+    presence: 'conditional',
     pick: ({ ce }) => (ce?.source ? String(ce.source) : undefined),
   },
   {
@@ -92,6 +101,8 @@ const S4_FIELDS = [
       en: 'Event subject — usually the affected business instance.',
     },
     example: 'BP-42',
+    type: 'identifier',
+    presence: 'conditional',
     pick: ({ ce }) => (ce?.subject ? String(ce.subject) : undefined),
   },
   { ...CAMPO_ACTOR_ID, pick: ({ data }) => (typeof data.actor === 'string' ? data.actor : undefined) },
@@ -103,6 +114,8 @@ const S4_FIELDS = [
       en: 'Business key of the object affected by the event.',
     },
     example: 'BP-42',
+    type: 'identifier',
+    presence: 'conditional',
     pick: ({ data }) => (typeof data.key === 'string' ? data.key : undefined),
   },
 ];

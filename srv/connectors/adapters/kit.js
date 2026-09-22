@@ -90,6 +90,11 @@ function lacoDeCampos(fields, ctx) {
  * (o catálogo deduplica e publica a primeira) e nada impediria as duas de
  * divergirem em significado com o tempo. Por isso o texto aqui é **neutro de
  * porta**: descreve a chave, não a fonte que a preencheu.
+ *
+ * A NATUREZA do valor é compartilhada e vem daqui — a composição recusa duas
+ * origens que descrevam a mesma chave de formas diferentes. Já o quanto a
+ * chave aparece é de cada origem: quem espalha estes objetos pode sobrescrever
+ * esse aspecto, e não o primeiro.
  */
 const CAMPO_EVENT_TYPE = {
   key: 'eventType',
@@ -99,6 +104,8 @@ const CAMPO_EVENT_TYPE = {
     en: 'Canonical type derived by the normalizer — the contract between sources and rules.',
   },
   example: 'rolecollection.created',
+  type: 'identifier',
+  presence: 'always',
 };
 
 const CAMPO_CATEGORY = {
@@ -109,6 +116,8 @@ const CAMPO_CATEGORY = {
     en: 'Category of the record at the originating source — audit stream or event port.',
   },
   example: 'audit.configuration',
+  type: 'identifier',
+  presence: 'always',
 };
 
 const CAMPO_ACTOR_ID = {
@@ -120,6 +129,8 @@ const CAMPO_ACTOR_ID = {
   },
   example: 'sb-mav-ctx!b1234',
   personalData: true,
+  type: 'identifier',
+  presence: 'conditional',
 };
 
 /**

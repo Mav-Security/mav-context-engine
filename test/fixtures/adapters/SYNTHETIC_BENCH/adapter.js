@@ -22,4 +22,18 @@ module.exports = Object.freeze({
   probe: require('./probe'),
   push: null,
   normalize: require('./normalize'),
+  // A oferta continua sendo dado do catálogo de tipos; o que vive aqui é o
+  // texto que o assistente mostraria DESTA origem, como em qualquer outra.
+  onboarding: {
+    name: { pt: 'Bancada sintética', en: 'Synthetic bench' },
+    captures: { pt: 'Eventos da bancada de conformidade.', en: 'Conformance bench events.' },
+    guide: 'https://example.test/bancada',
+    destinationRecipe: {
+      Type: 'HTTP',
+      Authentication: 'NoAuthentication',
+      URL: { pt: 'URL da bancada', en: 'Bench URL' },
+      'MAV.connectorType': 'SYNTHETIC_BENCH',
+      _hint: { pt: 'Não existe — é a bancada.', en: 'It does not exist — it is the bench.' },
+    },
+  },
 });

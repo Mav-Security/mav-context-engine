@@ -343,10 +343,26 @@ Content-Type: application/json
 
 { "definition": "{\"when\":{\"field\":\"eventType\",\"op\":\"regex\",\"value\":\"(?i)^trust\\.\"}}", "source": "{{dryRunSourceId}}", "maxEvents": 100 }
 
-### Catálogo de atributos avaliáveis (idioma do request; values vazio = texto livre; personalData é declaração)
+### Catálogo de atributos avaliáveis (idioma do request; values vazio = texto livre; personalData, type e producers são declaração)
 GET {{host}}/main/listRuleAttributes()
 Authorization: Bearer {{token}}
 Accept-Language: pt-BR
+
+# resposta (trecho) — uma chave compartilhada pelas três origens:
+# { "key": "eventType",
+#   "label": "Tipo de evento",
+#   "description": "Tipo canônico derivado pelo normalizador — o contrato entre fontes e regras.",
+#   "example": "rolecollection.created",
+#   "values": ["rolecollection.created", "…"],
+#   "personalData": false,
+#   "type": "identifier",
+#   "producers": [ { "connectorType": "AUDITLOG",  "presence": "always", "categories": [] },
+#                  { "connectorType": "S4_EVENTS", "presence": "always", "categories": [] },
+#                  { "connectorType": "CF_EVENTS", "presence": "always", "categories": [] } ] }
+# e uma exclusiva, restrita a uma categoria da origem:
+# { "key": "objectType", "type": "identifier",
+#   "producers": [ { "connectorType": "AUDITLOG", "presence": "conditional",
+#                    "categories": ["audit.configuration"] } ] }
 
 ### ── Contrato servido da linguagem (E1) ─────────────────────────────────────
 
@@ -430,7 +446,7 @@ Content-Type: application/json
 
 { "definition": "{\"when\":{\"field\":\"attributes\",\"op\":\"contains\",\"value\":\"\\\"new\\\":\\\"Admin\\\"\"}}", "source": "{{dryRunSourceId}}", "maxEvents": 200 }
 
-### Catálogo completo em inglês (30 entradas: 26 do AUDITLOG + 4 exclusivas da porta push)
+### Catálogo completo em inglês (40 entradas: 26 do AUDITLOG, 4 exclusivas da porta push e 10 exclusivas do CF)
 GET {{host}}/main/listRuleAttributes()
 Authorization: Bearer {{token}}
 Accept-Language: en

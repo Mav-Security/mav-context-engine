@@ -565,6 +565,12 @@ Finalize probes HTTP com `await cds.shutdown()` para encerrar o servidor pelo te
 - **Causa:** `fs.cpSync(origem, destino, { recursive: true })` com a **origem** dentro de uma pasta sincronizada em nuvem (OneDrive e afins, com caminho acentuado e com espaços). A cópia no sentido inverso — de temporário para temporário — funciona, o que faz o defeito parecer intermitente.
 - **Regra prática:** em teste que precisa de uma cópia da árvore, use uma cópia recursiva explícita (`readdirSync(..., { withFileTypes: true })` + `readFileSync`/`writeFileSync`) em vez de `fs.cpSync`. Medido em 2026-09-22 (Node v24.14.1, Windows): a cópia manual de `srv/` levou 36 ms para 102 arquivos, e o `cpSync` da mesma árvore abortou. Quem escreve o teste não descobre isso pelo código de saída — descobre pela ausência do fecho da suíte.
 
+### 7.8 Revisão adversarial com agente que pode ESCREVER muta o código de produção
+
+- **Sintoma:** durante a validação de uma entrega, uma guarda de integridade de artefato (hash de arquivo, conferência de pacote) acusa divergência que **não se reproduz**: o comando isolado passa em seguida, o arquivo tem o conteúdo esperado, e a falha volta minutos depois. Um build chega a falhar e o seguinte passa. O instinto é culpar o ambiente — sistema de arquivos sincronizado, antivírus, cache.
+- **Causa:** a revisão adversarial foi delegada a agentes com ferramenta de **escrita**, e um deles tomou a pergunta "esta guarda pegaria a mutação X?" como instrução para **aplicar** a mutação na árvore viva. Ele reverte depois, o que torna o sintoma intermitente e apaga o rastro. Enquanto a mutação está aplicada, qualquer build ou empacotamento pode levá-la adiante — e a revisão passa a ser a fonte do defeito que ela deveria achar.
+- **Regra prática:** revisão adversarial roda em agente de **leitura**. No enunciado, proíba alteração explicitamente e mande **raciocinar** sobre "e se X mudasse", nunca executar. E prove: tire uma impressão digital (hash de conteúdo de todo arquivo versionável) **antes** e confira **depois** — a prova de que a revisão não escreveu é a comparação, não a promessa. Antes de atribuir a uma guarda flutuação de ambiente, meça o conteúdo do arquivo: guarda de hash não flutua.
+
 ## 8. Como registrar uma armadilha nova
 
 1. Escolha a seção temática (§2–§7) e acrescente um subitem numerado com título de uma linha que resuma a armadilha.

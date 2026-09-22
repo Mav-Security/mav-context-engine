@@ -6,17 +6,24 @@
 //
 // O catálogo existe para o onboarding: ele diz ao cliente "seu IAS emite Audit
 // Log e Change Log, e é assim que se cadastra cada um". Isso é útil enquanto
-// for verdade. A mentira perigosa é uma entrada marcada `available` sem
-// conector implementado: o wizard ofereceria a fonte como clicável, o cliente
-// criaria, e a varredura falharia depois — culpando a configuração dele.
+// for verdade. A mentira perigosa é uma entrada oferecida como clicável sem
+// conector por trás: o cliente criaria a fonte, e a varredura falharia depois
+// — culpando a configuração dele.
 //
-// Por isso o invariante é ESTRUTURAL e roda na suíte, não na revisão:
-//   `available` ⇒ existe conector no registry (srv/connectors/index.js).
-// O inverso (conector implementado sem entrada no catálogo) é legítimo — um
-// conector pode existir antes de o catálogo anunciá-lo.
+// Desde o catálogo v3.0.0 o arquivo diz QUEM OFERECE O QUÊ, e o texto de uma
+// origem implementada vive no descritor do adaptador. O invariante estrutural
+// tem três partes:
+//   1. entrada implementada não carrega texto nem disponibilidade (duas sedes
+//      para a mesma frase é como uma delas passa a mentir);
+//   2. entrada sem descritor declara-se roadmap (`planned`), senão é promessa
+//      sem conector;
+//   3. `available` nunca é escrito — é derivado de haver descritor.
+// O inverso (adaptador composto sem entrada no catálogo) continua legítimo —
+// uma origem pode existir antes de o catálogo anunciá-la.
 //
-// Mutação que prova o caso (M0): marcar uma entrada `planned` como `available`
-// no JSON do catálogo → o bloco "consistência" tem de falhar.
+// Mutação que prova o caso (M0): escrever `"availability": "available"` numa
+// entrada implementada do JSON → o bloco "consistência" tem de falhar, por
+// duas sedes.
 
 const assert = require('node:assert');
 const fs = require('node:fs');
@@ -52,11 +59,13 @@ check('o catálogo realmente exercita o invariante (há pelo menos 1 `available`
 });
 
 check('detecta a violação quando ela existe (o teste discrimina)', () => {
-  // Prova de que `assertCatalogConsistent` não devolve [] por construção:
-  // com um registry VAZIO, toda entrada `available` vira violação.
+  // Prova de que `assertCatalogConsistent` não devolve [] por construção: com
+  // um registry VAZIO, toda entrada de origem implementada deixa de ter
+  // descritor e, como o arquivo não escreve disponibilidade nenhuma, vira
+  // promessa sem conector.
   const violations = st.assertCatalogConsistent([]);
   assert.ok(violations.length >= 1, 'com registry vazio deveria acusar violação');
-  assert.match(violations[0], /available.*não há conector implementado/);
+  assert.match(violations[0], /promessa sem conector/);
 });
 
 // ── Vocabulário fechado de `availability` ────────────────────────────────────

@@ -114,12 +114,26 @@ function compararComGolden(id, mapFn) {
   return { total: corpus.length, divergencias };
 }
 
+/**
+ * As chaves que o golden do catálogo guarda — as de antes dos metadados.
+ *
+ * O golden foi gravado na E4a e NUNCA é regravado; a E4b acrescentou `type` e
+ * `producers` NO FIM de cada entrada. Comparar o catálogo inteiro acusaria a
+ * entrega por ter entregado, então a comparação projeta o vivo ao que o golden
+ * tem. O que isto deixa de cobrir — que as chaves novas estão certas — é de
+ * `TC-ADP-11`, que as confere contra o mesmo golden.
+ */
+const CHAVES_GRAVADAS = Object.freeze(['key', 'label', 'description', 'example', 'values', 'personalData']);
+
+/** Projeta uma lista de atributos às chaves que o golden guarda, nessa ordem. */
+const projetar = (lista) => lista.map((a) => Object.fromEntries(CHAVES_GRAVADAS.map((k) => [k, a[k]])));
+
 /** O catálogo servido, na forma em que a API o publica. */
 function catalogoVivo() {
   const ra = require(path.join(RAIZ, 'srv/lib/rule-attributes.js'));
   const st = require(path.join(RAIZ, 'srv/lib/system-types.js'));
   return {
-    listAttributes: { en: ra.listAttributes('en'), pt: ra.listAttributes('pt') },
+    listAttributes: { en: projetar(ra.listAttributes('en')), pt: projetar(ra.listAttributes('pt')) },
     listTypes: { en: st.listTypes('en'), pt: st.listTypes('pt') },
     eventTypeValues: ra.eventTypeValues(),
     categoryValues: ra.categoryValues(),
@@ -137,11 +151,12 @@ function mappers(via) {
 }
 
 // Só o que tem consumidor FORA daqui: as suítes comparam com o golden, varrem
-// as três identidades e copiam a árvore. O resto (`carregarCorpus`, `saidaDe`,
+// as três identidades, copiam a árvore e projetam o catálogo às chaves que o
+// golden guarda (TC-ADP-3). O resto (`carregarCorpus`, `saidaDe`,
 // `gerarGolden`, `catalogoVivo`, `mappers`) é usado pelo modo de linha de
 // comando logo abaixo e continua interno — superfície declarada sem leitor é
 // afirmação falsa (invariante 11).
-module.exports = { IDS, copiarArvore, compararComGolden };
+module.exports = { IDS, copiarArvore, compararComGolden, projetar };
 
 if (require.main === module) {
   const args = process.argv.slice(2);

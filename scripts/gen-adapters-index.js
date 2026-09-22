@@ -271,10 +271,13 @@ function compararPacote(dirPacote, arquivoIndiceFonte) {
 function plantarAdaptador(dirAdapters, identity, since, regime) {
   const dir = path.join(dirAdapters, identity);
   fs.mkdirSync(dir, { recursive: true });
-  const campo = `{ key: 'k${identity.toLowerCase()}', label: { pt: 'a', en: 'a' }, description: { pt: 'b', en: 'b' }, example: 'x', pick: () => 'v' }`;
+  const campo = `{ key: 'k${identity.toLowerCase()}', label: { pt: 'a', en: 'a' }, description: { pt: 'b', en: 'b' }, example: 'x', type: 'text', presence: 'always', pick: () => 'v' }`;
   const corpo = regime === 'pull'
     ? "reader: { readWindow: async () => ({ records: [], pages: 1, total: 0, truncated: false }) },\n  probe: async () => {},\n  push: null,"
     : "reader: null,\n  probe: null,\n  push: { sourcePattern: /^x$/, maxBatch: 1 },";
+  const receita = regime === 'pull'
+    ? `{ Type: 'HTTP', URL: { pt: 'u', en: 'u' }, 'MAV.connectorType': '${identity}', _hint: { pt: 'h', en: 'h' } }`
+    : 'null';
   fs.writeFileSync(path.join(dir, 'adapter.js'), `'use strict';
 module.exports = Object.freeze({
   identity: '${identity}',
@@ -286,6 +289,12 @@ module.exports = Object.freeze({
     map: (raw) => ({ eventType: 'x', normalized: JSON.stringify(raw) }),
     fields: [${campo}],
     categories: { '${identity.toLowerCase()}.cat': { derive: 'd', types: [], fallback: 'f' } },
+  },
+  onboarding: {
+    name: { pt: 'a', en: 'a' },
+    captures: { pt: 'b', en: 'b' },
+    guide: 'https://exemplo.test/${identity.toLowerCase()}',
+    destinationRecipe: ${receita},
   },
 });
 `, 'utf8');

@@ -572,6 +572,11 @@ const DESCOBERTO_POR_COMPOSICAO = /^srv\/connectors\/adapters\/[^/]+\//;
 const CONTRATO_DO_ADAPTADOR = new Set([
   'identity', 'contract', 'since', 'regime', 'reader', 'probe', 'push', 'normalize',
   'map', 'fields', 'categories', 'readWindow', 'sourcePattern', 'maxBatch',
+  // Entrou com a E4b: o texto que o assistente de onboarding mostra da origem.
+  // O compositor o exige e o recusa incompleto, como qualquer outra chave — e
+  // quem o lê é `srv/lib/system-types.js`, pelo mapa que a composição deriva,
+  // que é exatamente o consumo dinâmico que esta guarda não enxerga.
+  'onboarding',
 ]);
 
 /**
@@ -745,6 +750,18 @@ const CASOS = [
     modelo: {
       ...MODELO_LIMPO,
       exportados: [{ rel: 'srv/connectors/adapters/ALFA/normalize.js', nome: 'fields', linha: 1 }],
+      usos: { 'srv/a.js': [], 'srv/b.js': [] },
+    },
+  },
+  {
+    // O texto de onboarding entrou no contrato com a E4b, e quem o lê é o
+    // catálogo de tipos, pelo mapa que a composição deriva. Sem este caso,
+    // tirar o nome da lista de chaves do contrato passaria pelo self-test.
+    nome: '(a) o bloco de onboarding do descritor é chave do contrato, não superfície solta',
+    espera: 'limpo',
+    modelo: {
+      ...MODELO_LIMPO,
+      exportados: [{ rel: 'srv/connectors/adapters/ALFA/adapter.js', nome: 'onboarding', linha: 1 }],
       usos: { 'srv/a.js': [], 'srv/b.js': [] },
     },
   },

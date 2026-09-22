@@ -937,6 +937,17 @@ service MainService {
   }
 
   /**
+   * Quem produz o atributo e com que presença: `always` = em todo evento da
+   * origem; `conditional` = depende do registro — `categories` diz de quais
+   * categorias, quando a condição é a categoria, e vem vazio quando não é.
+   */
+  type RuleAttributeProducer {
+    connectorType : String(30);
+    presence      : String(12);
+    categories    : many String(60);
+  }
+
+  /**
    * Atributo avaliável pela DSL (retorno de `listRuleAttributes`). `values`
    * traz o vocabulário canônico quando o domínio é fechado (ex.: `eventType`);
    * vazio quando o campo é texto livre.
@@ -953,6 +964,13 @@ service MainService {
      * simulação decide com ela o que pode aparecer na tela.
      */
     personalData : Boolean;
+    /**
+     * Tipo semântico do valor: text | identifier | boolean | json | timestamp |
+     * number — orienta operador e exemplo na autoria. Todo valor viaja como
+     * texto; isto diz como lê-lo, e não muda a avaliação.
+     */
+    type         : String(20);
+    producers    : many RuleAttributeProducer;
   }
 
   /**

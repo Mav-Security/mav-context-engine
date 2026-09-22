@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 
-// TC-ADP-1..13 — a composição dos adaptadores de eventos (entrega E4a).
+// TC-ADP-1..17 — a composição dos adaptadores de eventos (entregas E4a e E4b).
 //
 // O que esta suíte protege, e que nenhuma outra protege:
 //
@@ -15,16 +15,24 @@
 //      sem `pick`, categoria com dois donos, chave compartilhada descrita de
 //      dois jeitos — TC-ADP-4/5 exigem que TODAS as violações saiam de UMA
 //      chamada, porque quem está consertando um descritor quer a lista, não a
-//      primeira linha errada.
+//      primeira linha errada. E TC-ADP-15 exige que TODA regra do contrato
+//      derrube a composição nomeando-se: regra sem caso é regra que a próxima
+//      refatoração apaga sem que nada reclame.
 //
-//   c) O ÍNDICE É A VERDADE. TC-ADP-6/12/13: diretório sem entrada, artefato
-//      alterado sem regravar, pacote diferente da fonte e índice apontando
-//      para o descritor errado. Os três primeiros falham o build; o último
-//      falha o BOOT, que é o último lugar onde ainda dá para ver.
+//   c) O ÍNDICE É A VERDADE. TC-ADP-6/12/13/16: diretório sem entrada, artefato
+//      alterado sem regravar, pacote diferente da fonte, índice apontando para
+//      o descritor errado e o gerador lendo do cache de módulos. Os primeiros
+//      falham o build; o do índice defasado falha o BOOT, que é o último lugar
+//      onde ainda dá para ver — e TC-ADP-17 exige que o boot DIGA o que compôs.
 //
 //   d) AS FACHADAS NÃO COPIAM. TC-ADP-9 compara por REFERÊNCIA: uma fachada
 //      que devolvesse `{ ...READERS }` continuaria verde em todo teste de
 //      nome e quebraria a injeção de dublê do `scan.js`.
+//
+//   e) O METADADO NÃO MENTE. TC-ADP-11 confere a natureza, o alcance e a
+//      condição por categoria de cada campo contra o MESMO golden, e TC-ADP-10
+//      confere que a oferta do catálogo de tipos deriva do descritor — as duas
+//      afirmações que a E4b publica e que nenhuma comparação de nomes alcança.
 //
 // Mutações que a bateria discrimina (reverter após cada):
 //   M-ADP-1   remover a checagem de identidade duplicada em compose.js  → TC-ADP-4
@@ -35,6 +43,18 @@
 //   M-ADP-10  a conferência do pacote lê o índice da FONTE              → TC-ADP-12
 //   M-ADP-11  registry.js não confere identidade × entrada do índice    → TC-ADP-13
 //   M-ADP-12  lacoDeCampos deixa `undefined` entrar no normalized       → TC-ADP-2
+//   M-ADP-16  natureza do valor fora do metadado compartilhado          → TC-ADP-5
+//   M-ADP-17  a regra das duas sedes do catálogo removida               → TC-ADP-10
+//   M-ADP-18  natureza declarada que o mapper não emite                 → TC-ADP-11
+//   M-ADP-19  condição por categoria apontando para a categoria errada  → TC-ADP-11
+//   M-ADP-20  quem produz a chave truncado ao primeiro                  → TC-ADP-11
+//   M-ADP-21  a regra do alcance fora do vocabulário removida           → TC-ADP-5/15
+//   M-ADP-22  a receita aceita identidade alheia                        → TC-ADP-15
+//   M-ADP-23  o catálogo servido deixa de publicar quem produz          → TC-ADP-11
+//   M-ADP-24  alcance "sempre" declarado num campo que falta            → TC-ADP-11
+//   M-ADP-25  o catálogo prefere o texto do arquivo ao do descritor     → TC-ADP-10/3
+//   M-ADP-26  o gerador deixa de limpar o cache de módulos              → TC-ADP-16
+//   M-ADP-27  o boot deixa de anunciar a composição                     → TC-ADP-17
 //
 // Node puro: sem banco, sem CAP, sem rede. As cópias temporárias usam
 // adaptadores SINTÉTICOS (sem `require` externo) de propósito — copiar os
@@ -89,11 +109,22 @@ function descritor(identity, over = {}) {
     push: null,
     normalize: {
       map: (raw) => ({ eventType: 'x', normalized: JSON.stringify(raw) }),
-      fields: [{ key: `k${identity.toLowerCase()}`, label: { pt: 'a', en: 'a' }, description: { pt: 'b', en: 'b' }, example: 'x', pick: () => 'v' }],
+      fields: [{ key: `k${identity.toLowerCase()}`, label: { pt: 'a', en: 'a' }, description: { pt: 'b', en: 'b' }, example: 'x', type: 'text', presence: 'always', pick: () => 'v' }],
       categories: { [`${identity.toLowerCase()}.cat`]: { derive: 'd', types: [], fallback: 'f' } },
     },
+    onboarding: {
+      name: { pt: 'a', en: 'a' },
+      captures: { pt: 'b', en: 'b' },
+      guide: 'https://exemplo.test/bancada',
+      destinationRecipe: { Type: 'HTTP', URL: { pt: 'u', en: 'u' }, 'MAV.connectorType': identity, _hint: { pt: 'h', en: 'h' } },
+    },
   };
-  return { ...base, ...over, normalize: { ...base.normalize, ...(over.normalize || {}) } };
+  return {
+    ...base,
+    ...over,
+    normalize: { ...base.normalize, ...(over.normalize || {}) },
+    onboarding: over.onboarding === null ? null : { ...base.onboarding, ...(over.onboarding || {}) },
+  };
 }
 
 /** Uma árvore de adaptadores sintéticos em disco, com o índice já gravado. */
@@ -117,8 +148,14 @@ module.exports = Object.freeze({
   probe: async () => {}, push: null,
   normalize: {
     map: (raw) => ({ eventType: 'x', normalized: JSON.stringify(raw) }),
-    fields: [{ key: 'k${identity.toLowerCase()}', label: { pt: 'a', en: 'a' }, description: { pt: 'b', en: 'b' }, example: 'x', pick: () => 'v' }],
+    fields: [{ key: 'k${identity.toLowerCase()}', label: { pt: 'a', en: 'a' }, description: { pt: 'b', en: 'b' }, example: 'x', type: 'text', presence: 'always', pick: () => 'v' }],
     categories: { '${identity.toLowerCase()}.cat': { derive: 'd', types: [], fallback: 'f' } },
+  },
+  onboarding: {
+    name: { pt: 'a', en: 'a' },
+    captures: { pt: 'b', en: 'b' },
+    guide: 'https://exemplo.test/${identity.toLowerCase()}',
+    destinationRecipe: { Type: 'HTTP', URL: { pt: 'u', en: 'u' }, 'MAV.connectorType': '${identity}', _hint: { pt: 'h', en: 'h' } },
   },
 });
 `, 'utf8');
@@ -172,18 +209,26 @@ module.exports = Object.freeze({
   });
 
   // ── TC-ADP-3 — o catálogo servido não mudou (TC-MRA-15) ──────────────────
-  await it('TC-ADP-3: o catálogo servido é byte a byte o de antes (TC-MRA-15)', async () => {
+  await it('TC-ADP-3: as seis chaves de antes do catálogo continuam byte a byte as de antes (TC-MRA-15)', async () => {
     const gravado = JSON.parse(fs.readFileSync(path.join(ROOT, 'test/fixtures/adapters/golden/catalogo.json'), 'utf8'));
-    assert.deepStrictEqual(ruleAttributes.listAttributes('en'), gravado.listAttributes.en);
-    assert.deepStrictEqual(ruleAttributes.listAttributes('pt'), gravado.listAttributes.pt);
+    // O golden é da E4a e nunca é regravado; a E4b acrescentou duas chaves NO
+    // FIM de cada entrada. A comparação projeta o vivo ao que o golden guarda —
+    // que as chaves novas estão certas é o que TC-ADP-11 confere.
+    assert.deepStrictEqual(golden.projetar(ruleAttributes.listAttributes('en')), gravado.listAttributes.en);
+    assert.deepStrictEqual(golden.projetar(ruleAttributes.listAttributes('pt')), gravado.listAttributes.pt);
     assert.deepStrictEqual(systemTypes.listTypes('en'), gravado.listTypes.en);
     assert.deepStrictEqual(systemTypes.listTypes('pt'), gravado.listTypes.pt);
     assert.deepStrictEqual(ruleAttributes.eventTypeValues(), gravado.eventTypeValues);
     assert.deepStrictEqual(ruleAttributes.categoryValues(), gravado.categoryValues);
+    // As chaves novas existem em TODAS as entradas — sem isto, a projeção
+    // acima passaria verde com o catálogo tendo perdido os metadados.
+    const en = ruleAttributes.listAttributes('en');
+    assert.ok(en.every((a) => a.type && Array.isArray(a.producers) && a.producers.length >= 1),
+      'entrada do catálogo sem a natureza do valor ou sem quem a produz');
     // A impressão digital medida antes de mover uma linha (ETAPA 0.4).
-    assert.strictEqual(sha16(ruleAttributes.listAttributes('en')), 'd59aa09b5a257f81',
+    assert.strictEqual(sha16(golden.projetar(en)), 'd59aa09b5a257f81',
       'o catálogo de atributos mudou — provável reordenação da composição');
-    assert.strictEqual(ruleAttributes.listAttributes('en').length, 40);
+    assert.strictEqual(en.length, 40);
   });
 
   // ── TC-ADP-4 — identidade duplicada (TC-MRA-14) ──────────────────────────
@@ -201,14 +246,21 @@ module.exports = Object.freeze({
   });
 
   // ── TC-ADP-5 — contrato contraditório, todas as violações de uma vez ──────
-  await it('TC-ADP-5: oito contratos contraditórios saem numa só chamada (TC-MRA-14)', async () => {
+  await it('TC-ADP-5: doze contratos contraditórios saem numa só chamada (TC-MRA-14)', async () => {
     const semProbe = descritor('SEMPROBE'); delete semProbe.probe;
     const pullComPush = descritor('PULLPUSH', { push: { sourcePattern: /^x$/, maxBatch: 1 } });
     const pushComReader = descritor('PUSHREADER', { regime: 'push', push: { sourcePattern: /^x$/, maxBatch: 1 } });
     const campoSemPick = descritor('SEMPICK');
-    campoSemPick.normalize = { ...campoSemPick.normalize, fields: [{ key: 'x', label: { pt: 'a', en: 'a' }, description: { pt: 'b', en: 'b' } }] };
+    campoSemPick.normalize = { ...campoSemPick.normalize, fields: [{ key: 'x', label: { pt: 'a', en: 'a' }, description: { pt: 'b', en: 'b' }, type: 'text', presence: 'always' }] };
     const contratoNovo = descritor('CONTRATO', { contract: 2 });
     const dataInvalida = descritor('DATA', { since: 'ontem' });
+    // Metadado de campo fora do vocabulário — um por descritor.
+    const presencaInvalida = descritor('PRESENCA');
+    presencaInvalida.normalize = { ...presencaInvalida.normalize, fields: [{ ...presencaInvalida.normalize.fields[0], presence: 'sometimes' }] };
+    const tipoInvalido = descritor('TIPO');
+    tipoInvalido.normalize = { ...tipoInvalido.normalize, fields: [{ ...tipoInvalido.normalize.fields[0], type: 'string' }] };
+    // Regime que CONECTA sem a receita que o cliente cadastra.
+    const semReceita = descritor('SEMRECEITA', { onboarding: { destinationRecipe: null } });
     // Categoria com dois donos e chave compartilhada divergente exigem DOIS.
     const donoA = descritor('DONOA');
     const donoB = descritor('DONOB');
@@ -218,6 +270,14 @@ module.exports = Object.freeze({
     chaveB.normalize = {
       ...chaveB.normalize,
       fields: [{ ...chaveA.normalize.fields[0], personalData: true }],
+    };
+    // A MESMA chave com naturezas diferentes: o catálogo publica uma só, e a
+    // outra seria uma leitura que nunca chega a ninguém.
+    const tipoA = descritor('TIPOA');
+    const tipoB = descritor('TIPOB');
+    tipoB.normalize = {
+      ...tipoB.normalize,
+      fields: [{ ...tipoA.normalize.fields[0], type: 'identifier' }],
     };
 
     let erro = null;
@@ -229,14 +289,19 @@ module.exports = Object.freeze({
         { descriptor: campoSemPick, dir: 'SEMPICK' },
         { descriptor: contratoNovo, dir: 'CONTRATO' },
         { descriptor: dataInvalida, dir: 'DATA' },
+        { descriptor: presencaInvalida, dir: 'PRESENCA' },
+        { descriptor: tipoInvalido, dir: 'TIPO' },
+        { descriptor: semReceita, dir: 'SEMRECEITA' },
         { descriptor: donoA, dir: 'DONOA' },
         { descriptor: donoB, dir: 'DONOB' },
         { descriptor: chaveA, dir: 'CHAVEA' },
         { descriptor: chaveB, dir: 'CHAVEB' },
+        { descriptor: tipoA, dir: 'TIPOA' },
+        { descriptor: tipoB, dir: 'TIPOB' },
       ]);
     } catch (e) { erro = e; }
-    assert.ok(erro, 'a composição aceitou dez descritores contraditórios');
-    assert.ok(erro.violations.length >= 8, `esperava ≥ 8 violações numa chamada, vieram ${erro.violations.length}`);
+    assert.ok(erro, 'a composição aceitou quinze descritores contraditórios');
+    assert.ok(erro.violations.length >= 12, `esperava ≥ 12 violações numa chamada, vieram ${erro.violations.length}`);
     const nomeia = (t) => assert.ok(erro.violations.some((v) => v.includes(t)), `nenhuma violação menciona ${t}: ${JSON.stringify(erro.violations)}`);
     nomeia('SEMPROBE/adapter.js: regime pull sem probe');
     nomeia('PULLPUSH/adapter.js: regime pull com contrato');
@@ -246,6 +311,10 @@ module.exports = Object.freeze({
     nomeia('since "ontem"');
     nomeia('categoria');
     nomeia("diverge em 'personalData'");
+    nomeia('presence "sometimes"');
+    nomeia('type "string"');
+    nomeia('regime pull exige a receita');
+    nomeia("diverge em 'type'");
   });
 
   // ── TC-ADP-6 — índice defasado falha o --check (TC-MRA-14) ───────────────
@@ -380,6 +449,303 @@ module.exports = Object.freeze({
     } finally {
       fs.rmSync(base, { recursive: true, force: true });
     }
+  });
+
+  // ── TC-ADP-10 — a oferta sai do descritor, e o arquivo só diz quem oferece ─
+  await it('TC-ADP-10: o catálogo v3 deriva disponibilidade e texto do descritor, e acusa as três formas de mentir', async () => {
+    const onboardingDe = (id) => descritor(id).onboarding;
+    const tipoCom = (fontes) => ({ types: [{ type: 'UM', name: { pt: 't', en: 't' }, description: { pt: 'd', en: 'd' }, sources: fontes }] });
+    try {
+      // (1) o catálogo REAL com a composição REAL continua byte a byte o de
+      //     antes. Repetido aqui de propósito: é o que M-ADP-25 mata.
+      const gravado = JSON.parse(fs.readFileSync(path.join(ROOT, 'test/fixtures/adapters/golden/catalogo.json'), 'utf8'));
+      assert.deepStrictEqual(systemTypes.listTypes('en'), gravado.listTypes.en, 'o catálogo real mudou com a sede trocada');
+
+      // (2) entrada reduzida + descritor ⇒ disponível, com o texto do descritor
+      systemTypes._setCatalog(tipoCom([{ connectorType: 'ALFA' }]));
+      systemTypes._setOnboarding({ ALFA: onboardingDe('ALFA') });
+      const [umTipo] = systemTypes.listTypes('en');
+      assert.strictEqual(umTipo.sources[0].availability, 'available', 'entrada com descritor não saiu disponível');
+      assert.strictEqual(umTipo.sources[0].name, 'a', 'o nome não veio do descritor');
+      assert.strictEqual(JSON.parse(umTipo.sources[0].destinationRecipe)['MAV.connectorType'], 'ALFA');
+      assert.strictEqual(systemTypes.isAvailable('ALFA'), true);
+      assert.deepStrictEqual(systemTypes.availableConnectorTypes(), ['ALFA']);
+
+      // (3) entrada de roadmap, sem descritor: intacta, com o texto do arquivo
+      systemTypes._setCatalog(tipoCom([{
+        connectorType: 'BETA', availability: 'planned',
+        name: { pt: 'nome do arquivo', en: 'name from file' }, captures: { pt: 'c', en: 'c' }, guide: 'https://x',
+      }]));
+      systemTypes._setOnboarding({});
+      const [soRoadmap] = systemTypes.listTypes('en');
+      assert.strictEqual(soRoadmap.sources[0].availability, 'planned');
+      assert.strictEqual(soRoadmap.sources[0].name, 'name from file', 'o roadmap perdeu o texto do arquivo');
+      assert.strictEqual(soRoadmap.sources[0].destinationRecipe, null);
+      assert.strictEqual(systemTypes.isAvailable('BETA'), false);
+
+      // (4) duas sedes: entrada implementada que carrega texto, e que carrega
+      //     disponibilidade escrita. A primeira regra pega as duas.
+      systemTypes._setOnboarding({ ALFA: onboardingDe('ALFA') });
+      systemTypes._setCatalog(tipoCom([{ connectorType: 'ALFA', name: { pt: 'x', en: 'x' } }]));
+      const comTexto = systemTypes.assertCatalogConsistent(['ALFA']);
+      assert.strictEqual(comTexto.length, 1, `esperava UMA violação, vieram ${comTexto.length}`);
+      assert.match(comTexto[0], /duas sedes/);
+      systemTypes._setCatalog(tipoCom([{ connectorType: 'ALFA', availability: 'available' }]));
+      const comDisponibilidade = systemTypes.assertCatalogConsistent(['ALFA']);
+      assert.strictEqual(comDisponibilidade.length, 1);
+      assert.match(comDisponibilidade[0], /duas sedes/, 'disponibilidade escrita numa entrada implementada tinha de ser duas sedes');
+
+      // (5) sem descritor: silêncio é promessa; valor escrito fora do roadmap é
+      //     o valor derivado usurpado
+      systemTypes._setOnboarding({});
+      systemTypes._setCatalog(tipoCom([{ connectorType: 'GAMA' }]));
+      const semNada = systemTypes.assertCatalogConsistent([]);
+      assert.strictEqual(semNada.length, 1);
+      assert.match(semNada[0], /promessa sem conector/);
+      systemTypes._setCatalog(tipoCom([{ connectorType: 'GAMA', availability: 'available' }]));
+      const escreveuDerivado = systemTypes.assertCatalogConsistent([]);
+      assert.strictEqual(escreveuDerivado.length, 1);
+      assert.match(escreveuDerivado[0], /fora de \{planned\}/);
+
+      // (6) o catálogo REAL com registry vazio: as cinco entradas implementadas
+      //     viram promessa. Sem isto o item (5) poderia passar por vacuidade.
+      systemTypes._setCatalog(null);
+      systemTypes._setOnboarding(null);
+      const semRegistry = systemTypes.assertCatalogConsistent([]);
+      assert.strictEqual(semRegistry.length, 5, `esperava 5 promessas sem conector, vieram ${semRegistry.length}`);
+      assert.ok(semRegistry.every((v) => v.includes('promessa sem conector')));
+
+      // (7) a conferência de tradução PULA quem tem descritor (é V6 quem cobra)
+      //     e continua cobrando o roadmap
+      systemTypes._setCatalog(tipoCom([
+        { connectorType: 'ALFA' },
+        { connectorType: 'BETA', availability: 'planned', name: { pt: 'só português' }, captures: { pt: 'c', en: 'c' } },
+      ]));
+      systemTypes._setOnboarding({ ALFA: { ...onboardingDe('ALFA'), captures: { pt: 'sem inglês' } } });
+      const traducao = systemTypes.assertCatalogTranslated();
+      assert.ok(traducao.some((v) => v.includes('BETA')), 'o roadmap monolíngue deixou de ser acusado');
+      assert.ok(!traducao.some((v) => v.includes('ALFA')), 'a entrada com descritor foi cobrada aqui, e quem a cobra é a composição');
+    } finally {
+      systemTypes._setCatalog(null);
+      systemTypes._setOnboarding(null);
+    }
+  });
+
+  // ── TC-ADP-11 — o metadado publicado confere com o que o mapper emitiu ────
+  await it('TC-ADP-11: type, presence e when conferem contra o golden, e producers espelha o que foi declarado', async () => {
+    // O conferidor de tipo, e a prova de que ele discrimina ANTES de julgar o
+    // golden: sem isto, um conferidor que dissesse "sim" para tudo deixaria a
+    // primeira metade do caso verde com qualquer tipo declarado.
+    const confere = (tipo, v) => {
+      if (typeof v !== 'string') return false;
+      if (tipo === 'boolean') return v === 'true' || v === 'false';
+      if (tipo === 'json') { try { const o = JSON.parse(v); return !!o && typeof o === 'object'; } catch { return false; } }
+      if (tipo === 'timestamp') return !Number.isNaN(new Date(v).getTime());
+      if (tipo === 'number') return v.trim() !== '' && Number.isFinite(Number(v));
+      return true;   // text e identifier: qualquer texto
+    };
+    for (const [tipo, passa, recusa] of [
+      ['boolean', 'true', 'yes'],
+      ['json', '{"a":1}', 'x'],
+      ['timestamp', '2026-09-22T00:00:00Z', 'ontem'],
+      ['number', '42', 'n'],
+      ['text', 'qualquer coisa', 1],
+      ['identifier', 'ABC', null],
+    ]) {
+      assert.ok(confere(tipo, passa), `o conferidor recusou um ${tipo} válido`);
+      assert.ok(!confere(tipo, recusa), `o conferidor aceitou um ${tipo} inválido`);
+    }
+    assert.ok(!confere('number', ''), 'texto vazio não é número');
+
+    const pisos = { AUDITLOG: 60, S4_EVENTS: 6, CF_EVENTS: 6 };
+    for (const id of golden.IDS) {
+      const bruto = JSON.parse(fs.readFileSync(path.join(ROOT, 'test/fixtures/adapters/golden', `${id}.json`), 'utf8'));
+      const saidas = bruto.filter((x) => x.saida).map((x) => JSON.parse(x.saida.normalized));
+      assert.ok(saidas.length >= pisos[id], `golden de ${id} fraco: ${saidas.length} saída(s), piso ${pisos[id]}`);
+
+      for (const f of registry.FIELD_LISTS[id]) {
+        const presentes = saidas.filter((s) => Object.prototype.hasOwnProperty.call(s, f.key));
+        // tipo: todo valor emitido confere com a natureza declarada
+        for (const s of presentes) {
+          assert.ok(confere(f.type, s[f.key]),
+            `${id}.${f.key} declarou '${f.type}' e o mapper emitiu ${JSON.stringify(s[f.key])}`);
+        }
+        // sempre: nenhum registro sem a chave
+        if (f.presence === 'always') {
+          assert.strictEqual(presentes.length, saidas.length,
+            `${id}.${f.key} diz que sai em todo registro, e falta em ${saidas.length - presentes.length}`);
+        }
+        // categoria: ausente nas demais, e presente em ao menos uma de cada
+        // declarada. Dentro da categoria a presença segue condicional ao
+        // conteúdo do registro — por isso não se exige 100% ali.
+        if (f.when) {
+          const declaradas = new Set(f.when.category);
+          const forasteiras = presentes.filter((s) => !declaradas.has(s.category));
+          assert.strictEqual(forasteiras.length, 0,
+            `${id}.${f.key} saiu em ${forasteiras.length} registro(s) de categoria que ele não declara`);
+          for (const cat of declaradas) {
+            assert.ok(presentes.some((s) => s.category === cat),
+              `${id}.${f.key} declara '${cat}' e não aparece em nenhum registro dela — a declaração não foi exercitada`);
+          }
+        }
+      }
+
+      // cobertura do corpus: categoria declarada sem registro é metadado que
+      // ninguém conferiu (PLAN R7). O curinga não tem registro próprio.
+      for (const cat of Object.keys(registry.adapters[id].normalize.categories)) {
+        if (cat === '*') continue;
+        assert.ok(saidas.some((s) => s.category === cat),
+          `${id} declara a categoria '${cat}' e o golden não tem nenhum registro dela`);
+      }
+    }
+
+    // producers: o que o catálogo publica é o que os descritores declararam
+    const en = ruleAttributes.listAttributes('en');
+    assert.strictEqual(en.length, 40);
+    assert.strictEqual(en.filter((a) => a.type).length, 40, 'entrada sem a natureza do valor');
+    const por = (k) => en.find((a) => a.key === k);
+    for (const k of ['eventType', 'category', 'actorId']) {
+      assert.deepStrictEqual(por(k).producers.map((p) => p.connectorType), ['AUDITLOG', 'S4_EVENTS', 'CF_EVENTS'],
+        `'${k}' é compartilhada e devia listar as três origens, na ordem da composição`);
+    }
+    assert.strictEqual(en.filter((a) => a.producers.length === 1).length, 37, 'as chaves exclusivas deviam ter um produtor');
+    assert.deepStrictEqual(por('eventType').producers.map((p) => p.presence), ['always', 'always', 'always']);
+    assert.deepStrictEqual(por('eventType').producers[0].categories, []);
+    assert.deepStrictEqual(por('objectType').producers[0].categories, ['audit.configuration']);
+    assert.deepStrictEqual(por('secData').producers[0].categories, ['audit.security-events']);
+    // O alcance publicado é o DECLARADO por cada origem, campo a campo. Sem
+    // esta volta, `producersOf` podia carimbar o mesmo valor em todos e as
+    // asserções acima — todas sobre chaves 'always' — continuariam verdes.
+    for (const a of en) {
+      const declarado = a.producers.map((p) => `${p.connectorType}:${p.presence}`).sort();
+      const real = registry.identities
+        .filter((id) => registry.FIELD_LISTS[id].some((f) => f.key === a.key))
+        .map((id) => `${id}:${registry.FIELD_LISTS[id].find((f) => f.key === a.key).presence}`)
+        .sort();
+      assert.deepStrictEqual(declarado, real, `o alcance publicado de '${a.key}' não é o que as origens declaram`);
+    }
+    const condicionais = en.filter((a) => a.producers.some((p) => p.presence === 'conditional'));
+    assert.ok(condicionais.length >= 30,
+      `só ${condicionais.length} chave(s) condicional(is) no catálogo — a volta acima não estaria exercitando os dois valores`);
+  });
+
+  // ── TC-ADP-15 — toda recusa de um descritor tem caso ──────────────────────
+  await it('TC-ADP-15: cada regra do contrato de um descritor derruba a composição, nomeando-se', async () => {
+    const semA = (d, k) => { const c = { ...d }; delete c[k]; return c; };
+    const comCampo = (id, over) => {
+      const d = descritor(id);
+      d.normalize = { ...d.normalize, fields: [{ ...d.normalize.fields[0], ...over }] };
+      return d;
+    };
+    const semCampo = (id, k) => {
+      const d = descritor(id);
+      const f = { ...d.normalize.fields[0] };
+      delete f[k];
+      d.normalize = { ...d.normalize, fields: [f] };
+      return d;
+    };
+    const comReceita = (id, over) => descritor(id, { onboarding: { destinationRecipe: { ...descritor(id).onboarding.destinationRecipe, ...over } } });
+    const push = (id, over) => descritor(id, { regime: 'push', reader: null, probe: null, push: { sourcePattern: /^x$/, maxBatch: 1 }, onboarding: { destinationRecipe: null }, ...over });
+
+    const REGRAS = [
+      ['descritor não é objeto', () => null, 'descritor não é um objeto'],
+      ['identity fora do padrão', () => descritor('UM', { identity: 'minusculo' }), 'fora do padrão'],
+      ['identity diferente do diretório', () => descritor('OUTRO'), "diferente do diretório 'UM'"],
+      ['contract desconhecido', () => descritor('UM', { contract: 2 }), 'contract 2'],
+      ['since não é data', () => descritor('UM', { since: 'ontem' }), 'não é data ISO'],
+      ['pull sem reader', () => descritor('UM', { reader: null }), 'regime pull sem reader.readWindow'],
+      ['pull sem probe', () => semA(descritor('UM'), 'probe'), 'regime pull sem probe'],
+      ['pull com push', () => descritor('UM', { push: { sourcePattern: /^x$/, maxBatch: 1 } }), 'regime pull com contrato de porta'],
+      ['push sem sourcePattern', () => push('UM', { push: { maxBatch: 1 } }), 'regime push sem push.sourcePattern'],
+      ['push sem maxBatch', () => push('UM', { push: { sourcePattern: /^x$/ } }), 'regime push sem push.maxBatch'],
+      ['push com reader', () => push('UM', { reader: { readWindow: async () => ({}) } }), 'regime push com reader'],
+      ['push com probe', () => push('UM', { probe: async () => {} }), 'regime push com probe'],
+      ['regime desconhecido', () => descritor('UM', { regime: 'misto' }), 'fora de {pull, push}'],
+      ['normalize.map ausente', () => descritor('UM', { normalize: { map: null } }), 'normalize.map ausente'],
+      ['normalize.fields vazio', () => descritor('UM', { normalize: { fields: [] } }), 'normalize.fields ausente ou vazio'],
+      ['campo sem key', () => semCampo('UM', 'key'), 'key ausente'],
+      ['key com ponto', () => comCampo('UM', { key: 'a.b' }), 'key com ponto'],
+      ['campo sem pick', () => semCampo('UM', 'pick'), 'pick ausente'],
+      ['label sem inglês', () => comCampo('UM', { label: { pt: 'só pt' } }), '.label'],
+      ['description sem inglês', () => comCampo('UM', { description: { pt: 'só pt' } }), '.description'],
+      ['type fora do vocabulário', () => comCampo('UM', { type: 'string' }), 'type "string" fora de'],
+      ['presence fora do vocabulário', () => comCampo('UM', { presence: 'sometimes' }), 'presence "sometimes" fora de'],
+      ['boolean sem os dois valores', () => comCampo('UM', { type: 'boolean' }), 'type boolean exige values'],
+      ['when vazio', () => comCampo('UM', { when: { category: [] } }), 'when.category ausente ou vazio'],
+      ['when com presença sempre', () => comCampo('UM', { presence: 'always', when: { category: ['um.cat'] } }), 'presence always com when'],
+      ['when de categoria alheia', () => comCampo('UM', { presence: 'conditional', when: { category: ['de.outro'] } }), "não é categoria deste adaptador"],
+      ['categories ausente', () => descritor('UM', { normalize: { categories: null } }), 'normalize.categories ausente'],
+      ['categoria sem fallback', () => descritor('UM', { normalize: { categories: { 'um.cat': { derive: 'd', types: [] } } } }), 'sem types[] ou sem fallback'],
+      ['onboarding ausente', () => descritor('UM', { onboarding: null }), 'onboarding ausente'],
+      ['onboarding.name sem inglês', () => descritor('UM', { onboarding: { name: { pt: 'só pt' } } }), 'onboarding.name'],
+      ['onboarding.captures sem inglês', () => descritor('UM', { onboarding: { captures: { pt: 'só pt' } } }), 'onboarding.captures'],
+      ['guide que não é https', () => descritor('UM', { onboarding: { guide: 'ftp://x' } }), 'onboarding.guide'],
+      ['setup sem inglês', () => descritor('UM', { onboarding: { setup: { pt: 'só pt' } } }), 'onboarding.setup'],
+      ['push com receita', () => push('UM', { onboarding: { destinationRecipe: { Type: 'HTTP' } } }), 'regime push não conecta'],
+      ['pull sem receita', () => descritor('UM', { onboarding: { destinationRecipe: null } }), 'regime pull exige a receita'],
+      ['receita com identidade alheia', () => comReceita('UM', { 'MAV.connectorType': 'OUTRA' }), "['MAV.connectorType']"],
+      ['receita sem URL', () => descritor('UM', { onboarding: { destinationRecipe: { 'MAV.connectorType': 'UM', _hint: { pt: 'h', en: 'h' } } } }), 'destinationRecipe.URL: ausente'],
+      ['receita sem dica', () => descritor('UM', { onboarding: { destinationRecipe: { 'MAV.connectorType': 'UM', URL: { pt: 'u', en: 'u' } } } }), 'destinationRecipe._hint: ausente'],
+      ['instrução da receita sem inglês', () => comReceita('UM', { _hint: { pt: 'só pt' } }), 'destinationRecipe._hint'],
+    ];
+
+    // O piso liga a lista ao código: o compositor tem N recusas de um
+    // descritor, e uma lista bem menor mediria só a parte fácil.
+    const recusasNoCodigo = (fs.readFileSync(path.join(ROOT, 'srv/connectors/adapters/compose.js'), 'utf8').match(/^\s*v\.push\(/gm) || []).length;
+    assert.ok(REGRAS.length >= 25, `lista fraca: ${REGRAS.length} regra(s)`);
+    assert.ok(REGRAS.length >= recusasNoCodigo - 2,
+      `o compositor tem ${recusasNoCodigo} recusas de descritor e a lista cobre ${REGRAS.length} — alguma regra nasceu sem caso`);
+
+    for (const [nome, montar, trecho] of REGRAS) {
+      let erro = null;
+      try { compose([{ descriptor: montar(), dir: 'UM' }]); } catch (e) { erro = e; }
+      assert.ok(erro, `a composição ACEITOU: ${nome}`);
+      assert.ok(erro.violations.some((v) => v.includes(trecho)),
+        `'${nome}' derrubou a composição sem se nomear — esperava '${trecho}', vieram: ${JSON.stringify(erro.violations)}`);
+    }
+  });
+
+  // ── TC-ADP-16 — o gerador enxerga a mudança no MESMO processo ─────────────
+  await it('TC-ADP-16: dois índices gerados no mesmo processo refletem a mudança do descritor', async () => {
+    const { base, dirAdapters } = arvoreSintetica(2);
+    try {
+      const antes = gerador.gerarIndice(dirAdapters);
+      const alfaAntes = antes.adapters.find((a) => a.identity === 'ALFA');
+      assert.strictEqual(alfaAntes.since, '2026-01-01');
+
+      // O MESMO diretório, com o descritor regravado — e sem processo novo.
+      plantar(dirAdapters, 'ALFA', '2030-12-31');
+      const depois = gerador.gerarIndice(dirAdapters);
+      const alfaDepois = depois.adapters.find((a) => a.identity === 'ALFA');
+
+      // Sem limpar o cache de módulos, o segundo `require` devolveria o
+      // descritor velho: o índice sairia com a data antiga e o hash novo,
+      // afirmando uma ordem de composição que o código não tem mais.
+      assert.strictEqual(alfaDepois.since, '2030-12-31',
+        'o índice repetiu a data do descritor anterior — o gerador leu do cache');
+      assert.notStrictEqual(alfaDepois.files['adapter.js'], alfaAntes.files['adapter.js'],
+        'o hash do artefato reescrito não mudou');
+      // E a ordem acompanha: com a data no futuro, ALFA deixa de ser o primeiro.
+      assert.strictEqual(depois.adapters[depois.adapters.length - 1].identity, 'ALFA',
+        'a ordem da composição não acompanhou a data nova');
+    } finally {
+      fs.rmSync(base, { recursive: true, force: true });
+    }
+  });
+
+  // ── TC-ADP-17 — o boot diz o que compôs ───────────────────────────────────
+  await it('TC-ADP-17: a composição se anuncia no boot, nomeando as origens e o contrato', async () => {
+    // Processo filho: no processo da suíte o registry já está carregado, e o
+    // que se mede aqui é o que o `cf logs` mostra quando o serviço sobe.
+    const r = spawnSync(process.execPath, ['-e', `require(${JSON.stringify(path.join(ROOT, 'srv/connectors/registry.js'))})`], {
+      cwd: ROOT,
+      env: { ...process.env, NODE_PATH: path.join(ROOT, 'node_modules') },
+      encoding: 'utf8',
+    });
+    assert.strictEqual(r.status, 0, `o boot falhou: ${String(r.stderr).slice(0, 300)}`);
+    const saida = `${r.stdout}${r.stderr}`;
+    assert.match(saida, /\[adapters\] composição: AUDITLOG, S4_EVENTS, CF_EVENTS \(contrato 1\)/,
+      `o boot não anunciou a composição: ${saida.slice(0, 300)}`);
   });
 
   console.log(failures === 0 ? `\nOK — ${passed} caso(s), nenhum falhou.\n` : `\n${failures} caso(s) falharam.\n`);

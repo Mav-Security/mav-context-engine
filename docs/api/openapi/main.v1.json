@@ -2450,6 +2450,22 @@
             "nullable": true,
             "type": "boolean"
           },
+          "producers": {
+            "items": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/MainService.RuleAttributeProducer"
+                }
+              ],
+              "nullable": true
+            },
+            "type": "array"
+          },
+          "type": {
+            "maxLength": 20,
+            "nullable": true,
+            "type": "string"
+          },
           "values": {
             "items": {
               "maxLength": 100,
@@ -2460,6 +2476,30 @@
           }
         },
         "title": "RuleAttribute",
+        "type": "object"
+      },
+      "MainService.RuleAttributeProducer": {
+        "properties": {
+          "categories": {
+            "items": {
+              "maxLength": 60,
+              "nullable": true,
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "connectorType": {
+            "maxLength": 30,
+            "nullable": true,
+            "type": "string"
+          },
+          "presence": {
+            "maxLength": 12,
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "title": "RuleAttributeProducer",
         "type": "object"
       },
       "MainService.RuleDefinitionDescription": {

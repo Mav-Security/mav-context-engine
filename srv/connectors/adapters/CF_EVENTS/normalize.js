@@ -82,6 +82,11 @@ const categories = {
  * portas: o catálogo (rule-attributes) deduplica por chave e mantém os
  * metadados da PRIMEIRA ocorrência — as entradas daqui descrevem a MESMA coisa
  * vista pela porta CF, nunca um significado diferente.
+ *
+ * O quanto a chave aparece é do `pick`, não do corpus: `spaceGuid` sai em
+ * todos os registros medidos e ainda assim é condicional, porque o Cloud
+ * Foundry emite evento de organização sem espaço nenhum. Nenhuma chave desta
+ * porta depende de categoria — a origem tem uma só.
  */
 const CF_FIELDS = [
   { ...CAMPO_EVENT_TYPE, pick: ({ eventType }) => eventType },
@@ -94,6 +99,8 @@ const CF_FIELDS = [
       en: 'Audit event type exactly as Cloud Foundry declares it.',
     },
     example: 'audit.app.update',
+    type: 'identifier',
+    presence: 'conditional',
     pick: ({ raw }) => (raw?.type ? String(raw.type) : undefined),
   },
   { ...CAMPO_ACTOR_ID, pick: ({ raw }) => raw?.actor?.name || raw?.actor?.guid || undefined },
@@ -111,6 +118,8 @@ const CF_FIELDS = [
     // correlacionar o pseudônimo de volta ao usuário (achado da revisão
     // adversarial da IA-F1).
     personalData: true,
+    type: 'identifier',
+    presence: 'conditional',
     pick: ({ raw }) => (raw?.actor?.guid ? String(raw.actor.guid) : undefined),
   },
   {
@@ -121,6 +130,8 @@ const CF_FIELDS = [
       en: 'Actor class — a value other than "user" indicates a platform action or system credential.',
     },
     example: 'user',
+    type: 'identifier',
+    presence: 'conditional',
     pick: ({ raw }) => (raw?.actor?.type ? String(raw.actor.type) : undefined),
   },
   {
@@ -132,6 +143,8 @@ const CF_FIELDS = [
     },
     example: 'admin@empresa.com',
     personalData: true,
+    type: 'text',
+    presence: 'conditional',
     pick: ({ raw }) => (raw?.actor?.name ? String(raw.actor.name) : undefined),
   },
   {
@@ -145,6 +158,8 @@ const CF_FIELDS = [
     // Dado pessoal pela MESMA razão do `actorGuid`: em evento de usuário
     // (`target.type: 'user'`) este é o identificador estável do titular.
     personalData: true,
+    type: 'identifier',
+    presence: 'conditional',
     pick: ({ raw }) => (raw?.target?.guid ? String(raw.target.guid) : undefined),
   },
   {
@@ -155,6 +170,8 @@ const CF_FIELDS = [
       en: 'Class of the affected object (app, service_instance, route and other Cloud Foundry objects).',
     },
     example: 'app',
+    type: 'identifier',
+    presence: 'conditional',
     pick: ({ raw }) => (raw?.target?.type ? String(raw.target.type) : undefined),
   },
   {
@@ -170,6 +187,8 @@ const CF_FIELDS = [
     // pessoa. A marca custa um pseudônimo num nome de app; não marcar custa o
     // nome de uma pessoa saindo cru para o provedor de LLM.
     personalData: true,
+    type: 'text',
+    presence: 'conditional',
     pick: ({ raw }) => (raw?.target?.name ? String(raw.target.name) : undefined),
   },
   {
@@ -180,6 +199,8 @@ const CF_FIELDS = [
       en: 'Cloud Foundry space where the event happened.',
     },
     example: '2b8f1c44-6a1e-4f3d-8c22-9d0e7a5b6c1d',
+    type: 'identifier',
+    presence: 'conditional',
     pick: ({ raw }) => (raw?.space?.guid ? String(raw.space.guid) : undefined),
   },
   {
@@ -190,6 +211,8 @@ const CF_FIELDS = [
       en: 'Cloud Foundry org — matches the scope configured on the connection.',
     },
     example: 'abc7a55d-7708-48b5-b1d1-4d8d9435cbce',
+    type: 'identifier',
+    presence: 'conditional',
     pick: ({ raw }) => (raw?.organization?.guid ? String(raw.organization.guid) : undefined),
   },
   {
@@ -201,6 +224,8 @@ const CF_FIELDS = [
     },
     example: '{"request":{"state":"STARTED"}}',
     personalData: true,
+    type: 'json',
+    presence: 'conditional',
     pick: ({ raw }) => (raw?.data && typeof raw.data === 'object' ? JSON.stringify(raw.data) : undefined),
   },
 ];
