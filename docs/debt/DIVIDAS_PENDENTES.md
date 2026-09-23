@@ -16,7 +16,7 @@ Severidades: `🔴 Alta` · `🟠 Média` · `🟢 Baixa` · `⚪ n/d`. Áreas e
 
 ---
 
-## 1. ✅ Acionável agora — 66 DTs
+## 1. ✅ Acionável agora — 65 DTs
 
 > Estas são de quem chega: nenhuma depende de decisão de terceiro nem de evento futuro. Ordenar da mais crítica para a menos.
 
@@ -75,7 +75,6 @@ Severidades: `🔴 Alta` · `🟠 Média` · `🟢 Baixa` · `⚪ n/d`. Áreas e
 | DT-CTX-ESCOPO-CONGELADO-SEM-REGISTRO-01 | 🟠 Média | [§26](DIVIDA_TECNICA_CONSOLIDADA.md#26--revisão-de-módulos-de-maior-risco-plan_revisao_modulos_de_maior_risco) | Copiloto / escopo | O teto do turno sai das três FKs de escopo da conversa, e elas são ANULA: apagado o alvo, o recorte vira o tenant inteiro numa conversa que o contrato declara congelada. Não há onde ler o escopo original — corrigir exige gravar o congelado (schema) ou tirar as arestas do modo ANULA. |
 | DT-CTX-IA-TRES-CORRECOES-SEM-DISCRIMINADOR-01 ⚠️ PARCIAL | 🟠 Média | [§26](DIVIDA_TECNICA_CONSOLIDADA.md#26--revisão-de-módulos-de-maior-risco-plan_revisao_modulos_de_maior_risco) | IA / bancada | A39 e A135 provados e fechados em 2026-09-21 (RESOLVIDA §58); sobra o **A79** — falta o gancho que apague a conversa de origem entre a tx de estado e a tx2, e o precedente já existe em `TC-INS-7` |
 | DT-CTX-SCAN-ERRO-CREDENCIAL-OPACO-01 | 🟢 Baixa | [§29](DIVIDA_TECNICA_CONSOLIDADA.md#29--achados-da-sessão-autenticada-no-dev-2026-09-19) | Ingestão / erro | O SCAN de fonte com segredo errado grava `lastError` = "Failed to build headers.", texto cru do SDK, enquanto `checkSourceDestination` diz para a mesma destination o que houve e o que conferir. Medido nas sete fontes quebradas do DEV |
-| DT-VALIDATION-RUNTIME-PENDING-16 | 🟠 Média | [§30](DIVIDA_TECNICA_CONSOLIDADA.md#30--apuração-transversal-de-consumo-prompt_ctx_medicao_transversal) | Validação de runtime / ctx-admin | Elo 6 da cadeia da apuração: a tela do `ctx-admin` com o extrato v2 (coluna Regra, rótulo por dimensão, painel "Incluído na assinatura") precisa de confirmação visual do operador no DEV; elos 1–5 provados pelo probe. O par fica em `docs/work/` até ela fechar |
 | DT-CTX-CANAL-API-CLIENTE-TECNICO-01 | 🟠 Média | [§30](DIVIDA_TECNICA_CONSOLIDADA.md#30--apuração-transversal-de-consumo-prompt_ctx_medicao_transversal) | Canal / autorização | A fronteira apura `channelCalls/API` para `system-user`, mas o token client-credentials da instância não tem papel (`$metadata → 403`; `xs-security.json` sem `authorities`) — decisão de como autorizar o cliente técnico; gatilho: primeiro integrador ou adaptador MCP/A2A |
 | DT-CTX-ENGINES-NODE-SQLITE-01 | 🟢 Baixa | [§30](DIVIDA_TECNICA_CONSOLIDADA.md#30--apuração-transversal-de-consumo-prompt_ctx_medicao_transversal) | Toolchain | `engines.node >=20` aceita um Node em que `@cap-js/sqlite` não carrega `node:sqlite` (precisa ≥ 22.13): 30 suítes `cds.test` mortas em vez de uma recusa do npm; alinhar `engines` ao plugin |
 | DT-CTX-INGESTAO-REGISTRO-ENVENENADO-01 | 🔴 Alta | [§31](DIVIDA_TECNICA_CONSOLIDADA.md#31--instrumentos-e-medição-prompt_ctx_instrumentos_e_medicao) | Ingestão / raio de alcance | Um registro sem instante legível aborta a página inteira do pull (rollback perde os bons, watermark não avança, recovery re-enfileira para sempre) e o lote inteiro do push; decidir entre descartar o envenenado com contador ou falhar a passada |

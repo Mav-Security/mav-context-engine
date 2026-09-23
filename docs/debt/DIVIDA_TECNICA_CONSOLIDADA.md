@@ -62,20 +62,20 @@ Quando uma DT é **resolvida**:
 | [§27](#27--compatibilidade-do-catálogo-sentinel) | Compatibilidade do catálogo SENTINEL | ativa | 1 |
 | [§29](#29--achados-da-sessão-autenticada-no-dev-2026-09-19) | Achados da sessão autenticada no DEV (2026-09-19) | ativa | 1 |
 
-| [§30](#30--apuração-transversal-de-consumo-prompt_ctx_medicao_transversal) | Apuração transversal de consumo (PROMPT_CTX_MEDICAO_TRANSVERSAL) | ativa | 3 |
+| [§30](#30--apuração-transversal-de-consumo-prompt_ctx_medicao_transversal) | Apuração transversal de consumo (PROMPT_CTX_MEDICAO_TRANSVERSAL) | ativa | 2 |
 | [§31](#31--instrumentos-e-medição-prompt_ctx_instrumentos_e_medicao) | Instrumentos e medição (PROMPT_CTX_INSTRUMENTOS_E_MEDICAO) | ativa | 7 |
 | [§32](#32--composição-dos-adaptadores-de-eventos-prompt_ctx_adaptadores_eventos_extensiveis_composicao) | Composição dos adaptadores de eventos (PROMPT_CTX_ADAPTADORES_EVENTOS_EXTENSIVEIS_COMPOSICAO) | ativa | 3 |
 
-**Total: 69 DTs ativas** nas seções acima. Este número é **conferível**, e as três contagens têm de fechar entre si:
+**Total: 68 DTs ativas** nas seções acima. Este número é **conferível**, e as três contagens têm de fechar entre si:
 
 ```bash
-grep -c "^### " docs/debt/DIVIDA_TECNICA_CONSOLIDADA.md          # 69 — o corpo
-awk '/^## 1\./{f=1;next} /^## 2\./{f=0} f&&/^\| DT-/{n++} END{print n}' docs/debt/DIVIDAS_PENDENTES.md   # 66 — acionáveis
+grep -c "^### " docs/debt/DIVIDA_TECNICA_CONSOLIDADA.md          # 68 — o corpo
+awk '/^## 1\./{f=1;next} /^## 2\./{f=0} f&&/^\| DT-/{n++} END{print n}' docs/debt/DIVIDAS_PENDENTES.md   # 65 — acionáveis
 awk '/^## 2\./{f=1;next} /^## 3\./{f=0} f&&/^\| DT-/{n++} END{print n}' docs/debt/DIVIDAS_PENDENTES.md   #  0 — aguardando decisão
 grep -c "^| DT-" docs/debt/DIVIDAS_REPRESADAS.md                 #  3 — represadas
 ```
 
-**66 + 0 + 3 = 69.** Uma diferença aqui significa DT em registry só, e é isso que faz uma dívida sumir sem ser resolvida. As seções vazias (`§7`, `§10`, `§13`, `§14`, `§15`, `§18`) ficam listadas com **0** porque a origem existe e é referenciada pela RESOLVIDA; uma origem sem seção nenhuma sai da tabela.
+**65 + 0 + 3 = 68.** Uma diferença aqui significa DT em registry só, e é isso que faz uma dívida sumir sem ser resolvida. As seções vazias (`§7`, `§10`, `§13`, `§14`, `§15`, `§18`) ficam listadas com **0** porque a origem existe e é referenciada pela RESOLVIDA; uma origem sem seção nenhuma sai da tabela.
 
 ## §2 — F1 / SaaS multitenant (PROMPT_CTX_SAAS_MTXS)
 
@@ -780,7 +780,7 @@ Entrega de 2026-09-10: `Rules.connectorType` passou a ser a sede canônica da af
 - **Critério de aceite:** `GET /odata/v4/main/Systems?$top=1` com token client-credentials → `200` e, após `METER_FLUSH_MS`, `channelCalls/API +1` no `SELECT` do runbook §5.6; o mesmo `GET` com token de usuário → contador inalterado.
 - **Gatilho para reabrir/fechar:** o primeiro cliente técnico do produto (integração de cliente ou adaptador de canal de IA).
 - **Prioridade Média.**
-- **Origem:** [PROMPT_CTX_MEDICAO_TRANSVERSAL](../work/PROMPT_CTX_MEDICAO_TRANSVERSAL.md), findings F5 e F21 (2026-09-19).
+- **Origem:** [PROMPT_CTX_MEDICAO_TRANSVERSAL](../work/done/PROMPT_CTX_MEDICAO_TRANSVERSAL.md), findings F5 e F21 (2026-09-19).
 
 ### DT-CTX-ENGINES-NODE-SQLITE-01 — `engines.node >=20` deixa entrar um Node que não roda a suíte
 
@@ -790,14 +790,7 @@ Entrega de 2026-09-10: `Rules.connectorType` passou a ser a sede canônica da af
 - **Critério de aceite:** `npm test` numa máquina com Node < 22.13 falha no `engines` (mensagem do npm), não em 30 suítes.
 - **Gatilho para reabrir:** próximo bump de `@cap-js/sqlite` ou de Node.
 - **Prioridade Baixa.**
-- **Origem:** [PROMPT_CTX_MEDICAO_TRANSVERSAL](../work/PROMPT_CTX_MEDICAO_TRANSVERSAL.md), finding F2 (2026-09-19).
-
-### DT-VALIDATION-RUNTIME-PENDING-16 — elo 6 da cadeia: a tela do `ctx-admin` com o extrato v2
-
-- **Comando exato:** abrir o `ctx-admin` do tenant do DEV (`customer-consumer-subaccount`) num navegador com usuário `Viewer`/`Admin`, seção *Consumo e crédito*, depois do deploy de 2026-09-19 (shell `mav-ctx-shell_1.0.0.mtar`, operação `5357d0a6-…`).
-- **Output esperado (concreto):** (1) a tabela mostra a linha **"Eventos ingeridos"** com unidades ≥ 2332 e a coluna **Regra** visível com "1 cr a cada 100 eventos"; (2) linhas **"Execuções de job · Varredura"** (regra "1 cr por execução") e **"Execuções de job · Extração de relatório"**; (3) o painel recolhido **"Incluído na assinatura (apurado, sem débito)"** abre e lista "Execuções de job · Ingestão por push", "Execuções de política · usage-sampler" (e as demais políticas), "Chamadas de canal · Entrega por push", cada uma com a regra "incluído na assinatura"; (4) o cabeçalho diz `pesos v2.0.0`; (5) nenhuma chave crua (`jobRuns`, `dimension.SCAN`) aparece na tela.
-- **Bloqueador:** renderização exige navegador e credencial de usuário do DEV, ausentes na sessão de execução. Os elos 1 a 5 estão provados por `scripts/probe-medicao-runtime.js` (`final-cadeia.txt` do anexo); o contrato que a tela consome está provado pela bancada do shell (`AV-MET`, 238 casos).
-- **Origem:** [PROMPT_CTX_MEDICAO_TRANSVERSAL](../work/PROMPT_CTX_MEDICAO_TRANSVERSAL.md), ETAPA 11 (2026-09-19). O par não sai de `docs/work/` antes desta confirmação.
+- **Origem:** [PROMPT_CTX_MEDICAO_TRANSVERSAL](../work/done/PROMPT_CTX_MEDICAO_TRANSVERSAL.md), finding F2 (2026-09-19).
 
 
 ## §31 — Instrumentos e medição (PROMPT_CTX_INSTRUMENTOS_E_MEDICAO)

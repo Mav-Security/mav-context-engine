@@ -1,8 +1,10 @@
 # PLAN — Apuração transversal de consumo: fronteiras do worker e dos canais, tarifa por dimensão e ocupação amostrada
 
 **TL;DR:** Tirar a apuração de consumo dos cinco call sites explícitos e colocá-la nas três fronteiras por onde todo trabalho passa — `runJob` e `policyTick` do worker e a requisição de canal (webhook push e cliente técnico OData) — com um módulo único `srv/lib/metering/` (acumulador em memória + flush em transação própria), dimensão no contador (`kind`, política, canal, entidade), tarifa v2 por (métrica, dimensão) com peso zero explícito para o que é custo do fornecedor, e amostragem diária de ocupação derivada do mapa de retenção. Resultado observável: todo kind de job, toda política e toda chamada de canal aparecem no extrato (cobrados ou "incluídos na assinatura"), evento que entra por push debita como o que entra por varredura, e um executor novo é apurado sem escrever uma linha de contador — provado por teste estrutural que reprova nomeando a classe sem entrada na tarifa.
-**Status:** Executado (parcial, 2026-09-19) — código, testes, docs, deploy no DEV e elos 1–5 da cadeia §5.2 entregues; falta a confirmação visual do elo 6 (`DT-VALIDATION-RUNTIME-PENDING-16`). O par sai de `docs/work/` quando ela fechar. Nota de fecho na §10. *(Aprovado pelo operador em 2026-09-19, no mesmo ato em que aceitou a ADR-0040, com três decisões: os pesos v2 de partida do §3.4 entram como estão; a coluna "Regra" do `ctx-admin` — `weight`/`per` por linha, pendente em `mav-context-engine-shell/docs/work/PLAN_BACKEND_CREDIT_LINE_REGRA.md` desde 2026-09-16 — é absorvida nesta frente (§4.8, §9); e as duas medições de contrato da P8 ficam na ETAPA 0 do PROMPT, não antes da aprovação)*
-**Dependências:** [ADR-0040](../architecture/adr/ADR-0040-apuracao-de-consumo-nas-fronteiras-de-execucao.md) (Aceita em 2026-09-19) · [ADR-0021](../architecture/adr/ADR-0021-unidade-comercial-credito-unico.md) · [ADR-0016](../architecture/adr/ADR-0016-job-orchestration-unica.md) · [ADR-0037](../architecture/adr/ADR-0037-motor-de-ia-embarcado-e-canal-de-agente.md) · [PLAN_CTX_CREDITO_CONSUMO](done/PLAN_CTX_CREDITO_CONSUMO.md) (executado)
+**Status:** Executado (2026-09-19; elo 6 confirmado em tela em 2026-09-21) — código, testes, docs, deploy no DEV e a cadeia §5.2 inteira entregues; a `DT-VALIDATION-RUNTIME-PENDING-16` fechou em 2026-09-21 e o par foi arquivado. Nota de fecho na §10.
+
+> ✅ **EXECUTADO E VALIDADO EM RUNTIME** — ETAPAs 0–12 do PROMPT em 2026-09-19 (suíte 76 suítes: 75 pass, 0 fail, 1 skip; 14 mutações derrubando; deploy do backend com `upgrade-all` e do shell no DEV; cadeia §5.2 elos 1–5 observada no HANA do tenant pelo `scripts/probe-medicao-runtime.js`), e o elo 6 — a tela do `ctx-admin` com o extrato 2.0.0, coluna Regra e seção "Incluído na assinatura" — confirmado pelo operador em 2026-09-21 depois de novo deploy ([RESOLVIDA §57](DIVIDA_TECNICA_RESOLVIDA.md)). O que a execução ensinou está na §10; as duas DTs que seguem abertas (`DT-CTX-CANAL-API-CLIENTE-TECNICO-01`, `DT-CTX-ENGINES-NODE-SQLITE-01`) vivem na CONSOLIDADA §30. *(Aprovado pelo operador em 2026-09-19, no mesmo ato em que aceitou a ADR-0040, com três decisões: os pesos v2 de partida do §3.4 entram como estão; a coluna "Regra" do `ctx-admin` — `weight`/`per` por linha, pendente em `mav-context-engine-shell/docs/work/PLAN_BACKEND_CREDIT_LINE_REGRA.md` desde 2026-09-16 — é absorvida nesta frente (§4.8, §9); e as duas medições de contrato da P8 ficam na ETAPA 0 do PROMPT, não antes da aprovação)*
+**Dependências:** [ADR-0040](../../architecture/adr/ADR-0040-apuracao-de-consumo-nas-fronteiras-de-execucao.md) (Aceita em 2026-09-19) · [ADR-0021](../../architecture/adr/ADR-0021-unidade-comercial-credito-unico.md) · [ADR-0016](../../architecture/adr/ADR-0016-job-orchestration-unica.md) · [ADR-0037](../../architecture/adr/ADR-0037-motor-de-ia-embarcado-e-canal-de-agente.md) · [PLAN_CTX_CREDITO_CONSUMO](PLAN_CTX_CREDITO_CONSUMO.md) (executado)
 **Escopo:** Schema | Service | Worker | App UI5 (`ctx-admin`, rótulos do extrato) | Docs
 **Arquivos afetados:**
 - `srv/lib/metering/index.js` — **NOVO**: `emit`/`flush`/`start`/`stop` — o único escritor de `ConsumptionCounters`
@@ -34,14 +36,14 @@
 
 | # | Premissa | Consequência no desenho |
 |---|---|---|
-| P1 | Apuração nas fronteiras de execução; apurado ≠ cobrado ([ADR-0040](../architecture/adr/ADR-0040-apuracao-de-consumo-nas-fronteiras-de-execucao.md) r.1, r.4) | Nenhum executor, política ou handler chama `bumpCounter`; o único escritor de contador é `srv/lib/metering/`. Teste proibitivo TC-MET-10 |
-| P2 | Tarifa vive em código versionado ([ADR-0021](../architecture/adr/ADR-0021-unidade-comercial-credito-unico.md) d.1; [PLAN_CTX_CREDITO_CONSUMO §3.1](done/PLAN_CTX_CREDITO_CONSUMO.md)) | Pesos v2 são DADO em `credit-weights.js`; calibração é ato de pricing (D14 do GTM), fora deste PLAN. Os valores de partida abaixo são redondos, como foram os v1 |
+| P1 | Apuração nas fronteiras de execução; apurado ≠ cobrado ([ADR-0040](../../architecture/adr/ADR-0040-apuracao-de-consumo-nas-fronteiras-de-execucao.md) r.1, r.4) | Nenhum executor, política ou handler chama `bumpCounter`; o único escritor de contador é `srv/lib/metering/`. Teste proibitivo TC-MET-10 |
+| P2 | Tarifa vive em código versionado ([ADR-0021](../../architecture/adr/ADR-0021-unidade-comercial-credito-unico.md) d.1; [PLAN_CTX_CREDITO_CONSUMO §3.1](PLAN_CTX_CREDITO_CONSUMO.md)) | Pesos v2 são DADO em `credit-weights.js`; calibração é ato de pricing (D14 do GTM), fora deste PLAN. Os valores de partida abaixo são redondos, como foram os v1 |
 | P3 | Saldo derivado na leitura, nunca materializado (`srv/lib/credit.js`) | As métricas novas entram na MESMA derivação; nada de coluna de saldo nem job de reconciliação |
-| P4 | Fila única e políticas do worker são os únicos caminhos de trabalho em background ([ADR-0016](../architecture/adr/ADR-0016-job-orchestration-unica.md)) | Duas fronteiras cobrem todo o background: `runJob` e `policyTick`. Não existe terceiro caminho a apurar |
-| P5 | Canal é adaptador de superfície, nunca fork ([ADR-0037](../architecture/adr/ADR-0037-motor-de-ia-embarcado-e-canal-de-agente.md) r.8) | A fronteira de canal é UMA (`channel.js`); cada adaptador só declara a identidade. Interação humana pela UI não gera débito por chamada (ADR-0040 r.6) |
+| P4 | Fila única e políticas do worker são os únicos caminhos de trabalho em background ([ADR-0016](../../architecture/adr/ADR-0016-job-orchestration-unica.md)) | Duas fronteiras cobrem todo o background: `runJob` e `policyTick`. Não existe terceiro caminho a apurar |
+| P5 | Canal é adaptador de superfície, nunca fork ([ADR-0037](../../architecture/adr/ADR-0037-motor-de-ia-embarcado-e-canal-de-agente.md) r.8) | A fronteira de canal é UMA (`channel.js`); cada adaptador só declara a identidade. Interação humana pela UI não gera débito por chamada (ADR-0040 r.6) |
 | P6 | Nada sem consumidor entra ativo (AGENTS.md inv. 11) | `channelCalls` nasce com dois emissores vivos (`PUSH` e `API`); linhas de tarifa para `MCP`/`A2A` entram com a frente que monta o adaptador (IA-F7/IA-F8), forçadas pelo teste de paridade |
 | P7 | Divergência sempre a favor do cliente (regime da F8b, `credit.js` cabeçalho) | Trabalho falho não é cobrado; contagem perdida no flush é perda, nunca duplicação; amostra repetida colide |
-| P8 | Contrato externo é medido, nunca presumido ([ADR-0020](../architecture/adr/ADR-0020-validacao-em-duas-camadas-sem-qas.md) norma 3) | ETAPA 0 mede no DEV: (a) upgrade HDI de `ConsumptionCounters` com linhas existentes; (b) `req.user.is('system-user')` com token client-credentials real |
+| P8 | Contrato externo é medido, nunca presumido ([ADR-0020](../../architecture/adr/ADR-0020-validacao-em-duas-camadas-sem-qas.md) norma 3) | ETAPA 0 mede no DEV: (a) upgrade HDI de `ConsumptionCounters` com linhas existentes; (b) `req.user.is('system-user')` com token client-credentials real |
 
 ---
 
@@ -275,7 +277,7 @@ const { bumpCounter } = require('./counters');
 const LOG = cds.log('metering');
 
 const FLUSH_MS = readPositiveIntEnv('METER_FLUSH_MS', 5000);
-const SEP = ' ';
+const SEP = '\0';
 const pending = new Map();          // `${period}${SEP}${tenant}${SEP}${metric}${SEP}${dimension}` → units
 let timer = null;
 let flushing = null;                // promise do flush em curso (start/stop não sobrepõem)
@@ -634,7 +636,7 @@ Rotular cada linha por (métrica, dimensão) e mostrar, em seção recolhida, o 
 
 ### 9.3 Integração com backend
 
-`lines[]`: `{metric, dimension, group, units, credits, weight, per}` — rótulo = `metric.<metric>` + (`dimension` ? ` · ` + `dimension.<dimension>` : ``), fallback ao valor cru. `included[]`: mesma forma, `credits = 0` e `weight = 0`. A coluna "Regra" já existente no app (`_ruleText`, escondida enquanto `hasRules` é falso) passa a aparecer com os campos do backend: "1 cr por varredura" / "1 cr a cada 100 eventos" para peso > 0, e o texto de `section.included` ("incluído na assinatura") para peso 0. Contrato em [06_Credito_e_Consumo.md](../api/06_Credito_e_Consumo.md) §3.
+`lines[]`: `{metric, dimension, group, units, credits, weight, per}` — rótulo = `metric.<metric>` + (`dimension` ? ` · ` + `dimension.<dimension>` : ``), fallback ao valor cru. `included[]`: mesma forma, `credits = 0` e `weight = 0`. A coluna "Regra" já existente no app (`_ruleText`, escondida enquanto `hasRules` é falso) passa a aparecer com os campos do backend: "1 cr por varredura" / "1 cr a cada 100 eventos" para peso > 0, e o texto de `section.included` ("incluído na assinatura") para peso 0. Contrato em [06_Credito_e_Consumo.md](../../api/06_Credito_e_Consumo.md) §3.
 
 ### 9.4 UX
 
@@ -683,7 +685,7 @@ Modificar: `apps/ctx-admin/webapp/controller/Admin.controller.js` (mapeamento de
 
 ## 10. Nota de fecho (2026-09-19)
 
-Executado no mesmo dia da aprovação, com deploy no DEV e a cadeia §5.2 observada de ponta a ponta pelo instrumento versionado `scripts/probe-medicao-runtime.js` (elos 1–5); o elo 6 é a `DT-VALIDATION-RUNTIME-PENDING-16`. O que a execução mudou ou ensinou em relação a este PLAN:
+Executado no mesmo dia da aprovação, com deploy no DEV e a cadeia §5.2 observada de ponta a ponta pelo instrumento versionado `scripts/probe-medicao-runtime.js` (elos 1–5); o elo 6 (`DT-VALIDATION-RUNTIME-PENDING-16`) foi confirmado em tela pelo operador em 2026-09-21. O que a execução mudou ou ensinou em relação a este PLAN:
 
 - **As duas medições da P8 confirmaram os caminhos principais** (HDI migra a chave com dados por *shadow table*; `system-user` sai da fábrica do CAP com token real). Os fallbacks do §2 e do R2 não foram usados, mas ficam escritos.
 - **R1 tem um custo que o PLAN não nomeou:** o upgrade do tenant RECRIA `ConsumptionCounters` (cópia de dados) — dezenas de linhas, sem efeito prático; conta para uma tabela grande no futuro.
