@@ -16,13 +16,14 @@ Severidades: `🔴 Alta` · `🟠 Média` · `🟢 Baixa` · `⚪ n/d`. Áreas e
 
 ---
 
-## 1. ✅ Acionável agora — 58 DTs
+## 1. ✅ Acionável agora — 60 DTs
 
 > Estas são de quem chega: nenhuma depende de decisão de terceiro nem de evento futuro. Ordenar da mais crítica para a menos.
 
 | DT | Sev | § | Área | Descrição |
 |---|---|---|---|---|
 | DT-CTX-RULES-CARGA-CONCORRENTE-01 | 🔴 Alta | [§tela](DIVIDA_TECNICA_CONSOLIDADA.md#tela-dt-ctx-rules-carga-concorrente-01--publicar-ou-excluir-pode-agir-sobre-outra-regra) | Frontend / ctx-rules | `_load()` não carrega marca de geração: navegar de A para B com rede lenta deixa duas cargas em voo e a última a chegar vence, podendo ser a de A. A confirmação de excluir nomeia o que está no modelo e a chamada usa `_ruleId` — a tela pergunta por A e o servidor apaga B. Achado na revisão adversarial de 2026-09-18; **pré-existente** |
+| DT-CTX-CANAL-API-CLIENTE-TECNICO-01 | 🟠 Média | [§30](DIVIDA_TECNICA_CONSOLIDADA.md#30--apuração-transversal-de-consumo-prompt_ctx_medicao_transversal) | Canal / autorização | A fronteira apura `channelCalls/API` para `system-user`, mas o token client-credentials da instância não tem papel (`$metadata → 403`; `xs-security.json` sem `authorities`) — decisão de como autorizar o cliente técnico; gatilho: primeiro integrador ou adaptador MCP/A2A |
 | DT-CTX-VOCABULARIO-POR-CONECTOR-01 | 🟠 Média | [§27](DIVIDA_TECNICA_CONSOLIDADA.md#27--compatibilidade-do-catálogo-sentinel) | Adaptadores / conteúdo | O mapper CF não produz `isSystemUser`; falta enriquecimento para a variante e diagnóstico da cobertura de dados. Resolver por contrato/conformidade do produtor e simulação contextual, mantendo o motor agnóstico. Master E1/E4/E5 proposto. |
 | DT-CTX-PACK-REGRA-SEM-EVIDENCIA-service-binding-created | 🟠 Média | [§25](DIVIDA_TECNICA_CONSOLIDADA.md#25--m6-packs-de-audit-log-por-área-prompt_ctx_packs_auditlog_por_area) | Conteúdo / packs | A detecção do catálogo de referência ficou fora do pack de SECURITY por falta de registro cru no DEV (portão fechado pela sonda em 2026-09-11); gatilho: a sonda `--gates` medir o portão com `RAW` |
 | DT-CTX-PACK-REGRA-SEM-EVIDENCIA-service-binding-deleted | 🟠 Média | [§25](DIVIDA_TECNICA_CONSOLIDADA.md#25--m6-packs-de-audit-log-por-área-prompt_ctx_packs_auditlog_por_area) | Conteúdo / packs | A detecção do catálogo de referência ficou fora do pack de SECURITY por falta de registro cru no DEV (portão fechado pela sonda em 2026-09-11); gatilho: a sonda `--gates` medir o portão com `RAW` |
@@ -80,6 +81,7 @@ Severidades: `🔴 Alta` · `🟠 Média` · `🟢 Baixa` · `⚪ n/d`. Áreas e
 | DT-CTX-ESCOPO-CONGELADO-SEM-REGISTRO-01 | 🟠 Média | [§26](DIVIDA_TECNICA_CONSOLIDADA.md#26--revisão-de-módulos-de-maior-risco-plan_revisao_modulos_de_maior_risco) | Copiloto / escopo | O teto do turno sai das três FKs de escopo da conversa, e elas são ANULA: apagado o alvo, o recorte vira o tenant inteiro numa conversa que o contrato declara congelada. Não há onde ler o escopo original — corrigir exige gravar o congelado (schema) ou tirar as arestas do modo ANULA. |
 | DT-CTX-IA-TRES-CORRECOES-SEM-DISCRIMINADOR-01 | 🟠 Média | [§26](DIVIDA_TECNICA_CONSOLIDADA.md#26--revisão-de-módulos-de-maior-risco-plan_revisao_modulos_de_maior_risco) | IA / bancada | A79 (re-conferência da origem na bifurcação), A135 (marcador de fallback no plano) e A39 (corrida de dois cliques) estão aplicados e nenhuma mutação os derruba: dois sem caso escrito, e o terceiro porque o sqlite serializa a corrida e a colisão na UNIQUE nunca acontece. |
 | DT-CTX-SCAN-ERRO-CREDENCIAL-OPACO-01 | 🟢 Baixa | [§29](DIVIDA_TECNICA_CONSOLIDADA.md#29--achados-da-sessão-autenticada-no-dev-2026-09-19) | Ingestão / erro | O SCAN de fonte com segredo errado grava `lastError` = "Failed to build headers.", texto cru do SDK, enquanto `checkSourceDestination` diz para a mesma destination o que houve e o que conferir. Medido nas sete fontes quebradas do DEV |
+| DT-CTX-ENGINES-NODE-SQLITE-01 | 🟢 Baixa | [§30](DIVIDA_TECNICA_CONSOLIDADA.md#30--apuração-transversal-de-consumo-prompt_ctx_medicao_transversal) | Toolchain | `engines.node >=20` aceita um Node em que `@cap-js/sqlite` não carrega `node:sqlite` (precisa ≥ 22.13): 30 suítes `cds.test` mortas em vez de uma recusa do npm; alinhar `engines` ao plugin |
 
 ---
 
