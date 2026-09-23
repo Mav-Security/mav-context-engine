@@ -16,12 +16,14 @@ Severidades: `🔴 Alta` · `🟠 Média` · `🟢 Baixa` · `⚪ n/d`. Áreas e
 
 ---
 
-## 1. ✅ Acionável agora — 66 DTs
+## 1. ✅ Acionável agora — 68 DTs
 
 > Estas são de quem chega: nenhuma depende de decisão de terceiro nem de evento futuro. Ordenar da mais crítica para a menos.
 
 | DT | Sev | § | Área | Descrição |
 |---|---|---|---|---|
+| DT-VALIDATION-RUNTIME-PENDING-E3B-01 | 🔴 Alta | [§34](DIVIDA_TECNICA_CONSOLIDADA.md#34--autoria-completa-de-regras-no-ctx-rules-prompt_ctx_regras_autoria_completa_autoria_rules) | Frontend / ctx-rules | A autoria completa (construtor de árvore, editor JSON, painel de política, simulação em dois contextos, criação em modo composto) está provada em node — 266 casos de bancada, 10 mutações — e **nunca foi servida a um navegador**: os apps rodam de `dist/`, e build e deploy são atos do operador. Fecha quando ele registrar no PROMPT o output dos três comandos e dos oito itens do roteiro de tela |
+| DT-CTX-SHELL-GUIA-GUARDAS-DESALINHADO-01 | 🟠 Média | [§34](DIVIDA_TECNICA_CONSOLIDADA.md#34--autoria-completa-de-regras-no-ctx-rules-prompt_ctx_regras_autoria_completa_autoria_rules) | Documentação / shell | A tabela de guardas do §9 do `new-app-guide.md` omite três guardas que rodam na cadeia `check:front` e lista três que não rodam nela. Fechar exige decidir se a tabela documenta a cadeia ou o `npm run lint` inteiro |
 | DT-CTX-RULES-CARGA-CONCORRENTE-01 | 🔴 Alta | [§tela](DIVIDA_TECNICA_CONSOLIDADA.md#tela-dt-ctx-rules-carga-concorrente-01--publicar-ou-excluir-pode-agir-sobre-outra-regra) | Frontend / ctx-rules | `_load()` não carrega marca de geração: navegar de A para B com rede lenta deixa duas cargas em voo e a última a chegar vence, podendo ser a de A. A confirmação de excluir nomeia o que está no modelo e a chamada usa `_ruleId` — a tela pergunta por A e o servidor apaga B. Achado na revisão adversarial de 2026-09-18; **pré-existente** |
 | DT-CTX-PACK-REGRA-SEM-EVIDENCIA-service-binding-created | 🟠 Média | [§25](DIVIDA_TECNICA_CONSOLIDADA.md#25--m6-packs-de-audit-log-por-área-prompt_ctx_packs_auditlog_por_area) | Conteúdo / packs | A detecção do catálogo de referência ficou fora do pack de SECURITY por falta de registro cru no DEV (portão fechado pela sonda em 2026-09-11); gatilho: a sonda `--gates` medir o portão com `RAW` |
 | DT-CTX-PACK-REGRA-SEM-EVIDENCIA-service-binding-deleted | 🟠 Média | [§25](DIVIDA_TECNICA_CONSOLIDADA.md#25--m6-packs-de-audit-log-por-área-prompt_ctx_packs_auditlog_por_area) | Conteúdo / packs | A detecção do catálogo de referência ficou fora do pack de SECURITY por falta de registro cru no DEV (portão fechado pela sonda em 2026-09-11); gatilho: a sonda `--gates` medir o portão com `RAW` |
