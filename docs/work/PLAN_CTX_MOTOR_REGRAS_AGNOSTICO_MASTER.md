@@ -248,7 +248,7 @@ Expiração lógica e hash de chave não limitam, por si, o número de linhas. E
 
 ### 4.5 E5 — Catálogo compartilhável e adequação dos dados
 
-**Desdobramento:** `PLAN_CTX_CATALOGO_REGRAS_COMPARTILHADO.md` — ainda não criado.
+**Desdobramento:** [`PLAN_CTX_CATALOGO_REGRAS_COMPARTILHADO.md`](PLAN_CTX_CATALOGO_REGRAS_COMPARTILHADO.md) — **Planejado em 2026-09-22**; um PROMPT só, [`PROMPT_CTX_CATALOGO_REGRAS_COMPARTILHADO.md`](PROMPT_CTX_CATALOGO_REGRAS_COMPARTILHADO.md): o manifesto em `content/rules-manifest.v1.json` importado da referência como dado, a classificação de todas as entradas com motivo, `isSystemUser` derivado no CF, proveniência estruturada nas 46 regras vivas, as regras CF classificadas portáveis nos packs de área com bump e fixtures, a guarda de paridade pack × manifesto e a validação de metadados junto da condição.
 
 - Fonte estruturada única: IDs, versões, variantes, predicados, metadados, requisitos de atributos e fixtures. Separar implementado de proposto no catálogo SENTINEL.
 - Artefatos versionados para os dois produtos, sem código importado entre repositórios em runtime. Manter operadores; adaptar chaves/valores somente quando dados exigirem e provar equivalência.
@@ -350,7 +350,7 @@ SQL é alvo de observação no HDI do tenant de teste; os PLANs executáveis con
 | E2 | [`done/PLAN_CTX_MOTOR_POLITICAS_E_SIMULACAO.md`](done/PLAN_CTX_MOTOR_POLITICAS_E_SIMULACAO.md) | ✅ **executada em 2026-09-16** — supressão por atributos com estado próprio e limpeza pela retenção; política efetiva com origem; simulação em dois contextos. 25 casos TC-POL, 12 mutações, oito elos no HANA | E1 | 600–900 | 6–10 |
 | E3 | [`PLAN_CTX_REGRAS_AUTORIA_COMPLETA.md`](PLAN_CTX_REGRAS_AUTORIA_COMPLETA.md) | 📝 **PLAN criado em 2026-09-16 (Planejamento)** — editor M4 completo no `ctx-rules`; vínculos, política efetiva e simulação de matriz no `ctx-matrices`; guarda da TC-MRA-21 no shell; incremento aditivo em `ruleDslCapabilities` (forma do valor por operador) | E1/E2 | ~2.200 no detalhamento (o PLAN desdobra em E3a ≈650 · E3b ≈950 · E3c ≈600) | 7–12 |
 | E4 | [`done/PLAN_CTX_ADAPTADORES_EVENTOS_EXTENSIVEIS.md`](done/PLAN_CTX_ADAPTADORES_EVENTOS_EXTENSIVEIS.md) | ✅ **executada em 2026-09-22** — extensão coesa e conformidade, nos dois PROMPTs irmãos: COMPOSICAO (descritor por origem, composição, índice gerado, fachadas) e METADADOS (natureza e alcance de cada chave, onboarding derivado, catálogo de tipos v3). TC-MRA-13/14/15 provados | E1 | 500–800, além de código realocado | 5–8 |
-| E5 | `PLAN_CTX_CATALOGO_REGRAS_COMPARTILHADO.md` | Fonte comum e paridade de conteúdo | E2/E4 | 400–700, além de conteúdo | 4–7 |
+| E5 | [`PLAN_CTX_CATALOGO_REGRAS_COMPARTILHADO.md`](PLAN_CTX_CATALOGO_REGRAS_COMPARTILHADO.md) | 📝 **PLAN aprovado em 2026-09-22 (Planejado)** — manifesto único importado da referência, toda entrada classificada com motivo, paridade pack × manifesto por guarda, `isSystemUser` no CF, validador de metadados; as 13 regras CF do seed que tiverem prova entram nos packs de área | E2/E4 | 400–700, além de conteúdo (≈750 medido no PLAN, num PROMPT só) | 4–7 |
 
 **Prioridade:** E1 → E2 → E3. E4 pode avançar após E1 sem ser pré-requisito do editor; E5 fecha integração do conteúdo. Dependência técnica não autoriza delegação de agentes.
 
