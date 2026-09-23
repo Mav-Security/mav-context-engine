@@ -80,6 +80,29 @@ caso('TC-GRD-E5: mascarar tira string/comentário/regex e PRESERVA o comprimento
   assert.strictEqual(esqueleto.linhaDe('a\nb\nc', 4), 3);
 });
 
+caso('TC-GRD-E6: template literal é TEXTO com buracos de CÓDIGO — aninhado não inverte a paridade', () => {
+  const m = esqueleto.mascarar;
+  // O `${}` é código: o que está dentro continua visível.
+  assert.match(m('const a = `x ${alvo} y`;'), /\balvo\b/, 'a interpolação foi apagada como se fosse texto');
+  assert.doesNotMatch(m('const a = `procurado ${alvo} y`;'), /procurado/, 'o texto do template passou por código');
+  // Template DENTRO de interpolação: quem lê crase como aspa comum fecha no
+  // lugar errado e inverte a paridade dali para a frente. A forma abaixo é a
+  // que aconteceu de verdade (`gen-rules-manifest.js`, a linha da tabela do
+  // relatório): a crase de dentro é comida pelo literal de regex que o `/`
+  // seguinte abre, e o arquivo fica cego do meio para o fim — saindo `OK`.
+  const aninhado = "const l = `| ${a} | ${c ? `${c.p}/${c.k}` : '—'} | ${x}/${y} |`;\nfunction selfTest() {}\n";
+  assert.match(m(aninhado), /function\s+selfTest\s*\(/, 'o arquivo ficou cego depois de um template aninhado');
+  assert.match(m(aninhado), /\bc\.k\b/, 'a interpolação de dentro foi apagada');
+  // Divisão depois de `)` não abre literal de regex — abrir come o resto da linha.
+  assert.match(m('const t = (a.get(k) / 1000).toFixed(1);\nfunction selfTest() {}\n'), /toFixed/,
+    'a divisão depois de `)` foi lida como início de regex');
+  // E a regex logo depois de `return` continua sendo regex.
+  assert.doesNotMatch(m('function f() { return /procurado/.test(s); }'), /procurado/,
+    'o literal de regex depois de `return` passou por divisão');
+  // As flags fazem parte do literal e não podem sobrar soltas.
+  assert.doesNotMatch(m('const re = /abc/gim;'), /gim/, 'as flags do literal de regex ficaram visíveis');
+});
+
 // ── check-autoprova ──────────────────────────────────────────────────────────
 
 caso('TC-GRD-A1: script com selfTest() e piso comparado passa; sem eles, é acusado', () => {

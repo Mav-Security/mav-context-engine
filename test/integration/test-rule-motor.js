@@ -391,7 +391,10 @@ async function rejects(promise, expectedCode) {
   await check('TC-F2-5b: dryRun recusa definição inválida e regra não publicada', async () => {
     await rejects(call('dryRunRule', { definition: '{"field":"x","operator":"REGEX","value":".*"}' }), 'rule_definition_invalid');
     await rejects(call('dryRunRule', { definition: 'não é json' }), 'rule_definition_invalid');
-    const virgin = await call('UpsertSimpleRule', { name: 'sem publicação', field: 'a', operator: 'IS_SET' });
+    // O campo é uma chave REAL do vocabulário: o que este caso mede é a recusa
+    // por FALTA DE PUBLICAÇÃO, e um campo inventado seria recusado antes disso
+    // — a regra nem chegaria a existir para o `dryRun` julgar.
+    const virgin = await call('UpsertSimpleRule', { name: 'sem publicação', field: 'actorId', operator: 'IS_SET' });
     await rejects(call('dryRunRule', { rule: virgin.ID }), 'rule_not_published');
   });
 

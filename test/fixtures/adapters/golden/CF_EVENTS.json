@@ -8,7 +8,7 @@
       "occurredAt": "2026-09-01T23:58:51.000Z",
       "nativeEventId": "ea60d5b6-4202-4dee-a78a-3492ac451d44",
       "payloadHash": "fb86441d0781b4c8361a97a2006755523b1cf8869f7aec984ee920d41c0b179d",
-      "normalized": "{\"eventType\":\"cf.app.ssh-authorized\",\"category\":\"cf.audit\",\"cfEventType\":\"audit.app.ssh-authorized\",\"actorId\":\"vinicius@empresa.com\",\"actorGuid\":\"e2e473de-03ee-4a82-9892-c99357d3f235\",\"actorType\":\"user\",\"actorName\":\"vinicius@empresa.com\",\"targetGuid\":\"00f19799-d65e-4694-9872-ce0f1f74286d\",\"targetType\":\"app\",\"targetName\":\"mav-ctx-srv\",\"spaceGuid\":\"028c2d0c-a021-4e59-9d23-8b3e75333ccd\",\"orgGuid\":\"abc7a55d-7708-48b5-b1d1-4d8d9435cbce\",\"cfData\":\"{\\\"index\\\":\\\"0\\\"}\"}"
+      "normalized": "{\"eventType\":\"cf.app.ssh-authorized\",\"category\":\"cf.audit\",\"cfEventType\":\"audit.app.ssh-authorized\",\"actorId\":\"vinicius@empresa.com\",\"actorGuid\":\"e2e473de-03ee-4a82-9892-c99357d3f235\",\"actorType\":\"user\",\"actorName\":\"vinicius@empresa.com\",\"targetGuid\":\"00f19799-d65e-4694-9872-ce0f1f74286d\",\"targetType\":\"app\",\"targetName\":\"mav-ctx-srv\",\"spaceGuid\":\"028c2d0c-a021-4e59-9d23-8b3e75333ccd\",\"orgGuid\":\"abc7a55d-7708-48b5-b1d1-4d8d9435cbce\",\"cfData\":\"{\\\"index\\\":\\\"0\\\"}\",\"isSystemUser\":\"false\"}"
     }
   },
   {
@@ -20,7 +20,7 @@
       "occurredAt": "2026-09-01T23:58:51.000Z",
       "nativeEventId": "ea60d5b6-4202-4dee-a78a-3492ac451d44",
       "payloadHash": "37f05426cc3a64c8cae421c0052b22023535eaaa5c962b6494658c9d05a894c2",
-      "normalized": "{\"eventType\":\"cf.app.crash\",\"category\":\"cf.audit\",\"cfEventType\":\"app.crash\",\"actorId\":\"vinicius@empresa.com\",\"actorGuid\":\"e2e473de-03ee-4a82-9892-c99357d3f235\",\"actorType\":\"user\",\"actorName\":\"vinicius@empresa.com\",\"targetGuid\":\"00f19799-d65e-4694-9872-ce0f1f74286d\",\"targetType\":\"app\",\"targetName\":\"mav-ctx-srv\",\"spaceGuid\":\"028c2d0c-a021-4e59-9d23-8b3e75333ccd\",\"orgGuid\":\"abc7a55d-7708-48b5-b1d1-4d8d9435cbce\",\"cfData\":\"{\\\"index\\\":\\\"0\\\"}\"}"
+      "normalized": "{\"eventType\":\"cf.app.crash\",\"category\":\"cf.audit\",\"cfEventType\":\"app.crash\",\"actorId\":\"vinicius@empresa.com\",\"actorGuid\":\"e2e473de-03ee-4a82-9892-c99357d3f235\",\"actorType\":\"user\",\"actorName\":\"vinicius@empresa.com\",\"targetGuid\":\"00f19799-d65e-4694-9872-ce0f1f74286d\",\"targetType\":\"app\",\"targetName\":\"mav-ctx-srv\",\"spaceGuid\":\"028c2d0c-a021-4e59-9d23-8b3e75333ccd\",\"orgGuid\":\"abc7a55d-7708-48b5-b1d1-4d8d9435cbce\",\"cfData\":\"{\\\"index\\\":\\\"0\\\"}\",\"isSystemUser\":\"false\"}"
     }
   },
   {
@@ -32,7 +32,7 @@
       "occurredAt": "2026-09-01T23:58:51.000Z",
       "nativeEventId": "ea60d5b6-4202-4dee-a78a-3492ac451d44",
       "payloadHash": "eb012bfdcadbb92617a6daceb3be26dcf5cf7647d4addd27e4c7e391b396b275",
-      "normalized": "{\"eventType\":\"cf.event\",\"category\":\"cf.audit\",\"actorId\":\"vinicius@empresa.com\",\"actorGuid\":\"e2e473de-03ee-4a82-9892-c99357d3f235\",\"actorType\":\"user\",\"actorName\":\"vinicius@empresa.com\",\"targetGuid\":\"00f19799-d65e-4694-9872-ce0f1f74286d\",\"targetType\":\"app\",\"targetName\":\"mav-ctx-srv\",\"spaceGuid\":\"028c2d0c-a021-4e59-9d23-8b3e75333ccd\",\"orgGuid\":\"abc7a55d-7708-48b5-b1d1-4d8d9435cbce\",\"cfData\":\"{\\\"index\\\":\\\"0\\\"}\"}"
+      "normalized": "{\"eventType\":\"cf.event\",\"category\":\"cf.audit\",\"actorId\":\"vinicius@empresa.com\",\"actorGuid\":\"e2e473de-03ee-4a82-9892-c99357d3f235\",\"actorType\":\"user\",\"actorName\":\"vinicius@empresa.com\",\"targetGuid\":\"00f19799-d65e-4694-9872-ce0f1f74286d\",\"targetType\":\"app\",\"targetName\":\"mav-ctx-srv\",\"spaceGuid\":\"028c2d0c-a021-4e59-9d23-8b3e75333ccd\",\"orgGuid\":\"abc7a55d-7708-48b5-b1d1-4d8d9435cbce\",\"cfData\":\"{\\\"index\\\":\\\"0\\\"}\",\"isSystemUser\":\"false\"}"
     }
   },
   {
@@ -44,7 +44,7 @@
       "occurredAt": "2026-09-01T23:58:51.000Z",
       "nativeEventId": "ea60d5b6-4202-4dee-a78a-3492ac451d44",
       "payloadHash": "5308550ccb43310d2add526a53fa28556cb2852b02783c4c3a5c1c0d31794f59",
-      "normalized": "{\"eventType\":\"cf.event\",\"category\":\"cf.audit\",\"actorId\":\"vinicius@empresa.com\",\"actorGuid\":\"e2e473de-03ee-4a82-9892-c99357d3f235\",\"actorType\":\"user\",\"actorName\":\"vinicius@empresa.com\",\"targetGuid\":\"00f19799-d65e-4694-9872-ce0f1f74286d\",\"targetType\":\"app\",\"targetName\":\"mav-ctx-srv\",\"spaceGuid\":\"028c2d0c-a021-4e59-9d23-8b3e75333ccd\",\"orgGuid\":\"abc7a55d-7708-48b5-b1d1-4d8d9435cbce\",\"cfData\":\"{\\\"index\\\":\\\"0\\\"}\"}"
+      "normalized": "{\"eventType\":\"cf.event\",\"category\":\"cf.audit\",\"actorId\":\"vinicius@empresa.com\",\"actorGuid\":\"e2e473de-03ee-4a82-9892-c99357d3f235\",\"actorType\":\"user\",\"actorName\":\"vinicius@empresa.com\",\"targetGuid\":\"00f19799-d65e-4694-9872-ce0f1f74286d\",\"targetType\":\"app\",\"targetName\":\"mav-ctx-srv\",\"spaceGuid\":\"028c2d0c-a021-4e59-9d23-8b3e75333ccd\",\"orgGuid\":\"abc7a55d-7708-48b5-b1d1-4d8d9435cbce\",\"cfData\":\"{\\\"index\\\":\\\"0\\\"}\",\"isSystemUser\":\"false\"}"
     }
   },
   {
@@ -56,7 +56,7 @@
       "occurredAt": "2026-09-01T23:58:51.000Z",
       "nativeEventId": "ea60d5b6-4202-4dee-a78a-3492ac451d44",
       "payloadHash": "719854e80d83095f7acec24c29adaf4ece726f3200ea38f6f02fb4eadb40c9f6",
-      "normalized": "{\"eventType\":\"cf.app.ssh-authorized\",\"category\":\"cf.audit\",\"cfEventType\":\"audit.app.ssh-authorized\",\"actorId\":\"vinicius@empresa.com\",\"actorGuid\":\"e2e473de-03ee-4a82-9892-c99357d3f235\",\"actorType\":\"user\",\"actorName\":\"vinicius@empresa.com\",\"targetGuid\":\"00f19799-d65e-4694-9872-ce0f1f74286d\",\"targetType\":\"app\",\"targetName\":\"mav-ctx-srv\",\"spaceGuid\":\"028c2d0c-a021-4e59-9d23-8b3e75333ccd\",\"orgGuid\":\"abc7a55d-7708-48b5-b1d1-4d8d9435cbce\",\"cfData\":\"{\\\"index\\\":\\\"1\\\"}\"}"
+      "normalized": "{\"eventType\":\"cf.app.ssh-authorized\",\"category\":\"cf.audit\",\"cfEventType\":\"audit.app.ssh-authorized\",\"actorId\":\"vinicius@empresa.com\",\"actorGuid\":\"e2e473de-03ee-4a82-9892-c99357d3f235\",\"actorType\":\"user\",\"actorName\":\"vinicius@empresa.com\",\"targetGuid\":\"00f19799-d65e-4694-9872-ce0f1f74286d\",\"targetType\":\"app\",\"targetName\":\"mav-ctx-srv\",\"spaceGuid\":\"028c2d0c-a021-4e59-9d23-8b3e75333ccd\",\"orgGuid\":\"abc7a55d-7708-48b5-b1d1-4d8d9435cbce\",\"cfData\":\"{\\\"index\\\":\\\"1\\\"}\",\"isSystemUser\":\"false\"}"
     }
   },
   {
@@ -68,7 +68,7 @@
       "occurredAt": "2026-09-01T23:58:51.000Z",
       "nativeEventId": "ea60d5b6-4202-4dee-a78a-3492ac451d44",
       "payloadHash": "a8e32724ab9c16cfad6a7b9607204ff499523d735f2a8221a989733ac7bd2cc1",
-      "normalized": "{\"eventType\":\"cf.app.ssh-authorized\",\"category\":\"cf.audit\",\"cfEventType\":\"audit.app.ssh-authorized\",\"actorId\":\"vinicius@empresa.com\",\"actorGuid\":\"e2e473de-03ee-4a82-9892-c99357d3f235\",\"actorType\":\"user\",\"actorName\":\"vinicius@empresa.com\",\"spaceGuid\":\"028c2d0c-a021-4e59-9d23-8b3e75333ccd\",\"orgGuid\":\"abc7a55d-7708-48b5-b1d1-4d8d9435cbce\",\"cfData\":\"{\\\"index\\\":\\\"0\\\"}\"}"
+      "normalized": "{\"eventType\":\"cf.app.ssh-authorized\",\"category\":\"cf.audit\",\"cfEventType\":\"audit.app.ssh-authorized\",\"actorId\":\"vinicius@empresa.com\",\"actorGuid\":\"e2e473de-03ee-4a82-9892-c99357d3f235\",\"actorType\":\"user\",\"actorName\":\"vinicius@empresa.com\",\"spaceGuid\":\"028c2d0c-a021-4e59-9d23-8b3e75333ccd\",\"orgGuid\":\"abc7a55d-7708-48b5-b1d1-4d8d9435cbce\",\"cfData\":\"{\\\"index\\\":\\\"0\\\"}\",\"isSystemUser\":\"false\"}"
     }
   },
   {
@@ -80,12 +80,72 @@
       "occurredAt": "2026-09-01T23:58:51.000Z",
       "nativeEventId": "g2",
       "payloadHash": "c1a0fe8df730050eaee9aad27cb1835e9ad19c31bbd83883cdf53840f19f1a42",
-      "normalized": "{\"eventType\":\"cf.app.ssh-authorized\",\"category\":\"cf.audit\",\"cfEventType\":\"audit.app.ssh-authorized\",\"actorId\":\"vinicius@empresa.com\",\"actorGuid\":\"e2e473de-03ee-4a82-9892-c99357d3f235\",\"actorType\":\"user\",\"actorName\":\"vinicius@empresa.com\",\"targetGuid\":\"00f19799-d65e-4694-9872-ce0f1f74286d\",\"targetType\":\"app\",\"targetName\":\"mav-ctx-srv\",\"spaceGuid\":\"028c2d0c-a021-4e59-9d23-8b3e75333ccd\",\"orgGuid\":\"abc7a55d-7708-48b5-b1d1-4d8d9435cbce\",\"cfData\":\"{\\\"index\\\":\\\"0\\\"}\"}"
+      "normalized": "{\"eventType\":\"cf.app.ssh-authorized\",\"category\":\"cf.audit\",\"cfEventType\":\"audit.app.ssh-authorized\",\"actorId\":\"vinicius@empresa.com\",\"actorGuid\":\"e2e473de-03ee-4a82-9892-c99357d3f235\",\"actorType\":\"user\",\"actorName\":\"vinicius@empresa.com\",\"targetGuid\":\"00f19799-d65e-4694-9872-ce0f1f74286d\",\"targetType\":\"app\",\"targetName\":\"mav-ctx-srv\",\"spaceGuid\":\"028c2d0c-a021-4e59-9d23-8b3e75333ccd\",\"orgGuid\":\"abc7a55d-7708-48b5-b1d1-4d8d9435cbce\",\"cfData\":\"{\\\"index\\\":\\\"0\\\"}\",\"isSystemUser\":\"false\"}"
     }
   },
   {
     "i": 7,
     "origem": "cópia adaptada de evento() SEM `created_at` — recusa esperada ingest_event_time_missing",
     "erro": "ingest_event_time_missing"
+  },
+  {
+    "i": 8,
+    "origem": "cópia adaptada de registros[0]: actor.name = credencial de serviço (sb-…) — 1 diferença: o ator",
+    "saida": {
+      "eventType": "cf.app.ssh-authorized",
+      "actorId": "sb-mav-ctx!b1234",
+      "occurredAt": "2026-09-01T23:58:51.000Z",
+      "nativeEventId": "ea60d5b6-4202-4dee-a78a-3492ac451d44-tecnico-1",
+      "payloadHash": "8577c8b57c2750d492ab2c4a89fe7aa31a0fc67e0898f59206f4093f2f2acc7d",
+      "normalized": "{\"eventType\":\"cf.app.ssh-authorized\",\"category\":\"cf.audit\",\"cfEventType\":\"audit.app.ssh-authorized\",\"actorId\":\"sb-mav-ctx!b1234\",\"actorGuid\":\"e2e473de-03ee-4a82-9892-c99357d3f235\",\"actorType\":\"user\",\"actorName\":\"sb-mav-ctx!b1234\",\"targetGuid\":\"00f19799-d65e-4694-9872-ce0f1f74286d\",\"targetType\":\"app\",\"targetName\":\"mav-ctx-srv\",\"spaceGuid\":\"028c2d0c-a021-4e59-9d23-8b3e75333ccd\",\"orgGuid\":\"abc7a55d-7708-48b5-b1d1-4d8d9435cbce\",\"cfData\":\"{\\\"index\\\":\\\"0\\\"}\",\"isSystemUser\":\"true\"}"
+    }
+  },
+  {
+    "i": 9,
+    "origem": "cópia adaptada de registros[0]: actor.type = system — 1 diferença: a plataforma não declara o ator como pessoa",
+    "saida": {
+      "eventType": "cf.app.ssh-authorized",
+      "actorId": "vinicius@empresa.com",
+      "occurredAt": "2026-09-01T23:58:51.000Z",
+      "nativeEventId": "ea60d5b6-4202-4dee-a78a-3492ac451d44-tecnico-2",
+      "payloadHash": "7b24018b01f29ea17e59e6c859276855580eec8bcab749ed3ef7cddebf2efc28",
+      "normalized": "{\"eventType\":\"cf.app.ssh-authorized\",\"category\":\"cf.audit\",\"cfEventType\":\"audit.app.ssh-authorized\",\"actorId\":\"vinicius@empresa.com\",\"actorGuid\":\"e2e473de-03ee-4a82-9892-c99357d3f235\",\"actorType\":\"system\",\"actorName\":\"vinicius@empresa.com\",\"targetGuid\":\"00f19799-d65e-4694-9872-ce0f1f74286d\",\"targetType\":\"app\",\"targetName\":\"mav-ctx-srv\",\"spaceGuid\":\"028c2d0c-a021-4e59-9d23-8b3e75333ccd\",\"orgGuid\":\"abc7a55d-7708-48b5-b1d1-4d8d9435cbce\",\"cfData\":\"{\\\"index\\\":\\\"0\\\"}\",\"isSystemUser\":\"true\"}"
+    }
+  },
+  {
+    "i": 10,
+    "origem": "cópia adaptada de registros[0]: actor.name = conta de operações provisionadas, emitida COMO pessoa (forma medida em sentinel/srv/lib/record-preprocess.js:283) — 1 diferença: o ator",
+    "saida": {
+      "eventType": "cf.app.ssh-authorized",
+      "actorId": "provisioned_user_operations-collect_cf_app_dependencies@uaa.cf.eu10.hana.ondemand.com",
+      "occurredAt": "2026-09-01T23:58:51.000Z",
+      "nativeEventId": "ea60d5b6-4202-4dee-a78a-3492ac451d44-tecnico-3",
+      "payloadHash": "eb4f6923c049f662cbecccde2425afaa52c90e084027cd122bc12d63fdcb20bc",
+      "normalized": "{\"eventType\":\"cf.app.ssh-authorized\",\"category\":\"cf.audit\",\"cfEventType\":\"audit.app.ssh-authorized\",\"actorId\":\"provisioned_user_operations-collect_cf_app_dependencies@uaa.cf.eu10.hana.ondemand.com\",\"actorGuid\":\"e2e473de-03ee-4a82-9892-c99357d3f235\",\"actorType\":\"user\",\"actorName\":\"provisioned_user_operations-collect_cf_app_dependencies@uaa.cf.eu10.hana.ondemand.com\",\"targetGuid\":\"00f19799-d65e-4694-9872-ce0f1f74286d\",\"targetType\":\"app\",\"targetName\":\"mav-ctx-srv\",\"spaceGuid\":\"028c2d0c-a021-4e59-9d23-8b3e75333ccd\",\"orgGuid\":\"abc7a55d-7708-48b5-b1d1-4d8d9435cbce\",\"cfData\":\"{\\\"index\\\":\\\"0\\\"}\",\"isSystemUser\":\"true\"}"
+    }
+  },
+  {
+    "i": 11,
+    "origem": "cópia adaptada de registros[0]: bloco actor vazio — 1 diferença: registro sem executor identificado",
+    "saida": {
+      "eventType": "cf.app.ssh-authorized",
+      "actorId": null,
+      "occurredAt": "2026-09-01T23:58:51.000Z",
+      "nativeEventId": "ea60d5b6-4202-4dee-a78a-3492ac451d44-tecnico-4",
+      "payloadHash": "796c0b127b2357ed2e1db428ee5354b880269241283ec2cc1aa1222045309232",
+      "normalized": "{\"eventType\":\"cf.app.ssh-authorized\",\"category\":\"cf.audit\",\"cfEventType\":\"audit.app.ssh-authorized\",\"targetGuid\":\"00f19799-d65e-4694-9872-ce0f1f74286d\",\"targetType\":\"app\",\"targetName\":\"mav-ctx-srv\",\"spaceGuid\":\"028c2d0c-a021-4e59-9d23-8b3e75333ccd\",\"orgGuid\":\"abc7a55d-7708-48b5-b1d1-4d8d9435cbce\",\"cfData\":\"{\\\"index\\\":\\\"0\\\"}\",\"isSystemUser\":\"true\"}"
+    }
+  },
+  {
+    "i": 12,
+    "origem": "cópia adaptada de registros[0]: actor.name = identificador puro — 1 diferença: o ator",
+    "saida": {
+      "eventType": "cf.app.ssh-authorized",
+      "actorId": "5a4c25e7-4c9d-4b64-9f2b-3a1e8f0f2f11",
+      "occurredAt": "2026-09-01T23:58:51.000Z",
+      "nativeEventId": "ea60d5b6-4202-4dee-a78a-3492ac451d44-tecnico-5",
+      "payloadHash": "4d411e48805ce658e86d7cc69d52acdef56f822833272eb1bd126906e7194752",
+      "normalized": "{\"eventType\":\"cf.app.ssh-authorized\",\"category\":\"cf.audit\",\"cfEventType\":\"audit.app.ssh-authorized\",\"actorId\":\"5a4c25e7-4c9d-4b64-9f2b-3a1e8f0f2f11\",\"actorGuid\":\"e2e473de-03ee-4a82-9892-c99357d3f235\",\"actorType\":\"user\",\"actorName\":\"5a4c25e7-4c9d-4b64-9f2b-3a1e8f0f2f11\",\"targetGuid\":\"00f19799-d65e-4694-9872-ce0f1f74286d\",\"targetType\":\"app\",\"targetName\":\"mav-ctx-srv\",\"spaceGuid\":\"028c2d0c-a021-4e59-9d23-8b3e75333ccd\",\"orgGuid\":\"abc7a55d-7708-48b5-b1d1-4d8d9435cbce\",\"cfData\":\"{\\\"index\\\":\\\"0\\\"}\",\"isSystemUser\":\"true\"}"
+    }
   }
 ]

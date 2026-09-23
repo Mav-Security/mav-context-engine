@@ -94,6 +94,15 @@ function linhaDe(texto, indice) {
  * objeto de estudo — e um apóstrofo de prosa dentro de comentário, ou uma aspa
  * dentro de literal de regex, dessincronizava qualquer varredura ingênua.
  *
+ * O template literal é tratado como o que ele é: TEXTO com buracos de CÓDIGO.
+ * Tratá-lo como aspa comum — ler do primeiro ` até o próximo ` — inverte a
+ * paridade assim que uma interpolação traz outro template dentro (`${x ? `a` :
+ * b}`), e a partir dali o mascarador lê código como string e string como
+ * código. O efeito não é erro: é CEGUEIRA. A varredura continua saindo `OK`
+ * medindo um arquivo que ela deixou de enxergar do meio para o fim — foi assim
+ * que `check-autoprova` acusou um script de não ter `selfTest()` tendo o
+ * símbolo no arquivo, 30 linhas depois do primeiro template aninhado.
+ *
  * @param {string} src código-fonte
  * @param {{manterStrings?: boolean}} [opcoes]
  * @returns {string} mesmo comprimento, com o que foi apagado virado em espaço
@@ -103,25 +112,72 @@ function mascarar(src, opcoes) {
   let out = '';
   let i = 0;
   /**
-   * O `/` anterior abre REGEX ou é divisão?
+   * Templates abertos, do mais externo ao mais interno.
+   *
+   * `null` = estamos no TEXTO daquele template; um número = estamos na
+   * interpolação `${…}` dele, e o número é quantas chaves internas ainda faltam
+   * fechar antes de o `}` seguinte devolver ao texto.
+   */
+  const templates = [];
+  const noTexto = () => templates.length > 0 && templates[templates.length - 1] === null;
+  /**
+   * Palavras-chave depois das quais `/` só pode abrir REGEX, nunca dividir.
+   *
+   * Elas terminam em letra, e sem esta lista `return /x/` seria lido como
+   * divisão — o erro simétrico ao que a lista de operadores evita.
+   */
+  const ESPERAM_EXPRESSAO = new Set([
+    'return', 'typeof', 'instanceof', 'in', 'of', 'case', 'delete', 'void',
+    'do', 'else', 'yield', 'await', 'new', 'throw',
+  ]);
+
+  /**
+   * O `/` seguinte abre REGEX ou é divisão?
    *
    * Sem esta distinção, um literal como `/['"]/` — comuníssimo em guarda —
    * fazia o mascarador entrar em modo string na aspa de dentro e engolir o
    * resto do arquivo: `medir-risco-revisao.js` perdia o próprio `selfTest()`,
    * e a guarda que o media acusava um script que tinha a marca. Falso positivo
    * de guarda é o que faz a equipe desligá-la.
+   *
+   * A decisão é pelo último caractere significativo JÁ EMITIDO, e o que ele
+   * pode ser se divide em três: operador (o `/` abre expressão, logo regex);
+   * fim de valor — `)`, `]` ou identificador — (o `/` só pode dividir); e o
+   * resto, onde abrir regex é o palpite conservador, porque um literal lido por
+   * engano some por inteiro e um `/` de divisão lido como literal come a linha.
+   * Tratar `)` como início de expressão era o segundo defeito desta função:
+   * `(a.get(id) / 1000)` virava literal e apagava o resto da linha — e, dentro
+   * de uma interpolação, o resto do arquivo.
    */
   function abreRegex() {
-    for (let k = out.length - 1; k >= 0; k -= 1) {
-      const ch = out[k];
-      if (ch === ' ' || ch === '\n' || ch === '\t' || ch === '\r') { continue; }
-      return '=(,:[!&|?{};+-*%<>~^'.indexOf(ch) !== -1 || /[a-z]/.test(ch) === false;
+    let k = out.length - 1;
+    while (k >= 0 && (out[k] === ' ' || out[k] === '\n' || out[k] === '\t' || out[k] === '\r')) { k -= 1; }
+    if (k < 0) { return true; }
+    const ch = out[k];
+    if ('=(,:[!&|?{};+-*%<>~^'.indexOf(ch) !== -1) { return true; }
+    if (ch === ')' || ch === ']') { return false; }
+    if (/[A-Za-z0-9_$]/.test(ch)) {
+      const palavra = (out.slice(0, k + 1).match(/[A-Za-z_$][A-Za-z0-9_$]*$/) || [''])[0];
+      return ESPERAM_EXPRESSAO.has(palavra);
     }
     return true;
   }
   while (i < src.length) {
     const c = src[i];
     const d = src[i + 1];
+    // ── Texto de template: só a crase fecha e só `${` abre código ───────────
+    if (noTexto()) {
+      if (c === '\\') { out += manterStrings ? src.slice(i, i + 2) : '  '; i += 2; continue; }
+      if (c === '`') { out += manterStrings ? c : ' '; i += 1; templates.pop(); continue; }
+      if (c === '$' && d === '{') {
+        out += manterStrings ? '${' : '  '; i += 2;
+        templates[templates.length - 1] = 0;   // daqui até o `}` par é CÓDIGO
+        continue;
+      }
+      out += manterStrings ? c : (c === '\n' ? '\n' : ' ');
+      i += 1;
+      continue;
+    }
     if (c === '/' && d !== '/' && d !== '*' && abreRegex()) {
       // Literal de regex: some inteiro, inclusive as aspas de dentro.
       out += ' '; i += 1;
@@ -133,6 +189,9 @@ function mascarar(src, opcoes) {
         out += ' '; i += 1;
       }
       if (src[i] === '/') { out += ' '; i += 1; }
+      // As flags fazem parte do literal: deixá-las visíveis punha um `g`, um `i`
+      // ou um `m` solto no meio do código mascarado.
+      while (i < src.length && /[dgimsuvy]/.test(src[i])) { out += ' '; i += 1; }
       continue;
     }
     if (c === '/' && d === '/') {
@@ -148,7 +207,13 @@ function mascarar(src, opcoes) {
       out += '  '; i += 2;
       continue;
     }
-    if (c === '"' || c === "'" || c === '`') {
+    // A crase ABRE um template; quem o lê é o ramo do texto, acima.
+    if (c === '`') {
+      out += manterStrings ? c : ' '; i += 1;
+      templates.push(null);
+      continue;
+    }
+    if (c === '"' || c === "'") {
       const aspas = c;
       out += manterStrings ? c : ' '; i += 1;
       while (i < src.length && src[i] !== aspas) {
@@ -158,6 +223,15 @@ function mascarar(src, opcoes) {
       }
       out += manterStrings ? (src[i] === undefined ? ' ' : src[i]) : ' '; i += 1;
       continue;
+    }
+    // Dentro de uma interpolação, a chave par devolve ao texto do template.
+    if (templates.length > 0) {
+      const topo = templates.length - 1;
+      if (c === '{') { templates[topo] += 1; }
+      else if (c === '}') {
+        if (templates[topo] === 0) { out += manterStrings ? c : ' '; i += 1; templates[topo] = null; continue; }
+        templates[topo] -= 1;
+      }
     }
     out += c; i += 1;
   }

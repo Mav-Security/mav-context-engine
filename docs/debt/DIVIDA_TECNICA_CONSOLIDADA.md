@@ -59,12 +59,12 @@ Quando uma DT é **resolvida**:
 | [§25](#25--m6-packs-de-audit-log-por-área-prompt_ctx_packs_auditlog_por_area) | M6: packs de Audit Log por área (PROMPT_CTX_PACKS_AUDITLOG_POR_AREA) | ativa | 8 |
 | [§26](#26--revisão-de-módulos-de-maior-risco-plan_revisao_modulos_de_maior_risco) | Revisão de módulos de maior risco (PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO) | ativa | 17 |
 | [§7](#7--ciclo-de-vida-de-tenant-achado-em-operação) | Ciclo de vida de tenant (achado em operação) | ativa | 0 |
-| [§27](#27--compatibilidade-do-catálogo-sentinel) | Compatibilidade do catálogo SENTINEL | ativa | 1 |
 | [§29](#29--achados-da-sessão-autenticada-no-dev-2026-09-19) | Achados da sessão autenticada no DEV (2026-09-19) | ativa | 1 |
 
 | [§30](#30--apuração-transversal-de-consumo-prompt_ctx_medicao_transversal) | Apuração transversal de consumo (PROMPT_CTX_MEDICAO_TRANSVERSAL) | ativa | 3 |
 | [§31](#31--instrumentos-e-medição-prompt_ctx_instrumentos_e_medicao) | Instrumentos e medição (PROMPT_CTX_INSTRUMENTOS_E_MEDICAO) | ativa | 7 |
-| [§32](#32--composição-dos-adaptadores-de-eventos-prompt_ctx_adaptadores_eventos_extensiveis_composicao) | Composição dos adaptadores de eventos (PROMPT_CTX_ADAPTADORES_EVENTOS_EXTENSIVEIS_COMPOSICAO) | ativa | 3 |
+| [§32](#32--composição-dos-adaptadores-de-eventos-prompt_ctx_adaptadores_eventos_extensiveis_composicao) | Composição dos adaptadores de eventos (PROMPT_CTX_ADAPTADORES_EVENTOS_EXTENSIVEIS_COMPOSICAO) | ativa | 1 |
+| [§33](#33--catálogo-de-regras-compartilhado-prompt_ctx_catalogo_regras_compartilhado) | Catálogo de regras compartilhado (PROMPT_CTX_CATALOGO_REGRAS_COMPARTILHADO) | ativa | 3 |
 
 **Total: 69 DTs ativas** nas seções acima. Este número é **conferível**, e as três contagens têm de fechar entre si:
 
@@ -743,21 +743,6 @@ Entrega de 2026-09-10: `Rules.connectorType` passou a ser a sede canônica da af
 - **Critério de aceite (conferível):** a mutação que remove a re-conferência da origem na tx2 derruba o caso novo, nomeando-o, com a saída real registrada.
 - **Prioridade Média.**
 - **Origem:** PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO, achado A79; medição na onda 3.3 do PLAN_CTX_AJUSTES_REVISAO_MODULOS_DE_MAIOR_RISCO; reduzida ao resíduo por [PROMPT_CTX_INSTRUMENTOS_E_MEDICAO](../work/done/PROMPT_CTX_INSTRUMENTOS_E_MEDICAO.md) (2026-09-21).
-## §27 — Compatibilidade do catálogo SENTINEL
-
-### DT-CTX-VOCABULARIO-POR-CONECTOR-01 ⚠️ PARCIAL — enriquecimento de derivados por origem
-
-- **Tipo:** lacuna de ENRIQUECIMENTO do adaptador. O que era contrato do produtor e diagnóstico fechou; o que sobra é o dado que uma origem não produz.
-- **O que sobra:** o mapper do Cloud Foundry não emite `isSystemUser`, que o AUDITLOG emite em todo registro. Uma regra portada do catálogo de referência que distinga ação humana de rotina técnica compila contra o vocabulário — a chave existe no catálogo, porque outra origem a produz — e **nunca casa** nos eventos do CF, porque campo ausente não casa. Faltam também as fixtures de normalização dos derivados por origem, que é o que tornaria essa diferença visível antes de um cliente a encontrar.
-- **Medido (2026-09-22):** `producersOf('isSystemUser')` devolve **um** produtor. O catálogo servido publica isso por entrada desde a E4b — quem escreve a regra consegue ver que a chave vem de uma origem só, o que antes não era possível.
-- **O que JÁ fechou (E4b, 2026-09-22):** o **contrato declarado do produtor** — cada campo declara a natureza do valor e o alcance, a composição os exige e os recusa quando faltam, e o corpus mais o golden impedem a declaração de mentir — e a **presença por adaptador publicada** em `listRuleAttributes`. Registrado em [RESOLVIDA §60](../work/done/DIVIDA_TECNICA_RESOLVIDA.md). O **diagnóstico** e a **simulação contextual** fecharam antes, nas E1 e E2.
-- **Correção conhecida:** derivar `isSystemUser` também no mapper do CF (a heurística de conta técnica é do produto, não da origem), com fixtures que provem a equivalência da variante nos dois lados; ou declarar a diferença como deliberada e fazer a importação de regra avisar quando a origem alvo não produz uma chave que a regra endereça.
-- **Critério de aceite (conferível):** casos positivos e negativos do enriquecimento nos dois produtores; e a importação de uma regra que endereça chave de um só produtor deixa de afirmar equivalência em silêncio.
-- **Gatilho:** a entrega E5 do master, que revisa conteúdo e enriquecimento.
-- **Prioridade Média.**
-- **Origem e esforço:** [análise de compatibilidade](../work/anexos/PLAN_CTX_MOTOR_REGRAS_AGNOSTICO_MASTER/analise.md); encaminhamento no [master do motor agnóstico](../work/PLAN_CTX_MOTOR_REGRAS_AGNOSTICO_MASTER.md) — E1 e E2 feitas, E4 fechou a parte de contrato, E5 pendente.
----
-
 ## §29 — Achados da sessão autenticada no DEV (2026-09-19)
 
 ### [op] DT-CTX-SCAN-ERRO-CREDENCIAL-OPACO-01 — o job de leitura diz "Failed to build headers." onde a verificação diz o que houve
@@ -885,35 +870,9 @@ Dívidas abertas pela execução de 2026-09-21/22. A entrega fechou cinco DTs e 
 
 ## §32 — Composição dos adaptadores de eventos (PROMPT_CTX_ADAPTADORES_EVENTOS_EXTENSIVEIS_COMPOSICAO)
 
-Dívidas abertas pela execução da E4a em 2026-09-22. A entrega não fechou nenhuma DT pré-existente (a `DT-CTX-VOCABULARIO-POR-CONECTOR-01` fecha em parte no irmão METADADOS). A primeira nasceu de um achado da ETAPA 7; as quatro seguintes, da revisão adversarial da ETAPA 10 — são os achados confirmados que ficaram **fora do escopo** desta entrega, cada um com a medição que o sustenta.
-
-### [rev] DT-CTX-REGRA-V1-CAMPO-FORA-DO-VOCABULARIO-01 — o modo v1 aceita campo que não existe; só o modo árvore recusa
-
-- **Tipo:** Lacuna de validação medida na execução — regra que instala, publica e nunca casa.
-- **O que acontece:** `compile` só confere o campo contra o vocabulário no modo ÁRVORE. No modo v1 (`field`/`operator`/`value`), o `knownKeys` passado por `content-packs.assertValid` **não é consultado**, e uma regra sobre um campo inexistente compila, publica e é avaliada para sempre como "campo ausente nunca casa".
-- **Medido (2026-09-22):** `compile({field:'synthField',operator:'EQ',value:'x'}, {knownKeys})` → passa; `compile({when:{field:'synthField',op:'eq',value:'x'}}, {knownKeys})` → `rule_definition_invalid`. O primeiro pack sintético do ensaio da E4a, escrito em v1 com um campo que só existe numa origem sintética, foi **aceito** pelo validador de conteúdo do produto.
-- **Por que isto importa:** é o mesmo modo de falha que a afinidade de conector já fecha com `connectorType` inventado — "alarme instalado e mudo". Vale para pack do produto (defeito de conteúdo que passa na validação) e para regra de cliente em modo simples.
-- **Por que não foi resolvido junto:** a E4a não toca o compilador. Fechar isto é decidir se o modo v1 passa a recusar (quebra regra de cliente já publicada com campo que sumiu do vocabulário) ou se recusa só na INSTALAÇÃO de pack — decisão de produto, não de refatoração.
-- **Correção conhecida:** aplicar `state.knownKeys` também no ramo v1 de `compile` (`srv/lib/rule-evaluator.js`), ou conferir o campo em `content-packs.assertValid` antes de compilar; nos dois casos com caso que discrimina os dois modos.
-- **Critério de aceite (conferível):** caso que compila a MESMA regra nos dois modos com um campo fora do vocabulário e exige a mesma recusa; mutação que remove a conferência derruba o caso.
-- **Gatilho:** primeiro pack ou regra de cliente com campo fora do vocabulário; ou a entrega E5, que revisa conteúdo.
-- **Prioridade Média.**
-- **Origem:** [PROMPT_CTX_ADAPTADORES_EVENTOS_EXTENSIVEIS_COMPOSICAO](../work/done/PROMPT_CTX_ADAPTADORES_EVENTOS_EXTENSIVEIS_COMPOSICAO.md), ETAPA 7 (finding F7-v1-vocabulario).
+Dívidas abertas pela execução da E4a em 2026-09-22. A entrega não fechou nenhuma DT pré-existente. As que restam aqui nasceram da revisão adversarial da ETAPA 10 — são os achados confirmados que ficaram **fora do escopo** daquela entrega, cada um com a medição que o sustenta. A que nasceu do achado da ETAPA 7, sobre o modo v1 aceitar campo fora do vocabulário, foi **resolvida pela E5** em 2026-09-23 ([RESOLVIDA §61](../work/done/DIVIDA_TECNICA_RESOLVIDA.md)).
 
 ---
-
-### [rev] DT-CTX-MASCARA-GUARDA-CEGA-APOS-DIVISAO-01 — o mascarador de TODAS as guardas fica cego depois de uma divisão
-
-- **Tipo:** Defeito pré-existente de instrumento, medido na revisão adversarial da E4a.
-- **O que acontece:** `mascarar()` apaga comentários, strings e literais de regex antes de qualquer guarda contar marcas no código. Para decidir se um `/` abre regex, `abreRegex()` (`scripts/lib/guarda.js:114`) devolve verdadeiro para **todo** caractere anterior que não seja letra minúscula. Uma divisão comum por número, constante em maiúsculas, `)` ou `]` é lida como abertura de regex, e o resto da **linha** some do texto que a guarda examina.
-- **Medido (2026-09-22):** das 6 formas de divisão, 4 cegam o resto da linha — `10 / 2`, `TOTAL / DOIS`, `f(x) / 2`, `a[0] / 2`; `total / 2` e `this.n / 2` passam. Varredura de `srv/`, `scripts/` e `test/` (206 arquivos): **25 linhas de código vivo** perdem o resto, entre elas `srv/lib/credit.js:204`, `srv/worker/loop.js:141` e `srv/service.js:3036`.
-- **Por que isto importa:** guarda cega diz "limpo". As sete guardas do repositório contam marcas sobre o texto mascarado, e nessas linhas elas não leem nada — uma linha nova que viole a regra logo depois de uma divisão passaria verde. É o modo de falha que o repositório já nomeou duas vezes (gap fechado com mecanismo inerte, alarme instalado e mudo).
-- **Por que não foi resolvido junto:** `guarda.js` é o instrumento compartilhado das sete guardas; mudar a heurística re-valida todas, com o self-test de cada uma. Fora do escopo de uma entrega que move adaptadores.
-- **Correção conhecida:** decidir a abertura de regex pelo **token** anterior (identificador, número, `)`, `]` fecham expressão → divisão; `=`, `(`, `,`, `return`, operador → regex), em vez de pelo caractere. Caso de self-test em `guarda.js` com as 6 formas medidas.
-- **Critério de aceite (conferível):** as 6 formas de divisão preservam o resto da linha; a varredura dos 206 arquivos volta **0 linhas cegadas**; as 7 guardas continuam limpas na árvore e cada self-test verde.
-- **Gatilho:** próxima guarda nova, ou o primeiro falso "limpo" observado.
-- **Prioridade Alta.**
-- **Origem:** [PROMPT_CTX_ADAPTADORES_EVENTOS_EXTENSIVEIS_COMPOSICAO](../work/done/PROMPT_CTX_ADAPTADORES_EVENTOS_EXTENSIVEIS_COMPOSICAO.md), ETAPA 10 (finding F10-mascara-guarda).
 
 ---
 
@@ -929,4 +888,47 @@ Dívidas abertas pela execução da E4a em 2026-09-22. A entrega não fechou nen
 - **Gatilho:** primeira tentativa observada de contornar, ou a adoção de análise por AST no repositório.
 - **Prioridade Baixa.**
 - **Origem:** [PROMPT_CTX_ADAPTADORES_EVENTOS_EXTENSIVEIS_COMPOSICAO](../work/done/PROMPT_CTX_ADAPTADORES_EVENTOS_EXTENSIVEIS_COMPOSICAO.md), ETAPA 10 (finding F10-identidade-bypass).
+
+---
+
+## §33 — Catálogo de regras compartilhado (PROMPT_CTX_CATALOGO_REGRAS_COMPARTILHADO)
+
+Dívidas abertas pela execução da E5 em 2026-09-23. A entrega fechou duas DTs pré-existentes (`DT-CTX-VOCABULARIO-POR-CONECTOR-01` e `DT-CTX-REGRA-V1-CAMPO-FORA-DO-VOCABULARIO-01`, em [RESOLVIDA §61](../work/done/DIVIDA_TECNICA_RESOLVIDA.md)). As três abaixo são achados confirmados pela revisão adversarial da ETAPA 11 que ficaram **fora do escopo** desta entrega, cada um com a medição que o sustenta. A quinta, sobre o silêncio das regras do Cloud Foundry fora da calibração, e a dos README da referência fora do hash fecharam no mesmo dia por decisão do operador: a calibração por criticidade é o padrão e todo desvio é declarado; a citação de README saiu do `source` e a guarda passou a conferir toda citação em `source` contra `reference.docs` ([RESOLVIDA §61](../work/done/DIVIDA_TECNICA_RESOLVIDA.md)).
+
+### [rev] DT-CTX-FIXTURE-GUID-DE-COPIA-01 — o identificador de uma cópia adaptada é o da fonte
+
+- **Tipo:** derivado que deixou de ser função do conteúdo.
+- **O que acontece:** a origem de cada fixture desachatada declara o contrato `guid = sha256 do bloco`. As cópias adaptadas mudaram o bloco e mantiveram o `guid` da fonte, então dois registros semanticamente distintos carregam a mesma identidade. Como o `guid` é o `nativeEventId` do adaptador do Cloud Foundry, essa é a identidade que o produto usaria na ingestão.
+- **Medido (2026-09-23):** 34 fixtures do CF carregam `guid`, sobre 13 valores distintos; **4 deles cobrem conteúdos diferentes**, num total de 20 fixtures. O pior, `35dcfef2d3da04853ed71c911c21a335`, aparece em 11 fixtures com 3 conteúdos. Nenhum caso do inverso (corpos iguais com identificadores diferentes).
+- **Por que não foi resolvido junto:** corrigir exige recalcular o identificador nas fixtures **e** em `test/fixtures/adapters/corpus/CF_EVENTS.json`, que é a entrada do GOLDEN do Cloud Foundry. A Diretiva 11 desta entrega permite regravar o golden uma vez, com o diff provado limitado — e essa vez já foi gasta na chave nova. Regravá-lo de novo aqui tiraria da régua a propriedade que a torna régua.
+- **Impacto hoje:** zero. O identificador sintético só existe em fixture, e em produção o `guid` vem do evento real da plataforma. Nenhum caso atual deduplica por ele.
+- **Correção conhecida:** recalcular o identificador de toda cópia adaptada a partir do bloco dela, no manifesto e no corpus, e regravar o golden do CF no mesmo ato, com o diff provado limitado aos registros adaptados.
+- **Critério de aceite (conferível):** nenhum identificador cobre dois conteúdos e nenhum conteúdo tem dois identificadores, conferido por caso.
+- **Gatilho:** qualquer teste que ingira fixtures pelo caminho real (a UNIQUE de `(source, nativeEventId)` derrubaria um dos dois em silêncio), ou a próxima entrega que toque o corpus do CF.
+- **Prioridade Média.**
+- **Origem:** [PROMPT_CTX_CATALOGO_REGRAS_COMPARTILHADO](../work/done/PROMPT_CTX_CATALOGO_REGRAS_COMPARTILHADO.md), revisão adversarial da ETAPA 11, lente "fixture que mente".
+
+### [rev] DT-CTX-FIXTURE-NEGATIVA-MULTIFOLHA-01 — quinze negativas não isolam o que a regra distingue
+
+- **Tipo:** fixture correta e não informativa.
+- **O que acontece:** uma negativa prova que a regra DISTINGUE quando é recusada por UMA folha, e a origem a nomeia. Em quinze casos o registro escolhido está tão distante da regra que várias folhas o recusam ao mesmo tempo: a origem nomeia uma folha certa, mas a negativa não prova o que a variante existe para provar.
+- **Medido (2026-09-23):** das 51 negativas das entradas com regra, 33 recusam por exatamente uma folha discriminante; 15 recusam por duas ou mais. Os extremos são `AUTH_CLIENT_AUTH_FAILED_BURST` (3 de 3 folhas) e `INT_IFLOW_DEPLOY` (5 de 5).
+- **Por que não foi resolvido junto:** as três negativas do Cloud Foundry que isolavam o eixo ERRADO foram corrigidas nesta entrega, porque eram do recorte. As quinze restantes são do corpus do Audit Log, e consertá-las é escolher, uma a uma, um registro real que difira da regra por uma folha — curadoria sobre o corpus inteiro, não sobre o recorte.
+- **Correção conhecida:** para cada uma, um registro real do corpus que a regra recuse por exatamente uma folha, com essa folha nomeada na origem.
+- **Critério de aceite (conferível):** a varredura que mediu isto, virada caso: nenhuma negativa de entrada com regra é recusada por mais de uma folha do `all` de topo.
+- **Gatilho:** a próxima entrega que toque as fixtures do Audit Log, ou a primeira vez que uma dessas regras mudar de condição.
+- **Prioridade Baixa.**
+- **Origem:** [PROMPT_CTX_CATALOGO_REGRAS_COMPARTILHADO](../work/done/PROMPT_CTX_CATALOGO_REGRAS_COMPARTILHADO.md), revisão adversarial da ETAPA 11, lente "fixture que mente".
+
+### [rev] DT-CTX-VARIANTE-LIMIAR-SEM-CASO-01 — a variante severa da rajada não tem fixture que toque o limiar
+
+- **Tipo:** prova que existe noutro lugar e não no manifesto.
+- **O que acontece:** `AUTH_CLIENT_AUTH_FAILED_BURST/AUDITLOG/v1-burst-severo` difere da base **só** em `aggregate.threshold.value` (100 contra 10). Um par de fixtures de um evento não consegue, por construção, distinguir as duas: o manifesto afirma a variante e prova apenas o `when`, que é comum às duas.
+- **Medido (2026-09-23):** o `when` das duas regras é byte a byte idêntico; a positiva da variante casa a regra base e vice-versa. A positiva ainda declara ser "o mesmo registro" da base quando o instante difere em seis minutos.
+- **Por que não é grave:** o limiar **está** provado, por outro caminho — `TC-AREA-13` semeia 100 falhas do mesmo cliente e exige que as duas rajadas disparem, e com 10 exige que só a base dispare. O que falta é a prova estar ao lado da entrada que a afirma.
+- **Correção conhecida:** uma forma de declarar fixture de agregação no manifesto (N eventos numa janela, com o veredito da contagem), e a origem da positiva corrigida para declarar o instante adaptado.
+- **Critério de aceite (conferível):** a entrada da variante severa tem caso executável que a distingue da base.
+- **Gatilho:** quando houver forma de declarar fixture de agregação no manifesto.
+- **Prioridade Baixa.**
+- **Origem:** [PROMPT_CTX_CATALOGO_REGRAS_COMPARTILHADO](../work/done/PROMPT_CTX_CATALOGO_REGRAS_COMPARTILHADO.md), revisão adversarial da ETAPA 11, lente "fixture que mente".
 

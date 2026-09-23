@@ -28,8 +28,10 @@ const { falhaDeBoot } = require('../_harness/boot.js');
 //              cópia herda e é editável.
 //   TC-AFN-10  pack: tipo por regra, default do cabeçalho, valor inventado e
 //              divergência do cabeçalho recusados no catálogo.
-//   TC-AFN-11  as regras do pack de acessos ficam com AUDITLOG pelo caminho do
-//              INSTALL (o tipo é declarado por regra; o cabeçalho não tem tipo).
+//   TC-AFN-11  as regras do pack de acessos chegam à linha e ao snapshot v1 com
+//              o tipo QUE O ARQUIVO DECLARA, pelo caminho do INSTALL — o pack
+//              mistura origens (Audit Log e Cloud Foundry) e o cabeçalho não
+//              tem tipo, então a conferência é por regra, nunca por literal.
 //   TC-AFN-12  o erro tipado é o do contrato (code + status + placeholders).
 //   TC-AFN-13  revertRule espelha o tipo na LINHA (senão o publish seguinte
 //              desfaz a reversão em silêncio).
@@ -538,17 +540,25 @@ async function rejects(promise, expectedCode) {
     );
   });
 
-  await check('TC-AFN-11: as regras do pack de acessos ficam com AUDITLOG e o snapshot v1 carrega o tipo', async () => {
+  await check('TC-AFN-11: as regras do pack de acessos ficam com o tipo QUE O ARQUIVO DECLARA e o snapshot v1 o carrega', async () => {
+    // O pack de área é do DOMÍNIO e mistura origens (hoje Audit Log e Cloud
+    // Foundry). Conferir contra o literal 'AUDITLOG' provaria menos e mentiria
+    // mais: o que tem de chegar à linha é o tipo de CADA regra, e uma regra que
+    // chegasse com o tipo da vizinha passaria por uma conferência contra um
+    // literal só.
+    const doArquivo = new Map(packs.byId('btp-auditlog-identity').rules.map((r) => [r.ruleKey, r.connectorType]));
     const regras = await as((tx) => tx.run(SELECT.from(Rules)
       .columns('ID', 'ruleKey', 'connectorType').where({ pack_packId: 'btp-auditlog-identity' })));
-    const esperadas = packs.byId('btp-auditlog-identity').rules.length;
-    assert.strictEqual(regras.length, esperadas, `${regras.length} regras do pack de acessos, esperadas ${esperadas}`);
-    const semTipo = regras.filter((r) => r.connectorType !== 'AUDITLOG').map((r) => r.ruleKey);
-    assert.deepStrictEqual(semTipo, [], `regras sem a afinidade declarada: ${semTipo.join(', ')}`);
+    assert.strictEqual(regras.length, doArquivo.size, `${regras.length} regras do pack de acessos, esperadas ${doArquivo.size}`);
+    assert.ok(new Set(doArquivo.values()).size >= 2, 'fixture: o pack deixou de misturar origens — o caso mediria um literal');
+    const semTipo = regras.filter((r) => r.connectorType !== doArquivo.get(r.ruleKey))
+      .map((r) => `${r.ruleKey}=${r.connectorType}`);
+    assert.deepStrictEqual(semTipo, [], `regras com afinidade diferente da declarada: ${semTipo.join(', ')}`);
 
+    const tipoPorId = new Map(regras.map((r) => [r.ID, doArquivo.get(r.ruleKey)]));
     const vs = await as((tx) => tx.run(SELECT.from(RuleVersions).columns('rule_ID', 'definition')
       .where({ rule_ID: { in: regras.map((r) => r.ID) } })));
-    const semNoSnapshot = vs.filter((v) => !String(v.definition).includes('"connectorType":"AUDITLOG"'));
+    const semNoSnapshot = vs.filter((v) => !String(v.definition).includes(`"connectorType":"${tipoPorId.get(v.rule_ID)}"`));
     assert.strictEqual(semNoSnapshot.length, 0,
       `${semNoSnapshot.length} snapshots v1 sem o tipo — a linha e a versão dela nasceram discordando`);
   });
@@ -561,7 +571,8 @@ async function rejects(promise, expectedCode) {
     // regras em toda fonte.
     const { syncInstalledPacks } = require('../../srv/lib/pack-sync.js');
     const PACK = 'btp-auditlog-identity';
-    const esperadas = packs.byId(PACK).rules.length;
+    const doArquivo = new Map(packs.byId(PACK).rules.map((r) => [r.ruleKey, r.connectorType]));
+    const esperadas = doArquivo.size;
 
     // Estado pré-frente: pack numa versão antiga e regras sem o tipo.
     await asDb((tx) => tx.run(UPDATE('mav.context.ContentPacks').set({ version: '0.9.0' }).where({ packId: PACK })));
@@ -574,8 +585,9 @@ async function rejects(promise, expectedCode) {
     assert.ok(total.updated >= esperadas, `o sync atualizou ${total.updated} regra(s) — esperadas ao menos ${esperadas}`);
 
     const depois = await as((tx) => tx.run(SELECT.from(Rules).columns('ID', 'ruleKey', 'connectorType', 'currentVersionNo').where({ pack_packId: PACK })));
-    const semTipo = depois.filter((r) => r.connectorType !== 'AUDITLOG').map((r) => r.ruleKey);
-    assert.deepStrictEqual(semTipo, [], `o sync não converteu: ${semTipo.join(', ')}`);
+    const semTipo = depois.filter((r) => r.connectorType !== doArquivo.get(r.ruleKey))
+      .map((r) => `${r.ruleKey}=${r.connectorType}`);
+    assert.deepStrictEqual(semTipo, [], `o sync não converteu para o tipo do arquivo: ${semTipo.join(', ')}`);
 
     // E a versão que ele republicou tem de carregar o tipo — senão a linha e a
     // versão dela nascem discordando (o defeito que o revert já pagou).
@@ -584,9 +596,10 @@ async function rejects(promise, expectedCode) {
     const vs = await as((tx) => tx.run(SELECT.from(RuleVersions).columns('rule_ID', 'versionNo', 'definition')
       .where({ rule_ID: { in: republicadas.map((r) => r.ID) } })));
     const novas = vs.filter((v) => republicadas.some((r) => r.ID === v.rule_ID && r.currentVersionNo === v.versionNo));
-    const semNoSnapshot = novas.filter((v) => !String(v.definition).includes('"connectorType":"AUDITLOG"'));
+    const tipoPorId = new Map(depois.map((r) => [r.ID, doArquivo.get(r.ruleKey)]));
+    const semNoSnapshot = novas.filter((v) => !String(v.definition).includes(`"connectorType":"${tipoPorId.get(v.rule_ID)}"`));
     assert.strictEqual(semNoSnapshot.length, 0,
-      `${semNoSnapshot.length} versão(ões) republicadas pelo sync SEM o tipo no snapshot`);
+      `${semNoSnapshot.length} versão(ões) republicadas pelo sync SEM o tipo do arquivo no snapshot`);
 
     // 2ª passada: nada mudou de fato — sync que republica a cada tick polui a trilha.
     const segunda = await asDb((tx) => syncInstalledPacks(tx, { cds, logger: silent }));

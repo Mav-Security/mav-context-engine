@@ -569,8 +569,15 @@ function assertAggregateShape(def, opts = {}) {
  *
  * `kind` no retorno distingue os modos para o chamador (`'event'|'aggregate'`).
  *
+ * O modo v1 continua congelado na SEMÂNTICA — nenhum operador novo, nenhuma
+ * composição — e ganhou a mesma conferência de vocabulário dos outros dois: uma
+ * chave fora do vocabulário avaliável nunca casa nada, e recusá-la só na árvore
+ * deixava a regra discreta instalar muda.
+ *
  * @param {object|string} definition  snapshot (objeto ou JSON)
- * @param {{knownKeys?: string[]}} [opts]  vocabulário para validar groupBy/distinctField
+ * @param {{knownKeys?: string[]}} [opts]  vocabulário avaliável; quando vem,
+ *   recusa chave desconhecida nos TRÊS modos — a folha da árvore, o `groupBy`/
+ *   `distinctField` da agregação e o `field` do v1
  * @returns {{ kind: string, test: (event: object) => boolean, field: string|null, operator: string|null, aggregate?: object }}
  */
 function compile(definition, opts = {}) {
@@ -633,6 +640,13 @@ function compile(definition, opts = {}) {
   const { field, operator, value } = def;
   if (!field || typeof field !== 'string' || !field.trim()) {
     throw invalidDefinition("'field' é obrigatório");
+  }
+  // A MESMA recusa da folha da árvore (`assertShape`): chave que não existe no
+  // vocabulário nunca casa, e a regra v1 instalaria muda. Só com `knownKeys` —
+  // a classificação compila o snapshot sem vocabulário, e não muda.
+  const conhecidasV1 = vocabularioDe(opts);
+  if (conhecidasV1 && !conhecidasV1.has(field)) {
+    throw invalidDefinition(`'${field}' não existe no vocabulário avaliável`);
   }
   if (!Object.prototype.hasOwnProperty.call(OPERATORS, operator)) {
     throw invalidDefinition(`operador '${operator}' fora do registry (aceitos: ${OPERATOR_NAMES.join(', ')})`);

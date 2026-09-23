@@ -5,7 +5,7 @@
     "en": "BTP Audit Log — Access management"
   },
   "area": "IDENTITY",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "baselineProtected": false,
   "description": {
     "pt": "Quem ganhou ou perdeu acesso no SAP BTP, e quem fez isso: grupos de autorização, atribuições a usuários, autoatribuição e ações em massa sobre identidades. Para quem gere identidades e acessos.",
@@ -14,7 +14,11 @@
   "rules": [
     {
       "ruleKey": "mass-role-revoke",
-      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=MASS_ROLE_REVOKE_AUDITLOG",
+      "catalog": {
+        "id": "MASS_ROLE_REVOKE",
+        "connector": "AUDITLOG",
+        "variant": "base"
+      },
       "connectorType": "AUDITLOG",
       "name": {
         "pt": "Revogação em massa de grupos de autorização",
@@ -68,7 +72,11 @@
     },
     {
       "ruleKey": "mass-user-delete",
-      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=MASS_USER_DELETE_AUDITLOG",
+      "catalog": {
+        "id": "MASS_USER_DELETE",
+        "connector": "AUDITLOG",
+        "variant": "base"
+      },
       "connectorType": "AUDITLOG",
       "name": {
         "pt": "Exclusão em massa de usuários",
@@ -120,8 +128,65 @@
       }
     },
     {
+      "ruleKey": "mass-role-revoke-cf",
+      "catalog": {
+        "id": "MASS_ROLE_REVOKE",
+        "connector": "CF_EVENTS",
+        "variant": "base"
+      },
+      "connectorType": "CF_EVENTS",
+      "name": {
+        "pt": "Revogação em massa de papéis de espaço (Cloud Foundry)",
+        "en": "Mass space role revocation (Cloud Foundry)"
+      },
+      "description": {
+        "pt": "Um mesmo ator humano remove papéis de espaço de vários principals distintos numa janela curta, agrupado por ator. A revogação em massa deixa pessoas sem acesso e pode isolar quem reagiria a um ataque em curso.",
+        "en": "One human actor removes space roles from several distinct principals within a short window, grouped by actor. Mass revocation locks people out and can isolate whoever would react to an attack in progress."
+      },
+      "criticality": "MEDIUM",
+      "cooldownMinutes": 60,
+      "notify": true,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "cf.audit"
+            },
+            {
+              "field": "cfEventType",
+              "op": "regex",
+              "value": "^audit\\.user\\.(space|organization)_[a-z_]+_remove$"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        },
+        "aggregate": {
+          "window": "5m",
+          "groupBy": [
+            "actorGuid"
+          ],
+          "metric": "distinctCount",
+          "distinctField": "targetGuid",
+          "threshold": {
+            "op": "gte",
+            "value": 3
+          }
+        }
+      }
+    },
+    {
       "ruleKey": "access-principal-grant-self",
-      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=ACCESS_PRINCIPAL_GRANT_SELF_AUDITLOG",
+      "catalog": {
+        "id": "ACCESS_PRINCIPAL_GRANT_SELF",
+        "connector": "AUDITLOG",
+        "variant": "base"
+      },
       "connectorType": "AUDITLOG",
       "name": {
         "pt": "Autoatribuição de grupo de autorização",
@@ -176,7 +241,11 @@
     },
     {
       "ruleKey": "access-principal-revoke-self",
-      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=ACCESS_PRINCIPAL_REVOKE_SELF_AUDITLOG",
+      "catalog": {
+        "id": "ACCESS_PRINCIPAL_REVOKE_SELF",
+        "connector": "AUDITLOG",
+        "variant": "base"
+      },
       "connectorType": "AUDITLOG",
       "name": {
         "pt": "Autorrevogação de grupo de autorização",
@@ -231,7 +300,11 @@
     },
     {
       "ruleKey": "access-group-delete",
-      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=ACCESS_GROUP_DELETE_AUDITLOG",
+      "catalog": {
+        "id": "ACCESS_GROUP_DELETE",
+        "connector": "AUDITLOG",
+        "variant": "base"
+      },
       "connectorType": "AUDITLOG",
       "name": {
         "pt": "Exclusão de grupo de autorização",
@@ -273,7 +346,11 @@
     },
     {
       "ruleKey": "access-group-role-add",
-      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=ACCESS_GROUP_ROLE_ADD_AUDITLOG",
+      "catalog": {
+        "id": "ACCESS_GROUP_ROLE_ADD",
+        "connector": "AUDITLOG",
+        "variant": "base"
+      },
       "connectorType": "AUDITLOG",
       "name": {
         "pt": "Inclusão de role em grupo de autorização",
@@ -315,7 +392,11 @@
     },
     {
       "ruleKey": "access-group-role-remove",
-      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=ACCESS_GROUP_ROLE_REMOVE_AUDITLOG",
+      "catalog": {
+        "id": "ACCESS_GROUP_ROLE_REMOVE",
+        "connector": "AUDITLOG",
+        "variant": "base"
+      },
       "connectorType": "AUDITLOG",
       "name": {
         "pt": "Remoção de role de grupo de autorização",
@@ -357,7 +438,11 @@
     },
     {
       "ruleKey": "access-principal-grant",
-      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=ACCESS_PRINCIPAL_GRANT_AUDITLOG",
+      "catalog": {
+        "id": "ACCESS_PRINCIPAL_GRANT",
+        "connector": "AUDITLOG",
+        "variant": "base"
+      },
       "connectorType": "AUDITLOG",
       "name": {
         "pt": "Atribuição de grupo de autorização a principal",
@@ -399,7 +484,11 @@
     },
     {
       "ruleKey": "access-group-create",
-      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=ACCESS_GROUP_CREATE_AUDITLOG",
+      "catalog": {
+        "id": "ACCESS_GROUP_CREATE",
+        "connector": "AUDITLOG",
+        "variant": "base"
+      },
       "connectorType": "AUDITLOG",
       "name": {
         "pt": "Criação de grupo de autorização",
@@ -441,7 +530,11 @@
     },
     {
       "ruleKey": "access-principal-revoke",
-      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=ACCESS_PRINCIPAL_REVOKE_AUDITLOG",
+      "catalog": {
+        "id": "ACCESS_PRINCIPAL_REVOKE",
+        "connector": "AUDITLOG",
+        "variant": "base"
+      },
       "connectorType": "AUDITLOG",
       "name": {
         "pt": "Revogação de grupo de autorização de principal",
@@ -483,7 +576,7 @@
     },
     {
       "ruleKey": "user-created",
-      "source": "srv/packs/btp-audit-baseline.v1.json ruleKey=user-created; sentinel rules-catalog/ACCESS/ACCESS_USER_CREATE/README.md:53",
+      "catalog": null,
       "connectorType": "AUDITLOG",
       "name": {
         "pt": "Usuário criado",
@@ -530,11 +623,12 @@
             }
           ]
         }
-      }
+      },
+      "source": "srv/packs/btp-audit-baseline.v1.json ruleKey=user-created; na referência é ACCESS_USER_CREATE, que só tem README e nenhum bloco de definição — por isso fora do manifesto"
     },
     {
       "ruleKey": "user-deleted",
-      "source": "sentinel rules-catalog/BEHAVIOR/MASS_USER_DELETE/AUDITLOG.md:200 (ACCESS_USER_DELETE, unitária)",
+      "catalog": null,
       "connectorType": "AUDITLOG",
       "name": {
         "pt": "Usuário excluído",
@@ -581,11 +675,16 @@
             }
           ]
         }
-      }
+      },
+      "source": "sentinel rules-catalog/BEHAVIOR/MASS_USER_DELETE/AUDITLOG.md:200 (ACCESS_USER_DELETE, unitária)"
     },
     {
       "ruleKey": "access-group-update",
-      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=ACCESS_GROUP_UPDATE_AUDITLOG",
+      "catalog": {
+        "id": "ACCESS_GROUP_UPDATE",
+        "connector": "AUDITLOG",
+        "variant": "base"
+      },
       "connectorType": "AUDITLOG",
       "name": {
         "pt": "Alteração de grupo de autorização",
@@ -620,6 +719,268 @@
               "field": "isSystemUser",
               "op": "eq",
               "value": "false"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "ruleKey": "access-principal-grant-cf-developer-supporter",
+      "catalog": {
+        "id": "ACCESS_PRINCIPAL_GRANT",
+        "connector": "CF_EVENTS",
+        "variant": "developer-supporter"
+      },
+      "connectorType": "CF_EVENTS",
+      "name": {
+        "pt": "Atribuição de papel de desenvolvedor ou suporte (Cloud Foundry)",
+        "en": "Space developer or auditor role granted (Cloud Foundry)"
+      },
+      "description": {
+        "pt": "Um ator humano concede a alguém o papel de desenvolvedor ou de suporte num espaço do Cloud Foundry. Dá acesso ao que roda no espaço sem o poder de reconfigurá-lo, e é o caminho normal de onboarding — o que se observa aqui é quem entrou e quando.",
+        "en": "A human actor grants someone the space developer or supporter role in a Cloud Foundry space. It gives access to what runs in the space without the power to reconfigure it, and it is the normal onboarding path — what is observed here is who joined and when."
+      },
+      "criticality": "MEDIUM",
+      "cooldownMinutes": 60,
+      "notify": true,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "cf.audit"
+            },
+            {
+              "field": "cfEventType",
+              "op": "in",
+              "value": [
+                "audit.user.space_developer_add",
+                "audit.user.space_supporter_add"
+              ]
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "ruleKey": "access-principal-grant-cf-space-manager",
+      "catalog": {
+        "id": "ACCESS_PRINCIPAL_GRANT",
+        "connector": "CF_EVENTS",
+        "variant": "space-manager"
+      },
+      "connectorType": "CF_EVENTS",
+      "name": {
+        "pt": "Atribuição de papel de gestor de espaço (Cloud Foundry)",
+        "en": "Space manager role granted (Cloud Foundry)"
+      },
+      "description": {
+        "pt": "Um ator humano concede a alguém o papel de gestor de espaço no Cloud Foundry — o papel que permite criar, apagar e reconfigurar o que roda naquele espaço. É a concessão mais poderosa do espaço, e a referência a separa das demais justamente por isso.",
+        "en": "A human actor grants someone the space manager role in Cloud Foundry — the role that allows creating, deleting and reconfiguring whatever runs in that space. It is the most powerful grant in the space, which is why the reference separates it from the others."
+      },
+      "criticality": "HIGH",
+      "cooldownMinutes": 30,
+      "notify": true,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "cf.audit"
+            },
+            {
+              "field": "cfEventType",
+              "op": "eq",
+              "value": "audit.user.space_manager_add"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "ruleKey": "access-principal-grant-self-cf",
+      "catalog": {
+        "id": "ACCESS_PRINCIPAL_GRANT_SELF",
+        "connector": "CF_EVENTS",
+        "variant": "base"
+      },
+      "connectorType": "CF_EVENTS",
+      "name": {
+        "pt": "Autoatribuição de papel no espaço (Cloud Foundry)",
+        "en": "Self-granted space role (Cloud Foundry)"
+      },
+      "description": {
+        "pt": "Um ator concede um papel de espaço a si mesmo no Cloud Foundry — quem concede e quem recebe são o mesmo identificador. Não há aprovador nesse caminho, e é o padrão clássico de escalada de privilégio depois de uma conta comprometida.",
+        "en": "An actor grants themselves a space role in Cloud Foundry — the granting and the receiving identifier are the same. There is no approver in this path, and it is the classic privilege-escalation pattern after an account is compromised."
+      },
+      "criticality": "CRITICAL",
+      "cooldownMinutes": 15,
+      "notify": true,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "cf.audit"
+            },
+            {
+              "field": "cfEventType",
+              "op": "regex",
+              "value": "^audit\\.user\\.(space|organization)_[a-z_]+_add$"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            },
+            {
+              "field": "actorGuid",
+              "op": "eq",
+              "valueField": "targetGuid"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "ruleKey": "access-principal-revoke-cf-developer-supporter",
+      "catalog": {
+        "id": "ACCESS_PRINCIPAL_REVOKE",
+        "connector": "CF_EVENTS",
+        "variant": "developer-supporter"
+      },
+      "connectorType": "CF_EVENTS",
+      "name": {
+        "pt": "Revogação de papel de desenvolvedor ou suporte (Cloud Foundry)",
+        "en": "Space developer or auditor role revoked (Cloud Foundry)"
+      },
+      "description": {
+        "pt": "Um ator humano retira de alguém o papel de desenvolvedor ou de suporte num espaço do Cloud Foundry. Sozinha é rotina de offboarding; em série, no mesmo ator e na mesma janela, é o sinal que a regra de revogação em massa persegue.",
+        "en": "A human actor removes someone's developer or supporter role in a Cloud Foundry space. On its own it is offboarding routine; in a series, by the same actor within the same window, it is the signal the mass revocation rule looks for."
+      },
+      "criticality": "MEDIUM",
+      "cooldownMinutes": 60,
+      "notify": true,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "cf.audit"
+            },
+            {
+              "field": "cfEventType",
+              "op": "in",
+              "value": [
+                "audit.user.space_developer_remove",
+                "audit.user.space_supporter_remove"
+              ]
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "ruleKey": "access-principal-revoke-cf-space-manager",
+      "catalog": {
+        "id": "ACCESS_PRINCIPAL_REVOKE",
+        "connector": "CF_EVENTS",
+        "variant": "space-manager"
+      },
+      "connectorType": "CF_EVENTS",
+      "name": {
+        "pt": "Revogação de papel de gestor de espaço (Cloud Foundry)",
+        "en": "Space manager role revoked (Cloud Foundry)"
+      },
+      "description": {
+        "pt": "Um ator humano retira de alguém o papel de gestor de espaço no Cloud Foundry. É o fim normal de um offboarding, mas também o movimento de quem quer tirar da frente quem reagiria a um ataque em curso.",
+        "en": "A human actor removes someone's space manager role in Cloud Foundry. It is the normal end of an offboarding, but also the move of someone clearing out whoever would react to an attack in progress."
+      },
+      "criticality": "HIGH",
+      "cooldownMinutes": 30,
+      "notify": true,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "cf.audit"
+            },
+            {
+              "field": "cfEventType",
+              "op": "eq",
+              "value": "audit.user.space_manager_remove"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "ruleKey": "access-principal-revoke-self-cf",
+      "catalog": {
+        "id": "ACCESS_PRINCIPAL_REVOKE_SELF",
+        "connector": "CF_EVENTS",
+        "variant": "base"
+      },
+      "connectorType": "CF_EVENTS",
+      "name": {
+        "pt": "Autorrevogação de papel no espaço (Cloud Foundry)",
+        "en": "Self-revoked space role (Cloud Foundry)"
+      },
+      "description": {
+        "pt": "Um ator remove a si mesmo de um papel de espaço no Cloud Foundry — quem revoga e quem perde o privilégio são o mesmo identificador. É raro em operação legítima e aparece quando alguém tenta apagar o próprio rastro depois de agir.",
+        "en": "An actor removes their own space role in Cloud Foundry — the revoking and the losing identifier are the same. It is rare in legitimate operation and shows up when someone tries to erase their own trail after acting."
+      },
+      "criticality": "CRITICAL",
+      "cooldownMinutes": 15,
+      "notify": true,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "cf.audit"
+            },
+            {
+              "field": "cfEventType",
+              "op": "regex",
+              "value": "^audit\\.user\\.(space|organization)_[a-z_]+_remove$"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            },
+            {
+              "field": "actorGuid",
+              "op": "eq",
+              "valueField": "targetGuid"
             }
           ]
         }

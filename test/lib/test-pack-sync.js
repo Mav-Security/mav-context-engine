@@ -197,7 +197,7 @@ check('TC-B5: rename no catálogo com ruleKey estável = UPDATE; estado do clien
   // criaria uma regra nova (ligada!) e desativaria a antiga — o cliente
   // voltaria a receber exatamente o que mandou calar.
   const renomeado = JSON.parse(JSON.stringify(packV2));
-  renomeado.rules[0].name = 'R1 — nome novo do catálogo';
+  renomeado.rules[0].name = { en: 'R1 — new catalog name', pt: 'R1 — nome novo do catálogo' };
   const plan = packs.syncPlan(renomeado, instaladas());
 
   assert.deepStrictEqual(plan.toCreate.map((r) => r.name), ['R3-nova'],
@@ -225,7 +225,7 @@ check('TC-B6: instalada sem ruleKey casa por nome UMA vez e a 2ª passada casa p
   // 2ª passada: o pack-sync já gravou as chaves; agora o nome pode até mudar.
   const migradas = semChave.map((r) => ({ ...r, ruleKey: { R1: 'k1', R2: 'k2' }[r.name] }));
   const renomeado = JSON.parse(JSON.stringify(packV2));
-  renomeado.rules[0].name = 'R1 — renomeada depois da migração';
+  renomeado.rules[0].name = { en: 'R1 — renamed after migration', pt: 'R1 — renomeada depois da migração' };
   const p2 = packs.syncPlan(renomeado, migradas);
   assert.strictEqual(p2.toKey.length, 0, 'a migração deveria acontecer UMA vez só');
   assert.deepStrictEqual(p2.toCreate.map((r) => r.name), ['R3-nova'],
@@ -247,14 +247,14 @@ check('TC-B5b: guarda REDUNDANTE — syncPlan de pack origin USER devolve plano 
 
 check('TC-B5c: assertValid exige ruleKey presente e único', () => {
   const semKey = { packId: 'x', name: 'x', area: 'SECURITY', version: '1',
-    rules: [{ name: 'A', field: 'f', operator: 'IS_SET' }] };
+    rules: [{ name: 'A', field: 'eventType', operator: 'IS_SET' }] };
   assert.throws(() => packs.assertValid(semKey), (e) => e.code === 'content_pack_invalid' && /ruleKey/.test(e.detail),
     'pack sem ruleKey deveria ser recusado — o sync não teria identidade estável');
 
   const duplicado = { packId: 'x', name: 'x', area: 'SECURITY', version: '1',
     rules: [
-      { ruleKey: 'dup', name: 'A', field: 'f', operator: 'IS_SET' },
-      { ruleKey: 'dup', name: 'B', field: 'f', operator: 'IS_SET' },
+      { ruleKey: 'dup', name: 'A', field: 'eventType', operator: 'IS_SET' },
+      { ruleKey: 'dup', name: 'B', field: 'eventType', operator: 'IS_SET' },
     ] };
   assert.throws(() => packs.assertValid(duplicado), (e) => e.code === 'content_pack_invalid' && /duplicado/.test(e.detail));
 });

@@ -776,16 +776,27 @@ async function medirAreas({ asT, porId, placar }) {
   }
   resultado('E4b', okB, `MatrixRules por matriz / regras do pack no catálogo: ${partesB.join(' ')}`);
 
-  // E4c — Rules das 4 = soma do catálogo, todas AUDITLOG
+  // E4c — Rules das 4 = soma do catálogo, cada uma com o conector DO ARQUIVO.
+  //
+  // A área é do domínio, nunca do conector: desde o recorte do Cloud Foundry os
+  // packs de área misturam origens. Exigir `AUDITLOG` em toda linha reprovava um
+  // tenant saudável; o que tem de valer é que a linha carregue o conector que o
+  // catálogo declara PARA ELA — uma regra que chega com o tipo da vizinha deixa
+  // de ser avaliada pela fonte que a alimentava.
   const esperadas = areas.reduce((s, a) => s + (a.cat?.rules?.length ?? 0), 0);
+  const tipoNoCatalogo = new Map();
+  for (const a of areas) for (const r of a.cat?.rules ?? []) tipoNoCatalogo.set(`${a.id}/${r.ruleKey}`, r.connectorType ?? null);
   const regras = await asT((tx) => tx.run(
     SELECT.from(E.rules).columns('ruleKey', 'pack_packId', 'connectorType', 'baselineProtected')
       .where({ pack_packId: { in: AREAS } })
   ));
-  const semTipo = regras.filter((r) => r.connectorType !== 'AUDITLOG');
+  const semTipo = regras.filter((r) => r.connectorType !== tipoNoCatalogo.get(`${r.pack_packId}/${r.ruleKey}`));
+  const porTipo = {};
+  for (const r of regras) porTipo[r.connectorType ?? 'NULL'] = (porTipo[r.connectorType ?? 'NULL'] ?? 0) + 1;
   const contagem = areas.map((a) => `${a.nome}=${regras.filter((r) => r.pack_packId === a.id).length}`).join(' ');
   resultado('E4c', esperadas > 0 && regras.length === esperadas && semTipo.length === 0,
-    `${regras.length} regra(s) das 4 áreas (${contagem}; catálogo ${esperadas}), ${semTipo.length} sem connectorType AUDITLOG`
+    `${regras.length} regra(s) das 4 áreas (${contagem}; catálogo ${esperadas}), por conector: `
+    + `${Object.entries(porTipo).map(([k, v]) => `${k}=${v}`).join(' ')}, ${semTipo.length} com conector diferente do catálogo`
     + (semTipo.length ? `: ${semTipo.slice(0, 6).map((r) => `${r.pack_packId}/${r.ruleKey}=${r.connectorType ?? 'NULL'}`).join(', ')}` : ''));
 
   // E4d — a compliance é protegida
