@@ -163,8 +163,8 @@ async function executor(job, ctx, overrides) {
 
   // O tipo vem da DESTINATION (`MAV.connectorType` — ADR-0023), não de um
   // literal aqui: por isso o `expectedType` vai nulo. A guarda passa a ser
-  // pertencer ao registry — fonte nova só precisa de entrada em `readers.js`,
-  // sem editar este executor (OCP).
+  // pertencer ao registry — fonte nova só precisa de um diretório em
+  // `srv/connectors/adapters/`, sem editar este executor (OCP).
   const { connectorType, destination } = await deps.resolve(source.destinationName, null, ctx);
   const reader = deps.readers[connectorType];
   if (!reader) throw asError(connectorNotAvailable(connectorType));

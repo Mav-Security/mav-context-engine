@@ -465,13 +465,22 @@ function coletar(raiz) {
   // ninguém importa — o que parece cobertura e não é.
   const requeridos = new Set();
   for (const alvos of Object.values(requires)) { for (const a of alvos) { requeridos.add(a); } }
-  const testes = listarArquivos(raiz, ['test'], ['.js']).map((rel) => {
+  const arquivosDeTeste = listarArquivos(raiz, ['test'], ['.js']);
+  // Texto de todas as suítes que o runner DESCOBRE — é nele que se procura a
+  // citação do diretório de uma fixture.
+  const textoDasSuites = arquivosDeTeste
+    .filter((rel) => /^test-.*\.js$/.test(path.basename(rel)))
+    .map((rel) => fs.readFileSync(path.join(raiz, rel), 'utf8'))
+    .join('\n');
+  const testes = arquivosDeTeste.map((rel) => {
     const cru = fs.readFileSync(path.join(raiz, rel), 'utf8');
     const mascarado = mascarar(cru);
     return {
       rel,
       descoberto: /^test-.*\.js$/.test(path.basename(rel)),
       importado: requeridos.has(rel),
+      // Diretório da fixture citado por alguma suíte (ex.: 'adapters/<origem>').
+      citado: textoDasSuites.includes(path.dirname(rel).replace(/^test\/fixtures\//, '')),
       // Afirmar é poder reprovar: `assert`, exceção, ou o contrato de saída
       // do runner (0 = PASS, ≠ 0 = FAIL), que várias suítes usam direto.
       temAssercao: /\bassert\b|\bthrow new Error\b|process\.exitCode\s*=\s*[1-9]|process\.exit\(\s*[1-9]/.test(mascarado),
@@ -534,6 +543,52 @@ function linhaDoIndice(texto, indice) {
 
 // ── Julgamento (puro) ────────────────────────────────────────────────────────
 
+/**
+ * Artefatos de ADAPTADOR DE EVENTOS — a terceira exceção declarada de (a).
+ *
+ * Eles não são superfície importada nominalmente: a composição os descobre
+ * pelo índice gerado e os carrega por caminho montado
+ * (`require(path.join(dir, 'adapter.js'))`), que é justamente o consumo
+ * dinâmico que esta guarda declara não enxergar. Acusá-los seria o falso
+ * positivo que ensina a equipe a ignorar a guarda.
+ *
+ * O que substitui a conferência aqui é MAIS forte, não mais fraco: cada chave
+ * do descritor é EXIGIDA pelo contrato (`srv/connectors/adapters/compose.js`),
+ * e um artefato incompleto derruba a composição no boot, antes de qualquer
+ * consumidor. Um artefato a mais no diretório também não passa em silêncio: o
+ * índice o lista com hash, e `gen-adapters-index --check` reprova o build.
+ */
+const DESCOBERTO_POR_COMPOSICAO = /^srv\/connectors\/adapters\/[^/]+\//;
+
+/**
+ * As chaves que o CONTRATO do adaptador exige — e só elas.
+ *
+ * A isenção vale para estes nomes, não para o diretório inteiro: um símbolo
+ * que um artefato de adaptador exporte FORA do contrato (um helper que virou
+ * público, um resto de refatoração) continua tendo de ter leitor, como
+ * qualquer outro. Cada nome daqui é exigido por `compose.js` e some no boot se
+ * faltar — é isso que substitui a conferência textual, e não um passe livre.
+ */
+const CONTRATO_DO_ADAPTADOR = new Set([
+  'identity', 'contract', 'since', 'regime', 'reader', 'probe', 'push', 'normalize',
+  'map', 'fields', 'categories', 'readWindow', 'sourcePattern', 'maxBatch',
+  // Entrou com a E4b: o texto que o assistente de onboarding mostra da origem.
+  // O compositor o exige e o recusa incompleto, como qualquer outra chave — e
+  // quem o lê é `srv/lib/system-types.js`, pelo mapa que a composição deriva,
+  // que é exatamente o consumo dinâmico que esta guarda não enxerga.
+  'onboarding',
+]);
+
+/**
+ * Material de suíte — a exceção declarada de (a) e (c).
+ *
+ * Fixture não é módulo do produto nem suíte: é o que a suíte lê ou copia. O
+ * adaptador sintético da entrega E4a é o primeiro em `.js` — código que só
+ * roda depois de copiado para uma árvore temporária, onde quem valida a
+ * completude dele é a composição, não esta guarda.
+ */
+const FIXTURE = /^test\/fixtures\//;
+
 function verificar(m) {
   const problemas = [];
   const usos = m.usos || {};
@@ -543,6 +598,8 @@ function verificar(m) {
   // (a) nome exportado sem consumidor fora do próprio módulo.
   for (const e of m.exportados || []) {
     if (isentos.has(e.nome)) { continue; }
+    if (DESCOBERTO_POR_COMPOSICAO.test(e.rel) && CONTRATO_DO_ADAPTADOR.has(e.nome)) { continue; }
+    if (FIXTURE.test(e.rel)) { continue; }
     let consumido = false;
     for (const outro of Object.keys(requires)) {
       if (outro === e.rel) { continue; }
@@ -576,6 +633,23 @@ function verificar(m) {
 
   // (c) arquivo de teste que o runner não descobre, ou sem asserção.
   for (const t of m.testes || []) {
+    // `test/fixtures/` é MATERIAL, não suíte: a suíte o lê ou o copia, e
+    // nenhum arquivo ali afirma coisa alguma. Era tudo `.json` até a entrega
+    // E4a, que precisou de um adaptador sintético em `.js` — código que o
+    // ensaio copia para uma árvore temporária e executa LÁ, com os `require`
+    // relativos resolvendo só depois da cópia. Cobrar dele o contrato de suíte
+    // seria falso positivo; quem o mantém vivo é a suíte que o nomeia.
+    if (FIXTURE.test(t.rel)) {
+      // A isenção não é passe livre: a fixture tem de ser CITADA por alguma
+      // suíte. Sem isto, um `.js` esquecido sob `test/fixtures/` ficaria
+      // invisível para sempre — o mesmo "parece cobertura e não é" que a regra
+      // persegue, só que numa pasta diferente.
+      if (!t.citado) {
+        problemas.push(problema(t.rel, null, 'está em test/fixtures/ e nenhuma suíte cita o diretório dele',
+          'faça a suíte que o usa nomear o caminho, ou apague a fixture — material que ninguém lê não é material'));
+      }
+      continue;
+    }
     if (!t.descoberto && !t.importado) {
       problemas.push(problema(t.rel, null, 'está em test/, o runner não o descobre (só varre `test-*.js`) e nenhum arquivo o importa',
         'renomeie para `test-<assunto>.js`, faça alguma suíte importá-lo, ou tire-o de test/ — arquivo que não roda parece cobertura e não é'));
@@ -671,6 +745,55 @@ const CASOS = [
     },
   },
   {
+    nome: '(a) artefato de adaptador é descoberto pela composição, não importado por nome',
+    espera: 'limpo',
+    modelo: {
+      ...MODELO_LIMPO,
+      exportados: [{ rel: 'srv/connectors/adapters/ALFA/normalize.js', nome: 'fields', linha: 1 }],
+      usos: { 'srv/a.js': [], 'srv/b.js': [] },
+    },
+  },
+  {
+    // O texto de onboarding entrou no contrato com a E4b, e quem o lê é o
+    // catálogo de tipos, pelo mapa que a composição deriva. Sem este caso,
+    // tirar o nome da lista de chaves do contrato passaria pelo self-test.
+    nome: '(a) o bloco de onboarding do descritor é chave do contrato, não superfície solta',
+    espera: 'limpo',
+    modelo: {
+      ...MODELO_LIMPO,
+      exportados: [{ rel: 'srv/connectors/adapters/ALFA/adapter.js', nome: 'onboarding', linha: 1 }],
+      usos: { 'srv/a.js': [], 'srv/b.js': [] },
+    },
+  },
+  {
+    nome: '(a) fixture é material da suíte — a superfície dela não é cobrada aqui',
+    espera: 'limpo',
+    modelo: {
+      ...MODELO_LIMPO,
+      exportados: [{ rel: 'test/fixtures/adapters/UMA_ORIGEM/reader.js', nome: 'readWindow', linha: 1 }],
+      usos: { 'srv/a.js': [], 'srv/b.js': [] },
+    },
+  },
+  {
+    nome: '(a) símbolo FORA do contrato do adaptador continua cobrado',
+    espera: 'acusa',
+    trecho: 'srv/connectors/adapters/ALFA/normalize.js',
+    modelo: {
+      ...MODELO_LIMPO,
+      exportados: [{ rel: 'srv/connectors/adapters/ALFA/normalize.js', nome: 'helperEsquecido', linha: 1 }],
+      usos: { 'srv/a.js': [], 'srv/b.js': [] },
+    },
+  },
+  {
+    nome: '(a) controle: o compositor e o kit continuam cobrados como qualquer módulo',
+    espera: 'acusa',
+    modelo: {
+      ...MODELO_LIMPO,
+      exportados: [{ rel: 'srv/connectors/adapters/compose.js', nome: 'orfao', linha: 1 }],
+      usos: { 'srv/a.js': [], 'srv/b.js': [] },
+    },
+  },
+  {
     nome: '(b) conjunto reescrito como literal noutro arquivo é acusado',
     espera: 'acusa',
     modelo: { ...MODELO_LIMPO, literais: [{ rel: 'srv/b.js', nome: 'TERMINAIS', membros: ['x', 'y', 'z'], linha: 7 }] },
@@ -708,6 +831,22 @@ const CASOS = [
     nome: '(c) módulo de apoio IMPORTADO por suíte não é suíte perdida',
     espera: 'limpo',
     modelo: { ...MODELO_LIMPO, testes: [{ rel: 'test/_harness/boot.js', descoberto: false, importado: true, temAssercao: false }] },
+  },
+  {
+    nome: '(c) fixture CITADA por uma suíte é material, não suíte perdida',
+    espera: 'limpo',
+    modelo: { ...MODELO_LIMPO, testes: [{ rel: 'test/fixtures/adapters/UMA_ORIGEM/normalize.js', descoberto: false, importado: false, temAssercao: false, citado: true }] },
+  },
+  {
+    nome: '(c) fixture que NENHUMA suíte cita é acusada',
+    espera: 'acusa',
+    trecho: 'nenhuma suíte cita',
+    modelo: { ...MODELO_LIMPO, testes: [{ rel: 'test/fixtures/adapters/ESQUECIDA/normalize.js', descoberto: false, importado: false, temAssercao: false, citado: false }] },
+  },
+  {
+    nome: '(c) controle: fora de fixtures, o arquivo perdido continua acusado',
+    espera: 'acusa',
+    modelo: { ...MODELO_LIMPO, testes: [{ rel: 'test/lib/support/orfao.js', descoberto: false, importado: false, temAssercao: false }] },
   },
   {
     nome: '(c) suíte descoberta e SEM asserção é acusada',

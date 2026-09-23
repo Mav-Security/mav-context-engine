@@ -1,0 +1,823 @@
+[
+  {
+    "i": 0,
+    "origem": "auditlog-payloads-referencia.json#access-group-create",
+    "saida": {
+      "eventType": "rolecollection.created",
+      "actorId": "user/sap.default/admin@empresa.com",
+      "occurredAt": "2026-04-15T20:10:00.000Z",
+      "nativeEventId": "",
+      "payloadHash": "c802bd9f2a1e4bbce48501d87882294ef8fbe7d7f3cc4a9e42afce1beaab7940",
+      "normalized": "{\"eventType\":\"rolecollection.created\",\"category\":\"audit.configuration\",\"actorId\":\"user/sap.default/admin@empresa.com\",\"objectType\":\"xs_rolecollection\",\"crudType\":\"CREATE\",\"success\":\"true\",\"isSystemUser\":\"false\",\"objectTypeNorm\":\"xsrolecollection\"}"
+    }
+  },
+  {
+    "i": 1,
+    "origem": "auditlog-payloads-referencia.json#access-group-delete",
+    "saida": {
+      "eventType": "rolecollection.deleted",
+      "actorId": "user/sap.default/admin@empresa.com",
+      "occurredAt": "2026-04-15T20:11:00.000Z",
+      "nativeEventId": "",
+      "payloadHash": "c1684475682c97b0481f762c28516acaf8a5da44159161c1c6a53ebb7eeb8013",
+      "normalized": "{\"eventType\":\"rolecollection.deleted\",\"category\":\"audit.configuration\",\"actorId\":\"user/sap.default/admin@empresa.com\",\"objectType\":\"xs_rolecollection\",\"crudType\":\"DELETE\",\"success\":\"true\",\"isSystemUser\":\"false\",\"objectTypeNorm\":\"xsrolecollection\"}"
+    }
+  },
+  {
+    "i": 2,
+    "origem": "auditlog-payloads-referencia.json#access-group-role-add",
+    "saida": {
+      "eventType": "rolecollection.created",
+      "actorId": "client/hcp_onboarding",
+      "occurredAt": "2026-04-15T20:12:00.000Z",
+      "nativeEventId": "",
+      "payloadHash": "3094290383bcb429dbd264e11fa44481a4ca12d45101b6775b1ce575540d5587",
+      "normalized": "{\"eventType\":\"rolecollection.created\",\"category\":\"audit.configuration\",\"actorId\":\"client/hcp_onboarding\",\"objectType\":\"xsrolecollection2role\",\"crudType\":\"CREATE\",\"success\":\"true\",\"isSystemUser\":\"true\",\"objectTypeNorm\":\"xsrolecollection2role\"}"
+    }
+  },
+  {
+    "i": 3,
+    "origem": "auditlog-payloads-referencia.json#access-group-role-remove",
+    "saida": {
+      "eventType": "rolecollection.deleted",
+      "actorId": "user/sap.default/admin@empresa.com",
+      "occurredAt": "2026-04-15T20:13:00.000Z",
+      "nativeEventId": "",
+      "payloadHash": "f4c84a99534cca56ef39560826924a5f37f370b890fd831196715248c45d26ed",
+      "normalized": "{\"eventType\":\"rolecollection.deleted\",\"category\":\"audit.configuration\",\"actorId\":\"user/sap.default/admin@empresa.com\",\"objectType\":\"xsrolecollection2role\",\"crudType\":\"DELETE\",\"success\":\"true\",\"isSystemUser\":\"false\",\"objectTypeNorm\":\"xsrolecollection2role\"}"
+    }
+  },
+  {
+    "i": 4,
+    "origem": "auditlog-payloads-referencia.json#access-group-update",
+    "saida": {
+      "eventType": "rolecollection.updated",
+      "actorId": "user/sap.default/admin@empresa.com",
+      "occurredAt": "2026-04-15T20:14:00.000Z",
+      "nativeEventId": "",
+      "payloadHash": "e732b47f8d455958383fb42045966a661396a0c9ae38140fdeb89dbf7cc45264",
+      "normalized": "{\"eventType\":\"rolecollection.updated\",\"category\":\"audit.configuration\",\"actorId\":\"user/sap.default/admin@empresa.com\",\"objectType\":\"xs_rolecollection\",\"crudType\":\"UPDATE\",\"success\":\"true\",\"isSystemUser\":\"false\",\"objectTypeNorm\":\"xsrolecollection\"}"
+    }
+  },
+  {
+    "i": 5,
+    "origem": "auditlog-payloads-referencia.json#access-principal-grant",
+    "saida": {
+      "eventType": "rolecollection.created",
+      "actorId": "user/sap.default/admin@empresa.com",
+      "occurredAt": "2026-04-15T20:15:00.000Z",
+      "nativeEventId": "",
+      "payloadHash": "af09a4cdb86566e1fe96377db99b001e9e1971f4225f7614592b178c1368b8f5",
+      "normalized": "{\"eventType\":\"rolecollection.created\",\"category\":\"audit.configuration\",\"actorId\":\"user/sap.default/admin@empresa.com\",\"objectType\":\"xs_rolecollection2user\",\"crudType\":\"CREATE\",\"success\":\"true\",\"isSystemUser\":\"false\",\"objectTypeNorm\":\"xsrolecollection2user\",\"targetUserId\":\"10767dad-6be5-4a9b-a9b7-4c4bf4cd5778\"}"
+    }
+  },
+  {
+    "i": 6,
+    "origem": "auditlog-payloads-referencia.json#access-principal-revoke",
+    "saida": {
+      "eventType": "rolecollection.deleted",
+      "actorId": "user/sap.default/admin@empresa.com",
+      "occurredAt": "2026-04-15T20:16:00.000Z",
+      "nativeEventId": "",
+      "payloadHash": "0b7307c63d8090cfe809cbfd953a7963aa066b37daa03bf9cdb4cdf088304830",
+      "normalized": "{\"eventType\":\"rolecollection.deleted\",\"category\":\"audit.configuration\",\"actorId\":\"user/sap.default/admin@empresa.com\",\"objectType\":\"xs_rolecollection2user\",\"crudType\":\"DELETE\",\"success\":\"true\",\"isSystemUser\":\"false\",\"objectTypeNorm\":\"xsrolecollection2user\",\"targetUserId\":\"10767dad-6be5-4a9b-a9b7-4c4bf4cd5778\"}"
+    }
+  },
+  {
+    "i": 7,
+    "origem": "auditlog-payloads-referencia.json#auth-client-auth-failed-burst",
+    "saida": {
+      "eventType": "authentication.failed",
+      "actorId": "UNKNOWN_USER",
+      "occurredAt": "2026-04-15T20:17:00.000Z",
+      "nativeEventId": "",
+      "payloadHash": "1672a81abc37a5138d9d20ddda4b08f30a3b3b4176636ea2689d8f88defd5daf",
+      "normalized": "{\"eventType\":\"authentication.failed\",\"category\":\"audit.security-events\",\"actorId\":\"UNKNOWN_USER\",\"tenant\":\"067d7fb0-dd24-40dc-8948-a86a147517c6\",\"eventName\":\"PrincipalAuthenticationFailure\",\"isSystemUser\":\"true\",\"secLevel\":\"INFO\",\"principalRef\":\"sb-f40aaaa2-ace1-42df-ad9d-7139da5e8499!b42778\"}"
+    }
+  },
+  {
+    "i": 8,
+    "origem": "auditlog-payloads-referencia.json#auth-idp-create",
+    "saida": {
+      "eventType": "trust.created",
+      "actorId": "user/sap.default/vinicius.asada@mavhub.com",
+      "occurredAt": "2026-04-15T20:18:00.000Z",
+      "nativeEventId": "",
+      "payloadHash": "9c42f10ca672c0ff60527a428ed87a88c849683e92ea80b8813a773eb5768626",
+      "normalized": "{\"eventType\":\"trust.created\",\"category\":\"audit.configuration\",\"actorId\":\"user/sap.default/vinicius.asada@mavhub.com\",\"tenant\":\"067d7fb0-dd24-40dc-8948-a86a147517c6\",\"objectType\":\"IdentityProvider\",\"crudType\":\"CREATE\",\"success\":\"true\",\"isSystemUser\":\"false\",\"objectTypeNorm\":\"identityprovider\",\"onBehalfOf\":\"user/sap.default/vinicius.asada@mavhub.com\",\"attributes\":\"[{\\\"name\\\":\\\"complete\\\",\\\"new\\\":\\\"{\\\\\\\"type\\\\\\\":\\\\\\\"saml\\\\\\\",\\\\\\\"name\\\\\\\":\\\\\\\"Sentinel\\\\\\\",\\\\\\\"originKey\\\\\\\":\\\\\\\"sentinel.accounts.ondemand.com\\\\\\\",\\\\\\\"active\\\\\\\":true,\\\\\\\"config\\\\\\\":{\\\\\\\"metaDataLocation\\\\\\\":\\\\\\\"<XML>\\\\\\\",\\\\\\\"addShadowUserOnLogin\\\\\\\":true,\\\\\\\"iasTenant\\\\\\\":{\\\\\\\"host\\\\\\\":\\\\\\\"sentinel.accounts.ondemand.com\\\\\\\"}}}\\\"}]\"}"
+    }
+  },
+  {
+    "i": 9,
+    "origem": "auditlog-payloads-referencia.json#auth-idp-delete",
+    "saida": {
+      "eventType": "trust.deleted",
+      "actorId": "user/sap.default/vinicius.asada@mavhub.com",
+      "occurredAt": "2026-04-15T20:19:00.000Z",
+      "nativeEventId": "",
+      "payloadHash": "3b3cdcb8ca2871c85afee3c60590f63bc010e3e767609f30f1825821a1c390f7",
+      "normalized": "{\"eventType\":\"trust.deleted\",\"category\":\"audit.configuration\",\"actorId\":\"user/sap.default/vinicius.asada@mavhub.com\",\"tenant\":\"067d7fb0-dd24-40dc-8948-a86a147517c6\",\"objectType\":\"IdentityProvider\",\"crudType\":\"DELETE\",\"success\":\"true\",\"isSystemUser\":\"false\",\"objectTypeNorm\":\"identityprovider\",\"onBehalfOf\":\"user/sap.default/vinicius.asada@mavhub.com\",\"attributes\":\"[{\\\"name\\\":\\\"complete\\\",\\\"old\\\":\\\"{\\\\\\\"type\\\\\\\":\\\\\\\"saml\\\\\\\",\\\\\\\"name\\\\\\\":\\\\\\\"Sentinel\\\\\\\",\\\\\\\"originKey\\\\\\\":\\\\\\\"sentinel.accounts.ondemand.com\\\\\\\",\\\\\\\"active\\\\\\\":true,\\\\\\\"version\\\\\\\":2,\\\\\\\"config\\\\\\\":{...}}\\\"}]\"}"
+    }
+  },
+  {
+    "i": 10,
+    "origem": "auditlog-payloads-referencia.json#auth-idp-update",
+    "saida": {
+      "eventType": "trust.updated",
+      "actorId": "user/sap.default/vinicius.asada@mavhub.com",
+      "occurredAt": "2026-04-15T20:20:00.000Z",
+      "nativeEventId": "",
+      "payloadHash": "f31ee2abca325acbcb4dc59669d3328475361c3b3975525670ba44d17f1c1d96",
+      "normalized": "{\"eventType\":\"trust.updated\",\"category\":\"audit.configuration\",\"actorId\":\"user/sap.default/vinicius.asada@mavhub.com\",\"tenant\":\"067d7fb0-dd24-40dc-8948-a86a147517c6\",\"objectType\":\"IdentityProvider\",\"crudType\":\"UPDATE\",\"success\":\"true\",\"isSystemUser\":\"false\",\"objectTypeNorm\":\"identityprovider\",\"onBehalfOf\":\"user/sap.default/vinicius.asada@mavhub.com\",\"attributes\":\"[{\\\"name\\\":\\\"complete\\\",\\\"old\\\":\\\"{\\\\\\\"type\\\\\\\":\\\\\\\"oidc1.0\\\\\\\",\\\\\\\"name\\\\\\\":\\\\\\\"sap.default\\\\\\\",\\\\\\\"originKey\\\\\\\":\\\\\\\"sap.default\\\\\\\",\\\\\\\"active\\\\\\\":true,\\\\\\\"version\\\\\\\":0,\\\\\\\"config\\\\\\\":{\\\\\\\"relyingPartyId\\\\\\\":null,\\\\\\\"discoveryUrl\\\\\\\":null,...}}\\\",\\\"new\\\":\\\"{\\\\\\\"type\\\\\\\":\\\\\\\"oidc1.0\\\\\\\",\\\\\\\"name\\\\\\\":\\\\\\\"sap.default\\\\\\\",\\\\\\\"originKey\\\\\\\":\\\\\\\"sap.default\\\\\\\",\\\\\\\"active\\\\\\\":true,\\\\\\\"version\\\\\\\":1,\\\\\\\"config\\\\\\\":{\\\\\\\"relyingPartyId\\\\\\\":\\\\\\\"4f93bf90-...\\\\\\\",\\\\\\\"discoveryUrl\\\\\\\":\\\\\\\"https://accounts.sap.com/.well-known/openid-configuration\\\\\\\",...}}\\\"}]\"}"
+    }
+  },
+  {
+    "i": 11,
+    "origem": "auditlog-payloads-referencia.json#conn-dest-create",
+    "saida": {
+      "eventType": "configuration.changed",
+      "actorId": "vinicius.asada@mavhub.com",
+      "occurredAt": "2026-04-15T20:04:42.509Z",
+      "nativeEventId": "",
+      "payloadHash": "6ada2e15c5b4c3b1f8b83b889686c6a71aaba583e2b64c69de2e4e99a5814d48",
+      "normalized": "{\"eventType\":\"configuration.changed\",\"category\":\"audit.configuration\",\"actorId\":\"vinicius.asada@mavhub.com\",\"objectType\":\"objectId\",\"success\":\"true\",\"isSystemUser\":\"false\",\"objectTypeNorm\":\"objectid\",\"loggedBy\":\"com.sap.cloud.cf.destinations.audit.AuditLogOperationHelper\",\"operationType\":\"Create\",\"objectStatus\":\"END\",\"attributes\":\"[{\\\"name\\\":\\\"test_destination_log\\\",\\\"new\\\":\\\"{\\\\\\\"metadata\\\\\\\":{\\\\\\\"userAgent\\\\\\\":\\\\\\\"COCKPIT\\\\\\\"},\\\\\\\"Owner\\\\\\\":{\\\\\\\"SubaccountId\\\\\\\":\\\\\\\"5cc2f69b-61f0-4b18-a674-7bedd46f3870\\\\\\\",\\\\\\\"InstanceId\\\\\\\":null},\\\\\\\"Description\\\\\\\":\\\\\\\"<hash>\\\\\\\",\\\\\\\"clientId\\\\\\\":\\\\\\\"<hash>\\\\\\\",\\\\\\\"User\\\\\\\":\\\\\\\"<hash>\\\\\\\",\\\\\\\"tokenServiceURL\\\\\\\":\\\\\\\"<hash>\\\\\\\",\\\\\\\"Password\\\\\\\":\\\\\\\"<hash>\\\\\\\",\\\\\\\"Name\\\\\\\":\\\\\\\"test_destination_log\\\\\\\",\\\\\\\"Type\\\\\\\":\\\\\\\"HTTP\\\\\\\",\\\\\\\"URL\\\\\\\":\\\\\\\"<hash>\\\\\\\",\\\\\\\"Authentication\\\\\\\":\\\\\\\"OAuth2Password\\\\\\\",\\\\\\\"ProxyType\\\\\\\":\\\\\\\"Internet\\\\\\\"}\\\"}]\"}"
+    }
+  },
+  {
+    "i": 12,
+    "origem": "auditlog-payloads-referencia.json#conn-dest-delete",
+    "saida": {
+      "eventType": "configuration.changed",
+      "actorId": "vinicius.asada@mavhub.com",
+      "occurredAt": "2026-04-15T20:13:03.975Z",
+      "nativeEventId": "",
+      "payloadHash": "7b360f5974c7f5a0a2777a509d5b2412ac9c0271767e72e58ad4ee0196422b55",
+      "normalized": "{\"eventType\":\"configuration.changed\",\"category\":\"audit.configuration\",\"actorId\":\"vinicius.asada@mavhub.com\",\"objectType\":\"objectId\",\"success\":\"true\",\"isSystemUser\":\"false\",\"objectTypeNorm\":\"objectid\",\"loggedBy\":\"com.sap.cloud.cf.destinations.audit.AuditLogOperationHelper\",\"operationType\":\"Delete\",\"objectStatus\":\"END\",\"attributes\":\"[{\\\"name\\\":\\\"teste_deletar\\\",\\\"old\\\":\\\"{\\\\\\\"Name\\\\\\\":\\\\\\\"teste_deletar\\\\\\\",\\\\\\\"Owner\\\\\\\":{\\\\\\\"SubaccountId\\\\\\\":\\\\\\\"5cc2f69b-61f0-4b18-a674-7bedd46f3870\\\\\\\",\\\\\\\"InstanceId\\\\\\\":null}}\\\"}]\"}"
+    }
+  },
+  {
+    "i": 13,
+    "origem": "auditlog-payloads-referencia.json#conn-dest-update",
+    "saida": {
+      "eventType": "configuration.changed",
+      "actorId": "vinicius.asada@mavhub.com",
+      "occurredAt": "2026-04-15T20:08:58.007Z",
+      "nativeEventId": "",
+      "payloadHash": "c2ae1359a82d6a1e42972572e473553fbb0afb925b5cc58eb39bee94acf3004d",
+      "normalized": "{\"eventType\":\"configuration.changed\",\"category\":\"audit.configuration\",\"actorId\":\"vinicius.asada@mavhub.com\",\"objectType\":\"objectId\",\"success\":\"true\",\"isSystemUser\":\"false\",\"objectTypeNorm\":\"objectid\",\"loggedBy\":\"com.sap.cloud.cf.destinations.audit.AuditLogOperationHelper\",\"operationType\":\"Update\",\"objectStatus\":\"END\",\"attributes\":\"[{\\\"name\\\":\\\"changedConfigurationPropertyKeys\\\",\\\"new\\\":\\\"Description, clientId, User, clientSecret, tokenServiceURL, etag, Password\\\"},{\\\"name\\\":\\\"test_destination_log\\\",\\\"old\\\":\\\"{\\\\\\\"Name\\\\\\\":\\\\\\\"test_destination_log\\\\\\\",\\\\\\\"Type\\\\\\\":\\\\\\\"HTTP\\\\\\\",\\\\\\\"Description\\\\\\\":\\\\\\\"test\\\\\\\",\\\\\\\"URL\\\\\\\":\\\\\\\"https://amer.cockpit.btp.cloud.sap/\\\\\\\",\\\\\\\"ProxyType\\\\\\\":\\\\\\\"Internet\\\\\\\",\\\\\\\"Authentication\\\\\\\":\\\\\\\"OAuth2Password\\\\\\\",\\\\\\\"clientId\\\\\\\":\\\\\\\"fsdfsdfsdfsd\\\\\\\",\\\\\\\"clientSecret\\\\\\\":\\\\\\\"sdfdfsdf\\\\\\\",\\\\\\\"tokenServiceURL\\\\\\\":\\\\\\\"https://google.com\\\\\\\",\\\\\\\"User\\\\\\\":\\\\\\\"sdfdsfdsf123\\\\\\\",\\\\\\\"Password\\\\\\\":\\\\\\\"<hash>\\\\\\\",\\\\\\\"etag\\\\\\\":\\\\\\\"...\\\\\\\"}\\\",\\\"new\\\":\\\"{\\\\\\\"Name\\\\\\\":\\\\\\\"test_destination_log\\\\\\\",\\\\\\\"Type\\\\\\\":\\\\\\\"HTTP\\\\\\\",\\\\\\\"Description\\\\\\\":\\\\\\\"<hash>\\\\\\\",\\\\\\\"URL\\\\\\\":\\\\\\\"<hash>\\\\\\\",\\\\\\\"ProxyType\\\\\\\":\\\\\\\"Internet\\\\\\\",\\\\\\\"Authentication\\\\\\\":\\\\\\\"OAuth2Password\\\\\\\",\\\\\\\"clientId\\\\\\\":\\\\\\\"<hash>\\\\\\\",\\\\\\\"clientSecret\\\\\\\":\\\\\\\"<hash>\\\\\\\",\\\\\\\"tokenServiceURL\\\\\\\":\\\\\\\"<hash>\\\\\\\",\\\\\\\"User\\\\\\\":\\\\\\\"<hash>\\\\\\\",\\\\\\\"Password\\\\\\\":\\\\\\\"<hash>\\\\\\\",\\\\\\\"etag\\\\\\\":\\\\\\\"...\\\\\\\"}\\\"}]\"}"
+    }
+  },
+  {
+    "i": 14,
+    "origem": "auditlog-payloads-referencia.json#cred-dest-cert-upload",
+    "saida": {
+      "eventType": "configuration.changed",
+      "actorId": "vinicius.asada@mavhub.com",
+      "occurredAt": "2026-04-23T15:17:32.527Z",
+      "nativeEventId": "",
+      "payloadHash": "3badabb46371964278e303d40f42c82e515f618ade6741f91079932e428b7181",
+      "normalized": "{\"eventType\":\"configuration.changed\",\"category\":\"audit.configuration\",\"actorId\":\"vinicius.asada@mavhub.com\",\"tenant\":\"067d7fb0-dd24-40dc-8948-a86a147517c6\",\"objectType\":\"objectId\",\"success\":\"true\",\"isSystemUser\":\"false\",\"objectTypeNorm\":\"objectid\",\"loggedBy\":\"com.sap.cloud.cf.destinations.audit.AuditLogOperationHelper\",\"operationType\":\"Create\",\"objectStatus\":\"END\",\"attributes\":\"[{\\\"name\\\":\\\"ClientCertificateAuthentication_TEST\\\",\\\"new\\\":\\\"{\\\\\\\"KeyStorePassword\\\\\\\":\\\\\\\"<hash>\\\\\\\",\\\\\\\"Type\\\\\\\":\\\\\\\"HTTP\\\\\\\",\\\\\\\"Owner\\\\\\\":{\\\\\\\"SubaccountId\\\\\\\":\\\\\\\"067d7fb0-...\\\\\\\",\\\\\\\"InstanceId\\\\\\\":null},\\\\\\\"Description\\\\\\\":\\\\\\\"<hash>\\\\\\\",\\\\\\\"KeyStoreLocation\\\\\\\":\\\\\\\"<hash>\\\\\\\",\\\\\\\"Authentication\\\\\\\":\\\\\\\"ClientCertificateAuthentication\\\\\\\",\\\\\\\"propertiesMetadata\\\\\\\":[],\\\\\\\"ProxyType\\\\\\\":\\\\\\\"Internet\\\\\\\",\\\\\\\"KeyStore.Source\\\\\\\":\\\\\\\"<hash do .p12/.pfx>\\\\\\\",\\\\\\\"URL\\\\\\\":\\\\\\\"https://customer-consumer...\\\\\\\",...}\\\"}]\"}"
+    }
+  },
+  {
+    "i": 15,
+    "origem": "auditlog-payloads-referencia.json#cred-dest-secret-change",
+    "saida": {
+      "eventType": "configuration.changed",
+      "actorId": "vinicius.asada@mavhub.com",
+      "occurredAt": "2026-04-15T20:08:58.007Z",
+      "nativeEventId": "",
+      "payloadHash": "a9c819a2f3a1f48e61a499a4def164a64c503a12602d78a52a0272c22f4a4391",
+      "normalized": "{\"eventType\":\"configuration.changed\",\"category\":\"audit.configuration\",\"actorId\":\"vinicius.asada@mavhub.com\",\"objectType\":\"objectId\",\"success\":\"true\",\"isSystemUser\":\"false\",\"objectTypeNorm\":\"objectid\",\"loggedBy\":\"com.sap.cloud.cf.destinations.audit.AuditLogOperationHelper\",\"operationType\":\"Update\",\"objectStatus\":\"END\",\"attributes\":\"[{\\\"name\\\":\\\"changedConfigurationPropertyKeys\\\",\\\"new\\\":\\\"Description, clientId, User, clientSecret, tokenServiceURL, etag, Password\\\"},{\\\"name\\\":\\\"test_destination_log\\\",\\\"old\\\":\\\"{\\\\\\\"Name\\\\\\\":\\\\\\\"test_destination_log\\\\\\\",...,\\\\\\\"clientSecret\\\\\\\":\\\\\\\"sdfdfsdf\\\\\\\",\\\\\\\"tokenServiceURL\\\\\\\":\\\\\\\"https://google.com\\\\\\\",...}\\\",\\\"new\\\":\\\"{...,\\\\\\\"clientSecret\\\\\\\":\\\\\\\"<hash>\\\\\\\",\\\\\\\"tokenServiceURL\\\\\\\":\\\\\\\"<hash>\\\\\\\",...}\\\"}]\"}"
+    }
+  },
+  {
+    "i": 16,
+    "origem": "auditlog-payloads-referencia.json#cred-oauth-client-create",
+    "saida": {
+      "eventType": "configuration.changed",
+      "actorId": "client/sap_sb",
+      "occurredAt": "2026-04-23T00:37:14.878Z",
+      "nativeEventId": "",
+      "payloadHash": "cdc5416c7f78079ede06586ae602444bc6068c5aeee9c9910056d219491ead34",
+      "normalized": "{\"eventType\":\"configuration.changed\",\"category\":\"audit.configuration\",\"actorId\":\"client/sap_sb\",\"tenant\":\"067d7fb0-dd24-40dc-8948-a86a147517c6\",\"objectType\":\"apiaccess\",\"crudType\":\"CREATE\",\"success\":\"true\",\"isSystemUser\":\"true\",\"objectTypeNorm\":\"apiaccess\",\"onBehalfOf\":\"2509d0f6-ce9b-4de2-8fb2-b3150acdcfea\",\"objectStatus\":\"END\",\"attributes\":\"[{\\\"name\\\":\\\"complete\\\",\\\"new\\\":\\\"\\\\\\\"ServiceInstanceId: 21bfca2b-7e09-4bd6-972b-59621fe47912, userName: null, xs-security.json: null\\\\\\\"\\\"}]\"}"
+    }
+  },
+  {
+    "i": 17,
+    "origem": "auditlog-payloads-referencia.json#cred-oauth-client-delete",
+    "saida": {
+      "eventType": "application.deleted",
+      "actorId": "client/sap_sb",
+      "occurredAt": "2026-03-09T00:17:58.924Z",
+      "nativeEventId": "",
+      "payloadHash": "f2ed6eafc4929562042b27a456dceceefebc29e92c1f94168e5735b24bb8eeaa",
+      "normalized": "{\"eventType\":\"application.deleted\",\"category\":\"audit.configuration\",\"actorId\":\"client/sap_sb\",\"tenant\":\"5cc2f69b-61f0-4b18-a674-7bedd46f3870\",\"objectType\":\"application\",\"crudType\":\"DELETE\",\"success\":\"true\",\"isSystemUser\":\"true\",\"objectTypeNorm\":\"application\",\"onBehalfOf\":\"2509d0f6-ce9b-4de2-8fb2-b3150acdcfea\",\"objectStatus\":\"END\",\"attributes\":\"[{\\\"name\\\":\\\"complete\\\",\\\"old\\\":\\\"\\\\\\\"Service instanceId: 90e5d5f8-64c0-4122-..., oldApp: com.sap.xs2.security.authorization.XSApp (keys:{ \\\\\\\\\\\\\\\"appid\\\\\\\\\\\\\\\"=na-8d51efcf-...!t42778 }, values:{ \\\\\\\\\\\\\\\"clientid\\\\\\\\\\\\\\\"=sb-na-8d51efcf-...!t42778 \\\\\\\\\\\\\\\"planid\\\\\\\\\\\\\\\"=... \\\\\\\\\\\\\\\"orgid\\\\\\\\\\\\\\\"=... \\\\\\\\\\\\\\\"grant_type_client_credentials\\\\\\\\\\\\\\\"=t \\\\\\\\\\\\\\\"grant_type_password\\\\\\\\\\\\\\\"=t ... })\\\\\\\"\\\"}]\"}"
+    }
+  },
+  {
+    "i": 18,
+    "origem": "auditlog-payloads-referencia.json#int-iflow-deploy",
+    "saida": {
+      "eventType": "configuration.changed",
+      "actorId": "sb-04e9e8dd-8d85-4154-823e-3a7feb3212ac!b410603|auditlog!b3718",
+      "occurredAt": "2026-03-23T19:04:07.609Z",
+      "nativeEventId": "",
+      "payloadHash": "8975d2bb5a23dc39b18aa28a2d32b980c78926bcdf60c7c8c2e15d2c8f93779c",
+      "normalized": "{\"eventType\":\"configuration.changed\",\"category\":\"audit.configuration\",\"actorId\":\"sb-04e9e8dd-8d85-4154-823e-3a7feb3212ac!b410603|auditlog!b3718\",\"tenant\":\"54514396-aba3-41c8-b0fa-8fc222884896\",\"objectType\":\"Deployment\",\"success\":\"true\",\"isSystemUser\":\"true\",\"objectTypeNorm\":\"deployment\",\"objectIdType\":\"BUNDLE\",\"attributes\":\"[{\\\"name\\\":\\\"id\\\",\\\"old\\\":\\\"\\\",\\\"new\\\":\\\"a51dcd04-35b2-4eb4-a187-ca16f3f705c8\\\"},{\\\"name\\\":\\\"symbolicName\\\",\\\"old\\\":\\\"\\\",\\\"new\\\":\\\"HelloWorldTimer\\\"},{\\\"name\\\":\\\"version\\\",\\\"old\\\":\\\"\\\",\\\"new\\\":\\\"1.0.0\\\"},{\\\"name\\\":\\\"deployedBy\\\",\\\"old\\\":\\\"\\\",\\\"new\\\":\\\"vinicius.asada@mavhub.com\\\"},{\\\"name\\\":\\\"created\\\",\\\"old\\\":\\\"\\\",\\\"new\\\":\\\"Mon Mar 23 19:04:07 UTC 2026\\\"},{\\\"name\\\":\\\"tenantName\\\",\\\"old\\\":\\\"mav-auditlog-global\\\",\\\"new\\\":\\\"mav-auditlog-global\\\"},{\\\"name\\\":\\\"runtimeLocationId\\\",\\\"old\\\":\\\"\\\",\\\"new\\\":\\\"cloudintegration\\\"}]\"}"
+    }
+  },
+  {
+    "i": 19,
+    "origem": "auditlog-payloads-referencia.json#mass-role-revoke",
+    "saida": {
+      "eventType": "rolecollection.deleted",
+      "actorId": "user/sap.default/admin@empresa.com",
+      "occurredAt": "2026-04-21T14:03:10.000Z",
+      "nativeEventId": "",
+      "payloadHash": "cd6605c9d2a5588d4977c77e98493d28651b28fd4e6d1c59c15843a4ee37c285",
+      "normalized": "{\"eventType\":\"rolecollection.deleted\",\"category\":\"audit.configuration\",\"actorId\":\"user/sap.default/admin@empresa.com\",\"objectType\":\"xs_rolecollection2user\",\"crudType\":\"DELETE\",\"success\":\"true\",\"isSystemUser\":\"false\",\"objectTypeNorm\":\"xsrolecollection2user\",\"targetUserId\":\"10767dad-6be5-4a9b-a9b7-4c4bf4cd5778\"}"
+    }
+  },
+  {
+    "i": 20,
+    "origem": "auditlog-payloads-referencia.json#mass-subaccount-delete-prod",
+    "saida": {
+      "eventType": "configuration.changed",
+      "actorId": "vinicius.asada@mavhub.com",
+      "occurredAt": "2026-04-23T01:08:00.537Z",
+      "nativeEventId": "",
+      "payloadHash": "a62fb5ce759a2e2b3bb3f5beacba61cd9234e43f2fb13194298ec79c92456719",
+      "normalized": "{\"eventType\":\"configuration.changed\",\"category\":\"audit.configuration\",\"actorId\":\"vinicius.asada@mavhub.com\",\"tenant\":\"963fdab6-6a19-41e3-9c04-00a2ffa8b2f2\",\"objectType\":\"DELETE\",\"success\":\"true\",\"isSystemUser\":\"false\",\"objectTypeNorm\":\"delete\",\"objectEntity\":\"com.sap.core.commercial.service.accounts.model.Subaccount\",\"attributes\":\"[{\\\"name\\\":\\\"com.sap.core.commercial.service.accounts.model.Subaccount\\\",\\\"old\\\":\\\"\\\",\\\"new\\\":\\\"{\\\\\\\"id\\\\\\\":...,\\\\\\\"guid\\\\\\\":\\\\\\\"e8a3aebd-...\\\\\\\",\\\\\\\"displayName\\\\\\\":\\\\\\\"TESTE NOVO CLIENTE CRIADO\\\\\\\",\\\\\\\"usedForProduction\\\\\\\":\\\\\\\"NOT_USED_FOR_PRODUCTION\\\\\\\",...}\\\"}]\"}"
+    }
+  },
+  {
+    "i": 21,
+    "origem": "auditlog-payloads-referencia.json#mass-user-delete",
+    "saida": {
+      "eventType": "configuration.changed",
+      "actorId": "user/sap.default/vinicius.asada@mavhub.com",
+      "occurredAt": "2026-04-07T21:19:36.456Z",
+      "nativeEventId": "",
+      "payloadHash": "30ed753115a7dfd1d5d84cfcd52aa1264d37e699d10fcd086577052bd14c6f6d",
+      "normalized": "{\"eventType\":\"configuration.changed\",\"category\":\"audit.configuration\",\"actorId\":\"user/sap.default/vinicius.asada@mavhub.com\",\"tenant\":\"067d7fb0-dd24-40dc-8948-a86a147517c6\",\"objectType\":\"scim user\",\"crudType\":\"DELETE\",\"success\":\"true\",\"isSystemUser\":\"false\",\"objectTypeNorm\":\"scim user\",\"onBehalfOf\":\"user/sap.default/vinicius.asada@mavhub.com\",\"objectStatus\":\"END\",\"attributes\":\"[{\\\"name\\\":\\\"complete\\\",\\\"old\\\":\\\"{\\\\\\\"id\\\\\\\":\\\\\\\"bba5dd83-eb3e-4640-b9af-050a2744b845\\\\\\\",\\\\\\\"userName\\\\\\\":\\\\\\\"henrique.soares@mavhub.com\\\\\\\",\\\\\\\"name\\\\\\\":{\\\\\\\"formatted\\\\\\\":\\\\\\\"Henrique Soares\\\\\\\",\\\\\\\"familyName\\\\\\\":\\\\\\\"Soares\\\\\\\",\\\\\\\"givenName\\\\\\\":\\\\\\\"Henrique\\\\\\\"},\\\\\\\"emails\\\\\\\":[{\\\\\\\"value\\\\\\\":\\\\\\\"henrique.soares@mavhub.com\\\\\\\",\\\\\\\"primary\\\\\\\":false}],\\\\\\\"active\\\\\\\":true,\\\\\\\"origin\\\\\\\":\\\\\\\"sap.custom\\\\\\\",\\\\\\\"zoneId\\\\\\\":\\\\\\\"067d7fb0-dd24-40dc-8948-a86a147517c6\\\\\\\",...}\\\"}]\"}"
+    }
+  },
+  {
+    "i": 22,
+    "origem": "auditlog-payloads-referencia.json#plat-entitlement-change",
+    "saida": {
+      "eventType": "configuration.changed",
+      "actorId": "vinicius.asada@mavhub.com",
+      "occurredAt": "2026-01-28T11:16:45.837Z",
+      "nativeEventId": "",
+      "payloadHash": "d468f051244c3760de23622a51eee4b9459dbfa65e0484d0b690d18e92dfbd20",
+      "normalized": "{\"eventType\":\"configuration.changed\",\"category\":\"audit.configuration\",\"actorId\":\"vinicius.asada@mavhub.com\",\"objectType\":\"CREATE\",\"success\":\"true\",\"isSystemUser\":\"false\",\"objectTypeNorm\":\"create\",\"objectEntity\":\"com.sap.core.commercial.service.entitlements.model.AssignedEntitlement\",\"objectStatus\":\"END\",\"attributes\":\"[{\\\"name\\\":\\\"com.sap.core.commercial.service.entitlements.model.AssignedEntitlement\\\",\\\"old\\\":\\\"\\\",\\\"new\\\":\\\"{\\\\\\\"id\\\\\\\":2581761,\\\\\\\"entityGUID\\\\\\\":\\\\\\\"d4636cf6-...\\\\\\\",\\\\\\\"entityType\\\\\\\":\\\\\\\"DIRECTORY\\\\\\\",\\\\\\\"parentEntityGUID\\\\\\\":\\\\\\\"963fdab6-...\\\\\\\",\\\\\\\"parentEntityType\\\\\\\":\\\\\\\"GLOBAL_ACCOUNT\\\\\\\",\\\\\\\"amount\\\\\\\":\\\\\\\"1\\\\\\\",...}\\\"}]\"}"
+    }
+  },
+  {
+    "i": 23,
+    "origem": "auditlog-payloads-referencia.json#plat-quota-change",
+    "saida": {
+      "eventType": "configuration.changed",
+      "actorId": "vinicius.asada@mavhub.com",
+      "occurredAt": "2026-01-28T11:16:45.837Z",
+      "nativeEventId": "",
+      "payloadHash": "0745ff5492e5d712323009cad3789a7696095c27666525726b36e343a189f9c2",
+      "normalized": "{\"eventType\":\"configuration.changed\",\"category\":\"audit.configuration\",\"actorId\":\"vinicius.asada@mavhub.com\",\"objectType\":\"CREATE\",\"success\":\"true\",\"isSystemUser\":\"false\",\"objectTypeNorm\":\"create\",\"objectEntity\":\"com.sap.core.commercial.service.entitlements.model.ServicePlanAssignmentLog\",\"attributes\":\"[{\\\"name\\\":\\\"com.sap.core.commercial.service.entitlements.model.ServicePlanAssignmentLog\\\",\\\"old\\\":\\\"\\\",\\\"new\\\":\\\"{\\\\\\\"id\\\\\\\":124308319,\\\\\\\"parentEntityGUID\\\\\\\":\\\\\\\"963fdab6-...\\\\\\\",\\\\\\\"parentEntityType\\\\\\\":\\\\\\\"GLOBAL_ACCOUNT\\\\\\\",\\\\\\\"operation\\\\\\\":\\\\\\\"AMOUNT_CHANGE\\\\\\\",\\\\\\\"totalAssignedAmount\\\\\\\":\\\\\\\"1\\\\\\\",\\\\\\\"numberOfAssignedEntities\\\\\\\":1,...}\\\"}]\"}"
+    }
+  },
+  {
+    "i": 24,
+    "origem": "auditlog-payloads-referencia.json#plat-subaccount-create",
+    "saida": {
+      "eventType": "configuration.changed",
+      "actorId": "vinicius.asada@mavhub.com",
+      "occurredAt": "2026-03-05T19:32:20.619Z",
+      "nativeEventId": "",
+      "payloadHash": "7fae2e212a6b8af1ebe1cbabd13f1329439c752b568659f3cfb17f20ebf1e77a",
+      "normalized": "{\"eventType\":\"configuration.changed\",\"category\":\"audit.configuration\",\"actorId\":\"vinicius.asada@mavhub.com\",\"tenant\":\"963fdab6-6a19-41e3-9c04-00a2ffa8b2f2\",\"objectType\":\"CREATE\",\"success\":\"true\",\"isSystemUser\":\"false\",\"objectTypeNorm\":\"create\",\"objectEntity\":\"com.sap.core.commercial.service.accounts.model.Subaccount\",\"objectStatus\":\"END\",\"attributes\":\"[{\\\"name\\\":\\\"com.sap.core.commercial.service.accounts.model.Subaccount\\\",\\\"old\\\":\\\"\\\",\\\"new\\\":\\\"{\\\\\\\"id\\\\\\\":5021888,\\\\\\\"guid\\\\\\\":\\\\\\\"5cc2f69b-61f0-4b18-a674-7bedd46f3870\\\\\\\",\\\\\\\"displayName\\\\\\\":\\\\\\\"MAV Sentinel - DEV\\\\\\\",\\\\\\\"region\\\\\\\":\\\\\\\"br10\\\\\\\",\\\\\\\"entityState\\\\\\\":\\\\\\\"STARTED\\\\\\\",\\\\\\\"contractStatus\\\\\\\":\\\\\\\"ACTIVE\\\\\\\",\\\\\\\"subdomain\\\\\\\":\\\\\\\"mav-sentinel-dev\\\\\\\",\\\\\\\"usedForProduction\\\\\\\":\\\\\\\"NOT_USED_FOR_PRODUCTION\\\\\\\",\\\\\\\"properties\\\\\\\":[{\\\\\\\"category\\\\\\\":\\\\\\\"CUSTOM\\\\\\\",\\\\\\\"key\\\\\\\":\\\\\\\"environment-scope\\\\\\\",\\\\\\\"value\\\\\\\":\\\\\\\"[\\\\\\\\\\\\\\\"platform\\\\\\\\\\\\\\\"]\\\\\\\",...}],...}\\\"}]\"}"
+    }
+  },
+  {
+    "i": 25,
+    "origem": "auditlog-payloads-referencia.json#plat-subaccount-delete",
+    "saida": {
+      "eventType": "configuration.changed",
+      "actorId": "vinicius.asada@mavhub.com",
+      "occurredAt": "2026-03-05T19:19:16.427Z",
+      "nativeEventId": "",
+      "payloadHash": "78e511c682611863b594d4ed8a7f2ffcb388db427d8904571559b3c114a47868",
+      "normalized": "{\"eventType\":\"configuration.changed\",\"category\":\"audit.configuration\",\"actorId\":\"vinicius.asada@mavhub.com\",\"tenant\":\"963fdab6-6a19-41e3-9c04-00a2ffa8b2f2\",\"objectType\":\"DELETE\",\"success\":\"true\",\"isSystemUser\":\"false\",\"objectTypeNorm\":\"delete\",\"objectEntity\":\"com.sap.core.commercial.service.accounts.model.Subaccount\",\"objectStatus\":\"END\",\"attributes\":\"[{\\\"name\\\":\\\"com.sap.core.commercial.service.accounts.model.Subaccount\\\",\\\"old\\\":\\\"\\\",\\\"new\\\":\\\"{\\\\\\\"id\\\\\\\":3383026,\\\\\\\"guid\\\\\\\":\\\\\\\"c2f58799-3ef8-4082-9713-bd98462364db\\\\\\\",\\\\\\\"displayName\\\\\\\":\\\\\\\"MAV SOLUCOES TECNOLOGICAS LTDA-SAM-Development\\\\\\\",\\\\\\\"region\\\\\\\":\\\\\\\"br10\\\\\\\",\\\\\\\"entityState\\\\\\\":\\\\\\\"DELETING\\\\\\\",\\\\\\\"stateMessage\\\\\\\":\\\\\\\"Deleting subaccount entitlements.\\\\\\\",\\\\\\\"stateDetails\\\\\\\":\\\\\\\"DELETE_SUBACCOUNT_ENTITLEMENT\\\\\\\",\\\\\\\"usedForProduction\\\\\\\":\\\\\\\"NOT_USED_FOR_PRODUCTION\\\\\\\",\\\\\\\"createdDate\\\\\\\":\\\\\\\"Jul 25, 2025, 2:55:58 PM\\\\\\\",\\\\\\\"createdBy\\\\\\\":\\\\\\\"vinicius.asada@mavhub.com\\\\\\\",...}\\\"}]\"}"
+    }
+  },
+  {
+    "i": 26,
+    "origem": "auditlog-payloads-referencia.json#int-credential-change",
+    "saida": {
+      "eventType": "security.event",
+      "actorId": null,
+      "occurredAt": "2026-05-03T19:59:06.406Z",
+      "nativeEventId": "",
+      "payloadHash": "d8d6ac499f750d48c160170bffd7dcecefe8a98a304a55b2d2b9d6934ab51412",
+      "normalized": "{\"eventType\":\"security.event\",\"category\":\"audit.security-events\",\"isSystemUser\":\"true\",\"secData\":\"{\\\"action\\\":\\\"PasswordStore\\\",\\\"objectType\\\":\\\"Credential\\\",\\\"objectId\\\":\\\"TEST_USER_CREDENTIAL\\\",\\\"attributes\\\":{},\\\"changedAttributes\\\":{}}\"}"
+    }
+  },
+  {
+    "i": 27,
+    "origem": "auditlog-payloads-referencia.json#int-jdbc-datasource-change",
+    "saida": {
+      "eventType": "security.event",
+      "actorId": null,
+      "occurredAt": "2026-05-03T20:00:45.469Z",
+      "nativeEventId": "",
+      "payloadHash": "0a5513e478dcc58d15b9558158e05fc067c9f134cfeaef22a3becb02baebd851",
+      "normalized": "{\"eventType\":\"security.event\",\"category\":\"audit.security-events\",\"isSystemUser\":\"true\",\"secData\":\"{\\\"action\\\":\\\"PasswordStore\\\",\\\"objectType\\\":\\\"Data Source\\\",\\\"objectId\\\":\\\"TEST_JDBC_DATA_SOURCE\\\",\\\"attributes\\\":{},\\\"changedAttributes\\\":{}}\"}"
+    }
+  },
+  {
+    "i": 28,
+    "origem": "auditlog-payloads-referencia.json#int-security-material-change",
+    "saida": {
+      "eventType": "security.event",
+      "actorId": "",
+      "occurredAt": "2026-05-03T19:44:47.625Z",
+      "nativeEventId": "",
+      "payloadHash": "525b48341b8ddcd47d8c598e256ca11aa3875755db318bd2e95dd6579e81cbc4",
+      "normalized": "{\"eventType\":\"security.event\",\"category\":\"audit.security-events\",\"actorId\":\"\",\"tenant\":\"54514396-aba3-41c8-b0fa-8fc222884896\",\"isSystemUser\":\"true\",\"secData\":\"{\\\"action\\\":\\\"Create\\\",\\\"objectType\\\":\\\"X.509 Key-Pair\\\",\\\"objectId\\\":\\\"test\\\",\\\"attributes\\\":{\\\"Subject CN\\\":\\\"teste\\\",\\\"Issuer CN\\\":\\\"teste\\\",\\\"Keystore Name\\\":\\\"system\\\",\\\"Serial Number\\\":\\\"3518711922\\\"},\\\"changedAttributes\\\":{}}\"}"
+    }
+  },
+  {
+    "i": 29,
+    "origem": "auditlog-payloads-referencia.json#access-principal-grant-self",
+    "saida": {
+      "eventType": "rolecollection.created",
+      "actorId": "user/sap.default/admin@empresa.com",
+      "occurredAt": "2026-04-15T20:21:00.000Z",
+      "nativeEventId": "",
+      "payloadHash": "0717dc30a929620686601000f8590daba3cd7ecbf0330bda4c29f39df1c06f2b",
+      "normalized": "{\"eventType\":\"rolecollection.created\",\"category\":\"audit.configuration\",\"actorId\":\"user/sap.default/admin@empresa.com\",\"objectType\":\"xs_rolecollection2user\",\"crudType\":\"CREATE\",\"success\":\"true\",\"isSystemUser\":\"false\",\"objectTypeNorm\":\"xsrolecollection2user\",\"onBehalfOf\":\"c6040023-957e-4fc9-aa1f-00692315e694\",\"targetUserId\":\"c6040023-957e-4fc9-aa1f-00692315e694\"}"
+    }
+  },
+  {
+    "i": 30,
+    "origem": "auditlog-payloads-referencia.json#access-principal-revoke-self",
+    "saida": {
+      "eventType": "rolecollection.deleted",
+      "actorId": "user/sap.default/admin@empresa.com",
+      "occurredAt": "2026-04-08T15:20:34.290Z",
+      "nativeEventId": "",
+      "payloadHash": "7f1bd86bc277f3e2adbfa2ac93dc666d3bbf2320f7f386fec99eb28d3408c94c",
+      "normalized": "{\"eventType\":\"rolecollection.deleted\",\"category\":\"audit.configuration\",\"actorId\":\"user/sap.default/admin@empresa.com\",\"objectType\":\"xs_rolecollection2user\",\"crudType\":\"DELETE\",\"success\":\"true\",\"isSystemUser\":\"false\",\"objectTypeNorm\":\"xsrolecollection2user\",\"onBehalfOf\":\"b15662f5-...\",\"targetUserId\":\"b15662f5-...\"}"
+    }
+  },
+  {
+    "i": 31,
+    "origem": "auditlog-payloads-referencia.json#int-keystore-backup",
+    "saida": {
+      "eventType": "security.event",
+      "actorId": null,
+      "occurredAt": "2026-05-03T19:50:15.848Z",
+      "nativeEventId": "",
+      "payloadHash": "2d51b6b1443068351c4adac307fc24f9b53efa144db60ecbd72e56c5ba3ded3c",
+      "normalized": "{\"eventType\":\"security.event\",\"category\":\"audit.security-events\",\"isSystemUser\":\"true\",\"secData\":\"{\\\"action\\\":\\\"Create\\\",\\\"objectType\\\":\\\"Backup X.509 Certificate\\\",\\\"objectId\\\":\\\"test certificate\\\",\\\"attributes\\\":{\\\"Subject CN\\\":\\\"DigiCert Global CA G2\\\",\\\"Issuer CN\\\":\\\"DigiCert Global Root G2\\\",\\\"Keystore Name\\\":\\\"backup_admin_system\\\",\\\"Serial Number\\\":\\\"16692601292094917965351216382751144367\\\"},\\\"changedAttributes\\\":{}}\"}"
+    }
+  },
+  {
+    "i": 32,
+    "origem": "auditlog-payloads-referencia.json#access-group-role-add",
+    "saida": {
+      "eventType": "rolecollection.created",
+      "actorId": "user/sap.default/admin@empresa.com",
+      "occurredAt": "2026-04-15T20:22:00.000Z",
+      "nativeEventId": "",
+      "payloadHash": "f1c978642666824fe1a6d5acc984e16de81ffb013c3b5a7de5ba76cc3418c1fe",
+      "normalized": "{\"eventType\":\"rolecollection.created\",\"category\":\"audit.configuration\",\"actorId\":\"user/sap.default/admin@empresa.com\",\"objectType\":\"xsrolecollection2role\",\"crudType\":\"CREATE\",\"success\":\"true\",\"isSystemUser\":\"false\",\"objectTypeNorm\":\"xsrolecollection2role\"}"
+    }
+  },
+  {
+    "i": 33,
+    "origem": "auditlog-payloads-referencia.json#mass-subaccount-delete-prod",
+    "saida": {
+      "eventType": "configuration.changed",
+      "actorId": "vinicius.asada@mavhub.com",
+      "occurredAt": "2026-04-23T01:08:00.537Z",
+      "nativeEventId": "",
+      "payloadHash": "eb5a997035a936dbd7f7776517d9a23adf5a5f063920c1cf1b1c4a3a644f4649",
+      "normalized": "{\"eventType\":\"configuration.changed\",\"category\":\"audit.configuration\",\"actorId\":\"vinicius.asada@mavhub.com\",\"tenant\":\"963fdab6-6a19-41e3-9c04-00a2ffa8b2f2\",\"objectType\":\"DELETE\",\"success\":\"true\",\"isSystemUser\":\"false\",\"objectTypeNorm\":\"delete\",\"objectEntity\":\"com.sap.core.commercial.service.accounts.model.Subaccount\",\"attributes\":\"[{\\\"name\\\":\\\"com.sap.core.commercial.service.accounts.model.Subaccount\\\",\\\"old\\\":\\\"\\\",\\\"new\\\":\\\"{\\\\\\\"id\\\\\\\":...,\\\\\\\"guid\\\\\\\":\\\\\\\"e8a3aebd-...\\\\\\\",\\\\\\\"displayName\\\\\\\":\\\\\\\"TESTE NOVO CLIENTE CRIADO\\\\\\\",\\\\\\\"usedForProduction\\\\\\\":\\\\\\\"USED_FOR_PRODUCTION\\\\\\\",...}\\\"}]\"}"
+    }
+  },
+  {
+    "i": 34,
+    "origem": "auditlog-payloads-referencia.json#user-created",
+    "saida": {
+      "eventType": "configuration.changed",
+      "actorId": "user/sap.default/vinicius.asada@mavhub.com",
+      "occurredAt": "2026-04-07T21:19:36.456Z",
+      "nativeEventId": "",
+      "payloadHash": "6bdcf69297b513c3761a7eebf3f7f058f3cb55235c08c95f5438b9e3d7ecaec4",
+      "normalized": "{\"eventType\":\"configuration.changed\",\"category\":\"audit.configuration\",\"actorId\":\"user/sap.default/vinicius.asada@mavhub.com\",\"tenant\":\"067d7fb0-dd24-40dc-8948-a86a147517c6\",\"objectType\":\"scim user\",\"crudType\":\"CREATE\",\"success\":\"true\",\"isSystemUser\":\"false\",\"objectTypeNorm\":\"scim user\",\"onBehalfOf\":\"user/sap.default/vinicius.asada@mavhub.com\",\"objectStatus\":\"END\",\"attributes\":\"[{\\\"name\\\":\\\"complete\\\",\\\"new\\\":\\\"{\\\\\\\"id\\\\\\\":\\\\\\\"bba5dd83-eb3e-4640-b9af-050a2744b845\\\\\\\",\\\\\\\"userName\\\\\\\":\\\\\\\"henrique.soares@mavhub.com\\\\\\\",\\\\\\\"name\\\\\\\":{\\\\\\\"formatted\\\\\\\":\\\\\\\"Henrique Soares\\\\\\\",\\\\\\\"familyName\\\\\\\":\\\\\\\"Soares\\\\\\\",\\\\\\\"givenName\\\\\\\":\\\\\\\"Henrique\\\\\\\"},\\\\\\\"emails\\\\\\\":[{\\\\\\\"value\\\\\\\":\\\\\\\"henrique.soares@mavhub.com\\\\\\\",\\\\\\\"primary\\\\\\\":false}],\\\\\\\"active\\\\\\\":true,\\\\\\\"origin\\\\\\\":\\\\\\\"sap.custom\\\\\\\",\\\\\\\"zoneId\\\\\\\":\\\\\\\"067d7fb0-dd24-40dc-8948-a86a147517c6\\\\\\\",...}\\\"}]\"}"
+    }
+  },
+  {
+    "i": 35,
+    "origem": "auditlog-payloads-referencia.json#user-created",
+    "saida": {
+      "eventType": "user.created",
+      "actorId": "user/sap.default/admin@empresa.com",
+      "occurredAt": "2026-08-07T14:01:05.864Z",
+      "nativeEventId": "95c6a515-b676-4e5c-b2d2-000000000002",
+      "payloadHash": "95b2fab4f5b34267f7f8dd27375d56c195089ca7a388e1ef4ff910048467948d",
+      "normalized": "{\"eventType\":\"user.created\",\"category\":\"audit.configuration\",\"actorId\":\"user/sap.default/admin@empresa.com\",\"tenant\":\"tenant-uuid\",\"orgId\":\"org-uuid\",\"spaceId\":\"\",\"appOrServiceId\":\"xsuaa\",\"objectType\":\"users\",\"crudType\":\"CREATE\",\"success\":\"true\",\"isSystemUser\":\"false\",\"objectTypeNorm\":\"users\",\"objectStatus\":\"END\",\"attributes\":\"[{\\\"name\\\":\\\"operation\\\",\\\"old\\\":\\\"\\\",\\\"new\\\":\\\"UPDATE\\\"}]\"}"
+    }
+  },
+  {
+    "i": 36,
+    "origem": "auditlog-payloads-referencia.json#user-created",
+    "saida": {
+      "eventType": "user.updated",
+      "actorId": "sb-ut-clone_b6267",
+      "occurredAt": "2026-08-07T14:01:05.864Z",
+      "nativeEventId": "95c6a515-b676-4e5c-b2d2-000000000002",
+      "payloadHash": "cb57084df3106b902d7684831b90a3234c567f29f4aac896150262bfc3e69c4c",
+      "normalized": "{\"eventType\":\"user.updated\",\"category\":\"audit.configuration\",\"actorId\":\"sb-ut-clone_b6267\",\"tenant\":\"tenant-uuid\",\"orgId\":\"org-uuid\",\"spaceId\":\"\",\"appOrServiceId\":\"xsuaa\",\"objectType\":\"users\",\"crudType\":\"UPDATE\",\"success\":\"true\",\"isSystemUser\":\"true\",\"objectTypeNorm\":\"users\",\"objectStatus\":\"END\",\"attributes\":\"[{\\\"name\\\":\\\"operation\\\",\\\"old\\\":\\\"\\\",\\\"new\\\":\\\"UPDATE\\\"}]\"}"
+    }
+  },
+  {
+    "i": 37,
+    "origem": "auditlog-payloads-referencia.json#user-deleted",
+    "saida": {
+      "eventType": "configuration.changed",
+      "actorId": "user/sap.default/vinicius.asada@mavhub.com",
+      "occurredAt": "2026-04-07T21:19:36.456Z",
+      "nativeEventId": "",
+      "payloadHash": "30ed753115a7dfd1d5d84cfcd52aa1264d37e699d10fcd086577052bd14c6f6d",
+      "normalized": "{\"eventType\":\"configuration.changed\",\"category\":\"audit.configuration\",\"actorId\":\"user/sap.default/vinicius.asada@mavhub.com\",\"tenant\":\"067d7fb0-dd24-40dc-8948-a86a147517c6\",\"objectType\":\"scim user\",\"crudType\":\"DELETE\",\"success\":\"true\",\"isSystemUser\":\"false\",\"objectTypeNorm\":\"scim user\",\"onBehalfOf\":\"user/sap.default/vinicius.asada@mavhub.com\",\"objectStatus\":\"END\",\"attributes\":\"[{\\\"name\\\":\\\"complete\\\",\\\"old\\\":\\\"{\\\\\\\"id\\\\\\\":\\\\\\\"bba5dd83-eb3e-4640-b9af-050a2744b845\\\\\\\",\\\\\\\"userName\\\\\\\":\\\\\\\"henrique.soares@mavhub.com\\\\\\\",\\\\\\\"name\\\\\\\":{\\\\\\\"formatted\\\\\\\":\\\\\\\"Henrique Soares\\\\\\\",\\\\\\\"familyName\\\\\\\":\\\\\\\"Soares\\\\\\\",\\\\\\\"givenName\\\\\\\":\\\\\\\"Henrique\\\\\\\"},\\\\\\\"emails\\\\\\\":[{\\\\\\\"value\\\\\\\":\\\\\\\"henrique.soares@mavhub.com\\\\\\\",\\\\\\\"primary\\\\\\\":false}],\\\\\\\"active\\\\\\\":true,\\\\\\\"origin\\\\\\\":\\\\\\\"sap.custom\\\\\\\",\\\\\\\"zoneId\\\\\\\":\\\\\\\"067d7fb0-dd24-40dc-8948-a86a147517c6\\\\\\\",...}\\\"}]\"}"
+    }
+  },
+  {
+    "i": 38,
+    "origem": "auditlog-payloads-referencia.json#auth-client-auth-failed-burst-severe",
+    "saida": {
+      "eventType": "authentication.failed",
+      "actorId": "UNKNOWN_USER",
+      "occurredAt": "2026-04-15T20:23:00.000Z",
+      "nativeEventId": "",
+      "payloadHash": "cf8eaf009a94e9b607e7bbaea2fea7e3f37dfc88229baadf33394dc4911d7439",
+      "normalized": "{\"eventType\":\"authentication.failed\",\"category\":\"audit.security-events\",\"actorId\":\"UNKNOWN_USER\",\"tenant\":\"067d7fb0-dd24-40dc-8948-a86a147517c6\",\"eventName\":\"PrincipalAuthenticationFailure\",\"isSystemUser\":\"true\",\"secLevel\":\"INFO\",\"principalRef\":\"sb-f40aaaa2-ace1-42df-ad9d-7139da5e8499!b42778\"}"
+    }
+  },
+  {
+    "i": 39,
+    "origem": "auditlog-payloads-referencia.json#trust-config-changed",
+    "saida": {
+      "eventType": "trust.created",
+      "actorId": "admin",
+      "occurredAt": "2026-08-07T14:00:48.768Z",
+      "nativeEventId": "95c6a515-b676-4e5c-b2d2-000000000003",
+      "payloadHash": "b11748fec0ff0047b9264ac9e8631d8f4f4ffc020f6acfe3765e968f79e46f68",
+      "normalized": "{\"eventType\":\"trust.created\",\"category\":\"audit.security-events\",\"actorId\":\"admin\",\"tenant\":\"tenant-uuid\",\"orgId\":\"\",\"spaceId\":\"\",\"appOrServiceId\":\"xsuaa\",\"eventName\":\"IdentityProviderCreatedEvent\",\"ip\":\"10.36.195.10\",\"isSystemUser\":\"true\",\"secLevel\":\"INFO\",\"secOrigin\":\"admin\",\"principalRef\":\"IdentityProvider{...}\",\"secData\":\"{\\\"version\\\":\\\"1.0\\\",\\\"user\\\":\\\"admin\\\",\\\"origin\\\":\\\"admin\\\",\\\"level\\\":\\\"INFO\\\",\\\"msgId\\\":\\\"msg-uuid\\\",\\\"msgNo\\\":1,\\\"message\\\":\\\"IdentityProviderCreatedEvent ('id=x; type=uaa'): principal=IdentityProvider{...}\\\",\\\"correlationId\\\":\\\"corr-uuid\\\"}\"}"
+    }
+  },
+  {
+    "i": 40,
+    "origem": "auditlog-payloads-referencia.json#trust-config-changed",
+    "saida": {
+      "eventType": "trust.created",
+      "actorId": "user/sap.default/vinicius.asada@mavhub.com",
+      "occurredAt": "2026-04-15T20:24:00.000Z",
+      "nativeEventId": "",
+      "payloadHash": "beb3a1ebd9b6c9e0b0c8f9fc3c310ef7d6a6eea6234f870186428be99214a7f0",
+      "normalized": "{\"eventType\":\"trust.created\",\"category\":\"audit.configuration\",\"actorId\":\"user/sap.default/vinicius.asada@mavhub.com\",\"tenant\":\"067d7fb0-dd24-40dc-8948-a86a147517c6\",\"objectType\":\"IdentityProvider\",\"crudType\":\"CREATE\",\"success\":\"true\",\"isSystemUser\":\"false\",\"objectTypeNorm\":\"identityprovider\",\"onBehalfOf\":\"user/sap.default/vinicius.asada@mavhub.com\",\"attributes\":\"[{\\\"name\\\":\\\"complete\\\",\\\"new\\\":\\\"{\\\\\\\"type\\\\\\\":\\\\\\\"saml\\\\\\\",\\\\\\\"name\\\\\\\":\\\\\\\"Sentinel\\\\\\\",\\\\\\\"originKey\\\\\\\":\\\\\\\"sentinel.accounts.ondemand.com\\\\\\\",\\\\\\\"active\\\\\\\":true,\\\\\\\"config\\\\\\\":{\\\\\\\"metaDataLocation\\\\\\\":\\\\\\\"<XML>\\\\\\\",\\\\\\\"addShadowUserOnLogin\\\\\\\":true,\\\\\\\"iasTenant\\\\\\\":{\\\\\\\"host\\\\\\\":\\\\\\\"sentinel.accounts.ondemand.com\\\\\\\"}}}\\\"}]\"}"
+    }
+  },
+  {
+    "i": 41,
+    "origem": "auditlog-payloads-referencia.json#plat-quota-decrease",
+    "saida": {
+      "eventType": "configuration.changed",
+      "actorId": "vinicius.asada@mavhub.com",
+      "occurredAt": "2026-01-28T11:16:45.837Z",
+      "nativeEventId": "",
+      "payloadHash": "ff18f06c2926103f9ab6a689003d5ff6678ba7f7539df50c33d77263a6272391",
+      "normalized": "{\"eventType\":\"configuration.changed\",\"category\":\"audit.configuration\",\"actorId\":\"vinicius.asada@mavhub.com\",\"objectType\":\"CREATE\",\"success\":\"true\",\"isSystemUser\":\"false\",\"objectTypeNorm\":\"create\",\"objectEntity\":\"com.sap.core.commercial.service.entitlements.model.ServicePlanAssignmentLog\",\"attributes\":\"[{\\\"name\\\":\\\"com.sap.core.commercial.service.entitlements.model.ServicePlanAssignmentLog\\\",\\\"old\\\":\\\"\\\",\\\"new\\\":\\\"{\\\\\\\"id\\\\\\\":124308319,\\\\\\\"parentEntityGUID\\\\\\\":\\\\\\\"963fdab6-...\\\\\\\",\\\\\\\"parentEntityType\\\\\\\":\\\\\\\"GLOBAL_ACCOUNT\\\\\\\",\\\\\\\"operation\\\\\\\":\\\\\\\"AMOUNT_CHANGE\\\\\\\",\\\\\\\"totalAssignedAmount\\\\\\\":\\\\\\\"-2000000000\\\\\\\",\\\\\\\"numberOfAssignedEntities\\\\\\\":1,...}\\\"}]\"}"
+    }
+  },
+  {
+    "i": 42,
+    "origem": "auditlog-payloads-referencia.json#plat-quota-decrease",
+    "saida": {
+      "eventType": "configuration.changed",
+      "actorId": "vinicius.asada@mavhub.com",
+      "occurredAt": "2026-01-28T11:16:45.837Z",
+      "nativeEventId": "",
+      "payloadHash": "0745ff5492e5d712323009cad3789a7696095c27666525726b36e343a189f9c2",
+      "normalized": "{\"eventType\":\"configuration.changed\",\"category\":\"audit.configuration\",\"actorId\":\"vinicius.asada@mavhub.com\",\"objectType\":\"CREATE\",\"success\":\"true\",\"isSystemUser\":\"false\",\"objectTypeNorm\":\"create\",\"objectEntity\":\"com.sap.core.commercial.service.entitlements.model.ServicePlanAssignmentLog\",\"attributes\":\"[{\\\"name\\\":\\\"com.sap.core.commercial.service.entitlements.model.ServicePlanAssignmentLog\\\",\\\"old\\\":\\\"\\\",\\\"new\\\":\\\"{\\\\\\\"id\\\\\\\":124308319,\\\\\\\"parentEntityGUID\\\\\\\":\\\\\\\"963fdab6-...\\\\\\\",\\\\\\\"parentEntityType\\\\\\\":\\\\\\\"GLOBAL_ACCOUNT\\\\\\\",\\\\\\\"operation\\\\\\\":\\\\\\\"AMOUNT_CHANGE\\\\\\\",\\\\\\\"totalAssignedAmount\\\\\\\":\\\\\\\"1\\\\\\\",\\\\\\\"numberOfAssignedEntities\\\\\\\":1,...}\\\"}]\"}"
+    }
+  },
+  {
+    "i": 43,
+    "origem": "auditlog-payloads-referencia.json#plat-subaccount-update",
+    "saida": {
+      "eventType": "configuration.changed",
+      "actorId": "vinicius.asada@mavhub.com",
+      "occurredAt": "2026-03-05T19:32:20.619Z",
+      "nativeEventId": "",
+      "payloadHash": "3961f6756217e75b66e11a31c363bd83a8ea8988b2afce2e276ca4d75db94956",
+      "normalized": "{\"eventType\":\"configuration.changed\",\"category\":\"audit.configuration\",\"actorId\":\"vinicius.asada@mavhub.com\",\"tenant\":\"963fdab6-6a19-41e3-9c04-00a2ffa8b2f2\",\"objectType\":\"UPDATE\",\"success\":\"true\",\"isSystemUser\":\"false\",\"objectTypeNorm\":\"update\",\"objectEntity\":\"com.sap.core.commercial.service.accounts.model.Subaccount\",\"objectStatus\":\"END\",\"attributes\":\"[{\\\"name\\\":\\\"com.sap.core.commercial.service.accounts.model.Subaccount\\\",\\\"old\\\":\\\"\\\",\\\"new\\\":\\\"{\\\\\\\"id\\\\\\\":5021888,\\\\\\\"guid\\\\\\\":\\\\\\\"5cc2f69b-61f0-4b18-a674-7bedd46f3870\\\\\\\",\\\\\\\"displayName\\\\\\\":\\\\\\\"MAV Sentinel - DEV\\\\\\\",\\\\\\\"region\\\\\\\":\\\\\\\"br10\\\\\\\",\\\\\\\"entityState\\\\\\\":\\\\\\\"STARTED\\\\\\\",\\\\\\\"contractStatus\\\\\\\":\\\\\\\"ACTIVE\\\\\\\",\\\\\\\"subdomain\\\\\\\":\\\\\\\"mav-sentinel-dev\\\\\\\",\\\\\\\"usedForProduction\\\\\\\":\\\\\\\"NOT_USED_FOR_PRODUCTION\\\\\\\",\\\\\\\"properties\\\\\\\":[{\\\\\\\"category\\\\\\\":\\\\\\\"CUSTOM\\\\\\\",\\\\\\\"key\\\\\\\":\\\\\\\"environment-scope\\\\\\\",\\\\\\\"value\\\\\\\":\\\\\\\"[\\\\\\\\\\\\\\\"platform\\\\\\\\\\\\\\\"]\\\\\\\",...}],...}\\\"}]\"}"
+    }
+  },
+  {
+    "i": 44,
+    "origem": "auditlog-payloads-referencia.json#audit-service-metering-empty",
+    "saida": {
+      "eventType": "configuration.changed",
+      "actorId": "sb-04e9e8dd-8d85-4154-823e-3a7feb3212ac!b410603|auditlog!b3718",
+      "occurredAt": "2026-03-24T02:27:44.483Z",
+      "nativeEventId": "",
+      "payloadHash": "43093f6836c861a1e356a3efd512272ce2102eb1e3b80195320c2a88988df890",
+      "normalized": "{\"eventType\":\"configuration.changed\",\"category\":\"audit.configuration\",\"actorId\":\"sb-04e9e8dd-8d85-4154-823e-3a7feb3212ac!b410603|auditlog!b3718\",\"objectType\":\"Tenant Metering\",\"isSystemUser\":\"true\",\"objectTypeNorm\":\"tenant metering\",\"objectIdType\":\"METERING\",\"attributes\":\"[{\\\"name\\\":\\\"connections\\\",\\\"old\\\":\\\"[{\\\\\\\"id\\\\\\\":\\\\\\\"connections\\\\\\\",\\\\\\\"value\\\\\\\":\\\\\\\"1\\\\\\\"}]\\\",\\\"new\\\":\\\"[]\\\"}]\"}"
+    }
+  },
+  {
+    "i": 45,
+    "origem": "auditlog-payloads-referencia.json#audit-service-metering-empty",
+    "saida": {
+      "eventType": "configuration.changed",
+      "actorId": "sb-04e9e8dd-8d85-4154-823e-3a7feb3212ac!b410603|auditlog!b3718",
+      "occurredAt": "2026-03-24T02:27:44.483Z",
+      "nativeEventId": "",
+      "payloadHash": "91810c8b5b311ffb78f34f769a52788ff0305ffe070e5543b00832169854450e",
+      "normalized": "{\"eventType\":\"configuration.changed\",\"category\":\"audit.configuration\",\"actorId\":\"sb-04e9e8dd-8d85-4154-823e-3a7feb3212ac!b410603|auditlog!b3718\",\"objectType\":\"Tenant Metering\",\"isSystemUser\":\"true\",\"objectTypeNorm\":\"tenant metering\",\"objectIdType\":\"METERING\",\"attributes\":\"[{\\\"name\\\":\\\"connections\\\",\\\"old\\\":\\\"\\\",\\\"new\\\":\\\"[]\\\"}]\"}"
+    }
+  },
+  {
+    "i": 46,
+    "origem": "auditlog-payloads-referencia.json#access-principal-grant-self",
+    "saida": {
+      "eventType": "rolecollection.created",
+      "actorId": "user/sap.default/admin@empresa.com",
+      "occurredAt": "2026-04-15T20:25:00.000Z",
+      "nativeEventId": "",
+      "payloadHash": "d761a6872d1ab7eda3a11681353a95bed7e72cde67da245e08d864ea48d9f90b",
+      "normalized": "{\"eventType\":\"rolecollection.created\",\"category\":\"audit.configuration\",\"actorId\":\"user/sap.default/admin@empresa.com\",\"objectType\":\"xs_rolecollection2user\",\"crudType\":\"CREATE\",\"success\":\"true\",\"isSystemUser\":\"false\",\"objectTypeNorm\":\"xsrolecollection2user\",\"onBehalfOf\":\"c6040023-957e-4fc9-aa1f-00692315e694\",\"targetUserId\":\"10767dad-6be5-4a9b-a9b7-4c4bf4cd5778\"}"
+    }
+  },
+  {
+    "i": 47,
+    "origem": "auditlog-payloads-referencia.json#access-principal-revoke-self",
+    "saida": {
+      "eventType": "rolecollection.deleted",
+      "actorId": "user/sap.default/admin@empresa.com",
+      "occurredAt": "2026-04-08T15:20:34.290Z",
+      "nativeEventId": "",
+      "payloadHash": "15cddd2077e41b0242f39d51d133333071376d0e2be442e8a69451c6461a6ee9",
+      "normalized": "{\"eventType\":\"rolecollection.deleted\",\"category\":\"audit.configuration\",\"actorId\":\"user/sap.default/admin@empresa.com\",\"objectType\":\"xs_rolecollection2user\",\"crudType\":\"DELETE\",\"success\":\"true\",\"isSystemUser\":\"false\",\"objectTypeNorm\":\"xsrolecollection2user\",\"onBehalfOf\":\"b15662f5-...\",\"targetUserId\":\"10767dad-6be5-4a9b-a9b7-4c4bf4cd5778\"}"
+    }
+  },
+  {
+    "i": 48,
+    "origem": "auditlog-payloads-referencia.json#user-deleted",
+    "saida": {
+      "eventType": "user.deleted",
+      "actorId": "user/sap.default/admin@empresa.com",
+      "occurredAt": "2026-08-07T14:01:05.864Z",
+      "nativeEventId": "95c6a515-b676-4e5c-b2d2-000000000002",
+      "payloadHash": "e1913de0367a75bc1513d4352616b8d03047ad12508c25d226de6b35f8dd5cc2",
+      "normalized": "{\"eventType\":\"user.deleted\",\"category\":\"audit.configuration\",\"actorId\":\"user/sap.default/admin@empresa.com\",\"tenant\":\"tenant-uuid\",\"orgId\":\"org-uuid\",\"spaceId\":\"\",\"appOrServiceId\":\"xsuaa\",\"objectType\":\"users\",\"crudType\":\"DELETE\",\"success\":\"true\",\"isSystemUser\":\"false\",\"objectTypeNorm\":\"users\",\"objectStatus\":\"END\",\"attributes\":\"[{\\\"name\\\":\\\"operation\\\",\\\"old\\\":\\\"\\\",\\\"new\\\":\\\"UPDATE\\\"}]\"}"
+    }
+  },
+  {
+    "i": 49,
+    "origem": "auditlog-payloads-referencia.json#user-created",
+    "saida": {
+      "eventType": "user.created",
+      "actorId": "sb-ut-clone_b6267",
+      "occurredAt": "2026-08-07T14:01:05.864Z",
+      "nativeEventId": "95c6a515-b676-4e5c-b2d2-000000000002",
+      "payloadHash": "39a14f7f38cdf2cf17b7976f92df36d284a1eb8780b48fcaf979c2a1c1d291d9",
+      "normalized": "{\"eventType\":\"user.created\",\"category\":\"audit.configuration\",\"actorId\":\"sb-ut-clone_b6267\",\"tenant\":\"tenant-uuid\",\"orgId\":\"org-uuid\",\"spaceId\":\"\",\"appOrServiceId\":\"xsuaa\",\"objectType\":\"users\",\"crudType\":\"CREATE\",\"success\":\"true\",\"isSystemUser\":\"true\",\"objectTypeNorm\":\"users\",\"objectStatus\":\"END\",\"attributes\":\"[{\\\"name\\\":\\\"operation\\\",\\\"old\\\":\\\"\\\",\\\"new\\\":\\\"UPDATE\\\"}]\"}"
+    }
+  },
+  {
+    "i": 50,
+    "origem": "auditlog-payloads-referencia.json#user-deleted",
+    "saida": {
+      "eventType": "user.deleted",
+      "actorId": "sb-ut-clone_b6267",
+      "occurredAt": "2026-08-07T14:01:05.864Z",
+      "nativeEventId": "95c6a515-b676-4e5c-b2d2-000000000002",
+      "payloadHash": "62f3d7001c3c0d1a7e9a252721fe5a09528938ac0a6a79a512255fad7bb107a1",
+      "normalized": "{\"eventType\":\"user.deleted\",\"category\":\"audit.configuration\",\"actorId\":\"sb-ut-clone_b6267\",\"tenant\":\"tenant-uuid\",\"orgId\":\"org-uuid\",\"spaceId\":\"\",\"appOrServiceId\":\"xsuaa\",\"objectType\":\"users\",\"crudType\":\"DELETE\",\"success\":\"true\",\"isSystemUser\":\"true\",\"objectTypeNorm\":\"users\",\"objectStatus\":\"END\",\"attributes\":\"[{\\\"name\\\":\\\"operation\\\",\\\"old\\\":\\\"\\\",\\\"new\\\":\\\"UPDATE\\\"}]\"}"
+    }
+  },
+  {
+    "i": 51,
+    "origem": "auditlog-payloads-referencia.json#plat-quota-decrease",
+    "saida": {
+      "eventType": "configuration.changed",
+      "actorId": "sb-ut-clone_b6267",
+      "occurredAt": "2026-01-28T11:16:45.837Z",
+      "nativeEventId": "",
+      "payloadHash": "234cae02dde8a24d158a3807445fb1f427d4b89f0c75ebc04590da83bf1cce1b",
+      "normalized": "{\"eventType\":\"configuration.changed\",\"category\":\"audit.configuration\",\"actorId\":\"sb-ut-clone_b6267\",\"objectType\":\"CREATE\",\"success\":\"true\",\"isSystemUser\":\"true\",\"objectTypeNorm\":\"create\",\"objectEntity\":\"com.sap.core.commercial.service.entitlements.model.ServicePlanAssignmentLog\",\"attributes\":\"[{\\\"name\\\":\\\"com.sap.core.commercial.service.entitlements.model.ServicePlanAssignmentLog\\\",\\\"old\\\":\\\"\\\",\\\"new\\\":\\\"{\\\\\\\"id\\\\\\\":124308319,\\\\\\\"parentEntityGUID\\\\\\\":\\\\\\\"963fdab6-...\\\\\\\",\\\\\\\"parentEntityType\\\\\\\":\\\\\\\"GLOBAL_ACCOUNT\\\\\\\",\\\\\\\"operation\\\\\\\":\\\\\\\"AMOUNT_CHANGE\\\\\\\",\\\\\\\"totalAssignedAmount\\\\\\\":\\\\\\\"-2000000000\\\\\\\",\\\\\\\"numberOfAssignedEntities\\\\\\\":1,...}\\\"}]\"}"
+    }
+  },
+  {
+    "i": 52,
+    "origem": "auditlog-payloads-referencia.json#plat-quota-decrease",
+    "saida": {
+      "eventType": "configuration.changed",
+      "actorId": "vinicius.asada@mavhub.com",
+      "occurredAt": "2026-01-28T11:16:45.837Z",
+      "nativeEventId": "",
+      "payloadHash": "9b27789ac01c3b325ee56e8a75683a24a2a58bce0fb41e7e7364953f969fa268",
+      "normalized": "{\"eventType\":\"configuration.changed\",\"category\":\"audit.configuration\",\"actorId\":\"vinicius.asada@mavhub.com\",\"objectType\":\"CREATE\",\"success\":\"true\",\"isSystemUser\":\"false\",\"objectTypeNorm\":\"create\",\"objectEntity\":\"com.sap.core.commercial.service.entitlements.model.AssignedEntitlement\",\"attributes\":\"[{\\\"name\\\":\\\"com.sap.core.commercial.service.entitlements.model.ServicePlanAssignmentLog\\\",\\\"old\\\":\\\"\\\",\\\"new\\\":\\\"{\\\\\\\"id\\\\\\\":124308319,\\\\\\\"parentEntityGUID\\\\\\\":\\\\\\\"963fdab6-...\\\\\\\",\\\\\\\"parentEntityType\\\\\\\":\\\\\\\"GLOBAL_ACCOUNT\\\\\\\",\\\\\\\"operation\\\\\\\":\\\\\\\"AMOUNT_CHANGE\\\\\\\",\\\\\\\"totalAssignedAmount\\\\\\\":\\\\\\\"-2000000000\\\\\\\",\\\\\\\"numberOfAssignedEntities\\\\\\\":1,...}\\\"}]\"}"
+    }
+  },
+  {
+    "i": 53,
+    "origem": "auditlog-payloads-referencia.json#plat-subaccount-update",
+    "saida": {
+      "eventType": "configuration.changed",
+      "actorId": "sb-ut-clone_b6267",
+      "occurredAt": "2026-03-05T19:32:20.619Z",
+      "nativeEventId": "",
+      "payloadHash": "aac5791b6c0734b0d97b095d16855330ec8645b517fc0f9a40faf7e986e56ea8",
+      "normalized": "{\"eventType\":\"configuration.changed\",\"category\":\"audit.configuration\",\"actorId\":\"sb-ut-clone_b6267\",\"tenant\":\"963fdab6-6a19-41e3-9c04-00a2ffa8b2f2\",\"objectType\":\"UPDATE\",\"success\":\"true\",\"isSystemUser\":\"true\",\"objectTypeNorm\":\"update\",\"objectEntity\":\"com.sap.core.commercial.service.accounts.model.Subaccount\",\"objectStatus\":\"END\",\"attributes\":\"[{\\\"name\\\":\\\"com.sap.core.commercial.service.accounts.model.Subaccount\\\",\\\"old\\\":\\\"\\\",\\\"new\\\":\\\"{\\\\\\\"id\\\\\\\":5021888,\\\\\\\"guid\\\\\\\":\\\\\\\"5cc2f69b-61f0-4b18-a674-7bedd46f3870\\\\\\\",\\\\\\\"displayName\\\\\\\":\\\\\\\"MAV Sentinel - DEV\\\\\\\",\\\\\\\"region\\\\\\\":\\\\\\\"br10\\\\\\\",\\\\\\\"entityState\\\\\\\":\\\\\\\"STARTED\\\\\\\",\\\\\\\"contractStatus\\\\\\\":\\\\\\\"ACTIVE\\\\\\\",\\\\\\\"subdomain\\\\\\\":\\\\\\\"mav-sentinel-dev\\\\\\\",\\\\\\\"usedForProduction\\\\\\\":\\\\\\\"NOT_USED_FOR_PRODUCTION\\\\\\\",\\\\\\\"properties\\\\\\\":[{\\\\\\\"category\\\\\\\":\\\\\\\"CUSTOM\\\\\\\",\\\\\\\"key\\\\\\\":\\\\\\\"environment-scope\\\\\\\",\\\\\\\"value\\\\\\\":\\\\\\\"[\\\\\\\\\\\\\\\"platform\\\\\\\\\\\\\\\"]\\\\\\\",...}],...}\\\"}]\"}"
+    }
+  },
+  {
+    "i": 54,
+    "origem": "auditlog-payloads-referencia.json#plat-subaccount-update",
+    "saida": {
+      "eventType": "configuration.changed",
+      "actorId": "vinicius.asada@mavhub.com",
+      "occurredAt": "2026-03-05T19:32:20.619Z",
+      "nativeEventId": "",
+      "payloadHash": "e9bd05a2f8495fdf50939a26df17d29371ce9174f691e3d35c438549e6fd91c0",
+      "normalized": "{\"eventType\":\"configuration.changed\",\"category\":\"audit.configuration\",\"actorId\":\"vinicius.asada@mavhub.com\",\"tenant\":\"963fdab6-6a19-41e3-9c04-00a2ffa8b2f2\",\"objectType\":\"UPDATE\",\"success\":\"true\",\"isSystemUser\":\"false\",\"objectTypeNorm\":\"update\",\"objectEntity\":\"com.sap.core.commercial.service.entitlements.model.AssignedEntitlement\",\"objectStatus\":\"END\",\"attributes\":\"[{\\\"name\\\":\\\"com.sap.core.commercial.service.accounts.model.Subaccount\\\",\\\"old\\\":\\\"\\\",\\\"new\\\":\\\"{\\\\\\\"id\\\\\\\":5021888,\\\\\\\"guid\\\\\\\":\\\\\\\"5cc2f69b-61f0-4b18-a674-7bedd46f3870\\\\\\\",\\\\\\\"displayName\\\\\\\":\\\\\\\"MAV Sentinel - DEV\\\\\\\",\\\\\\\"region\\\\\\\":\\\\\\\"br10\\\\\\\",\\\\\\\"entityState\\\\\\\":\\\\\\\"STARTED\\\\\\\",\\\\\\\"contractStatus\\\\\\\":\\\\\\\"ACTIVE\\\\\\\",\\\\\\\"subdomain\\\\\\\":\\\\\\\"mav-sentinel-dev\\\\\\\",\\\\\\\"usedForProduction\\\\\\\":\\\\\\\"NOT_USED_FOR_PRODUCTION\\\\\\\",\\\\\\\"properties\\\\\\\":[{\\\\\\\"category\\\\\\\":\\\\\\\"CUSTOM\\\\\\\",\\\\\\\"key\\\\\\\":\\\\\\\"environment-scope\\\\\\\",\\\\\\\"value\\\\\\\":\\\\\\\"[\\\\\\\\\\\\\\\"platform\\\\\\\\\\\\\\\"]\\\\\\\",...}],...}\\\"}]\"}"
+    }
+  },
+  {
+    "i": 55,
+    "origem": "test/lib/test-normalize.js:25-40 (RAW_CONFIG_ROLECOLLECTION, medido na probe us10-001 2026-08-08)",
+    "saida": {
+      "eventType": "rolecollection.created",
+      "actorId": "client/hcp_onboarding",
+      "occurredAt": "2026-08-07T14:01:05.864Z",
+      "nativeEventId": "95c6a515-b676-4e5c-b2d2-000000000001",
+      "payloadHash": "0b91c3b3f223e87fdafd3219b4cc4971a4e021e741f7887a5a62452b93597d40",
+      "normalized": "{\"eventType\":\"rolecollection.created\",\"category\":\"audit.configuration\",\"actorId\":\"client/hcp_onboarding\",\"tenant\":\"tenant-uuid\",\"orgId\":\"org-uuid\",\"spaceId\":\"\",\"appOrServiceId\":\"xsuaa\",\"objectType\":\"xsrolecollection2role\",\"crudType\":\"CREATE\",\"success\":\"true\",\"isSystemUser\":\"true\",\"objectTypeNorm\":\"xsrolecollection2role\",\"objectStatus\":\"END\",\"attributes\":\"[{\\\"name\\\":\\\"operation\\\",\\\"old\\\":\\\"\\\",\\\"new\\\":\\\"CREATE\\\"}]\"}"
+    }
+  },
+  {
+    "i": 56,
+    "origem": "test/lib/test-normalize.js:42-54 (RAW_CONFIG_USER, medido)",
+    "saida": {
+      "eventType": "user.updated",
+      "actorId": "sb-ut-clone_b6267",
+      "occurredAt": "2026-08-07T14:01:05.864Z",
+      "nativeEventId": "95c6a515-b676-4e5c-b2d2-000000000002",
+      "payloadHash": "cb57084df3106b902d7684831b90a3234c567f29f4aac896150262bfc3e69c4c",
+      "normalized": "{\"eventType\":\"user.updated\",\"category\":\"audit.configuration\",\"actorId\":\"sb-ut-clone_b6267\",\"tenant\":\"tenant-uuid\",\"orgId\":\"org-uuid\",\"spaceId\":\"\",\"appOrServiceId\":\"xsuaa\",\"objectType\":\"users\",\"crudType\":\"UPDATE\",\"success\":\"true\",\"isSystemUser\":\"true\",\"objectTypeNorm\":\"users\",\"objectStatus\":\"END\",\"attributes\":\"[{\\\"name\\\":\\\"operation\\\",\\\"old\\\":\\\"\\\",\\\"new\\\":\\\"UPDATE\\\"}]\"}"
+    }
+  },
+  {
+    "i": 57,
+    "origem": "test/lib/test-normalize.js:56-75 (RAW_SECURITY_IDP, medido)",
+    "saida": {
+      "eventType": "trust.created",
+      "actorId": "admin",
+      "occurredAt": "2026-08-07T14:00:48.768Z",
+      "nativeEventId": "95c6a515-b676-4e5c-b2d2-000000000003",
+      "payloadHash": "b11748fec0ff0047b9264ac9e8631d8f4f4ffc020f6acfe3765e968f79e46f68",
+      "normalized": "{\"eventType\":\"trust.created\",\"category\":\"audit.security-events\",\"actorId\":\"admin\",\"tenant\":\"tenant-uuid\",\"orgId\":\"\",\"spaceId\":\"\",\"appOrServiceId\":\"xsuaa\",\"eventName\":\"IdentityProviderCreatedEvent\",\"ip\":\"10.36.195.10\",\"isSystemUser\":\"true\",\"secLevel\":\"INFO\",\"secOrigin\":\"admin\",\"principalRef\":\"IdentityProvider{...}\",\"secData\":\"{\\\"version\\\":\\\"1.0\\\",\\\"user\\\":\\\"admin\\\",\\\"origin\\\":\\\"admin\\\",\\\"level\\\":\\\"INFO\\\",\\\"msgId\\\":\\\"msg-uuid\\\",\\\"msgNo\\\":1,\\\"message\\\":\\\"IdentityProviderCreatedEvent ('id=x; type=uaa'): principal=IdentityProvider{...}\\\",\\\"correlationId\\\":\\\"corr-uuid\\\"}\"}"
+    }
+  },
+  {
+    "i": 58,
+    "origem": "test/lib/test-normalize.js:77-92 (RAW_SECURITY_AUTH_FAIL, sintético sobre o shape medido)",
+    "saida": {
+      "eventType": "authentication.failed",
+      "actorId": "admin",
+      "occurredAt": "2026-08-07T14:00:48.768Z",
+      "nativeEventId": "95c6a515-b676-4e5c-b2d2-000000000004",
+      "payloadHash": "18d97be4d14dab542a71f5eee13224caf8a7b193245a509b090f395676d48d95",
+      "normalized": "{\"eventType\":\"authentication.failed\",\"category\":\"audit.security-events\",\"actorId\":\"admin\",\"tenant\":\"tenant-uuid\",\"orgId\":\"\",\"spaceId\":\"\",\"appOrServiceId\":\"xsuaa\",\"eventName\":\"UserAuthenticationFailureEvent\",\"ip\":\"203.0.113.9\",\"isSystemUser\":\"true\",\"secLevel\":\"WARN\",\"secOrigin\":\"ldap\",\"principalRef\":\"...\",\"secData\":\"{\\\"version\\\":\\\"1.0\\\",\\\"user\\\":\\\"atacante@example\\\",\\\"origin\\\":\\\"ldap\\\",\\\"level\\\":\\\"WARN\\\",\\\"msgId\\\":\\\"m\\\",\\\"msgNo\\\":2,\\\"message\\\":\\\"UserAuthenticationFailureEvent ('user=atacante@example'): principal=...\\\",\\\"correlationId\\\":\\\"c\\\"}\"}"
+    }
+  },
+  {
+    "i": 59,
+    "origem": "test/lib/test-normalize.js:125 (unknownConfig — objeto fora do catálogo, fallback configuration.changed)",
+    "saida": {
+      "eventType": "configuration.changed",
+      "actorId": "sb-ut-clone_b6267",
+      "occurredAt": "2026-08-07T14:01:05.864Z",
+      "nativeEventId": "95c6a515-b676-4e5c-b2d2-000000000002",
+      "payloadHash": "e363bf0133b26b48eec9fecdf1f9d3adc301616f0a8f0ebda3069f0af80308d7",
+      "normalized": "{\"eventType\":\"configuration.changed\",\"category\":\"audit.configuration\",\"actorId\":\"sb-ut-clone_b6267\",\"tenant\":\"tenant-uuid\",\"orgId\":\"org-uuid\",\"spaceId\":\"\",\"appOrServiceId\":\"xsuaa\",\"objectType\":\"coisa-nova\",\"isSystemUser\":\"true\",\"objectTypeNorm\":\"coisa-nova\",\"attributes\":\"[]\"}"
+    }
+  },
+  {
+    "i": 60,
+    "origem": "test/lib/test-normalize.js:127 (unknownSec — evento fora do mapa, fallback security.event)",
+    "saida": {
+      "eventType": "security.event",
+      "actorId": "admin",
+      "occurredAt": "2026-08-07T14:00:48.768Z",
+      "nativeEventId": "95c6a515-b676-4e5c-b2d2-000000000003",
+      "payloadHash": "3c63cec3ad08c8c561a2e6d3ad278b9867a9117c7e83eb58160b293b23261488",
+      "normalized": "{\"eventType\":\"security.event\",\"category\":\"audit.security-events\",\"actorId\":\"admin\",\"tenant\":\"tenant-uuid\",\"orgId\":\"\",\"spaceId\":\"\",\"appOrServiceId\":\"xsuaa\",\"eventName\":\"EventoDesconhecidoEvent\",\"isSystemUser\":\"true\",\"secData\":\"{\\\"message\\\":\\\"EventoDesconhecidoEvent (x)\\\"}\"}"
+    }
+  },
+  {
+    "i": 61,
+    "origem": "test/lib/test-normalize.js:129 (da — cópia adaptada de RAW_CONFIG_USER, categoria audit.data-access)",
+    "saida": {
+      "eventType": "data-access.read",
+      "actorId": "sb-ut-clone_b6267",
+      "occurredAt": "2026-08-07T14:01:05.864Z",
+      "nativeEventId": "95c6a515-b676-4e5c-b2d2-000000000002",
+      "payloadHash": "416a1813090070b035def0ec21e797d1db18a1abee85905366a590b51b202db9",
+      "normalized": "{\"eventType\":\"data-access.read\",\"category\":\"audit.data-access\",\"actorId\":\"sb-ut-clone_b6267\",\"tenant\":\"tenant-uuid\",\"orgId\":\"org-uuid\",\"spaceId\":\"\",\"appOrServiceId\":\"xsuaa\",\"success\":\"true\",\"isSystemUser\":\"true\"}"
+    }
+  },
+  {
+    "i": 62,
+    "origem": "cópia adaptada de RAW_CONFIG_USER, categoria audit.data-modification (cobertura da 4ª categoria do catálogo)",
+    "saida": {
+      "eventType": "data-modification.changed",
+      "actorId": "sb-ut-clone_b6267",
+      "occurredAt": "2026-08-07T14:01:05.864Z",
+      "nativeEventId": "95c6a515-b676-4e5c-b2d2-000000000002",
+      "payloadHash": "0424bf08e90873cdec1499180c97813071315ba2923692865f49ed2006b75a8b",
+      "normalized": "{\"eventType\":\"data-modification.changed\",\"category\":\"audit.data-modification\",\"actorId\":\"sb-ut-clone_b6267\",\"tenant\":\"tenant-uuid\",\"orgId\":\"org-uuid\",\"spaceId\":\"\",\"appOrServiceId\":\"xsuaa\",\"success\":\"true\",\"isSystemUser\":\"true\"}"
+    }
+  },
+  {
+    "i": 63,
+    "origem": "test/lib/test-normalize.js:131 (alien — cópia adaptada, categoria fora do catálogo: exercita o curinga)",
+    "saida": {
+      "eventType": "audit.esquisita",
+      "actorId": "sb-ut-clone_b6267",
+      "occurredAt": "2026-08-07T14:01:05.864Z",
+      "nativeEventId": "95c6a515-b676-4e5c-b2d2-000000000002",
+      "payloadHash": "25b6ed12221d40a1c50f2a58078e6fdfc23bf9652b1d2468546b87fb0f695021",
+      "normalized": "{\"eventType\":\"audit.esquisita\",\"category\":\"audit.esquisita\",\"actorId\":\"sb-ut-clone_b6267\",\"tenant\":\"tenant-uuid\",\"orgId\":\"org-uuid\",\"spaceId\":\"\",\"appOrServiceId\":\"xsuaa\",\"success\":\"true\",\"isSystemUser\":\"true\"}"
+    }
+  },
+  {
+    "i": 64,
+    "origem": "test/lib/test-normalize.js:136 (broken — cópia adaptada, message não-JSON)",
+    "saida": {
+      "eventType": "configuration.changed",
+      "actorId": "sb-ut-clone_b6267",
+      "occurredAt": "2026-08-07T14:01:05.864Z",
+      "nativeEventId": "95c6a515-b676-4e5c-b2d2-000000000002",
+      "payloadHash": "3009a5874c438d62697dc894f2605ef95d4809cf7cff0db0641ec201e27f435c",
+      "normalized": "{\"eventType\":\"configuration.changed\",\"category\":\"audit.configuration\",\"actorId\":\"sb-ut-clone_b6267\",\"tenant\":\"tenant-uuid\",\"orgId\":\"org-uuid\",\"spaceId\":\"\",\"appOrServiceId\":\"xsuaa\",\"isSystemUser\":\"true\"}"
+    }
+  },
+  {
+    "i": 65,
+    "origem": "cópia adaptada de RAW_CONFIG_USER SEM `time` — recusa esperada ingest_event_time_missing",
+    "erro": "ingest_event_time_missing"
+  },
+  {
+    "i": 66,
+    "origem": "test/lib/test-rule-vocabulario.js:43-59 (rawConfig() — grant de role collection com os derivados de identidade)",
+    "saida": {
+      "eventType": "rolecollection.created",
+      "actorId": "joao@mav",
+      "occurredAt": "2026-08-20T00:00:00.000Z",
+      "nativeEventId": "u1",
+      "payloadHash": "bf45a9f0e7c2a1e88dbbe8fdfc9d93bba021fe80a5d91596d3d279d298974e25",
+      "normalized": "{\"eventType\":\"rolecollection.created\",\"category\":\"audit.configuration\",\"actorId\":\"joao@mav\",\"tenant\":\"t1\",\"orgId\":\"o1\",\"spaceId\":\"s1\",\"appOrServiceId\":\"xsuaa\",\"objectType\":\"xs_rolecollection2user\",\"crudType\":\"CREATE\",\"success\":\"true\",\"isSystemUser\":\"false\",\"objectTypeNorm\":\"xsrolecollection2user\",\"loggedBy\":\"admin@mav\",\"operationType\":\"GRANT\",\"objectEntity\":\"RoleCollection\",\"onBehalfOf\":\"chefe@mav\",\"targetUserId\":\"alvo@mav\",\"objectIdType\":\"ROLE\",\"objectStatus\":\"OK\",\"attributes\":\"[{\\\"name\\\":\\\"role\\\",\\\"new\\\":\\\"Admin\\\"}]\"}"
+    }
+  },
+  {
+    "i": 67,
+    "origem": "test/lib/test-rule-vocabulario.js:43-59 (rawConfig({user:\"sb-x\"}) — conta técnica pelo padrão sb-*)",
+    "saida": {
+      "eventType": "rolecollection.created",
+      "actorId": "sb-x",
+      "occurredAt": "2026-08-20T00:00:00.000Z",
+      "nativeEventId": "u1",
+      "payloadHash": "30970a6d9f969b4d38089447a68c30c1c3c8ece032d518582b43523b30196812",
+      "normalized": "{\"eventType\":\"rolecollection.created\",\"category\":\"audit.configuration\",\"actorId\":\"sb-x\",\"tenant\":\"t1\",\"orgId\":\"o1\",\"spaceId\":\"s1\",\"appOrServiceId\":\"xsuaa\",\"objectType\":\"xs_rolecollection2user\",\"crudType\":\"CREATE\",\"success\":\"true\",\"isSystemUser\":\"true\",\"objectTypeNorm\":\"xsrolecollection2user\",\"loggedBy\":\"admin@mav\",\"operationType\":\"GRANT\",\"objectEntity\":\"RoleCollection\",\"onBehalfOf\":\"chefe@mav\",\"targetUserId\":\"alvo@mav\",\"objectIdType\":\"ROLE\",\"objectStatus\":\"OK\",\"attributes\":\"[{\\\"name\\\":\\\"role\\\",\\\"new\\\":\\\"Admin\\\"}]\"}"
+    }
+  },
+  {
+    "i": 68,
+    "origem": "test/lib/test-rule-vocabulario.js:60-69 (rawSec() — PrincipalAuthenticationFailure com principalRef)",
+    "saida": {
+      "eventType": "authentication.failed",
+      "actorId": "sb-x",
+      "occurredAt": "2026-08-20T00:00:00.000Z",
+      "nativeEventId": "u2",
+      "payloadHash": "ee95b872367cb2e6ff17a86ae1d3d6346e2a5cc1c5240934e01ff5291a5c435d",
+      "normalized": "{\"eventType\":\"authentication.failed\",\"category\":\"audit.security-events\",\"actorId\":\"sb-x\",\"tenant\":\"t1\",\"eventName\":\"PrincipalAuthenticationFailure\",\"ip\":\"203.0.113.9\",\"isSystemUser\":\"true\",\"secLevel\":\"WARNING\",\"secOrigin\":\"accounts.sap.com\",\"principalRef\":\"sb-clone-1\",\"secData\":\"{\\\"level\\\":\\\"warning\\\",\\\"origin\\\":\\\"accounts.sap.com\\\",\\\"message\\\":\\\"PrincipalAuthenticationFailure (principal=sb-clone-1, other)\\\"}\"}"
+    }
+  }
+]

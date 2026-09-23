@@ -164,6 +164,7 @@ Famílias de **ingestão** (F4 — destination/conector; consumidor: [02_Ingesta
 | `destination_wrong_connector` | Destination de tipo ≠ do exigido pela fonte | 422 | `{name}`, `{actual}`, `{expected}` |
 | `source_budget_exhausted` | Token bucket da fonte esgotou no meio da janela (job re-tenta pós-refill) | 429 | `{consumed}` |
 | `ingest_unknown_connector` | `connectorType` sem mapper no registry do Normalize | 422 | `{connectorType}` |
+| `ingest_event_time_missing` | Registro sem instante (`time`/`created_at`) ou instante ilegível — a porta push recusa síncrona (422 na resposta, nenhum job); a normalização recusa também, e no pull o job `SCAN` falha carregando a **mensagem** no `lastError` (a fila grava `error.message`, não o código — `srv/lib/job-queue.js`) | 422 | `{connectorType}` |
 
 Famílias de **conteúdo gerenciado e notificação** (F5 — ADR-0022/0006; consumidor: [03_Classificacao_e_Notificacao.md](03_Classificacao_e_Notificacao.md)):
 

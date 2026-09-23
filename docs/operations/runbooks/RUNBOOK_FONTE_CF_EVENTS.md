@@ -50,7 +50,7 @@ No wizard, a verificação percorre três camadas e diz em qual parou:
 
 ### 5.1 A fonte falha com `CF-BadQueryParameter` código 10005
 
-Formato de data. O CF exige `YYYY-MM-DDThh:mm:ssZ` — **com `Z` e sem milissegundos**. O produto normaliza em `srv/connectors/cf-events.js` (`toCfTime`); se este erro aparecer, houve regressão ali, não problema de cadastro. Ver [pitfalls §4.17](../../standards/pitfalls.md).
+Formato de data. O CF exige `YYYY-MM-DDThh:mm:ssZ` — **com `Z` e sem milissegundos**. O produto normaliza em `srv/connectors/adapters/CF_EVENTS/reader.js` (`toCfTime`); se este erro aparecer, houve regressão ali, não problema de cadastro. Ver [pitfalls §4.17](../../standards/pitfalls.md).
 
 ### 5.2 A fonte está verde e nunca ingere nada — a armadilha principal
 
@@ -101,7 +101,7 @@ O Cloud Foundry guarda audit events por **poucos dias** (na ordem de 7). Fonte d
 
 ## 6. Referências
 
-- Contrato do leitor e do vocabulário: `srv/connectors/cf-events.js`, `srv/connectors/normalize.js` (`CF_FIELDS`).
+- Contrato do leitor e do vocabulário: `srv/connectors/adapters/CF_EVENTS/reader.js` e `srv/connectors/adapters/CF_EVENTS/normalize.js` (`fields`) — o adaptador reúne os dois.
 - Bateria: `test/lib/test-cf-events.js`, `test/integration/test-cf-second-reader.js`.
 - API: [CF v3 — audit events](https://v3-apidocs.cloudfoundry.org/version/3.160.0/#audit-events).
 - Ambiente DEV e acesso ao droplet: [RUNBOOK_DEV_HANA_FREE.md](RUNBOOK_DEV_HANA_FREE.md).

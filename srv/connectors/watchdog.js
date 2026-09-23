@@ -101,29 +101,55 @@ function readParams(overrides = {}) {
  * As duas janelas da fonte (ver o cabeçalho): o SLOT de identidade, em grade
  * fixa ancorada na época (M4), e a janela de MEDIÇÃO, deslizante (M7).
  *
- * `slotStartMs = floor(now / winMs) * winMs` — dois ticks quaisquer dentro do
- * mesmo slot (ou duas instâncias do worker no mesmo instante) calculam o MESMO
- * slot e, portanto, o MESMO `nativeEventId`: a segunda inserção morre na
+ * `slotStartMs = floor(now / gradeMs) * gradeMs` — dois ticks quaisquer dentro
+ * do mesmo slot (ou duas instâncias do worker no mesmo instante) calculam o
+ * MESMO slot e, portanto, o MESMO `nativeEventId`: a segunda inserção morre na
  * UNIQUE em vez de duplicar.
  *
  * `silenceSinceMs = now − winMs` — é contra ESTE limite que a atividade é
  * medida, para o alarme exigir `winMs` inteiros de silêncio real.
  *
+ * ══ POR QUE O FATOR ENTRA SÓ NUMA DAS DUAS ══
+ * A degradação por crédito espaça a VARREDURA, então é a janela de MEDIÇÃO que
+ * precisa acompanhá-la: medir silêncio contra a cadência configurada enquanto
+ * o produto adia a varredura de propósito alarma o que não é falha.
+ *
+ * A GRADE, não. Ela é identidade, e identidade não pode depender de um insumo
+ * que muda sozinho: com o fator dentro dela, o `credit-watch` publicando 1→4
+ * entre dois ticks move a grade, muda o `nativeEventId` e o MESMO silêncio
+ * contínuo alarma DE NOVO — a UNIQUE não tem como absorver o que já não é a
+ * mesma chave. Medido na revisão adversarial de 2026-09-21, com sonda sobre o
+ * modelo real: fonte de 60 min, muda desde sempre, alarmava uma vez com fator
+ * 1 (slot de 180 min) e outra vez 10 min depois com fator 4 (slot de 720 min).
+ * É o invariante M4 deste arquivo, e ele vale para qualquer fator.
+ *
  * @param {{scanEveryMinutes?: number}} source
  * @param {number} nowMs
  * @param {{cycles: number, minWindowMinutes: number}} params
+ * @param {number} [fator] multiplicador da degradação por crédito (ADR-0011 §4);
+ *   entra só na janela de MEDIÇÃO, nunca na grade de identidade.
  */
-function windowFor(source, nowMs, params) {
+function windowFor(source, nowMs, params, fator = 1) {
   const { cycles, minWindowMinutes } = params;
   const cadence = Number(source?.scanEveryMinutes ?? 60);
-  const winMs = Math.max(cycles * cadence, minWindowMinutes) * 60_000;
-  const slotStartMs = Math.floor(nowMs / winMs) * winMs;
+  const efetivo = Math.max(1, Number(fator) || 1);
+
+  // IDENTIDADE: grade fixa, derivada só do que o cadastro da fonte declara.
+  const gradeMs = Math.max(cycles * cadence, minWindowMinutes) * 60_000;
+  const slotStartMs = Math.floor(nowMs / gradeMs) * gradeMs;
+
+  // MEDIÇÃO: a cadência que o `scheduleNext` praticou (scan.js).
+  const winMs = Math.max(cycles * cadence * efetivo, minWindowMinutes) * 60_000;
+
   return {
     slotStartMs,
-    slotEndMs: slotStartMs + winMs,
+    slotEndMs: slotStartMs + gradeMs,
     silenceSinceMs: nowMs - winMs,
     winMs,
+    // `cadence` é a CONFIGURADA: é ela que vai para `expectedEveryMinutes` do
+    // payload, onde o operador a compara com a tela de cadastro.
     cadence,
+    cadenceEfetiva: cadence * efetivo,
   };
 }
 
@@ -182,7 +208,7 @@ async function lastRealEventAt(db, sourceId) {
  *
  * @param {object} db  conexão JÁ no contexto do tenant
  * @param {{tenant?: string, logger?: object, now?: number}} ctx
- * @param {{classify?: Function, cycles?: number, minWindowMinutes?: number}} [overrides]
+ * @param {{classify?: Function, cycles?: number, minWindowMinutes?: number, degradeFactorFor?: Function}} [overrides]
  */
 async function sweep(db, ctx = {}, overrides = {}) {
   const logger = ctx.logger || LOG;
@@ -190,13 +216,35 @@ async function sweep(db, ctx = {}, overrides = {}) {
   const params = readParams(overrides);
   const classify = overrides.classify ?? ((d, opts) => classifier.classifyPending(d, opts));
 
+  // O fator de degradação por crédito (ADR-0011 §4) vive em credit.js — o vigia
+  // LÊ a mesma sede que o scheduleNext, nunca recalcula. Lazy require pelo mesmo
+  // motivo de scan.js:68: credit.js puxa o registry inteiro no boot.
+  // Fail-open, como o resto de credit.js: incerteza ⇒ fator 1. A leitura fica
+  // num try PRÓPRIO porque ela acontece fora do laço — um `degradeFactorFor`
+  // que lance derrubaria o tick INTEIRO do tenant, deixando toda fonte sem
+  // vigia; `classify`, que roda dentro do laço, só derruba uma fonte.
+  const degradeFactorFor = overrides.degradeFactorFor ?? ((tenant, nowMs) => require('../lib/credit').degradeFactorFor(tenant, nowMs));
+  let fator = 1;
+  try {
+    fator = Math.max(1, Number(degradeFactorFor(ctx.tenant, now)) || 1);
+  } catch (e) {
+    logger.warn?.(`[watchdog] leitura do fator de degradação falhou (${e.message}) — seguindo com fator 1`);
+  }
+  if (fator > 1) {
+    logger.info?.(`[watchdog] tenant=${ctx.tenant ?? '-'} fator=${fator} — janela de silêncio usa a cadência efetiva (scanEveryMinutes × ${fator}) nas fontes de PULL`);
+  }
+
   const sources = (await db.run(
     // `connectorType` entra para a classificação do sintético: aqui não existe
     // destination resolvida (o watchdog roda justamente quando NENHUM scan
     // rodou), então a coluna é a única origem do tipo — ela é preenchida no
     // push e no fecho da 1ª varredura do pull (`scan.js`). NULL = desconhecido,
     // e desconhecido avalia tudo.
-    SELECT.from(SOURCES).columns('ID', 'scanEveryMinutes', 'scanWatermarkTo', 'createdAt', 'connectorType')
+    // `destinationName` entra para separar os regimes: a degradação por crédito
+    // espaça a VARREDURA do pull, e fonte push não varre — quem entrega é o
+    // broker. Alargar a janela dela pelo fator adiaria em 4× a detecção de um
+    // webhook quebrado, que é justamente o que o vigia existe para ver.
+    SELECT.from(SOURCES).columns('ID', 'scanEveryMinutes', 'scanWatermarkTo', 'createdAt', 'connectorType', 'destinationName')
       .where({ enabled: true })
   )) || [];
 
@@ -205,7 +253,9 @@ async function sweep(db, ctx = {}, overrides = {}) {
   for (const source of sources) {
     // Falha numa fonte não derruba as demais — mesma disciplina do policyTick.
     try {
-      const { slotStartMs, slotEndMs, silenceSinceMs, winMs, cadence } = windowFor(source, now, params);
+      // Só o PULL é espaçado pela degradação (ver o SELECT acima).
+      const fatorDaFonte = source.destinationName ? fator : 1;
+      const { slotStartMs, slotEndMs, silenceSinceMs, winMs, cadence, cadenceEfetiva } = windowFor(source, now, params, fatorDaFonte);
 
       // Grace: fonte criada dentro da janela ainda não deve nada. Fonte VELHA
       // que nunca ingeriu não é poupada — destination quebrada desde o dia 1 é
@@ -275,7 +325,8 @@ async function sweep(db, ctx = {}, overrides = {}) {
       if (synthesized) {
         logger.info?.(
           `[watchdog] tenant=${ctx.tenant ?? '-'} source=${source.ID} ` +
-          `silencio=[${silenceSinceIso} → ${nowIso}] slot=${slotStartIso} synth=1 ` +
+          `silencio=[${silenceSinceIso} → ${nowIso}] slot=${slotStartIso} ` +
+          `cadence=${cadence}min${cadenceEfetiva !== cadence ? ` (efetiva ${cadenceEfetiva}min)` : ''} synth=1 ` +
           `classified=${classified?.scanned ?? 0} matched=${classified?.matched ?? 0}`
         );
       }

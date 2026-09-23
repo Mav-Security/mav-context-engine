@@ -47,7 +47,7 @@ Token bucket na linha da fonte: `apiBudgetTokens` decrementa **por página lida*
 
 ## 4. Vocabulário canônico de `eventType`
 
-**Contrato do produto**: regras e content packs casam ESTE vocabulário, nunca o formato cru da fonte. Fonte de verdade em código: `CANONICAL_TABLE` de [`srv/connectors/normalize.js`](../../srv/connectors/normalize.js) (o teste `test-normalize.js` valida pack×tabela). Derivação **medida** contra o Audit Log real (probe de 2026-08-08, 387 registros, us10-001):
+**Contrato do produto**: regras e content packs casam ESTE vocabulário, nunca o formato cru da fonte. Fonte de verdade em código: as fatias `categories` de cada adaptador em `srv/connectors/adapters/*/normalize.js`, compostas em `CANONICAL_TABLE` por [`srv/connectors/normalize.js`](../../srv/connectors/normalize.js) (o teste `test-normalize.js` valida pack×tabela). Derivação **medida** contra o Audit Log real (probe de 2026-08-08, 387 registros, us10-001):
 
 | Categoria da fonte | Derivação | Tipos emitidos | Fallback |
 |---|---|---|---|
@@ -63,15 +63,24 @@ Notas de medição: service keys aparecem no Audit Log como **service_bindings**
 
 `Events.normalized` (JSON plano que o avaliador lê; campo ausente NUNCA casa):
 
-| Campo | Origem | Sempre? |
-|---|---|---|
-| `eventType` | vocabulário canônico | sim |
-| `category` | categoria crua da fonte | sim |
-| `actorId` | `user` do registro | quando presente |
-| `tenant`, `orgId`, `spaceId`, `appOrServiceId` | registro cru | quando presentes |
-| `objectType`, `crudType` | `audit.configuration` | quando derivados |
-| `eventName`, `ip` | `audit.security-events` | quando derivados |
-| `success` | `message.success` (string `"true"/"false"`) | quando presente |
+| Campo | Origem | Tipo | Sempre? |
+|---|---|---|---|
+| `eventType` | vocabulário canônico | `identifier` | sim |
+| `category` | categoria crua da fonte | `identifier` | sim |
+| `isSystemUser` | derivado de `user` | `boolean` | sim |
+| `actorId` | `user` do registro | `identifier` | quando presente |
+| `tenant`, `orgId`, `spaceId`, `appOrServiceId` | registro cru | `identifier` | quando presentes |
+| `success` | `message.success` (string `"true"/"false"`) | `boolean` | quando presente |
+| `objectType`, `objectTypeNorm`, `crudType`, `operationType`, `objectEntity`, `objectIdType`, `objectStatus` | derivados de `audit.configuration` | `identifier` | condicional, só nessa categoria |
+| `loggedBy`, `onBehalfOf`, `targetUserId` | derivados de `audit.configuration` | `identifier` | condicional, só nessa categoria |
+| `attributes` | derivado de `audit.configuration` | `json` | condicional, só nessa categoria |
+| `eventName`, `secLevel`, `secOrigin`, `ip` | derivados de `audit.security-events` | `identifier` | condicional, só nessa categoria |
+| `principalRef` | derivado de `audit.security-events` | `text` | condicional, só nessa categoria |
+| `secData` | derivado de `audit.security-events` | `json` | condicional, só nessa categoria |
+
+A tabela acima é a da porta AUDITLOG. A sede **executável e completa** — as três origens, 46 campos, com a natureza do valor, o alcance de cada chave e as categorias em que ela aparece — é `listRuleAttributes` (`type`, `producers[].presence`, `producers[].categories`); a lista de cada origem vive no diretório do adaptador dela, e o contrato que a sustenta está em [adaptadores-de-eventos.md](../architecture/adaptadores-de-eventos.md). "Condicional" aqui significa que o normalizador pode omitir a chave, não que ela falte nos dados de hoje: `spaceGuid` do CF sai em todos os eventos medidos e continua condicional, porque o Cloud Foundry emite evento de organização sem espaço.
+
+**Instante obrigatório.** `occurredAt` vem do registro (`time` no Audit Log, `time` do CloudEvent, `created_at` no CF). Registro sem instante — ou com instante ilegível — é recusado com `ingest_event_time_missing` (422): na porta push a recusa é síncrona (§8.1) e nenhum job nasce; no pull o job `SCAN` falha carregando a **mensagem** do erro no `lastError` (a fila grava `error.message`, não o código). Nenhuma linha entra em `Events`. Nunca a época, nunca o relógio de agora (o mesmo evento reentregue mudaria de `payloadHash` e a dedupe pela UNIQUE morreria).
 
 ## 6. Parâmetros (env)
 
@@ -144,7 +153,7 @@ POST    /ingest/em/<subdomain>/<sourceId>     entrega de CloudEvents
 |---|---|
 | Autenticação | Segredo **por fonte**, no header `Authorization` (`Bearer <segredo>` ou `Basic <qualquer>:<segredo>`). Gerado/rotacionado pela action `regeneratePushCredential`, que devolve o claro **uma vez** — o servidor guarda `salt$hash` e nenhum READ o expõe |
 | Corpo | CloudEvents 1.0 **structured** (`application/cloudevents+json`): um objeto, ou um array no modo lote (teto por tipo) |
-| Campos exigidos | `specversion` (1.x), `id`, `source`, `type` — ausência é `422` |
+| Campos exigidos | `specversion` (1.x), `id`, `source`, `type` e `time` (instante que `Date` consiga interpretar — a verificação é `new Date(ce.time)`, mais tolerante que RFC 3339 estrita) — ausência é `422`; para `time` o código é o de §5, e a recusa acontece **antes** de enfileirar. **Lote é tudo-ou-nada**: um evento inválido recusa o lote inteiro e nenhum job nasce |
 | Identidade do evento | `ce.id` vira `nativeEventId`; é ele que faz o **replay do broker** cair na UNIQUE de `Events` em vez de duplicar |
 | Resposta | `202` com `{accepted, job}` — o processamento é do executor `INGEST`, sob a fila (claim/lease/backoff). O webhook **não** processa evento |
 | Falha nossa | `500`, de propósito: é o status que faz o broker **reentregar**. Perder evento é pior que reentregar, e o dedupe absorve |
@@ -178,12 +187,16 @@ Não assina tópico pelo cliente, não configura o broker, não chama o S/4 e n�
 
 **Como funciona.** A política `silence-watchdog` roda a cada tick do worker, por tenant, e para cada fonte `enabled`:
 
-**Duas janelas, de propósito.** O tamanho é o mesmo — `winMs = max(WATCHDOG_SILENCE_CYCLES × scanEveryMinutes, WATCHDOG_MIN_WINDOW_MINUTES)` — mas o uso é diferente, e confundi-los foi o defeito que a revisão adversarial pegou:
+**Duas janelas, de propósito** — e, desde a degradação por crédito, de **tamanhos diferentes**. Confundi-las foi o defeito que a revisão adversarial pegou, primeiro no uso e depois no tamanho:
 
 | | Como é calculada | Para que serve |
 |---|---|---|
-| **Slot** (identidade) | Grade fixa ancorada na época: `floor(now / winMs) × winMs` | Dá o `nativeEventId` determinístico — é o que faz a UNIQUE absorver o 2º tick e limitar a **1 alarme por fonte × slot** |
-| **Janela de silêncio** (medição) | **Deslizante**, terminando agora: `[now − winMs, now]` | Decide se a fonte está muda. Medir pelo slot daria um look-back de `now − slotStart` (de ~0 a `winMs`) e alarmaria fonte **saudável** logo depois de cada virada da grade |
+| **Slot** (identidade) | Grade fixa ancorada na época, só da cadência **configurada**: `grade = max(WATCHDOG_SILENCE_CYCLES × scanEveryMinutes, WATCHDOG_MIN_WINDOW_MINUTES)`, `slotStart = floor(now / grade) × grade` | Dá o `nativeEventId` determinístico — é o que faz a UNIQUE absorver o 2º tick e limitar a **1 alarme por fonte × slot** |
+| **Janela de silêncio** (medição) | **Deslizante**, terminando agora, com a cadência **efetiva**: `win = max(ciclos × scanEveryMinutes × fator, mínimo)`, `[now − win, now]` | Decide se a fonte está muda. Medir pelo slot daria um look-back de `now − slotStart` (de ~0 a `grade`) e alarmaria fonte **saudável** logo depois de cada virada da grade |
+
+O `fator` é a **cadência efetiva** da degradação por crédito ([06_Credito_e_Consumo.md](06_Credito_e_Consumo.md) §4): a varredura que o produto espaçou de propósito não é silêncio. Ele entra **só na medição** — na grade, não: identidade não pode depender de um insumo que muda sozinho, ou o `credit-watch` publicando 1→4 entre dois ticks moveria o slot, mudaria o `nativeEventId` e o mesmo silêncio contínuo alarmaria duas vezes. Sem degradação em vigor o fator é 1 e as duas janelas voltam a ter o mesmo tamanho.
+
+O fator vale **só para fonte de PULL** (a que tem `destinationName`). Fonte push não varre — quem entrega é o broker —, então a degradação não espaça nada nela e alargar a janela só atrasaria a detecção de um webhook quebrado.
 
 | Passo | Regra |
 |---|---|

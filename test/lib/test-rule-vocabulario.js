@@ -27,7 +27,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 const {
-  MAPPERS, NORMALIZED_FIELDS, S4_FIELDS, FIELD_LISTS, CANONICAL_TABLE,
+  MAPPERS, FIELD_LISTS, CANONICAL_TABLE,
 } = require('../../srv/connectors/normalize.js');
 const { listAttributes, catalogFields } = require('../../srv/lib/rule-attributes.js');
 const { evaluateWhen } = require('../../srv/lib/rule-evaluator.js');
@@ -187,7 +187,7 @@ check('TC-VOC-6: prefixo do JSON antigo intacto nos dois mappers (M-VOC-3)', () 
   // E as 12 chaves antigas continuam sendo as 12 PRIMEIRAS entradas da lista.
   const ANTIGAS = ['eventType', 'category', 'actorId', 'tenant', 'orgId', 'spaceId',
     'appOrServiceId', 'objectType', 'crudType', 'eventName', 'ip', 'success'];
-  assert.deepStrictEqual(NORMALIZED_FIELDS.slice(0, 12).map((f) => f.key), ANTIGAS,
+  assert.deepStrictEqual(FIELD_LISTS.AUDITLOG.slice(0, 12).map((f) => f.key), ANTIGAS,
     'entrada nova foi inserida no meio da lista — append-only quebrado');
 });
 
@@ -204,8 +204,11 @@ check('TC-VOC-7: catálogo cobre todo mapper, sem ponto, sem metadado divergente
     () => MAPPERS.AUDITLOG(rawSec()),
     () => MAPPERS.AUDITLOG(rawConfig({ user: 'sb-x' })),
     () => MAPPERS.S4_EVENTS(ceS4),
-    //  obrigatório desde o A14: evento sem instante é recusado na porta.
-    () => MAPPERS.S4_EVENTS({ type: 'x.y.z', id: 'i', data: {} }),
+    // Tipo fora do padrão, para exercitar as chaves do fallback. O `time` é
+    // obrigatório desde que a porta passou a recusar evento sem instante
+    // (`ingest_event_time_missing`): sem ele o mapper lança, e esta fixture
+    // mede conjunto de chaves, não a recusa (que é de TC-VOC-9).
+    () => MAPPERS.S4_EVENTS({ type: 'x.y.z', id: 'i', time: '2026-08-20T00:00:00Z', data: {} }),
   ];
   for (const f of fixtures) for (const k of Object.keys(norm(f()))) produzidas.add(k);
   assert.ok(produzidas.size >= 24, `fixtures fracas: só ${produzidas.size} chaves exercitadas`);
@@ -226,7 +229,7 @@ check('TC-VOC-7: catálogo cobre todo mapper, sem ponto, sem metadado divergente
     // com a PRIMEIRA ocorrência, então divergência aqui significa (a) texto que
     // nunca chega à API — metadado morto — e (b) porta de entrada para a mesma
     // chave passar a significar coisas diferentes em portas diferentes.
-    for (const campo of ['label', 'description', 'example']) {
+    for (const campo of ['label', 'description', 'example', 'type']) {
       assert.strictEqual(JSON.stringify(f[campo]), JSON.stringify(primeira[campo]),
         `chave '${f.key}' diverge em '${campo}' entre portas — mesma chave, mesmo significado (use a definição compartilhada)`);
     }
@@ -271,21 +274,27 @@ check('TC-VOC-8: chave pessoal no catálogo exige anotação de dado pessoal no 
 // TC-VOC-9 — a porta push segue o regime de lista
 // ═══════════════════════════════════════════════════════════════════════════
 check('TC-VOC-9: mapS4Event produz ⊆ S4_FIELDS e mantém o contrato de ausência', () => {
-  const chavesS4 = new Set(S4_FIELDS.map((f) => f.key));
+  const chavesS4 = new Set(FIELD_LISTS.S4_EVENTS.map((f) => f.key));
   const completo = norm(MAPPERS.S4_EVENTS(ceS4));
   for (const k of Object.keys(completo)) assert.ok(chavesS4.has(k), `'${k}' fora de S4_FIELDS`);
 
   // CloudEvent mínimo: sem subject/actor/key as chaves somem (nunca viram '').
-  const minimo = MAPPERS.S4_EVENTS({ type: 'sap.s4.beh.salesorder.v1.SalesOrder.Changed.v1', id: 'ce-2' });
+  // O `time` fica, porque a ausência DELE não é omissão de chave — é recusa,
+  // afirmada logo abaixo.
+  const minimo = MAPPERS.S4_EVENTS({ type: 'sap.s4.beh.salesorder.v1.SalesOrder.Changed.v1', id: 'ce-2', time: '2026-08-20T00:00:00Z' });
   const n = norm(minimo);
   assert.deepStrictEqual(Object.keys(n), ['eventType', 'category', 'ceType'],
     'ausência tem de OMITIR a chave, não materializar vazio');
   assert.strictEqual(n.eventType, 'salesorder.updated');
-  // Sem `ce.time` a convenção da época continua valendo (contrato da F4b).
-  // O A14 pediria recusa aqui, e a recusa NÃO entrou: ver
-  // `DT-CTX-INSTANTE-AUSENTE-NA-PORTA-01` — 16 dos 55 payloads de referência do
-  // audit log não trazem instante, e descarte de evento é irreversível.
-  assert.strictEqual(minimo.occurredAt, new Date(0).toISOString());
+  assert.strictEqual(minimo.occurredAt, '2026-08-20T00:00:00.000Z');
+  // E o contrato do instante, que é o oposto da omissão: sem `ce.time` o mapper
+  // RECUSA (`ingest_event_time_missing`, 422) em vez de carimbar a época — a
+  // mesma regra que a porta push aplica síncrona.
+  assert.throws(
+    () => MAPPERS.S4_EVENTS({ type: 'sap.s4.beh.salesorder.v1.SalesOrder.Changed.v1', id: 'ce-3' }),
+    (e) => e.code === 'ingest_event_time_missing' && e.status === 422,
+    'CloudEvent sem instante deixou de ser recusado'
+  );
   assert.strictEqual(CANONICAL_TABLE['push.cloudevent'].fallback, 's4.event');
 });
 
@@ -302,10 +311,17 @@ check('TC-VOC-10: listAttributes projeta 40 entradas, bilíngues, com shape deli
     // aparece neste diff, nunca por acidente. `personalData` entrou na E1
     // (PLAN_CTX_MOTOR_CONTRATO_E_DIAGNOSTICO §3.6) porque ganhou consumidor —
     // a autoria marca o atributo e o diagnóstico decide com ele o que mostrar.
-    // `pick` continua FORA: é a função de extração, não metadado.
+    // `type` e `producers` entraram na E4b pela mesma razão: a autoria escolhe
+    // o operador pela natureza do valor e filtra o picker por origem, e sem
+    // eles a tela voltaria a manter lista própria. `pick` continua FORA: é a
+    // função de extração, não metadado.
     assert.deepStrictEqual(Object.keys(a).sort(),
-      ['description', 'example', 'key', 'label', 'personalData', 'values'],
+      ['description', 'example', 'key', 'label', 'personalData', 'producers', 'type', 'values'],
       `a projeção de '${a.key}' mudou de shape`);
+    // As duas chaves novas nunca saem vazias: natureza declarada e ao menos um
+    // produtor, que é quem a emite.
+    assert.ok(typeof a.type === 'string' && a.type, `'${a.key}' publicou sem a natureza do valor`);
+    assert.ok(Array.isArray(a.producers) && a.producers.length >= 1, `'${a.key}' publicou sem quem o produz`);
     assert.ok(a.label && a.description, `'${a.key}' sem texto em pt`);
     // Booleano SEMPRE — o registry só carrega a flag quando é verdadeira, e um
     // `undefined` faria a tela confundir "não declarado" com "não é pessoal".

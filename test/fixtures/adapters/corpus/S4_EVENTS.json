@@ -1,0 +1,109 @@
+{
+  "_comentario": "Corpus do adaptador S4_EVENTS — CloudEvents da porta push do S/4. Cobre as três operações canônicas, o fallback de tipo fora do padrão, `data` ausente e aninhado, e a recusa por instante ausente. Cada registro declara sua `origem`.",
+  "registros": [
+    {
+      "origem": "test/lib/test-push-port.js:61-68 (CE_VALIDO — CloudEvent do S/4, BusinessPartner.Created)",
+      "raw": {
+        "specversion": "1.0",
+        "id": "ce-1",
+        "source": "/sap/s4/T01",
+        "type": "sap.s4.beh.businesspartner.v1.BusinessPartner.Created.v1",
+        "time": "2026-08-19T10:00:00Z",
+        "data": {
+          "key": "BP-4711"
+        }
+      }
+    },
+    {
+      "origem": "test/lib/test-push-port.js:287 (SalesOrder.Changed → salesorder.updated)",
+      "raw": {
+        "specversion": "1.0",
+        "id": "ce-2",
+        "source": "/sap/s4/T01",
+        "type": "sap.s4.beh.salesorder.v1.SalesOrder.Changed.v1",
+        "time": "2026-08-19T10:00:00Z",
+        "data": {
+          "key": "BP-4711"
+        }
+      }
+    },
+    {
+      "origem": "test/lib/test-push-port.js:288 (PurchaseOrder.Deleted → purchaseorder.deleted)",
+      "raw": {
+        "specversion": "1.0",
+        "id": "ce-3",
+        "source": "/sap/s4/T01",
+        "type": "sap.s4.beh.purchaseorder.v1.PurchaseOrder.Deleted.v1",
+        "time": "2026-08-19T10:00:00Z",
+        "data": {
+          "key": "BP-4711"
+        }
+      }
+    },
+    {
+      "origem": "test/lib/test-push-port.js:292 (tipo fora do padrão — fallback s4.event)",
+      "raw": {
+        "specversion": "1.0",
+        "id": "ce-4",
+        "source": "/sap/s4/T01",
+        "type": "x.y.z",
+        "time": "2026-08-19T10:00:00Z",
+        "data": {
+          "key": "BP-4711"
+        }
+      }
+    },
+    {
+      "origem": "test/lib/test-rule-vocabulario.js:70-74 (ceS4 — com subject e data.actor)",
+      "raw": {
+        "type": "sap.s4.beh.businesspartner.v1.BusinessPartner.Created.v1",
+        "id": "ce-1",
+        "source": "/default/sap.s4/1",
+        "subject": "BP-42",
+        "time": "2026-08-20T00:00:00Z",
+        "data": {
+          "actor": "joao",
+          "key": "BP-42"
+        }
+      }
+    },
+    {
+      "origem": "cópia adaptada de CE_VALIDO SEM `data` — chaves de data omitidas",
+      "raw": {
+        "specversion": "1.0",
+        "id": "ce-5",
+        "source": "/sap/s4/T01",
+        "type": "sap.s4.beh.businesspartner.v1.BusinessPartner.Created.v1",
+        "time": "2026-08-19T10:00:00Z"
+      }
+    },
+    {
+      "origem": "cópia adaptada de CE_VALIDO com data aninhada — stableStringify recursivo no payloadHash",
+      "raw": {
+        "specversion": "1.0",
+        "id": "ce-6",
+        "source": "/sap/s4/T01",
+        "type": "sap.s4.beh.businesspartner.v1.BusinessPartner.Created.v1",
+        "time": "2026-08-19T10:00:00Z",
+        "data": {
+          "key": "BP-1",
+          "nested": {
+            "a": 1
+          }
+        }
+      }
+    },
+    {
+      "origem": "cópia adaptada de CE_VALIDO SEM `time` — recusa esperada ingest_event_time_missing",
+      "raw": {
+        "specversion": "1.0",
+        "id": "ce-7",
+        "source": "/sap/s4/T01",
+        "type": "sap.s4.beh.businesspartner.v1.BusinessPartner.Created.v1",
+        "data": {
+          "key": "BP-4711"
+        }
+      }
+    }
+  ]
+}

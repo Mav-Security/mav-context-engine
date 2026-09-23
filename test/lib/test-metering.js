@@ -115,7 +115,15 @@ function loopCom({ db, rec, logger = silent, tenants = [{ tenantId: 't1' }] }) {
   await check('TC-MET-1: fronteira de job — sucesso apura jobRuns e jobMillis DEPOIS do fecho; nada no banco antes do flush', async () => {
     executors._reset();
     const ordem = [];
-    executors.register('X', async () => { await sleep(30); ordem.push('executor'); });
+    // O sono é o DOBRO do piso exigido de propósito. `setTimeout(n)` não
+    // garante `n` milissegundos medidos por `Date.now()` — o libuv acorda pelo
+    // tempo do loop em cache e as duas leituras são truncadas ao milissegundo,
+    // então dormir 30 e exigir ≥30 mede a precisão do agendador, não a
+    // fronteira. Com 60ms de sono e piso de 30, o caso continua reprovando o
+    // que existe para pegar (jobMillis zero, ausente, ou emitido antes do
+    // fecho) e para de falhar por 1ms de folga. Falha real no CI em 2026-09-22
+    // (run 35775859978): `veio 29`.
+    executors.register('X', async () => { await sleep(60); ordem.push('executor'); });
     const db = fakeDb({ SQL: (d) => { if (/COMPLETED/.test(d.sql)) ordem.push('complete'); return 1; } });
     const rec = { emits: [], emit: (e) => { ordem.push(`emit:${e.metric}`); rec.emits.push(e); return true; } };
     const loop = loopCom({ db, rec });
@@ -124,7 +132,7 @@ function loopCom({ db, rec, logger = silent, tenants = [{ tenantId: 't1' }] }) {
     const runs = rec.emits.find((e) => e.metric === 'jobRuns');
     const ms = rec.emits.find((e) => e.metric === 'jobMillis');
     assert.deepStrictEqual(runs && { tenant: runs.tenant, dimension: runs.dimension, units: runs.units }, { tenant: 't1', dimension: 'X', units: 1 }, 'jobRuns/X +1 não emitido');
-    assert.ok(ms && ms.dimension === 'X' && ms.units >= 30, `jobMillis/X tem de refletir a duração (≥30ms) — veio ${ms && ms.units}`);
+    assert.ok(ms && ms.dimension === 'X' && ms.units >= 30, `jobMillis/X tem de refletir a duração (sono de 60ms, piso de 30ms) — veio ${ms && ms.units}`);
     assert.deepStrictEqual(ordem.slice(0, 2), ['executor', 'complete'], 'a apuração tem de vir DEPOIS do fecho comitado');
     assert.ok(ordem.indexOf('emit:jobRuns') > ordem.indexOf('complete'), `emit antes do complete: ${ordem.join(' → ')}`);
     assert.ok(!db.calls.some((d) => d.entity === 'mav.context.ConsumptionCounters'), 'a fronteira tocou ConsumptionCounters — só o flush escreve');

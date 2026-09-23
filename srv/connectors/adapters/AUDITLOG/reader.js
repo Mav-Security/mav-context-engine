@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * auditlog.js — cliente do SAP Audit Log Retrieval API (conector `AUDITLOG`).
+ * AUDITLOG/reader.js — cliente do SAP Audit Log Retrieval API.
  *
  * Adaptado do leitor de referência operado em produção (harvest P9 do
  * PLAN_CTX_INGESTAO; post-mortems G1/DET-3/F-5 lidos e incorporados), com as
@@ -25,7 +25,7 @@
  */
 
 const { executeHttpRequest } = require('@sap-cloud-sdk/http-client');
-const { CONNECTOR_HTTP_TIMEOUT_MS } = require('../lib/destinations');
+const { CONNECTOR_HTTP_TIMEOUT_MS } = require('../../../lib/destinations');
 
 const cds = require('@sap/cds');
 const LOG = cds.log('auditlog');

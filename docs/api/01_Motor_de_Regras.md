@@ -166,7 +166,7 @@ POST /main/Sources
 | `dryRunMatrix` | `matrix: UUID`, `source: UUID`, `windowFrom?`, `windowTo?`, `maxEvents?`, `explain?` | `{matrix, version, active, firstMatchWins, source, inScope, evaluated, truncated, skippedEntries, rules[]}` | simula a **versão publicada** da matriz numa fonte, pela mesma elegibilidade do motor (escopo, afinidade, vínculo e regra habilitados) e com a política efetiva de cada vínculo. **Não persiste nada.** Matriz inativa simula (é o "antes de ativar"); sem publicação → 409 `matrix_not_published`; fonte fora do escopo → `inScope: false` com `rules` vazia | sim |
 | `installContentPack` | `packId` | `{packId, rulesCreated, skipped, matrixId}` | cria as regras do pack (`origin: PACK`, `baselineProtected` herdada) + versão 1 de cada **e a matriz gerenciada** (publicada na v1, **inativa**). Pack descontinuado → 409 `content_pack_deprecated`, sem criar nada | **sim** — pack já instalado devolve `{rulesCreated: 0, skipped: true}` |
 | `listContentPacks` *(function)* | — | `many PackCatalogEntry` | catálogo dos arquivos `srv/packs/*.json` + estado de instalação, **sem** os packs descontinuados | sim |
-| `listRuleAttributes` *(function)* | — | `many RuleAttribute` | catálogo dos atributos avaliáveis (`key`, `label`, `description`, `example`, `values`, `personalData`) — **gerado** da UNIÃO dos vocabulários de todas as portas de ingestão (ADR-0034), no idioma do request (allowlist `{pt, en}`); `values` vazio = texto livre; `personalData` é a declaração do catálogo, sempre booleana | sim |
+| `listRuleAttributes` *(function)* | — | `many RuleAttribute` | catálogo dos atributos avaliáveis (`key`, `label`, `description`, `example`, `values`, `personalData`, `type`, `producers[]`) — **gerado** da UNIÃO dos vocabulários de todas as portas de ingestão (ADR-0034), no idioma do request (allowlist `{pt, en}`); `values` vazio = texto livre; `personalData` é a declaração do catálogo, sempre booleana; `type` e `producers[]` descritos em *Metadados do atributo*, abaixo | sim |
 | `ruleDslCapabilities` *(function)* | — | `RuleDslCapabilities` | capacidades da linguagem servidas do próprio avaliador: operadores dos dois modos, quais aceitam `valueField`, a forma do valor por operador (`noValueOperators`, `listValueOperators`, `numericOperators`), limites da árvore (`maxDepth`, `maxNodes`, `maxRegexLength`, `maxFieldNameLength`) e o vocabulário da agregação (`aggregateMetrics`, `thresholdOperators`, `windowUnits`, `maxWindowMinutes`). Nenhum cliente mantém lista própria | sim |
 | `describeRuleDefinition` | `definition` (JSON, `LargeString`) | `{valid, mode, errorPath, errorDetail, summary, referencedFields[]}` | descreve **sem persistir**: validade pela mesma compilação das portas de escrita, `errorPath` com o caminho do nó recusado, resumo legível no idioma do request e os atributos que a definição lê. É action (não function) porque a definição viaja no corpo | sim |
 | `publishMatrix` | `matrix: UUID`, `comment?` | `{matrix, version, snapshotHash, publishedBy, publishedAt}` | congela a composição atual como `MatrixVersions(N+1)`. **Nunca altera `active`** | não — cada chamada cria versão |
@@ -198,6 +198,41 @@ Uma regra tem **exatamente um** de dois modos ([ADR-0033](../architecture/adr/AD
 `connectorType` aparece entre `notify` e `sources` **somente quando a regra tem afinidade declarada** — regra sem tipo publica exatamente a string que sempre publicou, e nenhum `snapshotHash` já gravado muda por causa do campo.
 
 Nos dois modos `field` é **chave plana** do evento normalizado (`normalized`), resolvida por lookup direto — o catálogo do que existe vem de `listRuleAttributes`. Não há dot-path.
+
+#### Metadados do atributo — `type` e `producers`
+
+Cada entrada de `listRuleAttributes` diz também **como ler o valor** e **quem o produz**. Os dois são declaração do catálogo, como `personalData`: o compilador e o avaliador não leem nenhum deles, e uma regra continua podendo endereçar qualquer chave do vocabulário. Quem os consome é a autoria, para escolher o operador e filtrar a lista por origem.
+
+`type` é a natureza semântica do valor. **Todo valor viaja como texto** — o tipo diz como interpretá-lo, não muda a comparação:
+
+| `type` | O que é | O que isso significa para a regra |
+|---|---|---|
+| `identifier` | código, enum, GUID, nome técnico | comparação por igualdade, ou por prefixo com `startsWith` |
+| `text` | texto livre ou valor sem forma fixa | `contains` e `regex` são as operações úteis |
+| `boolean` | só `"true"` ou `"false"` | compare com a **string**: `success EQ "true"` |
+| `json` | estrutura serializada | é texto; filtre com `contains`/`regex` |
+| `timestamp` | instante | ainda sem campo que o use no vocabulário de hoje |
+| `number` | numérico | ainda sem campo que o use no vocabulário de hoje |
+
+`producers[]` lista as origens que emitem a chave, **na ordem em que entraram no produto**, cada uma com `presence` e `categories`:
+
+- `presence: "always"` — a origem emite a chave em **todo** evento dela. É propriedade do normalizador, não dos dados observados: um campo pode estar presente em todos os eventos de hoje e ainda assim ser `conditional`, porque o produtor pode omiti-lo.
+- `presence: "conditional"` — depende do registro. Quando a condição é a **categoria**, `categories` lista quais; vazio quer dizer que a condição é outra (o campo simplesmente pode não vir).
+
+```json
+// compartilhada pelas três origens, sempre presente em todas
+{ "key": "eventType", "type": "identifier",
+  "producers": [ { "connectorType": "AUDITLOG",  "presence": "always", "categories": [] },
+                 { "connectorType": "S4_EVENTS", "presence": "always", "categories": [] },
+                 { "connectorType": "CF_EVENTS", "presence": "always", "categories": [] } ] }
+
+// exclusiva de uma origem, e só nos registros de uma categoria dela
+{ "key": "objectType", "type": "identifier",
+  "producers": [ { "connectorType": "AUDITLOG", "presence": "conditional",
+                   "categories": ["audit.configuration"] } ] }
+```
+
+A lista nunca sai vazia: chave sem origem que a produza não existe no catálogo. E a chave compartilhada continua entrando **uma vez** — o que a composição dos adaptadores garante é que as origens a descrevem do mesmo jeito, inclusive no `type`.
 
 #### Vocabulário avaliável (ADR-0034)
 

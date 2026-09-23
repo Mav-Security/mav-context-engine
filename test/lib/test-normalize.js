@@ -178,36 +178,45 @@ check('PACK×TABELA: toda regra do btp-audit-baseline casa tipo que o mapper emi
   }
 });
 
-// ══ ONDA 3.1 — o instante ausente, MEDIDO (A14) ══════════════════════════
+// ══ ONDA 3.1 — o instante ausente, DECIDIDO (A14) ══════════════════════
 //
-// A correção que o A14 pede — recusar o evento sem instante na porta — NÃO foi
-// aplicada, e este caso registra por quê, com número: dos 55 payloads de
-// referência do audit log (`test/fixtures/auditlog-payloads-referencia.json`,
-// recortados cerca a cerca do catálogo real), **16 não trazem `time`**. Recusar
-// na porta descartaria 29% deles, e descarte de evento é irreversível. Falta
-// medir se o Audit Log do BTP emite `time` sempre e o recorte do catálogo o
-// perdeu, ou se a ausência é do próprio produto — é a pergunta da
-// `DT-CTX-INSTANTE-AUSENTE-NA-PORTA-01`.
+// A pergunta que travava o A14 — o Audit Log do BTP emite `time` em todo
+// registro? — foi medida no tenant do DEV em 2026-09-21: ~3,8 mil eventos,
+// ZERO com `occurredAt` na época ou antes de 2026. Os recortes do catálogo que
+// vinham sem o campo eram recorte, não retrato do produtor, e ganharam o
+// instante na mesma entrega.
 //
-// Até lá, o caso PROTEGE a convenção vigente: a época, nunca o relógio de agora.
+// Com isso a porta RECUSA quem chega sem instante, em vez de carimbar 1970:
+// `DT-CTX-INSTANTE-AUSENTE-NA-PORTA-01`, fechada por
+// `PROMPT_CTX_INSTRUMENTOS_E_MEDICAO`.
 
-check('TC-AJ-PSH-3: instante ausente vira época — jamais o relógio de agora', () => {
+check('TC-INS-1: instante ausente é RECUSADO na porta, nos três produtores — nunca a época, nunca o relógio de agora', () => {
+  const eRecusa = (conector) => (e) => e.code === 'ingest_event_time_missing' && e.status === 422 && String(e.message).includes(`'${conector}'`);
+
   const semInstante = { ...RAW_CONFIG_ROLECOLLECTION };
   delete semInstante.time;
+  assert.throws(() => normalize('AUDITLOG', semInstante), eRecusa('AUDITLOG'));
 
-  const saida = normalize('AUDITLOG', semInstante);
-  assert.strictEqual(saida.occurredAt, new Date(0).toISOString(),
-    'a convenção do instante desconhecido mudou sem a DT ter sido decidida');
+  assert.throws(() => normalize('S4_EVENTS', {
+    specversion: '1.0', id: 'e-1', source: '/s4', type: 'sap.s4.beh.businesspartner.v1.BusinessPartner.Created.v1', data: {},
+  }), eRecusa('S4_EVENTS'));
 
-  // O que a época custa, declarado aqui em vez de ficar só na prosa: dois
-  // eventos sem instante, de conteúdos diferentes, caem no MESMO instante — e é
-  // isso que faz o watchdog dar a fonte por muda e a agregação juntar tudo na
-  // janela de 1970.
-  const outro = { ...RAW_CONFIG_ROLECOLLECTION, message_uuid: 'outro-uuid' };
-  delete outro.time;
-  assert.strictEqual(normalize('AUDITLOG', outro).occurredAt, saida.occurredAt);
-  assert.notStrictEqual(normalize('AUDITLOG', outro).payloadHash, saida.payloadHash,
-    'o hash tem de distinguir os dois — é ele que a dedupe usa');
+  assert.throws(() => normalize('CF_EVENTS', {
+    guid: 'g-1', type: 'audit.app.create', actor: { guid: 'a', name: 'x' },
+  }), eRecusa('CF_EVENTS'));
+
+  // O par legítimo: com instante, o occurredAt é o do registro — e continua
+  // estável entre reentregas, que é o que a dedupe pela UNIQUE precisa.
+  assert.strictEqual(normalize('AUDITLOG', RAW_CONFIG_ROLECOLLECTION).occurredAt,
+    new Date(RAW_CONFIG_ROLECOLLECTION.time).toISOString());
+});
+
+// Ilegível já derrubava a ingestão antes — mas como `RangeError: Invalid time
+// value` cru do `.toISOString()`. O ganho aqui é TIPAR: 422 com o conector
+// nomeado, que o remetente consegue agir, no lugar de um defeito sem código.
+check('TC-INS-2: instante ilegível é recusado TIPADO (antes subia RangeError cru do toISOString)', () => {
+  assert.throws(() => normalize('AUDITLOG', { ...RAW_CONFIG_ROLECOLLECTION, time: 'ontem' }),
+    (e) => e.code === 'ingest_event_time_missing');
 });
 
 console.log(failures === 0 ? `\nOK — ${passed} caso(s), nenhum falhou.\n` : `\n${failures} caso(s) falharam.\n`);

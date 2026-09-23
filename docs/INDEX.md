@@ -24,6 +24,7 @@ Mapa de toda a pasta `docs/`, agrupado por subpasta, com título e resumo extra�
 ## docs/architecture/
 
 - [Visão Geral da Arquitetura — MAV Context Engine](architecture/OVERVIEW.md) — Arquitetura-alvo do MAV Context Engine: módulos, fluxos, isolamento por tenant e integrações BTP, conforme o PLAN master (baseline greenfield).
+- [Adaptadores de eventos](architecture/adaptadores-de-eventos.md) — Como uma origem de eventos vive no produto: o descritor que cada uma declara, a composição que deriva dele tudo o que o resto consome, o índice que o build confere, e o caminho de quem acrescenta uma origem nova.
 
 ## docs/architecture/adr/
 
@@ -199,6 +200,6 @@ Mapa de toda a pasta `docs/`, agrupado por subpasta, com título e resumo extra�
 
 ## docs/work/done/
 
-- [work/done/](work/done/) — 113 arquivo(s) concluído(s): pares PLAN/PROMPT arquivados e DTs resolvidas (histórico, não indexado individualmente).
+- [work/done/](work/done/) — 118 arquivo(s) concluído(s): pares PLAN/PROMPT arquivados e DTs resolvidas (histórico, não indexado individualmente).
 
-_127 documento(s) indexado(s) + 113 arquivado(s) em docs/work/done/._
+_128 documento(s) indexado(s) + 118 arquivado(s) em docs/work/done/._

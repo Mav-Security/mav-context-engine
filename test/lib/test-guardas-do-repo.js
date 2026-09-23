@@ -36,6 +36,7 @@ const txFronteira = require(path.join(ROOT, 'scripts/check-tx-fronteira.js'));
 const testables = require(path.join(ROOT, 'scripts/check-testables.js'));
 const alias = require(path.join(ROOT, 'scripts/check-alias-quotado.js'));
 const escrita = require(path.join(ROOT, 'scripts/check-escrita-em-conector.js'));
+const tipoForaDoAdaptador = require(path.join(ROOT, 'scripts/check-tipo-fora-do-adaptador.js'));
 const prompts = require(path.join(ROOT, 'scripts/check-prompt-validacoes.js'));
 
 let falhas = 0;
@@ -361,7 +362,7 @@ caso('TC-GRD-P4: `reexecutar` confere o grep declarado contra a árvore de hoje'
   }
 });
 
-caso('TC-GRD-X1: as seis guardas saem LIMPAS na árvore de hoje', () => {
+caso('TC-GRD-X1: as sete guardas saem LIMPAS na árvore de hoje', () => {
   const casos = [
     ['check-env-params', envParams],
     ['check-console-logger', logger],
@@ -369,6 +370,7 @@ caso('TC-GRD-X1: as seis guardas saem LIMPAS na árvore de hoje', () => {
     ['check-testables', testables],
     ['check-alias-quotado', alias],
     ['check-escrita-em-conector', escrita],
+    ['check-tipo-fora-do-adaptador', tipoForaDoAdaptador],
   ];
   for (const [nome, mod] of casos) {
     const problemas = mod.verificar(mod.coletar(ROOT));

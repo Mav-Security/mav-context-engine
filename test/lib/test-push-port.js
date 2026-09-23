@@ -45,7 +45,8 @@ const ROOT = path.resolve(__dirname, '../..');
 const push = require('../../srv/connectors/push.js');
 // `ingest.js` NÃO é importado aqui de propósito: o despacho do job é pelo
 // REGISTRY do worker (ver `rodarJob`), que é o caminho da produção.
-const { deriveS4EventType, S4_FALLBACK, MAPPERS } = require('../../srv/connectors/normalize.js');
+const { MAPPERS } = require('../../srv/connectors/normalize.js');
+const { deriveS4EventType, S4_FALLBACK } = require('../../srv/connectors/adapters/S4_EVENTS/normalize.js');
 const { READERS } = require('../../srv/connectors/readers.js');
 const check = require('../../srv/connectors/check.js');
 const { publishMatrixVersion } = require('../../srv/lib/pack-sync.js');
@@ -251,6 +252,31 @@ const CE_VALIDO = (id = 'ce-1') => ({
     assert.strictEqual((await jobs()).length, 0, 'payload inválido criou job');
   });
 
+  await it('TC-INS-11: porta push recusa `time` ausente/ilegível SÍNCRONA (422, nenhum job) — e continua aceitando o válido', async () => {
+    await clear();
+    const { ID, secret } = await seedPushSource();
+    const auth = { authorization: `Bearer ${secret}` };
+
+    const semTime = CE_VALIDO('sem-time');
+    delete semTime.time;
+    for (const [nome, ce] of [['sem time', semTime], ['time ilegível', { ...CE_VALIDO('ilegivel'), time: 'ontem' }]]) {
+      const r = await call('POST', `/ingest/em/sub/${ID}`, { headers: auth, json: ce });
+      assert.strictEqual(r.status, 422, `'${nome}' devolveu ${r.status}`);
+      const corpo = r.json;   // `call` resolve { status, headers, json, raw }
+      assert.strictEqual(corpo?.error?.code, 'ingest_event_time_missing', `'${nome}': código '${corpo?.error?.code}'`);
+      assert.ok(String(corpo?.error?.message).includes("'S4_EVENTS'"), `'${nome}': a mensagem não nomeia o conector`);
+    }
+    // Síncrona é o ponto: enfileirar para o executor falhar depois seria um 202
+    // mentindo ao broker, que daria o evento por aceito.
+    assert.strictEqual((await jobs()).length, 0, 'CloudEvent sem instante criou job — a recusa não foi síncrona');
+
+    // O outro sentido, sem o qual a guarda paranoica passaria: com instante, a
+    // porta continua aceitando.
+    const ok = await call('POST', `/ingest/em/sub/${ID}`, { headers: auth, json: CE_VALIDO('com-time') });
+    assert.strictEqual(ok.status, 202, `CloudEvent válido devolveu ${ok.status}`);
+    assert.strictEqual((await jobs()).length, 1, 'o válido não enfileirou');
+  });
+
   await it('TC-S4P-5: handshake do webhook ecoa a origem', async () => {
     const r = await call('OPTIONS', '/ingest/em/sub/qualquer', { headers: { 'WebHook-Request-Origin': 'eventmesh.sap.com' } });
     assert.strictEqual(r.status, 200, `handshake devolveu ${r.status}`);
@@ -269,12 +295,15 @@ const CE_VALIDO = (id = 'ce-1') => ({
     const linha = MAPPERS.S4_EVENTS(CE_VALIDO('x'));
     assert.strictEqual(linha.nativeEventId, 'x');
     assert.strictEqual(linha.occurredAt, '2026-08-19T10:00:00.000Z');
-    // Sem `ce.time` o instante do fato é desconhecido: época, nunca o relógio
-    // de agora (que faria a reentrega ter payload — e hash — diferente). O A14
-    // pediria recusa aqui; ela não entrou, e o motivo está medido na
-    // `DT-CTX-INSTANTE-AUSENTE-NA-PORTA-01`.
-    const semTime = MAPPERS.S4_EVENTS({ specversion: '1.0', id: 'y', source: '/s', type: 'sap.s4.beh.x.v1.X.Created.v1' });
-    assert.strictEqual(semTime.occurredAt, new Date(0).toISOString());
+    // Sem `ce.time` o evento não tem onde existir no tempo: o mapper RECUSA com
+    // `ingest_event_time_missing` (422), em vez de carimbar a época. É a segunda
+    // linha da mesma regra que a porta aplica síncrona (TC-INS-11) — e o motivo
+    // está medido: ~3,8 mil eventos do DEV, zero na época (2026-09-21).
+    assert.throws(
+      () => MAPPERS.S4_EVENTS({ specversion: '1.0', id: 'y', source: '/s', type: 'sap.s4.beh.x.v1.X.Created.v1' }),
+      (e) => e.code === 'ingest_event_time_missing' && e.status === 422,
+      'CloudEvent sem instante deixou de ser recusado pelo mapper'
+    );
     assert.strictEqual(MAPPERS.S4_EVENTS(CE_VALIDO('x')).payloadHash, linha.payloadHash, 'payloadHash instável');
   });
 

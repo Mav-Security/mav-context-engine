@@ -118,13 +118,16 @@ function run(deps, opts) {
     );
   });
 
-  // ── TC-OCP-3: os QUATRO registries de conector cobrem os mesmos tipos ────
+  // ── TC-OCP-3: as projeções de conector cobrem os mesmos tipos ───────────
   //
-  // Adicionar uma fonte nova exige tocar quatro pontos: leitor (READERS),
-  // normalizador (MAPPERS), prova de conexão (PROBES) e a lista que o catálogo
-  // publica (IMPLEMENTED). Esquecer UM deles não quebra nada no boot — quebra
-  // em produção, no tipo que o cliente cadastrou: sem mapper a ingestão recusa
-  // o evento já lido; sem probe o wizard reprova uma destination legítima.
+  // Os quatro registros — leitor (READERS), normalizador (MAPPERS), prova de
+  // conexão (PROBES) e a lista que o catálogo publica (IMPLEMENTED) — saem
+  // hoje da MESMA composição de descritores, então a paridade entre eles é
+  // derivada, não coincidência a vigiar. O que este caso guarda é a FACHADA:
+  // que `readers.js`, `normalize.js`, `check.js`, `push.js` e `index.js`
+  // continuem projetando a composição, e não uma cópia que envelheça ao lado.
+  // O que uma origem nova exige de verdade está em TC-ADP-7, que a acrescenta
+  // a uma cópia do produto e executa os consumidores reais.
   // `deepStrictEqual` de chaves ordenadas dá a bidirecionalidade de graça:
   // sobra e falta acusam igual.
   await it('TC-OCP-3: os registries de conector cobrem os mesmos tipos, por REGIME', () => {
