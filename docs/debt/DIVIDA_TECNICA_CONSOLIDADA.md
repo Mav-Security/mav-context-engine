@@ -755,7 +755,7 @@ Entrega de 2026-09-10: `Rules.connectorType` passou a ser a sede canônica da af
 - **Critério de aceite:** `GET /odata/v4/main/Systems?$top=1` com token client-credentials → `200` e, após `METER_FLUSH_MS`, `channelCalls/API +1` no `SELECT` do runbook §5.6; o mesmo `GET` com token de usuário → contador inalterado.
 - **Gatilho para reabrir/fechar:** o primeiro cliente técnico do produto (integração de cliente ou adaptador de canal de IA).
 - **Prioridade Média.**
-- **Origem:** [PROMPT_CTX_MEDICAO_TRANSVERSAL](../work/PROMPT_CTX_MEDICAO_TRANSVERSAL.md), findings F5 e F21 (2026-09-19).
+- **Origem:** [PROMPT_CTX_MEDICAO_TRANSVERSAL](../work/done/PROMPT_CTX_MEDICAO_TRANSVERSAL.md), findings F5 e F21 (2026-09-19).
 
 ### DT-CTX-ENGINES-NODE-SQLITE-01 — `engines.node >=20` deixa entrar um Node que não roda a suíte
 
@@ -765,14 +765,7 @@ Entrega de 2026-09-10: `Rules.connectorType` passou a ser a sede canônica da af
 - **Critério de aceite:** `npm test` numa máquina com Node < 22.13 falha no `engines` (mensagem do npm), não em 30 suítes.
 - **Gatilho para reabrir:** próximo bump de `@cap-js/sqlite` ou de Node.
 - **Prioridade Baixa.**
-- **Origem:** [PROMPT_CTX_MEDICAO_TRANSVERSAL](../work/PROMPT_CTX_MEDICAO_TRANSVERSAL.md), finding F2 (2026-09-19).
-
-### DT-VALIDATION-RUNTIME-PENDING-16 — elo 6 da cadeia: a tela do `ctx-admin` com o extrato v2
-
-- **Comando exato:** abrir o `ctx-admin` do tenant do DEV (`customer-consumer-subaccount`) num navegador com usuário `Viewer`/`Admin`, seção *Consumo e crédito*, depois do deploy de 2026-09-19 (shell `mav-ctx-shell_1.0.0.mtar`, operação `5357d0a6-…`).
-- **Output esperado (concreto):** (1) a tabela mostra a linha **"Eventos ingeridos"** com unidades ≥ 2332 e a coluna **Regra** visível com "1 cr a cada 100 eventos"; (2) linhas **"Execuções de job · Varredura"** (regra "1 cr por execução") e **"Execuções de job · Extração de relatório"**; (3) o painel recolhido **"Incluído na assinatura (apurado, sem débito)"** abre e lista "Execuções de job · Ingestão por push", "Execuções de política · usage-sampler" (e as demais políticas), "Chamadas de canal · Entrega por push", cada uma com a regra "incluído na assinatura"; (4) o cabeçalho diz `pesos v2.0.0`; (5) nenhuma chave crua (`jobRuns`, `dimension.SCAN`) aparece na tela.
-- **Bloqueador:** renderização exige navegador e credencial de usuário do DEV, ausentes na sessão de execução. Os elos 1 a 5 estão provados por `scripts/probe-medicao-runtime.js` (`final-cadeia.txt` do anexo); o contrato que a tela consome está provado pela bancada do shell (`AV-MET`, 238 casos).
-- **Origem:** [PROMPT_CTX_MEDICAO_TRANSVERSAL](../work/PROMPT_CTX_MEDICAO_TRANSVERSAL.md), ETAPA 11 (2026-09-19). O par não sai de `docs/work/` antes desta confirmação.
+- **Origem:** [PROMPT_CTX_MEDICAO_TRANSVERSAL](../work/done/PROMPT_CTX_MEDICAO_TRANSVERSAL.md), finding F2 (2026-09-19).
 
 
 ## §31 — Instrumentos e medição (PROMPT_CTX_INSTRUMENTOS_E_MEDICAO)

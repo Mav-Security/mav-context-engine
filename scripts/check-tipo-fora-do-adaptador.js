@@ -109,8 +109,11 @@ function coletar(raiz) {
     const cru = fs.readFileSync(path.join(raiz, rel), 'utf8');
     // Comentários mascarados, STRINGS preservadas: a identidade viaja como
     // literal de string, e é esse o alvo.
-    const codigo = mascarar(cru, { manterStrings: true }).split('\n');
-    const linhas = cru.split('\n');
+    // `\r?\n`: checkout Windows (`core.autocrlf`) entrega CRLF, e a MARCA da
+    // isenção ancora em `$` — com o `\r` sobrando no fim da linha ela nunca
+    // casa, e a guarda acusa uma isenção que está escrita (medido em 2026-09-23).
+    const codigo = mascarar(cru, { manterStrings: true }).split(/\r?\n/);
+    const linhas = cru.split(/\r?\n/);
     for (const identity of identidades) {
       if (rel.startsWith(casaDe(identity))) continue;
       // Sem sensibilidade a caixa: `'auditlog'.toUpperCase()` é a mesma
