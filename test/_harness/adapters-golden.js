@@ -15,11 +15,30 @@
  * a entrega consigo mesma — a forma mais silenciosa de auto-aprovação.
  *
  * ── O CORPUS ────────────────────────────────────────────────────────────────
- * Do AUDITLOG, os 55 payloads REAIS de `auditlog-payloads-referencia.json`
- * entram direto (é a janela medida em produção); os extras de
- * `corpus/AUDITLOG.json` cobrem o que aquela janela não tem — as quatro
- * categorias do catálogo, o curinga, os dois fallbacks e a recusa por instante.
- * CF e S/4 não têm corpus real equivalente: o corpus é o das suítes.
+ * Do AUDITLOG, os payloads REAIS de `auditlog-payloads-referencia.json` entram
+ * direto (é a janela medida em produção); os extras de `corpus/AUDITLOG.json`
+ * cobrem o que aquela janela não tem — as quatro categorias do catálogo, o
+ * curinga, os dois fallbacks e a recusa por instante. CF e S/4 não têm corpus
+ * real equivalente: o corpus é o das suítes.
+ *
+ * `auditlog-payloads-referencia.json` passou a ser GERADO do manifesto
+ * (`content/rules-manifest.v1.json`), e um arquivo gerado CRESCE: hoje ele traz
+ * também os registros do Cloud Foundry e as amostras que o manifesto herdou. Por
+ * isso duas coisas mudaram aqui, e nenhuma delas toca o golden:
+ *
+ *   1. o corpus do AUDITLOG filtra por conector — registro de CF avaliado pelo
+ *      mapper de Audit Log só produziria `ingest_event_time_missing`;
+ *   2. a comparação deixou de ser por POSIÇÃO e passou a ser por IDENTIDADE (a
+ *      origem, em multiconjunto). Posição num arquivo que cresce não é
+ *      identidade: um registro acrescentado no meio deslocaria todos os outros e
+ *      a régua acusaria o mapper por uma mudança de fixture.
+ *
+ * O que a régua prova continua o mesmo, e continua sem auto-aprovação: CADA
+ * entrada gravada no golden tem de achar, na mesma origem, uma saída idêntica
+ * ainda não consumida. Registro que sumiu da fixture vira órfão e reprova; saída
+ * que mudou vira divergência e reprova. O golden segue gravado uma vez e só
+ * lido — o que ele não mede é devolvido em `naoMedidos`, para o piso de
+ * cobertura ser conferido por quem chama e o crescimento nunca ser silencioso.
  *
  * Uso:
  *   node test/_harness/adapters-golden.js --gravar
@@ -60,14 +79,16 @@ function copiarArvore(de, para) {
  * Corpus de um adaptador: `[{ origem, raw }]`.
  *
  * O AUDITLOG começa pelos payloads reais da referência — o caso `audit-source-silent`
- * não tem `raw` (é evento sintético do produto, não de origem) e fica de fora.
+ * não tem `raw` (é evento sintético do produto, não de origem) e fica de fora, e
+ * os registros de OUTRA origem também: a referência é compartilhada desde que
+ * virou arquivo gerado, e cada caso diz de qual conector é.
  */
 function carregarCorpus(id) {
   const extras = JSON.parse(fs.readFileSync(path.join(CORPUS, `${id}.json`), 'utf8')).registros;
   if (id !== 'AUDITLOG') return extras;
   const { casos } = JSON.parse(fs.readFileSync(REFERENCIA, 'utf8'));
   const reais = casos
-    .filter((c) => c.raw)
+    .filter((c) => c.raw && (c.connectorType ?? 'AUDITLOG') === 'AUDITLOG')
     .map((c) => ({ origem: `auditlog-payloads-referencia.json#${c.ruleKey}`, raw: c.raw }));
   return [...reais, ...extras];
 }
@@ -94,24 +115,43 @@ function gerarGolden(id, mapFn) {
 }
 
 /**
- * Compara a saída de `mapFn` com o golden gravado.
- * @returns {{total: number, divergencias: Array<{i, origem, esperado, obtido}>}}
+ * Compara a saída de `mapFn` com o golden gravado, por IDENTIDADE.
+ *
+ * Cada entrada do golden procura, entre os registros da MESMA origem, uma saída
+ * idêntica ainda não consumida. O consumo é o que impede uma duplicata de casar
+ * duas entradas e mascarar a perda de um registro. Sobra no golden = registro
+ * que sumiu da fixture ou cuja saída mudou; sobra no corpus = registro que a
+ * régua não mede, devolvido em `naoMedidos` para quem chama conferir o piso.
+ *
+ * @returns {{total: number, medidos: number, naoMedidos: number,
+ *            divergencias: Array<{i, origem, esperado, obtido}>}}
  */
 function compararComGolden(id, mapFn) {
   const golden = JSON.parse(fs.readFileSync(path.join(GOLDEN, `${id}.json`), 'utf8'));
   const corpus = carregarCorpus(id);
-  const divergencias = [];
-  for (let i = 0; i < Math.max(golden.length, corpus.length); i += 1) {
-    const esperado = golden[i] ? JSON.stringify({ erro: golden[i].erro, saida: golden[i].saida }) : '(ausente no golden)';
-    const obtido = corpus[i] ? JSON.stringify(saidaDe(mapFn, corpus[i].raw)) : '(ausente no corpus)';
-    // `saidaDe` devolve `{saida}` ou `{erro}`; o golden guarda os dois campos na
-    // mesma ordem para a comparação ser textual e não depender de shape.
-    const normalizado = obtido === '(ausente no corpus)' ? obtido : JSON.stringify({ erro: JSON.parse(obtido).erro, saida: JSON.parse(obtido).saida });
-    if (esperado !== normalizado) {
-      divergencias.push({ i, origem: (corpus[i] || golden[i] || {}).origem, esperado, obtido: normalizado });
-    }
+
+  // `saidaDe` devolve `{saida}` ou `{erro}`; os dois campos entram na mesma
+  // ordem para a comparação ser textual e não depender de shape.
+  const texto = (o) => JSON.stringify({ erro: o.erro, saida: o.saida });
+  const porOrigem = new Map();
+  for (const r of corpus) {
+    if (!porOrigem.has(r.origem)) porOrigem.set(r.origem, []);
+    porOrigem.get(r.origem).push(texto(saidaDe(mapFn, r.raw)));
   }
-  return { total: corpus.length, divergencias };
+
+  const divergencias = [];
+  let medidos = 0;
+  for (const g of golden) {
+    const esperado = texto(g);
+    const fila = porOrigem.get(g.origem) ?? [];
+    const pos = fila.indexOf(esperado);
+    if (pos >= 0) { fila.splice(pos, 1); medidos += 1; continue; }
+    // Sem saída idêntica na origem: o que o mapper produz hoje para ela é o que
+    // a mensagem precisa mostrar — "(origem ausente no corpus)" quando sumiu.
+    divergencias.push({ i: g.i, origem: g.origem, esperado, obtido: fila.length ? fila[0] : '(origem ausente no corpus)' });
+  }
+  const naoMedidos = [...porOrigem.values()].reduce((n, f) => n + f.length, 0);
+  return { total: corpus.length, medidos, naoMedidos, divergencias };
 }
 
 /**
@@ -180,14 +220,18 @@ if (require.main === module) {
   if (args.includes('--conferir')) {
     let total = 0;
     let falhas = 0;
+    const fora = [];
     for (const id of IDS) {
       const r = compararComGolden(id, M[id]);
       total += r.total;
+      if (r.naoMedidos) fora.push(`${id}=${r.naoMedidos}`);
       for (const d of r.divergencias) {
         falhas += 1;
         console.error(`DIVERGE ${id}[${d.i}] ${d.origem}\n  esperado ${String(d.esperado).slice(0, 220)}\n  obtido   ${String(d.obtido).slice(0, 220)}`);
       }
     }
+    // Crescimento da fixture nunca é silencioso: o que a régua não mede é dito.
+    if (fora.length) console.log(`fora da régua (fixture cresceu depois do golden): ${fora.join(' ')}`);
     const cat = JSON.parse(fs.readFileSync(path.join(GOLDEN, 'catalogo.json'), 'utf8'));
     if (JSON.stringify(catalogoVivo()) !== JSON.stringify(cat)) {
       falhas += 1;

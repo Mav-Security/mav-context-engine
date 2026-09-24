@@ -123,16 +123,32 @@ check('TC-CTD-3 (TC-MRA-03): describe() devolve valid=false com o CAMINHO do nó
   }
 
   // Profundidade: 9 níveis de `not` estouram MAX_WHEN_DEPTH (8).
+  //
+  // A asserção é sobre o CAMINHO e sobre o teto interpolado, nunca sobre a
+  // palavra: desde que o `detail` passou a ser traduzido no idioma do pedido,
+  // casar em "profundidade" media o bundle pt e ficava vermelho em inglês —
+  // que é o padrão do produto (ADR-0032).
   let fundo = { field: 'eventType', op: 'exists' };
   for (let i = 0; i < 9; i += 1) fundo = { not: fundo };
   const r = describe({ when: fundo });
   assert.strictEqual(r.valid, false);
-  assert.ok(r.errorDetail.includes('profundidade'), `esperava recusa por profundidade: ${r.errorDetail}`);
+  assert.strictEqual(r.errorPath, 'when.not.not.not.not.not.not.not.not',
+    `a recusa por profundidade tem de nomear o nó: ${r.errorPath}`);
+  assert.ok(r.errorDetail.startsWith(r.errorPath), `errorDetail não começa pelo caminho: ${r.errorDetail}`);
+  assert.ok(r.errorDetail.includes('8'), `a recusa não diz o teto que aplicou: ${r.errorDetail}`);
 
-  // JSON malformado é recusa, não exceção.
+  // A MESMA recusa, nos dois idiomas: o texto muda, o caminho e o teto não.
+  const rPt = describe({ when: fundo }, { locale: 'pt' });
+  assert.strictEqual(rPt.errorPath, r.errorPath, 'o caminho do nó mudou com o idioma');
+  assert.notStrictEqual(rPt.errorDetail, r.errorDetail,
+    'a recusa saiu idêntica em pt e en — o detalhe não está passando pelo bundle');
+
+  // JSON malformado é recusa, não exceção — e também passa pelo bundle.
   const j = describe('{"when":');
   assert.strictEqual(j.valid, false);
-  assert.strictEqual(j.errorDetail, 'JSON malformado');
+  assert.strictEqual(j.errorDetail, 'malformed JSON in the definition parameter');
+  assert.strictEqual(describe('{"when":', { locale: 'pt' }).errorDetail,
+    'JSON malformado no parâmetro definition');
 });
 
 // ── TC-CTD-4 — ausência legítima não é definição inválida ───────────────────

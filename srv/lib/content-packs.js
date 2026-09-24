@@ -17,11 +17,20 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { compile } = require('./rule-evaluator');
 const { assertKeyFields, SuppressionKeyError } = require('./suppression');
-const { pickText } = require('./i18n-content');
+const { pickText, translationViolations } = require('./i18n-content');
 // Nenhum dos dois importa este módulo — a validação do pack fica na ponta da
 // cadeia (catálogo → normalizador → motor), sem ciclo.
 const ruleAttributes = require('./rule-attributes');
 const systemTypes = require('./system-types');
+
+/**
+ * O enum `Criticality` de `db/schema.cds`, pela SEDE (`criticality.js`).
+ *
+ * Reescrevê-lo aqui seria a quinta cópia da mesma lista — e a que a validação
+ * do pack usa, o que a torna a cópia mais cara de divergir: um valor aceito
+ * aqui e recusado pelo banco instala o pack e derruba o tenant depois.
+ */
+const { ORDEM: CRITICIDADES } = require('./criticality');
 
 const PACKS_DIR = path.join(__dirname, '..', 'packs');
 // Diretório LIDO por catalog(): variável de módulo para a costura de teste
@@ -135,6 +144,13 @@ function byId(packId) {
  * Valida o pack inteiro: metadados + TODAS as regras compiláveis.
  * Lança no primeiro problema — o call site não instala nada em caso de erro.
  *
+ * O metadado de cada regra é validado JUNTO da condição, e não depois: uma
+ * criticidade fora do enum, um silêncio em texto ou um aviso `"yes"` instalam
+ * uma regra que o banco recusa ou que o classificador lê torto, e o pack
+ * passaria pelo boot por ter a árvore compilável. O que se confere aqui é a
+ * FORMA; a resolução da proveniência — se a entrada citada em `catalog` existe
+ * no manifesto — é da guarda do lint, que tem o manifesto.
+ *
  * `opts.knownKeys` é o vocabulário avaliável (ADR-0034). O default é o
  * vocabulário REAL do produto, de propósito: o gate precisa valer também no
  * `syncPlan`, que valida o pack do catálogo sem passar por service nenhum.
@@ -190,6 +206,32 @@ function assertValid(pack, opts = {}) {
     if (!rule.ruleKey || typeof rule.ruleKey !== 'string') throw invalidPack(`regra '${nome}' sem 'ruleKey'`);
     if (keys.has(rule.ruleKey)) throw invalidPack(`ruleKey duplicado: '${rule.ruleKey}'`);
     keys.add(rule.ruleKey);
+
+    // Metadado inválido instalaria uma regra que o banco recusa (enum) ou que o
+    // classificador lê torto (cooldown texto, aviso "yes") — e o pack passaria
+    // pelo boot. A recusa é aqui, com a regra e o campo nomeados.
+    if (rule.criticality !== undefined && !CRITICIDADES.includes(rule.criticality)) {
+      throw invalidPack(`regra '${nome}': 'criticality' inválida: ${JSON.stringify(rule.criticality)} (aceitas: ${CRITICIDADES.join(', ')})`);
+    }
+    if (rule.cooldownMinutes !== undefined && !(Number.isInteger(rule.cooldownMinutes) && rule.cooldownMinutes >= 0)) {
+      throw invalidPack(`regra '${nome}': 'cooldownMinutes' deve ser inteiro ≥ 0`);
+    }
+    if (rule.notify !== undefined && typeof rule.notify !== 'boolean') {
+      throw invalidPack(`regra '${nome}': 'notify' deve ser booleano`);
+    }
+    for (const campo of ['name', 'description']) {
+      // String crua continua aceita (ADR-0032); objeto exige os dois idiomas.
+      const v = translationViolations(rule[campo], campo);
+      if (v.length) throw invalidPack(`regra '${nome}': ${v.join('; ')}`);
+    }
+    // A FORMA da proveniência. Se a entrada citada existe no manifesto é outra
+    // pergunta, e quem a responde é a guarda do lint, que tem o manifesto em mãos.
+    if (rule.catalog !== undefined && rule.catalog !== null) {
+      for (const k of ['id', 'connector', 'variant']) {
+        if (typeof rule.catalog[k] !== 'string' || !rule.catalog[k]) throw invalidPack(`regra '${nome}': 'catalog.${k}' obrigatório`);
+      }
+    }
+
     // GÊMEA: `twinOf` tem forma "<packId>/<ruleKey>" e aponta para OUTRO pack; a
     // PARIDADE é conferida em catalog() (precisa dos dois packs).
     if (rule.twinOf !== undefined) {

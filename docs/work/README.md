@@ -51,7 +51,7 @@ O par só é arquivado quando o **DoD de três portas** está cumprido:
 - [ ] Suíte completa verde (`npm test`, contrato 0/42/FAIL — ver [`../standards/testing.md`](../standards/testing.md)).
 - [ ] **Validação em runtime** executada, com o output esperado **observado**.
 
-Se a validação em runtime não pôde rodar, abre-se `DT-VALIDATION-RUNTIME-PENDING-<NN>` com comando exato, output esperado e bloqueador ([`DT_GUIDE.md §6.5`](../process/DT_GUIDE.md)) — e o par **permanece aqui** até ela fechar. Par em `done/` significa: **nada daquela entrega está pendente fora dos registries de DT.**
+Se a validação em runtime não pôde rodar — ambiente genuinamente indisponível — ou sobra item de juízo do operador, abre-se `DT-VALIDATION-RUNTIME-PENDING-<SUFIXO>-<NN>` com comando exato, output esperado e bloqueador ([`DT_GUIDE.md §6.5`](../process/DT_GUIDE.md)) — e o par **permanece aqui** até ela fechar. Par em `done/` significa: **nada daquela entrega está pendente fora dos registries de DT.**
 
 > Operações git (commit, branch, PR) **nunca** fazem parte deste fluxo — são ato do desenvolvedor humano, fora de PLAN/PROMPT.
 

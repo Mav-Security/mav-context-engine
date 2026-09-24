@@ -26,7 +26,7 @@
 
 const {
   instanteOu422, stableStringify, sha256, tryParse, lacoDeCampos,
-  CAMPO_EVENT_TYPE, CAMPO_CATEGORY, CAMPO_ACTOR_ID,
+  CAMPO_EVENT_TYPE, CAMPO_CATEGORY, CAMPO_ACTOR_ID, CAMPO_IS_SYSTEM_USER, contaTecnica,
 } = require('../kit');
 
 /** Operação canônica a partir do crudType do registro de configuração. */
@@ -105,39 +105,9 @@ const categories = {
 
 // ── Derivação de identidade e forma (ADR-0034 regra 2) ──────────────
 //
-// CÓPIA ADAPTADA de `sentinel/srv/lib/audit-rules.js:25-45` (comportamento
-// validado em produção no produto de referência) — cópia, NUNCA import
-// cross-repo. O que muda na adaptação: só o que é do MCE (nomes de chave e o
-// regime de ausência); a classificação em si é idêntica, caso a caso.
-//
-// Os overrides POR CONECTOR da origem (`provisioned_user_operations-*@uaa.*`
-// do CF, DN técnico do IAS) NÃO entram: são de conectores que este produto não
-// tem. Cada conector novo traz os seus junto com o seu mapper (ADR-0034 r.2).
-
-/** Contas técnicas nomeadas — lista literal congelada 1:1 com a fonte. */
-const SYSTEM_USER_LITERALS = Object.freeze([
-  'UNKNOWN_USER', 'technicalUser', 'n/a', 'CLOUD_FOUNDRY_SYNC', 'admin', 'SAP',
-]);
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/**
- * Conta de sistema/técnica (não-humana)?
- *
- * Ator VAZIO conta como sistema: registro sem executor identificado é rotina de
- * plataforma, não ação de pessoa — tratá-lo como humano faria toda regra de
- * acesso alarmar em cima de ruído. É a semântica da origem, preservada.
- */
-function isSystemUser(user) {
-  if (!user || String(user).trim() === '') return true;
-  const u = String(user).trim();
-  if (u.startsWith('sb-')) return true;
-  if (u.startsWith('client/')) return true;
-  if (SYSTEM_USER_LITERALS.includes(u)) return true;
-  if (u.startsWith('idz-admin-')) return true;
-  if (UUID_RE.test(u)) return true;
-  return false;
-}
+// A classificação de quem agiu — pessoa ou rotina técnica — mora no kit, com o
+// metadado da chave: duas origens deste produto a usam, e ela é do produto, não
+// de uma delas. Esta porta não tem acréscimo próprio a fazer sobre ela.
 
 /**
  * Normaliza `object.type`: minúsculas sem underscore. A plataforma mistura
@@ -370,21 +340,13 @@ const NORMALIZED_FIELDS = [
     pick: ({ msg }) => (typeof msg?.success === 'boolean' ? String(msg.success) : undefined),
   },
   // ── ADR-0034: chaves DERIVADAS na ingestão (append-only a partir daqui) ──
-  // Entrada nova SEMPRE no fim: a ordem desta lista é a ordem das chaves no
-  // JSON persistido, e reordenar mudaria o shape de todo evento novo.
-  {
-    key: 'isSystemUser',
-    label: { pt: 'Conta técnica', en: 'Technical account' },
-    description: {
-      pt: 'Indica se quem executou é conta de sistema/técnica, e não uma pessoa.',
-      en: 'Whether the actor is a system/technical account rather than a person.',
-    },
-    example: 'false',
-    values: ['true', 'false'],
-    type: 'boolean',
-    presence: 'always',
-    pick: ({ raw }) => String(isSystemUser(raw?.user)),
-  },
+  // Entrada NOVA sempre no fim desta seção: a ordem da lista é a ordem das
+  // chaves no JSON persistido, e reordenar mudaria o shape de todo evento novo.
+  //
+  // `isSystemUser` NÃO é entrada nova — ela está nesta posição desde sempre, e
+  // o que mudou nesta entrega foi a sede do texto (que foi para o kit, porque o
+  // Cloud Foundry passou a derivar a mesma chave). Nem o lugar nem o valor.
+  { ...CAMPO_IS_SYSTEM_USER, presence: 'always', pick: ({ raw }) => String(contaTecnica(raw?.user)) },
   {
     key: 'objectTypeNorm',
     label: { pt: 'Tipo do objeto (normalizado)', en: 'Object type (normalized)' },

@@ -257,6 +257,167 @@
           }
         }
       }
+    },
+    {
+      "origem": "cópia adaptada de registros[0]: actor.name = credencial de serviço (sb-…) — 1 diferença: o ator",
+      "raw": {
+        "guid": "ea60d5b6-4202-4dee-a78a-3492ac451d44-tecnico-1",
+        "created_at": "2026-09-01T23:58:51Z",
+        "updated_at": "2026-09-01T23:58:51Z",
+        "type": "audit.app.ssh-authorized",
+        "actor": {
+          "guid": "e2e473de-03ee-4a82-9892-c99357d3f235",
+          "type": "user",
+          "name": "sb-mav-ctx!b1234"
+        },
+        "target": {
+          "guid": "00f19799-d65e-4694-9872-ce0f1f74286d",
+          "type": "app",
+          "name": "mav-ctx-srv"
+        },
+        "data": {
+          "index": "0"
+        },
+        "space": {
+          "guid": "028c2d0c-a021-4e59-9d23-8b3e75333ccd"
+        },
+        "organization": {
+          "guid": "abc7a55d-7708-48b5-b1d1-4d8d9435cbce"
+        },
+        "links": {
+          "self": {
+            "href": "https://api.cf.us10-001.hana.ondemand.com/v3/audit_events/ea60d5b6"
+          }
+        }
+      }
+    },
+    {
+      "origem": "cópia adaptada de registros[0]: actor.type = system — 1 diferença: a plataforma não declara o ator como pessoa",
+      "raw": {
+        "guid": "ea60d5b6-4202-4dee-a78a-3492ac451d44-tecnico-2",
+        "created_at": "2026-09-01T23:58:51Z",
+        "updated_at": "2026-09-01T23:58:51Z",
+        "type": "audit.app.ssh-authorized",
+        "actor": {
+          "guid": "e2e473de-03ee-4a82-9892-c99357d3f235",
+          "type": "system",
+          "name": "vinicius@empresa.com"
+        },
+        "target": {
+          "guid": "00f19799-d65e-4694-9872-ce0f1f74286d",
+          "type": "app",
+          "name": "mav-ctx-srv"
+        },
+        "data": {
+          "index": "0"
+        },
+        "space": {
+          "guid": "028c2d0c-a021-4e59-9d23-8b3e75333ccd"
+        },
+        "organization": {
+          "guid": "abc7a55d-7708-48b5-b1d1-4d8d9435cbce"
+        },
+        "links": {
+          "self": {
+            "href": "https://api.cf.us10-001.hana.ondemand.com/v3/audit_events/ea60d5b6"
+          }
+        }
+      }
+    },
+    {
+      "origem": "cópia adaptada de registros[0]: actor.name = conta de operações provisionadas, emitida COMO pessoa (forma medida em sentinel/srv/lib/record-preprocess.js:283) — 1 diferença: o ator",
+      "raw": {
+        "guid": "ea60d5b6-4202-4dee-a78a-3492ac451d44-tecnico-3",
+        "created_at": "2026-09-01T23:58:51Z",
+        "updated_at": "2026-09-01T23:58:51Z",
+        "type": "audit.app.ssh-authorized",
+        "actor": {
+          "guid": "e2e473de-03ee-4a82-9892-c99357d3f235",
+          "type": "user",
+          "name": "provisioned_user_operations-collect_cf_app_dependencies@uaa.cf.eu10.hana.ondemand.com"
+        },
+        "target": {
+          "guid": "00f19799-d65e-4694-9872-ce0f1f74286d",
+          "type": "app",
+          "name": "mav-ctx-srv"
+        },
+        "data": {
+          "index": "0"
+        },
+        "space": {
+          "guid": "028c2d0c-a021-4e59-9d23-8b3e75333ccd"
+        },
+        "organization": {
+          "guid": "abc7a55d-7708-48b5-b1d1-4d8d9435cbce"
+        },
+        "links": {
+          "self": {
+            "href": "https://api.cf.us10-001.hana.ondemand.com/v3/audit_events/ea60d5b6"
+          }
+        }
+      }
+    },
+    {
+      "origem": "cópia adaptada de registros[0]: bloco actor vazio — 1 diferença: registro sem executor identificado",
+      "raw": {
+        "guid": "ea60d5b6-4202-4dee-a78a-3492ac451d44-tecnico-4",
+        "created_at": "2026-09-01T23:58:51Z",
+        "updated_at": "2026-09-01T23:58:51Z",
+        "type": "audit.app.ssh-authorized",
+        "actor": {},
+        "target": {
+          "guid": "00f19799-d65e-4694-9872-ce0f1f74286d",
+          "type": "app",
+          "name": "mav-ctx-srv"
+        },
+        "data": {
+          "index": "0"
+        },
+        "space": {
+          "guid": "028c2d0c-a021-4e59-9d23-8b3e75333ccd"
+        },
+        "organization": {
+          "guid": "abc7a55d-7708-48b5-b1d1-4d8d9435cbce"
+        },
+        "links": {
+          "self": {
+            "href": "https://api.cf.us10-001.hana.ondemand.com/v3/audit_events/ea60d5b6"
+          }
+        }
+      }
+    },
+    {
+      "origem": "cópia adaptada de registros[0]: actor.name = identificador puro — 1 diferença: o ator",
+      "raw": {
+        "guid": "ea60d5b6-4202-4dee-a78a-3492ac451d44-tecnico-5",
+        "created_at": "2026-09-01T23:58:51Z",
+        "updated_at": "2026-09-01T23:58:51Z",
+        "type": "audit.app.ssh-authorized",
+        "actor": {
+          "guid": "e2e473de-03ee-4a82-9892-c99357d3f235",
+          "type": "user",
+          "name": "5a4c25e7-4c9d-4b64-9f2b-3a1e8f0f2f11"
+        },
+        "target": {
+          "guid": "00f19799-d65e-4694-9872-ce0f1f74286d",
+          "type": "app",
+          "name": "mav-ctx-srv"
+        },
+        "data": {
+          "index": "0"
+        },
+        "space": {
+          "guid": "028c2d0c-a021-4e59-9d23-8b3e75333ccd"
+        },
+        "organization": {
+          "guid": "abc7a55d-7708-48b5-b1d1-4d8d9435cbce"
+        },
+        "links": {
+          "self": {
+            "href": "https://api.cf.us10-001.hana.ondemand.com/v3/audit_events/ea60d5b6"
+          }
+        }
+      }
     }
   ]
 }

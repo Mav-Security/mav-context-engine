@@ -13,7 +13,10 @@
 // filtrável por "contém"/regex, molde exato do `secData`.
 
 
-const { instanteOu422, stableStringify, sha256, lacoDeCampos, CAMPO_EVENT_TYPE, CAMPO_CATEGORY, CAMPO_ACTOR_ID } = require('../kit');
+const {
+  instanteOu422, stableStringify, sha256, lacoDeCampos,
+  CAMPO_EVENT_TYPE, CAMPO_CATEGORY, CAMPO_ACTOR_ID, CAMPO_IS_SYSTEM_USER, contaTecnica,
+} = require('../kit');
 
 /** Fallback determinístico da porta CF — nunca um tipo inventado. */
 const CF_FALLBACK = 'cf.event';
@@ -87,7 +90,35 @@ const categories = {
  * todos os registros medidos e ainda assim é condicional, porque o Cloud
  * Foundry emite evento de organização sem espaço nenhum. Nenhuma chave desta
  * porta depende de categoria — a origem tem uma só.
+ *
+ * A última entrada da lista é a mais nova, e continua assim: a ordem daqui é a
+ * ordem das chaves no JSON persistido, e acrescentar no meio mudaria o shape de
+ * todo evento novo desta porta.
  */
+
+/**
+ * Quem agiu é rotina técnica? Três passos, nesta ordem, os mesmos do produto de
+ * referência:
+ *
+ *   1. a classificação do produto sobre o nome do ator (credencial de serviço,
+ *      nome de cliente, identificador puro, ator vazio);
+ *   2. ator que a plataforma NÃO declara como pessoa (`process`, `system`,
+ *      `app`) — a classificação do passo 1 não reconhece nomes de processo
+ *      como `web` ou `worker`, e é este passo que os cobre;
+ *   3. a conta de plataforma que o Cloud Foundry emite COMO pessoa, com o
+ *      prefixo de operações provisionadas no domínio de autorização.
+ *
+ * Os passos 2 e 3 são desta origem: nenhuma outra porta tem `actor.type` nem
+ * essa convenção de nome. Por isso vivem aqui e não no kit.
+ */
+function contaTecnicaCf(raw) {
+  const nome = raw?.actor?.name ?? '';
+  if (contaTecnica(nome)) return true;
+  const tipo = raw?.actor?.type ? String(raw.actor.type) : '';
+  if (tipo && tipo !== 'user') return true;
+  return /^provisioned_user_operations-.*@uaa\./i.test(nome);
+}
+
 const CF_FIELDS = [
   { ...CAMPO_EVENT_TYPE, pick: ({ eventType }) => eventType },
   { ...CAMPO_CATEGORY, pick: () => 'cf.audit' },
@@ -228,6 +259,11 @@ const CF_FIELDS = [
     presence: 'conditional',
     pick: ({ raw }) => (raw?.data && typeof raw.data === 'object' ? JSON.stringify(raw.data) : undefined),
   },
+  // A chave DERIVADA desta porta, no fim da lista (append-only). É `always`
+  // porque o `pick` não tem ramo ausente: a coerção de um booleano é sempre
+  // texto, e a pergunta tem resposta para todo registro — inclusive o que não
+  // traz ator, que é rotina de plataforma.
+  { ...CAMPO_IS_SYSTEM_USER, presence: 'always', pick: ({ raw }) => String(contaTecnicaCf(raw)) },
 ];
 
 /**

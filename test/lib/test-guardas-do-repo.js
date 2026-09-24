@@ -80,6 +80,29 @@ caso('TC-GRD-E5: mascarar tira string/comentário/regex e PRESERVA o comprimento
   assert.strictEqual(esqueleto.linhaDe('a\nb\nc', 4), 3);
 });
 
+caso('TC-GRD-E6: template literal é TEXTO com buracos de CÓDIGO — aninhado não inverte a paridade', () => {
+  const m = esqueleto.mascarar;
+  // O `${}` é código: o que está dentro continua visível.
+  assert.match(m('const a = `x ${alvo} y`;'), /\balvo\b/, 'a interpolação foi apagada como se fosse texto');
+  assert.doesNotMatch(m('const a = `procurado ${alvo} y`;'), /procurado/, 'o texto do template passou por código');
+  // Template DENTRO de interpolação: quem lê crase como aspa comum fecha no
+  // lugar errado e inverte a paridade dali para a frente. A forma abaixo é a
+  // que aconteceu de verdade (`gen-rules-manifest.js`, a linha da tabela do
+  // relatório): a crase de dentro é comida pelo literal de regex que o `/`
+  // seguinte abre, e o arquivo fica cego do meio para o fim — saindo `OK`.
+  const aninhado = "const l = `| ${a} | ${c ? `${c.p}/${c.k}` : '—'} | ${x}/${y} |`;\nfunction selfTest() {}\n";
+  assert.match(m(aninhado), /function\s+selfTest\s*\(/, 'o arquivo ficou cego depois de um template aninhado');
+  assert.match(m(aninhado), /\bc\.k\b/, 'a interpolação de dentro foi apagada');
+  // Divisão depois de `)` não abre literal de regex — abrir come o resto da linha.
+  assert.match(m('const t = (a.get(k) / 1000).toFixed(1);\nfunction selfTest() {}\n'), /toFixed/,
+    'a divisão depois de `)` foi lida como início de regex');
+  // E a regex logo depois de `return` continua sendo regex.
+  assert.doesNotMatch(m('function f() { return /procurado/.test(s); }'), /procurado/,
+    'o literal de regex depois de `return` passou por divisão');
+  // As flags fazem parte do literal e não podem sobrar soltas.
+  assert.doesNotMatch(m('const re = /abc/gim;'), /gim/, 'as flags do literal de regex ficaram visíveis');
+});
+
 // ── check-autoprova ──────────────────────────────────────────────────────────
 
 caso('TC-GRD-A1: script com selfTest() e piso comparado passa; sem eles, é acusado', () => {
@@ -338,6 +361,23 @@ caso('TC-GRD-P3: só a linha de TABELA de mutação cobra caso nomeado', () => {
   assert.strictEqual(daTabela.length, 1);
   assert.deepStrictEqual(daTabela[0].casos, ['TC-X-1']);
   assert.strictEqual(daProsa.length, 0, 'linha de prosa que cita a mutação virou declaração');
+});
+
+caso('TC-GRD-P6: `juizosDe` só devolve bloco de juízo, e diz se a prova de máquina o acompanha', () => {
+  // As três formas de abrir bloco de runtime, e o `only static` que não abre.
+  const soEstatico = prompts.juizosDe('**Runtime:** n/a (only static) — docs.\n\n*Juízo do operador — x:*\n- [ ] tela\n');
+  assert.strictEqual(soEstatico.length, 0, '`only static` abriu bloco e um juízo solto foi contado');
+
+  const completo = prompts.juizosDe('**Runtime** (os dois blocos):\n\n*Prova de máquina — o agente executa:*\n- [ ] build → 0\n\n*Juízo do operador — só o que é gosto:*\n- [ ] tela: x (antes: y)\n\n---\n');
+  assert.strictEqual(completo.length, 1);
+  assert.strictEqual(completo[0].temMaquina, true, 'bloco com as duas listas foi lido como sem máquina');
+
+  const soJuizo = prompts.juizosDe('**Runtime (obrigatória):**\n\n*Juízo do operador — só o que é gosto:*\n- [ ] tela: x\n\n## ETAPA 9\n');
+  assert.strictEqual(soJuizo.length, 1);
+  assert.strictEqual(soJuizo[0].temMaquina, false, 'juízo sem máquina passou como completo — é o caso que a regra (e) existe para acusar');
+
+  const soMaquina = prompts.juizosDe('**Runtime:**\n\n*Prova de máquina:*\n- [ ] suíte → 0 fail\n\n---\n');
+  assert.strictEqual(soMaquina.length, 0, 'bloco só de máquina não é juízo e não pode ser devolvido');
 });
 
 caso('TC-GRD-P4: `reexecutar` confere o grep declarado contra a árvore de hoje', () => {

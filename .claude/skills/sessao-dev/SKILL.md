@@ -54,11 +54,11 @@ Afirmação condicional mede-se **nos dois sentidos**: provar só "desligado →
 
 1. Apagar o token cacheado. Confirmar que sumiu.
 2. Findings novos entram na tabela do PROMPT em execução e, quando forem dívida de produto, nos dois registries no mesmo ato — a dança é de [`/close-dt`](../close-dt/SKILL.md) e do [DT_GUIDE](../../../docs/process/DT_GUIDE.md).
-3. No relatório, separar em duas frases o que foi **medido** e o que **continua sem prova**. A renderização continua sem prova, e a dívida de runtime **reduz** de escopo em vez de fechar.
+3. No relatório, separar em duas frases o que foi **medido** e o que **continua sem prova**. A renderização continua sem prova, e a dívida de runtime **reduz** de escopo em vez de fechar. O juízo continua sem prova; o comportamento passa ao degrau de navegador quando ele existir (§5.4).
 
 ## O que esta skill NÃO faz
 
-- Não executa `cf login`, `npm run build` nem `cf deploy` — no shell, build e deploy são atos do operador (`new-app-guide.md` §10.4).
+- Não executa `cf login` — é ato do operador. Não executa `npm run build` nem `cf deploy` porque eles são passo da [`/run-prompt`](../run-prompt/SKILL.md) (FASE 3, item 6), que a invoca **depois** de deployar; esta skill exercita o que já está no ar.
 - Não grava nada no tenant: toda chamada da bateria é de leitura. Escrita só dentro de um PROMPT que a declare.
 - Não executa operação git.
-- Não conclui nada sobre renderização.
+- Não conclui nada sobre renderização nem sobre juízo.

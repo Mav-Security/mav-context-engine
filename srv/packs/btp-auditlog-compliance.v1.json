@@ -5,7 +5,7 @@
     "en": "BTP Audit Log — Audit and compliance"
   },
   "area": "COMPLIANCE",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "baselineProtected": true,
   "description": {
     "pt": "Integridade da trilha de auditoria (fonte silenciosa, serviço de auditoria sem conexões) e, como gêmeas das outras áreas, as detecções críticas que entram no relatório de conformidade: autoatribuição e autorrevogação, exclusão de subconta (unitária e em massa) e backup de keystore do CPI. Protegido: as regras não podem ser removidas nem desligadas no catálogo. Para auditoria interna e compliance.",
@@ -14,7 +14,11 @@
   "rules": [
     {
       "ruleKey": "mass-subaccount-delete-prod",
-      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=MASS_SUBACCOUNT_DELETE_PROD_AUDITLOG",
+      "catalog": {
+        "id": "MASS_SUBACCOUNT_DELETE_PROD",
+        "connector": "AUDITLOG",
+        "variant": "base"
+      },
       "twinOf": "btp-auditlog-platform/mass-subaccount-delete-prod",
       "connectorType": "AUDITLOG",
       "name": {
@@ -73,7 +77,11 @@
     },
     {
       "ruleKey": "access-principal-grant-self",
-      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=ACCESS_PRINCIPAL_GRANT_SELF_AUDITLOG",
+      "catalog": {
+        "id": "ACCESS_PRINCIPAL_GRANT_SELF",
+        "connector": "AUDITLOG",
+        "variant": "base"
+      },
       "twinOf": "btp-auditlog-identity/access-principal-grant-self",
       "connectorType": "AUDITLOG",
       "name": {
@@ -129,7 +137,11 @@
     },
     {
       "ruleKey": "access-principal-revoke-self",
-      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=ACCESS_PRINCIPAL_REVOKE_SELF_AUDITLOG",
+      "catalog": {
+        "id": "ACCESS_PRINCIPAL_REVOKE_SELF",
+        "connector": "AUDITLOG",
+        "variant": "base"
+      },
       "twinOf": "btp-auditlog-identity/access-principal-revoke-self",
       "connectorType": "AUDITLOG",
       "name": {
@@ -185,7 +197,11 @@
     },
     {
       "ruleKey": "plat-subaccount-delete",
-      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=PLAT_SUBACCOUNT_DELETE_AUDITLOG",
+      "catalog": {
+        "id": "PLAT_SUBACCOUNT_DELETE",
+        "connector": "AUDITLOG",
+        "variant": "base"
+      },
       "twinOf": "btp-auditlog-platform/plat-subaccount-delete",
       "connectorType": "AUDITLOG",
       "name": {
@@ -228,7 +244,7 @@
     },
     {
       "ruleKey": "audit-source-silent",
-      "source": "srv/packs/connectivity-baseline.v1.json ruleKey=source-silent; sentinel rules-catalog/INFRASTRUCTURE/AUDIT_GAP_DETECTED/AUDITLOG.md:5-10",
+      "catalog": null,
       "connectorType": "AUDITLOG",
       "name": {
         "pt": "Trilha de auditoria silenciosa",
@@ -251,11 +267,16 @@
             }
           ]
         }
-      }
+      },
+      "source": "srv/packs/connectivity-baseline.v1.json ruleKey=source-silent; sentinel rules-catalog/INFRASTRUCTURE/AUDIT_GAP_DETECTED/AUDITLOG.md:5-10"
     },
     {
       "ruleKey": "int-keystore-backup",
-      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=INT_KEYSTORE_BACKUP_AUDITLOG",
+      "catalog": {
+        "id": "INT_KEYSTORE_BACKUP",
+        "connector": "AUDITLOG",
+        "variant": "base"
+      },
       "twinOf": "btp-auditlog-security/int-keystore-backup",
       "connectorType": "AUDITLOG",
       "name": {
@@ -288,7 +309,7 @@
     },
     {
       "ruleKey": "audit-service-metering-empty",
-      "source": "sentinel rules-catalog/INFRASTRUCTURE/AUDIT_SVC_DEACTIVATED/AUDITLOG.md:9-64 (AUDIT_SVC_METERING_EMPTY_SAP_ALS)",
+      "catalog": null,
       "connectorType": "AUDITLOG",
       "name": {
         "pt": "Serviço de auditoria sem conexões",
@@ -333,6 +354,53 @@
               "field": "attributes",
               "op": "notContains",
               "value": "\"old\":\"\""
+            }
+          ]
+        }
+      },
+      "source": "sentinel rules-catalog/INFRASTRUCTURE/AUDIT_SVC_DEACTIVATED/AUDITLOG.md:9-64 (AUDIT_SVC_METERING_EMPTY_SAP_ALS)"
+    },
+    {
+      "ruleKey": "audit-svc-deactivated-cf",
+      "catalog": {
+        "id": "AUDIT_SVC_DEACTIVATED",
+        "connector": "CF_EVENTS",
+        "variant": "base"
+      },
+      "connectorType": "CF_EVENTS",
+      "name": {
+        "pt": "Serviço de auditoria desativado (Cloud Foundry)",
+        "en": "Audit service deactivated (Cloud Foundry)"
+      },
+      "description": {
+        "pt": "Exclusão da instância de serviço que coleta os registros de auditoria da subaccount. Sem ela não há mais trilha a coletar, e o silêncio que se segue é indistinguível de um período sem atividade.",
+        "en": "Deletion of the service instance that collects the subaccount's audit records. Without it there is no trail left to collect, and the silence that follows is indistinguishable from a period without activity."
+      },
+      "criticality": "CRITICAL",
+      "cooldownMinutes": 15,
+      "notify": true,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "cf.audit"
+            },
+            {
+              "field": "cfEventType",
+              "op": "eq",
+              "value": "audit.service_instance.delete"
+            },
+            {
+              "field": "targetName",
+              "op": "regex",
+              "value": "(?i).*audit.?log.*"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
             }
           ]
         }

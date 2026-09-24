@@ -102,7 +102,7 @@ req.reject(extractionWindowInvalid('windowFrom ausente ou não é um instante v�
 req.reject(extractionWindowInvalid(msg('detail_window_from_missing')));
 ```
 
-As 17 chaves de hoje: `detail_definition_json_malformed`, `detail_matrix_fields_not_editable` `{fields}`, `detail_matrix_whole_pack_content`, `detail_matrix_rule_add_pack_only`, `detail_matrix_rule_remove_pack_only`, `detail_template_empty`, `detail_template_too_long` `{length}{max}`, `detail_template_token_missing` `{token}`, `detail_target_empty`, `detail_target_format`, `detail_window_from_missing`, `detail_window_to_missing`, `detail_window_inverted`, `detail_window_above_ceiling` `{days}{ceiling}`, `detail_channel_destination_missing`, `detail_channel_type_not_mail` `{type}`, `detail_channel_no_valid_recipient`.
+São **72** chaves `detail_*` hoje, e a lista canônica é o próprio bundle — `grep '^detail_' _i18n/messages.properties`. Enumerá-las aqui já envelheceu uma vez (este parágrafo dizia "as 17 chaves" quando o bundle tinha 28), e a duplicata não acrescenta nada que o `grep` não responda melhor. As famílias, essas sim, valem nomear: `detail_definition_*` e `detail_when_*` (recusa do avaliador de regra, a maior delas), `detail_aggregate_*`, `detail_in_list_*`, `detail_suppression_key_*`, `detail_matrix_*`, `detail_duplicate_*`, `detail_sample_*`, `detail_template_*`, `detail_target_*`, `detail_window_*` e `detail_channel_*`.
 
 Fragmentos **não entram** no mapa `MESSAGES` de propósito: `Object.keys(MESSAGES)` tem paridade bidirecional com a tabela da §6 (códigos), e misturar as duas listas quebraria aquela conferência. Consequência assumida: sem bundle legível, o `{detail}` sai como **chave crua** — falha visível, enquanto a mensagem-mãe continua legível em inglês.
 

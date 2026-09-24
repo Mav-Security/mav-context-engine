@@ -5,7 +5,7 @@
     "en": "BTP Audit Log — Platform operations"
   },
   "area": "BASIS",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "baselineProtected": false,
   "description": {
     "pt": "O que mudou no perímetro e na capacidade, e o que foi entregue: subcontas, entitlements, quotas e deploy de integrações. Para o time de plataforma.",
@@ -14,7 +14,11 @@
   "rules": [
     {
       "ruleKey": "mass-subaccount-delete-prod",
-      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=MASS_SUBACCOUNT_DELETE_PROD_AUDITLOG",
+      "catalog": {
+        "id": "MASS_SUBACCOUNT_DELETE_PROD",
+        "connector": "AUDITLOG",
+        "variant": "base"
+      },
       "connectorType": "AUDITLOG",
       "name": {
         "pt": "Exclusão em massa de subcontas",
@@ -71,8 +75,68 @@
       }
     },
     {
+      "ruleKey": "mass-cf-cleanup",
+      "catalog": {
+        "id": "MASS_CF_CLEANUP",
+        "connector": "CF_EVENTS",
+        "variant": "base"
+      },
+      "connectorType": "CF_EVENTS",
+      "name": {
+        "pt": "Exclusão em massa de recursos do Cloud Foundry",
+        "en": "Mass Cloud Foundry resource deletion"
+      },
+      "description": {
+        "pt": "Um mesmo ator apaga vários recursos primários do Cloud Foundry — instâncias de serviço, chaves e rotas — numa janela curta. É o movimento de quem desmonta um ambiente, e o mesmo padrão de quem apaga a infraestrutura que guardava a evidência.",
+        "en": "One actor deletes several primary Cloud Foundry resources — service instances, keys and routes — within a short window. It is the move of someone tearing an environment down, and the same pattern as someone deleting the infrastructure that held the evidence."
+      },
+      "criticality": "HIGH",
+      "cooldownMinutes": 30,
+      "notify": true,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "cf.audit"
+            },
+            {
+              "field": "cfEventType",
+              "op": "in",
+              "value": [
+                "audit.service_instance.delete",
+                "audit.service_key.delete",
+                "audit.route.delete-request"
+              ]
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        },
+        "aggregate": {
+          "window": "30m",
+          "groupBy": [
+            "actorGuid"
+          ],
+          "metric": "count",
+          "threshold": {
+            "op": "gte",
+            "value": 5
+          }
+        }
+      }
+    },
+    {
       "ruleKey": "plat-subaccount-delete",
-      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=PLAT_SUBACCOUNT_DELETE_AUDITLOG",
+      "catalog": {
+        "id": "PLAT_SUBACCOUNT_DELETE",
+        "connector": "AUDITLOG",
+        "variant": "base"
+      },
       "connectorType": "AUDITLOG",
       "name": {
         "pt": "Subconta excluída permanentemente",
@@ -114,7 +178,11 @@
     },
     {
       "ruleKey": "plat-subaccount-create",
-      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=PLAT_SUBACCOUNT_CREATE_AUDITLOG",
+      "catalog": {
+        "id": "PLAT_SUBACCOUNT_CREATE",
+        "connector": "AUDITLOG",
+        "variant": "base"
+      },
       "connectorType": "AUDITLOG",
       "name": {
         "pt": "Nova subconta provisionada",
@@ -156,7 +224,11 @@
     },
     {
       "ruleKey": "plat-quota-decrease",
-      "source": "sentinel rules-catalog/INFRASTRUCTURE/PLAT_QUOTA_CHANGE/AUDITLOG.md:79-98 (PLAT_QUOTA_DECREASE)",
+      "catalog": {
+        "id": "PLAT_QUOTA_CHANGE",
+        "connector": "AUDITLOG",
+        "variant": "plat-quota-decrease-quota-reduzida"
+      },
       "connectorType": "AUDITLOG",
       "name": {
         "pt": "Quota reduzida",
@@ -198,7 +270,11 @@
     },
     {
       "ruleKey": "plat-entitlement-change",
-      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=PLAT_ENTITLEMENT_CHANGE_AUDITLOG",
+      "catalog": {
+        "id": "PLAT_ENTITLEMENT_CHANGE",
+        "connector": "AUDITLOG",
+        "variant": "base"
+      },
       "connectorType": "AUDITLOG",
       "name": {
         "pt": "Entitlement atribuído ou alterado",
@@ -235,7 +311,11 @@
     },
     {
       "ruleKey": "plat-quota-change",
-      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=PLAT_QUOTA_CHANGE_AUDITLOG",
+      "catalog": {
+        "id": "PLAT_QUOTA_CHANGE",
+        "connector": "AUDITLOG",
+        "variant": "base"
+      },
       "connectorType": "AUDITLOG",
       "name": {
         "pt": "Quota de serviço alterada",
@@ -272,7 +352,11 @@
     },
     {
       "ruleKey": "int-iflow-deploy",
-      "source": "sentinel/scripts/seed/rules-baseline.jsonl ruleId=INT_IFLOW_DEPLOY_AUDITLOG",
+      "catalog": {
+        "id": "INT_IFLOW_DEPLOY",
+        "connector": "AUDITLOG",
+        "variant": "base"
+      },
       "connectorType": "AUDITLOG",
       "name": {
         "pt": "Deploy de iFlow no runtime do CPI",
@@ -319,7 +403,7 @@
     },
     {
       "ruleKey": "plat-subaccount-update",
-      "source": "sentinel rules-catalog/Candidatos_Regras.md:286 (PLAT_SUBACCOUNT_UPDATE); INFRASTRUCTURE/PLAT_SUBACCOUNT_CREATE/AUDITLOG.md:80",
+      "catalog": null,
       "connectorType": "AUDITLOG",
       "name": {
         "pt": "Subconta alterada",
@@ -349,6 +433,89 @@
               "field": "objectEntity",
               "op": "eq",
               "value": "com.sap.core.commercial.service.accounts.model.Subaccount"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      },
+      "source": "sentinel rules-catalog/Candidatos_Regras.md:286 (PLAT_SUBACCOUNT_UPDATE); INFRASTRUCTURE/PLAT_SUBACCOUNT_CREATE/AUDITLOG.md:80"
+    },
+    {
+      "ruleKey": "plat-env-create-cf",
+      "catalog": {
+        "id": "PLAT_ENV_CREATE",
+        "connector": "CF_EVENTS",
+        "variant": "base"
+      },
+      "connectorType": "CF_EVENTS",
+      "name": {
+        "pt": "Ambiente provisionado (Cloud Foundry)",
+        "en": "Environment provisioned (Cloud Foundry)"
+      },
+      "description": {
+        "pt": "Provisionamento de uma instância de serviço que representa um ambiente novo na subaccount do Cloud Foundry. Ambiente novo é superfície nova, e ele nasce fora de qualquer inventário até alguém registrá-lo.",
+        "en": "Provisioning of a service instance that represents a new environment in the Cloud Foundry subaccount. A new environment is new surface, and it is born outside any inventory until someone records it."
+      },
+      "criticality": "MEDIUM",
+      "cooldownMinutes": 60,
+      "notify": true,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "cf.audit"
+            },
+            {
+              "field": "cfEventType",
+              "op": "eq",
+              "value": "audit.service_instance.create"
+            },
+            {
+              "field": "isSystemUser",
+              "op": "eq",
+              "value": "false"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "ruleKey": "plat-env-delete-cf",
+      "catalog": {
+        "id": "PLAT_ENV_DELETE",
+        "connector": "CF_EVENTS",
+        "variant": "base"
+      },
+      "connectorType": "CF_EVENTS",
+      "name": {
+        "pt": "Ambiente removido (Cloud Foundry)",
+        "en": "Environment removed (Cloud Foundry)"
+      },
+      "description": {
+        "pt": "Remoção de uma instância de serviço que representa um ambiente na subaccount do Cloud Foundry. Leva junto o que rodava ali, e é irreversível do ponto de vista do que estava em execução.",
+        "en": "Removal of a service instance that represents an environment in the Cloud Foundry subaccount. It takes with it whatever was running there, and it is irreversible from the standpoint of what was in execution."
+      },
+      "criticality": "HIGH",
+      "cooldownMinutes": 30,
+      "notify": true,
+      "definition": {
+        "when": {
+          "all": [
+            {
+              "field": "category",
+              "op": "eq",
+              "value": "cf.audit"
+            },
+            {
+              "field": "cfEventType",
+              "op": "eq",
+              "value": "audit.service_instance.delete"
             },
             {
               "field": "isSystemUser",

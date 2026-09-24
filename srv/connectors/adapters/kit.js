@@ -133,6 +133,64 @@ const CAMPO_ACTOR_ID = {
   presence: 'conditional',
 };
 
+// ── Quem agiu: pessoa ou rotina técnica (ADR-0034 regra 2) ──────────────────
+//
+// CÓPIA ADAPTADA de `sentinel/srv/lib/audit-rules.js:19,21-34` (comportamento
+// validado em produção no produto de referência) — cópia, NUNCA import
+// cross-repo. O que muda na adaptação: só o que é do MCE (nomes de chave e o
+// regime de ausência); a classificação em si é idêntica, caso a caso.
+//
+// A heurística vive AQUI, e não no diretório de uma origem, porque ela é do
+// PRODUTO: duas origens já a usam e a terceira a usaria igual. O que é de cada
+// origem são os acréscimos dela — a conta de plataforma que o Cloud Foundry
+// emite como pessoa, o nome distinto técnico do IAS —, e esses ficam no mapper
+// que os conhece. É a mesma divisão que o produto de referência faz.
+
+/** Contas técnicas nomeadas — lista literal congelada 1:1 com a fonte. */
+const SYSTEM_USER_LITERALS = Object.freeze([
+  'UNKNOWN_USER', 'technicalUser', 'n/a', 'CLOUD_FOUNDRY_SYNC', 'admin', 'SAP',
+]);
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Conta de sistema/técnica (não-humana)?
+ *
+ * Ator VAZIO conta como sistema: registro sem executor identificado é rotina de
+ * plataforma, não ação de pessoa — tratá-lo como humano faria toda regra de
+ * acesso alarmar em cima de ruído. É a semântica da origem, preservada.
+ */
+function contaTecnica(user) {
+  if (!user || String(user).trim() === '') return true;
+  const u = String(user).trim();
+  if (u.startsWith('sb-')) return true;
+  if (u.startsWith('client/')) return true;
+  if (SYSTEM_USER_LITERALS.includes(u)) return true;
+  if (u.startsWith('idz-admin-')) return true;
+  if (UUID_RE.test(u)) return true;
+  return false;
+}
+
+/**
+ * A chave que diz se quem agiu é rotina técnica — descrita UMA vez, como as
+ * três acima.
+ *
+ * Quem a declara traz só o `pick` e o alcance. A composição recusa duas
+ * descrições para a mesma chave, e é isso que permite a duas origens publicarem
+ * UMA entrada no catálogo de atributos, com dois produtores.
+ */
+const CAMPO_IS_SYSTEM_USER = {
+  key: 'isSystemUser',
+  label: { pt: 'Conta técnica', en: 'Technical account' },
+  description: {
+    pt: 'Indica se quem executou é conta de sistema/técnica, e não uma pessoa.',
+    en: 'Whether the actor is a system/technical account rather than a person.',
+  },
+  example: 'false',
+  values: ['true', 'false'],
+  type: 'boolean',
+};
+
 /**
  * Janela da leitura de prova, em minutos. A MENOR possível: o que se quer da
  * origem é o 200, não os dados. Cinco minutos porque uma janela de segundos
@@ -186,4 +244,9 @@ module.exports = {
   CAMPO_EVENT_TYPE,
   CAMPO_CATEGORY,
   CAMPO_ACTOR_ID,
+  // A lista literal e a expressão do identificador ficam internas: quem precisa
+  // delas chama a função, e as duas origens que a chamam provam o resultado
+  // pelo normalizador, não pela peça solta.
+  contaTecnica,
+  CAMPO_IS_SYSTEM_USER,
 };

@@ -2,7 +2,7 @@
   "contract": 1,
   "comuns": {
     "compose.js": "a4d33431ec6740d65b316912a45aa70fb3417d63d34ed2ca6db44e0f1a989324",
-    "kit.js": "cc8c3453f7925fc0ddc6b4dd4a2ca58cc0dfbacb2e03fab6edf03c3766f0f0ef"
+    "kit.js": "1a0882041d6439597cb883f175acfb1d86b29457b27641914359a5c97b078336"
   },
   "adapters": [
     {
@@ -12,7 +12,7 @@
       "since": "2026-08-08",
       "files": {
         "adapter.js": "17bb85a6efcd17004d4ec3caa93259bdec64067ee5eb8b7342c3ab1d8b94a1eb",
-        "normalize.js": "70307e4c11a2ee1b70aa78af3b5a63f38602fee1933cf20816edf29cc9d76fe1",
+        "normalize.js": "b635f1254ed4c11d60d6bcf2ccfd94a8e7533fedaa0264b7e55d94a6d095a3de",
         "probe.js": "dd9cc3dee965261475f162761b2ccd9517847625536c977f22067385566b9f70",
         "reader.js": "52bc4985e704cda41d0f94bd783d88c1bece092efac725b7f0a611a257a0fded"
       }
@@ -35,7 +35,7 @@
       "since": "2026-09-02",
       "files": {
         "adapter.js": "3cbb064cd0e278fffa50a6fde04053c0641bbd1ce61a17bbaf80b0e730458ae6",
-        "normalize.js": "2d717ddd8b038903d614c5aae41e2d9c899b8d05954b7026c4fb59e71e2195d7",
+        "normalize.js": "a5f45ef13b23faf46cfce51a0cbf147cf384c38c10ed23dd1834d542124a6d5d",
         "probe.js": "4bc963aba248f340d0c5d82b1c85aa2a505ee834325cc25af1dea48314374610",
         "reader.js": "024c1dbbb028ed87a9f4d72edb5b3837ec53a41f708a7d29ad716b0d358122fc"
       }

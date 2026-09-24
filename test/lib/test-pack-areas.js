@@ -1,16 +1,17 @@
 #!/usr/bin/env node
 'use strict';
 
-// TC-AREA-1..17 e 7b — content packs de Audit Log por ÁREA (cds.test, sqlite em
+// TC-AREA-1..17, 7b, 19 e 20 — content packs de Audit Log por ÁREA (cds.test, sqlite em
 // memória; contrato 0/42/FAIL). O TC-AREA-18 (texto por pack) vive no fim de
 // test/integration/test-error-locale.js.
 //
 // O que cada bloco protege:
 //   TC-AREA-1   o catálogo: as 4 áreas pelo NOME, nenhuma com connectorType no
-//               cabeçalho, toda regra AUDITLOG, área e proteção por pack (P8),
-//               ruleKey CONGELADO por pack (13/17/7/8); assertValid em TODO pack;
-//               conteúdo × versão congelado (conteúdo mudado sem bump nunca chega
-//               ao tenant).
+//               cabeçalho, área e proteção por pack (P8), ruleKey CONGELADO por
+//               pack e por ORIGEM (20/21/8/11, das quais 15 do recorte do Cloud
+//               Foundry), a ordem editorial das agregações; assertValid em TODO
+//               pack; conteúdo × versão congelado (conteúdo mudado sem bump
+//               nunca chega ao tenant).
 //   TC-AREA-2   bijeção corpus → áreas: re-alojada byte-idêntica (P6); a casa de
 //               cada regra da baseline (P4); a severe é o burst com limiar 100.
 //   TC-AREA-3   gêmeas: teto, casa em outro pack, paridade (chave, condição nos
@@ -31,16 +32,22 @@
 //               caso bate, positivos e negativos.
 //   TC-AREA-9   PACK×TABELA e vocabulário das 4 áreas.
 //   TC-AREA-10  i18n e `source` em toda regra.
-//   TC-AREA-11  install das 4: matriz MAV sem afinidade, inativa, v1, ordem do
-//               arquivo; reinstalar é idempotente.
+//   TC-AREA-11  install das 4: matriz MAV sem afinidade, inativa, v1, o conector
+//               que o arquivo declara em cada linha de Rules e no snapshot,
+//               ordem do arquivo; reinstalar é idempotente.
 //   TC-AREA-12  gêmea = 2 públicos: 2 achados da autoatribuição + o co-disparo.
 //   TC-AREA-13  limiar novo: 100 falhas disparam as duas rajadas; 10, só uma.
 //   TC-AREA-14  proteção da COMPLIANCE sem tirar do cliente o vínculo.
-//   TC-AREA-15  afinidade por ENTRADA numa matriz sem afinidade própria.
+//   TC-AREA-15  afinidade por ENTRADA numa matriz sem afinidade própria: a
+//               SECURITY tem regra das duas origens e cada fonte compila só as
+//               suas, nos dois sentidos.
 //   TC-AREA-16  erro tipado `content_pack_deprecated` em código, bundles e contrato.
 //   TC-AREA-17  sync por bump de área: regra nova e gêmea, tipo por regra.
 //   TC-AREA-19  catálogo reprovado derruba o boot do srv e do worker (processos
 //               reais), nomeando pack e regra.
+//   TC-AREA-20  o silêncio segue a calibração por criticidade em todo pack vivo,
+//               e todo desvio é DECLARADO por chave, com motivo — o padrão vale
+//               sem declaração; o que se proíbe é o desvio silencioso.
 //
 // Mutações que a bateria discrimina (reverter após cada, conferindo por hash):
 //   M-AREA-1  identity: trocar 1 literal de access-group-create       → TC-AREA-2
@@ -67,6 +74,12 @@
 //          literal `users` de user-deleted                             → TC-AREA-8
 //   security: severe sem a folha principalRef                          → TC-AREA-2
 //   packs: conteúdo mudado sem bump de versão                          → TC-AREA-1
+//   Recorte do Cloud Foundry (ETAPA 5 do catálogo compartilhado):
+//   packs: regra CF declarando connectorType AUDITLOG                  → TC-AREA-1 / TC-AREA-11 / TC-AREA-15
+//   packs: regra CF de agregação devolvida ao fim do arquivo           → TC-AREA-1
+//   packs: regra CF sem connectorType                                  → TC-AREA-1 (e o boot, pelo TC-AREA-19)
+//   packs: silêncio fora da calibração sem desvio declarado            → TC-AREA-20
+//   test: desvio declarado para regra que não existe                   → TC-AREA-20
 //
 // cds.test captura console.* (pitfall §6.5) → saída direta no fd 2.
 
@@ -124,6 +137,33 @@ const RULE_KEYS = {
   ],
 };
 
+/**
+ * Conjunto CONGELADO de ruleKey por área que NÃO é do Audit Log — hoje, o
+ * recorte do Cloud Foundry portado do catálogo compartilhado.
+ *
+ * A área é do DOMÍNIO, nunca do conector (P1): um pack de área recebe regra de
+ * qualquer origem que produza as chaves que a condição endereça. O que não pode
+ * é uma regra mudar de conector em silêncio, e é isso que o congelamento
+ * guarda — `RULE_KEYS` ∪ `RULE_KEYS_CF` é o conjunto inteiro do pack, e toda
+ * chave de `RULE_KEYS_CF` tem de declarar `CF_EVENTS`.
+ */
+const RULE_KEYS_CF = {
+  'btp-auditlog-identity': [
+    'mass-role-revoke-cf', 'access-principal-grant-cf-developer-supporter',
+    'access-principal-grant-cf-space-manager', 'access-principal-grant-self-cf',
+    'access-principal-revoke-cf-developer-supporter', 'access-principal-revoke-cf-space-manager',
+    'access-principal-revoke-self-cf',
+  ],
+  'btp-auditlog-security': [
+    'conn-proxy-route-change-cf', 'cred-svckey-create-cf', 'cred-svckey-delete-cf', 'dev-deploy-sensitive-cf',
+  ],
+  'btp-auditlog-compliance': ['audit-svc-deactivated-cf'],
+  'btp-auditlog-platform': ['mass-cf-cleanup', 'plat-env-create-cf', 'plat-env-delete-cf'],
+};
+
+/** Toda chave de área, das duas origens. */
+const chavesDoPack = (packId) => [...RULE_KEYS[packId], ...RULE_KEYS_CF[packId]];
+
 /** As 5 gêmeas declaradas (PLAN §4.1.3): ruleKey → casa. */
 const GEMEAS = {
   'mass-subaccount-delete-prod': 'btp-auditlog-platform/mass-subaccount-delete-prod',
@@ -133,10 +173,15 @@ const GEMEAS = {
   'int-keystore-backup': 'btp-auditlog-security/int-keystore-backup',
 };
 
-/** Casas que não vêm do corpus (PLAN §3.6, menos os portões fechados). */
+/**
+ * Casas que não vêm do corpus (PLAN §3.6, menos os portões fechados), mais as do
+ * recorte do Cloud Foundry — que nascem do catálogo compartilhado e nunca
+ * passaram pelo corpus descontinuado, que é só de Audit Log.
+ */
 const NOVAS = [
   'user-created', 'user-deleted', 'auth-client-auth-failed-burst-severe', 'trust-config-changed',
   'audit-source-silent', 'audit-service-metering-empty', 'plat-quota-decrease', 'plat-subaccount-update',
+  ...AREA_IDS.flatMap((packId) => RULE_KEYS_CF[packId]),
 ];
 
 /** Linhas de portão que a sonda fechou no DEV (F10): a regra não existe em área nenhuma. */
@@ -180,6 +225,19 @@ const GRUPOS_DE_CO_DISPARO = [
   ['conn-dest-create', 'cred-dest-cert-upload'],
   ['int-keystore-backup', 'int-security-material-change'],
   ['auth-client-auth-failed-burst', 'auth-client-auth-failed-burst-severe'],
+  // Recorte do Cloud Foundry, a mesma construção do lado do Audit Log. Cada
+  // grupo é uma CLIQUE: as duas variantes por papel ficam em grupos separados
+  // porque são disjuntas por construção (eventos diferentes), e juntá-las num
+  // grupo só apagaria a prova do desdobramento.
+  ['access-principal-grant-cf-space-manager', 'access-principal-grant-self-cf'],
+  ['access-principal-grant-cf-developer-supporter', 'access-principal-grant-self-cf'],
+  ['access-principal-revoke-cf-space-manager', 'access-principal-revoke-self-cf', 'mass-role-revoke-cf'],
+  ['access-principal-revoke-cf-developer-supporter', 'access-principal-revoke-self-cf', 'mass-role-revoke-cf'],
+  // A limpeza em massa agrega exatamente três tipos de evento, e cada um deles
+  // é a unitária de uma regra: instância de serviço, chave de serviço e rota.
+  ['plat-env-delete-cf', 'audit-svc-deactivated-cf', 'mass-cf-cleanup'],
+  ['cred-svckey-delete-cf', 'mass-cf-cleanup'],
+  ['conn-proxy-route-change-cf', 'mass-cf-cleanup'],
 ];
 
 /**
@@ -195,7 +253,39 @@ const CONTEUDO_POR_VERSAO = {
   'btp-auditlog-security@1.0.0': '1e2c88d2c75510c79159caa634835dcc17fd6665a45c99ce44ab8883fa88be37',
   'btp-auditlog-compliance@1.0.0': 'd9acccabe30347d4737e2e7f88f5902f8078bc977b4eff2f6c397cac46f95cad',
   'btp-auditlog-platform@1.0.0': 'c5f7e803b5004107676261ae68650269e590c5560081255f14722a20cc20b8aa',
+  // 1.1.0 — o recorte do Cloud Foundry (15 regras do catálogo compartilhado).
+  'btp-auditlog-identity@1.1.0': 'b3ac083eea334dac7c5c2155c784335f4e9537ff2b1d4f516ca685ffda5dc6fc',
+  'btp-auditlog-security@1.1.0': '0a91da50ee272efed40c358b609b07a015c95e8880bdf7377455d88273385d30',
+  'btp-auditlog-compliance@1.1.0': '1c28770ab987e3d083cb8fb0a7f40eac6c8105d05d905ebead3759fb972b4781',
+  'btp-auditlog-platform@1.1.0': '5710f354e1e2295080181889038a7bdd4d9a83976f6fd57d84986bc7a2e5a9f6',
 };
+
+/**
+ * O tempo de silêncio: a calibração por criticidade é o PADRÃO, não requisito.
+ *
+ * Uma regra pode ter o seu, desde que o desvio esteja declarado abaixo, por
+ * chave e com o motivo (decisão do operador em 2026-09-23). O que se proíbe é
+ * o desvio SILENCIOSO — foi assim que sete regras do recorte do Cloud Foundry
+ * nasceram fora da calibração sem ninguém decidir: a calibração era uma frase
+ * na doc de API, nenhuma linha de código a lia, e o número era digitado à mão.
+ * O silêncio não é dimensão de sync (`CONTENT_FIELDS` não o lista), então este
+ * caso guarda o valor de INSTALAÇÃO; o tenant ajusta o seu por vínculo.
+ */
+const CALIBRACAO_DO_SILENCIO = Object.freeze({ CRITICAL: 15, HIGH: 30, MEDIUM: 60, LOW: 60 });
+
+/** Os desvios declarados: `<packId>/<ruleKey>` → os minutos e o porquê. */
+const SILENCIO_DECLARADO = Object.freeze({
+  'btp-auditlog-compliance/audit-source-silent': {
+    minutos: 0,
+    motivo: 'regra de síntese: o vigia de ingestão já emite no máximo um evento sintético por fonte e por faixa '
+      + 'da grade, e a UNIQUE absorve a repetição (srv/connectors/watchdog.js, invariante M4); um silêncio na '
+      + 'regra só esconderia um silêncio NOVO que começasse dentro da janela',
+  },
+  'connectivity-baseline/source-silent': {
+    minutos: 0,
+    motivo: 'a mesma regra de síntese, na baseline de conectividade — o mesmo motivo de audit-source-silent',
+  },
+});
 
 /** O que o sync entrega, por ruleKey: CONTENT_FIELDS efetivos + twinOf. Texto não entra — não é dimensão de sync. */
 function hashDoConteudo(pack) {
@@ -378,14 +468,21 @@ const vocab = ruleAttributes.catalogFields().map((f) => f.key);
   // instante (`ingest_event_time_missing`): um recorte sem `time` deixaria de
   // ser fixture e viraria reprovação de suíte, longe daqui.
   await check('TC-INS-3: todo recorte com registro cru traz o instante — a recusa da porta não pode reprovar o corpus', () => {
-    const semInstante = casos.filter((c) => c.raw && !c.raw.time).map((c) => c.ruleKey);
-    assert.deepStrictEqual(semInstante, [], `recortes sem time: ${semInstante.join(', ')}`);
+    // O campo do instante é de cada origem — o Audit Log carimba `time`, o Cloud
+    // Foundry `created_at` —, e quem decide é o mapper. Conferir pelo mapper, e
+    // não por um nome de campo fixo, é o que impede este caso de virar uma
+    // asserção sobre o Audit Log disfarçada de asserção sobre o corpus.
+    const instanteDe = (c) => {
+      try { return normalize(c.connectorType ?? 'AUDITLOG', c.raw).occurredAt; } catch { return null; }
+    };
+    const semInstante = casos.filter((c) => c.raw && !instanteDe(c)).map((c) => c.ruleKey);
+    assert.deepStrictEqual(semInstante, [], `recortes sem instante: ${semInstante.join(', ')}`);
     assert.strictEqual(casos.filter((c) => !c.raw).length, 1, 'só o sintético do vigia vem sem registro cru');
   });
 
   // ══ Casos puros — antes do boot ══════════════════════════════════════════
 
-  await check('TC-AREA-1: catálogo — as 4 áreas pelo nome, sem tipo no cabeçalho, regras AUDITLOG, ruleKey congelado (13/17/7/8)', () => {
+  await check('TC-AREA-1: catálogo — as 4 áreas pelo nome, sem tipo no cabeçalho, ruleKey e conector congelados por regra (20/21/8/11), agregação abrindo o arquivo', () => {
     // Conferido no carregamento: gêmea divergente ou `replacedBy` inexistente
     // lançam AQUI, nomeando pack/regra — antes de o boot também recusar.
     const catalogo = packs.catalog();
@@ -404,11 +501,31 @@ const vocab = ruleAttributes.catalogFields().map((f) => f.key);
       assert.strictEqual(p.area, area, `'${packId}' com área '${p.area}'`);
       assert.ok(!Object.prototype.hasOwnProperty.call(p, 'connectorType'),
         `'${packId}' declara connectorType no cabeçalho — a matriz gerenciada nasceria tipada e fecharia a área para outros conectores (P1)`);
-      const semTipo = p.rules.filter((r) => r.connectorType !== 'AUDITLOG').map((r) => r.ruleKey);
-      assert.deepStrictEqual(semTipo, [], `regras de '${packId}' sem connectorType AUDITLOG: ${semTipo.join(', ')}`);
-      assert.strictEqual(p.rules.length, RULE_KEYS[packId].length, `'${packId}' com ${p.rules.length} regras`);
-      assert.deepStrictEqual(p.rules.map((r) => r.ruleKey).sort(), [...RULE_KEYS[packId]].sort(),
+      // A área é do domínio, nunca do conector (P1): o pack recebe regra de
+      // qualquer origem. O que fica congelado é QUAL regra é de QUAL origem —
+      // regra que muda de conector em silêncio deixa de ser avaliada pela fonte
+      // que a alimentava e vira alarme mudo.
+      const porTipo = (tipo) => p.rules.filter((r) => r.connectorType === tipo).map((r) => r.ruleKey).sort();
+      assert.deepStrictEqual(porTipo('AUDITLOG'), [...RULE_KEYS[packId]].sort(),
+        `as regras AUDITLOG de '${packId}' divergiram do congelado`);
+      assert.deepStrictEqual(porTipo('CF_EVENTS'), [...RULE_KEYS_CF[packId]].sort(),
+        `as regras CF_EVENTS de '${packId}' divergiram do congelado`);
+      const semTipo = p.rules.filter((r) => !['AUDITLOG', 'CF_EVENTS'].includes(r.connectorType)).map((r) => r.ruleKey);
+      assert.deepStrictEqual(semTipo, [],
+        `regras de '${packId}' sem conector declarado ou de origem não congelada: ${semTipo.join(', ')}`);
+      assert.strictEqual(p.rules.length, chavesDoPack(packId).length, `'${packId}' com ${p.rules.length} regras`);
+      assert.deepStrictEqual(p.rules.map((r) => r.ruleKey).sort(), chavesDoPack(packId).sort(),
         `o conjunto de ruleKey de '${packId}' divergiu do congelado`);
+
+      // Ordem EDITORIAL: as regras de agregação abrem o arquivo, das DUAS
+      // origens. A ordem do arquivo vira o `sortOrder` do vínculo
+      // (content-packs.js:477) e, com `firstMatchWins`, decide quem vence — a de
+      // limiar tem de vencer a unitária que ela agrega, no Audit Log e no CF.
+      const chavesEmOrdem = p.rules.map((r) => r.ruleKey);
+      const agregacoes = p.rules.filter((r) => r.definition?.aggregate).map((r) => r.ruleKey);
+      assert.ok(agregacoes.length >= 1, `'${packId}' sem regra de agregação — o caso mediria vácuo`);
+      assert.deepStrictEqual(chavesEmOrdem.slice(0, agregacoes.length).sort(), [...agregacoes].sort(),
+        `'${packId}': as regras de agregação deixaram de abrir o arquivo — com firstMatchWins a unitária venceria a de limiar`);
       assert.strictEqual(p.baselineProtected === true, packId === COMPLIANCE,
         `'${packId}' com baselineProtected=${p.baselineProtected} — só a COMPLIANCE é protegida (P8)`);
     }
@@ -416,8 +533,9 @@ const vocab = ruleAttributes.catalogFields().map((f) => f.key);
     const todas = regrasDasAreas();
     const portoes = PORTOES_FECHADOS.filter((k) => todas.some(({ rule }) => rule.ruleKey === k));
     assert.deepStrictEqual(portoes, [], `regra de portão fechado dentro de uma área (P5, F10): ${portoes.join(', ')}`);
-    assert.strictEqual(todas.length, 45, `${todas.length} regras nas 4 áreas`);
-    assert.strictEqual(new Set(todas.map(({ rule }) => rule.ruleKey)).size, 40, 'ruleKey distintos nas 4 áreas ≠ 40');
+    // 45 do Audit Log (40 chaves + as 5 gêmeas) e 15 do recorte do CF, sem gêmea.
+    assert.strictEqual(todas.length, 60, `${todas.length} regras nas 4 áreas`);
+    assert.strictEqual(new Set(todas.map(({ rule }) => rule.ruleKey)).size, 55, 'ruleKey distintos nas 4 áreas ≠ 55');
 
     for (const packId of AREA_IDS) {
       const p = packs.byId(packId);
@@ -646,16 +764,24 @@ const vocab = ruleAttributes.catalogFields().map((f) => f.key);
       }
     }
 
-    const compiladas = regras.map(({ rule }) => ({ ruleKey: rule.ruleKey, predicado: compile(rule.definition, { knownKeys: vocab }) }));
+    // A afinidade por regra (ADR-0024) já impede que uma regra de uma origem
+    // veja evento de outra, então a sobreposição só é acidente DENTRO da origem.
+    // Comparar entre origens acusaria colisão que o motor nunca produz.
+    const compiladas = regras.map(({ rule }) => ({
+      ruleKey: rule.ruleKey,
+      connectorType: rule.connectorType,
+      predicado: compile(rule.definition, { knownKeys: vocab }),
+    }));
     const positivos = casos.filter((c) => c.casa === true);
     assert.ok(positivos.length >= 42, `só ${positivos.length} positivos na fixture`);
 
     const mudas = [];
     const acidentes = [];
     for (const caso of positivos) {
-      const evento = caso.normalized ?? JSON.parse(normalize('AUDITLOG', caso.raw).normalized);
+      const tipo = caso.connectorType ?? 'AUDITLOG';
+      const evento = caso.normalized ?? JSON.parse(normalize(tipo, caso.raw).normalized);
       // Gêmea conta pela chave, sem duplicar.
-      const casam = new Set(compiladas.filter((c) => c.predicado.test(evento)).map((c) => c.ruleKey));
+      const casam = new Set(compiladas.filter((c) => c.connectorType === tipo && c.predicado.test(evento)).map((c) => c.ruleKey));
       const permitidas = new Set([caso.ruleKey, ...(coDisparos.get(caso.ruleKey) ?? [])]);
       if (!casam.has(caso.ruleKey)) mudas.push(`'${caso.ruleKey}' (${caso.origem})`);
       for (const k of casam) {
@@ -667,13 +793,16 @@ const vocab = ruleAttributes.catalogFields().map((f) => f.key);
   });
 
   await check('TC-AREA-8: portão de payload — toda regra das 4 áreas tem positivo (registro do catálogo, cópia adaptada nomeada ou evento sintético) e o veredito de cada caso bate', () => {
-    assert.ok(casos.length >= 56, `só ${casos.length} casos na fixture — ela encolheu`);
+    // 117 = os 56 casos do Audit Log de sempre (o arquivo passou a ser GERADO de
+    // content/rules-manifest.v1.json e o multiconjunto antigo continua inteiro
+    // dentro dele) + 61 que o manifesto trouxe, dos quais 32 são do recorte CF.
+    assert.ok(casos.length >= 117, `só ${casos.length} casos na fixture — ela encolheu`);
     const porChave = new Map();
     for (const item of regrasDasAreas()) {
       if (!porChave.has(item.rule.ruleKey)) porChave.set(item.rule.ruleKey, []);
       porChave.get(item.rule.ruleKey).push(item);
     }
-    assert.strictEqual(porChave.size, 40, `${porChave.size} ruleKey distintos nas áreas`);
+    assert.strictEqual(porChave.size, 55, `${porChave.size} ruleKey distintos nas áreas`);
 
     const invalidos = [];
     const orfas = [];
@@ -688,7 +817,7 @@ const vocab = ruleAttributes.catalogFields().map((f) => f.key);
       if (!regras) { orfas.push(rotulo); continue; }
       let evento;
       if (caso.raw !== undefined && caso.raw !== null) {
-        evento = JSON.parse(normalize('AUDITLOG', caso.raw).normalized);
+        evento = JSON.parse(normalize(caso.connectorType ?? 'AUDITLOG', caso.raw).normalized);
       } else if (caso.normalized && SYNTHETIC_EVENT_TYPES.includes(caso.normalized.eventType)) {
         evento = caso.normalized;
       } else {
@@ -751,7 +880,7 @@ const vocab = ruleAttributes.catalogFields().map((f) => f.key);
     assert.deepStrictEqual(erros, [], erros.join('; '));
   });
 
-  await check('TC-AREA-10: i18n — name/description em pt e en nas regras e nos 4 cabeçalhos; source em toda regra', () => {
+  await check('TC-AREA-10: i18n — name/description em pt e en nas regras e nos 4 cabeçalhos; catalog em toda regra (objeto ou null com source)', () => {
     const faltas = [];
     const bilingue = (obj, rotulo) => {
       for (const campo of ['name', 'description']) {
@@ -766,10 +895,52 @@ const vocab = ruleAttributes.catalogFields().map((f) => f.key);
       bilingue(p, packId);
       for (const r of p.rules) {
         bilingue(r, `${packId}/${r.ruleKey}`);
-        if (typeof r.source !== 'string' || !r.source.trim()) faltas.push(`${packId}/${r.ruleKey}.source`);
+        // A proveniência é ESTRUTURADA e tem uma sede só. Três formas de errar:
+        // não declarar nada (a regra fica sem origem); declarar `null` sem
+        // dizer de onde ela veio; e declarar as duas, que é a divergência de
+        // amanhã. A resolução do apontamento — se a entrada existe no manifesto
+        // — é da guarda do lint, que tem o manifesto; aqui é só a forma.
+        const rotulo = `${packId}/${r.ruleKey}`;
+        if (r.catalog === undefined) { faltas.push(`${rotulo}.catalog`); continue; }
+        if (r.catalog === null) {
+          if (typeof r.source !== 'string' || !r.source.trim()) faltas.push(`${rotulo}.source (catalog null exige a origem em texto)`);
+          continue;
+        }
+        for (const k of ['id', 'connector', 'variant']) {
+          if (typeof r.catalog[k] !== 'string' || !r.catalog[k].trim()) faltas.push(`${rotulo}.catalog.${k}`);
+        }
+        if (r.source !== undefined) faltas.push(`${rotulo}: catalog e source na mesma regra — proveniência em duas sedes`);
       }
     }
-    assert.deepStrictEqual(faltas, [], `texto ou fonte ausente: ${faltas.join(', ')}`);
+    assert.deepStrictEqual(faltas, [], `texto ou proveniência ausente: ${faltas.join(', ')}`);
+  });
+
+  await check('TC-AREA-20: o silêncio segue a calibração por criticidade — o padrão —, e todo desvio é declarado por chave, com motivo', () => {
+    const vivos = packs.catalog().filter((p) => !p.deprecated);
+    assert.ok(vivos.length >= 5, `só ${vivos.length} pack(s) vivo(s) — o caso mediria vácuo`);
+    const foraDoPadrao = [];
+    const declaradosSemRegra = new Set(Object.keys(SILENCIO_DECLARADO));
+    let conferidas = 0;
+    for (const p of vivos) {
+      for (const r of p.rules) {
+        const chave = `${p.packId}/${r.ruleKey}`;
+        const padrao = CALIBRACAO_DO_SILENCIO[r.criticality];
+        assert.ok(padrao !== undefined, `${chave}: criticidade '${r.criticality}' sem calibração`);
+        conferidas += 1;
+        const desvio = SILENCIO_DECLARADO[chave];
+        if (desvio) {
+          declaradosSemRegra.delete(chave);
+          assert.strictEqual(r.cooldownMinutes, desvio.minutos, `${chave}: o desvio declara ${desvio.minutos} min e o pack traz ${r.cooldownMinutes}`);
+          assert.ok(typeof desvio.motivo === 'string' && desvio.motivo.length > 40, `${chave}: desvio sem motivo escrito`);
+          continue;
+        }
+        if (r.cooldownMinutes !== padrao) foraDoPadrao.push(`${chave} (${r.criticality}: ${r.cooldownMinutes} min, padrão ${padrao})`);
+      }
+    }
+    assert.deepStrictEqual(foraDoPadrao, [], `silêncio fora da calibração sem desvio declarado: ${foraDoPadrao.join('; ')}`);
+    // Desvio declarado para regra que não existe é declaração morta: acusa.
+    assert.deepStrictEqual([...declaradosSemRegra], [], `desvio declarado sem regra: ${[...declaradosSemRegra].join(', ')}`);
+    assert.ok(conferidas >= 50, `só ${conferidas} regra(s) conferidas`);
   });
 
   await check('TC-AREA-16: content_pack_deprecated em errors.js (409), nos 3 bundles e no §6 do contrato', () => {
@@ -1021,7 +1192,7 @@ const vocab = ruleAttributes.catalogFields().map((f) => f.key);
 
   const matrizDe = {};
 
-  await check('TC-AREA-11: install das 4 — matriz MAV sem afinidade, inativa, v1, vínculos AUDITLOG na ordem do arquivo; reinstalar é idempotente', async () => {
+  await check('TC-AREA-11: install das 4 — matriz MAV sem afinidade, inativa, v1, tipo por regra e vínculos na ordem do arquivo; reinstalar é idempotente', async () => {
     for (const packId of AREA_IDS) {
       const pack = packs.byId(packId);
       const protegido = pack.baselineProtected === true;
@@ -1045,14 +1216,24 @@ const vocab = ruleAttributes.catalogFields().map((f) => f.key);
 
       const regras = await noDb(SELECT.from(E.rules).columns('ID', 'ruleKey', 'connectorType', 'baselineProtected').where({ pack_packId: packId }));
       assert.strictEqual(regras.length, pack.rules.length, `'${packId}': ${regras.length} regras no banco`);
-      const semTipo = regras.filter((g) => g.connectorType !== 'AUDITLOG').map((g) => g.ruleKey);
-      assert.deepStrictEqual(semTipo, [], `'${packId}': regras sem connectorType AUDITLOG: ${semTipo.join(', ')}`);
+      // O tipo viaja POR REGRA (ADR-0024): o install tem de gravar em cada linha
+      // de Rules o conector que o arquivo declara — o do pack não existe (P1) e
+      // um tipo trocado na gravação cala a regra na fonte que a alimentava.
+      const tipoNoArquivo = new Map(pack.rules.map((x) => [x.ruleKey, x.connectorType]));
+      const tipoErrado = regras.filter((g) => g.connectorType !== tipoNoArquivo.get(g.ruleKey))
+        .map((g) => `${g.ruleKey}=${g.connectorType}`);
+      assert.deepStrictEqual(tipoErrado, [], `'${packId}': regras com conector diferente do arquivo: ${tipoErrado.join(', ')}`);
+      assert.deepStrictEqual(regras.filter((g) => g.connectorType === 'AUDITLOG').map((g) => g.ruleKey).sort(),
+        [...RULE_KEYS[packId]].sort(), `'${packId}': as regras AUDITLOG no banco divergiram do congelado`);
+      assert.deepStrictEqual(regras.filter((g) => g.connectorType === 'CF_EVENTS').map((g) => g.ruleKey).sort(),
+        [...RULE_KEYS_CF[packId]].sort(), `'${packId}': as regras CF_EVENTS no banco divergiram do congelado`);
       const protecao = regras.filter((g) => g.baselineProtected !== protegido).map((g) => g.ruleKey);
       assert.deepStrictEqual(protecao, [], `'${packId}': regras com proteção diferente do pack (P8): ${protecao.join(', ')}`);
 
+      // A matriz da área não tem afinidade própria, então TODA regra do pack
+      // ganha vínculo — é a afinidade por entrada que filtra na hora de avaliar.
       const vinculos = await noDb(SELECT.from(E.bindings).where({ matrix_ID: r.matrixId }));
-      assert.strictEqual(vinculos.length, regras.filter((g) => g.connectorType === 'AUDITLOG').length,
-        `'${packId}': ${vinculos.length} vínculos`);
+      assert.strictEqual(vinculos.length, pack.rules.length, `'${packId}': ${vinculos.length} vínculos`);
       const chavePorId = new Map(regras.map((g) => [g.ID, g.ruleKey]));
       const naOrdem = [...vinculos].sort((a, b) => a.sortOrder - b.sortOrder).map((b) => chavePorId.get(b.rule_ID));
       assert.deepStrictEqual(naOrdem, pack.rules.map((x) => x.ruleKey), `'${packId}': sortOrder fora da ordem do arquivo`);
@@ -1063,8 +1244,9 @@ const vocab = ruleAttributes.catalogFields().map((f) => f.key);
       const v1 = await noDb(SELECT.one.from(E.versions).columns('snapshotRules').where({ matrix_ID: r.matrixId, version: 1 }));
       const snapshot = JSON.parse(String(v1?.snapshotRules ?? '[]'));
       assert.strictEqual(snapshot.length, pack.rules.length, `'${packId}': snapshot v1 com ${snapshot.length} entradas`);
-      const entradasSemTipo = snapshot.filter((x) => x.connectorType !== 'AUDITLOG').map((x) => x.ruleKey);
-      assert.deepStrictEqual(entradasSemTipo, [], `'${packId}': entradas do snapshot sem o tipo: ${entradasSemTipo.join(', ')}`);
+      const entradasSemTipo = snapshot.filter((x) => x.connectorType !== tipoNoArquivo.get(x.ruleKey)).map((x) => x.ruleKey);
+      assert.deepStrictEqual(entradasSemTipo, [],
+        `'${packId}': entradas do snapshot sem o tipo do arquivo: ${entradasSemTipo.join(', ')}`);
     }
 
     for (const packId of AREA_IDS) {
@@ -1073,7 +1255,7 @@ const vocab = ruleAttributes.catalogFields().map((f) => f.key);
       assert.strictEqual(r.rulesCreated, 0, `'${packId}': a reinstalação criou ${r.rulesCreated} regras`);
       assert.strictEqual(r.matrixId, matrizDe[packId], `'${packId}': a reinstalação devolveu outra matriz`);
     }
-    assert.strictEqual(await quantos(E.rules), 45, 'regras duplicadas pela reinstalação');
+    assert.strictEqual(await quantos(E.rules), 60, 'regras duplicadas pela reinstalação');
   });
 
   // ══ Detecção ═════════════════════════════════════════════════════════════
@@ -1174,10 +1356,14 @@ const vocab = ruleAttributes.catalogFields().map((f) => f.key);
     }
   });
 
-  await check('TC-AREA-15: afinidade por entrada — na fonte CF_EVENTS a SECURITY compila 0 e pula todas; na AUDITLOG compila todas; connectivity-baseline intacto', async () => {
+  await check('TC-AREA-15: afinidade por entrada — a SECURITY mistura as duas origens e cada fonte compila só as suas; connectivity-baseline intacto', async () => {
     const sec = matrizDe['btp-auditlog-security'];
     assert.ok(sec, 'fixture: o TC-AREA-11 não instalou a SECURITY');
-    const nSecurity = packs.byId('btp-auditlog-security').rules.length;
+    // A área é do domínio e o pack tem regra das DUAS origens: é isso que faz o
+    // filtro por entrada ser medido nos dois sentidos, e não só "compila 0".
+    const nAuditlog = RULE_KEYS['btp-auditlog-security'].length;
+    const nCf = RULE_KEYS_CF['btp-auditlog-security'].length;
+    assert.ok(nAuditlog > 0 && nCf > 0, 'fixture: a SECURITY deixou de ter regra das duas origens — o caso mediria vácuo');
     let conectividade = null;
     await limparAchados();
     await call('setMatrixActive', { matrix: sec, active: true });
@@ -1185,15 +1371,17 @@ const vocab = ruleAttributes.catalogFields().map((f) => f.key);
       const fonteCf = await seedSource('tc-area-15-cf');
       await semearEvento(fonteCf);
       const cf = await classifyPending(db, { cds, sourceId: fonteCf, connectorType: 'CF_EVENTS', logger: silent });
-      assert.strictEqual(cf.rules, 0, `CF_EVENTS: rules=${cf.rules} — entrada AUDITLOG compilada para fonte de outro conector`);
-      assert.strictEqual(cf.skippedByType, nSecurity,
-        `CF_EVENTS: skippedByType=${cf.skippedByType} — esperado ${nSecurity} (a matriz de área é elegível e as entradas saem por tipo)`);
+      assert.strictEqual(cf.rules, nCf,
+        `CF_EVENTS: rules=${cf.rules} — esperado ${nCf}; entrada AUDITLOG compilada para fonte de outro conector`);
+      assert.strictEqual(cf.skippedByType, nAuditlog,
+        `CF_EVENTS: skippedByType=${cf.skippedByType} — esperado ${nAuditlog} (a matriz de área é elegível e as entradas saem por tipo)`);
 
       const fonteAudit = await seedSource('tc-area-15-auditlog');
       await semearEvento(fonteAudit);
       const au = await classifyPending(db, { cds, sourceId: fonteAudit, connectorType: 'AUDITLOG', logger: silent });
-      assert.strictEqual(au.rules, nSecurity, `AUDITLOG: rules=${au.rules} — esperado ${nSecurity}`);
-      assert.strictEqual(au.skippedByType, 0, `AUDITLOG: skippedByType=${au.skippedByType}`);
+      assert.strictEqual(au.rules, nAuditlog, `AUDITLOG: rules=${au.rules} — esperado ${nAuditlog}`);
+      assert.strictEqual(au.skippedByType, nCf,
+        `AUDITLOG: skippedByType=${au.skippedByType} — esperado ${nCf}; entrada CF_EVENTS compilada para fonte de Audit Log`);
 
       const c = await call('installContentPack', { packId: 'connectivity-baseline' });
       conectividade = c.matrixId;
@@ -1207,7 +1395,8 @@ const vocab = ruleAttributes.catalogFields().map((f) => f.key);
 
       await semearEvento(fonteCf);
       const cf2 = await classifyPending(db, { cds, sourceId: fonteCf, connectorType: 'CF_EVENTS', logger: silent });
-      assert.strictEqual(cf2.rules, 1, `CF_EVENTS com connectivity-baseline: rules=${cf2.rules} — a regra sem tipo vale em toda fonte`);
+      assert.strictEqual(cf2.rules, nCf + 1,
+        `CF_EVENTS com connectivity-baseline: rules=${cf2.rules} — esperado ${nCf + 1}; a regra sem tipo vale em toda fonte`);
       assert.strictEqual(cf2.skippedByType, cf.skippedByType, `CF_EVENTS com connectivity-baseline: skippedByType=${cf2.skippedByType}`);
     } finally {
       await call('setMatrixActive', { matrix: sec, active: false });

@@ -198,10 +198,16 @@ module.exports = Object.freeze({
   // ── TC-ADP-2 — golden byte a byte (TC-MRA-15) ────────────────────────────
   await it('TC-ADP-2: a saída dos três mappers é byte a byte a de antes da realocação (TC-MRA-15)', async () => {
     const pisos = { AUDITLOG: 60, S4_EVENTS: 7, CF_EVENTS: 7 };
+    // A régua é comparada por identidade (a fixture do AUDITLOG virou arquivo
+    // GERADO e cresce), então o tamanho dela também é congelado: sem isto, um
+    // golden que encolhesse passaria verde medindo menos do que mediu.
+    const REGUA = { AUDITLOG: 69, S4_EVENTS: 8, CF_EVENTS: 13 };
     for (const id of golden.IDS) {
       const r = golden.compararComGolden(id, normalize.MAPPERS[id]);
       assert.ok(r.total >= pisos[id], `corpus de ${id} fraco: ${r.total} registro(s), piso ${pisos[id]}`);
       assert.deepStrictEqual(r.divergencias, [], `${id} divergiu do golden em ${r.divergencias.length} registro(s)`);
+      assert.strictEqual(r.medidos, REGUA[id],
+        `${id}: a régua mediu ${r.medidos} registro(s) — o golden tem ${REGUA[id]} e é gravado uma vez só`);
     }
     // O golden NÃO é só caminho feliz: as recusas tipadas estão nele.
     const comErro = golden.IDS.map((id) => JSON.parse(fs.readFileSync(path.join(ROOT, 'test/fixtures/adapters/golden', `${id}.json`), 'utf8')).filter((x) => x.erro).length);
@@ -608,7 +614,13 @@ module.exports = Object.freeze({
       assert.deepStrictEqual(por(k).producers.map((p) => p.connectorType), ['AUDITLOG', 'S4_EVENTS', 'CF_EVENTS'],
         `'${k}' é compartilhada e devia listar as três origens, na ordem da composição`);
     }
-    assert.strictEqual(en.filter((a) => a.producers.length === 1).length, 37, 'as chaves exclusivas deviam ter um produtor');
+    assert.strictEqual(en.filter((a) => a.producers.length === 1).length, 36, 'as chaves exclusivas deviam ter um produtor');
+    // A conta técnica é a quarta chave com mais de um produtor, e a única com
+    // exatamente dois: o Cloud Foundry passou a derivá-la na E5, com a mesma
+    // natureza e o mesmo alcance do Audit Log. Se um dos dois a perder, esta
+    // asserção cai antes de o catálogo publicar um produtor a menos.
+    assert.deepStrictEqual(por('isSystemUser').producers.map((p) => `${p.connectorType}:${p.presence}`),
+      ['AUDITLOG:always', 'CF_EVENTS:always'], 'a conta técnica é derivada pelas duas origens que têm ator');
     assert.deepStrictEqual(por('eventType').producers.map((p) => p.presence), ['always', 'always', 'always']);
     assert.deepStrictEqual(por('eventType').producers[0].categories, []);
     assert.deepStrictEqual(por('objectType').producers[0].categories, ['audit.configuration']);

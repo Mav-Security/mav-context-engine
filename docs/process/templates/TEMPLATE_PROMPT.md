@@ -38,7 +38,7 @@ Contrato de conduta da execução — lista completa de paradas e formato do rel
 4. **Ao fechar cada etapa** — rode o bloco `Validação da ETAPA N` e reporte 1-2 linhas com o resultado-chave verbatim (grep/exit code/contagens); falha trivial no escopo da etapa: corrija e re-rode sem consultar.
 5. **PARE somente se** (lista fechada, §10.2): grep da ETAPA 0 diverge; âncora `arquivo:linha` inexistente; shape/contrato real difere do assumido; comando de validação falha com erro não trivial; ambiguidade sem caminho conservador claro; seria preciso inventar nome/caminho/shape/valor; finding crítico; dúvida de fronteira.
 6. **NÃO pare para**: confirmar etapa verde, anunciar o próximo passo, re-perguntar o que o PLAN/PROMPT já decidem, registrar finding não-crítico (tabela + seguir).
-7. **Deploy não é parada** — validação runtime exigindo `mbt build`/`cf deploy`: o agente executa e valida, sem pedir ao operador. Ambiente genuinamente indisponível (sem login/credencial/dados) → `DT-VALIDATION-RUNTIME-PENDING-<NN>` com comando exato + output esperado concreto + bloqueador — nunca "smoke pendente — checks listados"; o par não é arquivado com ela aberta.
+7. **Deploy não é parada, nem no shell** — build, `mbt build`, `cf deploy` e a sonda em navegador são do agente, em ciclo até a ETAPA fechar, última volta contra o deployado. Bloqueio de plataforma → parada do §10.2. Item de juízo do operador ou ambiente indisponível → `DT-VALIDATION-RUNTIME-PENDING-<SUFIXO>-<NN>`, só com esses itens. Git nunca aparece como pendência.
 8. **RELATÓRIO FINAL** no formato do §10.4 — linha-resumo, arquivos tocados, tabela de findings preenchida NO arquivo, as 3 portas com evidência real, estado do par; git nunca (operador).
 
 ## Contexto
@@ -109,14 +109,19 @@ git blame -L<ini>,<fim> <arquivo>   # "00000000 (Not Committed Yet)" => NÃO int
 - [ ] `grep -n "<token>" <arquivo>` → <resultado exato: contagem/linha>
 - [ ] `node --check <arquivo>` / `npx tsc --noEmit` / `cds compile srv/` sem erros
 
-**Runtime** (pelo menos 1 ETAPA do PROMPT deve declarar):
+**Runtime** (pelo menos 1 ETAPA do PROMPT deve declarar; os dois blocos, sempre — PROMPT_GUIDE §5.4):
 
-- [ ] Comando: `<comando concreto que executa o caminho alterado contra dependência real>`
-  Output esperado (**concreto**, nunca "sem erros"): `<valor específico — ex.: SELECT retorna 'X'; suíte termina "N passed, 0 failed", exit 0>`
-- [ ] Sem ambiente para rodar? Registrar `DT-VALIDATION-RUNTIME-PENDING-<NN>` na tabela de findings com os 3 campos obrigatórios: (1) comando exato, (2) output esperado concreto, (3) bloqueador — o par não é arquivado antes de o operador rodar.
+*Prova de máquina — o agente executa, em ciclo, e cola o output:*
+- [ ] `<build>` → exit 0; `<check pós-build>` → OK
+- [ ] `<deploy>` → `<linha final esperada>`
+- [ ] `<sonda em navegador ou sessão autenticada>` → `<output concreto, nunca "sem erros">`
 
-> Para etapa sem efeito observável (docs, rename, arquivamento), substituir o bloco Runtime por:
-> `**Runtime:** n/a (only static) — <1 frase justificando por que não há caminho observável a validar>.`
+*Juízo do operador — só o que é gosto; cada item diz onde olhar, o que tem de aparecer e o que era antes:*
+- [ ] `<tela>`: `<o que aparece>` (antes: `<o que era>`)
+
+> Sem item de juízo? Apague o segundo bloco. Sem item de máquina? A ETAPA está errada: entrega de UX ainda tem controle que existe e clique que dispara.
+> Ambiente genuinamente indisponível → `DT-VALIDATION-RUNTIME-PENDING-<SUFIXO>-<NN>` com comando exato, output esperado e bloqueador. Bloqueio de plataforma é parada, não pendência.
+> Etapa sem efeito observável (docs, rename, arquivamento): `**Runtime:** n/a (only static) — <1 frase>`.
 
 **Após concluir:** documentar findings.
 
@@ -172,7 +177,7 @@ Registrar o baseline do HEAD **antes** de atribuir qualquer falha a esta entrega
 
 - [ ] `<suíte 1>` → `<N> passed, 0 failed`, exit 0
 - [ ] `<suíte completa do repo>` → sem regressão vs baseline; anotar contagens na tabela de findings
-- [ ] Comando impossível no ambiente do executor → `DT-VALIDATION-RUNTIME-PENDING-<NN>` (comando + output esperado + bloqueador de arquivamento)
+- [ ] Comando impossível no ambiente do executor → `DT-VALIDATION-RUNTIME-PENDING-<SUFIXO>-<NN>` (comando + output esperado + bloqueador de arquivamento) (bloqueio de plataforma é parada, não pendência)
 
 ---
 
