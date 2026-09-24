@@ -30,14 +30,14 @@ Executa `docs/work/PROMPT_<NOME>.md` etapa a etapa conforme o [PROMPT_GUIDE.md](
 3. Ao fechar cada etapa: rodar o bloco `Validação da ETAPA N` inteiro e reportar **1-2 linhas** com o resultado-chave verbatim (grep/exit code/contagens); marcar o todo `completed`; seguir imediatamente para a próxima.
 4. **PARE somente** nas condições do §10.2 (premissa caída, âncora morta, contrato divergente, falha não trivial, ambiguidade sem caminho conservador claro, invenção necessária, finding crítico, dúvida de fronteira). **NÃO pare** para confirmar etapa verde nem para re-perguntar o que o PROMPT decide (§10.3).
 5. Findings e DTs novas entram na tabela `FINDINGS E DÍVIDA TÉCNICA` **durante** a execução (Diretiva 5), não no fim.
-6. Sem ambiente para a validação runtime → `DT-VALIDATION-RUNTIME-PENDING-<NN>` com comando exato + output esperado concreto + bloqueador ([DT_GUIDE.md](../../../docs/process/DT_GUIDE.md) §6.5) — nunca a fórmula vaga.
-7. **Com credencial de usuário temporário de DEV na conversa — informada agora ou antes —, invocar [`/sessao-dev`](../sessao-dev/SKILL.md) e exercitar o artefato deployado, sem perguntar.** É o degrau mais alto da porta de runtime ([PROMPT_GUIDE.md](../../../docs/process/PROMPT_GUIDE.md) §5.4), e é o que separa "a suíte passa" de "o produto no ar faz isso". A sessão **reduz** a dívida de runtime de frontend a confirmação visual; não a fecha.
+6. **Porta de runtime em ciclo:** buildar, deployar e provar são atos do executor, nos dois repositórios — build → prova → ajuste até a ETAPA fechar, última volta contra o deployado ([PROMPT_GUIDE.md](../../../docs/process/PROMPT_GUIDE.md) §5.4). Bloqueio de plataforma (login, instância parada, entitlement) → PARE (§10.2). Só item de **juízo do operador** ou ambiente genuinamente indisponível vira `DT-VALIDATION-RUNTIME-PENDING-<SUFIXO>-<NN>`, com os itens nomeados ([DT_GUIDE.md](../../../docs/process/DT_GUIDE.md) §6.5). Git nunca é pendência.
+7. **Com credencial de usuário temporário de DEV na conversa — informada agora ou antes —, invocar [`/sessao-dev`](../sessao-dev/SKILL.md) depois de deployar e exercitar o artefato no ar, sem perguntar.** Com `tools/navegador/` no shell, rodar a sonda do roteiro da ETAPA; sem ele, vale a cláusula de transição do §5.4 (itens de comportamento marcados `aguarda degrau 4`).
 
 ## FASE 4 — Fecho: última etapa, DTs e arquivamento
 
 1. Executar a última ETAPA do PROMPT (sincronização de registries + arquivamento — PROMPT_GUIDE §7.2) como qualquer outra etapa.
 2. DT pré-existente nos registries que esta execução resolveu → fechar via **/close-dt** (o portão DoD e a dança RESOLVIDA → remoções vivem lá; não redigitar aqui). DTs novas nascem nos dois registries no mesmo ato (§7.2-b).
-3. Arquivar o par em `docs/work/done/` **somente** com as 3 portas atravessadas e nenhuma `DT-VALIDATION-RUNTIME-PENDING-*` ativa; caso contrário, nota `**Status (AAAA-MM-DD):** parcial — <o que falta>. Move para done/ após <gatilho>.`
+3. Arquivar o par em `docs/work/done/` **somente** com as 3 portas atravessadas e nenhuma `DT-VALIDATION-RUNTIME-PENDING-*` ativa; caso contrário — e só por itens de juízo ou `aguarda degrau 4`, nunca por build, deploy ou git — nota `**Status (AAAA-MM-DD):** parcial — <os itens>. Move para done/ após <gatilho>.`
 4. Se algum `.md` de `docs/` nasceu/moveu/renomeou: `npm run gen:index`; sempre: `npm run lint:docs` → exit 0.
 
 ## FASE 5 — RELATÓRIO FINAL (formato do §10.4)
@@ -49,4 +49,5 @@ Uma única mensagem: linha-resumo (`ETAPAs 0–N+1 concluídas · F findings · 
 - Não redige nem re-desenha o PROMPT — isso é `/new-prompt`; ambiguidade de desenho volta ao operador (§10.2).
 - Não fecha DT avulsa — handoff para `/close-dt`.
 - Não executa operações git — commit/branch/push/PR/merge são atos exclusivos do operador humano (§7.2).
+- Não deixa build, deploy ou sonda para o operador — são passos da FASE 3, item 6.
 - Não arquiva par com `DT-VALIDATION-RUNTIME-PENDING` ativa (§7).

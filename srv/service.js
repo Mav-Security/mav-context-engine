@@ -35,6 +35,9 @@ const {
   entityDuplicateKey, entityLabelFromDbError, entityHasChildren,
   payloadPropertyUnknown, msg, tierLimitExceeded,
 } = require('./lib/errors');
+// A recusa do avaliador chega como CHAVE (ele não pode importar o bundle) e é
+// traduzida aqui, na camada que conhece o locale do request.
+const { detalheTraduzido } = require('./lib/rule-definition-detail');
 // F8a — tier do assinante no caminho de escrita (cota do gratuito + piso de
 // cadência). Fail-open por decisão: ver srv/lib/tenant-plan.js.
 const { limitsFor } = require('./lib/tenant-plan');
@@ -89,7 +92,7 @@ const validarDefinicao = (req, definition) => {
   try {
     return compile(definition, { knownKeys: chavesDoVocabulario() });
   } catch (e) {
-    return req.reject(ruleDefinitionInvalid(e.detail || e.message));
+    return req.reject(ruleDefinitionInvalid(detalheTraduzido(e)));
   }
 };
 

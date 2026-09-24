@@ -38,10 +38,20 @@
  */
 
 /** Erro tipado; `code` segue o contrato snake_case (docs/api/00_Contrato_de_Erro.md). */
-function invalidDefinition(detail) {
+function invalidDefinition(detail, reason, params, nodePath) {
   const err = new Error(`definição de regra inválida: ${detail}`);
   err.code = 'rule_definition_invalid';
+  // O `detail` literal CONTINUA sendo a string de sempre: `content-packs`, o
+  // gerador do manifesto e os casos do DSL a leem como texto, e trocá-la por
+  // um objeto quebraria os três sem nada ficar vermelho aqui.
   err.detail = detail;
+  // O que é NOVO: a razão como chave de bundle, os valores que ela interpola
+  // e o caminho do nó em campo próprio. Quem traduz é a camada que conhece o
+  // locale — este módulo não importa nada (TC-CTD-2 lê o require.cache e é a
+  // sede dessa afirmação).
+  if (reason) { err.reason = reason; }
+  if (params) { err.params = params; }
+  if (nodePath) { err.nodePath = nodePath; }
   return err;
 }
 
@@ -80,10 +90,10 @@ const OPERATOR_NAMES = Object.keys(OPERATORS);
 function parseList(value) {
   const raw = Array.isArray(value) ? value : (() => {
     try { return JSON.parse(String(value)); }
-    catch { throw invalidDefinition(`IN_LIST espera array ou JSON de array, recebido '${String(value).slice(0, 40)}'`); }
+    catch { throw invalidDefinition(`IN_LIST espera array ou JSON de array, recebido '${String(value).slice(0, 40)}'`, 'detail_in_list_not_array', { received: String(value).slice(0, 40) }); }
   })();
   if (!Array.isArray(raw) || raw.length === 0) {
-    throw invalidDefinition('IN_LIST espera array não-vazio');
+    throw invalidDefinition('IN_LIST espera array não-vazio', 'detail_in_list_empty');
   }
   return raw.map(norm);
 }
@@ -359,29 +369,29 @@ function vocabularioDe(opts) {
 function assertShape(node, path, depth, state) {
   state.nodes += 1;
   if (state.nodes > MAX_WHEN_NODES) {
-    throw invalidDefinition(`${path}: árvore excede MAX_WHEN_NODES (${MAX_WHEN_NODES})`);
+    throw invalidDefinition(`${path}: árvore excede MAX_WHEN_NODES (${MAX_WHEN_NODES})`, 'detail_when_nodes_exceeded', { max: MAX_WHEN_NODES }, path);
   }
   if (depth > MAX_WHEN_DEPTH) {
-    throw invalidDefinition(`${path}: profundidade excede MAX_WHEN_DEPTH (${MAX_WHEN_DEPTH})`);
+    throw invalidDefinition(`${path}: profundidade excede MAX_WHEN_DEPTH (${MAX_WHEN_DEPTH})`, 'detail_when_depth_exceeded', { max: MAX_WHEN_DEPTH }, path);
   }
   if (node === null || node === undefined) {
-    throw invalidDefinition(`${path}: nó nulo`);
+    throw invalidDefinition(`${path}: nó nulo`, 'detail_when_node_null', {}, path);
   }
   if (typeof node !== 'object' || Array.isArray(node)) {
-    throw invalidDefinition(`${path}: esperado objeto`);
+    throw invalidDefinition(`${path}: esperado objeto`, 'detail_when_node_not_object', {}, path);
   }
 
   const composicoes = ['all', 'any', 'not'].filter((k) => node[k] !== undefined);
   const ehFolha = node.field !== undefined || node.op !== undefined;
 
   if (composicoes.length > 1) {
-    throw invalidDefinition(`${path}: exatamente uma composição por nó (encontradas: ${composicoes.join('+')})`);
+    throw invalidDefinition(`${path}: exatamente uma composição por nó (encontradas: ${composicoes.join('+')})`, 'detail_when_multiple_compositions', { found: composicoes.join('+') }, path);
   }
   if (composicoes.length === 1 && ehFolha) {
-    throw invalidDefinition(`${path}: composição e folha no mesmo nó`);
+    throw invalidDefinition(`${path}: composição e folha no mesmo nó`, 'detail_when_composition_and_leaf', {}, path);
   }
   if (composicoes.length === 0 && !ehFolha) {
-    throw invalidDefinition(`${path}: nem composição (all/any/not) nem folha (field/op)`);
+    throw invalidDefinition(`${path}: nem composição (all/any/not) nem folha (field/op)`, 'detail_when_neither_composition_nor_leaf', {}, path);
   }
 
   if (composicoes.length === 1) {
@@ -391,10 +401,10 @@ function assertShape(node, path, depth, state) {
       return;
     }
     if (!Array.isArray(node[k])) {
-      throw invalidDefinition(`${path}.${k}: espera array`);
+      throw invalidDefinition(`${path}.${k}: espera array`, 'detail_when_composition_not_array', {}, `${path}.${k}`);
     }
     if (node[k].length === 0) {
-      throw invalidDefinition(`${path}.${k}: array vazio`);
+      throw invalidDefinition(`${path}.${k}: array vazio`, 'detail_when_composition_empty', {}, `${path}.${k}`);
     }
     node[k].forEach((filho, i) => assertShape(filho, `${path}.${k}[${i}]`, depth + 1, state));
     return;
@@ -403,10 +413,10 @@ function assertShape(node, path, depth, state) {
   // ── Folha ──
   const { field, op, value, valueField } = node;
   if (typeof field !== 'string' || !field.trim()) {
-    throw invalidDefinition(`${path}: 'field' é obrigatório`);
+    throw invalidDefinition(`${path}: 'field' é obrigatório`, 'detail_when_field_required', {}, path);
   }
   if (field.length > MAX_FIELD_NAME_LEN) {
-    throw invalidDefinition(`${path}: 'field' excede ${MAX_FIELD_NAME_LEN} caracteres`);
+    throw invalidDefinition(`${path}: 'field' excede ${MAX_FIELD_NAME_LEN} caracteres`, 'detail_when_field_too_long', { max: MAX_FIELD_NAME_LEN }, path);
   }
   // PERTENCIMENTO AO VOCABULÁRIO (ADR-0034), na FOLHA — não só no `groupBy`.
   // `field` é resolvido por lookup PLANO no evento normalizado: chave que não
@@ -416,49 +426,49 @@ function assertShape(node, path, depth, state) {
   // detecção. Vale sobretudo para regra PORTADA de outro motor, onde um `field`
   // do vocabulário de origem esquecido na tradução tem exatamente esse desfecho.
   if (state.knownKeys && !state.knownKeys.has(field)) {
-    throw invalidDefinition(`${path}: '${field}' não existe no vocabulário avaliável`);
+    throw invalidDefinition(`${path}: '${field}' não existe no vocabulário avaliável`, 'detail_field_not_in_vocabulary', { field: field }, path);
   }
   if (typeof op !== 'string' || !WHEN_OPS.has(op)) {
-    throw invalidDefinition(`${path}: operador '${op}' fora do dialeto (aceitos: ${[...WHEN_OPS].join(', ')})`);
+    throw invalidDefinition(`${path}: operador '${op}' fora do dialeto (aceitos: ${[...WHEN_OPS].join(', ')})`, 'detail_when_operator_unknown', { op: op, accepted: [...WHEN_OPS].join(', ') }, path);
   }
   const temValue = value !== undefined && value !== null;
   const temValueField = valueField !== undefined && valueField !== null;
   if (temValue && temValueField) {
-    throw invalidDefinition(`${path}: 'value' e 'valueField' no mesmo nó — escolha um`);
+    throw invalidDefinition(`${path}: 'value' e 'valueField' no mesmo nó — escolha um`, 'detail_definition_value_and_value_field', {}, path);
   }
   if (temValueField) {
     if (typeof valueField !== 'string' || !valueField.trim()) {
-      throw invalidDefinition(`${path}: 'valueField' deve ser string não-vazia`);
+      throw invalidDefinition(`${path}: 'valueField' deve ser string não-vazia`, 'detail_definition_value_field_not_string', {}, path);
     }
     if (valueField.length > MAX_FIELD_NAME_LEN) {
-      throw invalidDefinition(`${path}: 'valueField' excede ${MAX_FIELD_NAME_LEN} caracteres`);
+      throw invalidDefinition(`${path}: 'valueField' excede ${MAX_FIELD_NAME_LEN} caracteres`, 'detail_definition_value_field_too_long', { max: MAX_FIELD_NAME_LEN }, path);
     }
     if (!VALUE_FIELD_SUPPORTED_OPS.has(op)) {
-      throw invalidDefinition(`${path}: operador '${op}' não suporta 'valueField' (aceitos: ${[...VALUE_FIELD_SUPPORTED_OPS].join(', ')})`);
+      throw invalidDefinition(`${path}: operador '${op}' não suporta 'valueField' (aceitos: ${[...VALUE_FIELD_SUPPORTED_OPS].join(', ')})`, 'detail_definition_value_field_operator_unsupported', { op: op, accepted: [...VALUE_FIELD_SUPPORTED_OPS].join(', ') }, path);
     }
     // O OUTRO lado da comparação campo-a-campo também é uma chave do evento:
     // esquecê-lo no gate deixaria metade da folha sem vocabulário conferido, e
     // `campo == inexistente` nunca casa — a mesma falha silenciosa.
     if (state.knownKeys && !state.knownKeys.has(valueField)) {
-      throw invalidDefinition(`${path}: 'valueField' '${valueField}' não existe no vocabulário avaliável`);
+      throw invalidDefinition(`${path}: 'valueField' '${valueField}' não existe no vocabulário avaliável`, 'detail_definition_value_field_unknown', { field: valueField }, path);
     }
   } else if (!NO_VALUE_OPS.has(op) && !temValue) {
-    throw invalidDefinition(`${path}: operador '${op}' exige 'value' (ou 'valueField', quando suportado)`);
+    throw invalidDefinition(`${path}: operador '${op}' exige 'value' (ou 'valueField', quando suportado)`, 'detail_definition_value_required', { op: op }, path);
   }
   if (LIST_VALUE_OPS.has(op)) {
     if (!Array.isArray(value) || value.length === 0) {
-      throw invalidDefinition(`${path}: operador '${op}' exige 'value' como array não-vazio`);
+      throw invalidDefinition(`${path}: operador '${op}' exige 'value' como array não-vazio`, 'detail_definition_value_not_array', { op: op }, path);
     }
   }
   if (op === 'regex' || op === 'notRegex') {
     let pattern = coerceStr(value);
     if (pattern.length > MAX_REGEX_LEN) {
-      throw invalidDefinition(`${path}: padrão regex excede ${MAX_REGEX_LEN} caracteres`);
+      throw invalidDefinition(`${path}: padrão regex excede ${MAX_REGEX_LEN} caracteres`, 'detail_definition_regex_too_long', { max: MAX_REGEX_LEN }, path);
     }
     let flags = '';
     if (pattern.startsWith('(?i)')) { flags = 'i'; pattern = pattern.slice(4); }
     try { new RegExp(pattern, flags); }
-    catch (e) { throw invalidDefinition(`${path}: regex inválida (${e.message})`); }
+    catch (e) { throw invalidDefinition(`${path}: regex inválida (${e.message})`, 'detail_definition_regex_invalid', { reason: e.message }, path); }
   }
 }
 
@@ -490,65 +500,65 @@ const {
 function assertAggregateShape(def, opts = {}) {
   const agg = def.aggregate;
   if (!agg || typeof agg !== 'object' || Array.isArray(agg)) {
-    throw invalidDefinition("'aggregate' esperado objeto");
+    throw invalidDefinition("'aggregate' esperado objeto", 'detail_aggregate_not_object');
   }
   // Regra de agregação SEM `when` nunca conta nada — na origem isso era silêncio
   // total (a regra existia, publicava e jamais disparava). Aqui é recusa.
   if (def.when === undefined) {
-    throw invalidDefinition("regra de agregação exige 'when' — sem ele nenhum evento é contado");
+    throw invalidDefinition("regra de agregação exige 'when' — sem ele nenhum evento é contado", 'detail_aggregate_when_required');
   }
   if (def.field !== undefined || def.operator !== undefined) {
-    throw invalidDefinition("'aggregate' e 'field'/'operator' no mesmo snapshot — um modo por definição");
+    throw invalidDefinition("'aggregate' e 'field'/'operator' no mesmo snapshot — um modo por definição", 'detail_aggregate_mode_conflict');
   }
 
   if (parseWindow(agg.window) === null) {
-    throw invalidDefinition(`aggregate.window: esperado '<n>m' ou '<n>h' com teto de ${MAX_WINDOW_MINUTES} minutos, recebido ${JSON.stringify(agg.window)}`);
+    throw invalidDefinition(`aggregate.window: esperado '<n>m' ou '<n>h' com teto de ${MAX_WINDOW_MINUTES} minutos, recebido ${JSON.stringify(agg.window)}`, 'detail_aggregate_window_invalid', { max: MAX_WINDOW_MINUTES, received: JSON.stringify(agg.window) }, 'aggregate.window');
   }
 
   if (!Array.isArray(agg.groupBy) || agg.groupBy.length === 0) {
-    throw invalidDefinition("aggregate.groupBy: esperado array não-vazio de chaves do vocabulário");
+    throw invalidDefinition("aggregate.groupBy: esperado array não-vazio de chaves do vocabulário", 'detail_aggregate_group_by_not_array', {}, 'aggregate.groupBy');
   }
   const conhecidas = vocabularioDe(opts);
   agg.groupBy.forEach((chave, i) => {
     if (typeof chave !== 'string' || !chave.trim()) {
-      throw invalidDefinition(`aggregate.groupBy[${i}]: esperado chave não-vazia`);
+      throw invalidDefinition(`aggregate.groupBy[${i}]: esperado chave não-vazia`, 'detail_aggregate_group_by_key_empty', {}, `aggregate.groupBy[${i}]`);
     }
     if (chave.includes('.')) {
-      throw invalidDefinition(`aggregate.groupBy[${i}]: '${chave}' tem ponto — o vocabulário é de chaves planas`);
+      throw invalidDefinition(`aggregate.groupBy[${i}]: '${chave}' tem ponto — o vocabulário é de chaves planas`, 'detail_aggregate_key_dotted', { field: chave }, `aggregate.groupBy[${i}]`);
     }
     if (conhecidas && !conhecidas.has(chave)) {
-      throw invalidDefinition(`aggregate.groupBy[${i}]: '${chave}' não existe no vocabulário avaliável`);
+      throw invalidDefinition(`aggregate.groupBy[${i}]: '${chave}' não existe no vocabulário avaliável`, 'detail_field_not_in_vocabulary', { field: chave }, `aggregate.groupBy[${i}]`);
     }
   });
 
   const metric = agg.metric ?? 'count';
   if (!AGGREGATE_METRICS.includes(metric)) {
-    throw invalidDefinition(`aggregate.metric: '${metric}' fora do conjunto (aceitos: ${AGGREGATE_METRICS.join(', ')})`);
+    throw invalidDefinition(`aggregate.metric: '${metric}' fora do conjunto (aceitos: ${AGGREGATE_METRICS.join(', ')})`, 'detail_aggregate_metric_unknown', { metric: metric, accepted: AGGREGATE_METRICS.join(', ') }, 'aggregate.metric');
   }
   if (metric === 'distinctCount') {
     const campo = agg.distinctField;
     if (typeof campo !== 'string' || !campo.trim()) {
-      throw invalidDefinition("aggregate.distinctField: obrigatório quando metric é 'distinctCount'");
+      throw invalidDefinition("aggregate.distinctField: obrigatório quando metric é 'distinctCount'", 'detail_aggregate_distinct_field_required', {}, 'aggregate.distinctField');
     }
     if (agg.groupBy.includes(campo)) {
-      throw invalidDefinition(`aggregate.distinctField: '${campo}' também está no groupBy — contar distintos do que já agrupa dá sempre 1`);
+      throw invalidDefinition(`aggregate.distinctField: '${campo}' também está no groupBy — contar distintos do que já agrupa dá sempre 1`, 'detail_aggregate_distinct_field_in_group_by', { field: campo }, 'aggregate.distinctField');
     }
     if (conhecidas && !conhecidas.has(campo)) {
-      throw invalidDefinition(`aggregate.distinctField: '${campo}' não existe no vocabulário avaliável`);
+      throw invalidDefinition(`aggregate.distinctField: '${campo}' não existe no vocabulário avaliável`, 'detail_field_not_in_vocabulary', { field: campo }, 'aggregate.distinctField');
     }
   } else if (agg.distinctField !== undefined) {
-    throw invalidDefinition("aggregate.distinctField: só faz sentido com metric 'distinctCount'");
+    throw invalidDefinition("aggregate.distinctField: só faz sentido com metric 'distinctCount'", 'detail_aggregate_distinct_field_not_applicable', {}, 'aggregate.distinctField');
   }
 
   const th = agg.threshold;
   if (!th || typeof th !== 'object' || Array.isArray(th)) {
-    throw invalidDefinition("aggregate.threshold: esperado objeto { op, value }");
+    throw invalidDefinition("aggregate.threshold: esperado objeto { op, value }", 'detail_aggregate_threshold_not_object', {}, 'aggregate.threshold');
   }
   if (!THRESHOLD_OPS.includes(th.op)) {
-    throw invalidDefinition(`aggregate.threshold.op: '${th.op}' fora do conjunto (aceitos: ${THRESHOLD_OPS.join(', ')})`);
+    throw invalidDefinition(`aggregate.threshold.op: '${th.op}' fora do conjunto (aceitos: ${THRESHOLD_OPS.join(', ')})`, 'detail_aggregate_threshold_op_unknown', { op: th.op, accepted: THRESHOLD_OPS.join(', ') }, 'aggregate.threshold.op');
   }
   if (!Number.isInteger(th.value) || th.value <= 0) {
-    throw invalidDefinition(`aggregate.threshold.value: esperado inteiro positivo, recebido ${JSON.stringify(th.value)}`);
+    throw invalidDefinition(`aggregate.threshold.value: esperado inteiro positivo, recebido ${JSON.stringify(th.value)}`, 'detail_aggregate_threshold_value_invalid', { received: JSON.stringify(th.value) }, 'aggregate.threshold.value');
   }
 }
 
@@ -584,10 +594,10 @@ function compile(definition, opts = {}) {
   let def = definition;
   if (typeof def === 'string') {
     try { def = JSON.parse(def); }
-    catch { throw invalidDefinition('JSON malformado'); }
+    catch { throw invalidDefinition('JSON malformado', 'detail_definition_json_malformed'); }
   }
   if (!def || typeof def !== 'object' || Array.isArray(def)) {
-    throw invalidDefinition('esperado objeto');
+    throw invalidDefinition('esperado objeto', 'detail_definition_not_object');
   }
 
   // ── MODO AGREGAÇÃO (ADR-0035) ──
@@ -621,7 +631,7 @@ function compile(definition, opts = {}) {
   // ── MODO ÁRVORE (ADR-0033) ──
   if (def.when !== undefined) {
     if (def.field !== undefined || def.operator !== undefined) {
-      throw invalidDefinition("'when' e 'field'/'operator' no mesmo snapshot — um modo por definição");
+      throw invalidDefinition("'when' e 'field'/'operator' no mesmo snapshot — um modo por definição", 'detail_definition_when_with_field_operator');
     }
     assertShape(def.when, 'when', 1, { nodes: 0, knownKeys: vocabularioDe(opts) });
     const when = def.when;
@@ -639,24 +649,24 @@ function compile(definition, opts = {}) {
   // ── MODO V1 (congelado) ──
   const { field, operator, value } = def;
   if (!field || typeof field !== 'string' || !field.trim()) {
-    throw invalidDefinition("'field' é obrigatório");
+    throw invalidDefinition("'field' é obrigatório", 'detail_definition_field_required');
   }
   // A MESMA recusa da folha da árvore (`assertShape`): chave que não existe no
   // vocabulário nunca casa, e a regra v1 instalaria muda. Só com `knownKeys` —
   // a classificação compila o snapshot sem vocabulário, e não muda.
   const conhecidasV1 = vocabularioDe(opts);
   if (conhecidasV1 && !conhecidasV1.has(field)) {
-    throw invalidDefinition(`'${field}' não existe no vocabulário avaliável`);
+    throw invalidDefinition(`'${field}' não existe no vocabulário avaliável`, 'detail_field_not_in_vocabulary', { field: field });
   }
   if (!Object.prototype.hasOwnProperty.call(OPERATORS, operator)) {
-    throw invalidDefinition(`operador '${operator}' fora do registry (aceitos: ${OPERATOR_NAMES.join(', ')})`);
+    throw invalidDefinition(`operador '${operator}' fora do registry (aceitos: ${OPERATOR_NAMES.join(', ')})`, 'detail_definition_operator_unknown', { op: String(operator), accepted: OPERATOR_NAMES.join(', ') });
   }
 
   const op = OPERATORS[operator];
   const spec = {};
   if (op.needsValue) {
     if (value === undefined || value === null || String(value).trim() === '') {
-      throw invalidDefinition(`operador '${operator}' exige 'value'`);
+      throw invalidDefinition(`operador '${operator}' exige 'value'`, 'detail_definition_operator_needs_value', { op: operator });
     }
     if (operator === 'IN_LIST') spec.list = parseList(value);
     else spec.text = norm(value);
@@ -740,7 +750,7 @@ function explain(definition, event, opts = {}) {
   // sobre uma árvore que o motor recusaria.
   const predicate = compile(definition, opts);
   if (predicate.field !== null) {
-    throw invalidDefinition("explain: só o modo árvore/agregação tem nós — regra simples é condição única");
+    throw invalidDefinition("explain: só o modo árvore/agregação tem nós — regra simples é condição única", 'detail_explain_simple_rule_no_nodes');
   }
 
   let def = definition;

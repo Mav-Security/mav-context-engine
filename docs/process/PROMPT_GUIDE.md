@@ -219,17 +219,22 @@ Cada ETAPA termina com um bloco de validação em duas camadas:
 
 **Sessão autenticada no DEV — obrigatória quando há credencial, sem pedir.** Havendo na conversa credencial de **usuário temporário de DEV**, informada pelo operador agora ou antes, o executor **abre a sessão e exercita o artefato deployado** como parte da validação de runtime, sem perguntar se deve. O mesmo vale quando o operador pede a verificação com outras palavras. A receita executável é a skill [`/sessao-dev`](../../.claude/skills/sessao-dev/SKILL.md); esta seção diz **quando** ela se aplica e **o que** ela tem de provar.
 
-O degrau importa porque são três, e só o terceiro fala do produto:
+O degrau importa porque são quatro, e só os dois últimos falam do produto no ar:
 
 | Degrau | O que exercita | O que ainda não prova |
 |---|---|---|
 | Bancada com dublês | O código do working tree | Que o deployado é esse código; que o servidor concorda |
 | Sonda no contêiner | O servidor deployado, com autenticação **simulada** | Autorização real; que o artefato servido é o esperado; o caminho do usuário |
-| **Sessão autenticada** | Rota pública, token real, autorização real, **artefato baixado de `dist/`** | **Renderização** |
+| Sessão autenticada | Rota pública, token real, autorização real, **artefato baixado de `dist/`** | Renderização |
+| **Navegador** | **Renderização e comportamento**: a página abre sem exceção, o controle existe, o clique dispara a requisição certa, o texto é o esperado, a rede mostra o que a entrega afirma | **Juízo**: legibilidade, harmonia, adequação |
 
 Com a sessão aberta, a validação inclui, no mínimo: (1) o serviço **recusa** sem token e responde com ele; (2) os dados chegam pelo **mesmo caminho da tela**, não por atalho; (3) os artefatos que o navegador baixaria são comparados com a fonte — paridade de conteúdo, bundles de idioma depois de desescapar, coluna×célula das tabelas e todo caminho de binding da view contra quem o escreve no controller.
 
-**O que a sessão NÃO fecha:** renderização. Nenhum pixel é pintado, e dizer o contrário é falso. A `DT-VALIDATION-RUNTIME-PENDING` de frontend **reduz** de "roteiro inteiro" para "confirmação visual", e o par segue sem arquivar até o operador confirmar (§7).
+**Quem executa: o agente, em ciclo.** Build, deploy e a sonda em navegador são do agente, nos dois repositórios, em ciclo build → prova → ajuste até a ETAPA fechar. A última volta roda contra o artefato **deployado**, com a pós-condição de build verde antes do deploy e o exit do build capturado antes de qualquer pipe. Build que falha por bloqueio de plataforma (login, instância parada, entitlement) é parada do §10.2, nunca pendência. **Git não entra:** commit, push, PR e merge são do operador e não são porta, dívida nem pendência (§7).
+
+**O que a sessão NÃO fecha:** renderização. **O que o navegador NÃO fecha: juízo.** Se ficou legível, bonito, no lugar certo é do olho do operador. Por isso toda ETAPA de runtime traz DOIS blocos: **Prova de máquina** (comando + output, executados pelo agente) e **Juízo do operador** (item, onde olhar, o que tem de aparecer, o que era antes). A `DT-VALIDATION-RUNTIME-PENDING` só carrega itens do segundo bloco — ou ambiente genuinamente indisponível — e o par segue sem arquivar até o operador confirmar esses itens (§7). ETAPA com bloco de juízo e sem bloco de máquina é reprovada em revisão e pela guarda `check-prompt-validacoes`: entrega de UX ainda tem controle que existe e clique que dispara.
+
+**Transição, até o ferramental de navegador existir** (`../mav-context-engine-shell/tools/navegador/`, entregável de `PLAN_CTX_FERRAMENTAL_NAVEGADOR`): o agente sobe até a sessão autenticada; os itens de **comportamento** que o navegador provaria entram na dívida marcados `aguarda degrau 4`, ao lado dos de juízo, e o operador confirma os dois tipos. Esta cláusula sai da norma no arquivamento daquele PLAN, e os itens `aguarda degrau 4` de dívidas ainda abertas passam ao agente.
 
 **Higiene da credencial, sem exceção:** a senha entra por variável de ambiente e **nunca** é escrita em arquivo, nem em log, nem em linha de comando repetida; o token pode ficar em cache no diretório de rascunho durante a bateria e é **apagado no fim**; nada disso entra no repositório. Credencial de DEV é temporária e rotacionável — o que a torna utilizável, não descartável.
 
@@ -370,11 +375,11 @@ Um PROMPT só está **concluído** quando atravessa as 3 portas, nesta ordem:
 |---|---|---|
 | **1 — Checklist verde** | Todas as validações estáticas de todas as ETAPAs verdes | Greps com resultado esperado + `node --check`/`tsc`/`cds compile` sem erros |
 | **2 — Suíte verde** | Suíte de testes do repositório verde, sem regressão vs baseline (contrato 0/42/FAIL — ver [testing.md](../standards/testing.md)) | `npm test` → exit 0; contagens anotadas na tabela de findings |
-| **3 — Runtime observado** | Pelo menos 1 ETAPA com validação runtime executada e output concreto conferido; **nenhuma `DT-VALIDATION-RUNTIME-PENDING` ativa** | Comando + output real colados na tabela de findings |
+| **3 — Runtime observado** | Pelo menos 1 ETAPA com validação runtime executada e output concreto conferido; **nenhuma `DT-VALIDATION-RUNTIME-PENDING` ativa com item de prova de máquina** (§5.4) | Comando + output real colados na tabela de findings; itens de juízo confirmados pelo operador |
 
 É a mesma trinca do [DT_GUIDE.md](DT_GUIDE.md) §4.2 (checklist verde + suíte verde + validação em runtime observada). A **sincronização de registries e o arquivamento do par (§7.2) não são uma porta**: são a consequência obrigatória pós-DoD, executada depois de as 3 portas atravessadas.
 
-**Bloqueador:** PROMPT com `DT-VALIDATION-RUNTIME-PENDING` ativa **não pode** ser movido para `docs/work/done/` até o operador confirmar o runtime e fechar a dívida.
+**Bloqueador:** PROMPT com `DT-VALIDATION-RUNTIME-PENDING` ativa **não pode** ser movido para `docs/work/done/` até o operador confirmar os itens de juízo e fechar a dívida. **O arquivamento não espera git:** commit, push e PR são do operador, fora do DoD, e nunca aparecem em nota de "parcial" nem em dívida.
 
 ### 7.1 Estrutura de pastas
 
@@ -455,7 +460,7 @@ Todo PROMPT que resolve, descarta ou cria dívidas inclui como **última etapa**
 | Paridade "X = Y" usada como premissa sem diff dos dois lados | Colar os 2 trechos com `arquivo:linha`; cláusulas, não prosa (§6.6) |
 | Guarda nova sem teste que falha quando removida | Teste discriminador / prova por mutação (§6.7) |
 | PROMPT que termina só com `node --check` + grep | Pelo menos 1 ETAPA runtime; sem ambiente → `DT-VALIDATION-RUNTIME-PENDING` bloqueia arquivamento (§5.4) |
-| "Smoke pendente (operador)" sem comando+output concreto | Cada check exige comando exato + valor esperado específico; pendência real vira `DT-VALIDATION-RUNTIME-PENDING-<NN>` completa (§5.4, §10.4) |
+| "Smoke pendente (operador)" sem comando+output concreto | Cada check exige comando exato + valor esperado específico; pendência real vira `DT-VALIDATION-RUNTIME-PENDING-<SUFIXO>-<NN>` completa (§5.4, §10.4) |
 | `and`/`or`/`not` em expression binding UI5 | `&&`/`||`/`!` (§6.8) |
 | Campo OData ambíguo ou não validado contra o schema | Nome exato, validado antes do bind (§6.8) |
 | Chaves i18n omitidas ("o modelo inventa") | Listar TODAS as chaves, todos os idiomas (§6.8) |
@@ -522,7 +527,7 @@ Interromper e devolver ao operador **somente** nestes casos:
 - **Anunciar plano de ação entre etapas** — o plano é o próprio PROMPT.
 - **Re-perguntar o que o PLAN/PROMPT já decidem** — executar, não re-decidir (§1).
 - **Registrar finding não-crítico** — linha na tabela `FINDINGS E DÍVIDA TÉCNICA` + caminho conservador + seguir (Diretiva 5).
-- **Pedir deploy ao operador** — validação runtime exigindo buildar/deployar (`mbt build`, `cf deploy`): o agente executa o deploy e valida; parada só se o próprio deploy falhar por bloqueio externo (login/credencial ausente) — aí vale a pendência do §10.4.
+- **Pedir deploy ao operador** — validação runtime exigindo buildar/deployar (`mbt build`, `cf deploy`): o agente executa o deploy e valida; parada só se o próprio deploy falhar por bloqueio externo (login/credencial ausente) — aí vale a pendência do §10.4 — nos dois repositórios, shell incluído; a sonda em navegador também é do agente (§5.4).
 - **Preencher o RELATÓRIO FINAL ou executar a última etapa (§7.2)** — fazem parte da execução, não são um novo pedido ao operador.
 
 ### 10.4 RELATÓRIO FINAL — contrato de saída
@@ -532,9 +537,9 @@ Uma única mensagem, após a última ETAPA:
 1. **Linha-resumo:** `ETAPAs 0–N+1 concluídas · F findings · D DTs novas · R DTs resolvidas` (+ etapas DEFERIDAS, se houver).
 2. **Arquivos tocados** — caminho + linhas relevantes.
 3. **Tabela `FINDINGS E DÍVIDA TÉCNICA` preenchida NO PROMPT** — o chat não é registro (§5.2).
-4. **As 3 portas do §7, com evidência real:** Porta 1 — greps/compilações verdes; Porta 2 — comando da suíte + exit code + contagens (`N passed, 0 failed`); Porta 3 — comando + output runtime observado; deploy necessário para observar (`mbt build`/`cf deploy`) é executado pelo agente, nunca motivo de pendência. Só com ambiente genuinamente indisponível (sem login/credencial/dados): `DT-VALIDATION-RUNTIME-PENDING-<NN>` com os 3 campos obrigatórios (comando exato, output esperado concreto, bloqueador — §5.4; [DT_GUIDE §6.5](DT_GUIDE.md)). A fórmula vaga "smoke runtime pendente (operador) — checks listados" é rejeitada (§5.4); o par **não** é arquivado com a DT aberta.
+4. **As 3 portas do §7, com evidência real:** Porta 1 — greps/compilações verdes; Porta 2 — comando da suíte + exit code + contagens (`N passed, 0 failed`); Porta 3 — comando + output runtime observado; deploy e sonda em navegador necessários para observar (`mbt build`/`cf deploy`/roteiro) são executados pelo agente, nunca motivo de pendência; a dívida só carrega itens de juízo (§5.4). Só com ambiente genuinamente indisponível (sem login/credencial/dados): `DT-VALIDATION-RUNTIME-PENDING-<SUFIXO>-<NN>` com os 3 campos obrigatórios (comando exato, output esperado concreto, bloqueador — §5.4; [DT_GUIDE §6.5](DT_GUIDE.md)). A fórmula vaga "smoke runtime pendente (operador) — checks listados" é rejeitada (§5.4); o par **não** é arquivado com a DT aberta.
 5. **Estado do par:** movido para `docs/work/done/` (3 portas + registries sincronizados, §7.2) ou nota `**Status (AAAA-MM-DD):** parcial — <o que falta>` com gatilho.
-6. **Git: nada executado, nada sugerido como próximo passo do agente** — commit/branch/PR são do operador (§5.2, §7.2).
+6. **Git: nada executado, nada sugerido como próximo passo do agente** — commit/branch/PR são do operador (§5.2, §7.2) — e git nunca é o que falta para arquivar.
 
 ---
 

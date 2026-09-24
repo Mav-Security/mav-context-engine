@@ -129,6 +129,33 @@ function mutacoesDeclaradas(markdown) {
   return out;
 }
 
+/**
+ * (e) — cada bloco `**Runtime**` que traz `*Juízo do operador` também traz
+ * `*Prova de máquina`? Sem o segundo, a ETAPA devolve ao operador o que a
+ * máquina prova, e a entrega inteira volta a fechar pela palavra dele.
+ * `n/a (only static)` não é bloco de runtime e não conta.
+ */
+function juizosDe(markdown) {
+  const linhas = String(markdown).split('\n');
+  const blocos = [];
+  let atual = null;
+  linhas.forEach((l, i) => {
+    // `**Runtime**`, `**Runtime:** n/a` e `**Runtime (obrigatória):**` abrem
+    // bloco; o `only static` fecha sem abrir.
+    if (/^\*\*Runtime\b/.test(l)) {
+      if (atual) { blocos.push(atual); }
+      atual = /only static/.test(l) ? null : { linha: i + 1, temMaquina: false, temJuizo: false };
+      return;
+    }
+    if (!atual) { return; }
+    if (/^\*Prova de máquina/.test(l)) { atual.temMaquina = true; }
+    if (/^\*Juízo do operador/.test(l)) { atual.temJuizo = true; }
+    if (/^---\s*$/.test(l) || /^## /.test(l)) { blocos.push(atual); atual = null; }
+  });
+  if (atual) { blocos.push(atual); }
+  return blocos.filter((b) => b.temJuizo);
+}
+
 function coletar(raiz) {
   const prompts = [];
   for (const rel of listar(raiz)) {
@@ -138,6 +165,7 @@ function coletar(raiz) {
       validacoes: validacoesDe(md),
       enumeracoes: mutacoesDe(md),
       declaradas: mutacoesDeclaradas(md),
+      juizos: juizosDe(md),
       linhas: md.split('\n').length,
     });
   }
@@ -178,6 +206,13 @@ function verificar(m) {
       problemas.push(problema(p.rel, e.linha,
         `a linha promete ${e.total} mutações e enumera ${e.ids.length} id(s) \`M-*\``,
         'enumere cada mutação com id, ou corrija o total — número sem enumeração não é prova'));
+    }
+    // (e) bloco de juízo do operador sem bloco de prova de máquina.
+    for (const j of p.juizos || []) {
+      if (j.temMaquina) { continue; }
+      problemas.push(problema(p.rel, j.linha,
+        'bloco `Runtime` com juízo do operador e sem prova de máquina',
+        'entrega de UX ainda tem controle que existe e clique que dispara — escreva o bloco *Prova de máquina* (PROMPT_GUIDE §5.4)'));
     }
   }
   return problemas;
@@ -278,10 +313,25 @@ const guarda = criarGuarda({
       modelo: { prompts: [PROMPT({ enumeracoes: [{ linha: 9, total: 2, ids: ['M-1', 'M-2'] }] })] },
       espera: 'limpo',
     },
+    {
+      nome: '(e) juízo do operador sem prova de máquina é acusado',
+      modelo: { prompts: [PROMPT({ juizos: [{ linha: 30, temMaquina: false, temJuizo: true }] })] },
+      espera: 'acusa',
+    },
+    {
+      nome: 'controle: juízo com prova de máquina passa',
+      modelo: { prompts: [PROMPT({ juizos: [{ linha: 30, temMaquina: true, temJuizo: true }] })] },
+      espera: 'limpo',
+    },
+    {
+      nome: 'controle: bloco só de máquina, sem juízo, passa',
+      modelo: { prompts: [PROMPT({ juizos: [] })] },
+      espera: 'limpo',
+    },
   ],
 });
 
-module.exports = { verificar, validacoesDe, mutacoesDe, mutacoesDeclaradas, pisoAgregado, reexecutar, coletar };
+module.exports = { verificar, validacoesDe, mutacoesDe, mutacoesDeclaradas, juizosDe, pisoAgregado, reexecutar, coletar };
 
 if (require.main === module) {
   if (process.argv.includes('--self-test')) { process.exit(guarda.selfTest() ? 0 : 1); }

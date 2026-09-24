@@ -26,12 +26,15 @@
  * O resumo é TEXTO DE CONTEÚDO do produto: allowlist `{pt, en}` com fallback
  * deliberado (`./i18n-content`), o mesmo regime do catálogo de atributos.
  *
- * Depende somente de `./rule-evaluator` e `./i18n-content` — sem @sap/cds, sem
- * normalizador, sem persistência: carregável por `require` direto em unit.
+ * Depende de `./rule-evaluator`, `./i18n-content` e `./rule-definition-detail`
+ * — sem normalizador e sem persistência: carregável por `require` direto em
+ * unit. O terceiro entrou quando a recusa do avaliador passou a ser traduzida:
+ * ele é quem conhece o bundle, porque o avaliador não pode conhecê-lo.
  */
 
 const { compile } = require('./rule-evaluator');
 const { resolveLocale, pickText } = require('./i18n-content');
+const { detalheTraduzido, detalheJsonMalformado } = require('./rule-definition-detail');
 
 /**
  * Um texto por operador dos DOIS dialetos (árvore minúsculo, v1 CAIXA_ALTA).
@@ -189,21 +192,24 @@ function modeOf(def) {
  */
 function describe(definition, opts = {}) {
   const locale = resolveLocale(opts.locale);
-  const invalido = (detail) => ({
-    valid: false, mode: '', errorPath: pathOf(detail), errorDetail: detail,
+  // O caminho vem do campo próprio quando o erro o carrega, e do texto quando
+  // não — `pathOf` continua valendo porque o prefixo (`when.all[0]`) é o mesmo
+  // em qualquer idioma.
+  const invalido = (detail, nodePath) => ({
+    valid: false, mode: '', errorPath: nodePath || pathOf(detail), errorDetail: detail,
     summary: '', referencedFields: [],
   });
 
   let def = definition;
   if (typeof def === 'string') {
     try { def = JSON.parse(def); }
-    catch { return invalido('JSON malformado'); }
+    catch { return invalido(detalheJsonMalformado(locale)); }
   }
 
   try {
     compile(def, { knownKeys: opts.knownKeys });   // a MESMA recusa das portas de escrita
   } catch (e) {
-    return invalido(e.detail || e.message);
+    return invalido(detalheTraduzido(e, locale), e.nodePath);
   }
 
   return {

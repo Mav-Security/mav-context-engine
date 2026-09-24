@@ -363,6 +363,23 @@ caso('TC-GRD-P3: só a linha de TABELA de mutação cobra caso nomeado', () => {
   assert.strictEqual(daProsa.length, 0, 'linha de prosa que cita a mutação virou declaração');
 });
 
+caso('TC-GRD-P6: `juizosDe` só devolve bloco de juízo, e diz se a prova de máquina o acompanha', () => {
+  // As três formas de abrir bloco de runtime, e o `only static` que não abre.
+  const soEstatico = prompts.juizosDe('**Runtime:** n/a (only static) — docs.\n\n*Juízo do operador — x:*\n- [ ] tela\n');
+  assert.strictEqual(soEstatico.length, 0, '`only static` abriu bloco e um juízo solto foi contado');
+
+  const completo = prompts.juizosDe('**Runtime** (os dois blocos):\n\n*Prova de máquina — o agente executa:*\n- [ ] build → 0\n\n*Juízo do operador — só o que é gosto:*\n- [ ] tela: x (antes: y)\n\n---\n');
+  assert.strictEqual(completo.length, 1);
+  assert.strictEqual(completo[0].temMaquina, true, 'bloco com as duas listas foi lido como sem máquina');
+
+  const soJuizo = prompts.juizosDe('**Runtime (obrigatória):**\n\n*Juízo do operador — só o que é gosto:*\n- [ ] tela: x\n\n## ETAPA 9\n');
+  assert.strictEqual(soJuizo.length, 1);
+  assert.strictEqual(soJuizo[0].temMaquina, false, 'juízo sem máquina passou como completo — é o caso que a regra (e) existe para acusar');
+
+  const soMaquina = prompts.juizosDe('**Runtime:**\n\n*Prova de máquina:*\n- [ ] suíte → 0 fail\n\n---\n');
+  assert.strictEqual(soMaquina.length, 0, 'bloco só de máquina não é juízo e não pode ser devolvido');
+});
+
 caso('TC-GRD-P4: `reexecutar` confere o grep declarado contra a árvore de hoje', () => {
   // Fixture de execução: documentos arquivados preservam a medição histórica
   // e não são contrato de contagem da árvore atual (testing.md §6).
