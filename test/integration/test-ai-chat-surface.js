@@ -405,6 +405,29 @@ function contextoDoPrompt(template) {
     assert.strictEqual(r1.outcome, 'OK');
     assert.strictEqual(r1.replayed, false);
     assert.ok(String(r1.content).includes('2 achados'), 'o texto do modelo não chegou ao resultado');
+
+    // ── A LÍNGUA CHEGA AO PAYLOAD DE CADA GERAÇÃO ────────────────────────────
+    // Medido em 2026-09-28: a instrução de língua só no bloco `# system` saía
+    // fora do idioma em 4–5 de 5 amostras, e na CONVERSA é pior — o histórico
+    // reapresenta as respostas anteriores verbatim, então a primeira em inglês
+    // vira exemplo em inglês colado antes de cada pergunta nova. A guarda
+    // `check-prompt-idioma` cobra a linha no arquivo do prompt; ela NÃO alcança o
+    // call site, e é ele o outro modo de falha: `render` devolve intacto o `{x}`
+    // que não conhece e escreve a palavra `undefined` quando a chave existe com
+    // valor indefinido. Afirmar sobre o template ENVIADO pega os dois.
+    // O locale destes casos é o default do produto (`en`, ADR-0032): sem
+    // `Accept-Language`, `resolveLocale` cai nele.
+    for (const tipo of ['chat', 'title']) {
+      const gerada = chamadas.filter((c) => c.tipo === tipo);
+      assert.ok(gerada.length, `nenhuma geração do tipo '${tipo}' — a asserção mediria o vácuo`);
+      const enviado = JSON.stringify(gerada[0].template);
+      assert.ok(/WRITE THE (ANSWER|TITLE) IN: en/.test(enviado),
+        `a reafirmação da língua não chegou ao payload de '${tipo}' — o call site parou de passar \`locale\``);
+      assert.ok(!enviado.includes('{locale}'),
+        `o literal {locale} viajou ao modelo em '${tipo}': o prompt declara o placeholder e o render não recebeu o valor`);
+      assert.ok(!/\bundefined\b/.test(enviado),
+        `a palavra \`undefined\` viajou ao modelo em '${tipo}' — chave presente com valor indefinido no render`);
+    }
     // TOTAIS DO TURNO (contrato publicado no `ChatResult` — PLAN §4.1/§4.4): o
     // turno paga DUAS gerações e a régua soma as duas. Somar só a resposta
     // esconderia o custo do planner exatamente na tela criada para vigiá-lo
@@ -653,6 +676,38 @@ function contextoDoPrompt(template) {
       'o intruso escreveu no transcript alheio');
     assert.ok(!(await conversasDe(INTRUSO)).some((c) => c.ID === conversa),
       'a conversa de outro dono apareceu como sendo do intruso');
+
+    // ── A OUTRA porta lateral: o id é do PRÓPRIO dono, a pergunta é OUTRA ────
+    // Medido no vivo em 2026-09-28: sem conferir a pergunta, o fast-path devolvia
+    // a resposta do turno ANTERIOR para a pergunta nova — `replayed: true`, `seq`
+    // inalterado, custo zero — e nada no envelope denunciava. Num produto de
+    // conformidade é a pior saída possível: resposta plausível para a pergunta
+    // errada. Recusar é a única saída, porque a UNIQUE global `[clientTurnId]`
+    // impede gravar um segundo turno com a mesma chave.
+    const chamadasAntesDaDivergente = chamadas.length;
+    let daDivergente = null;
+    const eDivergente = await falha(eu((tx) => tx.send('chat', {
+      conversation: conversa, message: 'uma pergunta COMPLETAMENTE diferente', clientTurnId: TURNO_2,
+    })).then((r) => { daDivergente = r; }));
+    assert.ok(!daDivergente,
+      `pergunta nova com id reusado teve de ser RECUSADA — voltou ${JSON.stringify(daDivergente && daDivergente.content)}`);
+    assert.strictEqual(codeDe(eDivergente), 'ai_client_turn_id_reused',
+      `a recusa tem de ser a do id reusado, e não a do id alheio — veio '${codeDe(eDivergente)}'`);
+    assert.strictEqual(chamadas.length, chamadasAntesDaDivergente,
+      'a recusa tocou o modelo — ela acontece ANTES de qualquer chamada paga');
+    assert.strictEqual((await contarMensagens(conversa)).length, 4,
+      'a recusa gravou mensagem: nada deste envio pode entrar no transcript');
+    assert.strictEqual((await contarTraces(conversa)).length, 2, 'a recusa gravou trace');
+
+    // E o retry LEGÍTIMO continua funcionando depois disso: mesma pergunta,
+    // mesmo id ⇒ replay. A conferência não pode ter matado a idempotência.
+    const retryAindaVale = await eu((tx) => tx.send('chat', {
+      conversation: conversa, message: P2, clientTurnId: TURNO_2,
+    }));
+    assert.strictEqual(retryAindaVale.replayed, true,
+      'a conferência da pergunta matou o retry legítimo — a idempotência virou decorativa');
+    assert.strictEqual(retryAindaVale.content, r2.content);
+    assert.strictEqual(chamadas.length, chamadasAntesDaDivergente, 'o retry legítimo tocou o modelo');
   });
 
   // ═══════════════════════════════════════════════════════════════════════════

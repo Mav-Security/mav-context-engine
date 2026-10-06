@@ -55,3 +55,5 @@ QUESTION:
 {question}
 
 Write the title.
+
+WRITE THE TITLE IN: {locale} ('pt' = Brazilian Portuguese, 'en' = English)

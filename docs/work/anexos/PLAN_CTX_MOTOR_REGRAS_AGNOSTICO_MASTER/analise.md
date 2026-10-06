@@ -8,7 +8,7 @@ A adequação separa **motor/aplicação**, **autoria**, **adaptadores de dados*
 
 O CTX, porém, **não consegue importar indiscriminadamente o catálogo e garantir o mesmo resultado**. Compartilhar o dialeto não garante compartilhar os dados, a política de ausência, a severidade, o agrupamento ou a supressão de notificações. A interface atual expõe somente o modo simples, enquanto o backend já executa definições mais expressivas.
 
-A recomendação arquitetural e a sequência de adequação estão no [PLAN master do motor agnóstico](../../PLAN_CTX_MOTOR_REGRAS_AGNOSTICO_MASTER.md). A fonte versionada de conteúdo alimenta artefatos dos dois produtos mediante mapeamentos explícitos e provas de equivalência; esses mapeamentos não vivem no motor. O vocabulário pode crescer conforme a [ADR-0034](../../../architecture/adr/ADR-0034-vocabulario-de-avaliacao-normalizado-x-payload-cru.md).
+A recomendação arquitetural e a sequência de adequação estão no [PLAN master do motor agnóstico](../../done/PLAN_CTX_MOTOR_REGRAS_AGNOSTICO_MASTER.md). A fonte versionada de conteúdo alimenta artefatos dos dois produtos mediante mapeamentos explícitos e provas de equivalência; esses mapeamentos não vivem no motor. O vocabulário pode crescer conforme a [ADR-0034](../../../architecture/adr/ADR-0034-vocabulario-de-avaliacao-normalizado-x-payload-cru.md).
 
 Esta entrega contém análise e registros documentais. Não altera o motor, os conectores, os packs instalados nem o ambiente.
 
@@ -112,7 +112,7 @@ O roteiro registra indisponibilidade de licença CPI no ambiente de teste à ép
 
 ## 5. Adequação por responsabilidade
 
-A sequência e os aceites estão no [PLAN master](../../PLAN_CTX_MOTOR_REGRAS_AGNOSTICO_MASTER.md), em planejamento:
+A sequência e os aceites estão no [PLAN master](../../done/PLAN_CTX_MOTOR_REGRAS_AGNOSTICO_MASTER.md), em planejamento:
 
 1. **Motor e contrato de aplicação:** preservar o avaliador agnóstico, completar diagnóstico e alinhar validação/autoria/simulação; capacidades e limites servidos por metadados.
 2. **Políticas genéricas:** classificação, severidade, supressão por atributos e contexto de simulação. Não dependem da implementação de um conector particular.
@@ -126,7 +126,7 @@ O histórico normalizado não ganha informação retroativamente. Reavaliação 
 
 ## 6. Esforço por responsabilidade
 
-A estimativa vigente é a do [master, seção 8](../../PLAN_CTX_MOTOR_REGRAS_AGNOSTICO_MASTER.md#8-ordem-de-execução-e-agrupamento): **10–16 dias-pessoa** para contrato/políticas/simulação do motor e aplicação; **26–43 dias-pessoa** para o portfólio com autoria, extensão e um recorte comprovado de conteúdo. Inclui testes e documentação; são faixas de planejamento, não cronograma garantido.
+A estimativa vigente é a do [master, seção 8](../../done/PLAN_CTX_MOTOR_REGRAS_AGNOSTICO_MASTER.md#8-ordem-de-execução-e-agrupamento): **10–16 dias-pessoa** para contrato/políticas/simulação do motor e aplicação; **26–43 dias-pessoa** para o portfólio com autoria, extensão e um recorte comprovado de conteúdo. Inclui testes e documentação; são faixas de planejamento, não cronograma garantido.
 
 Novos leitores IAS/CPI e validações em seus ambientes são entregas posteriores de integração, não dependências para construir o motor. Disponibilidade de fonte e maturidade das amostras determinam cobertura dessa fonte, não a capacidade arquitetural do núcleo.
 

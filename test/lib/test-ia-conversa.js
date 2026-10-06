@@ -73,6 +73,9 @@
 //   M7  remover o filtro `anchorIds ⊆ CITABLE_IDS`          → TC-IAC2-26
 //   M8  remover fast-path E árbitro do turno                → TC-IAC2-25
 //   M9  remover a conferência de dono em `turnoPersistido`  → TC-IAC2-29
+//   M10 remover a conferência da PERGUNTA na chave de idempotência → TC-IAC2-25
+//       (suíte de superfície): id reusado com pergunta OUTRA devolvia a resposta
+//       anterior em silêncio, `replayed: true` e custo zero — medido no vivo
 //
 // ── 2ª bateria (as correções da revisão adversarial), medida em 2026-09-03 ──
 // 16 mutações aplicadas uma a uma, com os 4 arquivos conferidos por hash depois
@@ -1473,7 +1476,16 @@ const CAO_DE_GUARDA = setTimeout(() => {
     const traces = banco.linhas(ENT.TRACES);
     assert.deepStrictEqual(traces.map((t) => t.locale), ['pt', 'en'],
       'o idioma é atributo do TURNO — a conversa não o congela');
-    assert.ok(deChat()[1].template[0].content.includes('en'), 'o placeholder {locale} tem de chegar renderizado');
+    // A asserção anterior era VAZIA: olhava `template[0]` (o `# system`) e procurava
+    // a string 'en', que a própria legenda do prompt escreve — "('pt' = Brazilian
+    // Portuguese, 'en' = English)" — e portanto passava para QUALQUER locale.
+    // O que discrimina é a reafirmação no ÚLTIMO item do template, que é a mensagem
+    // do turno atual: é ela que fica perto de onde o modelo escreve.
+    const ultima = (i) => { const t = deChat()[i].template; return String(t[t.length - 1].content); };
+    assert.ok(ultima(0).includes('WRITE THE ANSWER IN: pt') && !ultima(0).includes('WRITE THE ANSWER IN: en'),
+      'o turno em pt não levou a língua da sessão ao fim do bloco do usuário');
+    assert.ok(ultima(1).includes('WRITE THE ANSWER IN: en') && !ultima(1).includes('WRITE THE ANSWER IN: pt'),
+      'o turno em en não levou a língua da sessão ao fim do bloco do usuário');
   });
 
   // ══ TC-IAC2-10 ══════════════════════════════════════════════════════════
@@ -2139,8 +2151,13 @@ const CAO_DE_GUARDA = setTimeout(() => {
     assert.strictEqual(banco.linhas(ENT.MESSAGES).filter((m) => m.conversation_ID === daAna.conversationId).length, antes.msgs);
     assert.strictEqual(banco.linhas(ENT.TRACES).length, antes.traces, 'o turno alheio não pode gerar trace novo');
 
-    // E o fast-path, chamado diretamente pela porta do dono errado, devolve nada.
-    const seuTurno = await chat({ message: 'reenvio da ana', scope: ESCOPO_A, clientTurnId: compartilhado });
+    // E a recusa é do dono ERRADO, não da chave: o DONO continua recebendo o
+    // replay do próprio turno. A pergunta tem de ser a MESMA — um retry reenvia o
+    // mesmo corpo, e a chave de idempotência confere a pergunta desde 2026-09-28
+    // (id reusado com pergunta OUTRA devolvia a resposta anterior em silêncio, e
+    // hoje é `ai_client_turn_id_reused`; o caso da divergência mora no
+    // TC-IAC2-25 da suíte de superfície).
+    const seuTurno = await chat({ message: 'assunto da ana', scope: ESCOPO_A, clientTurnId: compartilhado });
     assert.strictEqual(seuTurno.replayed, true, 'o DONO continua recebendo o replay do próprio turno');
     assert.strictEqual(seuTurno.content, daAna.content);
   });

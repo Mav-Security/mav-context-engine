@@ -1,8 +1,16 @@
 # PLAN — Adequação do motor de regras agnóstico e de suas extensões
 
 **TL;DR:** Completar o motor de regras do CTX como capacidade independente de origem, com autoria e simulação completas, e estabelecer adaptadores adicionáveis sem alterar consumidores. Reaproveitar contratos e casos do SENTINEL, preservando persistência, versionamento e isolamento do CTX.
-**Status:** Planejado *(aprovado pelo operador em 2026-09-16, com os requisitos de front-end da §9; ADR-0039 aceita no mesmo ato)*
-**Dependências:** [ADR-0039, proposta de fronteira](../architecture/adr/ADR-0039-motor-agnostico-e-adaptadores-de-eventos.md); [ADR-0033](../architecture/adr/ADR-0033-representacao-da-definicao-de-regra-colunas-x-arvore.md), [ADR-0034](../architecture/adr/ADR-0034-vocabulario-de-avaliacao-normalizado-x-payload-cru.md), [ADR-0035](../architecture/adr/ADR-0035-agregacao-janela-tumbling-e-estado-persistido.md), [ADR-0036](../architecture/adr/ADR-0036-contagem-exactly-once-livro-de-contribuicoes.md) e [PLAN master do produto](PLAN_CTX_MASTER.md).
+**Status:** Executado *(planejado e aprovado pelo operador em 2026-09-16, com os requisitos de front-end da §9 e a ADR-0039 aceita no mesmo ato; as cinco entregas executaram entre 2026-09-16 e 2026-09-24; master fechado em 2026-09-25)*
+
+> ## ✅ EXECUTADO E VALIDADO EM RUNTIME — 2026-09-25 (nota de fecho)
+>
+> **Entregue e provado.** O motor de regras do CTX passou a ser capacidade independente de origem, com autoria e simulação completas e adaptadores adicionáveis sem alterar consumidores — os quatro objetivos verificáveis da §1.3, cada um com a entrega que o provou: (1) regra composta com agregação e supressão por atributos criada, simulada, publicada e executada pelo mesmo contrato — E1 serviu o contrato e o diagnóstico, E2 a política efetiva, a supressão com ciclo de vida e a simulação nos dois contextos, E3 a autoria nos dois apps; (2) produtores com o mesmo contrato obtêm a mesma avaliação — E1, `TC-MRA-01/02` em `test/lib/test-rule-contrato.js`; (3) adaptador sintético entra por arquivos próprios — E4, `TC-MRA-13` executando os consumidores reais contra uma origem sintética, com golden de 85 registros byte a byte; (4) conteúdo do SENTINEL aceito, adaptado ou declarado incompatível por motivo — E5, manifesto com cinco status e classe de motivo, paridade provada pelo lint. **Tamanho da prova:** backend `npm test` em 79 suítes com 0 falhas; bancada do shell em 285 casos (era 247 na aprovação deste master); dezenas de mutações por entrega, cada uma derrubando o caso nomeado. **Runtime:** cada entrega atravessou a porta no DEV — oito elos no HANA na E2, boot dos dois processos e `listRuleAttributes` com 40 entradas na E4, e três ciclos de build e deploy com artefato do app-host conferido por sha256 na E3, cujo roteiro de tela o operador aprovou em 2026-09-23 e 2026-09-24, no standalone e no Work Zone.
+>
+> **O que a execução ensinou sobre ESTE PLAN.** Quatro coisas. (1) **Aceite escrito por identificador apodrece no dia em que a entrega nasce**: cinco `TC-MRA-*` nunca existiram em suíte porque cada entrega nomeou os casos dela pelo prefixo dela, e o master ficou com um §7 que não rodava. O que sobrevive é o aceite por **comportamento**, com o mapa de identificadores no PLAN da entrega e a caixa do master apontando para o mapa — foi assim que ele fechou. (2) **Exigência do master que não vira etapa do PROMPT não acontece**: a revisão de resíduo da §3.5.2 passou em branco em três de cinco entregas, e nenhuma guarda acusou, porque a guarda de PROMPT não lê o checklist do master. O próximo master põe a revisão como ETAPA no template do PROMPT de entrega. (3) **A decomposição segurou**: nenhuma entrega reabriu o motor, e as duas que excederam o alvo se desdobraram pelo critério da §6 (E3 em três irmãs, E4 em duas) sem mudar o contrato. (4) **No front-end, o juízo do operador achou o que a bancada não vê**: sete defeitos na E3b e duas colunas ausentes na E3c, todos com a cadeia verde. A porta de runtime do shell precisa do degrau de navegador (`DT-CTX-FERRAMENTAL-NAVEGADOR-01`), e até lá o olho do operador é parte do DoD.
+>
+> **Sucessor.** Nenhum PLAN novo nasce deste fecho. O que sobreviveu está declarado nos registries, por entrega: E4 em [CONSOLIDADA §32](../../debt/DIVIDA_TECNICA_CONSOLIDADA.md); E5 em §33; E3 em §34 e §36, com a corrida de carga do `ctx-matrices` como a mais grave; o ferramental de navegador em §35; e, em §37, as quatro dívidas que a revisão de resíduo de E1, E2 e E4 fez nascer no fecho — a mais séria é o estado de supressão por atributos lido no caminho quente sem índice. A revisão está no anexo [`anexos/PLAN_CTX_MOTOR_REGRAS_AGNOSTICO_MASTER/revisao-de-residuo-e1-e2-e4.md`](../anexos/PLAN_CTX_MOTOR_REGRAS_AGNOSTICO_MASTER/revisao-de-residuo-e1-e2-e4.md).
+**Dependências:** [ADR-0039, proposta de fronteira](../../architecture/adr/ADR-0039-motor-agnostico-e-adaptadores-de-eventos.md); [ADR-0033](../../architecture/adr/ADR-0033-representacao-da-definicao-de-regra-colunas-x-arvore.md), [ADR-0034](../../architecture/adr/ADR-0034-vocabulario-de-avaliacao-normalizado-x-payload-cru.md), [ADR-0035](../../architecture/adr/ADR-0035-agregacao-janela-tumbling-e-estado-persistido.md), [ADR-0036](../../architecture/adr/ADR-0036-contagem-exactly-once-livro-de-contribuicoes.md) e [PLAN master do produto](../PLAN_CTX_MASTER.md).
 **Escopo:** Motor determinístico | Aplicação CAP | Autoria UI5 | Contrato de extensões | Conteúdo | Testes | Docs.
 **Natureza:** master de adequação e decomposição. Define fronteiras, requisitos e aceites; os PLANs executáveis das entregas detalham funções, CDS e migrações antes dos respectivos PROMPTs. Este master não é um PROMPT de implementação global.
 **Arquivos afetados:**
@@ -28,9 +36,9 @@
 | P4 | SENTINEL é referência funcional e de comportamento | Comparar código e testes; reprodução de defeito não é requisito de paridade |
 | P5 | Permanecem DSL, vocabulário, versões e agregação aceitos | ADRs 0033–0036 são a base; divergências deliberadas não mudam implicitamente |
 | P6 | HANA/mtxs, matrizes e fila única continuam | Não importar OrgUnits, drivers ou topologia de workers do SENTINEL |
-| P7 | Afinidade de conector por regra [concluída e arquivada](done/PLAN_CTX_AFINIDADE_CONECTOR_POR_REGRA.md) com B1–B8 avaliados pelo operador e dry-run com seleção de fonte; resíduo de tela registrado como `DT-CTX-RULES-EVAL-FONTE-DESLIGADA-01` | Consumir o contrato publicado (`Rules.connectorType`, `dryRunRule` com `source`) sem reabrir a frente; o resíduo é decidido na E3 |
-| P8 | Parar execução em finding crítico ou contrato divergente | Aplicar [DT_GUIDE §1](../process/DT_GUIDE.md) e [PROMPT_GUIDE §10.2](../process/PROMPT_GUIDE.md), considerando decisões já autorizadas; correções ordinárias seguem |
-| P9 | Decidir custo de curto e longo prazo antes de implementar | Comparar investimento inicial e trabalho recorrente conforme [PLAN_GUIDE §3.5.1](../process/PLAN_GUIDE.md); descobertas na execução seguem [PROMPT_GUIDE §6.11](../process/PROMPT_GUIDE.md) |
+| P7 | Afinidade de conector por regra [concluída e arquivada](PLAN_CTX_AFINIDADE_CONECTOR_POR_REGRA.md) com B1–B8 avaliados pelo operador e dry-run com seleção de fonte; resíduo de tela registrado como `DT-CTX-RULES-EVAL-FONTE-DESLIGADA-01` | Consumir o contrato publicado (`Rules.connectorType`, `dryRunRule` com `source`) sem reabrir a frente; o resíduo é decidido na E3 |
+| P8 | Parar execução em finding crítico ou contrato divergente | Aplicar [DT_GUIDE §1](../../process/DT_GUIDE.md) e [PROMPT_GUIDE §10.2](../../process/PROMPT_GUIDE.md), considerando decisões já autorizadas; correções ordinárias seguem |
+| P9 | Decidir custo de curto e longo prazo antes de implementar | Comparar investimento inicial e trabalho recorrente conforme [PLAN_GUIDE §3.5.1](../../process/PLAN_GUIDE.md); descobertas na execução seguem [PROMPT_GUIDE §6.11](../../process/PROMPT_GUIDE.md) |
 
 ADR-0039 está aceita. As escolhas locais deste master valem como decisão aprovada; os PLANs de entrega as detalham sem reabri-las.
 
@@ -62,7 +70,7 @@ A `DT-CTX-VOCABULARIO-POR-CONECTOR-01`, cujo nome herda o levantamento que a ori
 | Descoberta | `system-types.js`; `system-types.v1.json` | Informações de integração separadas de leitura e normalização |
 | Conteúdo | Quatro packs AuditLog: 45 entradas, 40 definições distintas | Reaproveitamento existe; dados e autoria limitam sua ampliação |
 
-A [análise e inventário do catálogo](anexos/PLAN_CTX_MOTOR_REGRAS_AGNOSTICO_MASTER/analise.md) é evidência de conteúdo/dados. Contagens por conector não medem capacidade do motor.
+A [análise e inventário do catálogo](../anexos/PLAN_CTX_MOTOR_REGRAS_AGNOSTICO_MASTER/analise.md) é evidência de conteúdo/dados. Contagens por conector não medem capacidade do motor.
 
 ### 1.2 Problema
 
@@ -100,7 +108,7 @@ E2 mantém resultados das definições antigas e bytes dos snapshots antigos. Me
 
 ### 3.1 Fronteiras propostas
 
-A direção duradoura de dependências é a [ADR-0039](../architecture/adr/ADR-0039-motor-agnostico-e-adaptadores-de-eventos.md). Aplicação neste portfólio:
+A direção duradoura de dependências é a [ADR-0039](../../architecture/adr/ADR-0039-motor-agnostico-e-adaptadores-de-eventos.md). Aplicação neste portfólio:
 
 | Responsabilidade | Entrada / saída | Conhecimento permitido |
 |---|---|---|
@@ -158,7 +166,7 @@ Sem caminho periódico adicional planejado. E2 detalha concorrência entre proce
 
 ### 3.5 Avaliação de acoplamento, extensibilidade, estado e dívida
 
-Aplicação do [REVIEW_GUIDE §3.1](../process/REVIEW_GUIDE.md#31-avaliação-arquitetural) a este desenho. As provas abaixo são aceites planejados; sua execução pertence a E1–E5.
+Aplicação do [REVIEW_GUIDE §3.1](../../process/REVIEW_GUIDE.md#31-avaliação-arquitetural) a este desenho. As provas abaixo são aceites planejados; sua execução pertence a E1–E5.
 
 | Aspecto | Estado atual observado | Consequência e tratamento proposto | Evidência de aceite |
 |---|---|---|---|
@@ -191,7 +199,7 @@ Expiração lógica e hash de chave não limitam, por si, o número de linhas. E
 
 ### 4.1 E1 — Contrato completo e diagnóstico
 
-**Desdobramento:** ✅ executada em 2026-09-16 — par em [`done/PLAN_CTX_MOTOR_CONTRATO_E_DIAGNOSTICO.md`](done/PLAN_CTX_MOTOR_CONTRATO_E_DIAGNOSTICO.md) / [`done/PROMPT_CTX_MOTOR_CONTRATO_E_DIAGNOSTICO.md`](done/PROMPT_CTX_MOTOR_CONTRATO_E_DIAGNOSTICO.md). O inventário SENTINEL × CTX que a E2 consome vive em [`anexos/PLAN_CTX_MOTOR_CONTRATO_E_DIAGNOSTICO/inventario-capacidades.md`](anexos/PLAN_CTX_MOTOR_CONTRATO_E_DIAGNOSTICO/inventario-capacidades.md), seção *Portão da E2*.
+**Desdobramento:** ✅ executada em 2026-09-16 — par em [`done/PLAN_CTX_MOTOR_CONTRATO_E_DIAGNOSTICO.md`](PLAN_CTX_MOTOR_CONTRATO_E_DIAGNOSTICO.md) / [`done/PROMPT_CTX_MOTOR_CONTRATO_E_DIAGNOSTICO.md`](PROMPT_CTX_MOTOR_CONTRATO_E_DIAGNOSTICO.md). O inventário SENTINEL × CTX que a E2 consome vive em [`anexos/PLAN_CTX_MOTOR_CONTRATO_E_DIAGNOSTICO/inventario-capacidades.md`](../anexos/PLAN_CTX_MOTOR_CONTRATO_E_DIAGNOSTICO/inventario-capacidades.md), seção *Portão da E2*.
 
 - Inventariar capacidades do SENTINEL: condição, agregação, metadados, políticas, autoria e diagnóstico; classificar cada uma em existe, falta, divergência deliberada ou outro domínio.
 - Preservar os cálculos comprovados; estabelecer teste de dependências transitivas sem normalizadores, CAP ou rede no núcleo, lido de `require.cache` ao carregar `rule-evaluator.js` e `aggregate-matcher.js`; o cabeçalho de cada módulo declara as mesmas dependências que o teste verifica.
@@ -204,7 +212,7 @@ Expiração lógica e hash de chave não limitam, por si, o número de linhas. E
 
 ### 4.2 E2 — Política efetiva e simulação coerente
 
-**Desdobramento:** ✅ executada em 2026-09-16 — par em [`done/PLAN_CTX_MOTOR_POLITICAS_E_SIMULACAO.md`](done/PLAN_CTX_MOTOR_POLITICAS_E_SIMULACAO.md) / [`done/PROMPT_CTX_MOTOR_POLITICAS_E_SIMULACAO.md`](done/PROMPT_CTX_MOTOR_POLITICAS_E_SIMULACAO.md). As oito capacidades do *Portão da E2* foram fechadas: seis por implementação (chave de supressão, override por vínculo, política com origem, os dois contextos de simulação) e duas por equivalência decidida e publicada na doc de API (escala de severidade e cooldown em segundos), que a E5 consome.
+**Desdobramento:** ✅ executada em 2026-09-16 — par em [`done/PLAN_CTX_MOTOR_POLITICAS_E_SIMULACAO.md`](PLAN_CTX_MOTOR_POLITICAS_E_SIMULACAO.md) / [`done/PROMPT_CTX_MOTOR_POLITICAS_E_SIMULACAO.md`](PROMPT_CTX_MOTOR_POLITICAS_E_SIMULACAO.md). As oito capacidades do *Portão da E2* foram fechadas: seis por implementação (chave de supressão, override por vínculo, política com origem, os dois contextos de simulação) e duas por equivalência decidida e publicada na doc de API (escala de severidade e cooldown em segundos), que a E5 consome.
 
 - Severidade, classificação, notificação e supressão são política genérica. Escala P0/P1/etc. do SENTINEL recebe mapeamento explícito; nenhum metadado é descartado silenciosamente.
 - Chave de supressão configurada por atributos, equivalente funcional de `dedupKeyFields`. Sem configuração, manter comportamento atual por regra/fonte/matriz.
@@ -220,7 +228,7 @@ Expiração lógica e hash de chave não limitam, por si, o número de linhas. E
 
 ### 4.3 E3 — Autoria completa no ctx-rules e leitura/escopo no ctx-matrices
 
-**Desdobramento:** [`PLAN_CTX_REGRAS_AUTORIA_COMPLETA.md`](PLAN_CTX_REGRAS_AUTORIA_COMPLETA.md) — desdobrada em três PROMPTs irmãos, derivados um por vez porque cada um move as âncoras que o seguinte cita. **Os três executaram:** [E3a](done/PROMPT_CTX_REGRAS_AUTORIA_COMPLETA_FUNDACAO.md) em 2026-09-17 (incremento de contrato, sedes compartilhadas do shell, guarda da TC-MRA-21 e lista/página do `ctx-rules`), [E3b](done/PROMPT_CTX_REGRAS_AUTORIA_COMPLETA_AUTORIA_RULES.md) em 2026-09-23 (autoria completa no `ctx-rules`, com as quatro correções de tela e o `Rules.enabled` retirado da superfície de usuário) e [E3c](PROMPT_CTX_REGRAS_AUTORIA_COMPLETA_MATRICES.md) em 2026-09-24 (o `ctx-matrices` consumindo o servidor: condição servida nos três modos, política por sede compartilhada, chave de supressão em três estados, fonte desligada, simulação da matriz e detalhe do snapshot). O par da E3c fica em `docs/work/` até o juízo do operador sobre o roteiro M1–M6.
+**Desdobramento:** [`PLAN_CTX_REGRAS_AUTORIA_COMPLETA.md`](PLAN_CTX_REGRAS_AUTORIA_COMPLETA.md) — desdobrada em três PROMPTs irmãos, derivados um por vez porque cada um move as âncoras que o seguinte cita. **Os três executaram:** [E3a](PROMPT_CTX_REGRAS_AUTORIA_COMPLETA_FUNDACAO.md) em 2026-09-17 (incremento de contrato, sedes compartilhadas do shell, guarda da TC-MRA-21 e lista/página do `ctx-rules`), [E3b](PROMPT_CTX_REGRAS_AUTORIA_COMPLETA_AUTORIA_RULES.md) em 2026-09-23 (autoria completa no `ctx-rules`, com as quatro correções de tela e o `Rules.enabled` retirado da superfície de usuário) e [E3c](PROMPT_CTX_REGRAS_AUTORIA_COMPLETA_MATRICES.md) em 2026-09-24 (o `ctx-matrices` consumindo o servidor: condição servida nos três modos, política por sede compartilhada, chave de supressão em três estados, fonte desligada, simulação da matriz e detalhe do snapshot). O roteiro M1–M6 da E3c foi aprovado pelo operador em 2026-09-24, e o par está em `done/`.
 
 - Entregar M4: grupos E/OU/NÃO aninhados, comparação entre campos, contagem/distintos, janela, agrupamento e limiar, com editor JSON alternativo, validação, resumo e campos referenciados servidos pelo backend.
 - Exibir metadados/políticas de E2; managed tem leitura completa e cópia custom.
@@ -234,7 +242,7 @@ Expiração lógica e hash de chave não limitam, por si, o número de linhas. E
 
 ### 4.4 E4 — Extensões de origem com conformidade
 
-**Desdobramento:** ✅ executada em 2026-09-22 — par em [`done/PLAN_CTX_ADAPTADORES_EVENTOS_EXTENSIVEIS.md`](done/PLAN_CTX_ADAPTADORES_EVENTOS_EXTENSIVEIS.md), desdobrado em dois PROMPTs irmãos: [`done/PROMPT_CTX_ADAPTADORES_EVENTOS_EXTENSIVEIS_COMPOSICAO.md`](done/PROMPT_CTX_ADAPTADORES_EVENTOS_EXTENSIVEIS_COMPOSICAO.md) (E4a — descritor por origem, composição, índice gerado e fachadas, com equivalência byte a byte) e [`done/PROMPT_CTX_ADAPTADORES_EVENTOS_EXTENSIVEIS_METADADOS.md`](done/PROMPT_CTX_ADAPTADORES_EVENTOS_EXTENSIVEIS_METADADOS.md) (E4b — natureza e alcance de cada chave, onboarding derivado do descritor, catálogo de tipos v3). TC-MRA-13/14/15 provados: o ensaio de conformidade executa nove consumidores reais contra uma origem sintética numa cópia do produto, o build recusa pacote incompleto antes do deploy, e o golden de 85 registros garante que nenhum mapper mudou de saída. `listRuleAttributes` passou a servir a natureza do valor e quem produz cada chave, que é o que a E3 (RF-RUL-05) consome no picker; o catálogo de tipos deriva a disponibilidade e o texto do descritor, e o arquivo dele só diz quem oferece o quê.
+**Desdobramento:** ✅ executada em 2026-09-22 — par em [`done/PLAN_CTX_ADAPTADORES_EVENTOS_EXTENSIVEIS.md`](PLAN_CTX_ADAPTADORES_EVENTOS_EXTENSIVEIS.md), desdobrado em dois PROMPTs irmãos: [`done/PROMPT_CTX_ADAPTADORES_EVENTOS_EXTENSIVEIS_COMPOSICAO.md`](PROMPT_CTX_ADAPTADORES_EVENTOS_EXTENSIVEIS_COMPOSICAO.md) (E4a — descritor por origem, composição, índice gerado e fachadas, com equivalência byte a byte) e [`done/PROMPT_CTX_ADAPTADORES_EVENTOS_EXTENSIVEIS_METADADOS.md`](PROMPT_CTX_ADAPTADORES_EVENTOS_EXTENSIVEIS_METADADOS.md) (E4b — natureza e alcance de cada chave, onboarding derivado do descritor, catálogo de tipos v3). TC-MRA-13/14/15 provados: o ensaio de conformidade executa nove consumidores reais contra uma origem sintética numa cópia do produto, o build recusa pacote incompleto antes do deploy, e o golden de 85 registros garante que nenhum mapper mudou de saída. `listRuleAttributes` passou a servir a natureza do valor e quem produz cada chave, que é o que a E3 (RF-RUL-05) consome no picker; o catálogo de tipos deriva a disponibilidade e o texto do descritor, e o arquivo dele só diz quem oferece o quê.
 
 - Reunir leitor/porta, normalização, campos/derivados, probe e descoberta por adaptador; preservar pull, push e produtores internos.
 - Derivar `READERS`, `MAPPERS`, `FIELD_LISTS`, `PROBES`, `PUSH_TYPES`, categorias/eventos e informações disponíveis de onboarding. Fachadas atuais podem preservar imports existentes.
@@ -248,7 +256,7 @@ Expiração lógica e hash de chave não limitam, por si, o número de linhas. E
 
 ### 4.5 E5 — Catálogo compartilhável e adequação dos dados
 
-**Desdobramento:** ✅ executada em 2026-09-23 — par em [`done/PLAN_CTX_CATALOGO_REGRAS_COMPARTILHADO.md`](done/PLAN_CTX_CATALOGO_REGRAS_COMPARTILHADO.md) / [`done/PROMPT_CTX_CATALOGO_REGRAS_COMPARTILHADO.md`](done/PROMPT_CTX_CATALOGO_REGRAS_COMPARTILHADO.md), um PROMPT só: o manifesto em `content/rules-manifest.v1.json` importado da referência como DADO, com as **148 entradas classificadas e zero sem classificação** (42 `equivalent`, 9 `adapted`, 46 `insufficient-data`, 42 `out-of-scope`, 9 `proposal`); `isSystemUser` derivado no Cloud Foundry em três passos; proveniência estruturada em todas as regras vivas; **15** regras do Cloud Foundry portadas para os quatro packs de área, com bump para `1.1.0` e fixtures positivas e negativas; a guarda de paridade pack × manifesto e o `--check` dos derivados no lint (13 → **15** guardas); e a validação de metadados junto da condição, inclusive o campo fora do vocabulário no modo v1. `TC-MRA-16` provado em `TC-CAT-1`: cada fixture avaliada pelo motor real. Fecho em [RESOLVIDA §61](done/DIVIDA_TECNICA_RESOLVIDA.md); resíduos em [CONSOLIDADA §33](../debt/DIVIDA_TECNICA_CONSOLIDADA.md).
+**Desdobramento:** ✅ executada em 2026-09-23 — par em [`done/PLAN_CTX_CATALOGO_REGRAS_COMPARTILHADO.md`](PLAN_CTX_CATALOGO_REGRAS_COMPARTILHADO.md) / [`done/PROMPT_CTX_CATALOGO_REGRAS_COMPARTILHADO.md`](PROMPT_CTX_CATALOGO_REGRAS_COMPARTILHADO.md), um PROMPT só: o manifesto em `content/rules-manifest.v1.json` importado da referência como DADO, com as **148 entradas classificadas e zero sem classificação** (42 `equivalent`, 9 `adapted`, 46 `insufficient-data`, 42 `out-of-scope`, 9 `proposal`); `isSystemUser` derivado no Cloud Foundry em três passos; proveniência estruturada em todas as regras vivas; **15** regras do Cloud Foundry portadas para os quatro packs de área, com bump para `1.1.0` e fixtures positivas e negativas; a guarda de paridade pack × manifesto e o `--check` dos derivados no lint (13 → **15** guardas); e a validação de metadados junto da condição, inclusive o campo fora do vocabulário no modo v1. `TC-MRA-16` provado em `TC-CAT-1`: cada fixture avaliada pelo motor real. Fecho em [RESOLVIDA §61](DIVIDA_TECNICA_RESOLVIDA.md); resíduos em [CONSOLIDADA §33](../../debt/DIVIDA_TECNICA_CONSOLIDADA.md).
 
 - Fonte estruturada única: IDs, versões, variantes, predicados, metadados, requisitos de atributos e fixtures. Separar implementado de proposto no catálogo SENTINEL.
 - Artefatos versionados para os dois produtos, sem código importado entre repositórios em runtime. Manter operadores; adaptar chaves/valores somente quando dados exigirem e provar equivalência.
@@ -296,7 +304,7 @@ Os PLANs executáveis expandem esses IDs em casos e mutações. TC-MRA-13 execut
 |---|---|---|
 | Criar/salvar árvore | `POST/PATCH /odata/v4/main/Rules` com `definition`; releitura preserva JSON lógico | Handler e serialização da tela |
 | Publicar regra | `POST /odata/v4/main/publishRule` → regra e versão | Construção do snapshot |
-| Publicar matriz/ativar no tenant de teste | API de [motor e matrizes](../api/01_Motor_de_Regras.md) | Snapshot, vínculo e interruptor vivo |
+| Publicar matriz/ativar no tenant de teste | API de [motor e matrizes](../../api/01_Motor_de_Regras.md) | Snapshot, vínculo e interruptor vivo |
 | Ingerir fixture pela bancada | `SELECT ID, normalized FROM mav_context_Events WHERE ID='<evento>';` | Contrato do produtor e executor |
 | Classificar | `SELECT event_ID, rule_ID, matrix_ID, status FROM mav_context_Findings WHERE event_ID='<evento>';` | Seleção, avaliação e estado |
 | Simular definição/contexto | Resposta identifica amostra, versão, correspondência, limites e política | Composição do simulador |
@@ -327,18 +335,18 @@ SQL é alvo de observação no HDI do tenant de teste; os PLANs executáveis con
 ## 7. Checklist
 
 - [x] `rg -n '^Aceita' docs/architecture/adr/ADR-0039-motor-agnostico-e-adaptadores-de-eventos.md` → 1 hit (aceita em 2026-09-16); contrato vigente só muda com decisão registrada na ADR ou no PLAN da entrega.
-- [ ] `ls docs/work/done/PLAN_CTX_MOTOR_CONTRATO_E_DIAGNOSTICO.md docs/work/done/PLAN_CTX_MOTOR_POLITICAS_E_SIMULACAO.md docs/work/PLAN_CTX_REGRAS_AUTORIA_COMPLETA.md docs/work/PLAN_CTX_ADAPTADORES_EVENTOS_EXTENSIVEIS.md docs/work/PLAN_CTX_CATALOGO_REGRAS_COMPARTILHADO.md` → cada PLAN existe, com §2 (CDS/funções marcados), §4 (antes/depois) e call sites nomeados, antes do PROMPT respectivo.
-- [ ] `rg -n 'TC-MRA-0[12]' test/lib` → ≥ 1 hit; a suíte carrega `rule-evaluator.js` e `aggregate-matcher.js`, lê `require.cache` e afirma zero módulos fora de `srv/lib/`.
-- [ ] `rg -n 'TC-MRA-(0[3-9]|10)' test/` → cada ID com ≥ 1 hit.
-- [ ] `rg -n 'TC-MRA-1[12]'` no checkout do shell e em `test/integration` → ≥ 1 hit em cada; a recusa de escrita é observada por requisição direta, não só pela tela.
-- [ ] `rg -n 'TC-MRA-13' test/` → ≥ 1 hit; a prova lista os arquivos acrescentados e o hash de cada consumidor e adaptador anterior antes/depois, iguais.
-- [ ] `rg -n 'TC-MRA-1[45]' test/` → ≥ 1 hit cada; TC-MRA-14 falha o build com pacote incompleto ou identidade duplicada, TC-MRA-15 compara a saída dos três adaptadores byte a byte.
-- [ ] `rg -n 'TC-MRA-16' test/` → ≥ 1 hit; o anexo da E5 traz a tabela de variantes com a coluna de motivo de incompatibilidade.
-- [ ] `rg -n 'TC-MRA-2[01]'` no checkout do shell → ≥ 1 hit cada; a guarda da TC-MRA-21 roda no `npm test` do shell com self-test por mutação.
-- [ ] `rg -n 'CooldownStates|RETENTION_EXEMPT' docs/work/done/PLAN_CTX_MOTOR_POLITICAS_E_SIMULACAO.md` → seção de ciclo de vida da §3.5.1 antes do PROMPT; `rg -n 'TC-MRA-1[789]' test/` → ≥ 1 hit cada.
-- [ ] `rg -n 'Acoplamento|Extensibilidade|Crescimento de estado|Dívida introduzida' docs/work/PLAN_CTX_<entrega>.md` → 4 hits em cada PLAN de entrega, com evidência e a distinção custo aceito / resíduo preexistente / dívida introduzida.
-- [ ] `npm test`, `npm run lint`, `npm run lint:docs` com exit 0 e validações do shell verdes ao concluir cada entrega executável.
-- [ ] Cada elo da §5.2 com o output real registrado no anexo da entrega; resíduo entra em `docs/debt/DIVIDAS_PENDENTES.md` pelo ciclo de DT.
+- [x] `ls docs/work/done/PLAN_CTX_MOTOR_CONTRATO_E_DIAGNOSTICO.md docs/work/done/PLAN_CTX_MOTOR_POLITICAS_E_SIMULACAO.md docs/work/done/PLAN_CTX_REGRAS_AUTORIA_COMPLETA.md docs/work/done/PLAN_CTX_ADAPTADORES_EVENTOS_EXTENSIVEIS.md docs/work/done/PLAN_CTX_CATALOGO_REGRAS_COMPARTILHADO.md` → os cinco existem, todos `Status: Executado`, cada um com `## 2.` e `## 4.` (medido em 2026-09-25), e cada um precedeu o PROMPT respectivo.
+- [x] `rg -n 'TC-MRA-0[12]' test/lib` → hits em `test/lib/test-rule-contrato.js`, que carrega `rule-evaluator.js`, `rule-describe.js` e `aggregate-matcher.js`, limpa e relê `require.cache` (`:86-89`) e afirma a fronteira de `srv/lib/`.
+- [x] `rg -n 'TC-MRA-(0[3-9]|10)' test/` → cada ID com ≥ 1 hit: 03 e 04 em `test/lib/test-rule-contrato.js`; 05 em `test/integration/test-rule-contrato-service.js`; 06 e 08 em `test/lib/test-suppression.js`, `test/lib/test-matrices.js` e `test/integration/test-suppression-classifier.js`; 07 em `test/integration/test-suppression-classifier.js`; 09 e 10 em `test/integration/test-simulacao-service.js`.
+- [x] Os aceites do editor foram provados sob os nomes da entrega, não sob estes IDs: `TC-MRA-11 = TC-E3-02..11 + 13..15`, `TC-MRA-12 = TC-E3-12` — mapa canônico em [PLAN_CTX_REGRAS_AUTORIA_COMPLETA.md](PLAN_CTX_REGRAS_AUTORIA_COMPLETA.md) §5.1. Conferível por `rg -n 'TC-E3-12' ../mav-context-engine-shell/tools` → ≥ 1 hit. A recusa de escrita é observada por requisição direta, não só pela tela. O descompasso entre os IDs deste checklist e os das suítes está em `DT-CTX-MASTER-ACEITES-SEM-ALVO-01`.
+- [x] `rg -n 'TC-MRA-13' test/` → `test/lib/test-adapters-ensaio.js`: o ensaio executa os consumidores reais contra uma origem sintética numa cópia de `srv/`, e o golden de 85 registros prova que nenhum adaptador anterior mudou de saída ([RESOLVIDA §59](DIVIDA_TECNICA_RESOLVIDA.md)).
+- [x] `rg -n 'TC-MRA-1[45]' test/` → os dois em `test/lib/test-adapters.js`; o build recusa pacote incompleto ou identidade duplicada antes do deploy, e a saída dos três adaptadores é comparada byte a byte pelo golden.
+- [x] O aceite da E5 foi provado sob o nome da entrega, não sob este ID: `TC-MRA-16 = TC-CAT-1` em `test/lib/test-rules-manifest.js` (as fixtures são medidas pelo motor real, cabeçalho `:4-17`). O anexo da E5, [`anexos/PLAN_CTX_CATALOGO_REGRAS_COMPARTILHADO/variantes.md`](../anexos/PLAN_CTX_CATALOGO_REGRAS_COMPARTILHADO/variantes.md), traz a tabela de variantes com as colunas `classe do motivo` e `motivo`.
+- [x] Idem para a matriz e a guarda: `TC-MRA-20 = TC-E3-20..27` e `TC-MRA-21 = TC-E3-30/31`. Conferível por `rg -n 'TC-E3-2[0-7]' ../mav-context-engine-shell/tools` → ≥ 1 hit. A guarda da TC-MRA-21 é `tools/check-registros-servidos.js`, com self-test por mutação, encadeada em `check:front` e executada por **`npm run lint`** — o shell não tem script `test`, e o PLAN da E3 registra a divergência desde a redação.
+- [x] `rg -n 'CooldownStates|RETENTION_EXEMPT' docs/work/done/PLAN_CTX_MOTOR_POLITICAS_E_SIMULACAO.md` → 31 hits, com a §3.5.1 de ciclo de vida escrita antes do PROMPT; `rg -n 'TC-MRA-1[789]' test/` → 17 e 18 em `test/lib/test-retention.js`, 19 em `test/integration/test-aggregate-flow.js`.
+- [x] `rg -n 'Acoplamento|Extensibilidade|Crescimento de estado|Dívida introduzida' docs/work/done/PLAN_CTX_<entrega>.md` → E3 = 4 (seção "Revisão de resíduo") e E5 = 5; E1, E2 e E4 **não** a têm no PLAN, e os três já são imutáveis em `done/`. A revisão dessas três foi escrita em 2026-09-25 por leitura do código final, com evidência `arquivo:linha` e a classificação custo aceito / resíduo preexistente / dívida introduzida por item, em [`anexos/PLAN_CTX_MOTOR_REGRAS_AGNOSTICO_MASTER/revisao-de-residuo-e1-e2-e4.md`](../anexos/PLAN_CTX_MOTOR_REGRAS_AGNOSTICO_MASTER/revisao-de-residuo-e1-e2-e4.md).
+- [x] `npm test` (79 suítes, 78 pass, 0 fail, 1 skip), `npm run lint` e `npm run lint:docs` exit 0 no backend; `npm run lint` exit 0 no shell com a bancada em 285 casos — re-medidos em 2026-09-25, no fecho do portfólio. Cada entrega registrou os seus no RELATÓRIO FINAL do PROMPT.
+- [x] Cada elo da §5.2 tem o output real registrado — **na porta de runtime do PROMPT** de cada entrega e no marco dela na RESOLVIDA, que é onde a metodologia o guarda ([PROMPT_GUIDE §5.4](../../process/PROMPT_GUIDE.md)); só E1 e E5 têm diretório de anexo, e o que vive lá é evidência de conteúdo, não de runtime. E1: [§53](DIVIDA_TECNICA_RESOLVIDA.md); E2: [§54](DIVIDA_TECNICA_RESOLVIDA.md), oito elos no HANA; E3: [§55](DIVIDA_TECNICA_RESOLVIDA.md), [§62](DIVIDA_TECNICA_RESOLVIDA.md) e [§65](DIVIDA_TECNICA_RESOLVIDA.md); E4: [§59](DIVIDA_TECNICA_RESOLVIDA.md) e [§60](DIVIDA_TECNICA_RESOLVIDA.md); E5: [§61](DIVIDA_TECNICA_RESOLVIDA.md). Todo resíduo entrou em `docs/debt/DIVIDAS_PENDENTES.md` pelo ciclo de DT.
 
 ---
 
@@ -346,11 +354,11 @@ SQL é alvo de observação no HDI do tenant de teste; os PLANs executáveis con
 
 | # | PLAN de entrega proposto | Resultado | Depende de | Linhas estimadas de lógica alterada/nova | Dias-pessoa |
 |---|---|---|---|---:|---:|
-| E1 | [`done/PLAN_CTX_MOTOR_CONTRATO_E_DIAGNOSTICO.md`](done/PLAN_CTX_MOTOR_CONTRATO_E_DIAGNOSTICO.md) | ✅ **executada em 2026-09-16** — contrato e diagnóstico agnósticos servidos; inventário de 50 capacidades com o Portão da E2 | Revisão arquitetural | 400–700 | 4–6 |
-| E2 | [`done/PLAN_CTX_MOTOR_POLITICAS_E_SIMULACAO.md`](done/PLAN_CTX_MOTOR_POLITICAS_E_SIMULACAO.md) | ✅ **executada em 2026-09-16** — supressão por atributos com estado próprio e limpeza pela retenção; política efetiva com origem; simulação em dois contextos. 25 casos TC-POL, 12 mutações, oito elos no HANA | E1 | 600–900 | 6–10 |
-| E3 | [`PLAN_CTX_REGRAS_AUTORIA_COMPLETA.md`](PLAN_CTX_REGRAS_AUTORIA_COMPLETA.md) | ✅ **executada em 2026-09-24**, nos três PROMPTs irmãos: E3a (contrato, sedes compartilhadas, guarda da TC-MRA-21), E3b (editor M4 completo no `ctx-rules`) e E3c (vínculos, política efetiva, simulação de matriz e detalhe do snapshot no `ctx-matrices`). TC-MRA-20 e TC-MRA-21 provados. O par da E3c segue em `docs/work/` aguardando o juízo do operador sobre o roteiro de tela | E1/E2 | ~2.200 no detalhamento (o PLAN desdobra em E3a ≈650 · E3b ≈950 · E3c ≈600) | 7–12 |
-| E4 | [`done/PLAN_CTX_ADAPTADORES_EVENTOS_EXTENSIVEIS.md`](done/PLAN_CTX_ADAPTADORES_EVENTOS_EXTENSIVEIS.md) | ✅ **executada em 2026-09-22** — extensão coesa e conformidade, nos dois PROMPTs irmãos: COMPOSICAO (descritor por origem, composição, índice gerado, fachadas) e METADADOS (natureza e alcance de cada chave, onboarding derivado, catálogo de tipos v3). TC-MRA-13/14/15 provados | E1 | 500–800, além de código realocado | 5–8 |
-| E5 | [`done/PLAN_CTX_CATALOGO_REGRAS_COMPARTILHADO.md`](done/PLAN_CTX_CATALOGO_REGRAS_COMPARTILHADO.md) | ✅ **executada em 2026-09-23** — manifesto único importado da referência, toda entrada classificada com motivo, paridade pack × manifesto provada pelo lint, 15 regras do Cloud Foundry portadas e o enriquecimento que as torna portáveis. Duas DTs fechadas; 5 resíduos declarados |
+| E1 | [`done/PLAN_CTX_MOTOR_CONTRATO_E_DIAGNOSTICO.md`](PLAN_CTX_MOTOR_CONTRATO_E_DIAGNOSTICO.md) | ✅ **executada em 2026-09-16** — contrato e diagnóstico agnósticos servidos; inventário de 50 capacidades com o Portão da E2 | Revisão arquitetural | 400–700 | 4–6 |
+| E2 | [`done/PLAN_CTX_MOTOR_POLITICAS_E_SIMULACAO.md`](PLAN_CTX_MOTOR_POLITICAS_E_SIMULACAO.md) | ✅ **executada em 2026-09-16** — supressão por atributos com estado próprio e limpeza pela retenção; política efetiva com origem; simulação em dois contextos. 25 casos TC-POL, 12 mutações, oito elos no HANA | E1 | 600–900 | 6–10 |
+| E3 | [`PLAN_CTX_REGRAS_AUTORIA_COMPLETA.md`](PLAN_CTX_REGRAS_AUTORIA_COMPLETA.md) | ✅ **executada em 2026-09-24**, nos três PROMPTs irmãos: E3a (contrato, sedes compartilhadas, guarda da TC-MRA-21), E3b (editor M4 completo no `ctx-rules`) e E3c (vínculos, política efetiva, simulação de matriz e detalhe do snapshot no `ctx-matrices`). TC-MRA-20 e TC-MRA-21 provados. Roteiro M1–M6 aprovado pelo operador em 2026-09-24; par arquivado em `done/` | E1/E2 | ~2.200 no detalhamento (o PLAN desdobra em E3a ≈650 · E3b ≈950 · E3c ≈600) | 7–12 |
+| E4 | [`done/PLAN_CTX_ADAPTADORES_EVENTOS_EXTENSIVEIS.md`](PLAN_CTX_ADAPTADORES_EVENTOS_EXTENSIVEIS.md) | ✅ **executada em 2026-09-22** — extensão coesa e conformidade, nos dois PROMPTs irmãos: COMPOSICAO (descritor por origem, composição, índice gerado, fachadas) e METADADOS (natureza e alcance de cada chave, onboarding derivado, catálogo de tipos v3). TC-MRA-13/14/15 provados | E1 | 500–800, além de código realocado | 5–8 |
+| E5 | [`done/PLAN_CTX_CATALOGO_REGRAS_COMPARTILHADO.md`](PLAN_CTX_CATALOGO_REGRAS_COMPARTILHADO.md) | ✅ **executada em 2026-09-23** — manifesto único importado da referência, toda entrada classificada com motivo, paridade pack × manifesto provada pelo lint, 15 regras do Cloud Foundry portadas e o enriquecimento que as torna portáveis. Duas DTs fechadas; 5 resíduos declarados | E2/E4 | — | — |
 
 **Prioridade:** E1 → E2 → E3. E4 pode avançar após E1 sem ser pré-requisito do editor; E5 fecha integração do conteúdo. Dependência técnica não autoriza delegação de agentes.
 
@@ -400,7 +408,7 @@ Cada entrega inclui API/requests na mesma janela, baseline, testes/lints, prova 
 | `RuleMatrices`, `MatrixRules`, `MatrixSources`, `MatrixVersions`, `publishMatrix`, `rollbackMatrix` | Entidades e actions | Vínculos, escopo, versões e publicação da matriz | EXISTENTES |
 | `myScopes` | Function | Papéis | EXISTENTE |
 
-E1/E2 atualizam a [API de regras](../api/01_Motor_de_Regras.md); E3 a referencia sem replicar sua validação como sede autoritativa. Salvar árvore envia `definition` completo sem discretas simultâneas; não limpar campos em requisições independentes. Action legada permanece compatível; CREATE/PATCH da entidade fornecem a superfície para o estado completo.
+E1/E2 atualizam a [API de regras](../../api/01_Motor_de_Regras.md); E3 a referencia sem replicar sua validação como sede autoritativa. Salvar árvore envia `definition` completo sem discretas simultâneas; não limpar campos em requisições independentes. Action legada permanece compatível; CREATE/PATCH da entidade fornecem a superfície para o estado completo.
 
 ### 9.4 Requisitos funcionais — referência SENTINEL, estado atual e contrato
 
@@ -421,7 +429,7 @@ A referência é lida como comportamento. O SENTINEL valida, resume, extrai camp
 | RF-RUL-09 | Regra managed com árvore, agregação e política completas em leitura; edição bloqueada com o motivo; cópia custom preserva a definição inteira | — | Managed protegida, árvore invisível | `Rules` e `copyRule` |
 | RF-RUL-10 | Versões com resumo por modo, diff rascunho × publicado nos três modos e reversão com confirmação | Histórico de versões da matriz; diff só da definição | Resumo v1; diff compara `field/operator/value` | `RuleVersions.definition` e `revertRule` |
 | RF-RUL-11 | Matrizes vinculadas na página da regra mostram a política efetiva por vínculo, marcando override, regra ou default; vincular continua no `ctx-matrices` | `admin_rules` vincula matriz com overrides a partir da regra | Estado, ativa, habilitada e efeito | `MatrixRules` com os campos da E2 |
-| RF-RUL-12 | Diagnóstico de afinidade preservado e fonte desligada explicada | — | `DT-CTX-RULES-EVAL-FONTE-DESLIGADA-01` aberta | Interruptor da fonte já lido pelo app |
+| RF-RUL-12 | Diagnóstico de afinidade preservado e fonte desligada explicada | — | `DT-CTX-RULES-EVAL-FONTE-DESLIGADA-01` fechada em 2026-09-24 ([RESOLVIDA §65](DIVIDA_TECNICA_RESOLVIDA.md)) | Interruptor da fonte já lido pelo app |
 
 #### `ctx-matrices`
 
@@ -503,16 +511,16 @@ A modificar em `apps/ctx-rules/webapp/`: `controller/RulesList.controller.js`, `
 
 A modificar em `apps/ctx-matrices/webapp/`: `controller/MatrixObjectPage.controller.js`, `service/Backend.js`, `view/MatrixObjectPage.view.xml`, `view/fragments/EditBindingDialog.fragment.xml`, `view/fragments/LinkRulesDialog.fragment.xml` e os bundles `i18n/`. A criar: fragment de simulação no contexto da matriz e de detalhe do snapshot.
 
-A criar em `tools/` do shell: a guarda da TC-MRA-21, no molde de `check-paging-callsites.js`, com self-test por mutação e entrada no `npm test` do shell.
+A criar em `tools/` do shell: a guarda da TC-MRA-21, no molde de `check-paging-callsites.js`, com self-test por mutação e entrada na cadeia `check:front` — o shell não tem script `test`, e a suíte dele é `npm run lint`.
 
 Rotas, tiles e datasources existentes são as entradas; nenhum app novo. A entrega inclui o rebuild de `dist/` dos dois apps e a prova no standalone e no Work Zone.
 
 ### 9.9 Verificação do frontend
 
-- [ ] `rg -n 'listRuleAttributes' apps/ctx-rules/webapp apps/ctx-matrices/webapp` → ≥ 1 hit por app; `rg -n '"EQ", "NE"|ruleDefinitionMeta' apps/ctx-rules/webapp apps/ctx-matrices/webapp` → 0 hits; guarda da TC-MRA-21 verde.
-- [ ] Três modos com criação, leitura, edição, cancelamento, cópia, validação, resumo, diff e simulação coerentes no `ctx-rules` (TC-MRA-11).
-- [ ] Vínculo de regra em árvore e de agregação mostra condição, modo e política efetiva no `ctx-matrices`; simulação de matriz sem escrita (TC-MRA-20).
-- [ ] Managed/Viewer protegidos também por requisição direta (TC-MRA-12).
-- [ ] `dist/` rebuildado e artefato validado no standalone e no Work Zone para os dois apps.
-- [ ] B1–B8 e demais casos de afinidade aplicáveis cobertos; `DT-CTX-RULES-EVAL-FONTE-DESLIGADA-01` fechada com leitor de `_sourceEnabled`.
-- [ ] Toda chave nova presente nos bundles pt e en dos dois apps.
+- [x] `rg -n 'listRuleAttributes' apps/ctx-rules/webapp apps/ctx-matrices/webapp` → 1 arquivo por app; `rg -n '"EQ", "NE"|ruleDefinitionMeta' apps/ctx-rules/webapp apps/ctx-matrices/webapp` → 0 hits fora de `dist/`; `check-registros-servidos` OK na cadeia (medido em 2026-09-25).
+- [x] Três modos com criação, leitura, edição, cancelamento, cópia, validação, resumo, diff e simulação coerentes no `ctx-rules` (TC-MRA-11 = TC-E3-02..11 + 13..15, E3b; juízo do operador em 2026-09-23).
+- [x] Vínculo de regra em árvore e de agregação mostra condição, modo e política efetiva no `ctx-matrices`; simulação de matriz sem escrita (TC-MRA-20 = TC-E3-20..27 e TC-E3-49, E3c; juízo do operador em 2026-09-24).
+- [x] Managed/Viewer protegidos também por requisição direta (TC-MRA-12 = TC-E3-12, com a recusa observada pelo `PATCH` direto).
+- [x] `dist/` rebuildado e artefato validado no standalone (artefato do app-host conferido contra `dist/` por sha256 em cada deploy) e no Work Zone — **o operador registrou em 2026-09-25 que os mesmos testes feitos no launchpad foram feitos no Work Zone**.
+- [x] B1–B8 e demais casos de afinidade aplicáveis cobertos; `DT-CTX-RULES-EVAL-FONTE-DESLIGADA-01` fechada nas duas metades — a (a) pela E3a em 2026-09-17, a (b) pela E3c em 2026-09-24, com a coluna de estado do escopo mostrando o pior dos dois estados e o `TC-E3-25` discriminando.
+- [x] Toda chave nova presente nos bundles pt e en dos dois apps — guarda `check-i18n` verde na cadeia do shell (paridade pt/en, órfãs e chaves lidas sem valor).

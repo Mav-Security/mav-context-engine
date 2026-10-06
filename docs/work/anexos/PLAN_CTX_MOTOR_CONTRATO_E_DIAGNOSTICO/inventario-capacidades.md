@@ -11,7 +11,7 @@ As 50 capacidades da lista fechada do [PLAN E1 §4.8](../../done/PLAN_CTX_MOTOR_
 - **divergência deliberada** — diferente por decisão registrada; a linha cita a ADR ou o PLAN que decidiu.
 - **outro domínio** — não é do motor; pertence a adaptador, conteúdo ou tela de outro app.
 
-**Entrega dona** é quem fecha o que falta: `E1`…`E5` do [master](../../PLAN_CTX_MOTOR_REGRAS_AGNOSTICO_MASTER.md) §4, ou `—` quando nada há a fazer.
+**Entrega dona** é quem fecha o que falta: `E1`…`E5` do [master](../../done/PLAN_CTX_MOTOR_REGRAS_AGNOSTICO_MASTER.md) §4, ou `—` quando nada há a fazer.
 
 Ausência é provada com o comando que a mediu, na coluna do produto. As linhas do SENTINEL são do checkout irmão `../sentinel` e `../sentinel-shell`; as do CTX, deste repositório e de `../mav-context-engine-shell`.
 

@@ -38,7 +38,7 @@ Mudança de metodologia (regra nova, formato alterado, correção de processo) e
 
 - [DT_GUIDE §1](DT_GUIDE.md) consolida a definição de finding crítico, o tratamento de correções ordinárias e a consideração de decisões já autorizadas. [PROMPT_GUIDE §10.2](PROMPT_GUIDE.md) referencia essa sede; a parada por contrato divergente e o critério de custo do §6.11 permanecem.
 - [REVIEW_GUIDE §3.1](REVIEW_GUIDE.md) acrescenta avaliação explícita de acoplamento, extensibilidade, crescimento de estado e dívida introduzida. O [template de revisão](templates/TEMPLATE_PLAN_REVISAO.md), o [roteiro compartilhado](../../.claude/agents/revisor-adversarial.md) e a [skill do Codex](../../.agents/skills/revisor-adversarial/SKILL.md) incorporam essa avaliação.
-- Aplicação ao [PLAN do motor agnóstico](../work/PLAN_CTX_MOTOR_REGRAS_AGNOSTICO_MASTER.md): custos de extensão, ciclo de vida do estado e aceites correspondentes, com decisões de custo anteriores à implementação.
+- Aplicação ao [PLAN do motor agnóstico](../work/done/PLAN_CTX_MOTOR_REGRAS_AGNOSTICO_MASTER.md): custos de extensão, ciclo de vida do estado e aceites correspondentes, com decisões de custo anteriores à implementação.
 
 ## 1.6.2 (2026-09-12)
 

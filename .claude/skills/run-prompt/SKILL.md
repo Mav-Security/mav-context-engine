@@ -14,7 +14,7 @@ Executa `docs/work/PROMPT_<NOME>.md` etapa a etapa conforme o [PROMPT_GUIDE.md](
 ## FASE 1 — Localizar e habilitar (abortar se qualquer uma falhar)
 
 1. `ls docs/work/PROMPT_<NOME>.md` → existe. Existindo apenas em `docs/work/done/` → **abortar**: entrega concluída; reabrir é decisão do operador.
-2. PLAN par aprovado: `grep -n "Status:" docs/work/PLAN_<NOME>.md` → `Planejado`. `Planejamento` → abortar (não aprovado — [PLAN_GUIDE.md](../../../docs/process/PLAN_GUIDE.md) §7); `Executado` → abortar (entrega já fechada). PLAN ausente do par → perguntar ao operador.
+2. PLAN par aprovado: `grep -n "Status:" docs/work/PLAN_<NOME>.md` → `Planejado`. `Planejamento` → abortar (não aprovado — [PLAN_GUIDE.md](../../../docs/process/PLAN_GUIDE.md) §7); `Executado` → abortar (entrega já fechada). PLAN ausente do par: se a **Ref** cita um PLAN de coordenação, a frente recebe só o PROMPT ([acordo de entrega](../../../docs/process/ACORDO_DE_ENTREGA.md) §4) e o Status é lido nele, com a mesma regra; senão, perguntar ao operador.
 3. Ler o PROMPT **inteiro** antes da primeira edição. Redação há >7 dias → a ETAPA 0 re-roda todos os greps e aborta/atualiza em divergência (PROMPT_GUIDE §5.3).
 4. Cabeçalho com `**Status (…):** parcial`? Retomar da primeira ETAPA não concluída; re-rodar a validação da última etapa dada como concluída para ancorar o estado real — re-medir, nunca herdar checklist antigo.
 

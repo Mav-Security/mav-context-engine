@@ -2,9 +2,17 @@
 
 **TL;DR:** Fazer as duas telas do domínio de regras falarem a linguagem inteira do motor sem reimplementar nada dela: o `ctx-rules` passa a criar, ler, editar, validar, comparar e simular regras nos três modos (simples, composta e agregação) com o servidor como sede de operadores, catálogo, resumo, diagnóstico e política; o `ctx-matrices` mostra condição legível e política efetiva por vínculo, ajusta a chave de supressão, simula no contexto da matriz, explica fonte desligada e afinidade no escopo e abre o snapshot de cada versão por entrada. Uma guarda no shell impede que qualquer lista de operadores, atributos ou tipos de fonte volte a nascer num controller. Um único acréscimo de contrato no backend (a forma de valor de cada operador na projeção da DSL) fecha a lacuna que a E1 deixou.
 
-**Status:** Planejado *(E3a executada em 2026-09-17, E3b em 2026-09-23 e E3c em 2026-09-24 — os três PROMPTs irmãos fecharam as portas de checklist e de suíte; o PLAN fica em `docs/work/` até o operador registrar o juízo do roteiro M1–M6 da E3c, que é o que a DT-VALIDATION-RUNTIME-PENDING-E3C-01 carrega)*
+**Status:** Executado *(E3a em 2026-09-17, E3b em 2026-09-23 e E3c em 2026-09-24; as três portas de cada irmã fechadas e o roteiro M1–M6 da E3c aprovado pelo operador em 2026-09-24)*
 
-**Dependências:** [master do motor agnóstico](PLAN_CTX_MOTOR_REGRAS_AGNOSTICO_MASTER.md) §4.3, §5.1 (TC-MRA-11, 12, 20, 21), §6 e §9 (Planejado, 2026-09-16); E1 executada ([`done/PLAN_CTX_MOTOR_CONTRATO_E_DIAGNOSTICO.md`](done/PLAN_CTX_MOTOR_CONTRATO_E_DIAGNOSTICO.md) — capacidades, catálogo, `describeRuleDefinition`, `explain`); E2 executada ([`done/PLAN_CTX_MOTOR_POLITICAS_E_SIMULACAO.md`](done/PLAN_CTX_MOTOR_POLITICAS_E_SIMULACAO.md) — `EffectivePolicy`, `suppressionKeyFields`, `sampleEvents`, `dryRunMatrix`); norma de UI do shell (`mav-context-engine-shell/docs/qualidade-ui.md`) e [padrão de frontend](../standards/ui5-frontend.md). **DT-GIT-PREREQ-MOTOR-E1** (E1+E2 fora da `main`) não bloqueia o planejamento; bloqueia o deploy da E3a no DEV se o operador não tiver integrado antes — a execução registra o estado que encontrar.
+> ## ✅ EXECUTADO E VALIDADO EM RUNTIME — 2026-09-24 (nota de fecho)
+>
+> **Entregue e provado.** As duas telas do domínio de regras passaram a falar a linguagem inteira do motor sem reimplementar nada dela. O `ctx-rules` cria, lê, edita, valida, compara e simula regra nos três modos, com o servidor como sede de operadores, catálogo, resumo, diagnóstico e política. O `ctx-matrices` mostra condição servida, modo e tipo de fonte por vínculo, política efetiva de **uma** sede compartilhada, chave de supressão nos três estados que o backend distingue, escopo com a fonte desligada, simulação da matriz e detalhe do snapshot por versão. A guarda `tools/check-registros-servidos.js` impede que lista de operador, atributo ou tipo de fonte volte a nascer num controller. No backend, um único acréscimo aditivo de contrato. **Portas:** bancada do shell em **285 casos** (linha de base 247 na redação), `npm run lint` exit 0 nos 31 elos, `npm test` do backend 79 suítes com 0 falhas, e três ciclos de build e deploy no dia do fecho, o último em `2026-09-24T11:44:07Z`, com o artefato do app-host conferido contra `dist/` por sha256.
+>
+> **O que a execução ensinou sobre ESTE PLAN.** Três coisas, nesta ordem de importância. (1) **O juízo do operador acha o que a bancada não vê, e isso não é acidente:** a E3b levou sete defeitos em duas rodadas de tela sobre 266 casos verdes, e nenhum deles era de lógica — eram rótulo cortado, chave gravada no lugar do rótulo, painel abrindo do lado errado. A bancada prova contrato; ela não prova que a tela diz o que devia dizer. (2) **Requisito que o PLAN escreve em prosa não vira prova sozinho:** a RF-MAT-01 pedia condição, modo e tipo de conector na linha do vínculo, e por três semanas só a condição chegou à tela — os outros dois eram calculados e jogados fora, com a cadeia inteira verde. Requisito precisa de caso que o cobre pelo **nome**, e a auditoria de fecho foi o que descobriu isso. (3) **Guarda nova nasce cega até a mutação provar o contrário:** a guarda que achou o defeito acima passava na própria mutação que a motivou, porque aceitava um homônimo de outra tela como leitor.
+>
+> **Sucessor.** Nenhuma frente nova é aberta por este fecho. O que sobrevive está declarado: quatro dívidas do `ctx-matrices` (a corrida de carga com escrita em chave errada, a compatibilidade aproximada, a explicação não renderizada e os filtros do diálogo de vincular), o resíduo do editor do `ctx-rules` e o ponto cego das guardas do shell — todas em [CONSOLIDADA §36](../../debt/DIVIDA_TECNICA_CONSOLIDADA.md). O master do motor **não** fecha com esta entrega: os aceites dele não rodam como escritos, e isso está em `DT-CTX-MASTER-ACEITES-SEM-ALVO-01`.
+
+**Dependências:** [master do motor agnóstico](PLAN_CTX_MOTOR_REGRAS_AGNOSTICO_MASTER.md) §4.3, §5.1 (TC-MRA-11, 12, 20, 21), §6 e §9 (Planejado, 2026-09-16); E1 executada ([`done/PLAN_CTX_MOTOR_CONTRATO_E_DIAGNOSTICO.md`](PLAN_CTX_MOTOR_CONTRATO_E_DIAGNOSTICO.md) — capacidades, catálogo, `describeRuleDefinition`, `explain`); E2 executada ([`done/PLAN_CTX_MOTOR_POLITICAS_E_SIMULACAO.md`](PLAN_CTX_MOTOR_POLITICAS_E_SIMULACAO.md) — `EffectivePolicy`, `suppressionKeyFields`, `sampleEvents`, `dryRunMatrix`); norma de UI do shell (`mav-context-engine-shell/docs/qualidade-ui.md`) e [padrão de frontend](../../standards/ui5-frontend.md).
 
 **Escopo:** Backend (aditivo, sem schema: `srv/lib/rule-evaluator.js`, `srv/service.cds`, teste, API) | Shell `mav-context-engine-shell` — `apps/ctx-rules`, `apps/ctx-matrices`, `apps/shared/` (1 módulo novo), `tools/` (1 guarda nova, casos novos na bancada) | i18n pt/en dos dois apps | Docs dos dois repositórios.
 
@@ -43,7 +51,7 @@
 | P4 | Diagnóstico nunca devolve valores do evento (E1 P4; E2 P6) | A explicação por nó mostra caminho, presença e resultado; a coluna "valor" não existe na tela; `personalData` do catálogo marca o atributo no ComboBox |
 | P5 | `false`, `0` e lista vazia são escolhas explícitas, distintas de "não definido" (RF-RUL-07; E2 P2) | No vínculo, `suppressionKeyFieldsOverride` tem três estados na tela: herdar (`null`), sem chave aqui (`[]`), lista própria; o efetivo aparece ao lado com a origem |
 | P6 | A UI esconde a ação que o papel não permite; quem barra é o backend (norma §6; master §9.7) | Nos dois apps, toda ação de escrita fica em `visible` por papel; `enabled` fica para estado (seleção, modo de edição) — é a decisão da `DT-CTX-UI-ENABLED-VS-VISIBLE-01` **para estes dois apps** (§3.7) |
-| P7 | Os apps são servidos de `dist/`, e a prova é nas duas superfícies (standalone e Work Zone) (RF-COM-04; [ui5-frontend §8](../standards/ui5-frontend.md)) | A entrega inclui `npm run build` do shell e o roteiro de tela nas duas superfícies; editar `webapp/` sem rebuild não é entrega |
+| P7 | Os apps são servidos de `dist/`, e a prova é nas duas superfícies (standalone e Work Zone) (RF-COM-04; [ui5-frontend §8](../../standards/ui5-frontend.md)) | A entrega inclui `npm run build` do shell e o roteiro de tela nas duas superfícies; editar `webapp/` sem rebuild não é entrega |
 | P8 | Parar só pela lista fechada; descoberta vira finding (master P8/P9; PROMPT_GUIDE §10.2) | Contrato que se revelar insuficiente na execução é registrado como finding com a lacuna nomeada, não improvisado na tela |
 
 ### 0.1 Correção de premissa herdada
@@ -109,7 +117,7 @@ type RuleDslCapabilities {
 }
 ```
 
-Subconjuntos que a UI consome, por entidade (contrato completo em [docs/api/01](../api/01_Motor_de_Regras.md)):
+Subconjuntos que a UI consome, por entidade (contrato completo em [docs/api/01](../../api/01_Motor_de_Regras.md)):
 
 | Entidade / tipo | Campos usados na tela | Observação |
 |---|---|---|
@@ -371,7 +379,7 @@ Prova em runtime, nas duas superfícies do shell (standalone e Work Zone) contra
 7. **Snapshot por versão** — abrir a versão publicada: entrada com a condição congelada e a política efetiva da entrada; hash igual ao da lista.
 8. **Fonte desligada explicada** — desligar a única fonte do tipo no `ctx-sources`: `ctx-rules` mostra o estado próprio (não "Avaliando"); o escopo do `ctx-matrices` marca a fonte desligada.
 
-O roteiro é executado pelo operador ou por sonda sob orientação, com a evidência (capturas ou leitura do DOM/rede) registrada no PROMPT; os elos 1–4 e 7 também são cobertos pela bancada com dublês, e o elo 3 pela prova de rede (contagem de requisições) que a bancada registra.
+O roteiro é executado pelo agente em ciclo até o degrau que o ferramental alcança (`docs/process/PROMPT_GUIDE.md` §5.4); enquanto `../mav-context-engine-shell/tools/navegador/` não existir, os itens de renderização e comportamento entram na dívida marcados `aguarda degrau 4` ao lado dos de juízo, e só esses esperam o operador; os elos 1–4 e 7 também são cobertos pela bancada com dublês, e o elo 3 pela prova de rede (contagem de requisições) que a bancada registra.
 
 ---
 
@@ -379,30 +387,29 @@ O roteiro é executado pelo operador ou por sonda sob orientação, com a evidê
 
 | # | Risco | Mitigação |
 |---|---|---|
-| R1 | 41 POSTs de `describe` na abertura da lista atrasam a coluna de condição | Fila com concorrência 4, memo por definição, coluna com "…" até chegar; tempo medido no DEV e registrado; acima de 3 s → finding com a proposta do campo calculado servido |
+| R1 | Um POST de `describe` por regra na abertura da lista atrasa a coluna de condição (41 regras quando este PLAN foi escrito, em 2026-09-06) | Fila com concorrência 4, memo por definição, coluna com "…" até chegar; tempo medido no DEV e registrado; acima de 3 s → finding com a proposta do campo calculado servido |
 | R2 | A troca de modo descarta conteúdo por engano | Troca explícita com `confirm()` quando há conteúdo; o descarte só se materializa no salvar; Cancelar restaura `_original` |
 | R3 | `PATCH` com o estado completo grava por cima de uma edição concorrente | `onConflict` já recarrega em 409; a página compara `modifiedAt` recebido com o de `_original` antes de enviar e avisa quando divergem |
 | R4 | Segunda escrita da precedência da política (`rule-policy.js`) diverge do backend | Teste do shell espelha os casos TC-POL-4..6 com os mesmos dados; a alternativa servida está nomeada em §3.5 |
 | R5 | `sap.ui.codeeditor` não disponível na runtime do Work Zone | Lib padrão da distribuição UI5 (o `admin_rules` do SENTINEL a usa em Work Zone); a prova no elo 2 da §5.2 cobre; fallback declarado: `TextArea` monoespaçada se a lib faltar na versão pinada — decidido no PROMPT pela leitura do `ui5.yaml` |
 | R6 | A guarda acusa listas legítimas da tela (caminhos de busca) | Marcador `REGISTRO-DA-TELA: motivo` ao lado; o PROMPT fixa quantos existem e a validação confere o número |
 | R7 | Bancada com controllers reais quebra ao adicionar dependência AMD nova | `instanciar` resolve por nome e falha nominalmente; o PROMPT atualiza os stubs na mesma edição (guia §9) |
-| R8 | A E3a depende do deploy do backend; DT-GIT-PREREQ-MOTOR-E1 pode impedir | Elo 1 da §5.2 fica pendente como `DT-VALIDATION-RUNTIME-PENDING` completa se o DEV não puder receber o build; o restante da E3 é provado na bancada |
 | R9 | Regra em árvore com `explain` de 100 nós × 20 eventos gera resposta de ~200 KB (E1 F9) | `explain` é opt-in por `CheckBox`; a tabela de nós é por evento, sob demanda |
 
 ---
 
 ## 7. Checklist
 
-- [ ] Backend: TC-E3-01 verde; `npm test` 0 falhas; `npm run lint` e `npm run lint:docs` exit 0; `docs/api/01` e `openapi` regenerados.
-- [ ] `grep -rnE '"EQ", "NE"|ruleDefinitionMeta' apps/ctx-rules/webapp apps/ctx-matrices/webapp` → 0 (excluindo `dist/`).
-- [ ] `grep -c "listRuleAttributes" apps/ctx-rules/webapp/model/backend.js apps/ctx-matrices/webapp/service/Backend.js` → ≥ 1 cada.
-- [ ] `node tools/check-registros-servidos.js` → `OK`; mutação TC-E3-31 → `FALHA` nominal; revertida por texto.
-- [ ] `npm run lint` do shell exit 0 com `check-registros-servidos`, `test-definition-tree`, `test-rule-policy` na cadeia `check:front` e a bancada com os casos TC-E3.
-- [ ] TC-E3-19 e TC-E3-28 (greps) verdes.
-- [ ] `check-i18n` verde nos dois apps; nenhuma chave nova fora do vocabulário §18.
-- [ ] `npm run build` do shell exit 0 (`check-mbt` → `mbt build` → `check-dist`), capturado antes de qualquer pipe.
-- [ ] Roteiro §5.2 observado nas duas superfícies, com evidência por elo no PROMPT (ou a DT pendente completa por elo bloqueado).
-- [ ] Registries: A4, A5, B1, B10, B11, B18, B19 riscados com `arquivo:linha`; `DT-CTX-RULES-EVAL-FONTE-DESLIGADA-01` fechada via `/close-dt`; `DT-CTX-UI-ENABLED-VS-VISIBLE-01` atualizada; master §4.3/§8 e ROTEIRO atualizados; par arquivado em `done/`.
+- [x] Backend: TC-E3-01 verde; `npm test` 0 falhas; `npm run lint` e `npm run lint:docs` exit 0; `docs/api/01` e `openapi` regenerados.
+- [x] `grep -rnE '"EQ", "NE"|ruleDefinitionMeta' apps/ctx-rules/webapp apps/ctx-matrices/webapp` → 0 (excluindo `dist/`).
+- [x] `grep -c "listRuleAttributes" apps/ctx-rules/webapp/model/backend.js apps/ctx-matrices/webapp/service/Backend.js` → ≥ 1 cada.
+- [x] `node tools/check-registros-servidos.js` → `OK`; mutação TC-E3-31 → `FALHA` nominal; revertida por texto.
+- [x] `npm run lint` do shell exit 0 (31 elos) com `check-registros-servidos`, `test-definition-tree`, `test-rule-policy` na cadeia `check:front` e a bancada com os casos TC-E3.
+- [x] TC-E3-19 e TC-E3-28 (greps) verdes.
+- [x] `check-i18n` verde nos dois apps; nenhuma chave nova fora do vocabulário §18.
+- [x] `npm run build` do shell exit 0 (`check-mbt` → `mbt build` → `check-dist`), capturado antes de qualquer pipe.
+- [x] Roteiro §5.2 observado até o degrau que o ferramental alcança, com o juízo e os itens `aguarda degrau 4` aprovados pelo operador em 2026-09-24, com evidência por elo no PROMPT (ou a DT pendente completa por elo bloqueado).
+- [x] Registries: A1, A4, A5, B1, B9c, B10, B11, B18, B19 riscados com `arquivo:linha`; `DT-CTX-RULES-EVAL-FONTE-DESLIGADA-01` fechada via `/close-dt`; `DT-CTX-UI-ENABLED-VS-VISIBLE-01` atualizada; master §4.3/§8 e ROTEIRO atualizados; par arquivado em `done/`.
 
 ---
 
@@ -416,7 +423,7 @@ A E3 se desdobra em **três PROMPTs irmãos**, no critério do PLAN_GUIDE §6 (o
 | **E3b** — autoria no `ctx-rules` | `PROMPT_CTX_REGRAS_AUTORIA_COMPLETA_AUTORIA_RULES.md` | §3.2–§3.4, §3.6 (lado da regra): `definition-tree` + teste, construtor, agregação, editor JSON, diff, painel de política, gravação em uma operação, rota `ruleNew`, simulação em dois contextos, explicação, casos da bancada | E3a | ~950 |
 | **E3c** — `ctx-matrices` | `PROMPT_CTX_REGRAS_AUTORIA_COMPLETA_MATRICES.md` | §4.7: vínculos e diálogo de vincular com resumo servido, overrides com chave e efetivo, escopo com fonte desligada e afinidade, simulação da matriz, detalhe do snapshot, casos da bancada; fecho das DTs e arquivamento do PLAN | E3a (E3b em paralelo) | ~600 |
 
-Cada irmão é derivado **depois** de o anterior executar: as âncoras do `ctx-rules` que a E3b cita mudam com a E3a, e um PROMPT redigido antes nasceria com âncora morta. No shell, build e deploy são atos do operador (`docs/new-app-guide.md` §10.4, 2026-09-16): cada irmão fecha com a porta de runtime do shell como `DT-VALIDATION-RUNTIME-PENDING` de comandos exatos, e só é arquivado quando o operador registra o output observado; o backend segue o protocolo (build e deploy pelo executor).
+Cada irmão é derivado **depois** de o anterior executar: as âncoras do `ctx-rules` que a E3b cita mudam com a E3a, e um PROMPT redigido antes nasceria com âncora morta. Nos dois repositórios, build, deploy e prova de runtime são do executor, em ciclo (`docs/process/PROMPT_GUIDE.md` §5.4, norma `1.7.0`); só o juízo do operador e os itens marcados `aguarda degrau 4` viram `DT-VALIDATION-RUNTIME-PENDING`, e é só isso que retém o arquivamento do par.
 
 Dentro de cada PROMPT, a ordem é: contrato → módulo puro + teste em node → controller/view → i18n → bancada → docs → validação da cadeia. O rebuild de `dist/` e o roteiro §5.2 fecham a E3c (ou a E3b, se a E3c ainda não tiver começado quando o operador quiser a prova no DEV). Nenhum PROMPT inclui operação git.
 
@@ -458,7 +465,7 @@ Dentro de cada PROMPT, a ordem é: contrato → módulo puro + teste em node →
 | `MatrixRules`, `MatrixSources`, `MatrixVersions`, `RuleMatrices` | Entidades | Vínculos, escopo, versões e snapshot | EXISTENTES |
 | `myScopes` | Function | Papéis (`app>/canManage`, `app>/canAdmin`) | EXISTENTE |
 
-Contratos por entidade e payloads: §2 e [docs/api/01](../api/01_Motor_de_Regras.md) §"Actions e functions" e §"Forma da regra e operadores". Observações críticas: `MatrixVersions` tem chave composta (`matrix_ID`, `version`) — `Backend.keys`; `snapshotRules` e `definition` são `LargeString` — nunca em `$filter`, e `snapshotRules` só no detalhe de uma versão; `describeRuleDefinition` é POST (sem `$batch` no transporte — §3.1); `dryRunRule` com `sampleEvents` ignora `source`; `suppressionKeyFields*` são strings JSON; a action `UpsertSimpleRule` descarta `null` (por isso a página grava por `PATCH`).
+Contratos por entidade e payloads: §2 e [docs/api/01](../../api/01_Motor_de_Regras.md) §"Actions e functions" e §"Forma da regra e operadores". Observações críticas: `MatrixVersions` tem chave composta (`matrix_ID`, `version`) — `Backend.keys`; `snapshotRules` e `definition` são `LargeString` — nunca em `$filter`, e `snapshotRules` só no detalhe de uma versão; `describeRuleDefinition` é POST (sem `$batch` no transporte — §3.1); `dryRunRule` com `sampleEvents` ignora `source`; `suppressionKeyFields*` são strings JSON; a action `UpsertSimpleRule` descarta `null` (por isso a página grava por `PATCH`).
 
 ### 9.4 UX
 
@@ -549,3 +556,56 @@ Papéis vêm de `myScopes()` pelo mecanismo compartilhado (`shared/user-scopes.j
 - [ ] Elos 1–8 observados com evidência; `Viewer` sem botões de escrita e com resumo servido.
 - [ ] Regra managed em árvore legível e protegida; cópia preserva árvore, agregação e chave.
 - [ ] Idioma trocado no ShellBar muda o resumo servido e os textos da tela.
+
+---
+
+## Revisão de resíduo (master §3.5.2)
+
+**Acoplamento.** A entrega **reduziu** acoplamento, que era o objetivo dela. Antes, cada tela reimplementava o que o motor já decide: a condição era montada por concatenação em dois lugares do `ctx-matrices` e num do `ctx-rules`, e a precedência de política era reescrita em cada controller. Agora há duas sedes compartilhadas — `apps/shared/rule-policy.js` e `apps/shared/rule-summary.js` — consumidas pelos dois apps, e o resumo da condição vem de `describeRuleDefinition`. **O custo aceito:** os dois apps passaram a depender de uma requisição por definição distinta na abertura de lista; o módulo de resumo tem cache e fila de concorrência justamente por isso. **O que não foi desacoplado:** a contagem de compatibilidade do escopo continua sendo uma conta do cliente que não reproduz `srv/lib/classifier.js` — declarado, não escondido, em `DT-CTX-MATRICES-AFINIDADE-APROXIMADA-01`.
+
+**Extensibilidade.** Operador, atributo, tipo de fonte e forma de valor passaram a vir do servidor, e a guarda `tools/check-registros-servidos.js` recusa que qualquer um deles volte a nascer literal num controller. Acrescentar um operador ao motor passou a não exigir mudança de tela. **O limite conhecido:** o seletor de atributo mostra só chave e rótulo; `description`, `example` e tipo já são servidos por `listRuleAttributes` e não aparecem — é espaço de crescimento, não dívida, porque nada depende deles hoje.
+
+**Crescimento de estado.** **Nenhum.** A E3 não criou entidade, coluna nem tabela: o `MatrixRules` já tinha as quatro colunas de override e o `RuleMatrixVersions` já tinha o conteúdo congelado. O único acréscimo de contrato foi aditivo e sem persistência (a forma de valor por operador na projeção da DSL, na E3a). O estado que a entrega **removeu** da superfície é o `Rules.enabled`: a coluna continua no banco porque é o único freio de aposentadoria do `pack-sync`, mas saiu de quatro telas e dois corpos de requisição.
+
+**Dívida introduzida.** Seis entradas, todas em [CONSOLIDADA §36](../../debt/DIVIDA_TECNICA_CONSOLIDADA.md), e vale separá-las por natureza:
+
+- **Introduzida por esta entrega:** `DT-CTX-MATRICES-AFINIDADE-APROXIMADA-01` (a contagem de compatibilidade é aproximação declarada) e `DT-CTX-MATRICES-EXPLICACAO-NAO-RENDERIZADA-01` (o interruptor pede ao servidor um cálculo que a tela descarta). As duas nasceram de decisão consciente de escopo, com o caminho de fecho escrito.
+- **Requisito entregue pela metade, por premissa caída:** `DT-CTX-MATRICES-FILTRO-VINCULAR-01` — o `TableSelectDialog` do UI5 1.136 não hospeda os dois `Select` que a RF-MAT-02 pede.
+- **Pré-existente, alargada aqui:** `DT-CTX-MATRICES-GERACAO-DE-LEITURA-01` — a corrida de carga que grava em chave errada já existia; `_refreshAffinity` alargou a janela. É a de maior gravidade do conjunto e pede par próprio.
+- **Pré-existente, revelada aqui:** `DT-CTX-SHELL-GUARDA-DECORACAO-SEM-LEITOR-01` (o ponto cego das guardas do shell) e `DT-CTX-RULES-RESIDUO-E3B-01` (o que ficou no meio do caminho no editor). Nenhuma das duas foi criada por esta entrega; as duas foram **medidas** por ela.
+
+**Resíduo que NÃO virou dívida, e por quê:** o `Rules.enabled` continua no banco com dois donos (o `pack-sync` e o antigo botão). Não é dívida porque a duplicidade acabou — o botão saiu, e o único escritor restante é o `pack-sync`, com a razão registrada em `docs/qualidade-ui.md §4.1` do shell.
+
+---
+
+## Fecho dos requisitos do master §9.4
+
+Os 23 requisitos de front-end do master, conferidos um a um contra o código de hoje no ato do arquivamento. A coluna de caso nomeia o que **exercita** o comportamento; quando ela está vazia, o comportamento existe e a prova não tem nome.
+
+| RF | Entrega | Estado | Onde vive | Caso |
+|---|---|---|---|---|
+| RF-RUL-01 | E3a | ✅ | `RulesList.view.xml` (colunas, filtros) e `RulesList.controller.js` (ordenação) | TC-E3-02, 42, 18a, 46 |
+| RF-RUL-02 | E3a | ✅ | condição servida em toda superfície dos dois apps | TC-E3-02, 09, 20, 24, 27 |
+| RF-RUL-03 | E3b | ✅ | `ConditionBuilder` e `AggregateForm`, com `model/definition-tree.js` | TC-E3-34, 37, 44, 11, 04, 05 |
+| RF-RUL-04 | E3b | ✅ | `JsonEditor.fragment.xml` (barra, caminho do nó, diff) | TC-E3-07, 48, 06 |
+| RF-RUL-05 | E3b | ✅ | `ConditionBuilder` com o catálogo servido; digitação livre aceita | TC-E3-45, 36 |
+| RF-RUL-06 | E3b | ⚠️ **não cumprido** | o `Tokenizer` dos campos referenciados não tem binding de agregação, e o painel só aparece no modo JSON | `DT-CTX-RULES-RESIDUO-E3B-01` |
+| RF-RUL-07 | E3b | ✅ | `PolicyPanel.fragment.xml`; `false`, `0` e lista vazia como escolha | TC-E3-17 |
+| RF-RUL-08 | E3b | ✅ | `DryRunSection` e `ExplainDialog` | TC-E3-13, 14, 15, 16, 39, 40 |
+| RF-RUL-09 | E3b | ✅ | faixa de conteúdo gerenciado, bloqueio com motivo e link Copiar | TC-E3-10, 09 |
+| RF-RUL-10 | E3b | ⚠️ **sem caso nomeado** | resumo por versão, diff e reversão existem e funcionam | `DT-CTX-RULES-RESIDUO-E3B-01` |
+| RF-RUL-11 | E3a | ✅ | matrizes vinculadas com política efetiva e origem por campo | TC-E3-35 |
+| RF-RUL-12 | E3a | ✅ | afinidade e fonte desligada explicadas na lista e na página | TC-E3-18a, 43 |
+| RF-MAT-01 | E3c | ✅ | condição, **modo** e **tipo de fonte** na linha do vínculo | TC-E3-20, TC-E3-49 |
+| RF-MAT-02 | E3c | ⚠️ **parcial** | cinco colunas entregues; os dois filtros não cabem no controle | `DT-CTX-MATRICES-FILTRO-VINCULAR-01` |
+| RF-MAT-03 | E3c | ✅ | `EditBindingDialog` com "usar valor da regra" e o efetivo ao lado | TC-E3-22, 23 |
+| RF-MAT-04 | E3c | ✅ | coluna Ajuste nomeando campo, valor e origem | TC-E3-21 |
+| RF-MAT-05 | E3c | ✅ | `MatrixDryRunDialog`, por regra e sem escrita | TC-E3-26, 26b, 38, 39, 40 |
+| RF-MAT-06 | E3c | ✅ | escopo com fonte desligada e compatibilidade por tipo | TC-E3-25 |
+| RF-MAT-07 | E3c | ✅ | `SnapshotDetailDialog` com condição congelada, política e hash | TC-E3-27 |
+| RF-COM-01 | E3a | ✅ | zero registry literal; guarda `check-registros-servidos.js` com self-test | TC-E3-30, 31, 32 |
+| RF-COM-02 | E3a/E3c | ✅ | nenhuma avaliação no navegador; tudo pelo servidor | TC-E3-26, 14 |
+| RF-COM-03 | as três | ✅ | toda chave nos bundles pt e en dos dois apps | guarda `check-i18n` |
+| RF-COM-04 | as três | ✅ | `dist/` reconstruído e artefato servido conferido por sha256 | guarda `check-dist` + prova de runtime |
+
+**Dois desvios deliberados, para o histórico não os ler como falha.** Na RF-RUL-01, a coluna e o filtro de *estado* foram retirados de propósito em 2026-09-23, junto com o `Rules.enabled` da tela: quem diz se a regra avalia é a coluna Avaliação, e o `TC-E3-46` guarda a decisão. Na RF-RUL-05, o filtro de *presença por adaptador* não existe porque é contrato da E4, em `DT-CTX-VOCABULARIO-POR-CONECTOR-01`.

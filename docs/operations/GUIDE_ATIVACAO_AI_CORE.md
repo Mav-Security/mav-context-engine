@@ -4,7 +4,7 @@ Receita de ativação dos serviços de IA no BTP (SAP AI Core `extended`, AI Lau
 
 **Tipo:** guia de referência (receita reutilizável, não um PLAN)
 **Audiência:** operador (atos no cockpit BTP e `cf` CLI) e agente que derivar os pares PLAN/PROMPT do trilho de IA
-**Última revisão:** 2026-09-02
+**Última revisão:** 2026-09-25 *(linha da IA-F2 na §8 aponta para o PLAN derivado)*
 
 ---
 
@@ -190,7 +190,7 @@ Com o trilho principal executado até a F8b, **a IA-F0 está destravada por depe
 | IA-F0 | `PLAN_CTX_IA_FUNDACAO` | Instância/destination, RG por tenant nos hooks, contador de tokens, chamada ponta a ponta via Orchestration; fecha as decisões §7.1–§7.5 e §7.8 | **Próxima** — derivar após esta receita |
 | IA-F1b | `PLAN_CTX_IA_IDENTIDADE` | Validação formal e documentação da cadeia IAS OIDC + IPS (P14) — sem código de produto | Destravada (F1 executada); pode correr em paralelo à IA-F0 |
 | IA-F1 | `PLAN_CTX_IA_COPILOTO` | `AiAssistService` + Context Builder + Redactor + Trace Store + explicação de achado no painel do copiloto | Aguarda IA-F0 (F5/F7 já executadas) |
-| IA-F2 | `PLAN_CTX_IA_GROUNDING` | Sumarização, narrativa de evidência, grounding da biblioteca regulatória, ficha técnica de IA | Aguarda IA-F1 |
+| IA-F2 | [`PLAN_CTX_IA_NARRATIVA`](../work/PLAN_CTX_IA_NARRATIVA.md) | Narrativa de evidência com grounding da biblioteca regulatória, ficha técnica de IA e relatório xlsx/csv gerado por agente | **Aprovado em 2026-09-25** (Planejado; um PLAN, três PROMPTs irmãos — o primeiro, `PROMPT_CTX_IA_NARRATIVA_GROUNDING`, derivado no mesmo dia) |
 | IA-F3 | `PLAN_CTX_IA_CONSULTA_SIMULACAO` | Consulta NL validada + motor de simulação contra janela histórica | Aguarda IA-F1 |
 | IA-F4 | `PLAN_CTX_IA_CHANGE_GATE` | Change Gate completo + change log append-only estrutural + baseline protegida + escopos | Aguarda IA-F3 (simulação antes da governança) |
 | IA-F5 | `PLAN_CTX_IA_AUTORIA` | Autoria de regra, roteamento, supressão com prazo via `RuleOpsService` | Aguarda IA-F4 (governança antes de escrita) |

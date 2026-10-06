@@ -51,3 +51,5 @@ TRANSCRIPT:
 {transcript}
 
 Write the summary.
+
+WRITE THE SUMMARY IN: {locale} ('pt' = Brazilian Portuguese, 'en' = English)
