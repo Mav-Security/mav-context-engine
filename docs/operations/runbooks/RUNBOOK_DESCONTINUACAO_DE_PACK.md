@@ -170,4 +170,4 @@ Release em **dois deploys**. Entre eles, o cliente adota os substitutos; é o de
 ## 5. Causa-raiz e prevenção
 
 - Semântica da descontinuação e contrato: [api/01_Motor_de_Regras.md](../../api/01_Motor_de_Regras.md) (§ Content packs do produto) e [features/02_Content_Packs.md](../../features/02_Content_Packs.md); decisão do catálogo built-in com sync que preserva o estado do cliente: [ADR-0022](../../architecture/adr/ADR-0022-content-packs-built-in-sync-e-copia.md).
-- Primeira aplicação: `btp-audit-baseline` e `btp-auditlog-corpus` → as 4 áreas de Audit Log ([PLAN_CTX_PACKS_AUDITLOG_POR_AREA](../../work/PLAN_CTX_PACKS_AUDITLOG_POR_AREA.md)), desenhada num único deploy, sem o deploy 1 separado, porque o único tenant instalado era o DEV — a janela sem detecção foi aceita.
+- Primeira aplicação: `btp-audit-baseline` e `btp-auditlog-corpus` → as 4 áreas de Audit Log ([PLAN_CTX_PACKS_AUDITLOG_POR_AREA](../../work/done/PLAN_CTX_PACKS_AUDITLOG_POR_AREA.md)), desenhada num único deploy, sem o deploy 1 separado, porque o único tenant instalado era o DEV — a janela sem detecção foi aceita.

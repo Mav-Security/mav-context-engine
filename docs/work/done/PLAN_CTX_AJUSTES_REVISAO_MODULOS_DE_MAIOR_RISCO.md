@@ -7,7 +7,7 @@
 - [PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO](PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md) e [PROMPT_REVISAO_MODULOS_DE_MAIOR_RISCO](PROMPT_REVISAO_MODULOS_DE_MAIOR_RISCO.md) — par que produziu a tabela de achados, a passada cética e os destinos; é a fonte da evidência deste PLAN (P3).
 - Anexos da revisão em [`anexos/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO/`](../anexos/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO/) — `onda-a-mutacoes.md` e `onda-b-mutacoes.md` (saída de cada mutação rodada), `onda-a-cetico.md` e `onda-b-cetico.md` (refutações), `delta-final.md` (re-medição no repositório vivo), `medicao-backend-2026-09-11.md` e `medicao-shell-2026-09-11.md` (linha de base do instrumento).
 - [REVIEW_GUIDE](../../process/REVIEW_GUIDE.md) (catálogo de classes e formato de achado), [PROMPT_GUIDE §6.7](../../process/PROMPT_GUIDE.md) (teste discriminador e mutação por item), [DT_GUIDE §4.1](../../process/DT_GUIDE.md) (DT nos dois registries no mesmo ato), [PLAN_GUIDE](../../process/PLAN_GUIDE.md).
-- Entregas em curso que alcançam parte do perímetro: [PROMPT_CTX_PACKS_AUDITLOG_POR_AREA](../PROMPT_CTX_PACKS_AUDITLOG_POR_AREA.md) (fechou B9 e B15 e deslocou âncoras de 18 achados), [PROMPT_CTX_AFINIDADE_CONECTOR_POR_REGRA](PROMPT_CTX_AFINIDADE_CONECTOR_POR_REGRA.md) e [PROMPT_CTX_INGESTAO_S4_PUSH](../PROMPT_CTX_INGESTAO_S4_PUSH.md) — achado que uma delas alcança fica com ela (P8).
+- Entregas em curso que alcançam parte do perímetro: [PROMPT_CTX_PACKS_AUDITLOG_POR_AREA](PROMPT_CTX_PACKS_AUDITLOG_POR_AREA.md) (fechou B9 e B15 e deslocou âncoras de 18 achados), [PROMPT_CTX_AFINIDADE_CONECTOR_POR_REGRA](PROMPT_CTX_AFINIDADE_CONECTOR_POR_REGRA.md) e [PROMPT_CTX_INGESTAO_S4_PUSH](../PROMPT_CTX_INGESTAO_S4_PUSH.md) — achado que uma delas alcança fica com ela (P8).
 
 **Escopo:** Service | Worker | Conectores | Libs | Sidecar MTX | Apps UI5 do shell (8 apps) | Bancadas e guardas dos dois repositórios | Docs (standards, API, registries de DT). Schema — `db/schema.cds` entra como texto de contrato citado por achado (A4), não como mudança de entidade.
 
@@ -687,8 +687,8 @@ Todas as âncoras desta subseção são do repositório `mav-context-engine-shel
 
 #### Já corrigidos pela entrega concorrente (sem tarefa)
 
-- [B9](PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) — troca de pack descartando a matriz do pack anterior: corrigido por [PROMPT_CTX_PACKS_AUDITLOG_POR_AREA](../PROMPT_CTX_PACKS_AUDITLOG_POR_AREA.md) ETAPA 7. `onPackSelect` (`apps/ctx-onboarding/webapp/controller/Wizard.controller.js:930-944`) descarta `/matrix`, `/installDone`, `/installText` e `/matrixMissing` na troca de pack, e `_ensureInstall` (`:968`) deixa de devolver a matriz do pack antigo. O caminho tem caso: TC-ONB-1, com o controle TC-ONB-2.
-- [B15](PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) — DT com as duas linhas que o código desmentia: corrigido por [PROMPT_CTX_PACKS_AUDITLOG_POR_AREA](../PROMPT_CTX_PACKS_AUDITLOG_POR_AREA.md) ETAPA 11. `DT-CTX-ONBOARDING-SEGUNDA-VISITA-01` foi reescrita como `⚠️ PARCIAL — falta observar em tela a 2ª visita` (`docs/debt/DIVIDA_TECNICA_CONSOLIDADA.md:334-342`, `docs/debt/DIVIDAS_PENDENTES.md:38`), com prioridade Média.
+- [B9](PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) — troca de pack descartando a matriz do pack anterior: corrigido por [PROMPT_CTX_PACKS_AUDITLOG_POR_AREA](PROMPT_CTX_PACKS_AUDITLOG_POR_AREA.md) ETAPA 7. `onPackSelect` (`apps/ctx-onboarding/webapp/controller/Wizard.controller.js:930-944`) descarta `/matrix`, `/installDone`, `/installText` e `/matrixMissing` na troca de pack, e `_ensureInstall` (`:968`) deixa de devolver a matriz do pack antigo. O caminho tem caso: TC-ONB-1, com o controle TC-ONB-2.
+- [B15](PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) — DT com as duas linhas que o código desmentia: corrigido por [PROMPT_CTX_PACKS_AUDITLOG_POR_AREA](PROMPT_CTX_PACKS_AUDITLOG_POR_AREA.md) ETAPA 11. `DT-CTX-ONBOARDING-SEGUNDA-VISITA-01` foi reescrita como `⚠️ PARCIAL — falta observar em tela a 2ª visita` (`docs/debt/DIVIDA_TECNICA_CONSOLIDADA.md:334-342`, `docs/debt/DIVIDAS_PENDENTES.md:38`), com prioridade Média.
 
 #### 4.2.1 `ctx-matrices`
 
@@ -802,7 +802,7 @@ Todas as âncoras desta subseção são do repositório `mav-context-engine-shel
 **S18 · [B76](PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md#4-achados) — restauração de conteúdo fora do envelope de busy**
 - **Onde:** `apps/ctx-onboarding/webapp/controller/Wizard.controller.js:792-795` (`_loadPacks().then(_restoreInstalledContent)` fora do `_run`) × `:168` (`/busy` só no `_run`).
 - **Mudança:** a restauração passa para dentro do `_run`, de modo que o passo 2 não fique interativo durante as leituras.
-- **Estado:** as duas consequências inferidas foram fechadas pela entrega concorrente ([PROMPT_CTX_PACKS_AUDITLOG_POR_AREA](../PROMPT_CTX_PACKS_AUDITLOG_POR_AREA.md) ETAPA 10) com as guardas de pack em `:1005`, `:1015` e `:833`; o que este item trata é a restauração fora do envelope.
+- **Estado:** as duas consequências inferidas foram fechadas pela entrega concorrente ([PROMPT_CTX_PACKS_AUDITLOG_POR_AREA](PROMPT_CTX_PACKS_AUDITLOG_POR_AREA.md) ETAPA 10) com as guardas de pack em `:1005`, `:1015` e `:833`; o que este item trata é a restauração fora do envelope.
 - **TC discriminador:** **não existe** — a revisão não escreveu sonda para este achado. A etapa começa criando o caso que observe `/busy` durante `_restoreInstalledContent` com o passo 2 na tela.
 - **Mutação que tem de falhar:** especificar junto com o caso, a partir do envelope `_run` de `:166-178`. **Nenhuma mutação foi executada para este achado** — não há medida a citar antes de a sonda existir.
 

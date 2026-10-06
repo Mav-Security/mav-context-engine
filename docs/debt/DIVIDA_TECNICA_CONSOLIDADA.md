@@ -505,7 +505,7 @@ Entrega de 2026-09-10: `Rules.connectorType` passou a ser a sede canônica da af
 - **Por que não entrou assim mesmo:** a P5 do PLAN proíbe regra sem payload real positivo — alarme mudo instalado é o pior modo de falha (ADR-0022).
 - **Gatilho para reabrir:** a sonda medir ≥ 1 evento do portão com registro cru: `cat scripts/probe-areas-runtime.js | cf ssh mav-ctx-srv -c "cat > /tmp/probe-areas.js && cd /home/vcap/app && CDS_ENV=production NODE_ENV=production PROBE_TENANT=<tenant> /home/vcap/deps/0/bin/node /tmp/probe-areas.js --gates"` → a linha de `service-binding-created` com decisão diferente de `fechado` e um bloco `RAW`.
 - **Prioridade Média.**
-- **Origem:** ETAPA 0.4 do [PROMPT_CTX_PACKS_AUDITLOG_POR_AREA](../work/PROMPT_CTX_PACKS_AUDITLOG_POR_AREA.md) (portões declarados no PLAN §4.1.5).
+- **Origem:** ETAPA 0.4 do [PROMPT_CTX_PACKS_AUDITLOG_POR_AREA](../work/done/PROMPT_CTX_PACKS_AUDITLOG_POR_AREA.md) (portões declarados no PLAN §4.1.5).
 
 ### [conteúdo] DT-CTX-PACK-REGRA-SEM-EVIDENCIA-service-binding-deleted — a regra ficou fora do pack de SECURITY por falta de registro real
 
@@ -515,7 +515,7 @@ Entrega de 2026-09-10: `Rules.connectorType` passou a ser a sede canônica da af
 - **Por que não entrou assim mesmo:** a P5 do PLAN proíbe regra sem payload real positivo — alarme mudo instalado é o pior modo de falha (ADR-0022).
 - **Gatilho para reabrir:** a sonda medir ≥ 1 evento do portão com registro cru: `cat scripts/probe-areas-runtime.js | cf ssh mav-ctx-srv -c "cat > /tmp/probe-areas.js && cd /home/vcap/app && CDS_ENV=production NODE_ENV=production PROBE_TENANT=<tenant> /home/vcap/deps/0/bin/node /tmp/probe-areas.js --gates"` → a linha de `service-binding-deleted` com decisão diferente de `fechado` e um bloco `RAW`.
 - **Prioridade Média.**
-- **Origem:** ETAPA 0.4 do [PROMPT_CTX_PACKS_AUDITLOG_POR_AREA](../work/PROMPT_CTX_PACKS_AUDITLOG_POR_AREA.md) (portões declarados no PLAN §4.1.5).
+- **Origem:** ETAPA 0.4 do [PROMPT_CTX_PACKS_AUDITLOG_POR_AREA](../work/done/PROMPT_CTX_PACKS_AUDITLOG_POR_AREA.md) (portões declarados no PLAN §4.1.5).
 
 ### [conteúdo] DT-CTX-PACK-REGRA-SEM-EVIDENCIA-plat-saas-subscription-created — a regra ficou fora do pack de BASIS por falta de registro real
 
@@ -525,7 +525,7 @@ Entrega de 2026-09-10: `Rules.connectorType` passou a ser a sede canônica da af
 - **Por que não entrou assim mesmo:** a P5 do PLAN proíbe regra sem payload real positivo — alarme mudo instalado é o pior modo de falha (ADR-0022).
 - **Gatilho para reabrir:** a sonda medir ≥ 1 evento do portão com registro cru: `cat scripts/probe-areas-runtime.js | cf ssh mav-ctx-srv -c "cat > /tmp/probe-areas.js && cd /home/vcap/app && CDS_ENV=production NODE_ENV=production PROBE_TENANT=<tenant> /home/vcap/deps/0/bin/node /tmp/probe-areas.js --gates"` → a linha de `plat-saas-subscription-created` com decisão diferente de `fechado` e um bloco `RAW`.
 - **Prioridade Média.**
-- **Origem:** ETAPA 0.4 do [PROMPT_CTX_PACKS_AUDITLOG_POR_AREA](../work/PROMPT_CTX_PACKS_AUDITLOG_POR_AREA.md) (portões declarados no PLAN §4.1.5).
+- **Origem:** ETAPA 0.4 do [PROMPT_CTX_PACKS_AUDITLOG_POR_AREA](../work/done/PROMPT_CTX_PACKS_AUDITLOG_POR_AREA.md) (portões declarados no PLAN §4.1.5).
 
 ### [conteúdo] DT-CTX-PACK-REGRA-SEM-EVIDENCIA-plat-saas-unsubscribed — a regra ficou fora do pack de BASIS por falta de registro real
 
@@ -535,7 +535,7 @@ Entrega de 2026-09-10: `Rules.connectorType` passou a ser a sede canônica da af
 - **Por que não entrou assim mesmo:** a P5 do PLAN proíbe regra sem payload real positivo — alarme mudo instalado é o pior modo de falha (ADR-0022).
 - **Gatilho para reabrir:** a sonda medir ≥ 1 evento do portão com registro cru: `cat scripts/probe-areas-runtime.js | cf ssh mav-ctx-srv -c "cat > /tmp/probe-areas.js && cd /home/vcap/app && CDS_ENV=production NODE_ENV=production PROBE_TENANT=<tenant> /home/vcap/deps/0/bin/node /tmp/probe-areas.js --gates"` → a linha de `plat-saas-unsubscribed` com decisão diferente de `fechado` e um bloco `RAW`.
 - **Prioridade Média.**
-- **Origem:** ETAPA 0.4 do [PROMPT_CTX_PACKS_AUDITLOG_POR_AREA](../work/PROMPT_CTX_PACKS_AUDITLOG_POR_AREA.md) (portões declarados no PLAN §4.1.5).
+- **Origem:** ETAPA 0.4 do [PROMPT_CTX_PACKS_AUDITLOG_POR_AREA](../work/done/PROMPT_CTX_PACKS_AUDITLOG_POR_AREA.md) (portões declarados no PLAN §4.1.5).
 
 ### [conteúdo] DT-CTX-PACK-REGRA-SEM-EVIDENCIA-personal-data-read-burst — a regra ficou fora do pack de COMPLIANCE por falta de registro real
 
@@ -545,7 +545,7 @@ Entrega de 2026-09-10: `Rules.connectorType` passou a ser a sede canônica da af
 - **Por que não entrou assim mesmo:** a P5 do PLAN proíbe regra sem payload real positivo — alarme mudo instalado é o pior modo de falha (ADR-0022).
 - **Gatilho para reabrir:** a sonda medir ≥ 1 evento do portão com registro cru: `cat scripts/probe-areas-runtime.js | cf ssh mav-ctx-srv -c "cat > /tmp/probe-areas.js && cd /home/vcap/app && CDS_ENV=production NODE_ENV=production PROBE_TENANT=<tenant> /home/vcap/deps/0/bin/node /tmp/probe-areas.js --gates"` → a linha de `personal-data-read-burst` com decisão diferente de `fechado` e um bloco `RAW`.
 - **Prioridade Média.**
-- **Origem:** ETAPA 0.4 do [PROMPT_CTX_PACKS_AUDITLOG_POR_AREA](../work/PROMPT_CTX_PACKS_AUDITLOG_POR_AREA.md) (portões declarados no PLAN §4.1.5).
+- **Origem:** ETAPA 0.4 do [PROMPT_CTX_PACKS_AUDITLOG_POR_AREA](../work/done/PROMPT_CTX_PACKS_AUDITLOG_POR_AREA.md) (portões declarados no PLAN §4.1.5).
 
 ### [conteúdo] DT-CTX-PACK-REGRA-SEM-EVIDENCIA-personal-data-modified — a regra ficou fora do pack de COMPLIANCE por falta de registro real
 
@@ -555,7 +555,7 @@ Entrega de 2026-09-10: `Rules.connectorType` passou a ser a sede canônica da af
 - **Por que não entrou assim mesmo:** a P5 do PLAN proíbe regra sem payload real positivo — alarme mudo instalado é o pior modo de falha (ADR-0022).
 - **Gatilho para reabrir:** a sonda medir ≥ 1 evento do portão com registro cru: `cat scripts/probe-areas-runtime.js | cf ssh mav-ctx-srv -c "cat > /tmp/probe-areas.js && cd /home/vcap/app && CDS_ENV=production NODE_ENV=production PROBE_TENANT=<tenant> /home/vcap/deps/0/bin/node /tmp/probe-areas.js --gates"` → a linha de `personal-data-modified` com decisão diferente de `fechado` e um bloco `RAW`.
 - **Prioridade Média.**
-- **Origem:** ETAPA 0.4 do [PROMPT_CTX_PACKS_AUDITLOG_POR_AREA](../work/PROMPT_CTX_PACKS_AUDITLOG_POR_AREA.md) (portões declarados no PLAN §4.1.5).
+- **Origem:** ETAPA 0.4 do [PROMPT_CTX_PACKS_AUDITLOG_POR_AREA](../work/done/PROMPT_CTX_PACKS_AUDITLOG_POR_AREA.md) (portões declarados no PLAN §4.1.5).
 
 ### [teste] DT-CTX-PACK-FOLHA-SEM-NEGATIVO-01 — cinco folhas sem payload que as discrimine
 
