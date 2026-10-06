@@ -17,6 +17,8 @@ Regras completas de cada seção: docs/process/PLAN_GUIDE.md (caminho a partir d
 
 **TL;DR:** <1–3 frases: o que será construído, para que serve, qual o resultado observável.>
 **Status:** Planejamento
+**Responsável:** <pessoa ou equipe que responde pela frente>
+**Coordenação:** <PLAN de coordenação como PLAN_PF_SLUG@sha7, ou "nenhuma">
 **Dependências:** <PLANs/ADRs anteriores, ou "Nenhuma">
 **Escopo:** <Camadas afetadas: Schema | Service | Worker | App UI5 | Docs>
 **Arquivos afetados:**
@@ -236,3 +238,15 @@ Regras completas de cada seção: docs/process/PLAN_GUIDE.md (caminho a partir d
 - [ ] <técnico: ids/datasources/rotas coerentes>
 - [ ] <integração: deploy descriptor, approuter, launchpad>
 - [ ] <funcional: fluxo de usuário ponta-a-ponta>
+
+---
+
+## 10. Contrato da frente (apague a seção inteira se o PLAN não tem coordenação nem executor de fora do time interno)
+
+<!-- Regra: docs/process/ACORDO_DE_ENTREGA.md §3. São os cinco itens que quem executa recebe para trabalhar sem acesso ao resto do planejamento. -->
+
+- **Escopo e fora de escopo:** <o que a frente entrega; o que fica com outra frente ou para depois, e onde>
+- **Contratos:** <nome@versão de cada interface de que a frente depende ou que altera>
+- **Dependências:** <o que precisa estar pronto antes, e em qual repositório>
+- **Aceite:** <comandos ou testes que rodam no CI do repositório e decidem se a entrega está pronta>
+- **Acesso:** <instância DEV, dados de teste, credenciais de quem>

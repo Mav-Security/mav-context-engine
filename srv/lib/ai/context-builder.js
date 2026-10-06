@@ -183,4 +183,7 @@ async function buildContext(db, cds, { findingId, nowMs = Date.now(), maxAttribu
 
 module.exports = {
   buildContext, canonical, hashOf,
+  // Tetos do contexto de UM achado, para a ficha técnica de IA publicá-los sem
+  // uma segunda cópia do número.
+  CONTEXT_MAX_ATTRIBUTES, HISTORY_DAYS,
 };

@@ -76,6 +76,37 @@ function truncate(v, n = 300) {
   try { return JSON.stringify(v).slice(0, n); } catch { return String(v).slice(0, n); }
 }
 
+/** A destination do AI Core, resolvida pelo ponto único (ADR-0023). */
+function aiDestination() {
+  return resolveChannelDestination(AI_DESTINATION);
+}
+
+/**
+ * Marcadores do bloqueio por content filter — MEDIDOS contra o Orchestration
+ * em 2026-09-03: violação responde **HTTP 400** com
+ *   "location": "Filtering Module - Input Filter"
+ *   "message": "400 - Filtering Module - Input Filter: Filtering module blocked
+ *               content: content violated a configured category."
+ * Este módulo embrulha isso em `ai_call_failed` com o corpo truncado em ~300
+ * chars — e os dois marcadores aparecem MUITO antes disso.
+ */
+const CONTENT_FILTER_MARKERS = Object.freeze(['Filtering Module', 'blocked content']);
+
+/**
+ * O erro desta chamada é bloqueio de conteúdo?
+ *
+ * Mora AQUI, e não em cada superfície, porque é o classificador do erro que ESTE
+ * módulo produz: quem sabe como o provedor reporta a recusa é quem fala com ele.
+ * Nasceu no handler da explicação de achado e ganhou o segundo consumidor com a
+ * narrativa (IA-F2a) — e duas cópias dos marcadores divergiriam no dia em que a
+ * plataforma mudasse a mensagem, deixando UMA superfície tratando recusa como
+ * falha de sistema. Filtro é desfecho previsto (ADR-0011 r.5), nunca falha.
+ */
+function foiFiltrado(err) {
+  const m = String((err && err.message) || '');
+  return CONTENT_FILTER_MARKERS.some((marker) => m.includes(marker));
+}
+
 /**
  * Template de mensagens do Orchestration. `system` é opcional: operações de
  * smoke mandam só a fala do usuário; operações de produto (IA-F1+) trazem o
@@ -207,9 +238,16 @@ function emTxCurta(cds, tenant, fn) {
  *                fique aberta durante o POST de completion
  *   - timeoutMs  teto POR REQUISIÇÃO (default AI_HTTP_TIMEOUT_MS)
  *   - logger
+ *   - grounding  (opcional) fundamentação documental: `{ moduleConfig, query }`.
+ *                AUSENTE, o corpo enviado é byte a byte o de antes desta
+ *                entrega — é o que mantém a explicação de achado e o turno de
+ *                conversa sem uma linha de mudança (caso TC-IAN-8, payload
+ *                comparado com fixture congelada). Quem decide se há
+ *                fundamentação é quem chama: a garantia da coleção é paga pela
+ *                narrativa, e a conversa não a paga.
  * @returns {Promise<{content: string, usage: {promptTokens, completionTokens, totalTokens}, model: string}>}
  */
-async function orchestrate({ tenant, operation, input, system, history, cds, timeoutMs = AI_HTTP_TIMEOUT_MS, logger = LOG }) {
+async function orchestrate({ tenant, operation, input, system, history, cds, timeoutMs = AI_HTTP_TIMEOUT_MS, logger = LOG, grounding }) {
   if (!tenant) throw new Error('orchestrate: tenant é obrigatório');
   // `cds.tx` explicitamente na guarda: sem ele o gate de teto e o metering não
   // teriam onde rodar, e a chamada seguiria SEM teto — falha alta é o único
@@ -264,8 +302,16 @@ async function orchestrate({ tenant, operation, input, system, history, cds, tim
             // 2026-09-03) e a política de quais categorias filtrar é POR
             // OPERAÇÃO — vem do registry, nunca daqui (ADR-0011 r.1).
             ...(policy.filtering ? { filtering_module_config: policy.filtering } : {}),
+            // A fundamentação documental entra AO LADO dos outros módulos, e só
+            // quando quem chama a pediu. O shape foi medido em 2026-09-26 e é
+            // validado pelo próprio serviço (falta de campo obrigatório volta
+            // como 400 citando o caminho da propriedade).
+            ...(grounding ? { grounding_module_config: grounding.moduleConfig } : {}),
           },
         },
+        // A consulta viaja FORA da `orchestration_config`, no nível do corpo: é
+        // o módulo que a lê pelo nome declarado na configuração dele.
+        ...(grounding ? { input_params: { groundingQuery: grounding.query } } : {}),
       },
     });
   } catch (err) {
@@ -335,8 +381,16 @@ async function orchestrate({ tenant, operation, input, system, history, cds, tim
       + `(max_tokens=${policy.model_params && policy.model_params.max_tokens}) — texto incompleto`);
   }
 
+  // Resultado POR MÓDULO da execução. É chave de TOPO da resposta, irmã de
+  // `orchestration_result` — medido em 2026-09-26, e a confusão custaria a
+  // conferência inteira: quem procurasse dentro do resultado acharia sempre
+  // `undefined` e concluiria que a plataforma não devolve os trechos. Ausente,
+  // o valor é `null`, e é esse `null` que faz a narrativa declarar que não
+  // conferiu as citações em vez de afirmar conferência que não houve.
+  const moduleResults = (resp.data && resp.data.module_results) || null;
+
   logger.info?.(`[ai] operation=${operation} model=${policy.model_name} tokens=${usage.totalTokens}${truncated ? ' TRUNCADA' : ''}`);
-  return { content, usage, model: policy.model_name, finishReason, truncated };
+  return { content, usage, model: policy.model_name, finishReason, truncated, moduleResults };
 }
 
 module.exports = {
@@ -348,6 +402,19 @@ module.exports = {
   // provedor já cobrou, então ficar cego para ele é cobrar do cliente um teto
   // que não bate com a fatura.
   mensagens, usageDeErro,
+  // O TRANSPORTE e a DESTINATION da AI API, para quem precisa falar com ela
+  // fora da inferência — hoje o perímetro de grounding, que administra a coleção
+  // do acervo. Exportar o mesmo transporte, em vez de cada consumidor montar o
+  // seu, mantém UM só ponto de dublagem (`_setHttp`): a suíte que intercepta a
+  // ingestão do acervo é a mesma que intercepta a completion, e uma segunda via
+  // deixaria metade do tráfego fora do alcance do teste que prova que nenhum
+  // dado de tenant sobe. `fetchCsrfToken: false` também tem uma sede só.
+  httpAiApi: http, aiDestination,
+  // Classificador do bloqueio de conteúdo — dois consumidores (a explicação de
+  // achado e a narrativa), um lugar. Os MARCADORES saem junto porque a bancada
+  // da IA-F1 os expõe nos seus internos de teste: mover a classificação sem
+  // mover o que ela lê deixaria a suíte medindo uma constante ausente.
+  foiFiltrado, CONTENT_FILTER_MARKERS,
   _setHttp,
   _clearDeploymentCache,
 };

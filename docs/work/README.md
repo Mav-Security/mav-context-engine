@@ -28,6 +28,7 @@ PROMPT_<DOMINIO>_<SLUG>.md  ← execução: como, em etapas validáveis
 - `<DOMINIO>` — módulo/área da mudança, em CAIXA_ALTA (ex. fictício: `API`, `EXPORT`, `UI`).
 - `<SLUG>` — escopo curto da mudança, em CAIXA_ALTA_COM_UNDERSCORES.
 - O sufixo `<DOMINIO>_<SLUG>` é **idêntico** nos dois arquivos — é ele que os torna um par rastreável.
+- Exceção: a frente de uma coordenação que recebe só o PROMPT não tem PLAN par neste repositório; o PLAN dela é o de coordenação, e só o PROMPT segue o fluxo abaixo ([`../process/ACORDO_DE_ENTREGA.md`](../process/ACORDO_DE_ENTREGA.md) §4).
 
 > **Exemplo fictício** (só ilustra o formato): `PLAN_EXPORT_TIMEOUT_CONFIG.md` ↔ `PROMPT_EXPORT_TIMEOUT_CONFIG.md`.
 
@@ -41,7 +42,7 @@ PROMPT_<DOMINIO>_<SLUG>.md  ← execução: como, em etapas validáveis
 2. **Nasce o PROMPT** derivado do PLAN, mesmo sufixo, nesta pasta.
 3. **Execução do PROMPT** — etapa a etapa, cada uma com validação estática e runtime. Findings da execução voltam ao PLAN como **nota de fecho** retroativa.
 4. **Fecho:** a última etapa do PROMPT sincroniza os registries de DT — cada resíduo vira entrada em [`../debt/DIVIDAS_PENDENTES.md`](../debt/DIVIDAS_PENDENTES.md) + [`../debt/DIVIDA_TECNICA_CONSOLIDADA.md`](../debt/DIVIDA_TECNICA_CONSOLIDADA.md), cada DT fechada ganha entrada em [`done/DIVIDA_TECNICA_RESOLVIDA.md`](./done/DIVIDA_TECNICA_RESOLVIDA.md) e é removida dos registries ativos ([`DT_GUIDE.md §4`](../process/DT_GUIDE.md)).
-5. **Arquivamento:** o par (PLAN + PROMPT) é **movido** para `done/`, com os nomes intactos.
+5. **Arquivamento:** o par (PLAN + PROMPT) é **movido** para `done/`, com os nomes intactos; na exceção do §2, só o PROMPT.
 
 ### Condição para mover o par para `done/`
 
@@ -60,10 +61,10 @@ Se a validação em runtime não pôde rodar — ambiente genuinamente indispon�
 ## 4. Checklist de arquivamento
 
 - [ ] DoD de três portas cumprido (acima).
-- [ ] Nota de fecho registrada no PLAN (o que a execução revelou).
+- [ ] Nota de fecho registrada no PLAN (o que a execução revelou). Na exceção do §2, a nota é de quem coordena, no PLAN de coordenação, e a frente deixa o que a execução revelou nos findings do PROMPT.
 - [ ] Registries de DT sincronizados: resíduos registrados, fechadas removidas dos ativos.
 - [ ] Nenhuma `DT-VALIDATION-RUNTIME-PENDING-*` aberta para esta entrega.
-- [ ] PLAN e PROMPT movidos juntos para `done/`, nomes intactos.
+- [ ] PLAN e PROMPT movidos juntos para `done/`, nomes intactos (na exceção do §2, só o PROMPT).
 - [ ] Anexos publicados como `.md` e o `README.txt` do anexo em dia (§5).
 
 ---

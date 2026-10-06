@@ -42,12 +42,12 @@ Quando uma DT é **resolvida**:
 | [§2](#2--f1--saas-multitenant-prompt_ctx_saas_mtxs) | F1 / SaaS multitenant (PROMPT_CTX_SAAS_MTXS) | ativa | 1 (represada) |
 | [§8](#8--f7--ui-e-work-zone-prompt_ctx_ui_workzone) | F7 / UI e Work Zone (PROMPT_CTX_UI_WORKZONE) | ativa | 1 |
 | [§10](#10--consolidação-do-front-end-do-shell-prompt_ctx_consolidacao_front) | Consolidação do front-end do shell (PROMPT_CTX_CONSOLIDACAO_FRONT) | ativa | 0 |
-| [§11](#11--porta-push-event-mesh-prompt_ctx_ingestao_s4_push) | Porta push Event Mesh (PROMPT_CTX_INGESTAO_S4_PUSH) | ativa | 1 |
+| [§11](#11--porta-push-event-mesh-prompt_ctx_ingestao_s4_push) | Porta push Event Mesh (PROMPT_CTX_INGESTAO_S4_PUSH) | ativa | 1 (represada) |
 | [§12](#12--f6b--arquivamento-contínuo-prompt_ctx_arquivo_retencao) | F6b / Arquivamento contínuo (PROMPT_CTX_ARQUIVO_RETENCAO) | ativa | 1 |
 | [§13](#13--m1--motor-dsl-prompt_ctx_motor_dsl) | M1 / Motor DSL (PROMPT_CTX_MOTOR_DSL) | ativa | 0 |
 | [§14](#14--m3--motor-agregação-prompt_ctx_motor_agregacao) | M3 / Motor Agregação (PROMPT_CTX_MOTOR_AGREGACAO) | ativa | 0 |
 | [§15](#15--correções-pós-revisão-da-m-exa-contagem-exactly-once) | Correções pós-revisão da M-EXA (contagem exactly-once) | ativa | 0 |
-| [§16](#16--manutenção-de-sistemas-e-fontes-prompt_ctx_sources_manutencao) | Manutenção de sistemas e fontes (PROMPT_CTX_SOURCES_MANUTENCAO) | ativa | 2 |
+| [§16](#16--manutenção-de-sistemas-e-fontes-prompt_ctx_sources_manutencao) | Manutenção de sistemas e fontes (PROMPT_CTX_SOURCES_MANUTENCAO) | ativa | 3 |
 | [§17](#17--acesso-pelo-work-zone-prompt_ctx_workzone_serving) | Acesso pelo Work Zone (PROMPT_CTX_WORKZONE_SERVING) | ativa | 1 |
 | [§18](#18--administração-do-tenant-prompt_ctx_admin_consumo) | Administração do tenant (PROMPT_CTX_ADMIN_CONSUMO) | ativa | 0 |
 | [§19](#19--copiloto-de-ia-prompt_ctx_ia_copiloto) | Copiloto de IA (PROMPT_CTX_IA_COPILOTO) | ativa | 1 |
@@ -66,18 +66,21 @@ Quando uma DT é **resolvida**:
 | [§33](#33--catálogo-de-regras-compartilhado-prompt_ctx_catalogo_regras_compartilhado) | Catálogo de regras compartilhado (PROMPT_CTX_CATALOGO_REGRAS_COMPARTILHADO) | ativa | 3 |
 | [§34](#34--autoria-completa-de-regras-no-ctx-rules-prompt_ctx_regras_autoria_completa_autoria_rules) | Autoria completa de regras no ctx-rules (PROMPT_CTX_REGRAS_AUTORIA_COMPLETA_AUTORIA_RULES) | ativa | 1 |
 | [§35](#35--porta-de-runtime-única-prompt_ctx_processo_porta_de_runtime) | Porta de runtime única (PROMPT_CTX_PROCESSO_PORTA_DE_RUNTIME) | ativa | 3 |
-| [§36](#36--e3c-o-ctx-matrices-consumindo-o-servidor-prompt_ctx_regras_autoria_completa_matrices) | E3c: o ctx-matrices consumindo o servidor (PROMPT_CTX_REGRAS_AUTORIA_COMPLETA_MATRICES) | ativa | 4 |
+| [§36](#36--e3c-o-ctx-matrices-consumindo-o-servidor-prompt_ctx_regras_autoria_completa_matrices) | E3c: o ctx-matrices consumindo o servidor (PROMPT_CTX_REGRAS_AUTORIA_COMPLETA_MATRICES) | ativa | 6 |
+| [§37](#37--fecho-do-master-do-motor-agnóstico-plan_ctx_motor_regras_agnostico_master) | Fecho do master do motor agnóstico (PLAN_CTX_MOTOR_REGRAS_AGNOSTICO_MASTER) | ativa | 4 |
+| [§38](#38--narrativa-de-evidência-com-fundamentação-documental-prompt_ctx_ia_narrativa_grounding) | Narrativa de evidência com fundamentação documental (PROMPT_CTX_IA_NARRATIVA_GROUNDING) | ativa | 2 |
+| [§39](#39--rolagem-da-transcrição-do-ctx-copilot-reportado-em-2026-09-29) | Rolagem da transcrição do ctx-copilot (reportado em 2026-09-29) | ativa | 1 |
 
-**Total: 76 DTs ativas** nas seções acima. Este número é **conferível**, e as três contagens têm de fechar entre si:
+**Total: 86 DTs ativas** nas seções acima. Este número é **conferível**, e as três contagens têm de fechar entre si:
 
 ```bash
-grep -c "^### " docs/debt/DIVIDA_TECNICA_CONSOLIDADA.md          # 76 — o corpo
-awk '/^## 1\./{f=1;next} /^## 2\./{f=0} f&&/^\| DT-/{n++} END{print n}' docs/debt/DIVIDAS_PENDENTES.md   # 73 — acionáveis
+grep -c "^### " docs/debt/DIVIDA_TECNICA_CONSOLIDADA.md          # 86 — o corpo
+awk '/^## 1\./{f=1;next} /^## 2\./{f=0} f&&/^\| DT-/{n++} END{print n}' docs/debt/DIVIDAS_PENDENTES.md   # 83 — acionáveis
 awk '/^## 2\./{f=1;next} /^## 3\./{f=0} f&&/^\| DT-/{n++} END{print n}' docs/debt/DIVIDAS_PENDENTES.md   #  0 — aguardando decisão
 grep -c "^| DT-" docs/debt/DIVIDAS_REPRESADAS.md                 #  3 — represadas
 ```
 
-**73 + 0 + 3 = 76.** Uma diferença aqui significa DT em registry só, e é isso que faz uma dívida sumir sem ser resolvida. As seções vazias (`§7`, `§10`, `§13`, `§14`, `§15`, `§18`) ficam listadas com **0** porque a origem existe e é referenciada pela RESOLVIDA; uma origem sem seção nenhuma sai da tabela.
+**83 + 0 + 3 = 86.** Uma diferença aqui significa DT em registry só, e é isso que faz uma dívida sumir sem ser resolvida. As seções vazias (`§7`, `§10`, `§13`, `§14`, `§15`, `§18`) ficam listadas com **0** porque a origem existe e é referenciada pela RESOLVIDA; uma origem sem seção nenhuma sai da tabela.
 
 ## §2 — F1 / SaaS multitenant (PROMPT_CTX_SAAS_MTXS)
 
@@ -180,6 +183,19 @@ grep -c "^| DT-" docs/debt/DIVIDAS_REPRESADAS.md                 #  3 — repres
 - **Critério de aceite:** em sessão `sap-language=pt`, `DELETE /odata/v4/main/Systems(<id-de-sistema-com-fonte>)` devolve **409** `entity_has_children` com `{entity}` e `{children}` no vocabulário do produto e em português (ex.: *"Não é possível excluir **o sistema**: 1 **fonte**…"*), sem as palavras `Systems` e `Sources` no texto; a mesma chamada com `sap-language=en` devolve os mesmos rótulos em inglês. Caso na bancada mais a mutação que devolve o literal ao mapa de arestas e derruba o caso.
 - **Por que é baixa:** a mensagem é compreensível e a ação a tomar está correta e em português; o que vaza é vocabulário interno, não a orientação.
 - **Origem:** validação em navegador do [PROMPT_CTX_SOURCES_MANUTENCAO](../work/done/PROMPT_CTX_SOURCES_MANUTENCAO.md), passo 4 dos 8 registrado em [`DIVIDA_TECNICA_RESOLVIDA.md`](../work/done/DIVIDA_TECNICA_RESOLVIDA.md):462 (entrada `DT-CTX-VERBOS-INERTES-01`, 2026-08-28); [PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO](../work/done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md), achado A113.
+
+### [tela] DT-CTX-SOURCES-LISTA-DESATUALIZADA-01 — o que se grava na página da fonte não chega à lista ao voltar
+
+- **ID:** DT-CTX-SOURCES-LISTA-DESATUALIZADA-01
+- **Tipo:** Defeito de atualização de tela — o repinte alcança menos do que a escrita mudou.
+- **Severidade:** 🟠 Média
+- **O que o usuário vê** (relatado pelo operador em 2026-09-29, no `ctx-sources` deployado): desligar uma fonte, trocar a cadência ou mexer no vínculo de sistema **pela página da fonte** devolve a mensagem de sucesso; ao voltar para a lista, a linha ainda mostra os valores anteriores. Só recarregando a página o valor gravado aparece.
+- **O que acontece:** as quatro ações do cabeçalho da Object Page — vincular (`apps/ctx-sources/webapp/manifest.json:296`), desvincular (`:303`), ligar/desligar (`:310`) e editar cadência (`:317`) — terminam em `recarregar(oScope)` (`ext/controller/SourcesListExt.js:184`, `:304`, `:393` e `:205`), que é `oScope.refresh()` (`ext/lib/list-helpers.js:52-60`). O `refresh()` da ExtensionAPI repinta **a página em que a ação aconteceu**; o binding da tabela do List Report é outro e ninguém o invalida, então na volta o modelo OData V4 (`manifest.json:39`) serve as linhas que já tinha. A mesma cadeia está na página de fonte dentro do sistema (`:445`, `:452`) e no irmão `SystemsListExt.js:290`.
+- **A exceção que confirma:** a exclusão já tem desfecho próprio — `excluiuFonte` (`ext/controller/SourcesListExt.js:117-123`) volta para a lista e só então chama `repintarModelo`, o repinte pelo modelo inteiro, porque o `refresh()` da página pediria ao servidor a chave recém-apagada. O caminho existe e está escrito; o que falta é as outras escritas o usarem.
+- **Impacto / Risco:** nenhum dado é corrompido — a gravação foi confirmada pelo servidor e a mensagem de sucesso é verdadeira. O risco é de juízo: quem lê a lista acredita que a fonte continua ligada, ou com a janela antiga, e decide sobre um retrato vencido.
+- **Onde consertar:** dar às quatro ações o mesmo desfecho da exclusão, sem a navegação — um repinte que alcance a lista (o modelo, ou o binding do List Report), preservando a regra de engolir a falha do repinte, já que a escrita aconteceu e erro sobre operação que deu certo é pior que lista atrasada.
+- **Critério de aceite (conferível):** com a lista aberta, abrir uma fonte ligada, desligá-la pelo cabeçalho da Object Page e voltar — a linha mostra o estado novo **sem** recarregar a página; o mesmo para cadência e para vínculo de sistema. Caso na bancada do shell mais a mutação que devolve o repinte ao escopo da página e derruba esse caso.
+- **Origem:** observação do operador no DEV, 2026-09-29; código medido no mesmo dia em `mav-context-engine-shell`.
 
 ## §17 — Acesso pelo Work Zone (PROMPT_CTX_WORKZONE_SERVING)
 
@@ -935,10 +951,10 @@ Dívidas abertas pela execução da E5 em 2026-09-23. A entrega fechou duas DTs 
 ### [novo] DT-CTX-FERRAMENTAL-NAVEGADOR-01 — o quarto degrau da porta de runtime não tem ferramental
 
 - **Tipo:** Ferramental ausente para a norma `1.7.0` (PROMPT_GUIDE §5.4).
-- **O que acontece:** a norma define o degrau de **navegador** (renderização e comportamento: a página abre sem exceção, o controle existe, o clique dispara a requisição certa) como o degrau mais alto da prova de máquina, e a cláusula de transição manda marcar `aguarda degrau 4` os itens de comportamento enquanto `../mav-context-engine-shell/tools/navegador/` não existir. Ele não existe. O ciclo com Chromium já existiu — `docs/work/done/DIVIDA_TECNICA_RESOLVIDA.md:268` (2026-08-19) — e o ferramental da auditoria de 2026-09-06 não foi versionado.
+- **O que acontece:** a norma define o degrau de **navegador** (renderização e comportamento: a página abre sem exceção, o controle existe, o clique dispara a requisição certa) como o degrau mais alto da prova de máquina, e a cláusula de transição manda marcar `aguarda degrau 4` os itens de comportamento enquanto `ctx-shell:tools/navegador/` não existir. Ele não existe. O ciclo com Chromium já existiu — `docs/work/done/DIVIDA_TECNICA_RESOLVIDA.md:268` (2026-08-19) — e o ferramental da auditoria de 2026-09-06 não foi versionado.
 - **O que falta:** `PLAN_CTX_FERRAMENTAL_NAVEGADOR` — Playwright no shell, sondas em `tools/navegador/` com self-test, piso e mutação, login pela FASE 3 da `/sessao-dev`, decisão local × deployado por volta do ciclo. Referenciado pelo PLAN desta entrega (§0, §3.5), não contido nele.
 - **Gatilho:** o PLAN aprovado pelo operador.
-- **Critério de aceite (conferível):** `ls ../mav-context-engine-shell/tools/navegador/` → existe, com self-test, piso e prova por mutação; a `/run-prompt` FASE 3 item 7 roda a sonda do roteiro da ETAPA; e a cláusula de transição sai do [PROMPT_GUIDE §5.4](../process/PROMPT_GUIDE.md). Enquanto ele não existir, item de **comportamento** de UI continua atravessando a porta pelo olho do operador — foi assim que a E3b fechou em 2026-09-23, em duas rodadas de juízo que acharam sete defeitos que a bancada não via.
+- **Critério de aceite (conferível):** `ctx-shell:tools/navegador/` existe, com self-test, piso e prova por mutação; a `/run-prompt` FASE 3 item 7 roda a sonda do roteiro da ETAPA; e a cláusula de transição sai do [PROMPT_GUIDE §5.4](../process/PROMPT_GUIDE.md). Enquanto ele não existir, item de **comportamento** de UI continua atravessando a porta pelo olho do operador — foi assim que a E3b fechou em 2026-09-23, em duas rodadas de juízo que acharam sete defeitos que a bancada não via.
 - **Prioridade 🔴 Alta** — enquanto ele não existe, todo item de comportamento de UI espera o operador.
 - **Origem:** [PROMPT_CTX_PROCESSO_PORTA_DE_RUNTIME](../work/done/PROMPT_CTX_PROCESSO_PORTA_DE_RUNTIME.md), ETAPA 12; marco em [RESOLVIDA §63](../work/done/DIVIDA_TECNICA_RESOLVIDA.md).
 
@@ -955,11 +971,32 @@ Dívidas abertas pela execução da E5 em 2026-09-23. A entrega fechou duas DTs 
 
 - **Tipo:** Retropropagação pendente.
 - **O que acontece:** `1.6.0` (PLAN de revisão + catálogo de discrepâncias), `1.6.1` (revisão nomeia o sucessor; README do anexo abre pelo objetivo) e `1.6.3` (finding crítico e avaliação arquitetural na revisão) foram originadas neste produto e nunca retropropagadas ao `mav-cap-template`; `1.6.4` e `1.7.0` foram, em 2026-09-23. O `TEMPLATE_VERSION` dos dois repositórios já nomeia as três; faltava o registro de dívida.
-- **Critério de aceite (conferível):** `../mav-cap-template/docs/process/CHANGELOG.md` com as três entradas e o `TEMPLATE_VERSION` do template sem a lista de pendências.
+- **Critério de aceite (conferível):** a proposta ao template — as três entradas no `tpl:docs/process/CHANGELOG.md` e o `tpl:TEMPLATE_VERSION` sem a lista de pendências — aceita e entregue pelo próprio template; este repositório propõe e não edita o template ([acordo de entrega](../process/ACORDO_DE_ENTREGA.md) §5).
 - **Prioridade 🟢 Baixa** — não bloqueia entrega; é dívida do golden path.
 - **Origem:** [PROMPT_CTX_PROCESSO_PORTA_DE_RUNTIME](../work/done/PROMPT_CTX_PROCESSO_PORTA_DE_RUNTIME.md), ETAPA 12.
 
 ## §36 — E3c: o ctx-matrices consumindo o servidor (PROMPT_CTX_REGRAS_AUTORIA_COMPLETA_MATRICES)
+
+### [guarda] DT-CTX-SHELL-GUARDA-DECORACAO-SEM-LEITOR-01 — decoração de linha sem leitor escapa de todas as guardas do shell
+
+- **Tipo:** Ponto cego de guarda, medido por duas instâncias vivas.
+- **O que acontece:** `tools/check-modelo-sem-leitor.js` cobra leitor para `setProperty("/caminho")` — escrita de **propriedade de modelo**. A outra metade do padrão do shell é a **decoração de linha**: o controller monta `b._algumaCoisa` em cada registro e entrega o array inteiro por `setData`. Essa escrita não casa com o padrão da guarda, e o próprio `leitores()` mascara atribuição de membro como "não é leitura". `check-membros-sem-uso` também não alcança: ele olha membro de **controller**, não de objeto de dado.
+- **Como isso foi medido:** a E3c decorava quatro campos sem leitor. Dois eram requisito da tela que não chegava a ela (`_modeText` e `_connectorTypeText`, a coluna de modo e a de tipo de fonte da RF-MAT-01) e dois eram trabalho puro jogado fora (`_ruleId`, `_policy`). A cadeia `npm run lint` inteira, com 31 elos, passava verde.
+- **O remendo que existe hoje:** `TC-E3-49`, na bancada, varre as decorações de `_loadBindings` do `ctx-matrices` e cobra leitor pelo prefixo do modelo certo. É **um app e um método** — não é guarda.
+- **Correção conhecida:** estender `check-modelo-sem-leitor` a um terceiro padrão — membro `_`-prefixado atribuído a um registro que depois vai para `setData`/`setModel` —, com a mesma saída de escape por comentário declarado que os outros dois padrões já têm.
+- **Critério de aceite (conferível):** o self-test da guarda ganha um caso `decoração sem leitor → acusa` e um controle `decoração lida pelo binding → limpo`; a mutação que esvazia a célula de modo da tabela de vínculos passa a ser acusada pela **guarda**, e não só pelo caso da bancada.
+- **Prioridade 🟠 Média** — a cadeia dá verde sobre requisito que não chega à tela, que é a classe de defeito mais cara de achar.
+- **Origem:** [PROMPT_CTX_REGRAS_AUTORIA_COMPLETA_MATRICES](../work/done/PROMPT_CTX_REGRAS_AUTORIA_COMPLETA_MATRICES.md), auditoria de fecho da E3 (2026-09-24).
+
+### [tela] DT-CTX-RULES-RESIDUO-E3B-01 — dois requisitos do editor ficaram no meio do caminho na E3b
+
+- **Tipo:** Requisito parcialmente entregue, achado na auditoria de fecho da E3.
+- **RF-RUL-06 — os campos referenciados nunca renderizam.** O controller calcula a lista e a entrega ao modelo, mas o `Tokenizer id="tokReferencedFields"` de `view/fragments/JsonEditor.fragment.xml` **não tem binding de agregação**: o `<tokens>` traz um `Token` estático com `text="{editor>key}"` e nenhum contexto de lista. Nada aparece. Some-se a isso que o painel inteiro só é visível no modo JSON, de modo que quem edita pelo construtor não vê resumo nem campos "a cada alteração", que é o que o requisito pede. O ícone de dado pessoal, previsto no PROMPT da E3b, também não existe no token.
+- **RF-RUL-10 — entregue, sem caso que o defenda.** Resumo servido por versão congelada, diff rascunho × publicado e reversão com confirmação existem e funcionam no código. Nenhum `TC-E3-*` exercita a reversão, a troca do diff ou a tabela de versões. Falta o caso, não o comportamento — e sem ele a próxima mexida no bloco não tem rede.
+- **Por que não foi fechado aqui:** a E3c é inteira do `ctx-matrices`; mexer no editor do `ctx-rules` no ato de arquivar a E3 seria abrir uma frente no fecho de outra.
+- **Critério de aceite (conferível):** o `Tokenizer` ganha `tokens="{editor>/referencedFields}"` e a tela mostra os campos nos dois modos; e `rg -n "onRevert|onToggleDiff" tools/test-verbos-runtime.js` → ≥ 1 hit.
+- **Prioridade 🟠 Média.**
+- **Origem:** [PROMPT_CTX_REGRAS_AUTORIA_COMPLETA_MATRICES](../work/done/PROMPT_CTX_REGRAS_AUTORIA_COMPLETA_MATRICES.md), auditoria de fecho da E3 (2026-09-24).
 
 ### [tela] DT-CTX-MATRICES-GERACAO-DE-LEITURA-01 — a página da matriz não confere a qual matriz a resposta pertence
 
@@ -971,7 +1008,7 @@ Dívidas abertas pela execução da E5 em 2026-09-23. A entrega fechou duas DTs 
 - **Critério de aceite (conferível):** toda leitura do controller compara a geração capturada com a corrente antes de escrever no modelo, e `grep -c "setBusy" controller/MatrixObjectPage.controller.js` cobre também `onScopeOrderChange`; caso discriminador que resolve a leitura da matriz A depois de trocar para a B e cobra que nada do modelo mudou.
 - **Gatilho:** par PLAN/PROMPT próprio — é entrega, não remendo.
 - **Prioridade 🔴 Alta.**
-- **Origem:** [PROMPT_CTX_REGRAS_AUTORIA_COMPLETA_MATRICES](../work/PROMPT_CTX_REGRAS_AUTORIA_COMPLETA_MATRICES.md), finding F-12 da revisão adversarial (ETAPA 11).
+- **Origem:** [PROMPT_CTX_REGRAS_AUTORIA_COMPLETA_MATRICES](../work/done/PROMPT_CTX_REGRAS_AUTORIA_COMPLETA_MATRICES.md), finding F-12 da revisão adversarial (ETAPA 11).
 
 ### [tela] DT-CTX-MATRICES-AFINIDADE-APROXIMADA-01 — a compatibilidade do escopo é aproximação declarada
 
@@ -982,7 +1019,7 @@ Dívidas abertas pela execução da E5 em 2026-09-23. A entrega fechou duas DTs 
 - **Correção conhecida:** derivar de `dryRunMatrix`, que já serve `inScope` e `skippedEntries` para o par matriz × fonte. Custa uma requisição por linha de escopo e é desenho que o PROMPT não decidiu; `MATRIX_FIELDS` também precisaria do `connectorType` da matriz.
 - **Critério de aceite (conferível):** o número da coluna coincide com o que `dryRunMatrix` devolve para o mesmo par matriz × fonte, incluindo a matriz pinada num tipo que a fonte não serve.
 - **Prioridade 🟠 Média** — é aproximação **declarada**, não afirmação falsa.
-- **Origem:** [PROMPT_CTX_REGRAS_AUTORIA_COMPLETA_MATRICES](../work/PROMPT_CTX_REGRAS_AUTORIA_COMPLETA_MATRICES.md), finding F-11 da revisão adversarial (ETAPA 11).
+- **Origem:** [PROMPT_CTX_REGRAS_AUTORIA_COMPLETA_MATRICES](../work/done/PROMPT_CTX_REGRAS_AUTORIA_COMPLETA_MATRICES.md), finding F-11 da revisão adversarial (ETAPA 11).
 
 ### [tela] DT-CTX-MATRICES-EXPLICACAO-NAO-RENDERIZADA-01 — o interruptor pede ao servidor um cálculo que a tela descarta
 
@@ -992,7 +1029,7 @@ Dívidas abertas pela execução da E5 em 2026-09-23. A entrega fechou duas DTs 
 - **Correção conhecida:** o `ctx-rules` já tem o molde — `view/fragments/ExplainDialog.fragment.xml`. A alternativa honesta, se a renderização não vier, é **retirar** o interruptor.
 - **Critério de aceite (conferível):** com explicação pedida e regra em árvore, a tela mostra os nós percorridos; ou o interruptor não existe mais e `grep -c "explain" view/fragments/MatrixDryRunDialog.fragment.xml` → 0.
 - **Prioridade 🟠 Média.**
-- **Origem:** [PROMPT_CTX_REGRAS_AUTORIA_COMPLETA_MATRICES](../work/PROMPT_CTX_REGRAS_AUTORIA_COMPLETA_MATRICES.md), finding F-13 da revisão adversarial (ETAPA 11).
+- **Origem:** [PROMPT_CTX_REGRAS_AUTORIA_COMPLETA_MATRICES](../work/done/PROMPT_CTX_REGRAS_AUTORIA_COMPLETA_MATRICES.md), finding F-13 da revisão adversarial (ETAPA 11).
 
 ### [tela] DT-CTX-MATRICES-FILTRO-VINCULAR-01 — o diálogo de vincular não recorta por modo nem por tipo de fonte
 
@@ -1003,4 +1040,87 @@ Dívidas abertas pela execução da E5 em 2026-09-23. A entrega fechou duas DTs 
 - **Correção conhecida:** trocar `TableSelectDialog` por `Dialog` + `Table`, onde `infoToolbar` existe. Isso reescreve seleção múltipla, busca, `growing` e confirmação de um diálogo que funciona.
 - **Critério de aceite (conferível):** os dois `Select` existem no fragmento e o caso `TC-E3-24` cobra a lista recortada, em vez de declarar a ausência.
 - **Prioridade 🟠 Média** — é conveniência de busca, não correção.
-- **Origem:** [PROMPT_CTX_REGRAS_AUTORIA_COMPLETA_MATRICES](../work/PROMPT_CTX_REGRAS_AUTORIA_COMPLETA_MATRICES.md), finding F-07 da ETAPA 4 (premissa caída, §10.2).
+- **Origem:** [PROMPT_CTX_REGRAS_AUTORIA_COMPLETA_MATRICES](../work/done/PROMPT_CTX_REGRAS_AUTORIA_COMPLETA_MATRICES.md), finding F-07 da ETAPA 4 (premissa caída, §10.2).
+
+## §37 — Fecho do master do motor agnóstico (PLAN_CTX_MOTOR_REGRAS_AGNOSTICO_MASTER)
+
+### [banco] DT-CTX-SUPPRESSIONSTATES-SEM-INDICE-01 — o estado de supressão por atributos é lido no caminho quente sem índice
+
+- **Tipo:** Acesso a estado explicitamente ilimitado sem índice, contra a convenção do próprio repositório.
+- **O que acontece:** `SuppressionStates` (`db/schema.cds:654-660`) tem PK composta `(rule, source, matrix, attributeHash)`. O classificador a lê a cada varredura de fonte por `WHERE source_ID = ? AND suppressUntil > ?` (`srv/lib/classifier.js:801-804`), e a retenção a apaga por `WHERE suppressUntil < ?` (`srv/lib/retention.js:662-666`). `source_ID` **não** é a coluna líder da PK, e `db/src/` tem quatro `.hdbindex` — nenhum desta entidade.
+- **Por que importa:** a isenção de retenção da supressão legada se apoia em cardinalidade limitada (`|rules × sources × matrices|`). A nova multiplica por tupla de atributos — a E2 escreveu isso em `srv/lib/retention.js:299-300` para justificar a limpeza — e recebeu o mesmo tratamento de acesso da limitada. No SQLite da suíte não aparece; no HANA, aparece quando a tabela crescer.
+- **Correção conhecida:** um `.hdbindex` em `db/src/` sobre `(source_ID, suppressUntil)`, no molde de `idx-events-classifiedat-source.hdbindex`, e a leitura medida no DEV antes e depois com `EXPLAIN` sobre a consulta real.
+- **Critério de aceite (conferível):** `ls db/src/ | grep -c suppression` → 1; plano de execução no HANA usando o índice para a consulta de `classifier.js:801`.
+- **Prioridade 🟠 Média** — não há defeito funcional; há custo que cresce com o uso, em silêncio.
+- **Origem:** [PLAN_CTX_MOTOR_REGRAS_AGNOSTICO_MASTER](../work/done/PLAN_CTX_MOTOR_REGRAS_AGNOSTICO_MASTER.md), fecho do portfólio em 2026-09-25 — revisão de resíduo em [`anexos/PLAN_CTX_MOTOR_REGRAS_AGNOSTICO_MASTER/revisao-de-residuo-e1-e2-e4.md`](../work/anexos/PLAN_CTX_MOTOR_REGRAS_AGNOSTICO_MASTER/revisao-de-residuo-e1-e2-e4.md).
+
+### [guarda] DT-CTX-POLITICA-RESIDUO-E2-01 — quatro pontos onde a política efetiva tem sede sem guarda, ou guarda sem sede
+
+- **Tipo:** Resíduo da E2 medido no fecho do master; nenhum item é defeito hoje, todos são divergência sem rede.
+- **(a) Segunda sede da precedência, declarada sem registro.** `apps/shared/rule-policy.js:81-110` do shell reimplementa `override > regra > default` para o vínculo vivo, e o cabeçalho (`:16-23`) chama isso de "dívida declarada". A causa é da E2: `EffectivePolicy` só é servida **dentro** da resposta de uma simulação (`srv/service.cds:715-724`), nunca por vínculo. O discriminador é uma bancada-espelho (`tools/test-rule-policy.js`), não uma guarda de paridade com `srv/lib/matrices.js:171-223`. O caminho conhecido é o que o próprio cabeçalho registra: servir a política por vínculo como campo calculado de `MatrixRules`.
+- **(b) Digest e motor resolvem `notify` de fontes diferentes.** `srv/lib/notify/digest.js:147-162` resolve `effectiveNotify` da linha **viva** de `MatrixRules`; o classificador resolve do **snapshot congelado** (`srv/lib/matrices.js:136-140`). Mesma função, entradas diferentes: um vínculo desligado depois da publicação pode ter achado classificado e aviso suprimido, ou o inverso. Preexistente à E2, sem guarda.
+- **(c) O bloco próprio do `installContentPack` não tem guarda estrutural.** `srv/service.js:1998-2023` monta o conteúdo do pack em paralelo ao `toCreate` do `pack-sync`; o comentário `:2017-2019` registra que a mesma divergência já acontecera com `definition`. O SELECT do sync é cobrado campo a campo por `test/lib/test-pack-sync.js:273-287`; o install só é alcançado por uma verificação **textual** (`:268`, que confere que `service.js` menciona `CONTENT_FIELDS`). Duas reincidências, uma guarda que não as veria.
+- **(d) A guarda de escrita zero da simulação conta quatro de cinco tabelas.** `test/integration/test-simulacao-service.js:157-160` mede `SuppressionStates`, `CooldownStates`, `Findings` e `AggregateStates`; a Diretiva 11 do PROMPT da E2 prometia também `AggregateContributions`. O comportamento está certo por construção (`srv/service.js:155-197` não toca em `db`); a guarda promete menos do que a Diretiva.
+- **Critério de aceite (conferível):** (a) `MatrixRules` serve a política efetiva por vínculo e `rule-policy.js` some do shell, ou uma guarda compara as duas sedes com os mesmos dados; (b) o digest lê do snapshot, com caso que publica, desliga o vínculo e cobra o mesmo veredito nos dois lados; (c) um caso cobra `CONTENT_FIELDS` no bloco do install como `:273-287` cobra no sync; (d) `estadoDoTenant` conta cinco tabelas.
+- **Prioridade 🟠 Média** — pelo item (b), que é divergência de comportamento possível; os outros três são guarda.
+- **Origem:** [PLAN_CTX_MOTOR_REGRAS_AGNOSTICO_MASTER](../work/done/PLAN_CTX_MOTOR_REGRAS_AGNOSTICO_MASTER.md), fecho do portfólio em 2026-09-25 — revisão de resíduo em [`anexos/PLAN_CTX_MOTOR_REGRAS_AGNOSTICO_MASTER/revisao-de-residuo-e1-e2-e4.md`](../work/anexos/PLAN_CTX_MOTOR_REGRAS_AGNOSTICO_MASTER/revisao-de-residuo-e1-e2-e4.md).
+
+### [guarda] DT-CTX-CONTRATO-SERVIDO-GUARDAS-01 — três lugares onde o contrato servido pode desgarrar do código sem ninguém ver
+
+- **Tipo:** Resíduo da E1 medido no fecho do master: guardas que cobrem metade do contrato.
+- **(a) A guarda de imports transitivos cobre só o avaliador.** `test/lib/test-rule-contrato.js:85-106` exige o conjunto exato de dois módulos ao carregar `rule-evaluator.js`. `srv/lib/rule-describe.js`, o outro módulo do contrato servido, carrega **sete** num processo limpo — todos em `srv/lib/`, com dois `require('@sap/cds')` tardios alcançáveis (`srv/lib/errors.js:336`, `srv/lib/messages.js:64`) — e nada trava isso.
+- **(b) Duas capacidades servidas são literais sem sede.** `regexIgnoreCasePrefix: '(?i)'` (`srv/lib/rule-evaluator.js:833`) duplica o prefixo que o código testa em `:288`, `:307` e `:469`; `windowUnits: ['m','h']` (`:836`) duplica o que só `WINDOW_RE` sabe (`srv/lib/aggregate-matcher.js:61`, `:65`). As asserções que as cobrem comparam literal com literal (`test/lib/test-rule-contrato.js:210-211`), ao contrário das outras treze chaves, que perguntam ao compilador. Uma unidade de janela nova desgarraria em silêncio, e o shell monta o campo de valor a partir dessas capacidades.
+- **(c) A doc de API copia a lista de operadores à mão.** `docs/api/01_Motor_de_Regras.md:341-342` traz os 15 operadores e `:289-291` a semântica; nenhuma guarda os confronta com `WHEN_OPS`.
+- **Critério de aceite (conferível):** (a) caso gêmeo do `:85-106` para `rule-describe.js`, com a lista exata do que ele pode carregar; (b) as duas chaves derivadas das constantes reais (`WINDOW_RE` exportando as unidades; o prefixo numa constante única) e a asserção passando a perguntar ao compilador; (c) a lista da doc gerada ou conferida por `gen-openapi --check` ou guarda equivalente.
+- **Prioridade 🟢 Baixa** — nenhum desgarro aconteceu; a dívida é a ausência de quem avisaria.
+- **Origem:** [PLAN_CTX_MOTOR_REGRAS_AGNOSTICO_MASTER](../work/done/PLAN_CTX_MOTOR_REGRAS_AGNOSTICO_MASTER.md), fecho do portfólio em 2026-09-25 — revisão de resíduo em [`anexos/PLAN_CTX_MOTOR_REGRAS_AGNOSTICO_MASTER/revisao-de-residuo-e1-e2-e4.md`](../work/anexos/PLAN_CTX_MOTOR_REGRAS_AGNOSTICO_MASTER/revisao-de-residuo-e1-e2-e4.md).
+
+### [guarda] DT-CTX-ADAPTADORES-RESIDUO-E4-01 — a prova da extensibilidade enumera as origens e o golden se auto-aprova na margem
+
+- **Tipo:** Resíduo da E4 medido no fecho do master: o acoplamento por nome saiu do código e entrou na bancada, e a régua da equivalência é editável pelo mesmo ato que a consome.
+- **(a) A identidade das origens está enumerada na bancada.** `test/_harness/adapters-golden.js:57` congela `IDS = ['AUDITLOG','S4_EVENTS','CF_EVENTS']`; `test/lib/test-adapters.js:204` mantém a `REGUA` por identidade e `:237` congela `en.length === 40` e um sha do catálogo. Uma origem real nova derruba os três e obriga a editar o caso central — a P3 do master promete isso só para o código, e o TC-MRA-13 prova isso só para o código.
+- **(b) O golden se auto-aprova na margem.** `--gravar` regrava o golden a partir dos mappers **vivos** (`test/_harness/adapters-golden.js:207-217`), e `compararComGolden` devolve `naoMedidos` para registro sem par em vez de falhar (`:124`, `:153`). A trava é o literal `REGUA`, editado à mão — e já foi consumida uma vez: o golden do CF foi regravado do mapper enriquecido na E5, e a régua passou de 8 para 13. A propriedade "gravado antes da realocação" vale hoje só para AUDITLOG e S4_EVENTS.
+- **(c) V5 compara a descrição da chave, não o cálculo.** `srv/connectors/adapters/compose.js:71` confronta só `label`, `description`, `example`, `type`, `personalData` e `values`; o `pick` fica fora. `isSystemUser` é publicado com o mesmo texto por duas regras diferentes — `contaTecnica` no AUDITLOG e `contaTecnicaCf` no CF —: a composição garante que as origens *descrevem* a chave igual, não que a *calculam* igual.
+- **Critério de aceite (conferível):** (a) `IDS` e `REGUA` derivados do índice gerado, com o caso de origem nova sintética provando que nenhum literal precisa mudar; (b) `naoMedidos` reprova, e `--gravar` exige um argumento explícito de origem com a régua conferida antes de regravar; (c) V5 ganha um teste de comportamento por chave compartilhada, com fixture comum às origens que a produzem.
+- **Prioridade 🟠 Média** — pelo item (b): a prova de equivalência dos adaptadores é o que sustenta a P3, e hoje ela pode ser regravada pelo mesmo comando que deveria acusá-la.
+- **Origem:** [PLAN_CTX_MOTOR_REGRAS_AGNOSTICO_MASTER](../work/done/PLAN_CTX_MOTOR_REGRAS_AGNOSTICO_MASTER.md), fecho do portfólio em 2026-09-25 — revisão de resíduo em [`anexos/PLAN_CTX_MOTOR_REGRAS_AGNOSTICO_MASTER/revisao-de-residuo-e1-e2-e4.md`](../work/anexos/PLAN_CTX_MOTOR_REGRAS_AGNOSTICO_MASTER/revisao-de-residuo-e1-e2-e4.md).
+
+## §38 — Narrativa de evidência com fundamentação documental (PROMPT_CTX_IA_NARRATIVA_GROUNDING)
+
+### [novo] DT-IA-F2A-PROMPT-NA-CHAVE-DO-CACHE-01 — o conteúdo do prompt não entra na chave do cache
+
+- **Tipo:** Ponto cego da chave de cache da narrativa.
+- **O que acontece:** o trace É o cache da narrativa, e a chave (`srv/lib/ai/narrative.js`, passo 4 de 10) carrega `scope`, janela ancorada no dia UTC, profundidade, `locale`, `libraryVersion`, `libraryHash`, `grounded` e a evidência — mas do prompt só carrega `promptId` e `promptVersion`. O **conteúdo** fica fora. Editar um prompt em vigor sem subir a versão serve prosa antiga sob a mesma chave, e nada denuncia: `citationsVerified` e `libraryVersion` são ecoados do `anchors` gravado.
+- **Como foi medido:** na própria execução da entrega. Depois de corrigir o prompt da narrativa (finding F26 — a narrativa negava evidência que existe), remedir a MESMA janela devolveu a narrativa anterior; a prova da correção exigiu escolher janelas novas de propósito. É a mesma família da F28 (o hash do acervo fora da chave, corrigido nesta entrega), no eixo do prompt em vez do acervo.
+- **Por que não foi corrigido aqui:** o `prompt-registry` é usado pelas **três** superfícies de IA (explicação de achado, conversa e narrativa) e hoje expõe só `load` e `render`; dar-lhe um expositor de hash é mudança de contrato compartilhado, e a ETAPA 8 era de validação, não de re-desenho. O efeito nesta entrega foi benigno: a `v1` nunca foi liberada a cliente e o DEV é dado de teste — por isso o prompt foi editado no lugar em vez de virar `v2`.
+- **Critério de aceite (conferível):** `node -e "const r=require('./srv/lib/ai/prompt-registry.js'); console.log(Object.keys(r))"` passa a listar o expositor de hash (hoje devolve `[ 'load', 'render' ]`); `narrative.js` inclui o `sha256` do prompt no `hashOf` ao lado de `libraryHash`; um caso no molde do **TC-IAN-15** — mesmo `promptVersion`, conteúdo alterado ⇒ `cached: false` — e a mutação que remove o campo da chave o reprova. O `sha256` já é calculado por `srv/lib/ai/factsheet.js` para a ficha técnica: a correção é expor o que já existe, não computá-lo de novo.
+- **Prioridade 🟠 Média** — não afeta a entrega em vigor (a `v1` nasceu com esta execução), mas a primeira correção de prompt em produção serve prosa velha em silêncio.
+- **Origem:** [PROMPT_CTX_IA_NARRATIVA_GROUNDING](../work/done/PROMPT_CTX_IA_NARRATIVA_GROUNDING.md), findings F32 e F28; revisão adversarial da ETAPA 9.
+
+### [novo] DT-IA-PLANNER-SEM-SAIDA-FORA-DO-ALCANCE-01 — pergunta fora do alcance cai no retrato padrão, sem nota
+
+- **Tipo:** Lacuna de desenho do planner de análise.
+- **O que acontece:** o planner não tem desfecho para pergunta que as três vistas não sabem responder. O prompt `plan-analysis.v2` **ordena** `{"view":"findings"}` como saída de último recurso e `validateSpec` classifica isso como `DEFAULT` **sem uma única nota**. O contexto entregue ao modelo é então o **retrato padrão** — `defaultDimensions` de criticidade e status, `topRules` incondicional e 10 exemplos —, idêntico para qualquer pergunta que caia no default.
+- **Por que importa:** é a explicação estrutural do relato de que "a resposta sempre inclui o mesmo parágrafo". O contexto É o mesmo; cabe ao modelo perceber sozinho que a pergunta é outra. Em 4 amostras medidas ele percebeu ("não está disponível informação sobre consumo de tokens de IA"), mas a percepção não é garantida por mecanismo nenhum — e o `chat-scoped` tem regra para escopo **dimensional** fora de alcance e **nenhuma** para pergunta fora de alcance.
+- **Caso MEDIDO no vivo (2026-09-29), com os números conferidos por OData:** conversa aberta com o recorte na fonte `IAS_Audit_Log_Service`. Primeira pergunta, sobre achados críticos → *"Não há achados críticos registrados para o sistema IAS neste período; o total é 0"*, **correto** (a fonte tem 105 achados na janela e nenhum `CRITICAL`). Segunda pergunta: *"e quais os últimos achados **no geral**?"* → *"Existem **105** achados registrados **no total** nos últimos 30 dias… Source gone silent: 95, Audit trail gone silent: 10"*. Os três números batem **exatamente** com a fonte do recorte (105 · 95 · 10, conferido por `$count` sobre `Findings` na junção com `Events`/`Sources`), e o tenant inteiro tem **886** achados na mesma janela. Ou seja: a resposta é verdadeira DENTRO do recorte, responde **outra** pergunta, e chama o total do recorte de "o total" sem qualificar. O escopo é imutável depois da criação (§3.1 do contrato), então ampliar era impossível — **declarar a impossibilidade era o que faltava**.
+- **CONTRAPROVA, medida no mesmo dia, que ISOLA o defeito:** a mesma pergunta em conversa **SEM recorte** ("pode dar um resumo geral sobre todos achados no ambiente") foi respondida com exatidão. Conferidos um a um contra `Findings` por OData, na mesma janela de 30 dias: total **886**, criticidade **871 HIGH / 15 MEDIUM**, status **871 NOTIFICADO / 15 NOVO**, e as quatro regras **678 / 193 / 8 / 7**. Nove números, nove acertos. As duas correlações que a resposta afirma também conferem — os 15 médios são exatamente os 15 novos, e são todos chave de serviço do Cloud Foundry — e os 10 achados mais recentes são justamente esses, que é de onde a amostra do executor sai (`orderExamples: ['detectedAt desc', 'ID asc']`). Os nomes de regra vieram traduzidos ("Fonte em silêncio", "Registro de auditoria em silêncio"). **Conclusão:** o executor, os agregados, a amostra e a tradução estão corretos. O defeito é só o da declaração de alcance quando a pergunta excede o recorte da conversa — não se perca investigando o pipeline.
+- **Por que isto é a pior forma do defeito:** não há número errado para uma guarda pegar. A frase é verdadeira, as âncoras conferem, os exemplos citados existem (ids e carimbos reais), e o leitor conclui que o ambiente tem 105 achados quando tem 886. É o mesmo padrão da narrativa que negava evidência: plausível, ancorado e respondendo a pergunta errada.
+- **Comando exato:** `POST /ai/chat` com `message: 'Quantos tokens de IA foram consumidos neste mês?'` no escopo do tenant → hoje devolve `plannerOutcome` `PLANNED` ou `DEFAULT` com `view: findings` e `notes: []`.
+- **Correção:** desfecho próprio do planner para "a pergunta não é respondível pelas vistas deste recorte", com **nota** no plano — no molde do `filter_ref_not_found`, que já existe e já viaja ao modelo pela lista que ele é obrigado a declarar antes de qualquer número —, mais a regra correspondente no prompt da conversa.
+- **Critério de aceite (conferível):** a nota com código próprio aparece no `plan` do `ChatResult` **e** no `AiTraces.plan`; e um caso de bancada com pergunta fora de alcance exige a nota, reprovando quando ela falta.
+- **Prioridade 🟠 Média** — não produz número errado (o retrato padrão é verdadeiro), mas responde outra coisa com a mesma cara de certeza.
+- **Origem:** [PROMPT_CTX_IA_NARRATIVA_GROUNDING](../work/done/PROMPT_CTX_IA_NARRATIVA_GROUNDING.md); revisão adversarial da 2ª onda, lentes de repetição. Sede do planner é a IA-F1c, então mexer nele alcança as três superfícies e pede PLAN próprio.
+
+## §39 — Rolagem da transcrição do ctx-copilot (reportado em 2026-09-29)
+
+### [novo] DT-CTX-COPILOT-TRANSCRICAO-SEM-ROLAGEM-01 — mensagem longa ocupa o painel inteiro e nada rola
+
+- **Tipo:** Defeito de layout na tela da conversa.
+- **O que acontece (relato do operador, 2026-09-29):** quando UMA mensagem é extensa demais, o bloco dela ocupa o espaço total do copiloto e não é possível rolar para ver o resto do chat.
+- **O que já foi conferido por leitura, e está CERTO:** a `Page` da conversa declara `enableScrolling="false"` (`view/Copilot.view.xml`), o `VBox` da coluna tem `height="100%"` com `fitContainer`, o `ScrollContainer` tem `vertical="true"` e `FlexItemData` com `growFactor="1" shrinkFactor="1" baseSize="0%"`, e o CSS põe `min-height: 0` em `.ctxChatShell` e `.ctxChatBodyScroll`. A transcrição é uma `List` **sem** `growing`, dentro do `ScrollContainer`. No papel, a cadeia está correta — por isso a causa é de runtime e **não foi chutada**.
+- **Por que não se corrige às cegas:** esta cadeia de altura já tem histórico. A `DT-CTX-SHELL-ROLAGEM-VERTICAL-01` (fechada em 2026-09-10) precisou de `height: auto !important; min-height: 0 !important` em `.ctxShellPage > section` para vencer uma altura cuja **origem nunca foi medida** — a própria nota em `shared/css/base.css` diz isso e manda começar por `sec.style.cssText` se o sintoma voltar. Mudar CSS por hipótese aqui é o modo de falha "build verde, deploy verde, comportamento errado".
+- **Bloqueador:** a régua do navegador não tem ferramental neste repositório — `DT-CTX-FERRAMENTAL-NAVEGADOR-01`, `tools/navegador/` não existe. Sem ele não há como medir nem confirmar a correção.
+- **O que fecha o diagnóstico em uma passada:** o trecho de console em `scratchpad/diag-rolagem-copilot.js` (só leitura). Com a conversa aberta e uma mensagem longa na tela, ele sobe do bloco da mensagem até o `<body>` e imprime, por ancestral, `clientHeight`, `scrollHeight`, `overflowY`, `min-height`, `flex`, `display` e `position`. O culpado é o primeiro ancestral que **transborda** com `overflowY` diferente de `auto`/`scroll`; o suspeito secundário é o que se recusa a encolher com `min-height` diferente de zero.
+- **Critério de aceite (conferível):** com uma resposta de 10 parágrafos na tela, o `ScrollContainer` da transcrição rola, o composer permanece visível no rodapé, e a página inteira NÃO ganha barra de rolagem.
+- **Prioridade 🟠 Média** — não perde dado nem produz número errado, mas torna a resposta longa inutilizável, que é justamente a resposta que a narrativa e a análise produzem.
+- **Origem:** relato do operador em 2026-09-29, durante a validação do copiloto da IA-F1c/IA-F2a.

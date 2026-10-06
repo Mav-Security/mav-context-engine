@@ -151,6 +151,42 @@ const POLICY = Object.freeze({
     group: 'GENERATION',
     filtering: CONTENT_SAFETY_ESTRITO,
   }),
+
+  // ── IA-F2a — narrativa de evidência (PLAN_CTX_IA_NARRATIVA §3.4-e) ────────
+  //
+  // DUAS profundidades, duas operações, pelo mesmo motivo que separa plano de
+  // resposta na conversa: cada uma vira LINHA RICA própria no metering, e o
+  // resumo executivo (barato, pedido de relance) não pode ficar diluído no custo
+  // do texto completo, que é o que o relatório da IA-F2b embute.
+  //
+  // TETOS 350 e 1200, e os dois são ÚNICOS no registry de propósito: os dublês
+  // de teste reconhecem a operação pelo teto de saída, porque `model_name` é o
+  // mesmo nas seis operações. Repetir um teto faria dois casos medirem a MESMA
+  // chamada. 350 cabe um resumo de ≤ 1.200 caracteres com o envelope; 1200
+  // cabe o resumo mais as seções por tema com âncoras e citações.
+  //
+  // `response_format` nas duas: o envelope é JSON e o perímetro lhe dá
+  // `JSON.parse` sem regex sobre prosa. Não substitui a degradação do handler
+  // (envelope imparseável → texto bruto): reduz a chance, não elimina.
+  'narrative.summary': Object.freeze({
+    model_name: 'gpt-4o-mini',
+    model_params: Object.freeze({
+      max_tokens: 350,
+      response_format: Object.freeze({ type: 'json_object' }),
+    }),
+    group: 'GENERATION',
+    filtering: CONTENT_SAFETY_ESTRITO,
+  }),
+
+  'narrative.full': Object.freeze({
+    model_name: 'gpt-4o-mini',
+    model_params: Object.freeze({
+      max_tokens: 1200,
+      response_format: Object.freeze({ type: 'json_object' }),
+    }),
+    group: 'GENERATION',
+    filtering: CONTENT_SAFETY_ESTRITO,
+  }),
 });
 
 /** Política da operação, ou null (quem chama decide falhar alto — e falha). */
@@ -158,4 +194,13 @@ function policyOf(operation) {
   return Object.prototype.hasOwnProperty.call(POLICY, operation) ? POLICY[operation] : null;
 }
 
-module.exports = { policyOf };
+module.exports = {
+  policyOf,
+  // O registry INTEIRO, só para LEITURA — `policyOf` continua a porta de
+  // produção, e nenhum call site monta configuração a partir daqui. O consumidor
+  // é a ficha técnica de IA, que publica modelo, teto e filtro por operação: ela
+  // precisa ENUMERAR as operações, e enumerar é o que `policyOf` não faz.
+  // Congelado na origem (`Object.freeze` em cada entrada e no mapa), então expor
+  // a referência não abre caminho de escrita.
+  _registry: POLICY,
+};

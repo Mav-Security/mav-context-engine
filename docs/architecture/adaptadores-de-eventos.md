@@ -2,7 +2,7 @@
 
 Como uma origem de eventos vive no produto: o descritor que cada uma declara, a composição que deriva dele tudo o que o resto consome, o índice que o build confere, e o caminho de quem acrescenta uma origem nova.
 
-Este documento descreve o **estado** do mecanismo. As decisões que o justificam estão na [ADR-0039](adr/ADR-0039-motor-agnostico-e-adaptadores-de-eventos.md) e no master do motor agnóstico ([§3.3 e §4.4](../work/PLAN_CTX_MOTOR_REGRAS_AGNOSTICO_MASTER.md)); o contrato servido está em [01_Motor_de_Regras.md](../api/01_Motor_de_Regras.md) e [02_Ingestao_e_Fontes.md](../api/02_Ingestao_e_Fontes.md) §5, e a oferta ao cliente em [05_Autorizacao_e_Onboarding.md](../api/05_Autorizacao_e_Onboarding.md) §2.
+Este documento descreve o **estado** do mecanismo. As decisões que o justificam estão na [ADR-0039](adr/ADR-0039-motor-agnostico-e-adaptadores-de-eventos.md) e no master do motor agnóstico ([§3.3 e §4.4](../work/done/PLAN_CTX_MOTOR_REGRAS_AGNOSTICO_MASTER.md)); o contrato servido está em [01_Motor_de_Regras.md](../api/01_Motor_de_Regras.md) e [02_Ingestao_e_Fontes.md](../api/02_Ingestao_e_Fontes.md) §5, e a oferta ao cliente em [05_Autorizacao_e_Onboarding.md](../api/05_Autorizacao_e_Onboarding.md) §2.
 
 ## 1. O layout
 
@@ -112,7 +112,7 @@ Repetir o ensaio para uma origem real é trocar a fixture sintética pelo diret�
 ## 6. Referências
 
 - [ADR-0039](adr/ADR-0039-motor-agnostico-e-adaptadores-de-eventos.md) — motor agnóstico e adaptadores de eventos.
-- [PLAN_CTX_MOTOR_REGRAS_AGNOSTICO_MASTER.md](../work/PLAN_CTX_MOTOR_REGRAS_AGNOSTICO_MASTER.md) §3.3 e §4.4 — a decisão de extensão coesa e a entrega que a executou.
+- [PLAN_CTX_MOTOR_REGRAS_AGNOSTICO_MASTER.md](../work/done/PLAN_CTX_MOTOR_REGRAS_AGNOSTICO_MASTER.md) §3.3 e §4.4 — a decisão de extensão coesa e a entrega que a executou.
 - [PLAN_CTX_ADAPTADORES_EVENTOS_EXTENSIVEIS.md](../work/done/PLAN_CTX_ADAPTADORES_EVENTOS_EXTENSIVEIS.md) — o desenho, com as alternativas rejeitadas.
 - [01_Motor_de_Regras.md](../api/01_Motor_de_Regras.md) — o catálogo de atributos servido.
 - [02_Ingestao_e_Fontes.md](../api/02_Ingestao_e_Fontes.md) §5 — os campos do evento normalizado.

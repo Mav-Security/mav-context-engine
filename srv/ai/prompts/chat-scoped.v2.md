@@ -84,3 +84,5 @@ QUESTION:
 {question}
 
 Answer this question following the rules above.
+
+WRITE THE ANSWER IN: {locale} ('pt' = Brazilian Portuguese, 'en' = English)

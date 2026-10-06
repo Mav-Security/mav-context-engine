@@ -214,6 +214,8 @@ Registrar o baseline do HEAD **antes** de atribuir qualquer falha a esta entrega
   ```
 
   > **PLAN compartilhado:** se o PLAN-pai cobre N PROMPTs irmãos e algum ainda não concluiu, MANTER o PLAN em `docs/work/` até o último irmão concluir.
+  >
+  > Frente que recebe só o PROMPT: não há PLAN par neste repositório; move-se só o PROMPT, e o PLAN de coordenação fica com quem coordena (acordo de entrega §4).
 - [ ] Atualizar links cruzados: `grep -rln "work/PROMPT_<NOME>\|work/PLAN_<NOME>" docs/ srv/ test/ | grep -v "/done/"` — para cada hit, trocar o caminho antigo por `docs/work/done/<arquivo>.md`.
 - [ ] DoD parcial (fase adiada, validação operacional pendente, dívida crítica bloqueando)? **NÃO mover** — nota no cabeçalho: `**Status (AAAA-MM-DD):** parcial — <o que falta>. Move para done/ após <gatilho>.`
 
@@ -223,7 +225,7 @@ Registrar o baseline do HEAD **antes** de atribuir qualquer falha a esta entrega
 - [ ] `grep -r "DT-<ID>" docs/debt/` → **0** ocorrências para cada dívida fechada (removida de CONSOLIDADA, PENDENTES e REPRESADAS — não tachada)
 - [ ] `grep -c "DT-<ID>" docs/work/done/DIVIDA_TECNICA_RESOLVIDA.md` → ≥1 (seção dedicada + marco)
 - [ ] Para cada DT nova: `grep -c "DT-<ID>" docs/debt/DIVIDAS_PENDENTES.md` → 1 **e** `grep -c "DT-<ID>" docs/debt/DIVIDA_TECNICA_CONSOLIDADA.md` → ≥1
-- [ ] `ls docs/work/PROMPT_<NOME>.md` → não existe; `ls docs/work/done/PROMPT_<NOME>.md docs/work/done/PLAN_<NOME>.md` → presentes
+- [ ] `ls docs/work/PROMPT_<NOME>.md` → não existe; `ls docs/work/done/PROMPT_<NOME>.md docs/work/done/PLAN_<NOME>.md` → presentes (só o PROMPT, na frente que recebe só o PROMPT)
 - [ ] `grep -rln "work/PROMPT_<NOME>" docs/ | grep -v "/done/"` → 0 links quebrados
 
 **Runtime:** n/a (only static) — sincronização de registries e arquivamento; nenhum caminho de código.

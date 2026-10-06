@@ -1,0 +1,431 @@
+{
+  "version": "v1",
+  "hash": "1f809a4f2e6ebefe1fb6bba980d6cde2abcccb6202d5c23894387d76fc287a44",
+  "generatedAt": "2026-09-25T17:32:59.967Z",
+  "documents": [
+    {
+      "id": "lgpd-seguranca",
+      "ref": "LGPD",
+      "title": "Lei Geral de Proteção de Dados Pessoais — segurança, registro das operações e eliminação",
+      "jurisdiction": "BR",
+      "issuer": "Congresso Nacional",
+      "lang": "pt",
+      "sourceUrl": "https://www2.camara.leg.br/legin/fed/lei/2018/lei-13709-14-agosto-2018-787077-normaatualizada-pl.html",
+      "version": "Lei nº 13.709, de 14 de agosto de 2018",
+      "effectiveFrom": "2020-09-18",
+      "translation": "n/a",
+      "currencyCheckedAt": "2026-09-25 — texto atualizado/compilado da Câmara dos Deputados conferido contra a publicação original; nenhum dos dispositivos transcritos aqui traz nota de alteração",
+      "chunks": [
+        {
+          "n": 1,
+          "text": "Art. 6º #1\n\nAs atividades de tratamento de dados pessoais deverão observar a boa-fé e os seguintes princípios:\n\nI - finalidade: realização do tratamento para propósitos legítimos, específicos, explícitos e informados ao titular, sem possibilidade de tratamento posterior de forma incompatível com essas finalidades;\n\nII - adequação: compatibilidade do tratamento com as finalidades informadas ao titular, de acordo com o contexto do tratamento;\n\nIII - necessidade: limitação do tratamento ao mínimo necessário para a realização de suas finalidades, com abrangência dos dados pertinentes, proporcionais e não excessivos em relação às finalidades do tratamento de dados;\n\nIV - livre acesso: garantia, aos titulares, de consulta facilitada e gratuita sobre a forma e a duração do tratamento, bem como sobre a integralidade de seus dados pessoais;\n\nV - qualidade dos dados: garantia, aos titulares, de exatidão, clareza, relevância e atualização dos dados, de acordo com a necessidade e para o cumprimento da finalidade de seu tratamento;"
+        },
+        {
+          "n": 2,
+          "text": "Art. 6º #2\n\nVI - transparência: garantia, aos titulares, de informações claras, precisas e facilmente acessíveis sobre a realização do tratamento e os respectivos agentes de tratamento, observados os segredos comercial e industrial;\n\nVII - segurança: utilização de medidas técnicas e administrativas aptas a proteger os dados pessoais de acessos não autorizados e de situações acidentais ou ilícitas de destruição, perda, alteração, comunicação ou difusão;\n\nVIII - prevenção: adoção de medidas para prevenir a ocorrência de danos em virtude do tratamento de dados pessoais;\n\nIX - não discriminação: impossibilidade de realização do tratamento para fins discriminatórios ilícitos ou abusivos;\n\nX - responsabilização e prestação de contas: demonstração, pelo agente, da adoção de medidas eficazes e capazes de comprovar a observância e o cumprimento das normas de proteção de dados pessoais e, inclusive, da eficácia dessas medidas."
+        },
+        {
+          "n": 3,
+          "text": "Art. 16\n\nOs dados pessoais serão eliminados após o término de seu tratamento, no âmbito e nos limites técnicos das atividades, autorizada a conservação para as seguintes finalidades:\n\nI - cumprimento de obrigação legal ou regulatória pelo controlador;\n\nII - estudo por órgão de pesquisa, garantida, sempre que possível, a anonimização dos dados pessoais;\n\nIII - transferência a terceiro, desde que respeitados os requisitos de tratamento de dados dispostos nesta Lei; ou\n\nIV - uso exclusivo do controlador, vedado seu acesso por terceiro, e desde que anonimizados os dados."
+        },
+        {
+          "n": 4,
+          "text": "Art. 37\n\nO controlador e o operador devem manter registro das operações de tratamento de dados pessoais que realizarem, especialmente quando baseado no legítimo interesse."
+        },
+        {
+          "n": 5,
+          "text": "Art. 46\n\nOs agentes de tratamento devem adotar medidas de segurança, técnicas e administrativas aptas a proteger os dados pessoais de acessos não autorizados e de situações acidentais ou ilícitas de destruição, perda, alteração, comunicação ou qualquer forma de tratamento inadequado ou ilícito.\n\n§ 1º A autoridade nacional poderá dispor sobre padrões técnicos mínimos para tornar aplicável o disposto no caput deste artigo, considerados a natureza das informações tratadas, as características específicas do tratamento e o estado atual da tecnologia, especialmente no caso de dados pessoais sensíveis, assim como os princípios previstos no caput do art. 6º desta Lei.\n\n§ 2º As medidas de que trata o caput deste artigo deverão ser observadas desde a fase de concepção do produto ou do serviço até a sua execução."
+        },
+        {
+          "n": 6,
+          "text": "Art. 47\n\nOs agentes de tratamento ou qualquer outra pessoa que intervenha em uma das fases do tratamento obriga-se a garantir a segurança da informação prevista nesta Lei em relação aos dados pessoais, mesmo após o seu término."
+        },
+        {
+          "n": 7,
+          "text": "Art. 48 #1\n\nO controlador deverá comunicar à autoridade nacional e ao titular a ocorrência de incidente de segurança que possa acarretar risco ou dano relevante aos titulares.\n\n§ 1º A comunicação será feita em prazo razoável, conforme definido pela autoridade nacional, e deverá mencionar, no mínimo:\n\nI - a descrição da natureza dos dados pessoais afetados;\n\nII - as informações sobre os titulares envolvidos;\n\nIII - a indicação das medidas técnicas e de segurança utilizadas para a proteção dos dados, observados os segredos comercial e industrial;\n\nIV - os riscos relacionados ao incidente;\n\nV - os motivos da demora, no caso de a comunicação não ter sido imediata; e\n\nVI - as medidas que foram ou que serão adotadas para reverter ou mitigar os efeitos do prejuízo.\n\n§ 2º A autoridade nacional verificará a gravidade do incidente e poderá, caso necessário para a salvaguarda dos direitos dos titulares, determinar ao controlador a adoção de providências, tais como:\n\nI - ampla divulgação do fato em meios de comunicação; e\n\nII - medidas para reverter ou mitigar os efeitos do incidente."
+        },
+        {
+          "n": 8,
+          "text": "Art. 48 #2\n\n§ 3º No juízo de gravidade do incidente, será avaliada eventual comprovação de que foram adotadas medidas técnicas adequadas que tornem os dados pessoais afetados ininteligíveis, no âmbito e nos limites técnicos de seus serviços, para terceiros não autorizados a acessá-los."
+        },
+        {
+          "n": 9,
+          "text": "Art. 49\n\nOs sistemas utilizados para o tratamento de dados pessoais devem ser estruturados de forma a atender aos requisitos de segurança, aos padrões de boas práticas e de governança e aos princípios gerais previstos nesta Lei e às demais normas regulamentares."
+        }
+      ]
+    },
+    {
+      "id": "lgpd-seguranca",
+      "ref": "LGPD",
+      "title": "Brazilian General Personal Data Protection Law — security, records of processing and erasure",
+      "jurisdiction": "BR",
+      "issuer": "National Congress of Brazil",
+      "lang": "en",
+      "sourceUrl": "https://www2.camara.leg.br/legin/fed/lei/2018/lei-13709-14-agosto-2018-787077-normaatualizada-pl.html",
+      "version": "Law No. 13,709 of 14 August 2018",
+      "effectiveFrom": "2020-09-18",
+      "translation": "unofficial",
+      "currencyCheckedAt": "2026-09-25 — product translation of the Portuguese text transcribed from the Chamber of Deputies consolidated version; there is no official English version of this Law, and the Portuguese file is the authoritative text",
+      "chunks": [
+        {
+          "n": 1,
+          "text": "Art. 6 #1\n\nPersonal data processing activities shall observe good faith and the following principles:\n\nI - purpose: processing carried out for legitimate, specific and explicit purposes of which the data subject is informed, with no possibility of subsequent processing incompatible with those purposes;\n\nII - adequacy: compatibility of the processing with the purposes communicated to the data subject, in accordance with the context of the processing;\n\nIII - necessity: limitation of the processing to the minimum necessary to achieve its purposes, covering data that are relevant and proportional and not excessive in relation to the purposes of the data processing;\n\nIV - free access: guarantee to the data subjects of facilitated and free consultation about the form and duration of the processing, as well as about the entirety of their personal data;\n\nV - data quality: guarantee to the data subjects of accuracy, clarity, relevance and updating of the data, in accordance with the need and for the fulfilment of the purpose of the processing;"
+        },
+        {
+          "n": 2,
+          "text": "Art. 6 #2\n\nVI - transparency: guarantee to the data subjects of clear, precise and easily accessible information about the carrying out of the processing and the respective processing agents, subject to commercial and industrial secrecy;\n\nVII - security: use of technical and administrative measures able to protect personal data from unauthorised access and from accidental or unlawful situations of destruction, loss, alteration, communication or dissemination;\n\nVIII - prevention: adoption of measures to prevent the occurrence of damage as a result of the processing of personal data;\n\nIX - non-discrimination: impossibility of carrying out the processing for unlawful or abusive discriminatory purposes;\n\nX - accountability: demonstration by the agent that effective measures capable of proving observance of and compliance with the personal data protection rules have been adopted, including the effectiveness of those measures."
+        },
+        {
+          "n": 3,
+          "text": "Art. 16\n\nPersonal data shall be erased after the end of their processing, within the scope and technical limits of the activities, with conservation authorised for the following purposes:\n\nI - compliance with a legal or regulatory obligation by the controller;\n\nII - study by a research body, ensuring, whenever possible, the anonymisation of the personal data;\n\nIII - transfer to a third party, provided that the data processing requirements set out in this Law are complied with; or\n\nIV - exclusive use by the controller, with access by a third party prohibited, and provided that the data are anonymised."
+        },
+        {
+          "n": 4,
+          "text": "Art. 37\n\nThe controller and the processor shall keep records of the personal data processing operations they carry out, especially where the processing is based on legitimate interest."
+        },
+        {
+          "n": 5,
+          "text": "Art. 46\n\nProcessing agents shall adopt security, technical and administrative measures able to protect personal data from unauthorised access and from accidental or unlawful situations of destruction, loss, alteration, communication or any form of inappropriate or unlawful processing.\n\n§ 1 The national authority may provide for minimum technical standards to make the provisions of the main paragraph of this article applicable, taking into account the nature of the information processed, the specific characteristics of the processing and the current state of technology, especially in the case of sensitive personal data, as well as the principles set out in the main paragraph of Art. 6 of this Law.\n\n§ 2 The measures referred to in the main paragraph of this article shall be observed from the design phase of the product or service through to its execution."
+        },
+        {
+          "n": 6,
+          "text": "Art. 47\n\nProcessing agents, or any other person who intervenes in one of the phases of the processing, are obliged to guarantee the information security provided for in this Law in relation to the personal data, even after the end of the processing."
+        },
+        {
+          "n": 7,
+          "text": "Art. 48 #1\n\nThe controller shall communicate to the national authority and to the data subject the occurrence of a security incident that may create risk or relevant damage to the data subjects.\n\n§ 1 The communication shall be made within a reasonable period, as defined by the national authority, and shall mention at least:\n\nI - a description of the nature of the personal data affected;\n\nII - information about the data subjects involved;\n\nIII - an indication of the technical and security measures used to protect the data, subject to commercial and industrial secrecy;\n\nIV - the risks related to the incident;\n\nV - the reasons for the delay, where the communication was not immediate; and\n\nVI - the measures that were or will be adopted to reverse or mitigate the effects of the harm.\n\n§ 2 The national authority shall verify the seriousness of the incident and may, where necessary to safeguard the rights of the data subjects, order the controller to adopt measures such as:\n\nI - wide disclosure of the fact in the media; and\n\nII - measures to reverse or mitigate the effects of the incident."
+        },
+        {
+          "n": 8,
+          "text": "Art. 48 #2\n\n§ 3 In judging the seriousness of the incident, any evidence that adequate technical measures were adopted rendering the affected personal data unintelligible, within the scope and technical limits of the controller's services, to third parties not authorised to access them, shall be assessed."
+        },
+        {
+          "n": 9,
+          "text": "Art. 49\n\nSystems used for the processing of personal data shall be structured so as to meet security requirements, the standards of good practice and governance, and the general principles set out in this Law and the other regulatory rules."
+        }
+      ]
+    },
+    {
+      "id": "marco-civil-registros",
+      "ref": "Marco Civil da Internet",
+      "title": "Marco Civil da Internet — guarda de registros de conexão e de acesso a aplicações",
+      "jurisdiction": "BR",
+      "issuer": "Congresso Nacional",
+      "lang": "pt",
+      "sourceUrl": "https://www2.camara.leg.br/legin/fed/lei/2014/lei-12965-23-abril-2014-778630-normaatualizada-pl.html",
+      "version": "Lei nº 12.965, de 23 de abril de 2014",
+      "effectiveFrom": "2014-06-23",
+      "translation": "n/a",
+      "currencyCheckedAt": "2026-09-25 — página da Câmara dos Deputados conferida; as notas de alteração da página recaem sobre o art. 7º, X e o art. 16, II (Lei nº 13.709/2018), não sobre os dispositivos transcritos aqui",
+      "chunks": [
+        {
+          "n": 1,
+          "text": "Art. 10 #1\n\nA guarda e a disponibilização dos registros de conexão e de acesso a aplicações de internet de que trata esta Lei, bem como de dados pessoais e do conteúdo de comunicações privadas, devem atender à preservação da intimidade, da vida privada, da honra e da imagem das partes direta ou indiretamente envolvidas.\n\n§ 1º O provedor responsável pela guarda somente será obrigado a disponibilizar os registros mencionados no caput, de forma autônoma ou associados a dados pessoais ou a outras informações que possam contribuir para a identificação do usuário ou do terminal, mediante ordem judicial, na forma do disposto na Seção IV deste Capítulo, respeitado o disposto no art. 7º.\n\n§ 2º O conteúdo das comunicações privadas somente poderá ser disponibilizado mediante ordem judicial, nas hipóteses e na forma que a lei estabelecer, respeitado o disposto nos incisos II e III do art. 7º.\n\n§ 3º O disposto no caput não impede o acesso aos dados cadastrais que informem qualificação pessoal, filiação e endereço, na forma da lei, pelas autoridades administrativas que detenham competência legal para a sua requisição."
+        },
+        {
+          "n": 2,
+          "text": "Art. 10 #2\n\n§ 4º As medidas e os procedimentos de segurança e de sigilo devem ser informados pelo responsável pela provisão de serviços de forma clara e atender a padrões definidos em regulamento, respeitado seu direito de confidencialidade quanto a segredos empresariais."
+        },
+        {
+          "n": 3,
+          "text": "Art. 11 #1\n\nEm qualquer operação de coleta, armazenamento, guarda e tratamento de registros, de dados pessoais ou de comunicações por provedores de conexão e de aplicações de internet em que pelo menos um desses atos ocorra em território nacional, deverão ser obrigatoriamente respeitados a legislação brasileira e os direitos à privacidade, à proteção dos dados pessoais e ao sigilo das comunicações privadas e dos registros.\n\n§ 1º O disposto no caput aplica-se aos dados coletados em território nacional e ao conteúdo das comunicações, desde que pelo menos um dos terminais esteja localizado no Brasil.\n\n§ 2º O disposto no caput aplica-se mesmo que as atividades sejam realizadas por pessoa jurídica sediada no exterior, desde que oferte serviço ao público brasileiro ou pelo menos uma integrante do mesmo grupo econômico possua estabelecimento no Brasil.\n\n§ 3º Os provedores de conexão e de aplicações de internet deverão prestar, na forma da regulamentação, informações que permitam a verificação quanto ao cumprimento da legislação brasileira referente à coleta, à guarda, ao armazenamento ou ao tratamento de dados, bem como quanto ao respeito à privacidade e ao sigilo de comunicações."
+        },
+        {
+          "n": 4,
+          "text": "Art. 11 #2\n\n§ 4º Decreto regulamentará o procedimento para apuração de infrações ao disposto neste artigo."
+        },
+        {
+          "n": 5,
+          "text": "Art. 13 #1\n\nNa provisão de conexão à internet, cabe ao administrador de sistema autônomo respectivo o dever de manter os registros de conexão, sob sigilo, em ambiente controlado e de segurança, pelo prazo de 1 (um) ano, nos termos do regulamento.\n\n§ 1º A responsabilidade pela manutenção dos registros de conexão não poderá ser transferida a terceiros.\n\n§ 2º A autoridade policial ou administrativa ou o Ministério Público poderá requerer cautelarmente que os registros de conexão sejam guardados por prazo superior ao previsto no caput.\n\n§ 3º Na hipótese do § 2º, a autoridade requerente terá o prazo de 60 (sessenta) dias, contados a partir do requerimento, para ingressar com o pedido de autorização judicial de acesso aos registros previstos no caput.\n\n§ 4º O provedor responsável pela guarda dos registros deverá manter sigilo em relação ao requerimento previsto no § 2º, que perderá sua eficácia caso o pedido de autorização judicial seja indeferido ou não tenha sido protocolado no prazo previsto no § 3º."
+        },
+        {
+          "n": 6,
+          "text": "Art. 13 #2\n\n§ 5º Em qualquer hipótese, a disponibilização ao requerente dos registros de que trata este artigo deverá ser precedida de autorização judicial, conforme disposto na Seção IV deste Capítulo.\n\n§ 6º Na aplicação de sanções pelo descumprimento ao disposto neste artigo, serão considerados a natureza e a gravidade da infração, os danos dela resultantes, eventual vantagem auferida pelo infrator, as circunstâncias agravantes, os antecedentes do infrator e a reincidência."
+        },
+        {
+          "n": 7,
+          "text": "Art. 14\n\nNa provisão de conexão, onerosa ou gratuita, é vedado guardar os registros de acesso a aplicações de internet."
+        },
+        {
+          "n": 8,
+          "text": "Art. 15 #1\n\nO provedor de aplicações de internet constituído na forma de pessoa jurídica e que exerça essa atividade de forma organizada, profissionalmente e com fins econômicos deverá manter os respectivos registros de acesso a aplicações de internet, sob sigilo, em ambiente controlado e de segurança, pelo prazo de 6 (seis) meses, nos termos do regulamento.\n\n§ 1º Ordem judicial poderá obrigar, por tempo certo, os provedores de aplicações de internet que não estão sujeitos ao disposto no caput a guardarem registros de acesso a aplicações de internet, desde que se trate de registros relativos a fatos específicos em período determinado.\n\n§ 2º A autoridade policial ou administrativa ou o Ministério Público poderão requerer cautelarmente a qualquer provedor de aplicações de internet que os registros de acesso a aplicações de internet sejam guardados, inclusive por prazo superior ao previsto no caput, observado o disposto nos §§ 3º e 4º do art. 13.\n\n§ 3º Em qualquer hipótese, a disponibilização ao requerente dos registros de que trata este artigo deverá ser precedida de autorização judicial, conforme disposto na Seção IV deste Capítulo."
+        },
+        {
+          "n": 9,
+          "text": "Art. 15 #2\n\n§ 4º Na aplicação de sanções pelo descumprimento ao disposto neste artigo, serão considerados a natureza e a gravidade da infração, os danos dela resultantes, eventual vantagem auferida pelo infrator, as circunstâncias agravantes, os antecedentes do infrator e a reincidência."
+        }
+      ]
+    },
+    {
+      "id": "marco-civil-registros",
+      "ref": "Marco Civil da Internet",
+      "title": "Brazilian Civil Rights Framework for the Internet — retention of connection and application access logs",
+      "jurisdiction": "BR",
+      "issuer": "National Congress of Brazil",
+      "lang": "en",
+      "sourceUrl": "https://www2.camara.leg.br/legin/fed/lei/2014/lei-12965-23-abril-2014-778630-normaatualizada-pl.html",
+      "version": "Law No. 12,965 of 23 April 2014",
+      "effectiveFrom": "2014-06-23",
+      "translation": "unofficial",
+      "currencyCheckedAt": "2026-09-25 — product translation of the Portuguese text transcribed from the Chamber of Deputies consolidated version; the Portuguese file is the authoritative text",
+      "chunks": [
+        {
+          "n": 1,
+          "text": "Art. 10 #1\n\nThe retention and disclosure of connection logs and internet application access logs dealt with in this Law, as well as of personal data and of the content of private communications, shall respect the privacy, private life, honour and image of the parties directly or indirectly involved.\n\n§ 1 The provider responsible for the retention shall only be obliged to disclose the logs referred to in the main paragraph, whether on their own or associated with personal data or other information that may contribute to identifying the user or the terminal, upon a court order, in the manner set out in Section IV of this Chapter, subject to Art. 7.\n\n§ 2 The content of private communications may only be disclosed upon a court order, in the circumstances and in the manner established by law, subject to items II and III of Art. 7.\n\n§ 3 The provisions of the main paragraph do not prevent access to registration data informing personal qualification, parentage and address, in the manner provided by law, by administrative authorities that hold legal competence to request them."
+        },
+        {
+          "n": 2,
+          "text": "Art. 10 #2\n\n§ 4 The security and secrecy measures and procedures shall be disclosed by the party responsible for the provision of services in a clear manner and shall meet standards defined in regulation, subject to that party's right of confidentiality as regards business secrets."
+        },
+        {
+          "n": 3,
+          "text": "Art. 11 #1\n\nIn any operation of collection, storage, retention and processing of logs, of personal data or of communications by internet connection and application providers where at least one of those acts takes place in national territory, Brazilian law and the rights to privacy, to the protection of personal data and to the secrecy of private communications and of logs shall be mandatorily respected.\n\n§ 1 The provisions of the main paragraph apply to data collected in national territory and to the content of communications, provided that at least one of the terminals is located in Brazil.\n\n§ 2 The provisions of the main paragraph apply even where the activities are carried out by a legal entity headquartered abroad, provided that it offers a service to the Brazilian public or that at least one member of the same economic group has an establishment in Brazil.\n\n§ 3 Internet connection and application providers shall provide, in the manner set out in regulation, information allowing verification of compliance with Brazilian law concerning the collection, retention, storage or processing of data, as well as concerning respect for privacy and for the secrecy of communications."
+        },
+        {
+          "n": 4,
+          "text": "Art. 11 #2\n\n§ 4 A decree shall regulate the procedure for investigating infringements of the provisions of this article."
+        },
+        {
+          "n": 5,
+          "text": "Art. 13 #1\n\nIn the provision of internet connection, the administrator of the relevant autonomous system has the duty to retain connection logs, under secrecy, in a controlled and secure environment, for a period of 1 (one) year, in accordance with regulation.\n\n§ 1 Responsibility for maintaining the connection logs may not be transferred to third parties.\n\n§ 2 The police or administrative authority, or the Public Prosecutor's Office, may request as a precautionary measure that the connection logs be retained for a period longer than that set out in the main paragraph.\n\n§ 3 In the situation described in § 2, the requesting authority shall have a period of 60 (sixty) days, counted from the request, to file the application for judicial authorisation of access to the logs referred to in the main paragraph.\n\n§ 4 The provider responsible for retaining the logs shall keep the request referred to in § 2 secret; the request shall cease to be effective if the application for judicial authorisation is denied or has not been filed within the period set out in § 3."
+        },
+        {
+          "n": 6,
+          "text": "Art. 13 #2\n\n§ 5 In any event, disclosure to the requesting party of the logs dealt with in this article shall be preceded by judicial authorisation, as set out in Section IV of this Chapter.\n\n§ 6 In applying penalties for failure to comply with the provisions of this article, the nature and seriousness of the infringement, the damage resulting from it, any advantage obtained by the infringer, aggravating circumstances, the infringer's record and recidivism shall be taken into account."
+        },
+        {
+          "n": 7,
+          "text": "Art. 14\n\nIn the provision of connection, whether for consideration or free of charge, retaining internet application access logs is prohibited."
+        },
+        {
+          "n": 8,
+          "text": "Art. 15 #1\n\nAn internet application provider constituted as a legal entity that carries out that activity in an organised manner, professionally and for economic purposes shall retain the respective internet application access logs, under secrecy, in a controlled and secure environment, for a period of 6 (six) months, in accordance with regulation.\n\n§ 1 A court order may require, for a set period, internet application providers not subject to the provisions of the main paragraph to retain internet application access logs, provided that the logs concern specific facts in a determined period.\n\n§ 2 The police or administrative authority, or the Public Prosecutor's Office, may request as a precautionary measure that any internet application provider retain internet application access logs, including for a period longer than that set out in the main paragraph, subject to §§ 3 and 4 of Art. 13.\n\n§ 3 In any event, disclosure to the requesting party of the logs dealt with in this article shall be preceded by judicial authorisation, as set out in Section IV of this Chapter."
+        },
+        {
+          "n": 9,
+          "text": "Art. 15 #2\n\n§ 4 In applying penalties for failure to comply with the provisions of this article, the nature and seriousness of the infringement, the damage resulting from it, any advantage obtained by the infringer, aggravating circumstances, the infringer's record and recidivism shall be taken into account."
+        }
+      ]
+    },
+    {
+      "id": "nbc-ta-500-evidencia",
+      "ref": "NBC TA 500",
+      "title": "Evidência de auditoria — alcance, objetivo, definições e requisitos",
+      "jurisdiction": "BR",
+      "issuer": "Conselho Federal de Contabilidade (CFC)",
+      "lang": "pt",
+      "sourceUrl": "https://cfc.org.br/wp-content/uploads/2018/04/Publicacao_NBC_TA_AUDITORIA.pdf",
+      "version": "NBC TA 500, aprovada pela Resolução CFC nº 1.217/09 (equivalente internacional ISA 500)",
+      "effectiveFrom": "2010-01-01",
+      "translation": "official",
+      "currencyCheckedAt": "2026-09-25 — texto transcrito da publicação oficial do CFC; a norma teve revisão consolidada (R1) em 2016, e a conferência do texto vigente dessa revisão é a primeira tarefa da próxima rodada de curadoria",
+      "chunks": [
+        {
+          "n": 1,
+          "text": "Itens 1 e 2 — Alcance\n\n1. Esta Norma define o que constitui evidência de auditoria na auditoria de demonstrações contábeis e trata da responsabilidade do auditor na definição e execução de procedimentos de auditoria para a obtenção de evidência de auditoria apropriada e suficiente que permita a obtenção de conclusões razoáveis para fundamentar a opinião do auditor.\n\n2. Esta Norma é aplicável a toda evidência de auditoria obtida durante a auditoria. Outras normas de auditoria tratam de:\n\na) aspectos específicos da auditoria como na NBC TA 315;\n\nb) evidência de auditoria a ser obtida em relação a um tópico específico (NBC TA 570);\n\nc) procedimentos específicos para a obtenção de evidência de auditoria (NBC TA 520); e\n\nd) a avaliação se foi obtida evidência de auditoria apropriada e suficiente (NBC TA 200 e NBC TA 330)."
+        },
+        {
+          "n": 2,
+          "text": "Item 4 — Objetivo\n\n4. O objetivo do auditor é definir e executar procedimentos de auditoria que permitam ao auditor conseguir evidência de auditoria apropriada e suficiente que lhe possibilitem obter conclusões razoáveis para fundamentar a sua opinião."
+        },
+        {
+          "n": 3,
+          "text": "Item 5 — Definições #1\n\n5. Para os fins das normas de auditoria, os termos a seguir têm os significados atribuídos abaixo:\n\nRegistros contábeis compreendem os registros de lançamentos contábeis e sua documentação-suporte (cheques e registros de transferências eletrônicas de fundos, faturas, contratos); os livros diário, razões geral e auxiliares, as reclassificações nas demonstrações contábeis não refletidas no diário e as planilhas de trabalho, que suportem as alocações de custos, cálculos, conciliações e divulgações.\n\nAdequação da evidência de auditoria é a medida da qualidade da evidência de auditoria, isto é, a sua relevância e confiabilidade para suportar as conclusões em que se fundamenta a opinião do auditor.\n\nEvidência de auditoria compreende as informações utilizadas pelo auditor para chegar às conclusões em que se fundamentam a sua opinião. A evidência de auditoria inclui as informações contidas nos registros contábeis que suportam as demonstrações contábeis e outras informações."
+        },
+        {
+          "n": 4,
+          "text": "Item 5 — Definições #2\n\nEspecialista da administração é uma pessoa ou organização com especialização em uma área, que não contabilidade ou auditoria, cujo trabalho naquela área de especialização é utilizado pela entidade para ajudá-la na elaboração das demonstrações contábeis.\n\nSuficiência da evidência de auditoria é a medida da quantidade da evidência de auditoria. A quantidade necessária da evidência de auditoria é afetada pela avaliação do auditor dos riscos de distorção relevante e também pela qualidade da evidência de auditoria."
+        },
+        {
+          "n": 5,
+          "text": "Item 6 — Evidência de auditoria apropriada e suficiente\n\n6. O auditor deve definir e executar procedimentos de auditoria que sejam apropriados às circunstâncias com o objetivo de obter evidência de auditoria apropriada e suficiente (ver itens A1 a A25)."
+        },
+        {
+          "n": 6,
+          "text": "Itens 7 a 9 — Informações a serem utilizadas como evidência de auditoria #1\n\n7. Ao estabelecer e executar procedimentos de auditoria, o auditor deve considerar a relevância e confiabilidade das informações a serem utilizadas como evidência de auditoria (ver itens A26 a A33).\n\n8. Se as informações a serem utilizadas como evidência de auditoria forem elaboradas com a utilização de um especialista da administração, o auditor deve, na medida necessária, levando em conta a importância do trabalho desse especialista para os propósitos do auditor (ver itens A34 a A36):\n\n(a) avaliar a competência, habilidades e objetividade do especialista (ver itens A37 a A43);\n\n(b) obter entendimento do trabalho do especialista (ver itens A44 a A47); e\n\n(c) avaliar a adequação do trabalho desse especialista como evidência de auditoria para a afirmação relevante (ver item A48).\n\n9. Ao usar informações apresentadas pela entidade, o auditor deve avaliar se as informações são suficientemente confiáveis para os seus propósitos, incluindo, como necessário nas circunstâncias:\n\n(a) obter evidência de auditoria sobre a exatidão e integridade das informações (ver itens A49 e A50); e"
+        },
+        {
+          "n": 7,
+          "text": "Itens 7 a 9 — Informações a serem utilizadas como evidência de auditoria #2\n\n(b) avaliar se as informações são suficientemente precisas e detalhadas para os fins da auditoria (ver item A51)."
+        },
+        {
+          "n": 8,
+          "text": "Item 10 — Seleção dos itens para testes\n\n10. Ao definir os testes de controles e os testes de detalhes, o auditor deve determinar meios para selecionar itens a serem testados que sejam eficazes para o cumprimento dos procedimentos de auditoria (ver itens A52 a A56)."
+        },
+        {
+          "n": 9,
+          "text": "Item 11 — Inconsistência ou dúvidas quanto à confiabilidade da evidência\n\n11. Se:\n\n(a) a evidência de auditoria obtida em uma fonte é inconsistente com a obtida em outra; ou\n\n(b) o auditor tem dúvidas quanto à confiabilidade das informações a serem utilizadas como evidência de auditoria,\n\nele deve determinar quais modificações ou acréscimos aos procedimentos de auditoria são necessários para solucionar o assunto e deve considerar o efeito desse assunto, se houver, sobre outros aspectos da auditoria (ver item A57)."
+        }
+      ]
+    },
+    {
+      "id": "nbc-ta-500-evidencia",
+      "ref": "NBC TA 500",
+      "title": "Audit evidence — scope, objective, definitions and requirements",
+      "jurisdiction": "BR",
+      "issuer": "Federal Accounting Council of Brazil (CFC)",
+      "lang": "en",
+      "sourceUrl": "https://cfc.org.br/wp-content/uploads/2018/04/Publicacao_NBC_TA_AUDITORIA.pdf",
+      "version": "NBC TA 500, approved by CFC Resolution No. 1,217/09 (international equivalent ISA 500)",
+      "effectiveFrom": "2010-01-01",
+      "translation": "unofficial",
+      "currencyCheckedAt": "2026-09-25 — product translation of the Portuguese text transcribed from the CFC's official publication; this is NOT the IAASB text of ISA 500, and the Portuguese file is the authoritative text",
+      "chunks": [
+        {
+          "n": 1,
+          "text": "Items 1 and 2 — Scope\n\n1. This Standard defines what constitutes audit evidence in an audit of financial statements and deals with the auditor's responsibility in designing and performing audit procedures to obtain sufficient appropriate audit evidence enabling reasonable conclusions to be drawn on which to base the auditor's opinion.\n\n2. This Standard applies to all audit evidence obtained during the audit. Other auditing standards deal with:\n\na) specific aspects of the audit, as in NBC TA 315;\n\nb) audit evidence to be obtained in relation to a specific topic (NBC TA 570);\n\nc) specific procedures for obtaining audit evidence (NBC TA 520); and\n\nd) the evaluation of whether sufficient appropriate audit evidence has been obtained (NBC TA 200 and NBC TA 330)."
+        },
+        {
+          "n": 2,
+          "text": "Item 4 — Objective\n\n4. The auditor's objective is to design and perform audit procedures that enable the auditor to obtain sufficient appropriate audit evidence allowing the auditor to draw reasonable conclusions on which to base their opinion."
+        },
+        {
+          "n": 3,
+          "text": "Item 5 — Definitions #1\n\n5. For the purposes of the auditing standards, the following terms have the meanings attributed below:\n\nAccounting records comprise the records of accounting entries and their supporting documentation (cheques and records of electronic funds transfers, invoices, contracts); the general and subsidiary ledgers and the journal, reclassifications in the financial statements not reflected in the journal, and the worksheets supporting cost allocations, computations, reconciliations and disclosures.\n\nAppropriateness of audit evidence is the measure of the quality of audit evidence, that is, its relevance and reliability in supporting the conclusions on which the auditor's opinion is based.\n\nAudit evidence comprises the information used by the auditor to arrive at the conclusions on which their opinion is based. Audit evidence includes the information contained in the accounting records supporting the financial statements and other information."
+        },
+        {
+          "n": 4,
+          "text": "Item 5 — Definitions #2\n\nManagement's expert is an individual or organisation with expertise in a field other than accounting or auditing, whose work in that field of expertise is used by the entity to assist it in preparing the financial statements.\n\nSufficiency of audit evidence is the measure of the quantity of audit evidence. The quantity of audit evidence needed is affected by the auditor's assessment of the risks of material misstatement and also by the quality of the audit evidence."
+        },
+        {
+          "n": 5,
+          "text": "Item 6 — Sufficient appropriate audit evidence\n\n6. The auditor shall design and perform audit procedures that are appropriate in the circumstances with the objective of obtaining sufficient appropriate audit evidence (see items A1 to A25)."
+        },
+        {
+          "n": 6,
+          "text": "Items 7 to 9 — Information to be used as audit evidence #1\n\n7. In designing and performing audit procedures, the auditor shall consider the relevance and reliability of the information to be used as audit evidence (see items A26 to A33).\n\n8. If the information to be used as audit evidence has been prepared using the work of a management's expert, the auditor shall, to the extent necessary, taking into account the significance of that expert's work for the auditor's purposes (see items A34 to A36):\n\n(a) evaluate the competence, capabilities and objectivity of the expert (see items A37 to A43);\n\n(b) obtain an understanding of the expert's work (see items A44 to A47); and\n\n(c) evaluate the appropriateness of that expert's work as audit evidence for the relevant assertion (see item A48).\n\n9. When using information produced by the entity, the auditor shall evaluate whether the information is sufficiently reliable for their purposes, including, as necessary in the circumstances:\n\n(a) obtaining audit evidence about the accuracy and completeness of the information (see items A49 and A50); and"
+        },
+        {
+          "n": 7,
+          "text": "Items 7 to 9 — Information to be used as audit evidence #2\n\n(b) evaluating whether the information is sufficiently precise and detailed for the purposes of the audit (see item A51)."
+        },
+        {
+          "n": 8,
+          "text": "Item 10 — Selecting items for testing\n\n10. In designing tests of controls and tests of details, the auditor shall determine means of selecting items for testing that are effective in meeting the purpose of the audit procedure (see items A52 to A56)."
+        },
+        {
+          "n": 9,
+          "text": "Item 11 — Inconsistency in, or doubts over the reliability of, evidence\n\n11. If:\n\n(a) audit evidence obtained from one source is inconsistent with that obtained from another; or\n\n(b) the auditor has doubts over the reliability of information to be used as audit evidence,\n\nthe auditor shall determine what modifications or additions to the audit procedures are necessary to resolve the matter, and shall consider the effect of the matter, if any, on other aspects of the audit (see item A57)."
+        }
+      ]
+    },
+    {
+      "id": "susep-638-ciberseguranca",
+      "ref": "Circular SUSEP 638/2021",
+      "title": "Requisitos de segurança cibernética para sociedades seguradoras, EAPCs, sociedades de capitalização e resseguradores locais",
+      "jurisdiction": "BR",
+      "issuer": "Superintendência de Seguros Privados (SUSEP)",
+      "lang": "pt",
+      "sourceUrl": "https://www2.susep.gov.br/safe/scripts/bnweb/bnmapi.exe?router=upload/25121",
+      "version": "Circular SUSEP nº 638, de 27 de julho de 2021",
+      "effectiveFrom": "2021-09-01",
+      "translation": "n/a",
+      "currencyCheckedAt": "2026-09-25 — texto transcrito do PDF oficial da SUSEP (processo SEI 15414.600373/2021-23, documento 1092675); NÃO houve verificação independente contra circulares posteriores, e essa conferência é a primeira tarefa da próxima rodada de curadoria",
+      "chunks": [
+        {
+          "n": 1,
+          "text": "Art. 2º #1\n\nPara efeitos desta Circular, consideram-se:\n\nI - supervisionadas: sociedades seguradoras, EAPCs, sociedades de capitalização e resseguradores locais;\n\nII - segurança cibernética: conjunto de estratégias, políticas e padrões voltados à mitigação do risco cibernético;\n\nIII - risco cibernético: possibilidade de ocorrência de perdas resultantes do comprometimento da confidencialidade, integridade ou disponibilidade de dados e informações em suporte digital, em decorrência da sua manipulação indevida ou de danos a equipamentos e sistemas utilizados para seu armazenamento, processamento ou transmissão;\n\nIV - dados relevantes: dados pessoais, conforme definido na legislação em vigor, dados relativos a clientes ou a processos críticos de negócio, bem como quaisquer outros dados ou informações considerados sensíveis de acordo com as diretrizes estabelecidas pela supervisionada;\n\nV - serviços relevantes de processamento ou armazenamento de dados: serviços de processamento ou armazenamento de dados, inclusive de computação em nuvem, que:\n\na) envolvam acesso ou manipulação de dados relevantes; ou"
+        },
+        {
+          "n": 2,
+          "text": "Art. 2º #2\n\nb) suportem atividades que a supervisionada considere essenciais para a continuidade de seu negócio;\n\nVI - incidentes relevantes: eventos adversos, decorrentes ou não de atividade maliciosa, que, conforme parâmetros definidos pela supervisionada, comprometam substancialmente:\n\na) a confidencialidade, integridade ou disponibilidade de dados relevantes; ou\n\nb) serviços relevantes de processamento ou armazenamento de dados;\n\nVII - computação em nuvem: serviço que permite acesso por demanda, e independentemente da localização, a um conjunto compartilhado de recursos configuráveis de computação, provisionados com esforços mínimos de gestão ou de interação com o prestador de serviços;\n\nVIII - órgãos de administração: Conselho de Administração e diretoria; e\n\nIX - colaboradores: administradores, funcionários, prestadores de serviços terceirizados e demais parceiros relevantes da supervisionada."
+        },
+        {
+          "n": 3,
+          "text": "Art. 4º\n\nA supervisionada deverá possuir uma política de segurança cibernética que contemple, no mínimo:\n\nI - os objetivos de segurança cibernética;\n\nII - o compromisso dos órgãos de administração com a segurança cibernética e com a melhoria contínua dos processos, procedimentos e controles a ela relacionados; e\n\nIII - os parâmetros e diretrizes para:\n\na) classificação de dados, incidentes e serviços quanto a sua relevância, considerando o disposto no art. 2º, incisos IV a VI;\n\nb) implementação de processos, procedimentos e controles de segurança cibernética, com base na classificação mencionada na alínea \"a\"; e\n\nc) terceirização de serviços de processamento e armazenamento de dados, em especial os relevantes, incluindo requisitos mínimos e alçadas relativas à aprovação e alteração de contratos.\n\nParágrafo único. A política de segurança cibernética deverá ser compatível com o porte da supervisionada, a natureza e a complexidade de suas operações e seu grau de exposição ao risco cibernético."
+        },
+        {
+          "n": 4,
+          "text": "Art. 5º\n\nA supervisionada deverá possuir, e manter atualizados, processos, procedimentos e controles efetivos para:\n\nI - identificar e reduzir vulnerabilidades de forma proativa; e\n\nII - detectar, responder e recuperar-se de incidentes."
+        },
+        {
+          "n": 5,
+          "text": "Art. 6º #1\n\nOs processos, procedimentos e controles mencionados no inciso II do art. 5º deverão contemplar, no mínimo:\n\nI - monitoramento contínuo da rede de comunicação, por meio de técnicas que auxiliem na detecção de incidentes;\n\nII - avaliação da natureza, abrangência e impacto dos incidentes detectados, de acordo com graus de criticidade previamente estabelecidos, considerando a relevância dos dados, sistemas ou serviços envolvidos e seu grau de comprometimento;\n\nIII - adoção tempestiva de medidas para a contenção dos efeitos do incidente;\n\nIV - restabelecimento dos sistemas ou serviços afetados e retorno à sua condição normal de operação;\n\nV - registro do incidente;\n\nVI - compartilhamento de informações sobre incidentes relevantes com as demais supervisionadas, em formato mutuamente acordado, observada a garantia de sigilo das informações confidenciais e segredos comerciais;\n\nVII - comunicação com as partes afetadas pelo incidente, sobretudo clientes; e\n\nVIII - identificação e tratamento das vulnerabilidades exploradas."
+        },
+        {
+          "n": 6,
+          "text": "Art. 6º #2\n\n§ 1º As medidas de contenção mencionadas no inciso III do caput deverão incluir, sempre que pertinente, comunicação prévia com prestadores de serviços, parceiros e outras partes potencialmente envolvidas, com vistas à adoção de uma resposta coordenada.\n\n§ 2º A supervisionada deverá certificar-se de que o restabelecimento mencionado no inciso IV do caput seja conduzido de forma segura, sem dar margem a vulnerabilidades que possam agravar os impactos do incidente em andamento ou aumentar substancialmente o risco de novos incidentes.\n\n§ 3º A supervisionada deverá implementar mecanismos de conciliação entre o registro de incidentes mencionado no inciso V do caput e o banco de dados de perdas operacionais (BDPO), se existente, pelo menos para os incidentes que resultem em perda operacional."
+        },
+        {
+          "n": 7,
+          "text": "Art. 7º\n\nOs processos e procedimentos de que tratam os incisos II a IV do art. 6º deverão ser previstos no plano de continuidade de negócios, pelo menos para cenários de ataques e outros eventos que, na avaliação da supervisionada, possam ocasionar:\n\nI - danos a infraestruturas de tecnologia da informação ou sistemas de comunicação considerados críticos;\n\nII - acesso, modificação, exclusão ou divulgação não autorizados de dados relevantes; ou\n\nIII - interrupção de serviços relevantes de processamento e armazenamento de dados."
+        },
+        {
+          "n": 8,
+          "text": "Art. 8º\n\nA supervisionada deverá comunicar à Susep, no prazo máximo de 5 (cinco) dias úteis a partir do conhecimento do evento, a ocorrência de incidentes relevantes, detalhando a extensão do dano causado e, se for o caso, as ações em curso para regularização completa da situação e os respectivos responsáveis e prazos."
+        },
+        {
+          "n": 9,
+          "text": "Art. 9º #1\n\nA supervisionada deverá elaborar um relatório anual sobre prevenção e tratamento de incidentes, contendo, no mínimo:\n\nI - descrição dos incidentes relevantes detectados, com detalhamento das respectivas causas, efeitos e respostas adotadas;\n\nII - dados estatísticos referentes à totalidade dos incidentes detectados, contemplando sua quantidade e principais causas e efeitos;\n\nIII - resultados dos testes relativos aos cenários previstos no plano de continuidade de negócios, conforme disposto no art. 7º; e\n\nIV - descrição das principais vulnerabilidades identificadas e das ações adotadas para seu tratamento.\n\n§ 1º Para as ações mencionadas no inciso IV do caput, que ainda estejam em curso, o relatório deverá conter indicação dos respectivos responsáveis e prazos.\n\n§ 2º O relatório deverá ser encaminhado pelo menos:\n\nI - aos órgãos de administração;\n\nII - aos Comitês de Auditoria e de Riscos, se houver; e\n\nIII - ao diretor responsável pelos controles internos e, se houver, à unidade de gestão de riscos."
+        },
+        {
+          "n": 10,
+          "text": "Art. 9º #2\n\n§ 3º As pessoas, órgãos e unidades mencionadas no § 2º deverão considerar o conteúdo do relatório no desempenho de suas respectivas atribuições, especialmente no que se refere à avaliação da efetividade dos processos, procedimentos e controles de segurança cibernética."
+        },
+        {
+          "n": 11,
+          "text": "Art. 15\n\nA supervisionada deverá conservar, nos termos da regulamentação vigente, as versões atuais e anteriores dos seguintes documentos:\n\nI - política de segurança cibernética, de que trata o Capítulo IV;\n\nII - relatório sobre prevenção e tratamento de incidentes, de que trata o art. 9º;\n\nIII - contratos de terceirização de serviços relevantes de processamento e armazenamento de dados, de que trata o § 4º do art. 11; e\n\nIV - demais documentos que comprovem o atendimento ao disposto nesta Circular."
+        }
+      ]
+    },
+    {
+      "id": "susep-638-ciberseguranca",
+      "ref": "Circular SUSEP 638/2021",
+      "title": "Cybersecurity requirements for insurance companies, open private pension entities, capitalisation companies and local reinsurers",
+      "jurisdiction": "BR",
+      "issuer": "Superintendence of Private Insurance (SUSEP)",
+      "lang": "en",
+      "sourceUrl": "https://www2.susep.gov.br/safe/scripts/bnweb/bnmapi.exe?router=upload/25121",
+      "version": "SUSEP Circular No. 638 of 27 July 2021",
+      "effectiveFrom": "2021-09-01",
+      "translation": "unofficial",
+      "currencyCheckedAt": "2026-09-25 — product translation of the Portuguese text transcribed from SUSEP's official PDF; the Portuguese file is the authoritative text and carries the same caveat about later circulars",
+      "chunks": [
+        {
+          "n": 1,
+          "text": "Art. 2 #1\n\nFor the purposes of this Circular, the following definitions apply:\n\nI - supervised entities: insurance companies, open private pension entities (EAPCs), capitalisation companies and local reinsurers;\n\nII - cybersecurity: the set of strategies, policies and standards aimed at mitigating cyber risk;\n\nIII - cyber risk: the possibility of losses resulting from the compromise of the confidentiality, integrity or availability of data and information held in digital form, as a consequence of their improper manipulation or of damage to the equipment and systems used for their storage, processing or transmission;\n\nIV - relevant data: personal data, as defined in the legislation in force, data relating to customers or to critical business processes, as well as any other data or information considered sensitive in accordance with the guidelines established by the supervised entity;\n\nV - relevant data processing or storage services: data processing or storage services, including cloud computing, that:\n\na) involve access to or manipulation of relevant data; or\n\nb) support activities the supervised entity considers essential to the continuity of its business;"
+        },
+        {
+          "n": 2,
+          "text": "Art. 2 #2\n\nVI - relevant incidents: adverse events, whether or not arising from malicious activity, which, according to parameters defined by the supervised entity, substantially compromise:\n\na) the confidentiality, integrity or availability of relevant data; or\n\nb) relevant data processing or storage services;\n\nVII - cloud computing: a service allowing on-demand access, regardless of location, to a shared pool of configurable computing resources provisioned with minimal management effort or interaction with the service provider;\n\nVIII - management bodies: the Board of Directors and the executive board; and\n\nIX - collaborators: officers, employees, outsourced service providers and other relevant partners of the supervised entity."
+        },
+        {
+          "n": 3,
+          "text": "Art. 4\n\nThe supervised entity shall have a cybersecurity policy covering at least:\n\nI - the cybersecurity objectives;\n\nII - the commitment of the management bodies to cybersecurity and to the continuous improvement of the related processes, procedures and controls; and\n\nIII - the parameters and guidelines for:\n\na) classifying data, incidents and services as to their relevance, taking into account Art. 2, items IV to VI;\n\nb) implementing cybersecurity processes, procedures and controls, based on the classification referred to in point \"a\"; and\n\nc) outsourcing data processing and storage services, in particular relevant ones, including minimum requirements and authority levels for the approval and amendment of contracts.\n\nSole paragraph. The cybersecurity policy shall be commensurate with the size of the supervised entity, the nature and complexity of its operations and its degree of exposure to cyber risk."
+        },
+        {
+          "n": 4,
+          "text": "Art. 5\n\nThe supervised entity shall have, and keep up to date, effective processes, procedures and controls to:\n\nI - identify and reduce vulnerabilities proactively; and\n\nII - detect, respond to and recover from incidents."
+        },
+        {
+          "n": 5,
+          "text": "Art. 6 #1\n\nThe processes, procedures and controls referred to in item II of Art. 5 shall cover at least:\n\nI - continuous monitoring of the communications network, by means of techniques that assist in detecting incidents;\n\nII - assessment of the nature, scope and impact of the incidents detected, in accordance with previously established degrees of criticality, taking into account the relevance of the data, systems or services involved and their degree of compromise;\n\nIII - timely adoption of measures to contain the effects of the incident;\n\nIV - restoration of the affected systems or services and return to their normal operating condition;\n\nV - recording of the incident;\n\nVI - sharing of information about relevant incidents with the other supervised entities, in a mutually agreed format, ensuring the secrecy of confidential information and trade secrets;\n\nVII - communication with the parties affected by the incident, above all customers; and\n\nVIII - identification and treatment of the vulnerabilities exploited."
+        },
+        {
+          "n": 6,
+          "text": "Art. 6 #2\n\n§ 1 The containment measures referred to in item III of the main paragraph shall include, whenever relevant, prior communication with service providers, partners and other potentially involved parties, with a view to adopting a coordinated response.\n\n§ 2 The supervised entity shall ensure that the restoration referred to in item IV of the main paragraph is carried out securely, without giving rise to vulnerabilities that could aggravate the impacts of the ongoing incident or substantially increase the risk of new incidents.\n\n§ 3 The supervised entity shall implement mechanisms for reconciling the incident record referred to in item V of the main paragraph with the operational loss database (BDPO), where one exists, at least for incidents that result in an operational loss."
+        },
+        {
+          "n": 7,
+          "text": "Art. 7\n\nThe processes and procedures dealt with in items II to IV of Art. 6 shall be provided for in the business continuity plan, at least for attack scenarios and other events that, in the supervised entity's assessment, may cause:\n\nI - damage to information technology infrastructure or communication systems considered critical;\n\nII - unauthorised access to, modification, deletion or disclosure of relevant data; or\n\nIII - interruption of relevant data processing and storage services."
+        },
+        {
+          "n": 8,
+          "text": "Art. 8\n\nThe supervised entity shall report to SUSEP, within a maximum of 5 (five) business days from becoming aware of the event, the occurrence of relevant incidents, detailing the extent of the damage caused and, where applicable, the actions under way for the complete remediation of the situation and the respective owners and deadlines."
+        },
+        {
+          "n": 9,
+          "text": "Art. 9 #1\n\nThe supervised entity shall prepare an annual report on the prevention and treatment of incidents, containing at least:\n\nI - a description of the relevant incidents detected, detailing their respective causes, effects and the responses adopted;\n\nII - statistical data concerning all incidents detected, covering their number and main causes and effects;\n\nIII - the results of the tests relating to the scenarios provided for in the business continuity plan, as set out in Art. 7; and\n\nIV - a description of the main vulnerabilities identified and of the actions adopted for their treatment.\n\n§ 1 For the actions referred to in item IV of the main paragraph that are still under way, the report shall indicate the respective owners and deadlines.\n\n§ 2 The report shall be sent at least:\n\nI - to the management bodies;\n\nII - to the Audit and Risk Committees, where these exist; and\n\nIII - to the officer responsible for internal controls and, where one exists, to the risk management unit."
+        },
+        {
+          "n": 10,
+          "text": "Art. 9 #2\n\n§ 3 The persons, bodies and units referred to in § 2 shall take the content of the report into account in the performance of their respective duties, especially as regards assessing the effectiveness of the cybersecurity processes, procedures and controls."
+        },
+        {
+          "n": 11,
+          "text": "Art. 15\n\nThe supervised entity shall retain, under the terms of the regulation in force, the current and previous versions of the following documents:\n\nI - the cybersecurity policy dealt with in Chapter IV;\n\nII - the report on the prevention and treatment of incidents dealt with in Art. 9;\n\nIII - the contracts for outsourcing relevant data processing and storage services dealt with in § 4 of Art. 11; and\n\nIV - other documents evidencing compliance with the provisions of this Circular."
+        }
+      ]
+    }
+  ]
+}

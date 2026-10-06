@@ -68,7 +68,8 @@ Antes de criar filho/sucessor para resolver dívida residual ou continuar entreg
 Regras do cabeçalho:
 
 - **Referências dizem o que copiar/seguir**, nunca citam sem propósito: `` `app_x` — mesma stack; copiar scaffolding ``, `` `docs/api/<contrato>.md` — contrato das actions ``.
-- Caminhos **sempre resolvíveis a partir do arquivo** (relativos) ou absolutos quando o PROMPT cruza repositórios — o executor não conhece a estrutura do projeto.
+- Caminhos relativos à raiz do repositório onde o PROMPT vive, que é o cwd de toda ETAPA, inclusive quando a sessão abre numa pasta acima dele — o executor não conhece a estrutura do projeto. Outro repositório nunca é editado: quando precisa ser lido, é citado por `<id>:caminho`, e a mudança que ele exigir vira entrega coordenada ([ACORDO_DE_ENTREGA.md](ACORDO_DE_ENTREGA.md) §5).
+- Frente de uma coordenação que recebe só o PROMPT: a **Ref** cita o PLAN de coordenação por `<id>:caminho` com a versão ([ACORDO_DE_ENTREGA.md](ACORDO_DE_ENTREGA.md) §4).
 - **Resultado** descreve comportamento observável, não atividade ("campo X passa a retornar Y", não "implementar campo X").
 
 ---
@@ -234,7 +235,7 @@ Com a sessão aberta, a validação inclui, no mínimo: (1) o serviço **recusa*
 
 **O que a sessão NÃO fecha:** renderização. **O que o navegador NÃO fecha: juízo.** Se ficou legível, bonito, no lugar certo é do olho do operador. Por isso toda ETAPA de runtime traz DOIS blocos: **Prova de máquina** (comando + output, executados pelo agente) e **Juízo do operador** (item, onde olhar, o que tem de aparecer, o que era antes). A `DT-VALIDATION-RUNTIME-PENDING` só carrega itens do segundo bloco — ou ambiente genuinamente indisponível — e o par segue sem arquivar até o operador confirmar esses itens (§7). ETAPA com bloco de juízo e sem bloco de máquina é reprovada em revisão e pela guarda `check-prompt-validacoes`: entrega de UX ainda tem controle que existe e clique que dispara.
 
-**Transição, até o ferramental de navegador existir** (`../mav-context-engine-shell/tools/navegador/`, entregável de `PLAN_CTX_FERRAMENTAL_NAVEGADOR`): o agente sobe até a sessão autenticada; os itens de **comportamento** que o navegador provaria entram na dívida marcados `aguarda degrau 4`, ao lado dos de juízo, e o operador confirma os dois tipos. Esta cláusula sai da norma no arquivamento daquele PLAN, e os itens `aguarda degrau 4` de dívidas ainda abertas passam ao agente.
+**Transição, até o ferramental de navegador existir** (`ctx-shell:tools/navegador/`, entregável de `PLAN_CTX_FERRAMENTAL_NAVEGADOR`): o agente sobe até a sessão autenticada; os itens de **comportamento** que o navegador provaria entram na dívida marcados `aguarda degrau 4`, ao lado dos de juízo, e o operador confirma os dois tipos. Esta cláusula sai da norma no arquivamento daquele PLAN, e os itens `aguarda degrau 4` de dívidas ainda abertas passam ao agente.
 
 **Higiene da credencial, sem exceção:** a senha entra por variável de ambiente e **nunca** é escrita em arquivo, nem em log, nem em linha de comando repetida; o token pode ficar em cache no diretório de rascunho durante a bateria e é **apagado no fim**; nada disso entra no repositório. Credencial de DEV é temporária e rotacionável — o que a torna utilizável, não descartável.
 
@@ -423,6 +424,7 @@ Todo PROMPT que resolve, descarta ou cria dívidas inclui como **última etapa**
 
 - [ ] Mover PROMPT **e** PLAN de `docs/work/` para `docs/work/done/`.
   > **PLAN compartilhado:** se o PLAN-pai cobre N PROMPTs irmãos e algum ainda não concluiu, MANTER o PLAN em `docs/work/` até o último irmão concluir — senão os links dos PROMPTs em curso quebram.
+  > Frente que recebe só o PROMPT: não há PLAN par neste repositório; move-se só o PROMPT, e o PLAN de coordenação fica com quem coordena ([ACORDO_DE_ENTREGA.md](ACORDO_DE_ENTREGA.md) §4).
 - [ ] Atualizar links cruzados que referenciavam o caminho antigo: `grep -rln "work/PROMPT_<NOME>\|work/PLAN_<NOME>" docs/ srv/ test/ | grep -v "/done/"` → 0 links quebrados após a correção.
 - [ ] Registrar marco de execução na RESOLVIDA (sumário de 1-2 linhas + dívidas resolvidas/criadas + contagens de teste).
 

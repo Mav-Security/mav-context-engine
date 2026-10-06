@@ -30,3 +30,5 @@ CONTEXT:
 {context}
 
 Explain this finding following the rules above.
+
+WRITE THE EXPLANATION IN: {locale} ('pt' = Brazilian Portuguese, 'en' = English)

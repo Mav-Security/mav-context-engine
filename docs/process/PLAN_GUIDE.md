@@ -12,9 +12,10 @@ O PLAN serve à **análise humana prévia**: o autor revisa, ajusta e aprova ant
 
 Regras de nomenclatura e localização (detalhes em [../work/README.md](../work/README.md)):
 
-- Par com sufixo idêntico: `PLAN_<DOMINIO>_<SLUG>.md` ↔ `PROMPT_<DOMINIO>_<SLUG>.md`.
+- Par com sufixo idêntico: `PLAN_<DOMINIO>_<SLUG>.md` ↔ `PROMPT_<DOMINIO>_<SLUG>.md`. Frente de uma coordenação que recebe só o PROMPT não tem PLAN par: o PLAN dela é o de coordenação ([ACORDO_DE_ENTREGA.md](ACORDO_DE_ENTREGA.md) §4).
 - Ambos vivem em `docs/work/` enquanto ativos e são movidos para `docs/work/done/` quando concluídos (DoD de três portas — ver [PROMPT_GUIDE.md](PROMPT_GUIDE.md)).
 - O esqueleto copiável está em [templates/TEMPLATE_PLAN.md](templates/TEMPLATE_PLAN.md) — a skill `/new-plan` o copia literalmente; nunca recrie a estrutura de memória.
+- Onde mora: o PLAN da frente vive no repositório onde ela é executada; o que coordena mais de uma frente vive no repositório de planejamento, com o esqueleto `pf:docs/process/templates/TEMPLATE_PLAN_COORDENACAO.md` ([ACORDO_DE_ENTREGA.md](ACORDO_DE_ENTREGA.md) §1 e §4).
 
 **Princípios que todo PLAN respeita** (definidos nos standards do repo, não repetidos aqui): schema aditivo, zero breaking changes não planejados, guard sempre no backend, i18n obrigatório. Ver [../standards/cap-backend.md](../standards/cap-backend.md) e [../standards/ui5-frontend.md](../standards/ui5-frontend.md).
 
@@ -45,13 +46,15 @@ As seções abaixo valem para qualquer PLAN. Se a mudança inclui app UI5, acres
 
 **TL;DR:** Uma a três frases: o que será construído, para que serve, qual o resultado observável.
 **Status:** Planejamento | Planejado | Executado
+**Responsável:** pessoa ou equipe que responde pela frente
+**Coordenação:** PLAN de coordenação com a versão, ou "nenhuma"
 **Dependências:** PLANs/ADRs anteriores, ou "Nenhuma"
 **Escopo:** Camadas e componentes afetados (Schema, Service, Worker, App UI5, Docs)
 **Arquivos afetados:**
 - `caminho/do/arquivo` — o que muda nele (1 linha)
 ```
 
-Todos os campos são obrigatórios. O TL;DR deve bastar para decidir se vale ler o resto — responda **o quê**, **onde**, **como** (stack/padrão) e **para quê**.
+Todos os campos são obrigatórios. O TL;DR deve bastar para decidir se vale ler o resto — responda **o quê**, **onde**, **como** (stack/padrão) e **para quê**. `Responsável` e `Coordenação` vêm do [ACORDO_DE_ENTREGA.md](ACORDO_DE_ENTREGA.md) §2; com coordenação ou executor de fora do time interno, o PLAN preenche também a seção condicional *Contrato da frente* (acordo §3).
 
 ### 3.2 §0 Premissas — decisões já tomadas (fechadas)
 
@@ -215,7 +218,7 @@ Ordenada por dependência. Referencia **arquivos de código/teste/doc** — nunc
 
 ## 4. Seções condicionais — a mudança inclui app UI5
 
-Se o escopo cria ou altera um app UI5, acrescente as seções abaixo (numeração contínua no seu PLAN). Um PLAN pode cobrir backend + frontend juntos quando compartilham região de risco; use os critérios do §6 para decidir se o app merece PLAN próprio. Convenções de estrutura de app, build e i18n: [../standards/ui5-frontend.md](../standards/ui5-frontend.md).
+Se o escopo cria ou altera um app UI5, acrescente as seções abaixo (numeração contínua no seu PLAN). Um PLAN cobre backend e frontend juntos só quando os dois vivem no mesmo repositório e compartilham região de risco; os critérios do §6 decidem se o app merece PLAN próprio. Com o app em repositório shell separado ([ADR-0002](../architecture/adr/ADR-0002-apps-ui5-em-shell-separado.md)), backend e app são frentes distintas, cada uma no seu repositório, e o trabalho que precisa das duas segue o [ACORDO_DE_ENTREGA.md](ACORDO_DE_ENTREGA.md) §1 e §4. Convenções de estrutura de app, build e i18n: [../standards/ui5-frontend.md](../standards/ui5-frontend.md).
 
 ### 4.1 Posicionamento — em qual shell o app vive
 
@@ -366,7 +369,7 @@ Ao marcar **Executado**, acrescente logo após o cabeçalho uma **nota de fecho*
 > **Sucessor:** PLAN/DT derivados, se houver.
 ```
 
-A nota de fecho é o que transforma o PLAN arquivado em material de aprendizado: um PLAN executado sem nota de fecho perde exatamente a parte que o próximo autor precisava ler. Com a nota escrita e as DTs sincronizadas (ver [DT_GUIDE.md](DT_GUIDE.md)), o par PLAN/PROMPT é movido para `docs/work/done/`.
+A nota de fecho é o que transforma o PLAN arquivado em material de aprendizado: um PLAN executado sem nota de fecho perde exatamente a parte que o próximo autor precisava ler. Com a nota escrita e as DTs sincronizadas (ver [DT_GUIDE.md](DT_GUIDE.md)), o par PLAN/PROMPT é movido para `docs/work/done/`. Na frente que recebe só o PROMPT, a nota de fecho é de quem coordena, no PLAN de coordenação, depois da última frente; a frente deixa o que a execução revelou nos findings do PROMPT ([ACORDO_DE_ENTREGA.md](ACORDO_DE_ENTREGA.md) §4).
 
 ---
 
@@ -404,7 +407,7 @@ A nota de fecho é o que transforma o PLAN arquivado em material de aprendizado:
 Antes de aprovar (Status → Planejado) e derivar o PROMPT:
 
 - [ ] TL;DR responde o quê, onde, como e para quê
-- [ ] Cabeçalho completo (Status, Dependências, Escopo, Arquivos afetados)
+- [ ] Cabeçalho completo (Status, Responsável, Coordenação, Dependências, Escopo, Arquivos afetados)
 - [ ] §0 Premissas fechadas, com correção de premissa herdada quando houver
 - [ ] Contexto com estado atual (arquivo:linha), problema específico e objetivo verificável
 - [ ] Toda entidade/recurso citado marcado EXISTENTE, NOVA ou PENDENTE-CONSUMIDOR, com grep validador rodado
@@ -415,6 +418,7 @@ Antes de aprovar (Status → Planejado) e derivar o PROMPT:
 - [ ] Decisão toca costura de extensão → custo único × recorrente avaliado (§3.5.1): recorrência certa paga o custo único com check executável; costura de custo único nomeada e deixada em paz
 - [ ] Riscos com mitigação; checklist grepável; ordem de execução sem operações git
 - [ ] Mudança inclui app UI5 → seções do §4 presentes (posicionamento, integração, UX com ASCII, roles, shell)
+- [ ] Coordenação ou executor de fora do time interno → seção 10 *Contrato da frente* presente ([ACORDO_DE_ENTREGA.md](ACORDO_DE_ENTREGA.md) §3)
 - [ ] Tamanho dentro do alvo (300–700 linhas de código) ou decisão de portfólio documentada
 - [ ] O documento pode ser lido isoladamente por uma IA.
 

@@ -1417,12 +1417,37 @@ function executedPlan(context) {
   };
 }
 
+/**
+ * Ids propostos pelo modelo → só os que ESTÃO na lista citável do turno.
+ *
+ * Mora ao lado de `enumerarCitaveis` porque é a outra metade do mesmo contrato:
+ * uma função enumera o que pode ser citado, a outra recusa o que não foi. Nasceu
+ * no handler da conversa e ganhou o segundo consumidor com a narrativa (IA-F2a) —
+ * duas cópias da mesma recusa divergiriam na primeira correção que alcançasse
+ * uma só, e a correção aqui decide se um chip aponta para elemento real ou para
+ * o vácuo.
+ *
+ * Descarte SILENCIOSO de propósito: âncora inválida é ausência de âncora, nunca
+ * erro que derrube a resposta (a lição do `ANCHORS` malformado da IA-F1). Ordem
+ * de chegada preservada e sem repetição.
+ */
+function filtrarAncoras(anchorIds, citaveis) {
+  const permitidos = new Set(Array.isArray(citaveis) ? citaveis : []);
+  const out = [];
+  for (const a of Array.isArray(anchorIds) ? anchorIds : []) {
+    if (typeof a === 'string' && permitidos.has(a) && !out.includes(a)) out.push(a);
+  }
+  return out;
+}
+
 module.exports = {
-  buildScopedContext, resolveScopeNames, executedPlan,
+  buildScopedContext, resolveScopeNames, executedPlan, filtrarAncoras,
   // Exportadas para que a 2ª trava tenha quem a acuse DIRETAMENTE — sem
   // passar pelo planner, que é justamente a 1ª. Consumidor: TC-AJ-IA-4.
   filtrosDoSpec, dimensoesDoSpec,
   VIEWS, ESCOPO_POR_VISTA, OPS, CITABLE_KEY,
-  CONTEXT_MAX_FINDINGS, SPEC_MAX_DAYS, SPEC_MAX_ROWS,
+  // `FINDING_ATTRS` sai para a ficha técnica de IA, ao lado do irmão do contexto
+  // de um achado: são os dois tetos que decidem quanto de cada linha vai ao modelo.
+  CONTEXT_MAX_FINDINGS, FINDING_ATTRS, SPEC_MAX_DAYS, SPEC_MAX_ROWS,
   DEFAULT_PERIOD_DAYS, INVENTORY_MAX_ROWS, hashOf,
 };

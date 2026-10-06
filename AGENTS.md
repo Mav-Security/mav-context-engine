@@ -49,6 +49,8 @@ Leia [docs/ONBOARDING.md](docs/ONBOARDING.md) — os 5 minutos que evitam retrab
 
 Vai **executar** um PROMPT existente? Siga o protocolo de execução — sequência, lista fechada de paradas e RELATÓRIO FINAL — do [docs/process/PROMPT_GUIDE.md](docs/process/PROMPT_GUIDE.md) §10; a skill `/run-prompt` o aplica.
 
+Todo PLAN segue o [acordo de entrega](docs/process/ACORDO_DE_ENTREGA.md): o cabeçalho com `Responsável` e `Coordenação` (§2) vale sempre, e trabalho que toca outro repositório segue também os §4 e §5 — cada PROMPT edita só o repositório em que roda, com cwd na raiz dele, e o que coordena mais de uma frente vive no repositório de planejamento. Os PLANs e PROMPTs que já estavam vivos terminam na regra em que nasceram.
+
 ## Codex — skills e adaptação de ferramentas
 
 As skills do Codex vivem em `.agents/skills/`. Cada uma referencia o fluxo mantido em `.claude/` e os guias normativos de `docs/`: leia o fluxo indicado inteiro ao ativar a skill e consulte as seções normativas que ele pede. Os guias são a autoridade em caso de divergência; mantenha o procedimento compartilhado na fonte, sem criar uma segunda cópia para o Codex.

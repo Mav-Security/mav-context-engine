@@ -432,7 +432,12 @@ function tabelasBase(normalized = NORMALIZED) {
     const h = crypto.createHash('sha256').update(t.raw, 'utf8').digest('hex').slice(0, 12);
     assert.ok(/^[0-9a-f]{12}$/.test(h));
     assert.ok(t.raw.includes('ANCHORS:'), 'o template tem de pedir as âncoras');
-    assert.ok(t.raw.includes('{locale}'), 'o template tem de receber o locale');
+    // No bloco `# user`, e não em `raw`: `raw` é o arquivo inteiro, então o locale
+    // no `# system` satisfazia a asserção — e a medição de 2026-09-28 é justamente
+    // que a instrução SÓ no `# system` perde para a inércia do inglês. A guarda de
+    // repositório é `scripts/check-prompt-idioma.js`; esta é a metade da bancada.
+    assert.ok(t.user.includes('{locale}'),
+      'o bloco `# user` tem de reafirmar a língua — o locale só no `# system` é a posição medida como perdedora');
     assert.throws(() => registry.load('nao-existe', 'v1'), /template inexistente/);
     assert.throws(() => registry.load('explain-finding', 'v99'), /template inexistente/);
     // render não interpreta o que não conhece

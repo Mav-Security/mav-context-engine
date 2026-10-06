@@ -5,12 +5,12 @@ description: Deriva o PROMPT de execução de um PLAN aprovado, copiando o TEMPL
 
 # /new-prompt — derivar o PROMPT de um PLAN aprovado
 
-Cria `docs/work/PROMPT_<DOMINIO>_<SLUG>.md` (mesmo sufixo do PLAN) transformando as decisões do PLAN em instruções executáveis, conforme o [PROMPT_GUIDE.md](../../../docs/process/PROMPT_GUIDE.md) — o PROMPT executa, não re-decide.
+Cria `docs/work/PROMPT_<DOMINIO>_<SLUG>.md` (mesmo sufixo do PLAN; na frente que recebe só o PROMPT, o sufixo da frente — pré-condição 1) transformando as decisões do PLAN em instruções executáveis, conforme o [PROMPT_GUIDE.md](../../../docs/process/PROMPT_GUIDE.md) — o PROMPT executa, não re-decide.
 
 ## Pré-condições (abortar se qualquer uma falhar)
 
-1. O PLAN de origem existe: `ls docs/work/PLAN_<DOMINIO>_<SLUG>.md`.
-2. O PLAN está aprovado: `grep -n "Status:" docs/work/PLAN_<DOMINIO>_<SLUG>.md` → `Planejado`. PLAN em `Planejamento` não gera PROMPT (PLAN_GUIDE §7); em dúvida, devolver ao operador.
+1. O PLAN de origem existe: `ls docs/work/PLAN_<DOMINIO>_<SLUG>.md`. Frente de uma coordenação que recebe só o PROMPT tem como PLAN o de coordenação, lido no repositório de planejamento e citado na **Ref** por `<id>:caminho` com a versão ([acordo de entrega](../../../docs/process/ACORDO_DE_ENTREGA.md) §4); o sufixo do PROMPT é o da frente.
+2. O PLAN está aprovado: `grep -n "Status:" docs/work/PLAN_<DOMINIO>_<SLUG>.md` → `Planejado`; na frente que recebe só o PROMPT, o Status é o do PLAN de coordenação. PLAN em `Planejamento` não gera PROMPT (PLAN_GUIDE §7); em dúvida, devolver ao operador.
 3. Não existe PROMPT com o mesmo sufixo em `docs/work/` nem em `docs/work/done/`.
 4. Antes de criar um PROMPT-filho/sucessor: se o PROMPT-pai ainda está em `docs/work/` (parcial), **anexar nova ETAPA ao pai** em vez de criar arquivo novo (PROMPT_GUIDE §2.3).
 

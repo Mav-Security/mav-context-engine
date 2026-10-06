@@ -16,8 +16,9 @@ O `AiAssistService`: explicação de achado em linguagem natural, o Trace Store 
 |---|---|---|---|
 | `explainFinding` (§2) | 1 achado → 1 explicação | o achado, a versão publicada da regra e o evento normalizado | **Sim** — o trace É o cache (§6) |
 | `chat` (§3) | 1 turno de uma conversa persistida | o **escopo** da conversa, refinado pelo plano de análise validado do turno, mais a janela de histórico | **Não** — a janela de histórico muda a cada turno, então cache viraria mecanismo morto ([ADR-0038](../architecture/adr/ADR-0038-conversa-persistida-turno-deterministico.md)) |
+| `composeNarrative` (§12) | 1 recorte declarado (escopo + janela) → 1 narrativa | a evidência calculada do recorte **mais** a base regulatória do acervo do produto, recuperada por fundamentação documental | **Sim** — o recorte é declarado, não deduzido de pergunta livre, então a evidência é reproduzível e o trace volta a ser o cache (§12.3) |
 
-As duas compartilham tudo que é determinístico: montagem do contexto por código (§5), pseudonimização antes da inferência, política de modelo/filtro por operação no registry e registro no Trace Store (§8). O que muda é a unidade de auditoria — chamada avulsa contra conversa inteira.
+As três compartilham tudo que é determinístico: montagem do contexto por código (§5), pseudonimização antes da inferência, política de modelo/filtro por operação no registry e registro no Trace Store (§8). O que muda é a unidade de auditoria — chamada avulsa contra conversa inteira.
 
 ## 2. `explainFinding` — explicar um achado
 
@@ -71,7 +72,9 @@ Erros (envelope padrão — [00_Contrato_de_Erro.md](00_Contrato_de_Erro.md)): `
 | `branchOf` | não | **Bifurcação** (§3.8): a conversa de origem cujo contexto esta conversa herda. Só no 1º turno; com `conversation` presente é ignorado, como o `scope`. Tem de existir e ser do mesmo dono — senão `ai_conversation_not_found` / `ai_conversation_forbidden`, e nada é criado |
 | `branchContext` | não | O texto herdado, **exatamente como a tela o exibiu** (o `summary` de `prepareBranch`). Entrada do usuário: passa pela redação e pelo teto de 2.000 caracteres (`ai_branch_context_too_long`, 400). Só faz sentido com `branchOf` — sem origem validada, nada é gravado |
 
-O idioma da resposta vem da sessão do usuário (`Accept-Language`, propagado pelo shell), nunca de opção dentro do chat: conversa é diálogo na língua de trabalho de quem pergunta, e o turno registra em qual respondeu ([ADR-0038](../architecture/adr/ADR-0038-conversa-persistida-turno-deterministico.md) r.5).
+O idioma da resposta vem da sessão do usuário (`Accept-Language`, propagado pelo shell), nunca de opção dentro do chat nem da língua da PERGUNTA: conversa é diálogo na língua de trabalho de quem pergunta, e o turno registra em qual respondeu ([ADR-0038](../architecture/adr/ADR-0038-conversa-persistida-turno-deterministico.md) r.5). Consequência prática, e fonte recorrente de dúvida: com o launchpad em inglês, uma pergunta escrita em português é respondida em inglês — é o contrato, não defeito. O shell manda a língua **escolhida no UI5**, não a do navegador.
+
+**Como a regra é honrada, e por que ela aparece duas vezes no prompt.** A instrução de língua é reafirmada no fim do bloco `# user`, imediatamente antes de o modelo escrever, e não só como regra do `# system`. Medido em 2026-09-28: só no `# system`, a resposta saía fora do idioma em **4 a 5 de 5** amostras; reafirmada no fim do `# user`, **0 de 5**. Na conversa a distância é maior que na narrativa — entre a regra e o ponto de escrita entram até 16 mensagens de histórico — e, pior, o histórico reapresenta as respostas anteriores verbatim: a primeira resposta que sai fora do idioma vira, em todo turno seguinte, um exemplo fora do idioma colado antes da pergunta nova, e a deriva deixa de ser aleatória para virar **estado da conversa**. Quem cobra a posição da instrução é `scripts/check-prompt-idioma.js`, na cadeia do `npm run lint`; quem cobra que o valor chega ao payload é a bancada, afirmando sobre o template enviado.
 
 ### 3.0 `ChatResult`, campo a campo
 
@@ -167,7 +170,8 @@ A consequência é o que o usuário vê: um chip de "Fontes citadas" sempre apon
 Dois degraus, no padrão guarda-mais-árbitro:
 
 1. **Fast-path, antes de qualquer chamada ao modelo** — `clientTurnId` já persistido no tenant devolve o turno pronto com `replayed: true` e **custo zero**; nem o planner roda. A busca é pelo `clientTurnId` sozinho, sem exigir `conversation`, porque o caso mais traiçoeiro é justamente o retry do **primeiro** turno: o cliente nunca soube o `conversationId`, e é o replay que o entrega. Linha de **outro dono** não é replay e também não segue como turno novo: a chave é única no tenant, e reusá-la devolve `ai_client_turn_id_in_use` (409) — o erro que diz a única coisa que resolve, que é gerar um id de turno novo.
-2. **A UNIQUE global do turno** arbitra o retry que chega enquanto o original ainda está gerando: o perdedor da fase de gravação relê o turno do vencedor e devolve o mesmo resultado.
+2. **A pergunta é conferida, não só a chave** — replay exige que a pergunta persistida seja a MESMA do envio (comparada crua, aparada nas pontas). Chave do próprio dono registrada para uma pergunta **diferente** devolve `ai_client_turn_id_reused` (409), e a recusa vem antes de qualquer chamada paga. Medido no vivo em 2026-09-28: sem esta conferência, um cliente que reusasse o id recebia a **resposta da pergunta anterior** — `replayed: true`, `seq` inalterado, custo zero — e nada no envelope denunciava. Num produto de conformidade é a pior saída possível, porque a resposta é plausível e responde outra coisa. Não existe "seguir adiante": a UNIQUE global impede gravar um segundo turno com a mesma chave, então a única saída é um id novo.
+3. **A UNIQUE global do turno** arbitra o retry que chega enquanto o original ainda está gerando: o perdedor da fase de gravação relê o turno do vencedor e devolve o mesmo resultado.
 
 Janela residual aceita e conhecida: dois requests do mesmo `clientTurnId` gerando em paralelo pagam duas gerações e persistem **uma**. Custo raro, consistência sempre.
 
@@ -320,7 +324,7 @@ A escrita é interna do handler: o serviço não tem caminho de escrita, e a pro
 
 Os templates vivem no repositório (`srv/ai/prompts/<id>.<versão>.md`) e o par (id, versão) é **imutável**: mudar o texto de um prompt publicado é criar `v2`, nunca editar o `v1`. A versão é chave do cache e do trace — editar no lugar faria explicações antigas serem servidas como se tivessem nascido do texto novo, e o trace mentiria sobre como o texto foi produzido.
 
-Hoje: `explain-finding.v1` (§2), `plan-analysis.v2` (o tradutor de pergunta em `AnalysisSpec`, §3.2 — é a versão que os turnos usam, e é a que anuncia a vista `inventory`), `chat-scoped.v2` (a resposta da conversa, §3.3/§3.4 — v2 = v1 + o bloco `INHERITED CONTEXT` da bifurcação, §3.8) e `chat-branch.v1` (o resumo herdado, §3.8; sem envelope JSON, como o `chat-title.v1`).
+Hoje: `explain-finding.v1` (§2), `plan-analysis.v2` (o tradutor de pergunta em `AnalysisSpec`, §3.2 — é a versão que os turnos usam, e é a que anuncia a vista `inventory`), `chat-scoped.v2` (a resposta da conversa, §3.3/§3.4 — v2 = v1 + o bloco `INHERITED CONTEXT` da bifurcação, §3.8), `chat-branch.v1` (o resumo herdado, §3.8; sem envelope JSON, como o `chat-title.v1`) e `narrative-compose.v1` (a narrativa, §12 — **um prompt, duas operações**: o `{depth}` muda só a instrução de forma, e o teto de saída de cada profundidade vem do registry).
 
 `plan-analysis.v1` e `chat-scoped.v1` continuam no repositório e continuam carregáveis: cada trace grava a versão com que foi produzido, e um par (id, versão) que sumisse do disco deixaria os traces antigos apontando para um texto inexistente — a auditoria de um turno é lê-lo com o prompt que o gerou, não com o de hoje.
 
@@ -331,3 +335,102 @@ Hoje: `explain-finding.v1` (§2), `plan-analysis.v2` (o tradutor de pergunta em 
 ## 11. Coleção de requests
 
 Exemplos executáveis: [`requests/ia.http`](requests/ia.http).
+
+## 12. `composeNarrative` — narrar um recorte
+
+`POST /ai/composeNarrative` · escopo `AI.Read`
+
+```json
+{ "scope": { "system": "<uuid>", "source": null, "matrix": null },
+  "period": { "windowFrom": "2026-08-27T00:00:00Z", "windowTo": "2026-09-26T00:00:00Z" },
+  "depth": "FULL" }
+```
+
+*(exemplo ilustrativo)*
+
+Narra o recorte **declarado**: resumo executivo em `SUMMARY`, resumo mais seções por tema — o que foi achado, o que a base regulatória exige sobre ele e o que conferir — em `FULL`. Não há planner aqui: o recorte vem da chamada, não de pergunta livre, e é por isso que a evidência é reproduzível e o trace volta a ser o cache.
+
+| Parâmetro | Obrigatório | Uso |
+|---|---|---|
+| `scope` | não | `{ system, source, matrix }`, todos opcionais e independentes; nenhum = tenant inteiro. Escopo que aponte para cadastro inexistente → `ai_scope_not_found` (404) **antes** de qualquer geração |
+| `period` | **sim** | `{ windowFrom, windowTo }`. `windowTo` tem de ser depois de `windowFrom`, e o intervalo não passa de `AI_CHAT_SPEC_MAX_DAYS` — senão `ai_narrative_period_invalid` (400). `windowFrom`/`windowTo`, e não `from`/`to`, porque `from` é palavra reservada em CDS: é o mesmo par de nomes da janela de extração |
+| `depth` | **sim** | `SUMMARY` ou `FULL`. Outro valor → `ai_narrative_depth_invalid` (400), sem default silencioso: cair no resumo quando o cliente pediu o texto completo entregaria menos do que ele pediu com a mesma cara de sucesso |
+
+### 12.1 `NarrativeResult`, campo a campo
+
+```json
+{ "summary": "Nos últimos 30 dias o recorte acumulou 312 achados, 37% acima…",
+  "sections": "[{\"title\":\"Dado pessoal\",\"text\":\"…\",\"anchorIds\":[\"agg:criticality:CRITICAL\"],\"citationIds\":[\"reg:lgpd-seguranca#4\"]}]",
+  "anchors": "{\"anchorIds\":[…],\"citationIds\":[…],\"dropped\":{\"anchors\":1,\"citations\":0,\"sections\":0},\"grounded\":true,\"citationsVerified\":true,\"libraryVersion\":\"v1\"}",
+  "citations": "[{\"id\":\"reg:lgpd-seguranca#4\",\"ref\":\"LGPD\",\"excerpt\":\"Art. 46\\n\\nOs agentes de tratamento devem adotar…\",\"sourceUrl\":\"https://…\",\"translation\":\"n/a\",\"lang\":\"pt\"}]",
+  "grounded": true, "citationsVerified": true,
+  "plan": "{\"view\":\"findings\",\"period\":{…},\"asOf\":\"2026-09-26T12:00:00.000Z\",\"contextHash\":\"…\"}",
+  "cached": false, "traceId": "…", "outcome": "OK", "code": null, "message": null,
+  "truncated": false, "locale": "pt", "model": "gpt-4o-mini", "libraryVersion": "v1",
+  "durationMs": 4120, "promptTokens": 1180, "completionTokens": 640 }
+```
+
+*(exemplo ilustrativo)*
+
+| Campo | Significado |
+|---|---|
+| `summary` | O resumo executivo. **Nulo** quando `outcome != 'OK'` |
+| `sections` | JSON array (serializado) das seções por tema; vazio em `SUMMARY`, por contrato. Cortado em `AI_NARRATIVE_MAX_SECTIONS`, e o excedente é **contado** em `anchors.dropped.sections` |
+| `anchors` | JSON com os ids conferidos, a contagem de descartes e o regime da geração — é o que a auditoria lê para saber **quanto** o modelo propôs e o perímetro recusou |
+| `citations` | JSON array `{id, ref, excerpt, sourceUrl, translation, lang}`. `ref` e `excerpt` vêm do **manifesto do acervo**, pelo id — nunca do modelo |
+| `grounded` | `true` = o acervo estava disponível nesta chamada. `false` = a narrativa saiu **sem citação normativa nenhuma**, e o prompt obriga a declarar a ausência no texto |
+| `citationsVerified` | `true` = as citações foram conferidas contra os trechos que a recuperação devolveu NESTA chamada. `false` = a resposta não trouxe os resultados do módulo e a conferência caiu para "existe no acervo" — declarado, não escondido |
+| `plan` | O recorte **executado**, mais `asOf` (o instante de referência) e `contextHash`. O trio que reproduz a narrativa |
+| `cached` | `true` = veio do Trace Store, **sem chamada ao modelo e sem custo** |
+| `libraryVersion` | Versão do acervo que fundamentou. Ela e o **hash** do acervo entram na chave do cache — o hash porque a versão é literal do gerador e não sobe quando um documento é editado (§12.3) |
+
+Erros (envelope padrão — [00_Contrato_de_Erro.md](00_Contrato_de_Erro.md)): `ai_narrative_depth_invalid` (400), `ai_narrative_period_invalid` (400), `ai_scope_not_found` (404), `ai_budget_exhausted` (429), `ai_call_failed` (502). Bloqueio do content filter é **desfecho**, não erro: 200 com `outcome: 'FILTERED'`, `summary` nulo e o trace gravado (mesmo regime de §7 e §3.6).
+
+### 12.2 A citação é a norma, não a paráfrase
+
+O acervo regulatório é **conteúdo do produto**: documentos transcritos da fonte oficial, curados e versionados no repositório, iguais para todos os assinantes ([ADR-0012](../architecture/adr/ADR-0012-grounding-gerenciado-vs-corpus.md); regras editoriais no `README` de `content/regulatory-library/`). Eles viram uma coleção no vector store gerenciado do Orchestration, e o modelo cita **por identificador** (`reg:<documento>#<n>`).
+
+Duas conferências do perímetro, e nenhuma é opcional: `anchorIds` é confrontado com os identificadores citáveis da evidência daquele recorte, e `citationIds` com os trechos que a recuperação devolveu. O que o modelo inventar é descartado em silêncio e **contado**. O texto que a tela exibe numa citação é o do acervo, servido pelo perímetro a partir do id — o modelo escolhe QUAL dispositivo citar, nunca o que ele diz.
+
+**A consulta ao acervo é derivada da evidência, nunca da entrada do usuário**: os temas do recorte (nomes das regras que dispararam e valores das dimensões agrupadas) montam a consulta, e ela é montada a partir da evidência **já pseudonimizada** — um nome de regra que carregue o e-mail do responsável não chega ao provedor.
+
+**Nada do tenant sobe ao vector store.** A única fonte de ingestão é o manifesto do acervo, e a garantia é estrutural: o módulo de fundamentação não requer banco, não requer armazenamento e não tem caminho de código capaz de alcançar dado de tenant. Um caso proibitivo intercepta o transporte e confere corpo por corpo.
+
+### 12.3 Regime de cache, e por que a chave é ancorada no dia
+
+Chave: **escopo + janela (ancorada no dia UTC) + profundidade + idioma + versão do acervo + hash do acervo + houve fundamentação + evidência**. `cacheKey = contextHash`, como em `explainFinding` — e `finding`/`conversation` nulos, que no HANA participam da chave composta.
+
+Os dois últimos campos entraram por medição, e cada um fecha um modo de falha concreto:
+
+- **hash do acervo**, e não só a versão: `version` é literal do gerador e não sobe quando alguém edita um documento da biblioteca. Sem o hash na chave, a narrativa antiga voltava do cache com os excertos **remontados do acervo novo** — e como a citação casa por ordinal de seção (`reg:<id>#<n>`), uma seção acrescentada ou repartida desloca todo `n` seguinte e o identificador gravado passa a resolver para **outro dispositivo**, com o mesmo `ref`.
+- **houve fundamentação:** a habilitação do serviço de grounding num resource group novo leva **horas** (medido), e nessa janela toda narrativa sai com `grounded: false`. Sem esse campo na chave, o recorte narrado durante a janela ficava cacheado assim **para sempre** — a degradação, que é temporária por natureza, virava permanente.
+
+O preço é explícito: um acerto de cache passa a pagar a garantia do acervo, que é memoizada por processo depois do primeiro sucesso e tem cooldown de 60 s após falha.
+
+A âncora no dia não é arredondamento: a janela do executor termina no **instante** do pedido (decisão medida da conversa — comparar janela em curso com janela fechada torcia todo delta), então hashear a evidência crua faria dois pedidos a um minuto de distância terem chaves diferentes e o cache **nunca** acertaria, cobrando cada releitura. O instante verdadeiro continua registrado no `asOf` do plano, que é onde a auditoria o procura.
+
+Consequência: evidência mudou ⇒ hash mudou ⇒ miss natural. Acervo novo, ou acervo **editado** sem subir a versão ⇒ hash novo ⇒ miss natural. Acervo que estava fora do ar e voltou ⇒ miss natural. Sem TTL, sem flag, sem job de limpeza.
+
+**O que a chave ainda não cobre:** o **conteúdo** do prompt. Dele entram só `promptId` e `promptVersion`, então corrigir um prompt em vigor sem subir a versão serve prosa antiga sob a mesma chave — mesma família do hash do acervo, no eixo do prompt. Registrado em `DT-IA-F2A-PROMPT-NA-CHAVE-DO-CACHE-01`.
+
+### 12.4 Degradações, todas declaradas
+
+| Situação | O que acontece |
+|---|---|
+| Acervo indisponível (indisponibilidade, ou `AI_GROUNDING_ENABLED=false`) | `grounded: false`, `citationsVerified: false`, nenhuma citação, e o prompt obriga o texto a dizer que a base regulatória não estava disponível. A geração acontece; nada bloqueia — e **nenhuma** requisição sai para a Vector API. O marcador que a Orchestration preenche com o resultado da recuperação é retirado do prompt quando o módulo não viaja: medido em 2026-09-28, um template que o carrega sem o módulo é recusado com `400 … Unused parameters`, e a narrativa inteira cairia em 502 exatamente na janela em que a degradação deveria salvá-la |
+| Resposta sem os resultados do módulo | `citationsVerified: false`; as citações são validadas contra o manifesto |
+| Envelope JSON imparseável | `summary` recebe o texto bruto e as listas saem vazias — a resposta nunca se perde pelo envelope |
+| Teto de saída atingido | `truncated: true` junto do texto: ressalva sobre a resposta, não medida de custo |
+| Janela pedida terminando no passado | Aceita, e a diferença entra como **nota** no contexto: a janela executada termina no instante do pedido, e a regra do prompt obriga a declarar a lacuna antes de qualquer número |
+
+## 13. `aiFactsheet` — a ficha técnica desta IA
+
+`GET /ai/aiFactsheet()` · escopo `AI.Read` · function (leitura pura, sem corpo) → `LargeString` com JSON.
+
+Responde, para quem compra e para quem audita: hospedagem e caminho da inferência, modelo e teto por operação, prompts publicados com o hash de cada arquivo, o que é pseudonimizado e como, o que entra no contexto e o que nunca entra, a base regulatória com a proveniência e a data de conferência de vigência de cada documento, o rastro e a retenção, os limites e a fronteira de ação.
+
+**Derivada, nunca redigida.** Cada afirmação é projeção de um registry que já existe — a política de modelo, o diretório de prompts, o perfil de pseudonimização, o manifesto do acervo, os tetos de contexto. É a **mesma** projeção que gera [`docs/product/FICHA_TECNICA_IA.md`](../product/FICHA_TECNICA_IA.md), e `node scripts/gen-ai-factsheet.js --check` roda na cadeia `lint:docs`: documento defasado reprova. Uma ficha redigida à mão seria verdadeira no dia em que alguém a escreveu e mentira na primeira operação nova.
+
+Sem geração, sem trace e sem metering: é leitura de configuração, não inferência.
+
+Os **limites** publicados são os *defaults declarados do produto*, não os valores em vigor no processo. Lendo o ambiente, a ficha servida pelo droplet divergiria do documento publicado sempre que uma env estivesse ajustada — quebrando a comparação que ela existe para permitir. O que um ambiente está rodando é pergunta de operação; a sede de cada parâmetro é o [registro central](../runtime/ENVIRONMENT_PARAMS.md), e o gerador confere a ficha contra ele.

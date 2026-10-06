@@ -181,4 +181,8 @@ module.exports = {
   // grounding — é o que faz a pergunta que cita um e-mail e a evidência que
   // contém o e-mail convergirem no mesmo pseudônimo (P7).
   redigirTexto, redigirTextoComDicionario,
+  // Os PADRÕES de texto livre, para a ficha técnica de IA poder dizer QUAIS
+  // classes de dado a varredura alcança — "pseudonimizamos dado pessoal" sem a
+  // lista é promessa sem conteúdo verificável.
+  PADROES_LIVRES,
 };

@@ -189,6 +189,83 @@ service AiAssistService {
     completionTokens : Integer;
   }
 
+  // ══ Narrativa de evidência (IA-F2a — ADR-0012) ════════════════════════════
+
+  /**
+   * Janela PEDIDA. O perímetro ancora as pontas no dia UTC para a chave do cache.
+   *
+   * `windowFrom`/`windowTo`, e não `from`/`to`, porque `from` é palavra reservada
+   * em CDS e exigiria escape `![from]` em todo uso — a casa decidiu contra isso
+   * (`db/schema.cds`, nota do finding F5) e já nomeia assim a janela de
+   * `requestExtraction` e de `replayArchive`. Uma janela, um par de nomes.
+   */
+  type PeriodInput {
+    windowFrom : Timestamp;
+    windowTo   : Timestamp;
+  }
+
+  /**
+   * Narra o recorte declarado (escopo + janela): resumo executivo em `SUMMARY`,
+   * resumo mais seções por tema — o que foi achado, o que a base regulatória
+   * exige sobre ele e o que conferir — em `FULL`.
+   *
+   * Sem efeito de estado, como as demais superfícies deste serviço. O recorte é
+   * DECLARADO, não deduzido de pergunta livre: não há planner aqui, o spec é
+   * fixo e passa pela mesma porta única, e é por o recorte ser reproduzível que
+   * o trace pode voltar a ser o cache — mesma evidência, mesma versão do acervo
+   * e mesma língua devolvem o mesmo texto sem custo.
+   *
+   * Duas conferências do perímetro, e nenhuma delas é opcional: toda âncora é
+   * confrontada com os identificadores citáveis da evidência daquele recorte, e
+   * toda citação normativa com os trechos que o acervo devolveu NESTA chamada.
+   * O que o modelo inventar é descartado em silêncio e contado no trace.
+   *
+   * `grounded: false` diz que o acervo não estava disponível — e nesse caso o
+   * texto NÃO cita norma nenhuma, por regra do prompt. Nunca é silencioso.
+   * `citationsVerified: false` diz que a resposta não trouxe os resultados do
+   * módulo e a conferência caiu para "existe no acervo": declarado, não
+   * escondido.
+   */
+  @(requires: ['AI.Read'])
+  action composeNarrative(scope : ScopeInput, period : PeriodInput, depth : String(10)) returns NarrativeResult;
+
+  type NarrativeResult {
+    summary           : LargeString;   // o resumo executivo; nulo quando outcome != 'OK'
+    sections          : LargeString;   // JSON [{title, text, anchorIds[], citationIds[]}]
+    anchors           : LargeString;   // JSON: ids conferidos, descartes contados, regime
+    citations         : LargeString;   // JSON [{id, ref, excerpt, sourceUrl, translation, lang}] — do ACERVO, nunca do modelo
+    grounded          : Boolean;       // o acervo estava disponível nesta chamada
+    citationsVerified : Boolean;       // a conferência foi contra os trechos devolvidos, não contra o acervo inteiro
+    plan              : LargeString;   // o recorte EXECUTADO + asOf + hash do contexto (o trio que reproduz)
+    cached            : Boolean;       // veio do trace, sem chamada ao modelo e sem custo
+    traceId           : UUID;
+    outcome           : String(12);    // OK | FILTERED
+    code              : String(40);
+    message           : LargeString;
+    truncated         : Boolean;       // o modelo bateu no teto de saída: texto INCOMPLETO
+    locale            : String(5);
+    model             : String(60);
+    libraryVersion    : String(20);    // versão do acervo que fundamentou (parte da chave do cache)
+    durationMs        : Integer;
+    promptTokens      : Integer;
+    completionTokens  : Integer;
+  }
+
+  /**
+   * A ficha técnica desta IA, em JSON: hospedagem e caminho da inferência,
+   * modelo e teto por operação, prompts versionados com o hash de cada arquivo,
+   * o que é pseudonimizado e como, o que entra no contexto e o que nunca entra,
+   * a base regulatória com a proveniência de cada documento, o rastro e a
+   * retenção, os limites e a fronteira de ação.
+   *
+   * DERIVADA dos registries, não redigida: é a mesma projeção que gera o
+   * documento publicado, e um gerador com `--check` na cadeia de lint reprova
+   * quando os dois divergem. Sem geração, sem trace e sem custo — é leitura de
+   * configuração, não inferência.
+   */
+  @(requires: ['AI.Read'])
+  function aiFactsheet() returns LargeString;
+
   /**
    * Régua da conversa aberta — agregado calculado no servidor.
    *

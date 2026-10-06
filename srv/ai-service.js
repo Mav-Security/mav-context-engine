@@ -75,20 +75,26 @@ const cds = require('@sap/cds');
 const LOG = cds.log('ai-service');
 
 const { buildContext } = require('./lib/ai/context-builder');
-const { buildScopedContext, resolveScopeNames, executedPlan, CITABLE_KEY } = require('./lib/ai/context-builder-scoped');
 const {
-  planAnalysis, validateSpec, makeRefLookup, ANALYSIS_OUTCOMES, PLAN_OPERATION,
+  buildScopedContext, resolveScopeNames, executedPlan, filtrarAncoras, CITABLE_KEY,
+} = require('./lib/ai/context-builder-scoped');
+const {
+  planAnalysis, validateSpec, makeRefLookup, ANALYSIS_OUTCOMES, PLAN_OPERATION, SPEC_MAX_DAYS,
   // A inversão do dicionário do turno tem UMA sede: o planner, que já a usa
   // para reverter valores de filtro. `reverterPseudonimos` a reusa em vez de
   // reimplementar a mesma regra de colisão de HMAC noutro lugar.
   inverterDicionario,
 } = require('./lib/ai/analysis-planner');
-const {
-  redact, redigirTexto, redigirTextoComDicionario, chavesPessoais, pseudonimo, MASKING_PROFILE,
-} = require('./lib/ai/redactor');
+const { redact, redigirTextoComDicionario } = require('./lib/ai/redactor');
+// A redação do contexto de RECORTE saiu deste arquivo quando ganhou o segundo
+// consumidor (a narrativa da IA-F2a monta o mesmo contexto pelo mesmo executor):
+// duas cópias divergiriam justamente na regra que decide o que sai do perímetro.
+const { redigirEvidencia } = require('./lib/ai/evidence-redaction');
 const promptRegistry = require('./lib/ai/prompt-registry');
 const { extrairJson } = require('./lib/ai/json-response');
-const { orchestrate } = require('./lib/ai/orchestration');
+const { orchestrate, foiFiltrado, CONTENT_FILTER_MARKERS } = require('./lib/ai/orchestration');
+const { composeNarrative, diasDaJanela, PROFUNDIDADES } = require('./lib/ai/narrative');
+const { factsheet } = require('./lib/ai/factsheet');
 const { policyOf } = require('./lib/ai/model-policy');
 const { readPositiveIntEnv, readBoolEnv } = require('./lib/destinations');
 const { affectedRows } = require('./lib/job-queue');
@@ -96,7 +102,8 @@ const { resolveLocale } = require('./lib/i18n-content');
 const {
   asError, entityNotFoundById, isUniqueViolation, fieldRequired, msg,
   aiScopeNotFound, aiConversationNotFound, aiConversationForbidden,
-  aiConversationBusy, aiClientTurnIdInUse, aiInputTooLong, aiBranchContextTooLong,
+  aiConversationBusy, aiClientTurnIdInUse, aiClientTurnIdReused, aiInputTooLong, aiBranchContextTooLong,
+  aiNarrativeDepthInvalid, aiNarrativePeriodInvalid,
 } = require('./lib/errors');
 
 /** Operação no registry de política (modelo, params e filtro vivem lá). */
@@ -204,17 +211,9 @@ const PAPEIS_DE_AUDITORIA = Object.freeze(['Admin', 'TenantAdmin']);
  */
 const NENHUMA_CONVERSA = '00000000-0000-0000-0000-000000000000';
 
-/**
- * Marcadores do bloqueio por content filter — MEDIDOS contra o Orchestration
- * em 2026-09-03: violação responde **HTTP 400** com
- *   "location": "Filtering Module - Input Filter"
- *   "message": "400 - Filtering Module - Input Filter: Filtering module blocked
- *               content: content violated a configured category."
- * O cliente da IA-F0 embrulha isso em `ai_call_failed` com o corpo truncado em
- * ~300 chars — e os dois marcadores aparecem MUITO antes disso. Reconhecer é
- * obrigação desta camada: filtro é desfecho previsto (ADR-0011 r.5), não falha.
- */
-const CONTENT_FILTER_MARKERS = Object.freeze(['Filtering Module', 'blocked content']);
+// O classificador do bloqueio por content filter mora no cliente do
+// Orchestration: quem sabe como o provedor reporta a recusa é quem fala com ele,
+// e a narrativa da IA-F2a é o segundo consumidor da mesma classificação.
 
 /**
  * Sentinela do turno que PERDEU a disputa do token otimista.
@@ -234,11 +233,6 @@ class TurnoPerdido extends Error {
     this.name = 'TurnoPerdido';
     this.conversationId = conversationId;
   }
-}
-
-function foiFiltrado(err) {
-  const m = String((err && err.message) || '');
-  return CONTENT_FILTER_MARKERS.some((marker) => m.includes(marker));
 }
 
 /**
@@ -436,7 +430,7 @@ async function gerarTitulo({ tenant, perguntaSegura, escopoSeguro, dicionario, l
       .filter((n) => n && n.name);
     const input = promptRegistry.render(tpl.user, {
       scope: eixos.length ? eixos.map((n) => n.name).join(' · ') : 'whole environment',
-      question: perguntaSegura,
+      question: perguntaSegura, locale,
     });
     const r = await orchestrate({
       tenant, operation: TITLE_OPERATION, input, system, cds, logger,
@@ -507,7 +501,7 @@ async function gerarResumoDeBifurcacao({ tenant, transcriptSeguro, escopoSeguro,
       .filter((n) => n && n.name);
     const input = promptRegistry.render(tpl.user, {
       scope: eixos.length ? eixos.map((n) => n.name).join(' · ') : 'whole environment',
-      transcript: transcriptSeguro,
+      transcript: transcriptSeguro, locale,
     });
     const r = await orchestrate({
       tenant, operation: BRANCH_OPERATION, input, system, cds, logger,
@@ -554,24 +548,9 @@ function parseRespostaChat(bruto) {
   };
 }
 
-/**
- * Âncoras do modelo ∩ `CITABLE_IDS` do contexto — o perímetro CONFERE o que o
- * modelo escolheu (§3.5-f).
- *
- * GUARDA: impede que um chip "Fontes citadas" aponte para um elemento que não
- * existe na evidência daquele turno. Sem ela, uma âncora inventada vira citação
- * clicável para o vácuo — e o usuário lê o chip como prova de que o número saiu
- * dali. Descarte SILENCIOSO de propósito: âncora inválida é ausência de âncora,
- * nunca erro que derrube a resposta (a lição do `ANCHORS` malformado da IA-F1).
- */
-function filtrarAncoras(anchorIds, citaveis) {
-  const permitidos = new Set(Array.isArray(citaveis) ? citaveis : []);
-  const out = [];
-  for (const a of Array.isArray(anchorIds) ? anchorIds : []) {
-    if (typeof a === 'string' && permitidos.has(a) && !out.includes(a)) out.push(a);
-  }
-  return out;
-}
+// A conferência das âncoras contra a lista citável mora ao lado de quem enumera
+// essa lista (`context-builder-scoped`): uma função diz o que pode ser citado, a
+// outra recusa o que não foi — duas metades do mesmo contrato, uma sede.
 
 /**
  * Sugestões de próxima pergunta: no máximo `FOLLOW_UPS_MAX`, cada uma com no
@@ -589,92 +568,6 @@ function caparFollowUps(lista) {
     if (out.length >= FOLLOW_UPS_MAX) break;
   }
   return out;
-}
-
-/**
- * Campos do contexto de recorte que carregam TEXTO ESCRITO POR GENTE e, por
- * isso, passam pela varredura de padrão do redactor.
- *
- * A lista é uma ALLOWLIST, e não o inverso, por causa de um efeito colateral
- * que só aparece em runtime: varrer o contexto inteiro pseudonimizaria os UUIDs
- * de `CITABLE_IDS` (`finding:<uuid>`, `agg:rule:<uuid>`) e das chaves de faixa.
- * O modelo copiaria os ids pseudonimizados, o perímetro os compararia com a
- * lista ORIGINAL e descartaria TODAS as âncoras — os chips sumiriam sem um
- * único erro, e ninguém saberia por quê. Identificador interno segue o mesmo
- * regime da IA-F1 (vai cru; não é dado do cliente, é chave nossa).
- */
-const CAMPOS_DE_TEXTO_LIVRE = Object.freeze(new Set([
-  'name', 'label', 'labels', 'title', 'description', 'lastError', 'value', 'values',
-]));
-
-/** Chave sob a qual vive o payload normalizado dos exemplos. */
-const CHAVE_DE_ATRIBUTOS = 'attributes';
-
-/**
- * Redige o contexto do RECORTE antes da inferência.
- *
- * Existe aqui, e não em `redactor.js`, porque `redact()` é do contexto de UM
- * ACHADO: ele varre `rule`/`matrix` e pseudonimiza `event.attributes` — chaves
- * que o contexto de recorte não tem. Aplicá-lo a este contexto passaria em todo
- * teste e mandaria `examples[].attributes` CRUS ao provedor de LLM (actorId, ip),
- * porque simplesmente não há caminho de código que os alcance lá.
- *
- * As duas camadas do PLAN §4.4, aplicadas à forma deste contexto:
- *   1. `attributes` dos exemplos → chaves que o CATÁLOGO declara `personalData`
- *      viram pseudônimo exato; as demais ainda passam pela varredura de padrão
- *      (valor livre do sistema de origem pode carregar e-mail/IP);
- *   2. texto livre escrito pelo cliente (nome de regra/matriz/fonte, rótulos de
- *      faixa, `lastError` de job, notas) → varredura por padrão.
- *
- * O dicionário do turno NÃO é alimentado aqui de propósito: ele existe para
- * des-pseudonimizar valores de FILTRO, que vêm da pergunta do usuário e já
- * foram resolvidos por `validateSpec` antes desta redação. Misturar valores
- * vindos do banco daria ao dicionário um conteúdo sem consumidor.
- *
- * @returns {{context: object, maskingProfile: string, redactedKeys: string[]}}
- */
-function redigirEvidencia(contexto, { tenant }) {
-  if (!tenant) throw new Error('redigirEvidencia: tenant é obrigatório (a chave do HMAC deriva dele)');
-  const pessoais = chavesPessoais();
-  const redigidas = [];
-
-  const atributos = (valor) => {
-    const out = {};
-    for (const [k, v] of Object.entries(valor)) {
-      if (pessoais.has(k) && v != null) {
-        const bruto = (typeof v === 'object') ? JSON.stringify(v) : v;
-        out[k] = pseudonimo(k, bruto, tenant);
-        redigidas.push(k);
-      } else if (typeof v === 'string') {
-        out[k] = redigirTexto(v, tenant, redigidas);
-      } else {
-        out[k] = v;
-      }
-    }
-    return out;
-  };
-
-  const anda = (valor, chave) => {
-    if (typeof valor === 'string') {
-      return CAMPOS_DE_TEXTO_LIVRE.has(chave) ? redigirTexto(valor, tenant, redigidas) : valor;
-    }
-    if (Array.isArray(valor)) return valor.map((v) => anda(v, chave));
-    if (valor && typeof valor === 'object') {
-      const out = {};
-      for (const [k, v] of Object.entries(valor)) {
-        out[k] = (k === CHAVE_DE_ATRIBUTOS && v && typeof v === 'object' && !Array.isArray(v))
-          ? atributos(v) : anda(v, k);
-      }
-      return out;
-    }
-    return valor;
-  };
-
-  return {
-    context: anda(contexto, null),
-    maskingProfile: MASKING_PROFILE,
-    redactedKeys: [...new Set(redigidas)].sort(),
-  };
 }
 
 /**
@@ -795,8 +688,18 @@ module.exports = cds.service.impl(function () {
    *
    *   `novo`   — ninguém usou esta chave, ou a conversa dela já foi expurgada
    *              pela retenção: segue como turno novo.
-   *   `replay` — o turno é DESTE dono e está completo: devolve-se o resultado
-   *              pronto, custo ZERO (o contrato de idempotência).
+   *   `replay` — o turno é DESTE dono, é da MESMA pergunta e está completo:
+   *              devolve-se o resultado pronto, custo ZERO (o contrato de
+   *              idempotência).
+   *   `divergente` — a chave é deste dono mas está registrada para uma pergunta
+   *              DIFERENTE. Medido em 2026-09-28: sem esta conferência, um
+   *              cliente que reusa o id recebe a resposta da pergunta ANTERIOR,
+   *              `replayed: true`, `seq` inalterado e custo zero — a pergunta
+   *              nova é ignorada em silêncio. Num produto de conformidade isso é
+   *              a pior saída possível: resposta plausível para a pergunta errada.
+   *              Recusar é a ÚNICA saída correta, porque a UNIQUE global
+   *              `[clientTurnId]` do tenant impede gravar um turno novo com a
+   *              mesma chave — não existe caminho de "seguir adiante".
    *   `em_voo` — defesa para pergunta persistida sem resposta. Pergunta e
    *              resposta entram na mesma `cds.tx` de persistência; o estado
    *              não é visível num turno íntegro, e só apareceria se a
@@ -808,12 +711,20 @@ module.exports = cds.service.impl(function () {
    *              turno ou três nos seguintes para morrer na mesma
    *              UNIQUE, a cada tentativa, para sempre.
    */
-  async function arbitrarClientTurnId(db, { clientTurnId, dono }) {
+  async function arbitrarClientTurnId(db, { clientTurnId, dono, pergunta }) {
     const daUi = await db.run(SELECT.one.from(ENT_MESSAGES).where({ clientTurnId }));
     if (!daUi) return { estado: 'novo' };
     const conversa = await db.run(SELECT.one.from(ENT_CONVERSATIONS).where({ ID: daUi.conversation_ID }));
     if (!conversa) return { estado: 'novo' };
     if (conversa.createdBy !== dono) return { estado: 'alheio' };
+    // A chave é do dono — mas é da MESMA pergunta? A pergunta é persistida CRUA
+    // (ver o INSERT do turno), então a comparação é exata. Aparada nas pontas
+    // por tolerância deliberada: um reenvio manda o mesmo corpo, e espaço em
+    // branco na borda nunca distingue duas perguntas — mas distinguiria um retry
+    // legítimo de um cliente que normalize a entrada.
+    if (typeof pergunta === 'string' && String(daUi.content ?? '').trim() !== pergunta.trim()) {
+      return { estado: 'divergente' };
+    }
     const resposta = await db.run(SELECT.one.from(ENT_MESSAGES)
       .where({ conversation_ID: daUi.conversation_ID, seq: Number(daUi.seq) + 1 }));
     if (!resposta) return { estado: 'em_voo' };
@@ -929,7 +840,14 @@ module.exports = cds.service.impl(function () {
     const { context: seguro, maskingProfile } = redact(context, { tenant });
     const tpl = promptRegistry.load(PROMPT_ID, PROMPT_VERSION);
     const system = promptRegistry.render(tpl.system, { locale });
-    const input = promptRegistry.render(tpl.user, { context: JSON.stringify(seguro, null, 1) });
+    // `locale` vai TAMBÉM no bloco do usuário. Medido em 2026-09-28 na superfície
+    // irmã da narrativa: a instrução de língua só no `# system` perdia para a
+    // inércia do inglês em 4–5 de 5 amostras, e aqui é PIOR — entre a regra e o
+    // ponto em que o modelo escreve entram até 16 mensagens de histórico, que
+    // reapresentam as respostas anteriores VERBATIM: a primeira resposta em inglês
+    // vira exemplo em inglês colado antes de cada pergunta nova, e a deriva deixa
+    // de ser aleatória para virar estado da conversa.
+    const input = promptRegistry.render(tpl.user, { context: JSON.stringify(seguro, null, 1), locale });
 
     // 4. geração FORA de transação — teto, metering e RG são da IA-F0, e cada
     // um deles abre a própria tx curta lá dentro (PLAN §4.2).
@@ -1002,8 +920,13 @@ module.exports = cds.service.impl(function () {
     // vire uma segunda geração paga e um turno duplicado. Rodando depois do
     // planner, o retry pagaria o plano em silêncio sob um contrato de custo zero.
     if (clientTurnId) {
-      const veredito = await cds.tx({ tenant }, (db) => arbitrarClientTurnId(db, { clientTurnId, dono }));
+      const veredito = await cds.tx({ tenant }, (db) => arbitrarClientTurnId(db, { clientTurnId, dono, pergunta }));
       if (veredito.estado === 'replay') return veredito.resultado;
+      // GUARDA: a chave é deste dono mas de OUTRA pergunta. Sem ela, o replay
+      // devolveria a resposta anterior para a pergunta nova, em silêncio.
+      if (veredito.estado === 'divergente') {
+        return req.reject(asError(aiClientTurnIdReused(String(clientTurnId))));
+      }
       // GUARDA: a chave já é de OUTRO dono — recusa TERMINAL, e aqui, antes de
       // gastar. Deixar seguir poderia custar até quatro gerações no primeiro
       // turno ou três nos seguintes e terminaria em `ai_conversation_busy`, que a UI
@@ -1214,8 +1137,15 @@ module.exports = cds.service.impl(function () {
     // ── geração FORA de transação ─────────────────────────────────────────
     const tpl = promptRegistry.load(CHAT_PROMPT_ID, CHAT_PROMPT_VERSION);
     const system = promptRegistry.render(tpl.system, { locale });
+    // `locale` vai TAMBÉM no bloco do usuário. Medido em 2026-09-28 na superfície
+    // irmã da narrativa: a instrução de língua só no `# system` perdia para a
+    // inércia do inglês em 4–5 de 5 amostras, e aqui é PIOR — entre a regra e o
+    // ponto em que o modelo escreve entram até 16 mensagens de histórico, que
+    // reapresentam as respostas anteriores VERBATIM: a primeira resposta em inglês
+    // vira exemplo em inglês colado antes de cada pergunta nova, e a deriva deixa
+    // de ser aleatória para virar estado da conversa.
     const input = promptRegistry.render(tpl.user, {
-      context: JSON.stringify(evidencia, null, 1), inherited: heranca, question: perguntaSegura,
+      context: JSON.stringify(evidencia, null, 1), inherited: heranca, question: perguntaSegura, locale,
     });
 
     let r;
@@ -1454,10 +1384,13 @@ module.exports = cds.service.impl(function () {
         // aparece no monitoramento e chega com o índice do driver junto; "busy" é
         // 409 com convite ao reenvio. Errar essa classificação custa dinheiro por
         // clique e apaga a única pista do diagnóstico.
-        const veredito = await cds.tx({ tenant }, (db) => arbitrarClientTurnId(db, { clientTurnId, dono }));
+        const veredito = await cds.tx({ tenant }, (db) => arbitrarClientTurnId(db, { clientTurnId, dono, pergunta }));
         if (veredito.estado === 'replay') return veredito.resultado;
         if (veredito.estado === 'alheio') {
           return req.reject(asError(aiClientTurnIdInUse(String(clientTurnId))));
+        }
+        if (veredito.estado === 'divergente') {
+          return req.reject(asError(aiClientTurnIdReused(String(clientTurnId))));
         }
         // `em_voo` já é prova da chave `turno` (a releitura ACHOU a mensagem
         // deste `clientTurnId`). Com `novo`, a chave `turno` está livre: sobra a
@@ -1500,6 +1433,54 @@ module.exports = cds.service.impl(function () {
       title: conversaNova ? titulo : null,
     });
   });
+
+  // ══ composeNarrative (IA-F2a) ═════════════════════════════════════════════
+  //
+  // Handler FINO de propósito: valida a entrada, normaliza o recorte e delega.
+  // O módulo é o mesmo que o executor de relatório da IA-F2b vai chamar, e um
+  // handler gordo faria a narrativa da tela e a do relatório divergirem — as
+  // duas têm de sair do mesmo lugar para o relatório poder reaproveitar o cache.
+  //
+  // As duas recusas acontecem ANTES de qualquer geração porque as duas decidem
+  // CUSTO: a profundidade escolhe o teto de saída, e a janela escolhe quanta
+  // evidência entra no prompt.
+
+  this.on('composeNarrative', async (req) => {
+    const bruto = req.data.depth;
+    const depth = String(bruto ?? '').trim().toUpperCase();
+    if (!Object.prototype.hasOwnProperty.call(PROFUNDIDADES, depth)) {
+      return req.reject(asError(aiNarrativeDepthInvalid(String(bruto ?? ''))));
+    }
+    const period = req.data.period || {};
+    // A MESMA função que o módulo usa para derivar a janela: validar aqui com
+    // outra aritmética deixaria passar um par que o módulo depois recusaria, ou
+    // recusaria um que ele aceita.
+    const dias = diasDaJanela(period);
+    if (dias == null || dias > SPEC_MAX_DAYS) {
+      return req.reject(asError(aiNarrativePeriodInvalid(
+        period.windowFrom ?? null, period.windowTo ?? null, SPEC_MAX_DAYS,
+      )));
+    }
+    return composeNarrative({
+      tenant: req.tenant,
+      scope: escopoNormalizado(req.data.scope),
+      period: { windowFrom: period.windowFrom, windowTo: period.windowTo },
+      depth,
+      locale: resolveLocale(req.locale),
+      userId: idDe(req),
+      cds,
+      logger: LOG,
+    });
+  });
+
+  // ══ aiFactsheet (IA-F2a) ══════════════════════════════════════════════════
+  //
+  // Leitura de configuração, não inferência: sem chamada ao modelo, sem trace e
+  // sem metering. A MESMA projeção que gera o documento publicado — é isso que
+  // permite conferir um contra o outro, e é o gerador com `--check` que impede a
+  // ficha servida e a ficha publicada de divergirem.
+
+  this.on('aiFactsheet', () => JSON.stringify(factsheet()));
 
   // ══ conversationStats (IA-F1c) ════════════════════════════════════════════
 
