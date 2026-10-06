@@ -7,7 +7,7 @@ Pacotes de conteúdo prontos da MAV: regras e matriz gerenciada instaladas no te
 | Campo | Valor |
 |---|---|
 | Capacidade | Pack built-in imutável por área, instalação como matriz gerenciada, sync de conteúdo e descontinuação de pack |
-| Entregue por | F2/F5 ([PLAN_CTX_CORRECAO_ARQUITETURA](../work/done/PLAN_CTX_CORRECAO_ARQUITETURA.md) + [PLAN_CTX_MATRIZES](../work/done/PLAN_CTX_MATRIZES.md); decisão em [ADR-0022](../architecture/adr/ADR-0022-content-packs-built-in-sync-e-copia.md)); packs por área, gêmeas e descontinuação na M6 ([PLAN_CTX_PACKS_AUDITLOG_POR_AREA](../work/PLAN_CTX_PACKS_AUDITLOG_POR_AREA.md)) |
+| Entregue por | F2/F5 ([PLAN_CTX_CORRECAO_ARQUITETURA](../work/done/PLAN_CTX_CORRECAO_ARQUITETURA.md) + [PLAN_CTX_MATRIZES](../work/done/PLAN_CTX_MATRIZES.md); decisão em [ADR-0022](../architecture/adr/ADR-0022-content-packs-built-in-sync-e-copia.md)); packs por área, gêmeas e descontinuação na M6 ([PLAN_CTX_PACKS_AUDITLOG_POR_AREA](../work/done/PLAN_CTX_PACKS_AUDITLOG_POR_AREA.md)) |
 | Docs técnicos | [api/01_Motor_de_Regras.md](../api/01_Motor_de_Regras.md) |
 | Status | Atual |
 
@@ -64,7 +64,7 @@ As 4 áreas leem o Audit Log do SAP BTP; o conteúdo de cada uma está em [api/0
 - **Gêmea é linha própria.** Instalar a área da gêmea cria outra regra no tenant, e com as duas matrizes ativas o mesmo evento gera **2 achados** — um por matriz, cada um no resumo do seu público; o cooldown de uma não cala a outra. A paridade (mesma `ruleKey`, mesma condição — `definition`, ou `field`/`operator`/`value` na v1 —, mesmo conector) é conferida no carregamento do catálogo; criticidade, cooldown e `notify` são livres por pack.
 - **Área protegida.** As regras da área de conformidade (`baselineProtected`) não podem ser removidas nem desligadas no catálogo (`Rules.enabled`); o cliente desliga cada uma na matriz (`MatrixRules.enabled`) ou desativa a matriz da área (`setMatrixActive`). As das outras áreas o cliente também desliga no catálogo, regra a regra.
 - **Pack descontinuado** não aparece na lista, não instala (409 `content_pack_deprecated`, com os substitutos em `replacedBy`) e, sem matriz gerenciada no tenant, o sync não cria uma.
-- **Decisão ADIADA — instalar todas as áreas numa execução do assistente.** Hoje o cliente repete o fluxo por área (ou chama `installContentPack` uma vez por área). Gatilho: 1º tenant produtivo com as 4 áreas instaladas. Sede: a frente de UI que reorganizar o passo 2 do assistente ([PLAN_CTX_PACKS_AUDITLOG_POR_AREA §3.1](../work/PLAN_CTX_PACKS_AUDITLOG_POR_AREA.md)).
+- **Decisão ADIADA — instalar todas as áreas numa execução do assistente.** Hoje o cliente repete o fluxo por área (ou chama `installContentPack` uma vez por área). Gatilho: 1º tenant produtivo com as 4 áreas instaladas. Sede: a frente de UI que reorganizar o passo 2 do assistente ([PLAN_CTX_PACKS_AUDITLOG_POR_AREA §3.1](../work/done/PLAN_CTX_PACKS_AUDITLOG_POR_AREA.md)).
 
 ## Onde vive tecnicamente (ponte)
 

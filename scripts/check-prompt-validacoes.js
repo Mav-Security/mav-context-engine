@@ -49,8 +49,14 @@ const { criarGuarda, problema } = require('./lib/guarda');
  */
 const PASTAS = ['docs/work'];
 
-/** Piso anti-vacuidade: PROMPT nenhum lido é varredura quebrada. */
-const PISO_PROMPTS = 2;
+/**
+ * Piso anti-vacuidade: PROMPT nenhum lido é varredura quebrada. O piso é 1,
+ * não 2: um único PROMPT ativo em `docs/work` é estado legítimo do repositório
+ * (medido em 2026-10-06, quando o arquivamento do par de packs deixou só o
+ * da porta push em curso) — o que a guarda tem de acusar é a varredura que
+ * não lê NENHUM, nunca o portfólio pequeno.
+ */
+const PISO_PROMPTS = 1;
 
 function listar(raiz) {
   const out = [];
