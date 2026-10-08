@@ -15,14 +15,23 @@
  *
  *     OK — <N> caso(s), nenhum falhou.        |        <N> caso(s) falharam.
  *
+ * ou, nas suítes que vêm do template — o harness de avaliação de IA e as guardas
+ * dele —, a forma de lá, que traz o mesmo total:
+ *
+ *     Resultado: <N> passed, <M> failed
+ *
  * Ela existe porque código de saída 0 não distingue "passou" de "não rodou":
  * boot que lança sob `cds.test` sai 0 com `tests 0`, e promessa que nunca
  * assenta sai 0 em silêncio (achados A3 e A38). O total é parte do contrato —
  * sem ele, uma suíte que executa zero casos ainda diria "nenhum falhou".
  */
 
-/** Casa a linha de fecho em qualquer uma das três formas em uso no repositório. */
-const FECHO_RE = /caso\(s\), nenhum falhou\.|caso\(s\) falharam\.|nenhum caso falhou\./;
+/**
+ * Casa a linha de fecho em qualquer uma das quatro formas em uso no repositório.
+ * A quarta casa a saída impressa (`Resultado: 3 passed, 0 failed`) e o fonte que a
+ * monta com `${…}` — a guarda do harness lê o fonte, o runner lê a saída.
+ */
+const FECHO_RE = /caso\(s\), nenhum falhou\.|caso\(s\) falharam\.|nenhum caso falhou\.|Resultado: (?:\d+|\$\{[^}]+\}) passed, (?:\d+|\$\{[^}]+\}) failed/;
 
 /**
  * Remove comentários de JS **preservando** o conteúdo das strings.

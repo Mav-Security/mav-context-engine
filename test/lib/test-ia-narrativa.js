@@ -540,13 +540,18 @@ function pedido(extra = {}) {
       tenant: TENANT, operation: 'narrative.full', input: 'pergunta', system: 'papel',
       cds: cdsCom(fakeDb()), logger: { info: () => {}, warn: () => {} },
     });
-    const CONGELADO = '8ac461e0039f0f22cd500d604350121cbe9d0ee526b6f309af4be8bab7ac40e9';
+    // Congelado de novo em 2026-10-08: o corpo ganhou `model_version` (PLAN
+    // CTX_IA_ADOCAO_GOLDEN_PATH §3.5) e nada mais — o corpo sem a versão reproduz
+    // o hash anterior, 8ac461e0039f…, byte a byte.
+    const CONGELADO = '8cb7b6d9b66332f4f10291361a6470bb49ca04f7ae979eb4a44b09871a14b4b1';
     const obtido = require('node:crypto').createHash('sha256').update(canonico(corpo), 'utf8').digest('hex');
     assert.deepStrictEqual(Object.keys(corpo).sort(), ['orchestration_config'],
       'o corpo sem fundamentação ganhou chave nova no nível de topo');
     assert.deepStrictEqual(Object.keys(corpo.orchestration_config.module_configurations).sort(),
       ['filtering_module_config', 'llm_module_config', 'templating_module_config'],
       'o corpo sem fundamentação ganhou módulo novo');
+    assert.strictEqual(corpo.orchestration_config.module_configurations.llm_module_config.model_version,
+      policy.policyOf('narrative.full').model_version, 'a versão do registry tem de viajar no corpo');
     assert.strictEqual(obtido, CONGELADO, 'o corpo sem fundamentação mudou — retrocompatibilidade quebrada');
   });
 

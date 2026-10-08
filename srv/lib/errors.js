@@ -155,6 +155,7 @@ const MESSAGES = {
   // o detalhe truncado do Orchestration (nunca o corpo inteiro).
   ai_budget_exhausted: "The monthly AI token cap of this tenant is exhausted ({used} of {cap} tokens, group {group}). Detection, collection and notification are NOT affected — raise or clear the AI_MONTHLY_TOKEN_CAP parameter to resume AI features this month.",
   ai_call_failed: "The AI call for operation '{operation}' failed ({detail}). Detection keeps running — AI is never on the critical path.",
+  ai_capability_disabled: "The AI capability {capability} is disabled in this environment.",
   ai_content_filtered: "The AI content filter blocked the explanation of finding '{finding}'. The evidence of this finding contains material that the safety filter refuses to process. The finding itself, its evidence and its notification are unaffected — only this explanation was not produced.",
 
   // ── Conversa do copiloto (IA-F1c, ADR-0038) ──────────────────────────────
@@ -631,6 +632,15 @@ function aiCallFailed(operation, detail) {
 }
 
 /**
+ * 503 — a capacidade de IA está desligada por `AI_DISABLED_CAPABILITIES`, o ato
+ * de emergência sem deploy (ai-capabilities §8.4). Desligada, ela não serve nem
+ * o cache; o resto do produto segue respondendo.
+ */
+function aiCapabilityDisabled(capability) {
+  return buildError('ai_capability_disabled', 503, { capability });
+}
+
+/**
  * 422 — o content filter do Orchestration bloqueou a geração (ADR-0011 r.5:
  * "content-filter hit é tratado no app — nunca presumir fallback de modelo").
  *
@@ -1044,6 +1054,7 @@ module.exports = {
   destinationMissingProperty,
   aiBudgetExhausted,
   aiCallFailed,
+  aiCapabilityDisabled,
   aiScopeNotFound,
   aiConversationNotFound,
   aiConversationForbidden,

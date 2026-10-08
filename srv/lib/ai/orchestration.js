@@ -40,9 +40,10 @@
 const { executeHttpRequest } = require('@sap-cloud-sdk/http-client');
 const { resolveChannelDestination, readPositiveIntEnv } = require('../destinations');
 const { asError, aiCallFailed, aiBudgetExhausted } = require('../errors');
-const { policyOf } = require('./model-policy');
+const { policyOf, identidadeDoModelo } = require('./model-policy');
 const metering = require('./metering');
 const { ensureResourceGroup } = require('./resource-groups');
+const { assertCapacidadeLigada } = require('./desligamento');
 
 const cds = require('@sap/cds');
 const LOG = cds.log('orchestration');
@@ -105,6 +106,42 @@ const CONTENT_FILTER_MARKERS = Object.freeze(['Filtering Module', 'blocked conte
 function foiFiltrado(err) {
   const m = String((err && err.message) || '');
   return CONTENT_FILTER_MARKERS.some((marker) => m.includes(marker));
+}
+
+/**
+ * Desfecho de uma chamada que LANÇOU (ai-capabilities §2.7.1): `FILTERED` quando o
+ * filtro de conteúdo recusou, `FAILED` quando a chamada foi tentada e não devolveu
+ * resposta utilizável, e `null` quando o erro é PORTÃO — teto do tenant ou
+ * capacidade desligada —, que não chama o modelo e não deixa registro.
+ *
+ * Mora aqui pelo mesmo motivo de `foiFiltrado`: quem conhece os erros que a porta
+ * produz é a porta. Os handlers não citam o código do teto (TC-IAC-9).
+ */
+function desfechoDaChamada(err) {
+  const code = err && err.code;
+  if (code === 'ai_budget_exhausted' || code === 'ai_capability_disabled') return null;
+  return foiFiltrado(err) ? 'FILTERED' : 'FAILED';
+}
+
+/**
+ * Um item de `AiTraces.generations` (ai-capabilities §2.7.1). `r` é o retorno de
+ * `orchestrate`; `erro`, o que ele lançou — com `usage` e `requestId` quando a
+ * resposta de erro os trouxe. Contador ausente é ZERO só quando a chamada falhou
+ * sem consumo informado: a linha diz a falha, e o metering já mediu o que veio.
+ */
+function geracao({ operation, promptId, promptVersion, r = null, erro = null, outcome, durationMs }) {
+  const usage = r ? r.usage : (erro && erro.usage) || null;
+  return {
+    operation, promptId, promptVersion,
+    model: r ? r.model : identidadeDoModelo(policyOf(operation)),
+    outcome,
+    promptTokens: usage ? usage.promptTokens : 0,
+    completionTokens: usage ? usage.completionTokens : 0,
+    totalTokens: usage ? usage.totalTokens : 0,
+    durationMs,
+    finishReason: r ? r.finishReason : null,
+    requestId: r ? r.requestId : (erro && erro.requestId) || null,
+  };
 }
 
 /**
@@ -207,11 +244,10 @@ async function resolveDeploymentPath(destination, { operation, timeoutMs }) {
  * Executa `fn` numa transação CURTA e PRÓPRIA do tenant.
  *
  * É o coração do PLAN §3.1/§4.2: NENHUMA transação aberta atravessa a chamada
- * HTTP ao modelo. Antes, o handler emprestava a `cds.tx(req)` e ela ficava
- * presa os 2–8 s da geração — com N usuários conversando ao mesmo tempo, o
- * `pool.max` do tenant esgotava e o produto INTEIRO parava por causa da IA
- * (DT-CTX-AI-TX-ABERTA-01). Aqui cada fase abre a sua, faz uma consulta curta e
- * fecha; entre elas o pool fica livre.
+ * HTTP ao modelo. Emprestar a `cds.tx(req)` a deixaria presa os 2–8 s da
+ * geração — com N usuários conversando ao mesmo tempo, o `pool.max` do tenant
+ * esgota e o produto INTEIRO para por causa da IA. Aqui cada fase abre a sua,
+ * faz uma consulta curta e fecha; entre elas o pool fica livre.
  *
  * Desanexada de propósito (`cds.tx({tenant})`, nunca `cds.tx(req)`): o padrão
  * sequencial-desanexado foi MEDIDO sob `cds.test`/SQLite em 2026-09-03 e NÃO
@@ -245,7 +281,10 @@ function emTxCurta(cds, tenant, fn) {
  *                comparado com fixture congelada). Quem decide se há
  *                fundamentação é quem chama: a garantia da coleção é paga pela
  *                narrativa, e a conversa não a paga.
- * @returns {Promise<{content: string, usage: {promptTokens, completionTokens, totalTokens}, model: string}>}
+ * @returns {Promise<{content: string, usage: {promptTokens, completionTokens, totalTokens},
+ *   model: string, finishReason: string|null, truncated: boolean, moduleResults: object|null,
+ *   requestId: string|null}>} — `model` é a identidade `modelo@versão` do registry;
+ *   `requestId`, o `request_id` que o provedor devolve (nulo quando não vem).
  */
 async function orchestrate({ tenant, operation, input, system, history, cds, timeoutMs = AI_HTTP_TIMEOUT_MS, logger = LOG, grounding }) {
   if (!tenant) throw new Error('orchestrate: tenant é obrigatório');
@@ -264,6 +303,9 @@ async function orchestrate({ tenant, operation, input, system, history, cds, tim
   // 1. política — NUNCA HTTP para operação fora do registry
   const policy = policyOf(operation);
   if (!policy) throw asError(aiCallFailed(operation, 'operação fora do registry de política (model-policy.js)'));
+  // 1b. desligamento da capacidade — ANTES do teto e de qualquer HTTP: o ato de
+  // emergência vale para todo call site, inclusive os que ainda vão nascer.
+  assertCapacidadeLigada(policy.capability);
 
   // 2. gate de teto — ANTES de qualquer chamada (M-IAF-2 vigia a ordem), em tx
   // curta PRÓPRIA que FECHA aqui: a leitura do teto não pode segurar conexão
@@ -296,7 +338,7 @@ async function orchestrate({ tenant, operation, input, system, history, cds, tim
       data: {
         orchestration_config: {
           module_configurations: {
-            llm_module_config: { model_name: policy.model_name, model_params: policy.model_params },
+            llm_module_config: { model_name: policy.model_name, model_version: policy.model_version, model_params: policy.model_params },
             templating_module_config: { template: mensagens(input, system, history) },
             // Content filtering é MÓDULO OPT-IN do Orchestration (medido
             // 2026-09-03) e a política de quais categorias filtrar é POR
@@ -327,14 +369,20 @@ async function orchestrate({ tenant, operation, input, system, history, cds, tim
         // repete quando algo está errado, e medi-lo dentro da transação do
         // chamador é o que prendia o pool no pior momento possível.
         await emTxCurta(cds, tenant, (tx) => metering.record(tx, cds, {
-          tenant, operation, group: policy.group, model: policy.model_name, usage: gasto, logger,
+          tenant, operation, group: policy.group, model: identidadeDoModelo(policy), usage: gasto, logger,
         }));
         logger.warn?.(`[ai] operation=${operation} FALHOU consumindo ${gasto.totalTokens} token(s) — medido mesmo assim`);
       } catch (e) {
         logger.warn?.(`[ai] metering da chamada falha não registrado (${e.message})`);
       }
     }
-    throw asError(aiCallFailed(operation, detailOf(err)));
+    // O erro leva o que a resposta trouxe: o consumo já medido e o identificador
+    // da requisição — é o que a linha de falha da superfície grava (PLAN
+    // CTX_IA_ADOCAO_GOLDEN_PATH §3.6, regra 4).
+    const falha = asError(aiCallFailed(operation, detailOf(err)));
+    falha.usage = gasto;
+    falha.requestId = (err && err.response && err.response.data && err.response.data.request_id) || null;
+    throw falha;
   }
 
   // 6. extração — shape ausente é falha alta, nunca undefined silencioso
@@ -342,8 +390,12 @@ async function orchestrate({ tenant, operation, input, system, history, cds, tim
   const content = result && result.choices && result.choices[0]
     && result.choices[0].message && result.choices[0].message.content;
   const rawUsage = result && result.usage;
+  const requestIdDaResposta = (resp && resp.data && resp.data.request_id) || null;
   if (typeof content !== 'string' || !rawUsage) {
-    throw asError(aiCallFailed(operation, `resposta sem o shape esperado: ${truncate(resp && resp.data)}`));
+    const falha = asError(aiCallFailed(operation, `resposta sem o shape esperado: ${truncate(resp && resp.data)}`));
+    falha.usage = null;
+    falha.requestId = requestIdDaResposta;
+    throw falha;
   }
   const usage = {
     promptTokens: Number(rawUsage.prompt_tokens),
@@ -355,7 +407,10 @@ async function orchestrate({ tenant, operation, input, system, history, cds, tim
     // PARCIAL do provider virar totalTokens=0 em silêncio — gate nunca sobe,
     // espelho nunca é somado, e a chamada paga é faturada como zero. Shape
     // ausente é falha alta VALE PARA CADA CAMPO, não só para o objeto.
-    throw asError(aiCallFailed(operation, `usage sem os 3 contadores: ${truncate(rawUsage)}`));
+    const falha = asError(aiCallFailed(operation, `usage sem os 3 contadores: ${truncate(rawUsage)}`));
+    falha.usage = null;
+    falha.requestId = requestIdDaResposta;
+    throw falha;
   }
 
   // 7. metering no FECHO — falha loga e NÃO derruba a resposta (M-IAF-4 vigia),
@@ -363,7 +418,7 @@ async function orchestrate({ tenant, operation, input, system, history, cds, tim
   // livre, e é só agora que o banco é tocado de novo.
   try {
     await emTxCurta(cds, tenant, (tx) => metering.record(tx, cds, {
-      tenant, operation, group: policy.group, model: policy.model_name, usage, logger,
+      tenant, operation, group: policy.group, model: identidadeDoModelo(policy), usage, logger,
     }));
   } catch (e) {
     logger.warn?.(`[ai] metering falhou para ${operation} (${e.message}) — resposta entregue mesmo assim`);
@@ -389,8 +444,10 @@ async function orchestrate({ tenant, operation, input, system, history, cds, tim
   // conferiu as citações em vez de afirmar conferência que não houve.
   const moduleResults = (resp.data && resp.data.module_results) || null;
 
-  logger.info?.(`[ai] operation=${operation} model=${policy.model_name} tokens=${usage.totalTokens}${truncated ? ' TRUNCADA' : ''}`);
-  return { content, usage, model: policy.model_name, finishReason, truncated, moduleResults };
+  const modelo = identidadeDoModelo(policy);
+  const requestId = requestIdDaResposta;
+  logger.info?.(`[ai] operation=${operation} model=${modelo} request=${requestId} tokens=${usage.totalTokens}${truncated ? ' TRUNCADA' : ''}`);
+  return { content, usage, model: modelo, finishReason, truncated, moduleResults, requestId };
 }
 
 module.exports = {
@@ -415,6 +472,10 @@ module.exports = {
   // da IA-F1 os expõe nos seus internos de teste: mover a classificação sem
   // mover o que ela lê deixaria a suíte medindo uma constante ausente.
   foiFiltrado, CONTENT_FILTER_MARKERS,
+  // O desfecho de uma chamada que lançou e o item de `generations` — os quatro
+  // registros de geração (explicação, turno, narrativa, preparo) e o planejador
+  // os usam, e a classificação fica onde o erro nasce.
+  desfechoDaChamada, geracao,
   _setHttp,
   _clearDeploymentCache,
 };

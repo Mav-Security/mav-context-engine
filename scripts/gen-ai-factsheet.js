@@ -88,8 +88,8 @@ function renderizar(f) {
   p.push('');
   p.push('Uma operação é uma finalidade de geração. O modelo e os parâmetros de cada uma vivem num registry fechado: nenhum ponto do código escolhe modelo, e trocar o de uma operação é editar uma linha de registry.');
   p.push('');
-  p.push(tabela(['Operação', 'Modelo', 'Teto de saída (tokens)', 'Envelope JSON', 'Grupo', 'Filtro de conteúdo'],
-    f.operations.map((o) => [o.operation, o.model, o.maxTokens, o.jsonEnvelope ? 'sim' : 'não', o.group, o.contentFiltered ? 'sim' : 'não'])));
+  p.push(tabela(['Operação', 'Capacidade', 'Modelo', 'Versão', 'Teto de saída (tokens)', 'Envelope JSON', 'Grupo', 'Filtro de conteúdo'],
+    f.operations.map((o) => [o.operation, o.capability ?? '—', o.model, o.version ?? '—', o.maxTokens, o.jsonEnvelope ? 'sim' : 'não', o.group, o.contentFiltered ? 'sim' : 'não'])));
   p.push('');
 
   p.push('## 3. Prompts versionados');
@@ -213,8 +213,8 @@ function selfTest(quieto = false) {
     generatedFrom: { policyHash: 'a'.repeat(64), promptsHash: 'b'.repeat(64), manifestVersion: 'v9', manifestHash: 'c'.repeat(64) },
     hosting: 'hospedagem de bancada',
     operations: [
-      { operation: 'bancada.um', model: 'modelo-x', maxTokens: 11, jsonEnvelope: true, group: 'GENERATION', contentFiltered: true },
-      { operation: 'bancada.dois', model: 'modelo-y', maxTokens: 22, jsonEnvelope: false, group: 'INTERACTIVE', contentFiltered: false },
+      { operation: 'bancada.um', capability: 'CAPACIDADE_UM', model: 'modelo-x', version: '2001-01-01', maxTokens: 11, jsonEnvelope: true, group: 'GENERATION', contentFiltered: true },
+      { operation: 'bancada.dois', capability: 'CAPACIDADE_DOIS', model: 'modelo-y', version: '2002-02-02', maxTokens: 22, jsonEnvelope: false, group: 'INTERACTIVE', contentFiltered: false },
     ],
     prompts: [{ id: 'prompt-de-bancada', version: 'v1', sha256: 'd'.repeat(64) }],
     redaction: { profile: 'perfil-x', personalDataKeys: 3, freeTextPatterns: ['email', 'ipv4'], note: 'nota de redação' },
@@ -227,6 +227,8 @@ function selfTest(quieto = false) {
   };
   const md = renderizar(sintetica);
   afirma('as duas operações aparecem', md.includes('bancada.um') && md.includes('bancada.dois'));
+  afirma('a versão e a capacidade de cada operação aparecem',
+    md.includes('2001-01-01') && md.includes('2002-02-02') && md.includes('CAPACIDADE_UM') && md.includes('CAPACIDADE_DOIS'));
   afirma('o prompt aparece com a versão e o hash', md.includes('prompt-de-bancada') && md.includes('d'.repeat(64)));
   afirma('o documento do acervo aparece com a proveniência', md.includes('norma-um') && md.includes('https://exemplo.gov.br/n1'));
   const secoes = (md.match(/^## /gm) || []).length;

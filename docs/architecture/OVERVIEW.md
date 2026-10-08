@@ -53,6 +53,7 @@ Os apps UI5 vivem em repositório shell separado (ADR-0002). A fonte única de t
 | Apps Fiori Elements | Regras (com histórico de versões/simulação/reversão), execuções/entregas, extrações, fontes — OData V4 + annotations. | `mav-context-engine-shell` | PLAN §9 |
 | Apps freestyle | Wizard de onboarding (com content pack e primeira varredura imediata) e painel do copiloto. | `mav-context-engine-shell` | PLAN §9 |
 | Entry points | **Content provider do SAP Build Work Zone (principal)** + approuter standalone (fallback: cliente sem Work Zone, MSSP/SOC). | `mav-context-engine-shell` | PLAN §3.5 (P16) |
+| Capacidades de IA | Explicação de achado, conversa sobre um recorte e narrativa de evidência, pela porta única do Orchestration. | este repo — `srv/lib/ai/`, `srv/ai/prompts/` | [ai-capabilities.md](../standards/ai-capabilities.md) · [inventário](../ai/INVENTARIO.md) |
 
 ## 3. Fluxos principais
 
@@ -198,3 +199,4 @@ Três grupos costumam ser abertos em bloco. Não abra o bloco: use o roteiro e v
 - [POSICIONAMENTO_MERCADO.md](../business/POSICIONAMENTO_MERCADO.md) — posicionamento de mercado e dor resolvida (visão de negócio; nomes públicos dos pilares)
 - `docs/architecture/adr/` — registro de decisões (chega com a instanciação do template, F0)
 - `docs/standards/*.md` — normas de backend, frontend, testes e pitfalls (F0; as lições L1–L10 do PLAN §1.4 entram em `pitfalls.md`)
+- [ai-capabilities.md](../standards/ai-capabilities.md) — arquitetura de referência e governança das capacidades de IA

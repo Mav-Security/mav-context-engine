@@ -4,7 +4,7 @@ Como a camada de IA deste produto funciona: onde a inferência acontece, qual mo
 
 > **Documento gerado.** Ele é a projeção dos registries do produto, renderizada por `npm run gen:factsheet`. Editá-lo à mão é perda de trabalho: `node scripts/gen-ai-factsheet.js --check` roda na cadeia de lint e reprova qualquer divergência. A mesma projeção é servida por `GET /ai/aiFactsheet()`.
 
-Gerado a partir de: política de modelo `c722fd4fbfa91796` · prompts `727e1c3e25115a79` · acervo regulatório `v1` (`1f809a4f2e6ebefe`).
+Gerado a partir de: política de modelo `b9a846650d93ae9d` · prompts `727e1c3e25115a79` · acervo regulatório `v1` (`1f809a4f2e6ebefe`).
 
 ## 1. Hospedagem e caminho da inferência
 
@@ -16,16 +16,15 @@ Decisões: [ADR-0011](../architecture/adr/ADR-0011-consumo-de-ia-via-orchestrati
 
 Uma operação é uma finalidade de geração. O modelo e os parâmetros de cada uma vivem num registry fechado: nenhum ponto do código escolhe modelo, e trocar o de uma operação é editar uma linha de registry.
 
-| Operação | Modelo | Teto de saída (tokens) | Envelope JSON | Grupo | Filtro de conteúdo |
-|---|---|---|---|---|---|
-| ai.ping | gpt-4o-mini | 16 | não | INTERACTIVE | não |
-| copilot.branch | gpt-4o-mini | 200 | não | GENERATION | sim |
-| copilot.chat | gpt-4o-mini | 700 | sim | GENERATION | sim |
-| copilot.plan | gpt-4o-mini | 300 | sim | GENERATION | sim |
-| copilot.title | gpt-4o-mini | 40 | não | GENERATION | sim |
-| finding.explain | gpt-4o-mini | 500 | não | GENERATION | sim |
-| narrative.full | gpt-4o-mini | 1200 | sim | GENERATION | sim |
-| narrative.summary | gpt-4o-mini | 350 | sim | GENERATION | sim |
+| Operação | Capacidade | Modelo | Versão | Teto de saída (tokens) | Envelope JSON | Grupo | Filtro de conteúdo |
+|---|---|---|---|---|---|---|---|
+| copilot.branch | CONVERSA_DE_RECORTE | gpt-4o-mini | 2024-07-18 | 200 | não | GENERATION | sim |
+| copilot.chat | CONVERSA_DE_RECORTE | gpt-4o-mini | 2024-07-18 | 700 | sim | GENERATION | sim |
+| copilot.plan | CONVERSA_DE_RECORTE | gpt-4o-mini | 2024-07-18 | 300 | sim | GENERATION | sim |
+| copilot.title | CONVERSA_DE_RECORTE | gpt-4o-mini | 2024-07-18 | 40 | não | GENERATION | sim |
+| finding.explain | EXPLICAR_ACHADO | gpt-4o-mini | 2024-07-18 | 500 | não | GENERATION | sim |
+| narrative.full | NARRATIVA_DE_EVIDENCIA | gpt-4o-mini | 2024-07-18 | 1200 | sim | GENERATION | sim |
+| narrative.summary | NARRATIVA_DE_EVIDENCIA | gpt-4o-mini | 2024-07-18 | 350 | sim | GENERATION | sim |
 
 ## 3. Prompts versionados
 
@@ -105,6 +104,7 @@ Os valores abaixo são os **defaults declarados do produto**. O que um ambiente 
 | AI_GROUNDING_ENABLED | true | fundamentação documental da narrativa |
 | AI_GROUNDING_MAX_CHUNKS | 8 | trechos do acervo por narrativa |
 | AI_NARRATIVE_MAX_SECTIONS | 6 | seções da narrativa completa |
+| AI_DISABLED_CAPABILITIES |  | capacidades de IA desligadas por ato de emergência — IDs de ficha, ou * para todas; vazio, nenhuma |
 
 ## 9. Fronteira de ação e escopos
 

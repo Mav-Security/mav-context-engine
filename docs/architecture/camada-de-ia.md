@@ -31,31 +31,32 @@ O produto fala **só** com a AI API, sempre pela destination, sempre com o cabe�
 |---|---|---|---|
 | **Service instance + service key** | A assinatura do serviço no space CF; a chave traz `AI_API_URL`, token URL e credencial | A chave vira a **destination** e some (nunca em repo nem em env de produto) | GUIDE §2, §3.2 |
 | **Destination** | Registro do BTP que guarda endpoint + OAuth e resolve o token | Ponto único de credencial: `resolveChannelDestination('mav-ctx-aicore')` | `srv/lib/destinations.js` |
-| **AI API** | A REST do AI Core (`/v2/...`): administração, ciclo de vida, inferência | Admin de RGs, lookup do deployment, completion, e (IA-F2) a Vector API | `srv/lib/ai/orchestration.js`, `resource-groups.js` |
+| **AI API** | A REST do AI Core (`/v2/...`): administração, ciclo de vida, inferência | Admin de RGs, lookup do deployment, completion e a Vector API | `srv/lib/ai/orchestration.js`, `resource-groups.js`, `grounding.js` |
 | **Resource group (RG)** | Partição administrativa do AI Core — isolamento de artefatos, quota e consumo. Toda chamada declara o seu via `AI-Resource-Group` | Chamadas rodam no `default` **[decidido — IA-F0 §3.3-2]**; um `ctx-<tenant>` é criado por tenant para artefatos e BYO | `resource-groups.js`, `mtx/sidecar/lib/ai-rg.js` |
 | **Scenario / deployment** | Um *scenario* nomeia uma capacidade (`orchestration`, `foundation-models`); um *deployment* é a instância em execução, com `deploymentUrl` | O produto procura o deployment `RUNNING` de `orchestration` a cada 60 s (cache) e reaproveita **só o pathname** da URL | `resolveDeploymentPath` |
 | **Orchestration** | Serviço gerenciado que executa um *pipeline* de módulos numa chamada `POST …/completion` | A **única** porta de inferência | `orchestrate()` |
-| **Módulos do Orchestration** | `templating` (mensagens com placeholders), `llm` (modelo + params), `filtering` (Azure Content Safety, entrada e saída), `masking` (pseudonimização gerenciada), `grounding` (recuperação de chunks) | Usa três; reservou um; não usa um — §1.3 | `orchestration.js`, `model-policy.js` |
+| **Módulos do Orchestration** | `templating` (mensagens com placeholders), `llm` (modelo + params), `filtering` (Azure Content Safety, entrada e saída), `masking` (pseudonimização gerenciada), `grounding` (recuperação de chunks) | Usa quatro; não usa um — §1.3 | `orchestration.js`, `model-policy.js` |
 | **generative AI hub** | O catálogo de modelos acessível pelo Orchestration, endereçado por **nome** (`gpt-4o-mini`) sem deployment próprio por modelo | `deployments?scenarioId=foundation-models` devolve **0** — o produto não implanta modelo nenhum **[medido 2026-09-25]** | `model-policy.js` |
-| **Document Grounding** | O RAG gerenciado: **coleções** no vector store (HANA Vector Engine), documentos em **chunks**, ingestão direta pela Vector API ou por *pipelines* (SharePoint, S3, SFTP **[doc SAP]**), e o módulo `grounding` que consulta na completion | Reservado à IA-F2: a biblioteca regulatória seria uma coleção do **produto** | [ADR-0012](adr/ADR-0012-grounding-gerenciado-vs-corpus.md); §7 |
-| **`module_results`** | Bloco da resposta com o resultado de cada módulo que rodou | Hoje lê-se só o `usage` de erro; a IA-F2 precisa dele para conferir citações | `usageDeErro`; §5 |
+| **Document Grounding** | O RAG gerenciado: **coleções** no vector store (HANA Vector Engine), documentos em **chunks**, ingestão direta pela Vector API ou por *pipelines* (SharePoint, S3, SFTP **[doc SAP]**), e o módulo `grounding` que consulta na completion | A narrativa fundamenta as citações numa coleção do **produto** — a biblioteca regulatória —, ingerida pela Vector API no RG `default` | `grounding.js`; [ADR-0012](adr/ADR-0012-grounding-gerenciado-vs-corpus.md) |
+| **`module_results`** | Bloco da resposta com o resultado de cada módulo que rodou | Lido em dois lugares: o `usage` de erro e, na narrativa, o resultado de `grounding`, onde a conferência das citações acontece | `usageDeErro`, `grounding.js`; §5 |
 
-### 1.3 O que o produto usa, o que reservou, o que não usa
+### 1.3 O que o produto usa e o que não usa
 
 | Módulo / capacidade | Estado | Por quê |
 |---|---|---|
 | `templating_module_config` | **Usa** | As mensagens `system` / histórico / `user` nascem no produto (`mensagens()`); o Orchestration só as transporta |
 | `llm_module_config` | **Usa** | Modelo e `model_params` vêm do registry fechado — call site nunca nomeia modelo |
 | `filtering_module_config` | **Usa** (opt-in por operação) | Azure Content Safety, perfil estrito nas quatro categorias; **sem o módulo não existe filtro** **[medido 2026-09-03]** |
-| `grounding_module_config` | **Reservado** (IA-F2) | Contrato medido de ponta a ponta — coleção, chunks, completion fundamentada, citação por id — com uma condição operacional: a onboarding de grounding do RG leva horas e responde 500 enquanto dura — §5, §7 |
-| `masking_module_config` | **Não usa** | A pseudonimização é do produto (`redactor.js`, chave por tenant). A prosa das sedes diz "em adição ao masking do Orchestration", mas o módulo gerenciado **não está ligado** — `grep masking_module_config srv/` → 0. É lacuna declarada em §6.3 |
+| `grounding_module_config` | **Usa** (narrativa) | A narrativa consulta a coleção do acervo regulatório pelo id e confere cada citação contra os trechos devolvidos. Condição operacional: a onboarding de grounding do RG leva horas e responde 500 enquanto dura — §5 |
+| `masking_module_config` | **Não usa** | A pseudonimização é do produto (`redactor.js`, chave por tenant). A prosa das sedes diz "em adição ao masking do Orchestration", mas o módulo gerenciado **não está ligado** — `grep masking_module_config srv/` → 0. Ligá-lo ou não é decisão em aberto: `DT-CTX-IA-MASKING-GERENCIADO-01` |
 | Deployment de modelo próprio | **Não usa** | O plano `extended` já entrega um Orchestration `RUNNING` no RG `default`, gerido pela SAP; criar deployment por tenant custaria minutos de onboarding e cota sem consumidor **[decidido — IA-F0 §3.3-2]** |
 | Streaming | **Não usa** | A completion é um `POST` que devolve o corpo inteiro; a tela espera o texto pronto |
-| Vector API / pipelines | **Reservado** (IA-F2) | Só conteúdo do produto entra; evento, achado e evidência **nunca** são vetorizados ([ADR-0012](adr/ADR-0012-grounding-gerenciado-vs-corpus.md) d.3) |
+| Vector API | **Usa** (ingestão do acervo) | Só conteúdo do produto entra; evento, achado e evidência **nunca** são vetorizados ([ADR-0012](adr/ADR-0012-grounding-gerenciado-vs-corpus.md) d.3) |
+| *Pipelines* de ingestão (SharePoint, S3, SFTP) | **Não usa** | O acervo vive no repositório e é ingerido direto pela Vector API |
 
 ## 2. A arquitetura escolhida — sete decisões e o que cada uma produz no código
 
-1. **Uma porta só para o modelo, política por operação** ([ADR-0011](adr/ADR-0011-consumo-de-ia-via-orchestration.md) r.1). `orchestrate({tenant, operation, input, system, history, cds})` é o único cliente de LLM; `model-policy.js` é um registry **fechado** — operação desconhecida falha alto, sem HTTP. Seis operações hoje, todas `gpt-4o-mini`, cada uma com um teto de saída **único** de propósito (16 · 40 · 200 · 300 · 500 · 700): os dublês da suíte identificam a operação pelo teto, porque o modelo é o mesmo em todas.
+1. **Uma porta só para o modelo, política por operação** ([ADR-0011](adr/ADR-0011-consumo-de-ia-via-orchestration.md) r.1). `orchestrate({tenant, operation, input, system, history, cds})` é o único cliente de LLM; `model-policy.js` é um registry **fechado** — operação desconhecida falha alto, sem HTTP. Sete operações hoje, todas `gpt-4o-mini` na versão **pinada** `2024-07-18`, que viaja no corpo da chamada; a identidade `modelo@versão` é o que o registro de geração, o consumo, o log e a chave do cache gravam. Cada operação tem um teto de saída **único** de propósito (40 · 200 · 300 · 350 · 500 · 700 · 1200): os dublês da suíte identificam a operação pelo teto, porque o modelo é o mesmo em todas.
 
 2. **Quem hospeda e onde a chamada roda** ([ADR-0011](adr/ADR-0011-consumo-de-ia-via-orchestration.md) r.2–r.3; [IA-F0 §3.3](../work/done/PLAN_CTX_IA_FUNDACAO.md)). AI Core na conta da MAV é o padrão: o cliente não precisa de entitlement, instância nem decisão prévia. BYO AI Core é exceção contratada e troca **destination + RG, nunca código**. O RG por tenant (`ctx-<tenant>`) nasce best-effort no `onSubscribe` e é garantido na primeira chamada — mas a **completion roda no RG `default`** por decisão: ela é *stateless* (o dado nasce e morre no payload), e o RG do tenant existe para **artefatos** e para o BYO.
 
@@ -67,7 +68,7 @@ O produto fala **só** com a AI API, sempre pela destination, sempre com o cabe�
 
 6. **Conversa persistida no servidor; turno determinístico** ([ADR-0038](adr/ADR-0038-conversa-persistida-turno-deterministico.md)). O diálogo é registro do produto com escopo imutável; cada turno remonta o contexto por código; o texto do usuário é **dado**, nunca instrução privilegiada; o modelo **propõe** a análise e o perímetro **decide e executa**. Rejeitados de saída: histórico no cliente, threads no provedor, NL→SQL.
 
-7. **Medido antes de codado** ([ADR-0020](adr/ADR-0020-validacao-em-duas-camadas-sem-qas.md), norma 3). Todo contrato de terceiro que controla fluxo é observado contra a plataforma real antes de virar código, e o request/response fica como artefato. É esta regra que fez a IA-F2 parar na medição em vez de parar em produção — §5 e §7.
+7. **Medido antes de codado** ([ADR-0020](adr/ADR-0020-validacao-em-duas-camadas-sem-qas.md), norma 3). Todo contrato de terceiro que controla fluxo é observado contra a plataforma real antes de virar código, e o request/response fica como artefato — §5.
 
 ## 3. Anatomia de uma chamada
 
@@ -75,26 +76,32 @@ O produto fala **só** com a AI API, sempre pela destination, sempre com o cabe�
 orchestrate({ tenant, operation, input, system, history, cds })
  │
  ├─ 1  policyOf(operation) ─────────────── registry fechado; desconhecida → ai_call_failed, sem HTTP
+ ├─ 1b capacidade desligada? ────────────── AI_DISABLED_CAPABILITIES; desligada → ai_capability_disabled (503)
+ │                                          ANTES do teto e de qualquer HTTP, sem deixar linha
  ├─ 2  gate de teto ─────────── tx CURTA ── AI_MONTHLY_TOKEN_CAP × soma do mês em AiConsumptionCounters
  │                                          estourou → ai_budget_exhausted (429) ANTES de qualquer chamada
  ├─ 3  destination `mav-ctx-aicore` ─────── credencial resolvida pelo Destination Service
  ├─ 3b ensureResourceGroup ──────────────── best-effort, 1× por processo, cooldown 60 s; a chamada NÃO depende
  ├─ 4  deployment RUNNING de `orchestration` no RG default ── cache de 60 s; nunca id fixo
  ├─ 5  POST <deployment>/completion ────── NENHUMA transação aberta aqui (2–8 s de geração)
- │        orchestration_config.module_configurations = { llm, templating, filtering? }
- ├─ 6  extração ────────────────────────── choices[0].message.content · usage{3 contadores} · finish_reason
+ │        orchestration_config.module_configurations = { llm, templating, filtering?, grounding? }
+ │        falhou → ai_call_failed (502) levando o `usage` e o `request_id` do corpo de erro
+ ├─ 6  extração ────────────────────────── choices[0].message.content · usage{3 contadores} · finish_reason · request_id
  │                                          shape ausente ou usage parcial → falha alta (nunca 0 silencioso)
- └─ 7  metering.record ──── tx CURTA ───── linha rica (period, operation, model) + espelho `aiTokens`
+ └─ 7  metering.record ──── tx CURTA ───── linha rica (period, operation, modelo@versão) + espelho `aiTokens`
                                             falha loga e NÃO derruba a resposta
 ```
 
-**As transações são curtas e desanexadas** (`cds.tx({tenant})`, nunca a do request): segurar a transação do request durante a geração prendia uma conexão do pool **por conversa em voo** e o produto inteiro parava por causa da IA (`DT-CTX-AI-TX-ABERTA-01`, fechada na IA-F1c). Gate e metering abrem e fecham as suas; entre elas o pool fica livre.
+**As transações são curtas e desanexadas** (`cds.tx({tenant})`, nunca a do request): segurar a transação do request durante a geração prenderia uma conexão do pool **por conversa em voo**, e o produto inteiro pararia por causa da IA. Gate e metering abrem e fecham as suas; entre elas o pool fica livre.
+
+**Quem chama decide o registro, e a porta decide o desfecho.** `desfechoDaChamada(erro)` classifica o que `orchestrate` lançou: `FILTERED` quando o filtro recusou, `FAILED` quando a chamada foi tentada e não devolveu resposta utilizável, e nada quando o erro é **portão** — teto ou capacidade desligada, que não chamam o modelo e não deixam linha. Na falha, a superfície grava a linha `FAILED` em transação curta própria, com `cacheKey` igual ao `ID` — fora do cache, então o pedido seguinte gera de novo — e o erro sobe igual. A primeira linha de cada handler que gera confere a capacidade **antes** do cache e do replay de turno: desligada, ela não serve nem o que já gerou.
 
 **O request**, como sai do produto:
 
 ```jsonc
 { "orchestration_config": { "module_configurations": {
-    "llm_module_config":        { "model_name": "gpt-4o-mini", "model_params": { "max_tokens": 700, "response_format": { "type": "json_object" } } },
+    "llm_module_config":        { "model_name": "gpt-4o-mini", "model_version": "2024-07-18",
+                                  "model_params": { "max_tokens": 700, "response_format": { "type": "json_object" } } },
     "templating_module_config": { "template": [ { "role": "system", "content": "…prompt do registry…" },
                                                 { "role": "user", "content": "…turno anterior, pseudonimizado…" },
                                                 { "role": "assistant", "content": "…" },
@@ -105,7 +112,7 @@ orchestrate({ tenant, operation, input, system, history, cds })
 
 A ordem das mensagens é o desenho: `system` só do Prompt Registry; histórico **entre** o system e a pergunta; a pergunta por último. Uma linha `role: 'system'` vinda do histórico seria instrução nova no meio do diálogo — a guarda em `mensagens()` a descarta.
 
-**A resposta**, como chega **[medido 2026-09-25]**: três chaves de topo — `request_id`, `module_results` e `orchestration_result`. Em `orchestration_result` vêm `choices[0].message.content`, `usage.{prompt_tokens, completion_tokens, total_tokens}` e `finish_reason` (`length` = cortou no teto → `truncated`, que a tela mostra). Em `module_results`, o resultado de cada módulo que rodou: `templating` e `llm` numa completion nua; `grounding` entraria aí. Um erro do filtro de **saída** ainda traz `usage` no corpo — o modelo já gerou e cobrou — e o produto o mede mesmo assim (`usageDeErro`): sem isso o teto do tenant ficaria cego para exatamente o caminho que mais se repete quando algo está errado.
+**A resposta**, como chega **[medido 2026-09-25]**: três chaves de topo — `request_id`, `module_results` e `orchestration_result`. Em `orchestration_result` vêm `choices[0].message.content`, `usage.{prompt_tokens, completion_tokens, total_tokens}` e `finish_reason` (`length` = cortou no teto → `truncated`, que a tela mostra). Em `module_results`, o resultado de cada módulo que rodou: `templating` e `llm` numa completion nua, e `grounding` na narrativa. Um erro do filtro de **saída** ainda traz `usage` no corpo — o modelo já gerou e cobrou — e o produto o mede mesmo assim (`usageDeErro`): sem isso o teto do tenant ficaria cego para exatamente o caminho que mais se repete quando algo está errado.
 
 ## 4. O que fica entre o usuário e o modelo
 
@@ -118,20 +125,39 @@ Nada aqui usa IA. É tudo código determinístico, e é isso que torna o cache p
 | **Prompt Registry** (`prompt-registry.js`, `srv/ai/prompts/<id>.<versão>.md`) | Templates versionados; `system` e `user` separados | Par (id, versão) **imutável**: prompt novo é `v2`; `promptVersion` está na chave do cache e do trace — editar o `v1` faria o trace mentir sobre como o texto nasceu |
 | **Planner → `validateSpec` → executor** (`analysis-planner.js`, `context-builder-scoped.js`) | A pergunta vira um `AnalysisSpec` declarativo; a **única** porta que o transforma em consulta valida contra allowlist fechada, intersecta com o escopo (teto) e clampa período/linhas; o executor roda CQN agregado e enumera `CITABLE_IDS` | O modelo nunca gera SQL/CQN. **O planner só aceita o que o executor executa**; recorte não executável é descartado com nota tipada, e a nota chega ao modelo antes do número. O `plan` gravado é o que **rodou** (`executedPlan`), nunca o pedido |
 | **Âncoras conferidas** | A resposta vem em JSON `{answer, anchorIds, followUps}`; o backend descarta em silêncio toda âncora fora de `CITABLE_IDS` | Não existe "citação plausível para um id que nunca existiu". Envelope imparseável degrada para texto bruto com listas vazias — a resposta nunca se perde pelo envelope |
-| **Trace Store = cache** (`AiTraces`) | Uma linha por geração: prompt/versão, modelo, `contextHash`, `cacheKey`, `maskingProfile`, `locale`, `outcome`, `output`, `anchors`, `plan`, tokens, `durationMs` | UNIQUE `[finding, promptId, promptVersion, contextHash, cacheKey, locale]`. **Invalidação é estrutural**: evidência mudou ⇒ hash mudou ⇒ miss natural — sem TTL, sem job. `cacheKey` decide o regime: `explainFinding` grava o `contextHash` (cacheia; dois cliques simultâneos colidem e o perdedor relê o vencedor); o chat grava o id da própria linha (nunca disputa — diálogo não cacheia). No HANA o **nulo participa** da chave composta **[medido 2026-09-03]**; o SQLite da suíte não — [pitfalls §3.1d](../standards/pitfalls.md) |
-| **Metering e crédito** (`metering.js`, `credit-weights.js`) | No fecho: linha rica por (período, operação, modelo) + espelho mensal `aiTokens` | `aiTokens` pesa **1 crédito a cada 1.000 tokens** (grupo `AI`); o débito é derivado, e o extrato mostra a linha. Teto `AI_MONTHLY_TOKEN_CAP` (0 = sem teto) recusa **antes** da chamada; detecção e notificação seguem intactas |
+| **Trace Store = cache** (`AiTraces`) | Uma linha por superfície que gera — explicação, turno, narrativa, preparo de bifurcação —, inclusive na falha: prompt/versão, modelo `modelo@versão`, `contextHash`, `cacheKey`, `maskingProfile`, `locale`, `outcome` (`OK`, `FILTERED`, `FAILED`), `output`, `anchors`, `plan`, tokens, `durationMs` e `generations` — uma entrada por chamada ao modelo que a linha pagou, com o par de prompt, o desfecho, os tokens e o `request_id` do provedor | UNIQUE `[finding, promptId, promptVersion, contextHash, cacheKey, locale]`. **Invalidação é estrutural**: evidência mudou ⇒ hash mudou ⇒ miss natural — sem TTL, sem job. `cacheKey` decide o regime: a explicação e a narrativa gravam o hash da evidência **com o modelo** (cacheiam; troca de modelo é miss; dois pedidos simultâneos colidem e o perdedor relê o vencedor); o turno, o preparo e toda linha `FAILED` gravam o id da própria linha (nunca disputam — diálogo não cacheia, e falha não ocupa o cache). No HANA o **nulo participa** da chave composta **[medido 2026-09-03]**; o SQLite da suíte não — [pitfalls §3.1d](../standards/pitfalls.md) |
+| **Metering e crédito** (`metering.js`, `credit-weights.js`) | No fecho: linha rica por (período, operação, `modelo@versão`) + espelho mensal `aiTokens` | `aiTokens` pesa **1 crédito a cada 1.000 tokens** (grupo `AI`); o débito é derivado, e o extrato mostra a linha. Teto `AI_MONTHLY_TOKEN_CAP` (0 = sem teto) recusa **antes** da chamada; detecção e notificação seguem intactas |
 | **Content filter** | Módulo do Orchestration, por operação no registry | Bloqueio vira **200 com `outcome: 'FILTERED'`** e `code`/`message`, e fica no trace — erro HTTP desfaria a transação e levaria o registro junto. Fallback de modelo **não** cobre filtro ([ADR-0011](adr/ADR-0011-consumo-de-ia-via-orchestration.md) r.5) |
 
-### 4.1 As duas superfícies de hoje
+### 4.1 As três superfícies de hoje
 
-| | `explainFinding` | `chat` |
-|---|---|---|
-| Unidade | 1 achado → 1 explicação | 1 turno de uma conversa persistida (escopo: sistema / conector / matriz, imutável) |
-| Gerações por chamada | 1 (`finding.explain`, teto 500) | 2 (`copilot.plan` 300 + `copilot.chat` 700); +1 no 1º turno (`copilot.title` 40) |
-| Cache | **Sim** — trace = cache | **Não** — a janela de histórico (`AI_CHAT_HISTORY_MAX_TURNS`, 8) muda a cada turno |
-| Idempotência | pela UNIQUE do cache | `clientTurnId` obrigatório: retry devolve `replayed: true`, custo zero |
-| Âncoras | protocolo v1 (linha `ANCHORS`, sem conferência) — assimetria declarada | `anchorIds ⊆ CITABLE_IDS`, conferidas |
-| Medido no DEV | 696+208 tokens / 4,8 s (pt) e 696+156 / 2,6 s (en); **~0,9 crédito** por explicação; repetição 0 ms, 0 token **[medido 2026-09-03]** | 2,5–4,8 s por turno; pior caso 8,1 s com bifurcação; 3 turnos = 5.595 tokens de plano + 6.752 de resposta **[medido 2026-09-03/07]** |
+| | `explainFinding` | `chat` | `composeNarrative` |
+|---|---|---|---|
+| Unidade | 1 achado → 1 explicação | 1 turno de uma conversa persistida (escopo: sistema / conector / matriz, imutável) | 1 recorte declarado (escopo + janela) → 1 narrativa, `SUMMARY` ou `FULL` |
+| Gerações por chamada | 1 (`finding.explain`, teto 500) | 2 (`copilot.plan` 300 + `copilot.chat` 700); +1 no 1º turno (`copilot.title` 40) | 1 (`narrative.summary` 350 ou `narrative.full` 1200) |
+| Cache | **Sim** — trace = cache, com o modelo na chave | **Não** — a janela de histórico (`AI_CHAT_HISTORY_MAX_TURNS`, 8) muda a cada turno | **Sim** — trace = cache, com a janela ancorada no dia UTC, o idioma, o modelo, a versão e o hash do acervo e o "houve fundamentação" na chave |
+| Desligamento | `EXPLICAR_ACHADO` | `CONVERSA_DE_RECORTE` — turno, replay e preparo de bifurcação | `NARRATIVA_DE_EVIDENCIA` |
+| Idempotência | pela UNIQUE do cache | `clientTurnId` obrigatório: retry devolve `replayed: true`, custo zero | pela UNIQUE do cache |
+| Âncoras | protocolo v1 (linha `ANCHORS`, sem conferência) — assimetria declarada | `anchorIds ⊆ CITABLE_IDS`, conferidas | `anchorIds ⊆ CITABLE_IDS` e `citationIds` ⊆ trechos devolvidos pela recuperação nesta chamada, os dois conferidos |
+| Medido no DEV | 696+208 tokens / 4,8 s (pt) e 696+156 / 2,6 s (en); **~0,9 crédito** por explicação; repetição 0 ms, 0 token **[medido 2026-09-03]** | 2,5–4,8 s por turno; pior caso 8,1 s com bifurcação; 3 turnos = 5.595 tokens de plano + 6.752 de resposta **[medido 2026-09-03/07]** | completion fundamentada em 1.463 ms na medição do contrato **[medido 2026-09-26]** — §5 |
+
+### 4.2 O catálogo de operações — três naturezas, quatro peças
+
+**Operação** é tudo o que o modelo pode **pedir** ou **produzir** e que o perímetro aceita sob um contrato fechado; o **catálogo** é o conjunto delas. O modelo nunca executa nada: ele propõe, e o perímetro decide e executa ([ADR-0038](adr/ADR-0038-conversa-persistida-turno-deterministico.md)). O que faz das três naturezas um conceito só é que cada uma tem as mesmas quatro peças — um registry fechado (o que existe), uma única função de validação (o que é aceito), um executor tipado (quem faz) e um teste de paridade que reprova quando registry e executor divergem.
+
+| Natureza | O modelo… | O perímetro… | Registry | Validação | Executor | Paridade | Estado |
+|---|---|---|---|---|---|---|---|
+| **Geração** | produz texto | escolhe modelo, teto, filtro e envelope por operação; mede e grava o trace | `srv/lib/ai/model-policy.js` | `policyOf(operation)` — desconhecida falha sem HTTP | `orchestrate()` em `orchestration.js` | dublês identificam a operação pelo teto; `model_name` ou `model_version` fora do registry é defeito | **Existe** — 7 operações |
+| **Consulta** | propõe um plano de leitura (`AnalysisSpec`: vista, período, filtros, agrupamento) | valida contra a allowlist de vistas e campos, intersecta com o escopo da conversa, clampa período e linhas, executa CQN agregado e enumera os ids citáveis | vistas e campos em `analysis-planner.js` | `validateSpec` — o não executável é descartado com nota tipada | `context-builder-scoped.js` | `T-PARIDADE` em `test/lib/test-ia-conversa.js` itera as duas allowlists | **Existe** — 3 vistas |
+| **Ação** | propõe uma mudança de configuração do produto (rascunho de regra, simulação, ativar, desativar, suprimir, operar job) | classifica a ação (aditiva, modificadora, redutora — [master §11.4](../work/PLAN_CTX_MASTER.md)), exige o escopo (`AI.Author`, `AI.Activate`), a simulação e a aprovação que a classe pede, executa por action tipada e grava no change log append-only | registry de ações | Change Gate no handler, igual para toda origem ([ADR-0010](adr/ADR-0010-fronteira-de-acao-da-ia.md) r.5) | `RuleOpsService` | teste que itera registry × actions do serviço | **Não existe** — desenho do master §11.1 e §11.4 |
+
+Três frases do usuário, uma por natureza:
+
+1. *"Explique este achado."* — **Geração.** O contexto é montado por código, pseudonimizado e resumido num hash; a operação `finding.explain` pede até 500 tokens com o filtro ligado; a resposta vira trace, e o trace é o cache.
+2. *"Quantos achados críticos por sistema na última semana?"* — **Consulta, depois geração.** O modelo propõe `{ view: "findings", period: 7 dias, groupBy: ["system"], filters: [criticality = CRITICAL] }`; `validateSpec` confere vista, campos e período e intersecta com o recorte da conversa; o executor roda o agregado e lista os ids citáveis; só então `copilot.chat` redige, e toda âncora fora da lista é descartada. O modelo nunca escreveu SQL.
+3. *"Desative a regra X."* — **Ação.** Hoje não existe operação dessa natureza: o copiloto responde que não pode e aponta a tela de matrizes. Com a agência, o modelo propõe `{ action: "rule.deactivate", ruleId }`; o registry diz que é **redutora** (exige `AI.Activate`, simulação contra a janela histórica, prazo de validade e entrada destacada no change log); o Change Gate recusa sem o escopo ou sem a aprovação do usuário no turno; a action tipada executa; o change log grava quem, o quê, antes e depois. Informar um parâmetro do sistema é consulta (uma vista nova); alterá-lo é ação modificadora.
+
+A natureza *ação* nasce na IA-F4 com as mesmas quatro peças das outras duas; a ordem do trilho está no [ROTEIRO §5](../ROTEIRO_IMPLEMENTACAO.md).
 
 Os knobs que governam custo e alcance — histórico, linhas de exemplo, atributos por linha, tamanho da pergunta, teto de dias e de linhas do plano, título e resumo gerados — estão em [ENVIRONMENT_PARAMS.md](../runtime/ENVIRONMENT_PARAMS.md), cada um com o porquê do default.
 
@@ -158,6 +184,7 @@ Os knobs que governam custo e alcance — histórico, linhas de exemplo, atribut
 | 2026-09-26 | `POST …/documents` → **201 em 579 ms**; a plataforma acrescenta `matchMode: "ANY"` ao documento e `sap.document-grounding/language: ["pt"]` a cada chunk; consultável em 779 ms | Ingestão da biblioteca inteira (76 chunks) é questão de segundos; `matchMode` não precisa ser enviado |
 | 2026-09-26 | Completion fundamentada → **200 em 1.463 ms**; `module_results.grounding.data.grounding_result` é **uma string** com os chunks separados por três crases, em ordem de relevância; o prefixo `[reg:<doc>#<n>]` chega inteiro e o modelo o cita | `citationsVerified` tem morada real: dividir por três crases e conferir os prefixos |
 | 2026-09-26 | `data_repositories: ["*"]` alcança o repositório embutido `SAP Help Portal - help.sap.com`, presente em todo RG rotulado; coleção inexistente → **400** `location: "Grounding Module"` com o id na mensagem | O produto aponta sempre o id da coleção; o 400 e o 503 são os dois caminhos `grounded: false` |
+| 2026-10-08 | O `gpt-4o-mini` tem **uma** versão publicada no Orchestration do DEV, `2024-07-18`, marcada como a mais recente, **descontinuada** e com retirada em **2027-04-14**; a chamada sem versão, com `latest` e com `2024-07-18` respondem com o mesmo modelo, e versão inexistente → **400** `Model gpt-4o-mini in version … not found` | Versão pinada no registry e enviada no corpo — o 400 prova que o pino vale; a troca de modelo é snapshot novo e tem de acontecer antes da retirada (fichas, seção 4) |
 
 Os shapes de 2026-09-02/03 estão nos cabeçalhos de `orchestration.js` e `model-policy.js`; os de 2026-09-25, no [anexo](../work/anexos/PLAN_CTX_IA_NARRATIVA/probe-grounding.md), com request e response literais.
 
@@ -172,6 +199,7 @@ Os shapes de 2026-09-02/03 estão nos cabeçalhos de `orchestration.js` e `model
 - **Agregado é a conta; linha é exemplo.** A evidência leva até 10 linhas (`AI_CHAT_CONTEXT_MAX_FINDINGS`) declarando o universo (`10 de 1.284`); subir o número não torna contagem nenhuma mais correta, só engorda o prompt.
 - **A IA nunca remedia na origem.** Quem quiser "fechar o loop" no sistema conectado precisa de outra ferramenta ([ADR-0010](adr/ADR-0010-fronteira-de-acao-da-ia.md)).
 - **Resposta inteira, sem streaming.** A tela mostra a régua (latência, tokens, créditos, cache) em vez de texto parcial — é o instrumento da decisão de morada, que fechou em *app dedicado* com os números medidos ([IA-F2 §3.7](../work/PLAN_CTX_IA_NARRATIVA.md)).
+- **Sem escopos de autoria e ativação.** `AI.Author` e `AI.Activate` nascem com o Change Gate ([master §11.2](../work/PLAN_CTX_MASTER.md), IA-F4); até lá o `xs-security.json` só tem `AI.Read`, e a IA só lê e gera.
 
 ### 6.2 Da plataforma — medidas ou documentadas
 
@@ -185,68 +213,17 @@ Os shapes de 2026-09-02/03 estão nos cabeçalhos de `orchestration.js` e `model
 - **Tamanho máximo de chunk e limites por coleção**: não medidos por sobrecarga; chunks de ~190 caracteres aceitos, e o teto editorial de 1.200 da biblioteca fica abaixo do que a SAP documenta.
 - **Grounding tem métrica de custo própria, fora dos tokens** **[doc SAP — service guide de 2026-09-04, "Metering and Pricing for Generative AI"]**: *storage* em GB-dia (exemplo do guia: 1 GB × 30 dias ≈ 6,2 CU/mês) e *retrieval* em blocos de texto (25.000 blocos ≈ 30 CU). A biblioteca inteira tem ~60 KB, então o custo do grounding é quase todo de **recuperação por narrativa** — `max_chunk_count` é o knob que o governa, e é por isso que ele fica no registry de política, não no request.
 
-### 6.3 Do produto hoje — lacunas conhecidas, com a sede de cada uma
+## 7. Como investigar e operar
 
-- **Só a pseudonimização do produto está ligada.** As sedes falam em "duas camadas" (Redactor + masking do Orchestration), mas `masking_module_config` não é enviado. A camada que existe é forte (HMAC por tenant, catálogo como motor, varredura de texto livre) — o que falta é a decisão de ligar ou não a gerenciada, com custo e latência medidos. Não está em registry de dívida: nasce **aqui**, como constatação de leitura.
-- **`AI.Author` e `AI.Activate` não existem no `xs-security.json`** — só `AI.Read`, herdado pelos três role templates. Os outros dois são desenho da IA-F4+ ([master §11.2](../work/PLAN_CTX_MASTER.md)), não código.
-- **O RG por tenant nasce sem o rótulo de grounding** — e o próprio cabeçalho de `resource-groups.js` diz que ele existe "para artefatos futuros (grounding/vector da IA-F2)". Finding F5 do [PROMPT da IA-F2a](../work/done/PROMPT_CTX_IA_NARRATIVA_GROUNDING.md).
-- **`explainFinding` cita pelo protocolo v1** (sem conferência contra ids citáveis) — assimetria aceita até a superfície que o exibir migrar ([07_IA_Copiloto §2](../api/07_IA_Copiloto.md)).
-- **A biblioteca regulatória nasceu menor que o candidato**: LGPD, Marco Civil, Circular SUSEP 638 e NBC TA 500; a Res. CMN 4.893 ficou fora porque só o texto **defasado** era obtenível (alterada pela Res. 5.274/2025), e a CVM não foi buscada (findings F2/F3). A regra editorial que decidiu isso está no [README do diretório](../../content/regulatory-library/README.md): *a biblioteca pode nascer menor; não pode nascer inventada*.
-- **`citationsVerified` depende de `module_results.grounding`**, cujo conteúdo nunca foi observado — se a plataforma não devolver os chunks, a conferência degrada para "citação existe no manifesto", declarada no resultado.
+O procedimento — a sonda de dentro do droplet, as consultas ao trace e ao consumo no container do tenant, a suíte sem plataforma, o AI Launchpad e a tabela de sintomas conhecidos com a ação de cada um — está no [RUNBOOK_IA_COPILOTO.md](../operations/runbooks/RUNBOOK_IA_COPILOTO.md). O que a plataforma faz e foi medido continua aqui, no §5 e no §6.2.
 
-## 7. Onde a IA-F2 quer chegar, e onde parou
-
-O [PLAN_CTX_IA_NARRATIVA](../work/PLAN_CTX_IA_NARRATIVA.md) acrescenta três coisas sobre o motor de hoje: uma **narrativa** de recorte (resumo executivo, achados por tema, o que a norma diz, o que fazer) com toda afirmação ancorada em `CITABLE_IDS` e toda citação vinda da biblioteca regulatória pelo grounding gerenciado; um **relatório** `xlsx`/`csv` gerado por job da fila única e entregue pelos trilhos de evidência (registry-first, Object Store, URL assinada, trilha de acesso); e uma **ficha técnica de IA** derivada dos registries — modelo por operação, prompts e versões, o que é pseudonimizado, biblioteca, retenção, limites — publicada como documento gerado e como função sem geração.
-
-A execução do primeiro PROMPT (grounding) mediu o contrato em dois dias. Em **2026-09-25** o Document Grounding respondeu 500 por mais de 45 minutos e a execução parou pela regra do próprio PROMPT (contrato divergente). Em **2026-09-26** a mesma requisição devolveu 200: o 500 era a janela de onboarding do resource group, e a ETAPA 1 fechou com coleção criada, dois chunks ingeridos, completion fundamentada citando `[reg:probe-doc#1]`, o caso sem coleção (400) e a limpeza — tudo com request e response reais no [anexo](../work/anexos/PLAN_CTX_IA_NARRATIVA/probe-grounding.md), que também lista as 12 hipóteses da doc e da Community com o veredito de cada uma (§7). O que ficou pronto: a biblioteca regulatória (8 documentos, 76 chunks, gerador com `--check` na cadeia de lint) e o contrato medido; as ETAPAs seguintes codam em cima disso.
-
-## 8. Como investigar mais a fundo
-
-### 8.1 De dentro do droplet — o único lugar com a destination resolvida
-
-```bash
-cf login …  &&  cf ssh mav-ctx-srv -c "cd /home/vcap/app && /home/vcap/deps/0/node/bin/node /tmp/sonda.js"
-```
-
-A sonda resolve a destination com `require('/home/vcap/app/srv/lib/destinations.js').resolveChannelDestination('mav-ctx-aicore')` e chama com `require('/home/vcap/app/node_modules/@sap-cloud-sdk/http-client').executeHttpRequest(dest, cfg, { fetchCsrfToken: false })`, sempre com `AI-Resource-Group`. Sonda em `/tmp` requer o SDK por **caminho absoluto** (o `require` resolve pelo diretório do arquivo, não pelo cwd). Script descartável no scratchpad, credencial nunca em arquivo. O [README do anexo](../work/anexos/PLAN_CTX_IA_NARRATIVA/README.txt) tem a receita completa.
-
-### 8.2 Pelo banco do tenant — o que a geração deixou
-
-```sql
--- como este texto foi produzido, e a que custo
-SELECT operation, promptId, promptVersion, model, cacheKey = contextHash AS cacheavel,
-       outcome, plannerOutcome, promptTokens, completionTokens, durationMs, truncated
-  FROM mav_context_AiTraces ORDER BY createdAt DESC LIMIT 20;
--- o extrato por operação (a soma das linhas ricas = espelho aiTokens)
-SELECT period, operation, model, calls, totalTokens FROM mav_context_AiConsumptionCounters;
-```
-
-### 8.3 Pela suíte — sem tocar a plataforma
-
-`_setHttp` em `orchestration.js` dubla o transporte; os dublês identificam a operação pelo `max_tokens`. A bateria **T-PARIDADE** (`test/lib/test-ia-conversa.js`) itera as allowlists do planner e do executor — um campo aceito por um e não executado pelo outro reprova sozinho. O E2E real é opt-in: `AI_E2E=1` + `AICORE_KEY` (service key, só em env) roda `test/integration/test-ai-e2e.js` contra o Orchestration de verdade; sem as envs, `exit 42` (SKIP declarado, nunca PASS disfarçado).
-
-### 8.4 Pelo AI Launchpad
-
-A UI de administração ([GUIDE §3.3](../operations/GUIDE_ATIVACAO_AI_CORE.md)) mostra RGs, deployments e consumo — e é o lugar onde uma ação pendente (o `409 Conflicting ongoing action`) às vezes pode ser forçada.
-
-### 8.5 Perguntas abertas — o que só a SAP responde
-
-O plano DEV/Build **não permite abrir incidente** na SAP — o que fica aberto se responde por medição própria ou pela Community. Das seis perguntas de 2026-09-25, quatro foram respondidas pela medição de 2026-09-26 (região, modelo de embedding, RG preso, shape de `module_results.grounding` — anexo §2). Restam:
-
-1. **Quanto tempo, exatamente, a onboarding de grounding leva** — o medido é "> 45 min, < ~18 h"; um valor documentado pela SAP mudaria o cooldown de `ensureRegulatoryLibrary`.
-2. **Limites**: chunks por documento, documentos por coleção, tamanho máximo de chunk — a biblioteca fica abaixo de qualquer valor razoável, mas o número não foi medido.
-3. **O módulo de masking** (`masking_module_config`) em adição ao Redactor: custo, latência e o que ele alcança que o produto não alcança.
-4. **`grounding_query: "grounding call"`** — por que o módulo devolve um rótulo fixo em vez da consulta; irrelevante para o produto (a consulta é montada pelo perímetro), mas é o tipo de divergência que vale conferir num release novo.
-
-### 8.6 Fontes da SAP
-
-[SAP AI Core — SAP Help](https://help.sap.com/docs/sap-ai-core) (Orchestration, Document Grounding, resource groups) e a [AI Core API no Business Accelerator Hub](https://api.sap.com/api/AI_CORE_API). Lidas como **[doc SAP]**: o que elas disserem diferente do medido, é o medido que vale — e a divergência vira finding do PROMPT que a encontrar.
-
-## 9. Referências
+## 8. Referências
 
 - Decisões: [ADR-0010](adr/ADR-0010-fronteira-de-acao-da-ia.md) · [ADR-0011](adr/ADR-0011-consumo-de-ia-via-orchestration.md) · [ADR-0012](adr/ADR-0012-grounding-gerenciado-vs-corpus.md) · [ADR-0020](adr/ADR-0020-validacao-em-duas-camadas-sem-qas.md) · [ADR-0021](adr/ADR-0021-unidade-comercial-credito-unico.md) · [ADR-0037](adr/ADR-0037-motor-de-ia-embarcado-e-canal-de-agente.md) · [ADR-0038](adr/ADR-0038-conversa-persistida-turno-deterministico.md) · [ADR-0040](adr/ADR-0040-apuracao-de-consumo-nas-fronteiras-de-execucao.md)
 - Sede da arquitetura e do trilho: [PLAN master §11](../work/PLAN_CTX_MASTER.md) · [ROTEIRO §5](../ROTEIRO_IMPLEMENTACAO.md)
-- Entregas: [IA-F0](../work/done/PLAN_CTX_IA_FUNDACAO.md) · [IA-F1](../work/done/PLAN_CTX_IA_COPILOTO.md) · [IA-F1c](../work/done/PLAN_CTX_IA_CONVERSA.md) · [IA-F2 (em curso)](../work/PLAN_CTX_IA_NARRATIVA.md) e o [PROMPT de grounding](../work/done/PROMPT_CTX_IA_NARRATIVA_GROUNDING.md)
-- Contrato e operação: [07_IA_Copiloto.md](../api/07_IA_Copiloto.md) · [06_Credito_e_Consumo.md](../api/06_Credito_e_Consumo.md) · [GUIDE de ativação](../operations/GUIDE_ATIVACAO_AI_CORE.md) · [ENVIRONMENT_PARAMS.md](../runtime/ENVIRONMENT_PARAMS.md)
+- Entregas: [IA-F0](../work/done/PLAN_CTX_IA_FUNDACAO.md) · [IA-F1](../work/done/PLAN_CTX_IA_COPILOTO.md) · [IA-F1c](../work/done/PLAN_CTX_IA_CONVERSA.md) · [IA-F2](../work/PLAN_CTX_IA_NARRATIVA.md)
+- Comportamento, contrato e operação: [07_Motor_de_IA_Embarcado.md](../features/07_Motor_de_IA_Embarcado.md) · [07_IA_Copiloto.md](../api/07_IA_Copiloto.md) · [06_Credito_e_Consumo.md](../api/06_Credito_e_Consumo.md) · [RUNBOOK_IA_COPILOTO.md](../operations/runbooks/RUNBOOK_IA_COPILOTO.md) · [GUIDE de ativação](../operations/GUIDE_ATIVACAO_AI_CORE.md) · [ENVIRONMENT_PARAMS.md](../runtime/ENVIRONMENT_PARAMS.md)
+- Governança de cada capacidade — classe de risco, avaliação, snapshot e desligamento: as [fichas](../ai/README.md), sob a norma [ai-capabilities.md](../standards/ai-capabilities.md)
 - Medições: [probe-grounding.md](../work/anexos/PLAN_CTX_IA_NARRATIVA/probe-grounding.md) · cabeçalhos de `srv/lib/ai/orchestration.js` e `srv/lib/ai/model-policy.js`
-- Código: `srv/lib/ai/` (`orchestration`, `model-policy`, `metering`, `resource-groups`, `context-builder`, `context-builder-scoped`, `analysis-planner`, `redactor`, `prompt-registry`, `json-response`) · `srv/ai-service.cds` / `.js` · `srv/ai/prompts/` · `db/schema.cds` (`AiConsumptionCounters`, `AiTraces`, `AiConversations`, `AiMessages`) · `mtx/sidecar/lib/ai-rg.js` · `content/regulatory-library/` + `scripts/gen-reglib-manifest.js`
+- Fontes da SAP, lidas como **[doc SAP]**: [SAP AI Core — SAP Help](https://help.sap.com/docs/sap-ai-core) (Orchestration, Document Grounding, resource groups) e a [AI Core API no Business Accelerator Hub](https://api.sap.com/api/AI_CORE_API). O que elas disserem diferente do medido, é o medido que vale
+- Código: `srv/lib/ai/` (`orchestration`, `model-policy`, `metering`, `resource-groups`, `context-builder`, `context-builder-scoped`, `analysis-planner`, `redactor`, `evidence-redaction`, `prompt-registry`, `json-response`, `grounding`, `narrative`, `factsheet`) · `srv/ai-service.cds` / `.js` · `srv/ai/prompts/` · `db/schema.cds` (`AiConsumptionCounters`, `AiTraces`, `AiConversations`, `AiMessages`) · `mtx/sidecar/lib/ai-rg.js` · `content/regulatory-library/` + `scripts/gen-reglib-manifest.js` + `scripts/gen-ai-factsheet.js`

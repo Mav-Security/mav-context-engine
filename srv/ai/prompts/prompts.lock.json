@@ -1,0 +1,13 @@
+{
+  "versao": 1,
+  "prompts": {
+    "chat-branch.v1.md": "33f10847428dd91630dc215438fa2e869cf2a8e7f34f3e675c94b8609be7879d",
+    "chat-scoped.v1.md": "219586c5148551c3e21b00d1ab100f215c3cd3407cff881ef259f1f184ea1f45",
+    "chat-scoped.v2.md": "fdd3f5598f9098234e77fba3699a4cb84f02a3447183c344cb059c872209c24f",
+    "chat-title.v1.md": "462cb08b95e94a846d72a03c84502f5442d2d6aded92dc1d0effdb09b4df4cfc",
+    "explain-finding.v1.md": "224257ce48610e82437762cdccb0c7000332efe984f6d885a882fd6e232048a8",
+    "narrative-compose.v1.md": "1e30ff57499c03efaa51212e262fbec1de05dcdb8ebde5692511a9d61a5910b8",
+    "plan-analysis.v1.md": "5e04cfe24f4fb3f0decb9411b73473bc2b8edb497bbd75457057b706e4e43c98",
+    "plan-analysis.v2.md": "92007fcf8f614d63484f18e37723f81b355e21b5d6c539aae36ff04e54d7ade4"
+  }
+}

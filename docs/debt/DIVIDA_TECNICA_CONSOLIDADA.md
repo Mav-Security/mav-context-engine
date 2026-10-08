@@ -51,7 +51,7 @@ Quando uma DT é **resolvida**:
 | [§17](#17--acesso-pelo-work-zone-prompt_ctx_workzone_serving) | Acesso pelo Work Zone (PROMPT_CTX_WORKZONE_SERVING) | ativa | 1 |
 | [§18](#18--administração-do-tenant-prompt_ctx_admin_consumo) | Administração do tenant (PROMPT_CTX_ADMIN_CONSUMO) | ativa | 0 |
 | [§19](#19--copiloto-de-ia-prompt_ctx_ia_copiloto) | Copiloto de IA (PROMPT_CTX_IA_COPILOTO) | ativa | 1 |
-| [§20](#20--copiloto-conversacional-prompt_ctx_ia_conversa) | Copiloto conversacional (PROMPT_CTX_IA_CONVERSA) | ativa | 1 |
+| [§20](#20--copiloto-conversacional-prompt_ctx_ia_conversa) | Copiloto conversacional (PROMPT_CTX_IA_CONVERSA) | ativa | 1 (represada) |
 | [§21](#21--navegação-dos-apps-fiori-elements-conserto-em-operação) | Navegação dos apps Fiori Elements (conserto em operação) | ativa | 1 |
 | [§22](#22--refino-do-copiloto-prompt_ctx_copilot_refino) | Refino do copiloto (PROMPT_CTX_COPILOT_REFINO) | ativa | 6 |
 | [§23](#23--revisão-de-arquitetura-do-copiloto-prompt_ctx_copilot_escopo_e_navegacao) | Revisão de arquitetura do copiloto (PROMPT_CTX_COPILOT_ESCOPO_E_NAVEGACAO) | ativa | 8 (1 represada) |
@@ -68,19 +68,20 @@ Quando uma DT é **resolvida**:
 | [§35](#35--porta-de-runtime-única-prompt_ctx_processo_porta_de_runtime) | Porta de runtime única (PROMPT_CTX_PROCESSO_PORTA_DE_RUNTIME) | ativa | 3 |
 | [§36](#36--e3c-o-ctx-matrices-consumindo-o-servidor-prompt_ctx_regras_autoria_completa_matrices) | E3c: o ctx-matrices consumindo o servidor (PROMPT_CTX_REGRAS_AUTORIA_COMPLETA_MATRICES) | ativa | 6 |
 | [§37](#37--fecho-do-master-do-motor-agnóstico-plan_ctx_motor_regras_agnostico_master) | Fecho do master do motor agnóstico (PLAN_CTX_MOTOR_REGRAS_AGNOSTICO_MASTER) | ativa | 4 |
-| [§38](#38--narrativa-de-evidência-com-fundamentação-documental-prompt_ctx_ia_narrativa_grounding) | Narrativa de evidência com fundamentação documental (PROMPT_CTX_IA_NARRATIVA_GROUNDING) | ativa | 2 |
+| [§38](#38--narrativa-de-evidência-com-fundamentação-documental-prompt_ctx_ia_narrativa_grounding) | Narrativa de evidência com fundamentação documental (PROMPT_CTX_IA_NARRATIVA_GROUNDING) | ativa | 1 |
 | [§39](#39--rolagem-da-transcrição-do-ctx-copilot-reportado-em-2026-09-29) | Rolagem da transcrição do ctx-copilot (reportado em 2026-09-29) | ativa | 1 |
+| [§40](#40--organização-do-módulo-de-ia-plan_ctx_ia_organizacao_do_modulo) | Organização do módulo de IA (PLAN_CTX_IA_ORGANIZACAO_DO_MODULO) | ativa | 3 (1 represada) |
 
-**Total: 86 DTs ativas** nas seções acima. Este número é **conferível**, e as três contagens têm de fechar entre si:
+**Total: 87 DTs ativas** nas seções acima. Este número é **conferível**, e as três contagens têm de fechar entre si:
 
 ```bash
-grep -c "^### " docs/debt/DIVIDA_TECNICA_CONSOLIDADA.md          # 86 — o corpo
-awk '/^## 1\./{f=1;next} /^## 2\./{f=0} f&&/^\| DT-/{n++} END{print n}' docs/debt/DIVIDAS_PENDENTES.md   # 83 — acionáveis
-awk '/^## 2\./{f=1;next} /^## 3\./{f=0} f&&/^\| DT-/{n++} END{print n}' docs/debt/DIVIDAS_PENDENTES.md   #  0 — aguardando decisão
-grep -c "^| DT-" docs/debt/DIVIDAS_REPRESADAS.md                 #  3 — represadas
+grep -c "^### " docs/debt/DIVIDA_TECNICA_CONSOLIDADA.md          # 87 — o corpo
+awk '/^## 1\./{f=1;next} /^## 2\./{f=0} f&&/^\| DT-/{n++} END{print n}' docs/debt/DIVIDAS_PENDENTES.md   # 78 — acionáveis
+awk '/^## 2\./{f=1;next} /^## 3\./{f=0} f&&/^\| DT-/{n++} END{print n}' docs/debt/DIVIDAS_PENDENTES.md   #  4 — aguardando decisão
+grep -c "^| DT-" docs/debt/DIVIDAS_REPRESADAS.md                 #  5 — represadas
 ```
 
-**83 + 0 + 3 = 86.** Uma diferença aqui significa DT em registry só, e é isso que faz uma dívida sumir sem ser resolvida. As seções vazias (`§7`, `§10`, `§13`, `§14`, `§15`, `§18`) ficam listadas com **0** porque a origem existe e é referenciada pela RESOLVIDA; uma origem sem seção nenhuma sai da tabela.
+**78 + 4 + 5 = 87.** Uma diferença aqui significa DT em registry só, e é isso que faz uma dívida sumir sem ser resolvida. As seções vazias (`§7`, `§10`, `§13`, `§14`, `§15`, `§18`) ficam listadas com **0** porque a origem existe e é referenciada pela RESOLVIDA; uma origem sem seção nenhuma sai da tabela.
 
 ## §2 — F1 / SaaS multitenant (PROMPT_CTX_SAAS_MTXS)
 
@@ -235,7 +236,7 @@ Resíduos da execução de [PROMPT_CTX_IA_COPILOTO](../work/done/PROMPT_CTX_IA_C
 
 Resíduo da execução de [PROMPT_CTX_IA_CONVERSA](../work/done/PROMPT_CTX_IA_CONVERSA.md) (IA-F1b, 2026-09-03). Os 7 CRÍTICOS que a revisão adversarial achou foram **corrigidos na própria entrega** (findings F15-F21 do PROMPT); o que sobra aqui é a única escolha que depende de medição de uso real.
 
-### [rev] DT-CTX-AI-STREAMING-01 — a resposta não é transmitida em fluxo
+### [rev] DT-CTX-AI-STREAMING-01 — a resposta não é transmitida em fluxo `[⏸️ represada]`
 
 - **Tipo:** UX / latência percebida.
 - **O que acontece:** o turno de conversa devolve o texto de uma vez, ao final, e nesse intervalo a tela mostra apenas um indicador de digitação com o envio travado. A espera é a soma das gerações do turno, não a de uma: o 1º turno paga **até quatro** — plano (`srv/ai-service.js:1147`), retentativa do plano (`:1156`), título (`:1120`) e resposta (`:1235`) — e os seguintes **até três**, porque só o título é exclusivo do 1º. (O comentário `:1327` diz "TRÊS gerações somadas no 1º turno" e também deixa a retentativa de fora.) Copilotos de referência transmitem o texto token a token, e a diferença de percepção é grande mesmo com a mesma latência total.
@@ -317,10 +318,10 @@ Resíduo da execução de [PROMPT_CTX_COPILOT_REFINO](../work/done/PROMPT_CTX_CO
 - **O que NÃO é:** não é defeito de faturamento. Medido ponta a ponta em 2026-09-07: o consumo de IA é gravado no **fecho de cada chamada** por `srv/lib/ai/metering.js` em duas linhas — a rica em `AiConsumptionCounters` (period, operation, model) e o espelho mensal `aiTokens` em `ConsumptionCounters` —, e o extrato lê o espelho (`srv/lib/credit.js:282` percorre `ConsumptionCounters`; o peso `1/1000` do grupo `AI` está em `credit-weights.js:39`; a tela de Administração chama `getCreditStatement`). **`AiTraces` não participa de nenhum desses caminhos.** Apagar conversas não altera um número do extrato, e não invalida o cache de explicação: o trace do `explainFinding` grava `finding_ID` e **não** grava `conversation_ID`, então a exclusão por conversa nunca o alcança; o trace do chat grava `cacheKey` único por turno e nunca foi entrada de cache.
 - **O que É:** `DT-CTX-AI-TURNO-PAGO-E-PERDIDO-01` (geração paga e perdida quando a persistência falha) declara como gatilho uma comparação sem instrumentação: `AiConsumptionCounters.calls` contra `COUNT(AiTraces)` do mesmo período — foi assim que se mediu "18 chamadas contra 16 traces em 2026-09". Com a conversa excluível pelo usuário, **uma exclusão legítima produz exatamente a mesma assinatura** de uma geração queimada. E a premissa **P5 do [PLAN_CTX_COPILOT_MANUTENCAO_CONVERSAS](../work/done/PLAN_CTX_COPILOT_MANUTENCAO_CONVERSAS.md)** — a onda que traz o botão Excluir — decide, por diretriz do operador, **não registrar a exclusão**; então não há de onde subtrair. O detector não fica impreciso: fica **inutilizável**, e em silêncio.
 - **Alternativas quando isto for retomado:** (a) contador de turnos excluídos por período (uma métrica, não uma trilha — mais barato que auditoria e suficiente para o cálculo); (b) reabrir a P5 e registrar a exclusão no Audit Log (ADR-0018), que resolve isto de lambuja e é frente própria; (c) aceitar a perda e trocar o detector por instrumentação no ponto da falha (contador de `TurnoPerdido`), que é o mais direto e não depende de conversas.
-- **Gatilho:** a execução da onda de **manutenção de conversas** (o botão Excluir chegar ao ar) **ou** a retomada da `DT-CTX-AI-TURNO-PAGO-E-PERDIDO-01` — o que vier primeiro. Enquanto o botão não existir, o detector antigo continua válido.
-- **Gatilho DISPARADO em 2026-09-09** (o botão Excluir chegou ao ar) e a prioridade reavaliada com o operador, como a ETAPA 10 daquela onda exigia. **Direção escolhida: a alternativa (c)** — instrumentar o ponto da falha com um contador de `TurnoPerdido`.
+- **Decisão (operador, 2026-09-09):** alternativa (c) — instrumentar o ponto da falha com um contador de `TurnoPerdido`.
 - **Por quê (palavras do operador, 2026-09-09):** *"garantir a correta contagem de consumo de créditos tem prioridade alta, já armazenar conteúdo de conversas apagadas pelo usuário não é tão importante"*. A alternativa (c) é a única das três que serve a primeira metade sem pagar a segunda: ela **não depende de conversa nenhuma**, então nem a exclusão nem a P5 a alcançam. A (a) — contador de turnos excluídos — continua sendo sobre conversas; a (b) — reabrir a P5 e registrar a exclusão no Audit Log — foi **descartada**, porque o operador reafirmou duas vezes que a exclusão não deixa rastro.
-- **Consequência de escopo:** com a (c), esta DT deixa de ser sobre o botão Excluir e passa a ser sobre instrumentar a falha de persistência — ou seja, ela se funde na `DT-CTX-AI-TURNO-PAGO-E-PERDIDO-01`, que é dona daquele ponto do código. Quem retomar aquela retoma esta junto.
+- **Escopo:** com a (c), esta DT é sobre instrumentar a falha de persistência e se funde na `DT-CTX-AI-TURNO-PAGO-E-PERDIDO-01`, dona daquele ponto do código — quem retomar aquela retoma esta junto.
+- **Gatilho:** a retomada da `DT-CTX-AI-TURNO-PAGO-E-PERDIDO-01`.
 - **Prioridade Média** — inalterada. O que a sustenta não é o extrato (que está correto e medido) e sim o dinheiro queimado sem ninguém ver: geração paga que a persistência perdeu. Sem o detector isso volta a acontecer em silêncio.
 - **Origem:** pergunta do operador em 2026-09-07 ("o registro de consumo continua funcionando?"), medida ponta a ponta. O extrato continua; o detector é que não.
 
@@ -334,7 +335,7 @@ Primeira aplicação do [`REVIEW_GUIDE`](../process/REVIEW_GUIDE.md) sobre uma e
 - **O que é:** `Copilot.controller.js` define `_t(sKey, aArgs)` devolvendo `this._oBundle ? this._oBundle.getText(...) : sKey`, com o bundle **guardado no `onInit`**. O corpo comum já oferece `t()` (`apps/shared/base-controller-core.js:133-136`), que **relê o modelo a cada chamada** e por isso nunca fica com um bundle vencido.
 - **Por que importa, e por que não é cosmético:** é o cache que abre a janela pré-bundle — a mesma que produziu a regressão F5 desta onda (chave crua no `noDataText`) e o defeito irmão em `_derivarConversas` que a revisão achou (R10). Com o `t()` do core, `_oBundle` não existiria e as duas janelas fechariam por construção.
 - **Por que ficou de fora:** são dezenas de call sites, e a onda de manutenção de conversas acrescenta mais `_t`. Trocar no meio de duas entregas espalharia o risco em vez de concentrá-lo.
-- **Gatilho:** a ETAPA 0 da onda de manutenção de conversas pergunta ao operador se a migração entra ali (é a Diretiva 14 daquele PROMPT); senão, a próxima frente que tocar o controller.
+- **Gatilho:** a próxima frente que tocar o controller do copiloto.
 - **Prioridade Baixa.**
 
 ### [rev] DT-CTX-UI-ENABLED-VS-VISIBLE-01 — a norma §6 manda esconder; a prática dos nove apps se divide
@@ -1087,16 +1088,6 @@ Dívidas abertas pela execução da E5 em 2026-09-23. A entrega fechou duas DTs 
 
 ## §38 — Narrativa de evidência com fundamentação documental (PROMPT_CTX_IA_NARRATIVA_GROUNDING)
 
-### [novo] DT-IA-F2A-PROMPT-NA-CHAVE-DO-CACHE-01 — o conteúdo do prompt não entra na chave do cache
-
-- **Tipo:** Ponto cego da chave de cache da narrativa.
-- **O que acontece:** o trace É o cache da narrativa, e a chave (`srv/lib/ai/narrative.js`, passo 4 de 10) carrega `scope`, janela ancorada no dia UTC, profundidade, `locale`, `libraryVersion`, `libraryHash`, `grounded` e a evidência — mas do prompt só carrega `promptId` e `promptVersion`. O **conteúdo** fica fora. Editar um prompt em vigor sem subir a versão serve prosa antiga sob a mesma chave, e nada denuncia: `citationsVerified` e `libraryVersion` são ecoados do `anchors` gravado.
-- **Como foi medido:** na própria execução da entrega. Depois de corrigir o prompt da narrativa (finding F26 — a narrativa negava evidência que existe), remedir a MESMA janela devolveu a narrativa anterior; a prova da correção exigiu escolher janelas novas de propósito. É a mesma família da F28 (o hash do acervo fora da chave, corrigido nesta entrega), no eixo do prompt em vez do acervo.
-- **Por que não foi corrigido aqui:** o `prompt-registry` é usado pelas **três** superfícies de IA (explicação de achado, conversa e narrativa) e hoje expõe só `load` e `render`; dar-lhe um expositor de hash é mudança de contrato compartilhado, e a ETAPA 8 era de validação, não de re-desenho. O efeito nesta entrega foi benigno: a `v1` nunca foi liberada a cliente e o DEV é dado de teste — por isso o prompt foi editado no lugar em vez de virar `v2`.
-- **Critério de aceite (conferível):** `node -e "const r=require('./srv/lib/ai/prompt-registry.js'); console.log(Object.keys(r))"` passa a listar o expositor de hash (hoje devolve `[ 'load', 'render' ]`); `narrative.js` inclui o `sha256` do prompt no `hashOf` ao lado de `libraryHash`; um caso no molde do **TC-IAN-15** — mesmo `promptVersion`, conteúdo alterado ⇒ `cached: false` — e a mutação que remove o campo da chave o reprova. O `sha256` já é calculado por `srv/lib/ai/factsheet.js` para a ficha técnica: a correção é expor o que já existe, não computá-lo de novo.
-- **Prioridade 🟠 Média** — não afeta a entrega em vigor (a `v1` nasceu com esta execução), mas a primeira correção de prompt em produção serve prosa velha em silêncio.
-- **Origem:** [PROMPT_CTX_IA_NARRATIVA_GROUNDING](../work/done/PROMPT_CTX_IA_NARRATIVA_GROUNDING.md), findings F32 e F28; revisão adversarial da ETAPA 9.
-
 ### [novo] DT-IA-PLANNER-SEM-SAIDA-FORA-DO-ALCANCE-01 — pergunta fora do alcance cai no retrato padrão, sem nota
 
 - **Tipo:** Lacuna de desenho do planner de análise.
@@ -1124,3 +1115,43 @@ Dívidas abertas pela execução da E5 em 2026-09-23. A entrega fechou duas DTs 
 - **Critério de aceite (conferível):** com uma resposta de 10 parágrafos na tela, o `ScrollContainer` da transcrição rola, o composer permanece visível no rodapé, e a página inteira NÃO ganha barra de rolagem.
 - **Prioridade 🟠 Média** — não perde dado nem produz número errado, mas torna a resposta longa inutilizável, que é justamente a resposta que a narrativa e a análise produzem.
 - **Origem:** relato do operador em 2026-09-29, durante a validação do copiloto da IA-F1c/IA-F2a.
+
+## §40 — Organização do módulo de IA (PLAN_CTX_IA_ORGANIZACAO_DO_MODULO)
+
+Lacunas que a documentação do módulo de IA guardava em prosa, fora dos registros, e que o [PLAN_CTX_IA_ORGANIZACAO_DO_MODULO](../work/done/PLAN_CTX_IA_ORGANIZACAO_DO_MODULO.md) trouxe para cá (2026-10-07).
+
+### [decisão] DT-CTX-IA-PORTA-DE-AUDITORIA-01 — não existe porta de leitura de conversas alheias
+
+- **ID:** DT-CTX-IA-PORTA-DE-AUDITORIA-01
+- **Tipo:** Decisão não especificada (produto: haverá app de auditoria de conversas?)
+- **Severidade:** 🟢 Baixa
+- **Arquivo afetado:** `srv/ai-service.cds` (projeções `AiConversations`, `AiMessages`, `AiTraces`); `srv/ai-service.js` (`before READ` por dono)
+- **Descrição:** Leitura no `/ai` é do dono para todo papel. Auditar conversas de outros usuários exige uma porta que hoje não existe. Desenho decidido para quando o app nascer: (1) projeção nova (`AiConversationsAudit` ou equivalente), `@readonly`; (2) `@(requires: ['Admin','TenantAdmin'])` próprio, porque o serviço exige só `AI.Read`; (3) sem `before READ` de dono — a ausência do filtro é a funcionalidade e por isso precisa de nome próprio; (4) irmãs para transcript e traces se a tela abrir o diálogo; (5) `createdBy` visível na tela; (6) nenhuma escrita nova — `renameConversation`/`deleteConversation` já aceitam o auditor.
+- **Decisão tomada:** não criar a projeção antes do app — seria superfície sem consumidor (invariante 11). A `before READ` permanece sem exceção de papel.
+- **Impacto / Risco:** pedido de titular de dados ou saída de colaborador é atendido hoje só pela manutenção (renomear/excluir), não por leitura.
+- **Gatilho (se houver):** decisão de produto de criar o app de auditoria (abre PLAN próprio; a projeção nasce com a tela).
+- **Data:** 2026-10-07
+
+### [decisão] DT-CTX-IA-MASKING-GERENCIADO-01 — o módulo de masking do Orchestration não está ligado
+
+- **ID:** DT-CTX-IA-MASKING-GERENCIADO-01
+- **Tipo:** Decisão não especificada (ligar ou não a segunda camada de pseudonimização)
+- **Severidade:** 🟢 Baixa
+- **Arquivo afetado:** `srv/lib/ai/orchestration.js` (`module_configurations`); `srv/lib/ai/redactor.js`
+- **Descrição:** `masking_module_config` não é enviado (`grep -c masking_module_config srv/lib/ai/orchestration.js` → 0). A pseudonimização que existe é a do produto (HMAC por tenant, catálogo como motor, varredura de texto livre). Decidir se a camada gerenciada entra exige medir custo, latência e o que ela alcança que o Redactor não alcança.
+- **Decisão tomada:** manter só a camada do produto até a medição.
+- **Impacto / Risco:** nenhum conhecido; a camada existente cobre as chaves do catálogo e as classes varridas (ficha técnica §4).
+- **Gatilho (se houver):** decisão do operador após medição no droplet (receita no `RUNBOOK_IA_COPILOTO.md` §2.1).
+- **Data:** 2026-10-07
+
+### [novo] DT-CTX-IA-RG-SEM-ROTULO-DE-GROUNDING-01 — o resource group do tenant nasce sem o rótulo de grounding `[⏸️ represada]`
+
+- **ID:** DT-CTX-IA-RG-SEM-ROTULO-DE-GROUNDING-01
+- **Tipo:** Dívida técnica
+- **Severidade:** 🟢 Baixa
+- **Arquivo afetado:** `srv/lib/ai/resource-groups.js` (`ensureResourceGroup`); `mtx/sidecar/lib/ai-rg.js`
+- **Descrição:** o RG `ctx-<tenant>` é criado sem `ext.ai.sap.com/document-grounding: true` (`grep -n "document-grounding" srv/lib/ai/resource-groups.js` → sem saída). Sem efeito hoje: a coleção do acervo vive no RG `default`. Passa a ser defeito quando um tenant usar AI Core próprio (BYO) ou quando houver coleção por tenant — e a onboarding de grounding leva horas (medido 2026-09-25/26), então o rótulo precisa nascer com o RG.
+- **Decisão tomada:** não rotular hoje — rotular todo RG abre uma janela de horas de 500 em cada onboarding sem consumidor.
+- **Impacto / Risco:** primeiro tenant BYO ou primeira coleção por tenant espera horas pelo rótulo aplicado a posteriori.
+- **Gatilho (se houver):** **evento datado** — primeiro contrato de AI Core do assinante (BYO), ou decisão registrada de coleção de grounding por tenant.
+- **Data:** 2026-10-07

@@ -6,6 +6,27 @@ Registro versionado da evolução da metodologia PLAN/PROMPT/DT deste template; 
 
 Mudança de metodologia (regra nova, formato alterado, correção de processo) entra aqui como nova entrada **no topo**, no formato `## X.Y.Z (AAAA-MM-DD)`, dizendo o que mudou e por quê. Na mesma mudança: o arquivo [`TEMPLATE_VERSION`](../../TEMPLATE_VERSION) é atualizado para o mesmo valor e os guias/templates afetados são atualizados junto — o CHANGELOG registra a evolução, não substitui os guias. Projetos instanciados absorvem mudanças comparando o seu `TEMPLATE_VERSION` com o do template.
 
+## 1.8.0 (2026-10-08)
+
+**Absorvido do template o golden path de capacidades de IA** (origem: a entrada 1.8.0 de `tpl:docs/process/CHANGELOG.md`, de 2026-09-30) — decisão do operador em 2026-10-07, no `PLAN_CTX_IA_ADOCAO_GOLDEN_PATH`. O que passou a valer:
+
+- **Norma** — [../standards/ai-capabilities.md](../standards/ai-capabilities.md) é a sede: classes de risco R1–R3, autonomia A0–A3, portões, avaliação, snapshot e as classes de discrepância `IA-1` a `IA-17`.
+- **Invariante 10c** do [AGENTS.md](../../AGENTS.md) — capacidade de IA nasce governada —, com a linha *Camada de IA* apontando a norma e as fichas.
+- **Fichas e guarda na cadeia** — [../ai/README.md](../ai/README.md) é o contrato; as três capacidades do produto têm ficha em `docs/ai/`, inventário gerado e trava de hash dos prompts (`srv/ai/prompts/prompts.lock.json`); `scripts/check-ai-capacidades.js` fecha o `lint:docs` (`npm run lint:ai`, `npm run gen:ai`). Toda operação do registry declara a capacidade que responde por ela, com paridade testada contra as fichas; o E2E real roda numa operação de produção, e a sonda `ai.ping` saiu do registry.
+- **Harness e runner** — `test/evals/support/` traz o harness, o esqueleto de suíte e os casos de exemplo; `scripts/run-all-tests.js` ganhou `--only` (`npm run test:evals`) e `TEST_SUITE_TIMEOUT_MS`.
+- **Guias** — [PLAN_GUIDE §4b](PLAN_GUIDE.md), [PROMPT_GUIDE §5.6](PROMPT_GUIDE.md), a seção 10 do [TEMPLATE_PLAN](templates/TEMPLATE_PLAN.md), a ETAPA 4 do [TEMPLATE_PROMPT](templates/TEMPLATE_PROMPT.md), [testing.md §5b](../standards/testing.md), [pitfalls.md §8](../standards/pitfalls.md) e a linha de capacidade de IA do [REVIEW_GUIDE](REVIEW_GUIDE.md); as skills `/new-ai-capability` e `/run-evals`; e o [revisor adversarial](../../.claude/agents/revisor-adversarial.md), declarado agente de leitura e com a frente de capacidade de IA.
+
+**Adaptações locais** — cada uma na linha da cópia em [ORIGEM.md](ORIGEM.md):
+
+- A guarda das capacidades se prova antes de julgar (`selfTest()` em subprocesso, com `--root` sobre duas raízes temporárias) e compara o número de fichas com o piso nomeado `PISO_FICHAS_COM_CAMADA` — o que o `check-autoprova` daqui exige de todo script que decide.
+- O invariante é o **10c**, porque o 9 daqui é a fila única; a guarda, a skill e o teste da guarda o citam.
+- A sede cita o §7.8 das armadilhas, que é o §7.6 da origem.
+- `scripts/lib/contrato-suite.js` reconhece `Resultado: N passed, M failed` como fecho, e o `check-harness` aceita a suíte de avaliação que delega o fecho ao harness — só quando o harness o imprime.
+- `check-exports-sem-consumidor` resolve o `require` por constantes encadeadas a partir de `__dirname`, a forma do teste do harness. `avaliar` e `skipSeAusente`, que o harness exporta para as suítes de avaliação, ficam sob `PENDENTE-CONSUMIDOR(PLAN_CTX_IA_ADOCAO_GOLDEN_PATH)` em `scripts/check-harness.js` até essas suítes existirem.
+- O revisor adversarial mantém a frente 5 daqui (avaliação arquitetural); a de capacidade de IA é a 6.
+
+**Decisão de aplicação:** as três capacidades — `EXPLICAR_ACHADO`, `CONVERSA_DE_RECORTE` e `NARRATIVA_DE_EVIDENCIA` — ficam em `Construção` até a avaliação do terceiro PROMPT do PLAN (`PROMPT_CTX_IA_ADOCAO_GOLDEN_PATH_AVALIACAO`); o segundo (`…_CONFORMIDADE`) fecha antes o que as fichas exigem do código.
+
 ## 1.7.0 (2026-09-23)
 
 **Uma porta de runtime para os dois repositórios: build, deploy e navegador são do agente; juízo é do operador, item a item; git fica fora do DoD** — decisão do operador em 2026-09-23, medida antes de ser escrita:

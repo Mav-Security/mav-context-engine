@@ -27,6 +27,13 @@
  * Registry FECHADO (mesmo regime dos READERS/MAPPERS dos conectores):
  * operação nova entra AQUI junto com o consumidor que a chama — nunca default
  * silencioso para operação desconhecida.
+ *
+ * Modelo E versão são pinados (ai-capabilities §2.4.2): `model_version` viaja
+ * no corpo, e a identidade `modelo@versão` (`identidadeDoModelo`) é o que o
+ * registro de geração, o metering, o log e a chave de cache gravam. Temperatura
+ * e `top_p` ficam no default do provedor — declarados aqui e na seção 4 das
+ * fichas, e não enviados: mudar qualquer um muda o comportamento e é snapshot
+ * novo, avaliado.
  */
 
 /**
@@ -47,18 +54,23 @@ const CONTENT_SAFETY_ESTRITO = Object.freeze({
     config: Object.freeze({ Hate: 0, Violence: 0, SelfHarm: 0, Sexual: 0 }),
   })]) }),
 });
-const POLICY = Object.freeze({
-  // Operação do smoke/E2E da fundação — o modelo mais barato do catálogo
-  // medido (62 modelos, 2026-09-02) com teto curto de saída.
-  'ai.ping': Object.freeze({
-    model_name: 'gpt-4o-mini',
-    model_params: Object.freeze({ max_tokens: 16 }),
-    group: 'INTERACTIVE',
-  }),
 
+/**
+ * Versão do gpt-4o-mini pinada em TODAS as operações (ai-capabilities §2.4.2).
+ * MEDIDA em 2026-10-08 no Orchestration do DEV: a única versão publicada, marcada
+ * como a mais recente — a mesma que a chamada sem versão resolvia —, já
+ * descontinuada e com retirada prevista para 2027-04-14. Versão inválida responde
+ * 400, então o pino vale. Trocar a versão é snapshot novo, avaliado (fichas,
+ * seção 10), e tem de acontecer antes da retirada.
+ */
+const GPT_4O_MINI_VERSAO = '2024-07-18';
+
+const POLICY = Object.freeze({
   // IA-F1 — explicação de achado para o responsável pelo tenant.
   'finding.explain': Object.freeze({
+    capability: 'EXPLICAR_ACHADO', // a ficha docs/ai/FICHA_EXPLICAR_ACHADO.md responde por esta operação
     model_name: 'gpt-4o-mini',
+    model_version: GPT_4O_MINI_VERSAO,
     model_params: Object.freeze({ max_tokens: 500 }),
     group: 'GENERATION',
     filtering: CONTENT_SAFETY_ESTRITO,
@@ -88,7 +100,9 @@ const POLICY = Object.freeze({
   // pequeno, e 300 tokens cortam qualquer tentativa do modelo de explicar o
   // plano em prosa — o que quebraria o parse e degradaria para o retrato padrão.
   'copilot.plan': Object.freeze({
+    capability: 'CONVERSA_DE_RECORTE', // a ficha docs/ai/FICHA_CONVERSA_DE_RECORTE.md responde por esta operação
     model_name: 'gpt-4o-mini',
+    model_version: GPT_4O_MINI_VERSAO,
     model_params: Object.freeze({
       max_tokens: 300,
       response_format: Object.freeze({ type: 'json_object' }),
@@ -102,7 +116,9 @@ const POLICY = Object.freeze({
   // follow-ups; ainda assim curto — resposta longa em chat é ruído, e
   // `finish_reason: 'length'` vira `truncated` visível no turno.
   'copilot.chat': Object.freeze({
+    capability: 'CONVERSA_DE_RECORTE', // a ficha docs/ai/FICHA_CONVERSA_DE_RECORTE.md responde por esta operação
     model_name: 'gpt-4o-mini',
+    model_version: GPT_4O_MINI_VERSAO,
     model_params: Object.freeze({
       max_tokens: 700,
       response_format: Object.freeze({ type: 'json_object' }),
@@ -118,8 +134,8 @@ const POLICY = Object.freeze({
   // TETO 40, e ele é ÚNICO no registry de propósito: os dublês de teste
   // reconhecem a operação pelo teto de saída (`porTeto` em
   // `test/lib/test-ia-conversa.js`, `tipoDe` em
-  // `test/integration/test-ai-chat-surface.js`) — o `model_name` é o mesmo nas
-  // quatro operações. Teto repetido faria dois casos medirem a MESMA chamada.
+  // `test/integration/test-ai-chat-surface.js`) — o `model_name` é o mesmo em
+  // todas as operações. Teto repetido faria dois casos medirem a MESMA chamada.
   // Um título cabe em 60 caracteres; 40 tokens cortam qualquer tentativa de
   // explicar a escolha em prosa.
   //
@@ -128,7 +144,9 @@ const POLICY = Object.freeze({
   // JSON aqui gastaria tokens de chaves e aspas para embrulhar uma string, e
   // ainda daria ao parse uma forma a mais para falhar.
   'copilot.title': Object.freeze({
+    capability: 'CONVERSA_DE_RECORTE', // a ficha docs/ai/FICHA_CONVERSA_DE_RECORTE.md responde por esta operação
     model_name: 'gpt-4o-mini',
+    model_version: GPT_4O_MINI_VERSAO,
     model_params: Object.freeze({ max_tokens: 40 }),
     group: 'GENERATION',
     filtering: CONTENT_SAFETY_ESTRITO,
@@ -141,12 +159,14 @@ const POLICY = Object.freeze({
   // milhares de um transcript reapresentado).
   //
   // TETO 200, ÚNICO no registry pelo mesmo motivo do título: os dublês de
-  // teste reconhecem a operação pelo teto de saída, e 200 não colide com 16,
-  // 40, 300, 500 nem 700. Sem `response_format`: o resumo é prosa, como o
-  // título. Cai no fallback determinístico em qualquer falha (Diretiva 9 do
+  // teste reconhecem a operação pelo teto de saída, e 200 não colide com
+  // nenhum outro teto do registry. Sem `response_format`: o resumo é prosa,
+  // como o título. Cai no fallback determinístico em qualquer falha (Diretiva 9 do
   // PROMPT) — a bifurcação nunca depende do modelo para existir.
   'copilot.branch': Object.freeze({
+    capability: 'CONVERSA_DE_RECORTE', // a ficha docs/ai/FICHA_CONVERSA_DE_RECORTE.md responde por esta operação
     model_name: 'gpt-4o-mini',
+    model_version: GPT_4O_MINI_VERSAO,
     model_params: Object.freeze({ max_tokens: 200 }),
     group: 'GENERATION',
     filtering: CONTENT_SAFETY_ESTRITO,
@@ -161,7 +181,7 @@ const POLICY = Object.freeze({
   //
   // TETOS 350 e 1200, e os dois são ÚNICOS no registry de propósito: os dublês
   // de teste reconhecem a operação pelo teto de saída, porque `model_name` é o
-  // mesmo nas seis operações. Repetir um teto faria dois casos medirem a MESMA
+  // mesmo em todas as operações. Repetir um teto faria dois casos medirem a MESMA
   // chamada. 350 cabe um resumo de ≤ 1.200 caracteres com o envelope; 1200
   // cabe o resumo mais as seções por tema com âncoras e citações.
   //
@@ -169,7 +189,9 @@ const POLICY = Object.freeze({
   // `JSON.parse` sem regex sobre prosa. Não substitui a degradação do handler
   // (envelope imparseável → texto bruto): reduz a chance, não elimina.
   'narrative.summary': Object.freeze({
+    capability: 'NARRATIVA_DE_EVIDENCIA', // a ficha docs/ai/FICHA_NARRATIVA_DE_EVIDENCIA.md responde por esta operação
     model_name: 'gpt-4o-mini',
+    model_version: GPT_4O_MINI_VERSAO,
     model_params: Object.freeze({
       max_tokens: 350,
       response_format: Object.freeze({ type: 'json_object' }),
@@ -179,7 +201,9 @@ const POLICY = Object.freeze({
   }),
 
   'narrative.full': Object.freeze({
+    capability: 'NARRATIVA_DE_EVIDENCIA', // a ficha docs/ai/FICHA_NARRATIVA_DE_EVIDENCIA.md responde por esta operação
     model_name: 'gpt-4o-mini',
+    model_version: GPT_4O_MINI_VERSAO,
     model_params: Object.freeze({
       max_tokens: 1200,
       response_format: Object.freeze({ type: 'json_object' }),
@@ -194,8 +218,19 @@ function policyOf(operation) {
   return Object.prototype.hasOwnProperty.call(POLICY, operation) ? POLICY[operation] : null;
 }
 
+/** "modelo@versão": a identidade que o registro, o metering, o log e a chave de cache gravam. */
+function identidadeDoModelo(policy) { return `${policy.model_name}@${policy.model_version}`; }
+
+/** As capacidades do registry, ordenadas — a lista que o desligamento aceita. */
+function capacidades() { return [...new Set(Object.values(POLICY).map((p) => p.capability))].sort(); }
+
+// Objeto simples, não congelado: a suíte de conformidade troca a identidade
+// antes de o serviço carregar (TC-IAGP-15), e todo consumidor desestrutura as
+// funções ao carregar.
 module.exports = {
   policyOf,
+  identidadeDoModelo,
+  capacidades,
   // O registry INTEIRO, só para LEITURA — `policyOf` continua a porta de
   // produção, e nenhum call site monta configuração a partir daqui. O consumidor
   // é a ficha técnica de IA, que publica modelo, teto e filtro por operação: ela

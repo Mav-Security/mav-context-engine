@@ -3,7 +3,8 @@
 
 // TC-IAF-12 — E2E OPT-IN da fundação de IA: a cadeia REAL via Orchestration
 // (token OAuth → deployment RUNNING → completion → usage) pelo CÓDIGO DO
-// PRODUTO (orchestrate), não pelo probe.
+// PRODUTO (orchestrate), não pelo probe — numa operação de produção
+// (`copilot.title`, a de menor teto), com o filtro de conteúdo que ela declara.
 //
 // Opt-in por DUAS envs (sem elas: SKIP e exit 42, pelo contrato 0/42/FAIL
 // de `docs/standards/testing.md` §2; `test-cf-second-reader.js` faz o mesmo):
@@ -72,13 +73,13 @@ function say(m) { console.log(m); }
   // continuam sendo capturadas em `gravadas`.
   const dbFalso = { async run() { return null; } };
   const r = await orchestration.orchestrate({
-    tenant: 't-e2e', operation: 'ai.ping', input: 'Responda com uma única palavra: OK',
+    tenant: 't-e2e', operation: 'copilot.title', input: 'Responda com uma única palavra: OK',
     cds: { ql, tx: async (_ctx, fn) => fn(dbFalso) }, logger: console,
   });
 
   assert.ok(typeof r.content === 'string' && r.content.trim().length > 0, 'content vazio');
   assert.ok(r.usage.totalTokens >= 1 && r.usage.totalTokens <= 100,
-    `totalTokens fora do plausível para o ping: ${r.usage.totalTokens}`);
+    `totalTokens fora do plausível para o título: ${r.usage.totalTokens}`);
   const rica = gravadas.find((g) => g.entity === metering.AI_COUNTERS);
   assert.ok(rica && rica.totalTokens === r.usage.totalTokens,
     'metering não tentou gravar a linha rica com o usage real');

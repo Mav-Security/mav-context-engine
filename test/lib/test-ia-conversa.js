@@ -133,7 +133,8 @@
 //   M-C1 `traceDoTurno` sem `cacheKey` (regime de cache indistinto) → 41
 //   M-C2 `cacheKey` do chat = `contextHash` (o chat volta à chave)  → 41
 //   M-C3 `cacheKey` do explain = uuid (a dedup do achado morre)     → 42
-//   M-C4 `cacheKey` somado à `chave` do SELECT do cache             → 42
+//   M-C4 `cacheKey` fora da `chave` do SELECT do cache (a linha de outro
+//        modelo, ou a anterior à coluna, seria servida)              → 42
 //   M-C5 `ocupada = true` sem a prova de `posicaoTomada`            → 43(a,b)
 //   M-C6 sem a invariante de `conversaNova`                         → 44
 //   M-C7 `posicaoTomada` fixo em `true` (over-correction ao contrário) → 43(a,b)
@@ -2816,7 +2817,16 @@ const CAO_DE_GUARDA = setTimeout(() => {
     assert.strictEqual(banco.linhas(ENT.CONVERSATIONS).length, 0,
       `${banco.linhas(ENT.CONVERSATIONS).length} conversa(s) órfã(s) ficaram para trás`);
     assert.strictEqual(banco.linhas(ENT.MESSAGES).length, 0);
-    assert.strictEqual(banco.linhas(ENT.TRACES).length, 0);
+    // Cada tentativa deixa a LINHA DE FALHA do turno (PLAN_CTX_IA_ADOCAO_GOLDEN_PATH
+    // §3.6, regras 1 e 2): sem conversa — a nova nunca chegou a existir — e fora
+    // do cache, com `cacheKey` igual ao próprio ID. Nada mais sobra.
+    const falhas = banco.linhas(ENT.TRACES);
+    assert.strictEqual(falhas.length, 3, `esperadas 3 linhas de falha, uma por tentativa — vieram ${falhas.length}`);
+    for (const t of falhas) {
+      assert.strictEqual(t.outcome, 'FAILED');
+      assert.ok(!t.conversation_ID, 'a linha de falha apontou para uma conversa que não existe');
+      assert.strictEqual(t.cacheKey, t.ID, 'a linha de falha ocupou a chave de cache');
+    }
 
     // Anti-vacuidade: as 3 tentativas CHEGARAM à geração (o planner rodou, a
     // resposta foi tentada) — o caso não morreu numa validação anterior.
@@ -3392,19 +3402,22 @@ const CAO_DE_GUARDA = setTimeout(() => {
   });
 
   // ══ TC-IAC2-42 ══════════════════════════════════════════════════════════
-  await it('TC-IAC2-42: a dedup do explainFinding NÃO mudou, e o trace anterior à coluna continua servindo o cache', async () => {
+  await it('TC-IAC2-42: a dedup do explainFinding vale com o modelo na chave, e a linha anterior a ela vira UM miss', async () => {
     const banco = montar(semear(), { chat: () => 'Explicação.\nANCHORS: []' });
     const geracoes = () => chamadas.filter((c) => c.operacao === 'finding.explain').length;
+    const identidade = policy.identidadeDoModelo(policy.policyOf('finding.explain'));
 
-    // (a) 1º clique paga e grava — com `cacheKey` = `contextHash`, a igualdade
-    // que mantém a chave EFETIVA desta superfície idêntica à de antes da coluna.
+    // (a) 1º clique paga e grava — `cacheKey` é o hash da evidência COM a identidade
+    // do modelo (PLAN_CTX_IA_ADOCAO_GOLDEN_PATH §3.6, regra 5): dois cliques
+    // simultâneos no mesmo achado seguem disputando a mesma chave, e o banco
+    // segue arbitrando; troca de modelo muda a chave.
     const r1 = await explain({ finding: ACHADO_A1 });
     assert.strictEqual(r1.cached, false);
     assert.strictEqual(geracoes(), 1, 'anti-vacuidade: o 1º clique tem de pagar uma geração');
     const t1 = banco.linhas(ENT.TRACES)[0];
-    assert.strictEqual(t1.cacheKey, t1.contextHash,
-      'nesta superfície o discriminador É a evidência: qualquer outro valor faria dois cliques '
-      + 'simultâneos no mesmo achado deixarem de disputar a chave, e o banco pararia de arbitrá-los');
+    assert.strictEqual(t1.cacheKey, SERVICO.testables.chaveDeCache(t1.contextHash, identidade),
+      'a chave da explicação é a evidência com o modelo');
+    assert.notStrictEqual(t1.cacheKey, t1.contextHash, 'sem o modelo na chave, o cache serviria texto de outro modelo');
 
     // (b) 2º clique é HIT: nem geração nem linha nova.
     const r2 = await explain({ finding: ACHADO_A1 });
@@ -3412,17 +3425,22 @@ const CAO_DE_GUARDA = setTimeout(() => {
     assert.strictEqual(geracoes(), 1);
     assert.strictEqual(banco.linhas(ENT.TRACES).length, 1);
 
-    // (c) A LINHA LEGADA — é assim que o HDI deixa as linhas já gravadas quando a
-    // coluna entra: valor nulo, sem passo de backfill. O SELECT do cache é de 5
-    // campos justamente para alcançá-las; exigir `cacheKey` nele transformaria
-    // TODO achado já explicado do tenant num miss pago no dia do upgrade.
-    t1.cacheKey = null;
-    const r3 = await explain({ finding: ACHADO_A1 });
-    assert.strictEqual(r3.cached, true,
-      'trace gravado antes da coluna virou cache miss — o upgrade re-pagaria o histórico inteiro do tenant');
-    assert.strictEqual(geracoes(), 1);
-    assert.strictEqual(banco.linhas(ENT.TRACES).length, 1, 'o miss teria deixado uma linha nova ao lado da legada');
-    assert.strictEqual(r3.content, r1.content, 'e a resposta servida é a do trace legado');
+    // (c) A LINHA ANTERIOR À CHAVE COM MODELO — `cacheKey` igual ao `contextHash`
+    // (como a superfície gravava) e, depois, nulo (como o HDI deixa as linhas de
+    // antes da coluna): cada uma vira UM miss pago e uma linha nova, por desenho
+    // (R3 do PLAN), e o clique seguinte volta a ser hit.
+    for (const legado of [t1.contextHash, null]) {
+      for (const l of banco.linhas(ENT.TRACES)) l.cacheKey = legado;
+      const antes = geracoes();
+      const nLinhas = banco.linhas(ENT.TRACES).length;
+      const miss = await explain({ finding: ACHADO_A1 });
+      assert.strictEqual(miss.cached, false, `linha com cacheKey ${legado === null ? 'nulo' : 'igual ao contextHash'} serviu o cache`);
+      assert.strictEqual(geracoes(), antes + 1, 'o miss tem de pagar UMA geração');
+      assert.strictEqual(banco.linhas(ENT.TRACES).length, nLinhas + 1, 'o miss grava a linha nova ao lado da antiga');
+      const hit = await explain({ finding: ACHADO_A1 });
+      assert.strictEqual(hit.cached, true, 'depois do miss, a chave nova serve o cache');
+      assert.strictEqual(geracoes(), antes + 1);
+    }
   });
 
   // ══ TC-IAC2-43 ══════════════════════════════════════════════════════════
@@ -3942,7 +3960,7 @@ const CAO_DE_GUARDA = setTimeout(() => {
   const conversaDoBanco = (banco, id) => banco.linhas(ENT.CONVERSATIONS).find((c) => c.ID === id);
   const NAO_EXISTE = '00000000-0000-4000-8000-000000000000';
 
-  await it('TC-BRC-1: prepareBranch devolve o resumo GERADO, revertido, com a origem e o ambiente dela — e não grava nada', async () => {
+  await it('TC-BRC-1: prepareBranch devolve o resumo GERADO, revertido, com a origem e o ambiente dela — e grava só a linha da geração', async () => {
     const RESUMO = 'Investigava falhas de login; as respostas apontaram achados críticos; ficou em aberto o ator.';
     const banco = montar(semear(), { resumo: () => RESUMO });
     const r1 = await turno('quais falhas de login tivemos?');
@@ -3963,7 +3981,21 @@ const CAO_DE_GUARDA = setTimeout(() => {
     assert.strictEqual(deResumo()[0].params.max_tokens, MAX_TOKENS_BRANCH,
       'a chamada do resumo tem de usar o teto da política dela');
     assert.strictEqual(banco.linhas(ENT.CONVERSATIONS).length, 1, 'o preparo NÃO grava conversa');
-    assert.strictEqual(banco.linhas(ENT.TRACES).length, 2, 'o preparo não cria trace — não há turno');
+    assert.strictEqual(banco.linhas(ENT.MESSAGES).length, 4, 'o preparo NÃO grava mensagem');
+    // O preparo que CHAMOU o modelo grava a linha `copilot.branch` do registro de
+    // geração (PLAN_CTX_IA_ADOCAO_GOLDEN_PATH §3.6): com a conversa de origem, fora
+    // do cache e com a geração listada. Os dois turnos seguem com uma linha cada.
+    const traces = banco.linhas(ENT.TRACES);
+    assert.strictEqual(traces.length, 3, 'dois turnos e o preparo');
+    const doPreparo = traces.filter((t) => t.operation === 'copilot.branch');
+    assert.strictEqual(doPreparo.length, 1, 'UMA linha por preparo que gerou');
+    assert.strictEqual(doPreparo[0].conversation_ID, r1.conversationId, 'a linha aponta a conversa de origem');
+    assert.strictEqual(doPreparo[0].cacheKey, doPreparo[0].ID, 'a linha do preparo não disputa a chave de cache');
+    assert.strictEqual(doPreparo[0].outcome, 'OK');
+    assert.strictEqual(doPreparo[0].output, RESUMO);
+    const geracoes = JSON.parse(doPreparo[0].generations);
+    assert.deepStrictEqual(geracoes.map((g) => `${g.operation}|${g.promptId}|${g.promptVersion}|${g.outcome}`),
+      ['copilot.branch|chat-branch|v1|OK'], 'a lista diz a geração do resumo');
   });
 
   await it('TC-BRC-2: sem modelo (lança, "-", vazio, flag desligada) o resumo cai no trecho literal — e o preparo responde igual', async () => {

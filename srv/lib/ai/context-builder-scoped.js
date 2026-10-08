@@ -60,7 +60,7 @@
  *
  * Uma lista só, semeada com as notas do PLANO (`spec.notes`) e completada com
  * as do executor. É o MESMO array em `context.notes` (onde o modelo a lê, e a
- * regra do `chat-scoped.v1` o obriga a declarar a lacuna antes do número) e em
+ * regra do `chat-scoped` o obriga a declarar a lacuna antes do número) e em
  * `context.analysis.notes` (onde o trace a persiste): uma referência só, para
  * que as duas leituras não possam divergir. Os códigos são disjuntos entre as
  * duas camadas de propósito — `filter_field_unknown`/`filter_out_of_scope` são
@@ -121,7 +121,7 @@ const DIA_MS = 24 * 3600e3;
 
 /**
  * Chave do bloco de IDs citáveis. MAIÚSCULA de propósito: é marcador de
- * protocolo com o modelo (o prompt `chat-scoped.v1` cita `CITABLE_IDS` pelo
+ * protocolo com o modelo (o prompt `chat-scoped` cita `CITABLE_IDS` pelo
  * nome), não um campo de dado.
  */
 const CITABLE_KEY = 'CITABLE_IDS';
@@ -980,7 +980,7 @@ async function inventario(db, cds, { scope, notas, spec }) {
   // avalia aquela fonte. Sem esta nota o contexto entregaria as duas listas como se o par
   // fosse operante, e o modelo responderia com convicção sobre uma combinação
   // que jamais produz achado. Ela é o que permite declarar a incompatibilidade
-  // ANTES do número (regra das notas em `chat-scoped.v1`) — e é o que distingue
+  // ANTES do número (regra das notas em `chat-scoped`) — e é o que distingue
   // "os dois eixos não se falam" de "o cadastro está vazio", que era a leitura
   // indistinguível de antes.
   if (tipoDaFonte && tipoDaMatriz && tipoDaFonte !== tipoDaMatriz) {
@@ -1146,7 +1146,7 @@ async function buildScopedContext(db, cds, {
   // consulta devolve ZERO, e o modelo — sem nenhuma nota no contexto — lê o zero
   // como "não há achados" e entrega um falso negativo com convicção. A nota é o
   // que permite à resposta dizer "não consegui resolver esse rótulo" ANTES do
-  // número (regra das notas em `chat-scoped.v1`).
+  // número (regra das notas em `chat-scoped`).
   //
   // Cópia rasa de propósito: o array é do chamador (o plano aplicado ainda vive
   // no handler) e as notas do EXECUTOR não podem aparecer lá por efeito colateral
@@ -1377,7 +1377,7 @@ async function buildScopedContext(db, cds, {
       items: itensDeExemplo,
     },
     // O QUE NÃO FOI APLICADO — plano e executor na MESMA lista, na raiz porque é
-    // aqui que a regra do `chat-scoped.v1` manda o modelo olhar antes de dar
+    // aqui que a regra do `chat-scoped` manda o modelo olhar antes de dar
     // qualquer número. É o MESMO array de `analysis.notes` de propósito: são a
     // mesma verdade, e duas cópias poderiam divergir.
     notes: notas,

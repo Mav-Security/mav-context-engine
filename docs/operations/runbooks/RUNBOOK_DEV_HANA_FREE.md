@@ -636,8 +636,8 @@ SELECT ID, KIND, STATUS, SCHEDULEDAT FROM "<schema>".MAV_CONTEXT_JOBS
     chamada: `ai_call_failed` carrega o corpo do Orchestration truncado; toda
     chamada boa loga `[ai] operation=… model=… tokens=…`.
   - **E2E opt-in**: `AI_E2E=1 AICORE_KEY="$(cf service-key … )" node
-    test/integration/test-ai-e2e.js` — 1 chamada real de ~18 tokens
-    (`ai.ping`, gpt-4o-mini) pela cadeia do produto.
+    test/integration/test-ai-e2e.js` — 1 chamada real de poucas dezenas de
+    tokens (`copilot.title`, gpt-4o-mini) pela cadeia do produto.
 
 ## 7. Segurança operacional
 

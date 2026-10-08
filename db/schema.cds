@@ -984,8 +984,8 @@ entity UsageSamples {
  */
 entity AiConsumptionCounters {
   key period          : String(7);    // 'YYYY-MM' (UTC, como na F8a)
-  key operation       : String(40);   // chave do registry de política (ex.: 'ai.ping')
-  key model           : String(60);   // model_name EFETIVO da chamada
+  key operation       : String(40);   // chave do registry de política (ex.: 'finding.explain')
+  key model           : String(60);   // identidade `modelo@versão` da chamada (ai-capabilities §2.4.2)
       // Gravado desde a IA-F0 e ainda sem leitor: o extrato não separa os dois
       // grupos. A dívida, com gatilho, é a DT-CTX-EXTRATO-CUSTO-POR-OPERACAO-01.
       operationGroup  : String(12) not null;  // GENERATION | INTERACTIVE (ADR-0011 r.4)
@@ -1005,10 +1005,11 @@ entity AiConsumptionCounters {
  * `promptVersion` entra na chave pelo mesmo motivo: prompt novo é `v2`, e o
  * cache do `v1` simplesmente deixa de ser consultado (nunca é "invalidado").
  * `locale` entra porque a explicação em pt e em en são respostas diferentes
- * para a mesma evidência. `cacheKey` diz QUEM disputa essa chave: o
- * `explainFinding` grava nele o próprio `contextHash` (regime de cache, chave
- * efetiva idêntica à da IA-F1) e o chat grava a identidade da própria linha
- * (regime sem cache) — o porquê está no campo, mais abaixo.
+ * para a mesma evidência. `cacheKey` diz QUEM disputa essa chave: a explicação
+ * e a narrativa gravam nele o hash da evidência com a identidade do modelo
+ * (regime de cache), e o turno, o preparo de bifurcação e toda linha de falha
+ * gravam a identidade da própria linha (fora do cache) — o porquê está no
+ * campo, mais abaixo.
  *
  * `finding` é Association para o app navegar; o produto NÃO gera constraint
  * de integridade (`cds.env.features.assert_integrity === false`, medido em
@@ -1045,14 +1046,17 @@ entity AiTraces : cuid {
   operation        : String(40)  not null;   // chave do registry de política ('finding.explain')
   promptId         : String(60)  not null;   // 'explain-finding'
   promptVersion    : String(10)  not null;   // 'v1' — id+versão IMUTÁVEIS
-  model            : String(60)  not null;   // model_name efetivo da chamada
+  model            : String(60)  not null;   // identidade `modelo@versão` da geração (ai-capabilities §2.4.2)
   contextHash      : String(64)  not null;   // SHA-256 do contexto canônico (pré-redação)
   // REGIME DE CACHE desta linha — o campo que decide se ela DISPUTA a chave única
-  // ou não. `explainFinding` grava aqui o próprio `contextHash`: mesma evidência ⇒
-  // mesmo valor ⇒ dois cliques simultâneos no mesmo achado colidem e o perdedor
+  // ou não. A explicação grava aqui o hash da evidência com a identidade
+  // `modelo@versão` (`chaveDeCache` em `srv/ai-service.js`), e a narrativa o hash
+  // do recorte, que leva o modelo (`srv/lib/ai/narrative.js`): mesma evidência e
+  // mesmo modelo ⇒ mesmo valor ⇒ dois pedidos simultâneos colidem e o perdedor
   // relê a resposta do vencedor (o árbitro de concorrência que a ADR-0030 atribui
-  // ao banco, e que nenhum pré-check de service alcança). O chat grava o ID do
-  // PRÓPRIO trace: único por construção, então turno nenhum disputa a chave com
+  // ao banco, e que nenhum pré-check de service alcança); troca de modelo é chave
+  // nova. O turno, o preparo de bifurcação e toda linha `FAILED` gravam o ID da
+  // PRÓPRIA linha: único por construção, então nenhuma delas disputa a chave com
   // ninguém. Sem esta coluna, a vista `inventory` — determinística porque não tem
   // `period` — faria o 2º turno da mesma pergunta chegar à UNIQUE com a tupla do
   // 1º, reverter a transação inteira do turno e devolver 409 sobre uma geração JÁ
@@ -1068,14 +1072,15 @@ entity AiTraces : cuid {
   // com a atual: as linhas já gravadas ficam com `cacheKey` nulo e os traces de
   // chat antigos — todos com `finding` nulo — colidiriam entre si NA CRIAÇÃO DO
   // ÍNDICE, quebrando o deploy do assinante no upgrade. Nulo aqui é só o que
-  // sobrou nas linhas anteriores à coluna; as duas superfícies sempre gravam
-  // (`srv/ai-service.js`), e é por serem elas as únicas escritoras que a coluna
-  // não precisa de `not null` com default — default constante seria chave
-  // COMPARTILHADA, isto é, o defeito de volta com outro nome.
+  // sobrou nas linhas anteriores à coluna; toda escrita grava o campo
+  // (`srv/ai-service.js` e `srv/lib/ai/narrative.js`), e é por serem os dois os
+  // únicos escritores que a coluna não precisa de `not null` com default —
+  // default constante seria chave COMPARTILHADA, isto é, o defeito de volta com
+  // outro nome.
   cacheKey         : String(64);
   maskingProfile   : String(20)  not null;   // 'catalog-v1' — como o Redactor tratou o contexto
   locale           : String(5)   not null;   // idioma da geração
-  outcome          : String(12)  not null;   // OK | FILTERED | FAILED
+  outcome          : String(12)  not null;   // OK | FILTERED | FAILED — FAILED com cacheKey = ID, nunca ocupa o cache
   output           : LargeString;            // nulo quando FILTERED/FAILED
   anchors          : LargeString;            // JSON: âncoras citadas pela geração
   // `AnalysisSpec` APLICADO (JSON), nunca o pedido pelo modelo: o que a auditoria
@@ -1089,6 +1094,10 @@ entity AiTraces : cuid {
   // que nenhum recorte foi aplicado — é por ela que a UI omite os chips "Análise
   // aplicada" no FALLBACK, em vez de fingir um recorte que não houve.
   plannerOutcome   : String(12);
+  // As GERAÇÕES que esta linha pagou, uma por chamada ao modelo (ai-capabilities
+  // §2.7.1): a linha é da SUPERFÍCIE (ADR-0038 r.4) e a lista diz como cada parte
+  // foi produzida. JSON array; nulo nas linhas gravadas antes da coluna.
+  generations      : LargeString;
   promptTokens     : Integer;
   completionTokens : Integer;
   durationMs       : Integer;                // latência da geração — insumo da decisão de morada do copiloto

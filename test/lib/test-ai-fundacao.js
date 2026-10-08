@@ -3,6 +3,10 @@
 
 // TC-IAF-1..11 — a fundação de IA (IA-F0): cliente Orchestration, política
 // fechada, metering nas duas pontas, gate de teto e RG por tenant.
+// TC-IAGP-10, 11, 13, 24 e 25 — a conformidade com a norma de capacidades de IA
+// (PLAN_CTX_IA_ADOCAO_GOLDEN_PATH): versão pinada no registry e no corpo, nenhum
+// literal de versão fora dele, e o desligamento por capacidade na porta de modelo,
+// com falha fechada para ID desconhecido.
 //
 // O que cada bloco protege:
 //   a) GATE ANTES DO HTTP (ADR-0011 r.4). Recusa de teto DEPOIS da chamada
@@ -42,6 +46,7 @@ const plataforma = require('../../srv/lib/metering/index.js');
 const rg = require('../../srv/lib/ai/resource-groups.js');
 const destinations = require('../../srv/lib/destinations.js');
 const credit = require('../../srv/lib/credit.js');
+const policy = require('../../srv/lib/ai/model-policy.js');
 
 let failures = 0;
 let passed = 0;
@@ -171,11 +176,12 @@ function fontes(sub) {
     const ch = transporte(roteador());
     const db = fakeDb();
     const r = await orchestration.orchestrate({
-      tenant: 't1', operation: 'ai.ping', input: 'diga OK', cds: cdsCom(db), logger: { info() {}, warn() {} },
+      tenant: 't1', operation: 'copilot.title', input: 'diga OK', cds: cdsCom(db), logger: { info() {}, warn() {} },
     });
     assert.strictEqual(r.content, 'OK');
     assert.deepStrictEqual(r.usage, { promptTokens: 16, completionTokens: 2, totalTokens: 18 });
-    assert.strictEqual(r.model, 'gpt-4o-mini');
+    // A identidade é a do registry, `modelo@versão` (PLAN_CTX_IA_ADOCAO_GOLDEN_PATH §3.5).
+    assert.strictEqual(r.model, `gpt-4o-mini@${policy.policyOf('copilot.title').model_version}`);
     const comp = ch.find((c) => c.config.url.includes('/completion'));
     assert.ok(comp, 'não houve chamada de completion');
     assert.strictEqual(comp.config.url, '/v2/inference/deployments/dep1/completion',
@@ -183,6 +189,7 @@ function fontes(sub) {
     assert.strictEqual(comp.config.headers['AI-Resource-Group'], 'default');
     const llm = comp.config.data.orchestration_config.module_configurations.llm_module_config;
     assert.strictEqual(llm.model_name, 'gpt-4o-mini', 'modelo tem de vir do registry');
+    assert.strictEqual(llm.model_version, policy.policyOf('copilot.title').model_version, 'a versão também vem do registry');
     assert.ok(Number.isInteger(comp.config.timeout) && comp.config.timeout > 0, 'completion sem timeout explícito');
   });
 
@@ -215,12 +222,12 @@ function fontes(sub) {
     plataforma._reset();
     const db = fakeDb();
     await metering.record(db, cdsFake, {
-      tenant: 't-iaf', operation: 'ai.ping', group: 'INTERACTIVE', model: 'gpt-4o-mini',
+      tenant: 't-iaf', operation: 'copilot.title', group: 'GENERATION', model: 'gpt-4o-mini',
       usage: { promptTokens: 16, completionTokens: 2, totalTokens: 18 }, logger: { warn() {} },
     });
     const insRico = db.calls.find((q) => q.op === 'INSERT' && q.entity === metering.AI_COUNTERS);
     assert.ok(insRico, 'linha rica não inserida');
-    assert.strictEqual(insRico.data.operationGroup, 'INTERACTIVE');
+    assert.strictEqual(insRico.data.operationGroup, 'GENERATION');
     assert.strictEqual(insRico.data.totalTokens, 18);
     assert.strictEqual(insRico.data.period, new Date().toISOString().slice(0, 7),
       'período tem de vir do relógio (pitfalls §6.13)');
@@ -233,7 +240,7 @@ function fontes(sub) {
     // Sem tenant não é volume de cliente: nada é declarado (a linha rica segue).
     plataforma._reset();
     await metering.record(fakeDb(), cdsFake, {
-      operation: 'ai.ping', group: 'INTERACTIVE', model: 'gpt-4o-mini',
+      operation: 'copilot.title', group: 'GENERATION', model: 'gpt-4o-mini',
       usage: { promptTokens: 1, completionTokens: 1, totalTokens: 2 }, logger: { warn() {} },
     });
     assert.strictEqual(plataforma._pending().size, 0, 'sem tenant, o espelho não pode ser declarado');
@@ -246,7 +253,7 @@ function fontes(sub) {
       [`SELECT_ONE:${metering.AI_COUNTERS}`]: { calls: 1, promptTokens: 16, completionTokens: 2, totalTokens: 18 },
     });
     await metering.record(db, cdsFake, {
-      operation: 'ai.ping', group: 'INTERACTIVE', model: 'gpt-4o-mini',
+      operation: 'copilot.title', group: 'GENERATION', model: 'gpt-4o-mini',
       usage: { promptTokens: 16, completionTokens: 2, totalTokens: 18 }, logger: { warn() {} },
     });
     const upd = db.calls.find((q) => q.op === 'UPDATE' && q.entity === metering.AI_COUNTERS);
@@ -273,7 +280,7 @@ function fontes(sub) {
     const ch = transporte(roteador());
     const db = fakeDb({ [`SELECT:${metering.AI_COUNTERS}`]: tabelaTokens([{ period: mesCorrente, totalTokens: 18 }]) });
     await assert.rejects(
-      orchestration.orchestrate({ tenant: 't1', operation: 'ai.ping', cds: cdsCom(db), logger: { warn() {} } }),
+      orchestration.orchestrate({ tenant: 't1', operation: 'copilot.title', cds: cdsCom(db), logger: { warn() {} } }),
       (e) => e.code === 'ai_budget_exhausted' && e.status === 429
     );
     assert.strictEqual(ch.length, 0,
@@ -289,7 +296,7 @@ function fontes(sub) {
       { period: mesCorrente, totalTokens: 18 },
     ]) });
     const r = await orchestration.orchestrate({
-      tenant: 't1', operation: 'ai.ping', cds: cdsCom(db), logger: { info() {}, warn() {} },
+      tenant: 't1', operation: 'copilot.title', cds: cdsCom(db), logger: { info() {}, warn() {} },
     });
     assert.strictEqual(r.content, 'OK',
       'com 18/1000 no mês a chamada tem de passar — se recusou, usedThisMonth somou a história inteira (predicado de período ignorado)');
@@ -303,7 +310,7 @@ function fontes(sub) {
     const avisos = [];
     const db = fakeDb({ INSERT: () => { throw new Error('banco caiu no fecho'); } });
     const r = await orchestration.orchestrate({
-      tenant: 't1', operation: 'ai.ping', cds: cdsCom(db),
+      tenant: 't1', operation: 'copilot.title', cds: cdsCom(db),
       logger: { info() {}, warn: (m) => avisos.push(m) },
     });
     assert.strictEqual(r.content, 'OK', 'a resposta tem de sobreviver ao contador');
@@ -398,10 +405,115 @@ function fontes(sub) {
     assert.ok(!/lib\/ai\//.test(creditSrc), 'credit.js não pode importar a fundação de IA');
   });
 
-  // anti-vacuidade: os 12 casos TÊM de ter rodado (runner async — a cicatriz
+  // ══ Conformidade com a norma de capacidades de IA ══════════════════════════
+  // PLAN_CTX_IA_ADOCAO_GOLDEN_PATH §3.5 e §3.7: versão pinada e desligamento
+  // por capacidade, provados na porta de modelo.
+
+  // ── TC-IAGP-10: toda operação tem versão pinada ───────────────────────────
+  await it('TC-IAGP-10: toda operação do registry tem a versão da constante — não vazia, nunca `latest`', () => {
+    const fonte = fs.readFileSync(path.join(__dirname, '..', '..', 'srv', 'lib', 'ai', 'model-policy.js'), 'utf8');
+    const m = /^const GPT_4O_MINI_VERSAO = '([^']+)';/m.exec(fonte);
+    assert.ok(m, 'a constante da versão sumiu do registry');
+    const entradas = Object.entries(policy._registry);
+    assert.strictEqual(entradas.length, 7, `anti-vacuidade: sete operações no registry — vieram ${entradas.length}`);
+    for (const [op, p] of entradas) {
+      assert.strictEqual(p.model_version, m[1], `${op}: versão diferente da constante`);
+      assert.ok(/^\d{4}-\d{2}-\d{2}$/.test(p.model_version), `${op}: versão fora do formato medido (${p.model_version})`);
+      assert.notStrictEqual(p.model_version, 'latest', `${op}: \`latest\` não é versão pinada`);
+      assert.strictEqual(policy.identidadeDoModelo(p), `${p.model_name}@${p.model_version}`);
+    }
+  });
+
+  // ── TC-IAGP-11: o corpo leva a versão (M-IAGP-3) ──────────────────────────
+  await it('TC-IAGP-11: o corpo de cada operação leva a versão do registry em `llm_module_config`', async () => {
+    reset();
+    const ch = transporte(roteador());
+    const ops = Object.keys(policy._registry);
+    for (const operation of ops) {
+      await orchestration.orchestrate({
+        tenant: 't1', operation, input: 'diga OK', cds: cdsCom(fakeDb()), logger: { info() {}, warn() {} },
+      });
+    }
+    const llms = ch.filter((c) => c.config.url.includes('/completion'))
+      .map((c) => c.config.data.orchestration_config.module_configurations.llm_module_config);
+    assert.strictEqual(llms.length, ops.length, 'anti-vacuidade: uma completion por operação');
+    llms.forEach((llm, i) => {
+      assert.strictEqual(llm.model_name, policy.policyOf(ops[i]).model_name, `${ops[i]}: modelo fora do registry`);
+      assert.strictEqual(llm.model_version, policy.policyOf(ops[i]).model_version, `${ops[i]}: a versão não viajou no corpo`);
+    });
+  });
+
+  // ── TC-IAGP-13: literal de versão só no registry ──────────────────────────
+  await it('TC-IAGP-13: literal de versão de modelo só existe em model-policy.js', () => {
+    const violacoes = [];
+    for (const f of fontes('srv')) {
+      if (f.endsWith(path.join('lib', 'ai', 'model-policy.js'))) continue;
+      const s = fs.readFileSync(f, 'utf8');
+      if (/model_version\s*:\s*['"]/.test(s)) violacoes.push(path.relative(process.cwd(), f));
+    }
+    assert.deepStrictEqual(violacoes, [],
+      `call site fixando versão por literal (a versão é do registry): ${violacoes.join(', ')}`);
+  });
+
+  // ── TC-IAGP-24: a porta de modelo também desliga (M-IAGP-8) ───────────────
+  await it('TC-IAGP-24: capacidade desligada — a porta recusa antes do teto, sem banco e sem HTTP', async () => {
+    reset();
+    let leiturasDoTeto = 0;
+    metering._setPlatformReader({ listTenantSettings: async () => { leiturasDoTeto += 1; return []; } });
+    const ch = transporte(roteador());
+    const db = fakeDb();
+    const antes = process.env.AI_DISABLED_CAPABILITIES;
+    process.env.AI_DISABLED_CAPABILITIES = 'CONVERSA_DE_RECORTE';
+    try {
+      await assert.rejects(
+        orchestration.orchestrate({ tenant: 't1', operation: 'copilot.title', cds: cdsCom(db), logger: { warn() {} } }),
+        (e) => e.code === 'ai_capability_disabled' && e.status === 503
+      );
+      assert.strictEqual(ch.length, 0, `capacidade desligada fez ${ch.length} chamada(s) HTTP`);
+      assert.strictEqual(leiturasDoTeto, 0, 'o teto foi lido antes do desligamento');
+      assert.strictEqual(db.calls.length, 0, 'o banco foi tocado antes do desligamento');
+      // Controle: a capacidade que não foi desligada segue chamando o modelo.
+      await orchestration.orchestrate({
+        tenant: 't1', operation: 'finding.explain', input: 'x', cds: cdsCom(fakeDb()), logger: { info() {}, warn() {} },
+      });
+      assert.ok(ch.some((c) => c.config.url.includes('/completion')), 'a capacidade ligada deixou de chamar o modelo');
+    } finally {
+      if (antes === undefined) delete process.env.AI_DISABLED_CAPABILITIES;
+      else process.env.AI_DISABLED_CAPABILITIES = antes;
+    }
+  });
+
+  // ── TC-IAGP-25: falha fechada (M-IAGP-9) ──────────────────────────────────
+  await it('TC-IAGP-25: ID desconhecido desliga TODAS e loga uma vez; `*` desliga todas; vazio, nenhuma', () => {
+    const { capacidadeDesligada } = require('../../srv/lib/ai/desligamento.js');
+    const todas = policy.capacidades();
+    assert.strictEqual(todas.length, 3, `anti-vacuidade: três capacidades no registry — vieram ${todas.length}`);
+    const desligadasCom = (valor) => todas.filter((c) => capacidadeDesligada(c, { AI_DISABLED_CAPABILITIES: valor }));
+    const logAi = require('@sap/cds').log('ai');
+    const original = logAi.error;
+    const registros = [];
+    logAi.error = (...a) => { registros.push(a.join(' ')); };
+    try {
+      assert.deepStrictEqual(desligadasCom('CONVERSA_DE_RECORT'), todas,
+        'um erro de digitação num ato de emergência tem de desligar TODAS, nunca nenhuma');
+      assert.deepStrictEqual(desligadasCom('CONVERSA_DE_RECORT'), todas);
+      const doId = registros.filter((r) => r.includes('CONVERSA_DE_RECORT'));
+      assert.strictEqual(doId.length, 1, `o ID desconhecido é logado UMA vez por processo — foram ${doId.length}`);
+      assert.ok(doId[0].includes(todas.join(', ')), 'o log lista as capacidades conhecidas');
+      assert.deepStrictEqual(desligadasCom('*'), todas);
+      assert.deepStrictEqual(desligadasCom(''), []);
+      assert.deepStrictEqual(desligadasCom(undefined), []);
+      assert.deepStrictEqual(desligadasCom(' EXPLICAR_ACHADO , NARRATIVA_DE_EVIDENCIA '),
+        ['EXPLICAR_ACHADO', 'NARRATIVA_DE_EVIDENCIA'], 'lista com espaços desliga exatamente as citadas');
+    } finally {
+      logAi.error = original;
+    }
+  });
+
+  // anti-vacuidade: os 17 casos TÊM de ter rodado (runner async — a cicatriz
   // do test-licoes: caso async em runner sync passa sem assertar).
-  if (passed + failures !== 12) {
-    console.error(`ERRO DE VACUIDADE: esperados 12 casos, executados ${passed + failures}`);
+  if (passed + failures !== 17) {
+    console.error(`ERRO DE VACUIDADE: esperados 17 casos, executados ${passed + failures}`);
     process.exit(1);
   }
   orchestration._setHttp(null);

@@ -172,6 +172,33 @@ function requiresDe(raiz, rel, mascarado, cru) {
       }
     }
   }
+
+  // Quarta forma, a do guard-do-guard do harness de avaliação (cópia literal
+  // do template): o caminho passa por constantes ENCADEADAS
+  // (`const ROOT = path.resolve(__dirname, '..', '..')` →
+  // `const SUPORTE = path.join(ROOT, 'test', 'evals', 'support')` →
+  // `const HARNESS = path.join(SUPORTE, 'eval-harness.js')`), e só a última
+  // chega ao `require`. Sem esta forma, o harness ficava sem importador e os
+  // nomes que a suíte dele cita eram dados por mortos. Cada chamada se resolve
+  // na ordem do arquivo, ancorada em `__dirname` ou numa constante já
+  // resolvida, com os demais argumentos literais; qualquer outro argumento a
+  // deixa sem valor — e constante sem valor não importa nada.
+  const constantes = new Map();
+  const dirDoArquivo = path.dirname(path.join(raiz, rel));
+  const encadeada = /(?:const\s+([A-Za-z_$][A-Za-z0-9_$]*)\s*=\s*)?path\.(?:resolve|join)\(([^)]*)\)/g;
+  while ((m = encadeada.exec(cru)) !== null) {
+    // Comentário e string somem no mascarado: a chamada só conta se é código.
+    if (mascarado.slice(m.index, m.index + 4) !== cru.slice(m.index, m.index + 4)) { continue; }
+    const [ancora, ...resto] = m[2].split(',').map((a) => a.trim()).filter(Boolean);
+    const base = ancora === '__dirname' ? dirDoArquivo : constantes.get(ancora);
+    if (!base || !resto.every((a) => /^'[^']*'$|^"[^"]*"$/.test(a))) { continue; }
+    const abs = path.resolve(base, ...resto.map((a) => a.slice(1, -1)));
+    if (m[1]) { constantes.set(m[1], abs); }
+    if (!abs.endsWith('.js') || !abs.startsWith(path.resolve(raiz))) { continue; }
+    if (fs.existsSync(abs) && fs.statSync(abs).isFile()) {
+      out.add(path.relative(raiz, abs).split(path.sep).join('/'));
+    }
+  }
   return [...out];
 }
 
@@ -714,6 +741,31 @@ const MODELO_LIMPO = {
   somenteArquivos: null,
 };
 
+// A quarta forma de `requiresDe` provada pela coleta de verdade: a fonte
+// sintética finge morar em `test/lib/` e importa, por constantes encadeadas,
+// um arquivo que existe na árvore (`scripts/lib/guarda.js`, que esta guarda
+// também importa). Os usos vêm sempre da fonte encadeada, para que só a
+// resolução do import decida o caso.
+const RAIZ_DO_REPO = path.resolve(__dirname, '..');
+const FONTE_ENCADEADA = [
+  "const ROOT = path.resolve(__dirname, '..', '..');",
+  "const LIB = path.join(ROOT, 'scripts', 'lib');",
+  "const GUARDA = path.join(LIB, 'guarda.js');",
+  'const { criarGuarda } = require(GUARDA);',
+].join('\n');
+const FONTE_SEM_ANCORA = FONTE_ENCADEADA.replace('__dirname', 'RAIZ_DESCONHECIDA');
+const FONTE_COMENTADA = FONTE_ENCADEADA.split('\n').map((l) => `// ${l}`).join('\n');
+
+function modeloDeImport(fonte) {
+  const rel = 'test/lib/test-sintetica.js';
+  return {
+    ...MODELO_LIMPO,
+    exportados: [{ rel: 'scripts/lib/guarda.js', nome: 'criarGuarda', linha: 1 }],
+    requires: { 'scripts/lib/guarda.js': [], [rel]: requiresDe(RAIZ_DO_REPO, rel, mascarar(fonte), fonte) },
+    usos: { 'scripts/lib/guarda.js': [], [rel]: identificadoresDe(mascarar(FONTE_ENCADEADA)) },
+  };
+}
+
 const CASOS = [
   { nome: '(a) export calculado real sem leitor é acusado', espera: 'acusa', modelo: {
     ...MODELO_LIMPO, exportados: exportsReaisDe('const nome="morto"; module.exports={ [nome]: 1 };')
@@ -792,6 +844,23 @@ const CASOS = [
       exportados: [{ rel: 'srv/connectors/adapters/compose.js', nome: 'orfao', linha: 1 }],
       usos: { 'srv/a.js': [], 'srv/b.js': [] },
     },
+  },
+  {
+    nome: '(a) import por constantes encadeadas a partir de __dirname é visto',
+    espera: 'limpo',
+    modelo: modeloDeImport(FONTE_ENCADEADA),
+  },
+  {
+    nome: '(a) controle: cadeia sem âncora conhecida não importa nada',
+    espera: 'acusa',
+    trecho: "'criarGuarda' é exportado",
+    modelo: modeloDeImport(FONTE_SEM_ANCORA),
+  },
+  {
+    nome: '(a) controle: cadeia dentro de comentário não importa nada',
+    espera: 'acusa',
+    trecho: "'criarGuarda' é exportado",
+    modelo: modeloDeImport(FONTE_COMENTADA),
   },
   {
     nome: '(b) conjunto reescrito como literal noutro arquivo é acusado',

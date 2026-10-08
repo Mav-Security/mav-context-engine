@@ -62,19 +62,19 @@
  * geração não são dado editável por PATCH.
  *
  * TRANSAÇÕES CURTAS E DESANEXADAS — sempre `cds.tx({ tenant })`, nunca a
- * transação emprestada do request: fecha DT-CTX-AI-TX-ABERTA-01, e o zero do
- * grep que vigia a regra é a prova de que ninguém a reintroduziu num caminho
- * novo. Segurar a transação do request durante os 2–8 s
- * da geração prendia uma conexão do pool do tenant POR CONVERSA em voo — com N
- * usuários conversando, o `pool.max` esgotava e o produto inteiro parava por
- * causa da IA. O padrão sequencial-desanexado foi MEDIDO sob `cds.test`/SQLite
- * em 2026-09-03 e não trava (o deadlock da IA-F1 era com transação ANINHADA).
+ * transação emprestada do request; o grep que vigia a regra devolve zero, e
+ * é essa a prova de que ninguém a reintroduziu num caminho novo. Segurar a
+ * transação do request durante os 2–8 s da geração prenderia uma conexão do
+ * pool do tenant POR CONVERSA em voo — com N usuários conversando, o
+ * `pool.max` esgota e o produto inteiro para por causa da IA. O padrão
+ * sequencial-desanexado não trava sob `cds.test`/SQLite (medido em
+ * 2026-09-03); quem trava é a transação ANINHADA.
  */
 
 const cds = require('@sap/cds');
 const LOG = cds.log('ai-service');
 
-const { buildContext } = require('./lib/ai/context-builder');
+const { buildContext, hashOf } = require('./lib/ai/context-builder');
 const {
   buildScopedContext, resolveScopeNames, executedPlan, filtrarAncoras, CITABLE_KEY,
 } = require('./lib/ai/context-builder-scoped');
@@ -85,17 +85,20 @@ const {
   // reimplementar a mesma regra de colisão de HMAC noutro lugar.
   inverterDicionario,
 } = require('./lib/ai/analysis-planner');
-const { redact, redigirTextoComDicionario } = require('./lib/ai/redactor');
+const { redact, redigirTextoComDicionario, MASKING_PROFILE } = require('./lib/ai/redactor');
 // A redação do contexto de RECORTE saiu deste arquivo quando ganhou o segundo
 // consumidor (a narrativa da IA-F2a monta o mesmo contexto pelo mesmo executor):
 // duas cópias divergiriam justamente na regra que decide o que sai do perímetro.
 const { redigirEvidencia } = require('./lib/ai/evidence-redaction');
 const promptRegistry = require('./lib/ai/prompt-registry');
 const { extrairJson } = require('./lib/ai/json-response');
-const { orchestrate, foiFiltrado, CONTENT_FILTER_MARKERS } = require('./lib/ai/orchestration');
+const {
+  orchestrate, foiFiltrado, CONTENT_FILTER_MARKERS, desfechoDaChamada, geracao,
+} = require('./lib/ai/orchestration');
 const { composeNarrative, diasDaJanela, PROFUNDIDADES } = require('./lib/ai/narrative');
 const { factsheet } = require('./lib/ai/factsheet');
-const { policyOf } = require('./lib/ai/model-policy');
+const { policyOf, identidadeDoModelo } = require('./lib/ai/model-policy');
+const { capacidadeDesligada } = require('./lib/ai/desligamento');
 const { readPositiveIntEnv, readBoolEnv } = require('./lib/destinations');
 const { affectedRows } = require('./lib/job-queue');
 const { resolveLocale } = require('./lib/i18n-content');
@@ -103,7 +106,7 @@ const {
   asError, entityNotFoundById, isUniqueViolation, fieldRequired, msg,
   aiScopeNotFound, aiConversationNotFound, aiConversationForbidden,
   aiConversationBusy, aiClientTurnIdInUse, aiClientTurnIdReused, aiInputTooLong, aiBranchContextTooLong,
-  aiNarrativeDepthInvalid, aiNarrativePeriodInvalid,
+  aiNarrativeDepthInvalid, aiNarrativePeriodInvalid, aiCapabilityDisabled,
 } = require('./lib/errors');
 
 /** Operação no registry de política (modelo, params e filtro vivem lá). */
@@ -131,8 +134,9 @@ const TITLE_PROMPT_VERSION = 'v1';
 /**
  * Resumo herdado da BIFURCAÇÃO (PLAN_CTX_COPILOT_BIFURCAR_CONVERSA). Operação
  * própria pelo mesmo motivo do título: linha rica no metering. É gerada no
- * PREPARO (`prepareBranch`), fora de qualquer turno — por isso não há trace a
- * somar; a linha rica é a única sede desse custo, e é suficiente para o extrato.
+ * PREPARO (`prepareBranch`), fora de qualquer turno: tem linha própria no
+ * registro de geração, na conversa de origem, e fica fora da estatística da
+ * conversa, que conta turnos.
  */
 const BRANCH_OPERATION = 'copilot.branch';
 const BRANCH_PROMPT_ID = 'chat-branch';
@@ -416,7 +420,7 @@ function reverterPseudonimos(texto, dicionario) {
  * já pseudonimizados — os mesmos que o planner recebe. A reversão acontece
  * aqui, depois da resposta, antes de gravar.
  */
-async function gerarTitulo({ tenant, perguntaSegura, escopoSeguro, dicionario, locale, usageOut, logger }) {
+async function gerarTitulo({ tenant, perguntaSegura, escopoSeguro, dicionario, locale, usageOut, geracoesOut = null, logger }) {
   if (!tituloGerado()) return null;
   try {
     const tpl = promptRegistry.load(TITLE_PROMPT_ID, TITLE_PROMPT_VERSION);
@@ -432,9 +436,21 @@ async function gerarTitulo({ tenant, perguntaSegura, escopoSeguro, dicionario, l
       scope: eixos.length ? eixos.map((n) => n.name).join(' · ') : 'whole environment',
       question: perguntaSegura, locale,
     });
-    const r = await orchestrate({
-      tenant, operation: TITLE_OPERATION, input, system, cds, logger,
-    });
+    // A chamada entra na lista de gerações do turno — inclusive quando falha ou é
+    // filtrada. Portão (teto, capacidade desligada) não chama o modelo e não entra.
+    const item = { operation: TITLE_OPERATION, promptId: TITLE_PROMPT_ID, promptVersion: TITLE_PROMPT_VERSION };
+    const t0 = Date.now();
+    let r;
+    try {
+      r = await orchestrate({
+        tenant, operation: TITLE_OPERATION, input, system, cds, logger,
+      });
+    } catch (e) {
+      const desfecho = desfechoDaChamada(e);
+      if (geracoesOut && desfecho) geracoesOut.push(geracao({ ...item, erro: e, outcome: desfecho, durationMs: Date.now() - t0 }));
+      throw e;   // o catch abaixo cai no título de fallback, como sempre
+    }
+    if (geracoesOut) geracoesOut.push(geracao({ ...item, r, outcome: 'OK', durationMs: Date.now() - t0 }));
     usageOut.promptTokens += r.usage.promptTokens;
     usageOut.completionTokens += r.usage.completionTokens;
     // Higiene: o modelo tende a devolver `"Título."`. A regra está no prompt
@@ -491,7 +507,7 @@ function resumoDeterministico({ titulo, escopoTexto, linhas, locale }) {
  * escopo já pseudonimizados; a reversão acontece aqui, depois da resposta, com
  * o dicionário do preparo — e o texto revertido é o que a tela mostra.
  */
-async function gerarResumoDeBifurcacao({ tenant, transcriptSeguro, escopoSeguro, dicionario, locale, usageOut, logger }) {
+async function gerarResumoDeBifurcacao({ tenant, transcriptSeguro, escopoSeguro, dicionario, locale, usageOut, geracoesOut = null, logger }) {
   if (!resumoGerado()) return null;
   try {
     const tpl = promptRegistry.load(BRANCH_PROMPT_ID, BRANCH_PROMPT_VERSION);
@@ -503,9 +519,21 @@ async function gerarResumoDeBifurcacao({ tenant, transcriptSeguro, escopoSeguro,
       scope: eixos.length ? eixos.map((n) => n.name).join(' · ') : 'whole environment',
       transcript: transcriptSeguro, locale,
     });
-    const r = await orchestrate({
-      tenant, operation: BRANCH_OPERATION, input, system, cds, logger,
-    });
+    // No molde do título: a chamada entra na lista de gerações do preparo, inclusive
+    // quando falha; portão não chama o modelo e não entra.
+    const item = { operation: BRANCH_OPERATION, promptId: BRANCH_PROMPT_ID, promptVersion: BRANCH_PROMPT_VERSION };
+    const t0 = Date.now();
+    let r;
+    try {
+      r = await orchestrate({
+        tenant, operation: BRANCH_OPERATION, input, system, cds, logger,
+      });
+    } catch (e) {
+      const desfecho = desfechoDaChamada(e);
+      if (geracoesOut && desfecho) geracoesOut.push(geracao({ ...item, erro: e, outcome: desfecho, durationMs: Date.now() - t0 }));
+      throw e;   // o catch abaixo cai no trecho literal, como sempre
+    }
+    if (geracoesOut) geracoesOut.push(geracao({ ...item, r, outcome: 'OK', durationMs: Date.now() - t0 }));
     usageOut.promptTokens += r.usage.promptTokens;
     usageOut.completionTokens += r.usage.completionTokens;
     const limpo = reverterPseudonimos(r.content, dicionario)
@@ -657,6 +685,14 @@ function estatisticasDe(conversa, traces) {
 }
 
 /**
+ * Chave de cache da explicação: a evidência E o modelo que a explicou
+ * (ai-capabilities §6.2.4). Troca de modelo é snapshot novo, e o cache nunca serve
+ * texto de outro modelo. Pela função canônica de hash da camada
+ * (`context-builder.js`), a mesma do `contextHash`.
+ */
+function chaveDeCache(contextHash, modelo) { return hashOf({ contextHash, model: modelo }); }
+
+/**
  * Internos expostos para teste DIRETO — a classificação do content filter, a
  * separação/validação das âncoras, o parse com degradação, a redação da
  * evidência e a montagem do resultado são regras próprias desta camada, e teste
@@ -665,7 +701,7 @@ function estatisticasDe(conversa, traces) {
 const _testables = Object.freeze({
   foiFiltrado, separarAncoras, CONTENT_FILTER_MARKERS, respostaDe,
   tituloDe, CHAT_INPUT_MAX_CHARS, CHAT_HISTORY_MAX_TURNS, FOLLOW_UPS_MAX,
-  FOLLOW_UP_MAX_CHARS, BRANCH_CONTEXT_MAX_CHARS, parseRespostaChat,
+  FOLLOW_UP_MAX_CHARS, BRANCH_CONTEXT_MAX_CHARS, parseRespostaChat, chaveDeCache,
 });
 
 module.exports = cds.service.impl(function () {
@@ -673,6 +709,24 @@ module.exports = cds.service.impl(function () {
 
   /** Identidade do turno — a mesma que grava `createdBy` e a que a guarda compara. */
   const idDe = (req) => (req.user && req.user.id) || 'anonymous';
+
+  /**
+   * Grava uma linha que NÃO disputa a chave de cache: `cacheKey` = o próprio ID.
+   * É a linha de falha (PLAN_CTX_IA_ADOCAO_GOLDEN_PATH §3.6, regras 1 a 3) e a do
+   * preparo de bifurcação. Roda em transação curta PRÓPRIA, depois da chamada ao
+   * modelo; se a gravação falhar, loga e quem chamou segue com o próprio desfecho
+   * — a linha é registro, e nunca troca o erro que o usuário vai ver.
+   */
+  const gravarLinhaForaDoCache = async (tenant, linha) => {
+    const ID = cds.utils.uuid();
+    try {
+      await cds.tx({ tenant }, (db) => db.run(INSERT.into(ENT_TRACES).entries({
+        ...linha, ID, cacheKey: ID, createdAt: new Date().toISOString(),
+      })));
+    } catch (e) {
+      LOG.warn?.(`[ai] linha de ${linha.operation} (${linha.outcome}) não gravada: ${e && e.message}`);
+    }
+  };
 
   /** `Admin`/`TenantAdmin`: MANTÊM a conversa de outro. Ler e continuar são do dono. */
   const podeAuditar = (req) => PAPEIS_DE_AUDITORIA.some(
@@ -751,27 +805,13 @@ module.exports = cds.service.impl(function () {
   // livre que pode citar pessoas, incidentes e nomes. A UI esconder não conta:
   // a projeção é OData e responde a qualquer `$filter` que o cliente montar.
   //
-  // ── POR QUE NEM O AUDITOR PASSA AQUI (diretriz do operador, 2026-09-08) ────
-  // Até esta data os três handlers abriam exceção para `Admin`/`TenantAdmin`,
-  // sob o princípio "auditar é ler". O princípio continua válido — o que mudou é
-  // ONDE ele vive. Este serviço é o do COPILOTO: um usuário conversando sobre o
-  // próprio recorte. Auditoria é outra tela, com outro propósito, e vai ter a
-  // PORTA PRÓPRIA dela (uma projeção de auditoria, restrita aos papéis de
-  // auditoria) — decisão registrada para quando o app nascer.
-  //
-  // O efeito medido da exceção anterior: a lista do `ctx-copilot` mostrava, ao
-  // TenantAdmin, as conversas dos colegas misturadas às dele. Ninguém decidiu
-  // isso para aquela tela — ela pede a coleção sem filtro e recebia o que o
-  // papel permitisse. Um app herdava visibilidade de auditoria por acidente do
-  // papel de quem o abriu, sem pedi-la em lugar nenhum.
-  //
-  // O default passa a ser RESTRITIVO: quem quiser a visão de auditoria tem de
-  // pedi-la por uma porta que diga isso no nome. Uma tela nova nasce vendo só o
-  // que é do usuário, e precisa de um ato deliberado para ver mais.
-  //
-  // O call site correspondente vive no handler de `chat`, que recusa continuar
-  // conversa de outro dono com `ai_conversation_forbidden` — ler e continuar são
-  // duas portas, e fechar só uma deixa a outra aberta.
+  // Leitura é do DONO para todo papel, inclusive `Admin`/`TenantAdmin`: este
+  // serviço é o do copiloto. Auditoria de conversas alheias é outra porta —
+  // projeção própria, papel próprio, sem este filtro — e nasce com o app que a
+  // consome (contrato em docs/api/07_IA_Copiloto.md §4). O call site irmão vive
+  // no handler de `chat`, que recusa continuar conversa de outro dono com
+  // `ai_conversation_forbidden`: ler e continuar são duas portas, e fechar só
+  // uma deixa a outra aberta.
 
   this.before('READ', 'AiConversations', (req) => {
     req.query.where({ createdBy: idDe(req) });
@@ -798,6 +838,9 @@ module.exports = cds.service.impl(function () {
   // ══ explainFinding (IA-F1) ════════════════════════════════════════════════
 
   this.on('explainFinding', async (req) => {
+    // Desligada, a capacidade não serve nem o cache: o ato existe para parar o que
+    // ela mostra (ai-capabilities §8.4). Antes de qualquer leitura.
+    if (capacidadeDesligada('EXPLICAR_ACHADO')) return req.reject(asError(aiCapabilityDisabled('EXPLICAR_ACHADO')));
     const findingId = req.data.finding;
     const tenant = req.tenant;
     const locale = resolveLocale(req.locale);
@@ -809,15 +852,17 @@ module.exports = cds.service.impl(function () {
       if (!encontrado) return {};
       // 2. cache: o trace É o cache (ADR-0011 r.6)
       //
-      // A chave da CONSULTA continua sendo a tupla semântica, sem `cacheKey`, e
-      // isso não é esquecimento: nesta superfície `cacheKey` É o `contextHash`
-      // (ver o INSERT adiante), então os dois predicados selecionam exatamente o
-      // mesmo conjunto entre as linhas que este handler grava — e o de 5 campos
-      // ainda alcança os traces gravados ANTES da coluna existir, que de outro
-      // modo virariam miss e uma geração paga por achado já explicado.
+      // A chave leva o MODELO: `cacheKey` é o hash da evidência com a identidade
+      // `modelo@versão` (ai-capabilities §6.2.4), e entra na consulta. Troca de
+      // modelo é snapshot novo, e o cache nunca serve texto de outro modelo. Linha
+      // gravada sem ele — `cacheKey` igual ao `contextHash`, ou nulo, antes da
+      // coluna — é miss UMA vez, por desenho: a explicação regenera sob demanda
+      // e passa a valer a chave nova (PLAN_CTX_IA_ADOCAO_GOLDEN_PATH §3.6, regra 5).
       const chave = {
         finding_ID: findingId, promptId: PROMPT_ID, promptVersion: PROMPT_VERSION,
-        contextHash: encontrado.contextHash, locale,
+        contextHash: encontrado.contextHash,
+        cacheKey: chaveDeCache(encontrado.contextHash, identidadeDoModelo(policyOf(OPERATION))),
+        locale,
       };
       // O cache serve QUALQUER desfecho persistido, não só o feliz. Aceitar só
       // `OK` parecia conservador e era o oposto: a linha FILTERED já ocupa a
@@ -852,13 +897,30 @@ module.exports = cds.service.impl(function () {
     // 4. geração FORA de transação — teto, metering e RG são da IA-F0, e cada
     // um deles abre a própria tx curta lá dentro (PLAN §4.2).
     const t0 = Date.now();
+    const doPrompt = { operation: OPERATION, promptId: PROMPT_ID, promptVersion: PROMPT_VERSION };
     let r;
+    let erro = null;
     let outcome = 'OK';
     try {
       r = await orchestrate({ tenant, operation: OPERATION, input, system, cds, logger: LOG });
     } catch (e) {
+      // FALHA deixa linha (ai-capabilities §2.7.1): chamada tentada que não
+      // devolveu resposta utilizável. Fora do cache (`cacheKey` = ID), então o
+      // clique seguinte gera de novo em vez de servir a falha. O erro sobe igual.
+      if (desfechoDaChamada(e) === 'FAILED') {
+        const item = geracao({ ...doPrompt, erro: e, outcome: 'FAILED', durationMs: Date.now() - t0 });
+        await gravarLinhaForaDoCache(tenant, {
+          finding_ID: findingId, ...doPrompt, model: item.model,
+          contextHash, maskingProfile, locale, outcome: 'FAILED',
+          output: null, anchors: '[]',
+          promptTokens: item.promptTokens, completionTokens: item.completionTokens,
+          durationMs: item.durationMs, truncated: false, createdBy: idDe(req),
+          generations: JSON.stringify([item]),
+        });
+      }
       if (!foiFiltrado(e)) throw e;   // budget/transporte sobem intactos
       outcome = 'FILTERED';
+      erro = e;
     }
     const durationMs = Date.now() - t0;
 
@@ -866,14 +928,13 @@ module.exports = cds.service.impl(function () {
     const trace = {
       finding_ID: findingId, operation: OPERATION,
       promptId: PROMPT_ID, promptVersion: PROMPT_VERSION,
-      model: outcome === 'OK' ? r.model : policyOf(OPERATION).model_name,
-      // `cacheKey` = o próprio `contextHash`: esta superfície É o regime de cache,
-      // e é essa igualdade que mantém a chave EFETIVA idêntica à de antes da
-      // coluna — dois cliques simultâneos no mesmo achado continuam chegando à
-      // UNIQUE com a mesma tupla, e o perdedor relê o vencedor logo abaixo. (O
-      // chat grava aqui o ID do próprio trace e por isso nunca disputa a chave;
-      // o porquê inteiro está em `db/schema.cds`, no campo.)
-      contextHash, cacheKey: contextHash, maskingProfile, locale, outcome,
+      model: outcome === 'OK' ? r.model : identidadeDoModelo(policyOf(OPERATION)),
+      // `cacheKey` = o hash da evidência com a identidade do modelo — a MESMA da
+      // consulta acima. Dois cliques simultâneos no mesmo achado chegam à UNIQUE
+      // com a mesma tupla, e o perdedor relê o vencedor logo abaixo. (O chat grava
+      // aqui o ID do próprio trace e por isso nunca disputa a chave; o porquê
+      // inteiro está em `db/schema.cds`, no campo.)
+      contextHash, cacheKey: chave.cacheKey, maskingProfile, locale, outcome,
       output: content,
       anchors: JSON.stringify(anchors),
       promptTokens: outcome === 'OK' ? r.usage.promptTokens : 0,
@@ -882,6 +943,7 @@ module.exports = cds.service.impl(function () {
       truncated: outcome === 'OK' ? !!r.truncated : false,
       createdBy: idDe(req),
       createdAt: new Date().toISOString(),
+      generations: JSON.stringify([geracao({ ...doPrompt, r: outcome === 'OK' ? r : null, erro, outcome, durationMs })]),
     };
 
     // 5. persistência do trace em tx CURTA própria — inclusive no bloqueio.
@@ -908,6 +970,8 @@ module.exports = cds.service.impl(function () {
   // ══ chat (IA-F1c) ═════════════════════════════════════════════════════════
 
   this.on('chat', async (req) => {
+    // Antes até do replay de turno: desligada, a conversa não devolve nem o que já gerou.
+    if (capacidadeDesligada('CONVERSA_DE_RECORTE')) return req.reject(asError(aiCapabilityDisabled('CONVERSA_DE_RECORTE')));
     const tenant = req.tenant;
     const locale = resolveLocale(req.locale);
     const dono = idDe(req);
@@ -1028,9 +1092,14 @@ module.exports = cds.service.impl(function () {
     //
     // Só no 1º turno: a conversa já existente tem título, e regerá-lo cobraria
     // o cliente por conversa em vez de por criação.
+    // As GERAÇÕES do turno, uma por chamada ao modelo — planos, título e resposta
+    // —, que a linha do turno lista em `generations` (ai-capabilities §2.7.1). O
+    // título e o planejador empurram as suas; a resposta entra na hora de gravar.
+    const geracoesDoTurno = [];
     const usoDoTitulo = { promptTokens: 0, completionTokens: 0 };
     const pTitulo = estado.conversa ? Promise.resolve(null) : gerarTitulo({
-      tenant, perguntaSegura, escopoSeguro, dicionario, locale, usageOut: usoDoTitulo, logger: LOG,
+      tenant, perguntaSegura, escopoSeguro, dicionario, locale, usageOut: usoDoTitulo,
+      geracoesOut: geracoesDoTurno, logger: LOG,
     });
 
     // ── planner FORA de transação (chamada HTTP paga) ──────────────────────
@@ -1045,7 +1114,8 @@ module.exports = cds.service.impl(function () {
     const planejar = async () => {
       const uso = { promptTokens: 0, completionTokens: 0 };
       const bruto = await planAnalysis({
-        tenant, question: perguntaSegura, scopeNames: escopoSeguro, cds, usageOut: uso, logger: LOG,
+        tenant, question: perguntaSegura, scopeNames: escopoSeguro, cds, usageOut: uso,
+        geracoesOut: geracoesDoTurno, logger: LOG,
       });
       usoDoPlano.promptTokens += uso.promptTokens;
       usoDoPlano.completionTokens += uso.completionTokens;
@@ -1148,20 +1218,82 @@ module.exports = cds.service.impl(function () {
       context: JSON.stringify(evidencia, null, 1), inherited: heranca, question: perguntaSegura, locale,
     });
 
+    // O QUE FOI ANALISADO É O QUE O EXECUTOR RODOU. `context.analysis` é o
+    // bloco que o `buildScopedContext` publica descrevendo o recorte que DE FATO
+    // virou CQN: a janela já resolvida em `from`/`to`, os filtros que
+    // sobreviveram à allowlist do executor, as dimensões realmente agregáveis, o
+    // limite de exemplos que valeu. O spec do planner descreve o que foi PEDIDO
+    // — e as duas coisas divergem por construção, porque o executor descarta o
+    // que não sabe executar.
+    //
+    // Persistir o pedido fazia a trilha de auditoria E os chips da tela (que
+    // leem este mesmo objeto pelo `ChatResult.plan`) AFIRMAREM um recorte que
+    // nunca virou consulta — responder com convicção a uma pergunta diferente da
+    // que foi feita, que é o defeito que este produto inteiro existe para
+    // evitar. ADR-0038 r.6: "a auditoria mostra o que FOI analisado, não o que o
+    // modelo quis". Tela e trace passam a falar do mesmo objeto: divergir deixa
+    // de ser possível.
+    // Pela FRONTEIRA NOMEADA (A135). Espalhar `context.analysis` por conta
+    // própria deixava `analysisFallback` de fora: a resposta que veio de um
+    // plano DEGRADADO ficava indistinguível da que veio do plano completo,
+    // tanto no `AiTraces.plan` quanto no `ChatResult.plan`. O builder já
+    // publica o marcador; o que faltava era alguém lê-lo por onde ele sai.
+    //
+    // Montado AQUI, antes da resposta, porque é o mesmo `plan` na linha do turno
+    // e na linha de falha da resposta — ele só depende do que o executor rodou.
+    const analiseExecutada = executedPlan(preparo.context);
+    const planGravado = JSON.stringify({
+      // Sem o bloco do executor não há recorte a afirmar, e o que se grava é
+      // só a reprodutibilidade — NUNCA o spec do planner de volta: um plano
+      // que ninguém executou é pior que plano nenhum, porque parece uma
+      // medição.
+      ...(analiseExecutada && typeof analiseExecutada === 'object' ? analiseExecutada : {}),
+      // Plano persistido sozinho não reproduz análise nenhuma (os dados
+      // evoluem entre turnos): o trio plano + instante + `contextHash` (a
+      // impressão digital da evidência RESULTANTE) é o que a auditoria precisa
+      // (ADR-0038, consequências). `asOf` é o MESMO `t0` que ancorou as
+      // janelas — dois relógios contariam duas histórias.
+      asOf: new Date(t0).toISOString(),
+      plannerModel: policyOf(PLAN_OPERATION).model_name,
+    });
+
+    const daResposta = { operation: CHAT_OPERATION, promptId: CHAT_PROMPT_ID, promptVersion: CHAT_PROMPT_VERSION };
+    const tResposta = Date.now();
     let r;
+    let erroDaResposta = null;
     let outcome = 'OK';
     try {
       r = await orchestrate({
         tenant, operation: CHAT_OPERATION, input, system, history: historicoSeguro, cds, logger: LOG,
       });
     } catch (e) {
+      // FALHA da resposta deixa a linha do turno (ai-capabilities §2.7.1): o plano
+      // e o título já foram pagos, e a linha diz isso. Fora do cache (`cacheKey` =
+      // ID); conversa só quando ela já existe — a nova nasce na tx2, que não chega
+      // a rodar. Nenhuma mensagem é gravada, e o erro sobe igual.
+      if (desfechoDaChamada(e) === 'FAILED') {
+        await pTitulo;   // nunca rejeita: o título entra na lista da linha
+        const item = geracao({ ...daResposta, erro: e, outcome: 'FAILED', durationMs: Date.now() - tResposta });
+        await gravarLinhaForaDoCache(tenant, {
+          conversation_ID: conversaNova ? null : conversa.ID,
+          ...daResposta, model: item.model,
+          contextHash: preparo.contextHash, maskingProfile, locale, outcome: 'FAILED',
+          output: null, anchors: '[]', plan: planGravado, plannerOutcome,
+          promptTokens: usoDoPlano.promptTokens + usoDoTitulo.promptTokens + item.promptTokens,
+          completionTokens: usoDoPlano.completionTokens + usoDoTitulo.completionTokens + item.completionTokens,
+          durationMs: Date.now() - t0, truncated: false, createdBy: dono,
+          generations: JSON.stringify([...geracoesDoTurno, item]),
+        });
+      }
       // Mesmo regime da IA-F1: budget/transporte sobem intactos; filtro é
       // DESFECHO e viaja no resultado. Cobre também o bloqueio que tenha
       // ocorrido no planner: `planAnalysis` nunca propaga, mas a mesma pergunta
       // reprovada lá reprova aqui, e é aqui que o desfecho vira `FILTERED`.
       if (!foiFiltrado(e)) throw e;
       outcome = 'FILTERED';
+      erroDaResposta = e;
     }
+    const duracaoDaResposta = Date.now() - tResposta;
     const durationMs = Date.now() - t0;
 
     // ── parse com degradação + conferência das âncoras ────────────────────
@@ -1189,33 +1321,12 @@ module.exports = cds.service.impl(function () {
     const titulo = tituloGeradoDoTurno || tituloDe(pergunta);
     if (conversaNova) conversa.title = titulo;
 
-    // O QUE FOI ANALISADO É O QUE O EXECUTOR RODOU. `context.analysis` é o
-    // bloco que o `buildScopedContext` publica descrevendo o recorte que DE FATO
-    // virou CQN: a janela já resolvida em `from`/`to`, os filtros que
-    // sobreviveram à allowlist do executor, as dimensões realmente agregáveis, o
-    // limite de exemplos que valeu. O spec do planner descreve o que foi PEDIDO
-    // — e as duas coisas divergem por construção, porque o executor descarta o
-    // que não sabe executar.
-    //
-    // Persistir o pedido fazia a trilha de auditoria E os chips da tela (que
-    // leem este mesmo objeto pelo `ChatResult.plan`) AFIRMAREM um recorte que
-    // nunca virou consulta — responder com convicção a uma pergunta diferente da
-    // que foi feita, que é o defeito que este produto inteiro existe para
-    // evitar. ADR-0038 r.6: "a auditoria mostra o que FOI analisado, não o que o
-    // modelo quis". Tela e trace passam a falar do mesmo objeto: divergir deixa
-    // de ser possível.
-    // Pela FRONTEIRA NOMEADA (A135). Espalhar `context.analysis` por conta
-    // própria deixava `analysisFallback` de fora: a resposta que veio de um
-    // plano DEGRADADO ficava indistinguível da que veio do plano completo,
-    // tanto no `AiTraces.plan` quanto no `ChatResult.plan`. O builder já
-    // publica o marcador; o que faltava era alguém lê-lo por onde ele sai.
-    const analiseExecutada = executedPlan(preparo.context);
     const traceDoTurno = {
       ID: traceId,
       conversation_ID: conversa.ID,
       operation: CHAT_OPERATION,
       promptId: CHAT_PROMPT_ID, promptVersion: CHAT_PROMPT_VERSION,
-      model: outcome === 'OK' ? r.model : policyOf(CHAT_OPERATION).model_name,
+      model: outcome === 'OK' ? r.model : identidadeDoModelo(policyOf(CHAT_OPERATION)),
       contextHash: preparo.contextHash,
       // A IDENTIDADE DA PRÓPRIA LINHA como chave de cache = "não disputo a chave".
       // Diálogo não cacheia (a janela de histórico muda a cada turno), e a vista
@@ -1229,20 +1340,7 @@ module.exports = cds.service.impl(function () {
       maskingProfile, locale, outcome,
       output: outcome === 'OK' ? bruta.answer : null,
       anchors: JSON.stringify(ancoras),
-      plan: JSON.stringify({
-        // Sem o bloco do executor não há recorte a afirmar, e o que se grava é
-        // só a reprodutibilidade — NUNCA o spec do planner de volta: um plano
-        // que ninguém executou é pior que plano nenhum, porque parece uma
-        // medição.
-        ...(analiseExecutada && typeof analiseExecutada === 'object' ? analiseExecutada : {}),
-        // Plano persistido sozinho não reproduz análise nenhuma (os dados
-        // evoluem entre turnos): o trio plano + instante + `contextHash` (a
-        // impressão digital da evidência RESULTANTE) é o que a auditoria precisa
-        // (ADR-0038, consequências). `asOf` é o MESMO `t0` que ancorou as
-        // janelas — dois relógios contariam duas histórias.
-        asOf: new Date(t0).toISOString(),
-        plannerModel: policyOf(PLAN_OPERATION).model_name,
-      }),
+      plan: planGravado,
       plannerOutcome,
       // TOTAIS DO TURNO: planner (inclusive retentativa) + resposta + título.
       // `durationMs` já mede o turno inteiro
@@ -1264,6 +1362,12 @@ module.exports = cds.service.impl(function () {
       durationMs,
       truncated: outcome === 'OK' ? !!r.truncated : false,
       createdBy: dono, createdAt: agora,
+      // Como cada parte do turno foi produzida: o par de prompt, a identidade do
+      // modelo, o consumo e o desfecho de CADA chamada — é o que a versão do prompt
+      // do plano e do título precisava para ficar registrada (ai-capabilities §2.7.1).
+      generations: JSON.stringify([...geracoesDoTurno, geracao({
+        ...daResposta, r: outcome === 'OK' ? r : null, erro: erroDaResposta, outcome, durationMs: duracaoDaResposta,
+      })]),
     };
 
     const turnsEsperado = Number(conversa.turns) || 0;
@@ -1337,12 +1441,11 @@ module.exports = cds.service.impl(function () {
       // DIAGNÓSTICO DO DRIVER, montado uma vez: é ele que nomeia a constraint /
       // o índice que colidiu — e, no HANA, traz até o valor da chave. Sem isto
       // no log, uma colisão que este bloco não sabe classificar chega ao suporte
-      // como um 409 genérico e não sobra pista nenhuma de qual chave caiu. Foi
-      // literalmente o que faltou quando a UNIQUE `cache` de `AiTraces` passou a
-      // derrubar o 2º turno da mesma pergunta: dias de caça a uma concorrência
-      // que nunca existiu. O `message` do driver NÃO vai ao cliente (fica no log
-      // do servidor) e não carrega texto do usuário — só nomes de índice, ids de
-      // prompt e hash.
+      // como um 409 genérico e não sobra pista nenhuma de qual chave caiu — e
+      // uma colisão da UNIQUE `cache` de `AiTraces` é indistinguível de
+      // concorrência sem o nome do índice. O `message` do driver NÃO vai ao
+      // cliente (fica no log do servidor) e não carrega texto do usuário — só
+      // nomes de índice, ids de prompt e hash.
       const diagnostico = {
         code: e && e.code,
         errcode: e && e.errcode,
@@ -1446,6 +1549,7 @@ module.exports = cds.service.impl(function () {
   // evidência entra no prompt.
 
   this.on('composeNarrative', async (req) => {
+    if (capacidadeDesligada('NARRATIVA_DE_EVIDENCIA')) return req.reject(asError(aiCapabilityDisabled('NARRATIVA_DE_EVIDENCIA')));
     const bruto = req.data.depth;
     const depth = String(bruto ?? '').trim().toUpperCase();
     if (!Object.prototype.hasOwnProperty.call(PROFUNDIDADES, depth)) {
@@ -1501,11 +1605,12 @@ module.exports = cds.service.impl(function () {
         return { erro: aiConversationForbidden(String(conversationId)) };
       }
       // COLUNAS NOMEADAS, nunca `*`: `output` é LargeString e somar tokens não
-      // pode arrastar o texto de cada turno para o cliente
-      // (DT-CTX-AI-LEITURA-SEM-TETO-01 — a aba Desempenho é agregado, não lista).
+      // pode arrastar o texto de cada turno para o cliente — a aba Desempenho é
+      // agregado, não lista. Só TURNOS CONCLUÍDOS: a linha de falha da resposta e
+      // a do preparo de bifurcação também levam a conversa, e não são turnos.
       const traces = await db.run(SELECT.from(ENT_TRACES)
         .columns('promptTokens', 'completionTokens', 'durationMs', 'outcome', 'truncated')
-        .where({ conversation_ID: conversationId }));
+        .where({ conversation_ID: conversationId, operation: CHAT_OPERATION, outcome: { in: ['OK', 'FILTERED'] } }));
       return { conversa, traces: traces || [] };
     });
     if (lido.erro) return req.reject(asError(lido.erro));
@@ -1539,13 +1644,17 @@ module.exports = cds.service.impl(function () {
    * conversa de origem (dono apenas, como continuar), pseudonimiza os últimos
    * turnos com um dicionário PRÓPRIO do preparo, pede o resumo ao modelo e o
    * devolve revertido — é o texto que a tela exibe e que o primeiro `chat` da
-   * conversa nova recebe de volta em `branchContext`. Nada é gravado aqui.
+   * conversa nova recebe de volta em `branchContext`.
    *
    * Falha do modelo, flag desligada ou transcript vazio caem no trecho literal
-   * (`generated: false`). O custo da geração entra no metering pela operação
-   * `copilot.branch`; sem turno, não há trace onde somá-lo.
+   * (`generated: false`). Quando o preparo CHAMOU o modelo, grava a linha
+   * `copilot.branch` do registro de geração (ai-capabilities §2.7.1) — com a
+   * conversa de origem, fora do cache, sem conversa nova e sem mensagem; flag
+   * desligada ou transcript vazio não chamam e não gravam. O custo entra também
+   * no metering pela operação `copilot.branch`.
    */
   this.on('prepareBranch', async (req) => {
+    if (capacidadeDesligada('CONVERSA_DE_RECORTE')) return req.reject(asError(aiCapabilityDisabled('CONVERSA_DE_RECORTE')));
     const tenant = req.tenant;
     const locale = resolveLocale(req.locale);
     const dono = idDe(req);
@@ -1579,11 +1688,27 @@ module.exports = cds.service.impl(function () {
       .join('\n');
     const escopoSeguro = redigirNomesDoEscopo(estado.names, { tenant, dicionario });
     const uso = { promptTokens: 0, completionTokens: 0 };
+    const geracoesDoPreparo = [];
     const gerado = transcriptSeguro
       ? await gerarResumoDeBifurcacao({
-        tenant, transcriptSeguro, escopoSeguro, dicionario, locale, usageOut: uso, logger: LOG,
+        tenant, transcriptSeguro, escopoSeguro, dicionario, locale, usageOut: uso,
+        geracoesOut: geracoesDoPreparo, logger: LOG,
       })
       : null;
+    if (geracoesDoPreparo.length) {
+      const [item] = geracoesDoPreparo;
+      await gravarLinhaForaDoCache(tenant, {
+        conversation_ID: estado.conversa.ID,
+        operation: BRANCH_OPERATION, promptId: BRANCH_PROMPT_ID, promptVersion: BRANCH_PROMPT_VERSION,
+        model: item.model,
+        contextHash: hashOf({ linhas: estado.linhas, escopo: estado.escopo }),
+        maskingProfile: MASKING_PROFILE, locale, outcome: item.outcome,
+        output: gerado, anchors: '[]',
+        promptTokens: item.promptTokens, completionTokens: item.completionTokens,
+        durationMs: item.durationMs, truncated: item.finishReason === 'length', createdBy: dono,
+        generations: JSON.stringify(geracoesDoPreparo),
+      });
+    }
 
     const nomesReais = ['system', 'source', 'matrix']
       .map((d) => estado.names && estado.names[d] && estado.names[d].name)

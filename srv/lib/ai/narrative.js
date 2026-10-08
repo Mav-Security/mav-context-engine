@@ -57,8 +57,10 @@ const { hashOf } = require('./context-builder');
 const { redigirEvidencia } = require('./evidence-redaction');
 const promptRegistry = require('./prompt-registry');
 const { extrairJson } = require('./json-response');
-const { orchestrate, httpAiApi, aiDestination, foiFiltrado } = require('./orchestration');
-const { policyOf } = require('./model-policy');
+const {
+  orchestrate, httpAiApi, aiDestination, foiFiltrado, desfechoDaChamada, geracao,
+} = require('./orchestration');
+const { policyOf, identidadeDoModelo } = require('./model-policy');
 const grounding = require('./grounding');
 const { readPositiveIntEnv, readBoolEnv } = require('../destinations');
 const { asError, aiScopeNotFound, isUniqueViolation } = require('../errors');
@@ -308,6 +310,9 @@ async function composeNarrative({
     period: { from: diaUtc(period && period.windowFrom), to: diaUtc(period && period.windowTo) },
     depth: operation,
     locale,
+    // O modelo entra ao lado do acervo (ai-capabilities §6.2.4): troca de modelo é
+    // snapshot novo, e a narrativa de outro modelo nunca volta do cache.
+    model: identidadeDoModelo(policyOf(operation)),
     libraryVersion,
     libraryHash: (acervo && acervo.hash) || null,
     grounded,
@@ -346,7 +351,9 @@ async function composeNarrative({
   const renderizado = promptRegistry.render(tpl.user, { context: JSON.stringify(evidencia, null, 1), depth, locale });
   const input = grounded ? renderizado : grounding.semFundamentacao(renderizado);
   const t0 = Date.now();
+  const doPrompt = { operation, promptId: PROMPT_ID, promptVersion: PROMPT_VERSION };
   let r;
+  let erro = null;
   let outcome = 'OK';
   try {
     r = await orchestrate({
@@ -356,8 +363,33 @@ async function composeNarrative({
         : {}),
     });
   } catch (e) {
+    // FALHA deixa linha (ai-capabilities §2.7.1), fora do cache — `cacheKey` é o
+    // ID da própria linha, e o pedido seguinte gera de novo. Transação curta
+    // própria, depois da chamada; se a gravação falhar, loga e o erro sobe igual.
+    if (desfechoDaChamada(e) === 'FAILED') {
+      const item = geracao({ ...doPrompt, erro: e, outcome: 'FAILED', durationMs: Date.now() - t0 });
+      const ID = cds.utils.uuid();
+      try {
+        await cdsDoTenant.tx({ tenant }, (db) => db.run(INSERT.into(ENT_TRACES).entries({
+          ID, finding_ID: null, conversation_ID: null, ...doPrompt, model: item.model,
+          contextHash: hash, cacheKey: ID, maskingProfile, locale, outcome: 'FAILED',
+          output: null,
+          anchors: JSON.stringify({
+            anchorIds: [], citationIds: [], dropped: { anchors: 0, citations: 0, sections: 0 },
+            grounded, citationsVerified: false, libraryVersion, retrievedChunks: null,
+          }),
+          plan: JSON.stringify({ ...(executedPlan(contexto) || {}), asOf, contextHash: hash }),
+          promptTokens: item.promptTokens, completionTokens: item.completionTokens,
+          durationMs: item.durationMs, truncated: false, createdBy: userId,
+          createdAt: new Date().toISOString(), generations: JSON.stringify([item]),
+        })));
+      } catch (ge) {
+        logger.warn?.(`[narrative] linha de falha não gravada: ${ge && ge.message}`);
+      }
+    }
     if (!foiFiltrado(e)) throw e;   // teto e transporte sobem intactos
     outcome = 'FILTERED';
+    erro = e;
   }
   const durationMs = Date.now() - t0;
 
@@ -418,7 +450,7 @@ async function composeNarrative({
   const trace = {
     finding_ID: null, conversation_ID: null, operation,
     promptId: PROMPT_ID, promptVersion: PROMPT_VERSION,
-    model: outcome === 'OK' ? r.model : policyOf(operation).model_name,
+    model: outcome === 'OK' ? r.model : identidadeDoModelo(policyOf(operation)),
     contextHash: hash, cacheKey: hash, maskingProfile, locale, outcome,
     output: outcome === 'OK' ? JSON.stringify({ summary, sections }) : null,
     anchors: JSON.stringify(marcas),
@@ -429,6 +461,7 @@ async function composeNarrative({
     truncated: outcome === 'OK' ? !!r.truncated : false,
     createdBy: userId,
     createdAt: asOf,
+    generations: JSON.stringify([geracao({ ...doPrompt, r: outcome === 'OK' ? r : null, erro, outcome, durationMs })]),
   };
 
   // 10. trace em tx CURTA. Dois pedidos simultâneos do mesmo recorte colidem na

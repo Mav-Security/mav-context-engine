@@ -229,6 +229,10 @@
             "nullable": true,
             "type": "string"
           },
+          "generations": {
+            "nullable": true,
+            "type": "string"
+          },
           "locale": {
             "maxLength": 5,
             "type": "string"
@@ -1177,6 +1181,8 @@
                   "plan desc",
                   "plannerOutcome",
                   "plannerOutcome desc",
+                  "generations",
+                  "generations desc",
                   "promptTokens",
                   "promptTokens desc",
                   "completionTokens",
@@ -1222,6 +1228,7 @@
                   "anchors",
                   "plan",
                   "plannerOutcome",
+                  "generations",
                   "promptTokens",
                   "completionTokens",
                   "durationMs",
@@ -1296,6 +1303,7 @@
                   "anchors",
                   "plan",
                   "plannerOutcome",
+                  "generations",
                   "promptTokens",
                   "completionTokens",
                   "durationMs",

@@ -42,3 +42,39 @@ annotate db.Events with @PersonalData: {
   actorId    @PersonalData: { FieldSemantics: 'DataSubjectID', IsPotentiallyPersonal };
   normalized @PersonalData: { IsPotentiallyPersonal };
 };
+
+/**
+ * As entidades da IA carregam o titular como identificador, como `Events`: o
+ * produto não tem entidade de pessoa. Conversa e registro de geração são do usuário
+ * que os criou (`createdBy`); a mensagem chega a ele pela conversa (`Other` com a
+ * associação navegável — a forma do README do plugin). Texto livre é potencialmente
+ * pessoal — pergunta de usuário e evidência colada num prompt —, e não sensível: o
+ * produto não pede categoria sensível de dado, e marcar sensível sem ser encheria a
+ * trilha de leitura.
+ *
+ * Efeito medido na trilha: ZERO eventos. O plugin registra leitura só de campo
+ * sensível e modificação só quando o alvo é entidade de um serviço; a IA grava
+ * direto nas entidades do banco. A prova em runtime é a anotação no modelo servido
+ * mais essa medição (TC-IAGP-26 e TC-IAGP-27) — PLAN_CTX_IA_ADOCAO_GOLDEN_PATH §3.8.
+ */
+annotate db.AiConversations with @PersonalData: {
+  DataSubjectRole: 'User',
+  EntitySemantics: 'DataSubject'
+} {
+  createdBy     @PersonalData: { FieldSemantics: 'DataSubjectID' };
+  title         @PersonalData: { IsPotentiallyPersonal };
+  branchContext @PersonalData: { IsPotentiallyPersonal };
+};
+
+annotate db.AiMessages with @PersonalData: { EntitySemantics: 'Other' } {
+  conversation @PersonalData: { FieldSemantics: 'DataSubjectID' };
+  content      @PersonalData: { IsPotentiallyPersonal };
+};
+
+annotate db.AiTraces with @PersonalData: {
+  DataSubjectRole: 'User',
+  EntitySemantics: 'DataSubject'
+} {
+  createdBy @PersonalData: { FieldSemantics: 'DataSubjectID' };
+  output    @PersonalData: { IsPotentiallyPersonal };
+};

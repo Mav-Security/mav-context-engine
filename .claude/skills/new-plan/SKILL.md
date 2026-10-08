@@ -43,7 +43,8 @@ Peça ao operador (ou extraia do pedido) antes de criar qualquer arquivo:
    | `## 7. Checklist` | §3.11 — cada item verificável por grep/comando; gap fechado exige arquivo:linha da guarda **E** do call site |
    | `## 8. Ordem de execução` | §3.12 — só arquivos de código/teste/doc; commit/PR/merge nunca são etapa |
    | `## 9. Frontend — app UI5` | §4 — manter só se a mudança inclui app UI5 (posicionamento, integração, UX com ASCII, roles); senão apagar a seção inteira |
-   | `## 10. Contrato da frente` | Acordo §3 — manter só com coordenação ou executor de fora do time interno; senão apagar a seção inteira |
+   | `## 10. Capacidade de IA` | §4b — manter só se a mudança cria ou altera capacidade de IA (prompt, modelo, parâmetro, operação, contexto, canal); as cinco premissas de adequação vão na seção 0; ficha de capacidade nova nasce com `/new-ai-capability`, ficha de capacidade existente é editada diretamente; senão apagar a seção inteira |
+   | `## 11. Contrato da frente` | Acordo §3 — manter só com coordenação ou executor de fora do time interno; senão apagar a seção inteira |
 
    Seção não aplicável: apagar **declarando a omissão em 1 linha** (ex.: "Sem schema change") — nunca em silêncio (PLAN_GUIDE §3).
 7. **Rodar o grep validador** (PLAN_GUIDE §3.4): para cada entidade citada, `grep -n "entity <Nome>" db/schema.cds`. Zero matches sem a marca **NOVA (criada neste PLAN)** = corrigir o PLAN antes de seguir.
@@ -52,6 +53,7 @@ Peça ao operador (ou extraia do pedido) antes de criar qualquer arquivo:
    - `grep -c "TEMPLATE — PLAN" docs/work/PLAN_<DOMINIO>_<SLUG>.md` → `0` (cabeçalho do template removido).
    - `grep -n "Status:" docs/work/PLAN_<DOMINIO>_<SLUG>.md` → contém `Planejamento`.
    - `grep -niE "\b(commit|push|merge|pull request)\b" docs/work/PLAN_<DOMINIO>_<SLUG>.md` — revisar cada hit: referência **prescritiva** a git é proibida (PLAN_GUIDE §5.4); descritiva é tolerada.
+   - PLAN com a seção de capacidade de IA: `ls docs/ai/FICHA_<ID>.md` → existe, e o PLAN a referencia por link.
    - `npm run gen:index` e depois `npm run lint:docs` → exit 0 (o INDEX é gerado, nunca editado à mão).
 10. **Entregar para revisão humana.** O `Status` só muda para `Planejado` por decisão do revisor humano; o PROMPT é derivado depois com `/new-prompt` (PLAN_GUIDE §7).
 

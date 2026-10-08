@@ -22,6 +22,7 @@ Agentes de IA começam por [AGENTS.md](AGENTS.md); pessoas novas, por [docs/ONBO
 - **Job Orchestration única** — uma lib de fila para varredura, notificação, extração e ingestão ([ADR-0016](docs/architecture/adr/ADR-0016-job-orchestration-unica.md)).
 - **IA governada** — agência só dentro do produto, consumo só via Orchestration do AI Core ([ADR-0010](docs/architecture/adr/ADR-0010-fronteira-de-acao-da-ia.md), [ADR-0011](docs/architecture/adr/ADR-0011-consumo-de-ia-via-orchestration.md)).
 - **Motor de IA embarcado é o produto** — a inteligência é da MAV e roda contínua em segundo plano; Joule, catálogo de agentes da SAP e agentes do cliente são **canal** sobre esse motor (A2A/BYOA e MCP), com paridade de capacidade e sem exigir licenciamento de terceiro do assinante ([ADR-0037](docs/architecture/adr/ADR-0037-motor-de-ia-embarcado-e-canal-de-agente.md)).
+- **Golden path de IA** — tudo que chama modelo de linguagem tem ficha em [docs/ai/](docs/ai/README.md), sob a norma [docs/standards/ai-capabilities.md](docs/standards/ai-capabilities.md) e a guarda `npm run lint:ai`.
 - Decisões completas no [índice de ADRs](docs/architecture/adr/README.md).
 
 ## Como rodar

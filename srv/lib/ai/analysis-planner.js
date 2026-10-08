@@ -49,7 +49,7 @@ const { catalogFields } = require('../rule-attributes');
 const { readPositiveIntEnv } = require('../destinations');
 const promptRegistry = require('./prompt-registry');
 const { extrairJson } = require('./json-response');
-const { orchestrate } = require('./orchestration');
+const { orchestrate, desfechoDaChamada, geracao } = require('./orchestration');
 const { ORDEM: CRITICALITY_ORDER } = require('../criticality');
 
 const cds = require('@sap/cds');
@@ -339,10 +339,16 @@ function ehEscalar(v) {
  *                 sumiriam do `ChatResult` e da aba Desempenho, que é justamente
  *                 a régua criada para vigiar o custo do plano (PLAN §6-R8). O
  *                 metering por operação continua separando as duas linhas.
+ *   - geracoesOut out-param OPCIONAL, no molde de `usageOut`: recebe um item de
+ *                 `AiTraces.generations` por chamada ao modelo — `OK`, `FILTERED` ou
+ *                 `FAILED`, com par de prompt, identidade do modelo, consumo e
+ *                 `requestId`. Portão (teto, capacidade desligada) não chama o
+ *                 modelo e não empurra item. É o canal que deixa a linha do turno
+ *                 dizer como o plano foi produzido mesmo quando ele degrada.
  *   - logger
  * @returns {Promise<object|null>}
  */
-async function planAnalysis({ tenant, question, scopeNames, cds, db, usageOut = null, logger = LOG }) {
+async function planAnalysis({ tenant, question, scopeNames, cds, db, usageOut = null, geracoesOut = null, logger = LOG }) {
   try {
     if (!tenant || typeof question !== 'string' || !question.trim()) return null;
 
@@ -355,15 +361,25 @@ async function planAnalysis({ tenant, question, scopeNames, cds, db, usageOut = 
     const system = tpl.system;
     const input = promptRegistry.render(tpl.user, { scope: escopo, question });
 
-    const r = await orchestrate({
-      tenant, operation: PLAN_OPERATION, input, system, cds,
-      // `db` some da assinatura do `orchestrate` quando ele passa a abrir as
-      // próprias transações curtas (PLAN §4.2). Repassar só quando o chamador
-      // ainda o tem mantém este módulo válido nos dois regimes; argumento
-      // ausente é ignorado pelo destino.
-      ...(db ? { db } : {}),
-      logger,
-    });
+    const item = { operation: PLAN_OPERATION, promptId: PLAN_PROMPT_ID, promptVersion: PLAN_PROMPT_VERSION };
+    const t0 = Date.now();
+    let r;
+    try {
+      r = await orchestrate({
+        tenant, operation: PLAN_OPERATION, input, system, cds,
+        // `db` some da assinatura do `orchestrate` quando ele passa a abrir as
+        // próprias transações curtas (PLAN §4.2). Repassar só quando o chamador
+        // ainda o tem mantém este módulo válido nos dois regimes; argumento
+        // ausente é ignorado pelo destino.
+        ...(db ? { db } : {}),
+        logger,
+      });
+    } catch (e) {
+      const desfecho = desfechoDaChamada(e);
+      if (geracoesOut && desfecho) geracoesOut.push(geracao({ ...item, erro: e, outcome: desfecho, durationMs: Date.now() - t0 }));
+      throw e;   // o catch abaixo degrada para o retrato padrão, como sempre
+    }
+    if (geracoesOut) geracoesOut.push(geracao({ ...item, r, outcome: 'OK', durationMs: Date.now() - t0 }));
     if (usageOut && r && r.usage) {
       usageOut.promptTokens = Number(r.usage.promptTokens) || 0;
       usageOut.completionTokens = Number(r.usage.completionTokens) || 0;
@@ -778,7 +794,7 @@ function metricaAlemDeCount(bruto) {
  * do filtro e do operador, pelo mesmo motivo: aceitar `period` e ignorá-lo
  * gravaria no trace — e no chip da tela — uma janela que nenhuma consulta usou,
  * e a resposta citaria o cadastro INTEIRO como se fosse o do mês. A nota alarga
- * o recorte de forma visível, e o `chat-scoped.v1` obriga a resposta a declarar
+ * o recorte de forma visível, e o `chat-scoped` obriga a resposta a declarar
  * a lacuna antes do número.
  *
  * `period` fica FORA do plano aplicado, e não zerado: o chip de período da tela

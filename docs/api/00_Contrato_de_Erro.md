@@ -233,6 +233,7 @@ Família da **fundação de IA** (IA-F0 — ADR-0011; emissor: `srv/lib/ai/`):
 |---|---|---|---|
 | `ai_budget_exhausted` | O teto mensal de tokens de IA do tenant (`AI_MONTHLY_TOKEN_CAP`, 0 = sem teto) esgotou. O gate roda **antes** de qualquer chamada ao Orchestration; só o grupo de IA recusa — detecção, coleta e notificação seguem intactas (ADR-0011 r.4) | 429 | `{group}`, `{cap}`, `{used}` |
 | `ai_call_failed` | A chamada via Orchestration falhou (operação fora do registry de política, deployment ausente, transporte, shape inesperado). `{detail}` chega truncado em ~300 chars; a falha nunca derruba nada além da própria operação de IA | 502 | `{operation}`, `{detail}` |
+| `ai_capability_disabled` | A capacidade de IA está desligada neste ambiente por `AI_DISABLED_CAPABILITIES` — o ato de emergência sem deploy ([ai-capabilities.md](../standards/ai-capabilities.md) §8.4). Desligada, ela não serve nem o cache; listar, abrir, renomear e excluir conversas, `conversationStats` e `aiFactsheet` seguem respondendo | 503 | `{capability}` |
 
 Família da **conversa do copiloto** (IA-F1c — [ADR-0038](../architecture/adr/ADR-0038-conversa-persistida-turno-deterministico.md); emissor: `srv/ai-service.js`, action `chat`/`conversationStats`). Nenhuma delas deixa turno meio-gravado: ou a recusa vem **antes** de qualquer geração, ou **nada** do turno foi escrito.
 

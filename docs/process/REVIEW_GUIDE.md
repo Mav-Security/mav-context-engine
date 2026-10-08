@@ -59,6 +59,8 @@ O núcleo do PLAN de revisão é este catálogo. Cada classe tem uma **assinatur
 
 **Regra do catálogo:** uma classe nova entra aqui quando uma revisão encontra uma discrepância que nenhuma linha acima descreve — com detector mecânico e instância. Classe sem detector é intenção, não regra.
 
+**Capacidade de IA.** Revisão que alcança código que chama modelo de linguagem percorre também as classes `IA-1` a `IA-17` de [ai-capabilities.md](../standards/ai-capabilities.md) §9.4, com o detector de cada uma; a sede das classes é lá.
+
 ### 3.1 Avaliação arquitetural
 
 Além das classes do catálogo, a revisão avalia os quatro aspectos abaixo sobre o perímetro informado. Cada aspecto recebe evidência do código/desenho e um resultado: conforme, achado, não aplicável com motivo ou não pôde ser medido. Em PLAN ainda não implementado, diferencie estado atual observado de consequência prevista; critérios de aceite planejados não são provas já executadas.

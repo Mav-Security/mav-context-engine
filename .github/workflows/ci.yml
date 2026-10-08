@@ -5,6 +5,8 @@
 #                             ADR substituída fora do diretório ativo e ADR como
 #                             princípio puro (scripts/lint-adr-principle.js)
 #                             + docs/INDEX.md em dia (scripts/gen-index.js --check)
+#                             + capacidades de IA governadas: fichas, trava de prompts
+#                             e inventário (scripts/check-ai-capacidades.js)
 #   2. npm run lint         → ESLint, config oficial CAP (eslint.config.mjs)
 #   3. npm test             → suíte agregada (scripts/run-all-tests.js)
 #   4. npx cds compile srv  → o modelo CDS compila; erro de modelo quebra o build

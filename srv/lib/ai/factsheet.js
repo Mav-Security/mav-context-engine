@@ -79,6 +79,7 @@ const KNOBS = Object.freeze([
   { name: 'AI_GROUNDING_ENABLED', default: 'true', governs: 'fundamentação documental da narrativa' },
   { name: 'AI_GROUNDING_MAX_CHUNKS', default: '8', governs: 'trechos do acervo por narrativa' },
   { name: 'AI_NARRATIVE_MAX_SECTIONS', default: '6', governs: 'seções da narrativa completa' },
+  { name: 'AI_DISABLED_CAPABILITIES', default: '', governs: 'capacidades de IA desligadas por ato de emergência — IDs de ficha, ou * para todas; vazio, nenhuma' },
 ]);
 
 const sha256 = (texto) => crypto.createHash('sha256').update(texto, 'utf8').digest('hex');
@@ -111,7 +112,9 @@ function operacoesDe(policy) {
     const params = p.model_params || {};
     return {
       operation,
+      capability: p.capability ?? null,
       model: p.model_name ?? null,
+      version: p.model_version ?? null,
       maxTokens: params.max_tokens ?? null,
       jsonEnvelope: !!(params.response_format && params.response_format.type === 'json_object'),
       group: p.group ?? null,
