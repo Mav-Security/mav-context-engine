@@ -112,7 +112,7 @@ const {
 /** Operação no registry de política (modelo, params e filtro vivem lá). */
 const OPERATION = 'finding.explain';
 const PROMPT_ID = 'explain-finding';
-const PROMPT_VERSION = 'v1';
+const PROMPT_VERSION = 'v2';   // S2 — PLAN_CTX_IA_SNAPSHOT_S2 §4.6; o v1 fica na trava
 
 /** Idem para o turno de conversa (IA-F1c) — o plano tem operação PRÓPRIA. */
 const CHAT_OPERATION = 'copilot.chat';
@@ -1272,8 +1272,11 @@ module.exports = cds.service.impl(function () {
       // ID); conversa só quando ela já existe — a nova nasce na tx2, que não chega
       // a rodar. Nenhuma mensagem é gravada, e o erro sobe igual.
       if (desfechoDaChamada(e) === 'FAILED') {
-        await pTitulo;   // nunca rejeita: o título entra na lista da linha
-        const item = geracao({ ...daResposta, erro: e, outcome: 'FAILED', durationMs: Date.now() - tResposta });
+        // A duração do item é a da chamada que falhou, medida antes de esperar o
+        // título, que corre em paralelo e entra na lista da linha.
+        const duracaoDaFalha = Date.now() - tResposta;
+        await pTitulo;   // nunca rejeita
+        const item = geracao({ ...daResposta, erro: e, outcome: 'FAILED', durationMs: duracaoDaFalha });
         await gravarLinhaForaDoCache(tenant, {
           conversation_ID: conversaNova ? null : conversa.ID,
           ...daResposta, model: item.model,

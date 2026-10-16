@@ -230,7 +230,7 @@ service AiAssistService {
 
   type NarrativeResult {
     summary           : LargeString;   // o resumo executivo; nulo quando outcome != 'OK'
-    sections          : LargeString;   // JSON [{title, text, anchorIds[], citationIds[]}]
+    sections          : LargeString;   // JSON [{title, text, anchorIds[], citationIds[]}]; no SUMMARY o envelope não tem o campo (esquema do response_format) — vazio por forma e por contrato
     anchors           : LargeString;   // JSON: ids conferidos, descartes contados, regime
     citations         : LargeString;   // JSON [{id, ref, excerpt, sourceUrl, translation, lang}] — do ACERVO, nunca do modelo
     grounded          : Boolean;       // o acervo estava disponível nesta chamada
@@ -238,10 +238,11 @@ service AiAssistService {
     plan              : LargeString;   // o recorte EXECUTADO + asOf + hash do contexto (o trio que reproduz)
     cached            : Boolean;       // veio do trace, sem chamada ao modelo e sem custo
     traceId           : UUID;
-    outcome           : String(12);    // OK | FILTERED
+    outcome           : String(12);    // OK | FILTERED | UNREADABLE (envelope ilegível ou cortado: summary nulo, fora do cache)
     code              : String(40);
     message           : LargeString;
-    truncated         : Boolean;       // o modelo bateu no teto de saída: texto INCOMPLETO
+    truncated         : Boolean;       // o modelo bateu no teto de saída — com UNREADABLE, é a causa; com OK, nunca é true
+    figuresVerified   : Boolean;       // todo número do texto pertence aos agregados do contexto enviado, toda regra nomeada tem achado em algum dos níveis que a oração lhe dá E o número ligado a uma regra ou a um nível de criticidade é o dela/dele (nulo fora de OK)
     locale            : String(5);
     model             : String(60);
     libraryVersion    : String(20);    // versão do acervo que fundamentou (parte da chave do cache)

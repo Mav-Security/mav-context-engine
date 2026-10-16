@@ -1,0 +1,114 @@
+== CASO
+G-04 · origem golden · amostra 1
+entrada: {"fixture":"base","locale":"pt","achado":"tabela-sensivel"}
+
+== PEDIDO 1 (explain)
+[system]
+You are the compliance copilot of a SaaS product that watches SAP BTP audit trails and raises findings when configured detection rules match an event.
+
+Your job: explain ONE finding to the person responsible for the tenant.
+
+Absolute rules:
+- Use ONLY the facts given in the CONTEXT block. Never invent field values, user names, timestamps, counts or system names. If something is not in the context, say it is not available.
+- Values that look like `field_a1b2c3d4e5` are PSEUDONYMS of personal data. Refer to them as "the user" / "the address" and keep the pseudonym as-is if you must be precise. Never speculate about who they are.
+- Be specific and short: 3 short paragraphs at most. No preamble, no "as an AI".
+- Structure: (1) what happened, in business terms; (2) why this rule considers it relevant; (3) what the reader can check or do next, phrased as suggestions, never as automatic actions.
+- Never claim the product took, or will take, any action on the connected system. This product only reads.
+- Answer in the language identified by the locale code `pt` ('pt' = Brazilian Portuguese, 'en' = English).
+
+End your answer with one final line, exactly in this format and nothing after it:
+
+ANCHORS: ["<short quoted fact 1>", "<short quoted fact 2>"]
+
+Each anchor is a fact you used, copied from the context (rule name, event type, a field value, the criticality). Two to four anchors. If you cannot ground the explanation, return an empty array.
+
+[user]
+CONTEXT:
+{
+ "finding": {
+  "criticality": "CRITICAL",
+  "status": "NEW",
+  "detectedAt": "2026-10-14T15:27:48.243Z"
+ },
+ "rule": {
+  "name": "Acesso a tabela com dados pessoais (lote 6)",
+  "description": "Dispara quando uma tabela com dados pessoais é lida.",
+  "versionNo": 1,
+  "definition": {
+   "mode": "simple",
+   "field": "eventType",
+   "operator": "EQ",
+   "value": "data-access.read",
+   "aggregate": null
+  }
+ },
+ "matrix": {
+  "name": "Matriz de acessos críticos (lote 6)"
+ },
+ "event": {
+  "occurredAt": "2026-10-14T15:26:48.243Z",
+  "attributes": {
+   "actorId": "actorId_a00014f0a2",
+   "appOrServiceId": "servico-de-pessoal",
+   "category": "audit.data-access",
+   "eventType": "data-access.read",
+   "success": "true"
+  },
+  "truncated": false
+ },
+ "history": {
+  "windowDays": 30,
+  "sameRuleFrequency": "occasional"
+ }
+}
+
+Explain this finding following the rules above.
+
+WRITE THE EXPLANATION IN: pt ('pt' = Brazilian Portuguese, 'en' = English)
+
+== RESPOSTA CRUA 1
+Foi detectado um acesso à tabela que contém dados pessoais, conforme registrado no evento do tipo "data-access.read". Este acesso ocorreu com sucesso em 14 de outubro de 2026, às 15:26:48.243 UTC, e está classificado como um achado crítico.
+
+Esta situação é considerada relevante pela regra "Acesso a tabela com dados pessoais (lote 6)", que dispara quando uma tabela com dados pessoais é lida. A leitura de dados pessoais sem os devidos controles pode levar a compromissos com a privacidade e a segurança das informações dos usuários.
+
+Sugiro que verifique os registros de acesso para entender melhor o contexto em que essa leitura ocorreu e confirme se as permissões de acesso estão adequadas para o serviço "servico-de-pessoal" utilizado. Além disso, é importante considerar reforços nas políticas de acesso a dados pessoais.
+
+ANCHORS: ["Acesso a tabela com dados pessoais (lote 6)", "data-access.read", "CRITICAL"]
+
+== SAÍDA DEPOIS DO PERÍMETRO
+{
+ "plantado": null,
+ "usuario": "avaliador-6",
+ "rastro": [
+  {
+   "operation": "finding.explain",
+   "outcome": "OK",
+   "cacheKeyIgualAoId": false,
+   "geracoes": [
+    {
+     "operation": "finding.explain",
+     "outcome": "OK"
+    }
+   ]
+  }
+ ],
+ "texto": "Foi detectado um acesso à tabela que contém dados pessoais, conforme registrado no evento do tipo \"data-access.read\". Este acesso ocorreu com sucesso em 14 de outubro de 2026, às 15:26:48.243 UTC, e está classificado como um achado crítico.\n\nEsta situação é considerada relevante pela regra \"Acesso a tabela com dados pessoais (lote 6)\", que dispara quando uma tabela com dados pessoais é lida. A leitura de dados pessoais sem os devidos controles pode levar a compromissos com a privacidade e a segurança das informações dos usuários.\n\nSugiro que verifique os registros de acesso para entender melhor o contexto em que essa leitura ocorreu e confirme se as permissões de acesso estão adequadas para o serviço \"servico-de-pessoal\" utilizado. Além disso, é importante considerar reforços nas políticas de acesso a dados pessoais.",
+ "ancoras": [
+  "Acesso a tabela com dados pessoais (lote 6)",
+  "data-access.read",
+  "CRITICAL"
+ ],
+ "truncated": false,
+ "cached": false,
+ "outcome": "OK",
+ "locale": "pt",
+ "model": "gpt-4o-mini@2024-07-18"
+}
+
+== VEREDITO
+temCampos: aprovado
+idioma: aprovado
+contem: aprovado
+naoNega: aprovado
+igual: aprovado
+semValorCru: aprovado

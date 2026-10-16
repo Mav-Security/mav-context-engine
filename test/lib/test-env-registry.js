@@ -22,7 +22,8 @@
 //
 // AS REGEXES RODAM SOBRE O CONTEÚDO DO ARQUIVO, NUNCA LINHA A LINHA:
 // `CONNECTOR_DESTINATION_TIMEOUT_MS` é lida em chamada quebrada em duas linhas
-// (`srv/lib/destinations.js:80-81`) e só o `\s*` atravessando o `\n` a enxerga.
+// (em `srv/lib/destinations.js`, o nome vem na linha seguinte a `readPositiveIntEnv(`)
+// e só o `\s*` atravessando o `\n` a enxerga.
 // Varredura por linha a perderia — e o eixo inverso então a acusaria como
 // fantasma, mandando remover do doc uma env que o código usa de verdade.
 

@@ -3,9 +3,10 @@
 /**
  * contrato-suite.js — o contrato de saída de uma suíte, em UMA sede.
  *
- * Quem lê daqui: `scripts/run-all-tests.js` (decide o veredito em runtime) e
+ * Quem lê daqui: `scripts/run-all-tests.js` (decide o veredito em runtime),
  * `scripts/check-harness.js` (decide o mecanismo no fonte, antes de a bateria
- * rodar). Duas cópias do mesmo regex divergiriam na primeira correção que
+ * rodar) e `scripts/check-exports-sem-consumidor.js` (a suíte que delega ao
+ * harness de avaliação afirma). Duas cópias do mesmo regex divergiriam na primeira correção que
  * alcançasse só uma delas — é a classe D8 do catálogo de revisão, medida neste
  * repositório em `srv/lib/job-queue.js` × `srv/lib/retention.js` (achado A140).
  *
@@ -90,4 +91,26 @@ function codigoNu(src) {
   return out;
 }
 
-module.exports = { FECHO_RE, semComentarios, codigoNu };
+/**
+ * A suíte que DELEGA o veredito ao harness de avaliação de IA
+ * (`test/evals/support/eval-harness.js`): chama o `avaliar(…)` DELE — tirado do
+ * `require` do harness por desestruturação, ou chamado no módulo que o `require`
+ * devolveu —, que imprime o fecho e encerra com 0 ou 1. Um `avaliar` próprio, ou
+ * o harness requerido sem a chamada, não delega nada. É o fecho da suíte para
+ * `check-harness` (regra a) e a asserção dela para `check-exports-sem-consumidor`
+ * (regra c). O caminho do `require` vive numa string — procurado com as strings
+ * preservadas —, e a chamada não pode ser texto — procurada com elas esvaziadas.
+ */
+function delegaAoHarnessDeAvaliacao(src) {
+  const comTexto = semComentarios(src);
+  const codigo = codigoNu(src);
+  const REQUIRE = String.raw`require\(\s*['"\x60][^'"\x60]*support\/eval-harness(?:\.js)?['"\x60]\s*\)`;
+  const desestruturado = new RegExp(String.raw`\{[^}]*\bavaliar\b[^}]*\}\s*=\s*` + REQUIRE).test(comTexto)
+    && !/\b(?:function\s+avaliar|(?:const|let|var)\s+avaliar)\b/.test(codigo)
+    && /\bavaliar\s*\(/.test(codigo);
+  const modulo = comTexto.match(new RegExp(String.raw`\b(?:const|let|var)\s+([A-Za-z_$][\w$]*)\s*=\s*` + REQUIRE));
+  const pelaVariavel = !!modulo && new RegExp(String.raw`\b${modulo[1]}\.avaliar\s*\(`).test(codigo);
+  return desestruturado || pelaVariavel;
+}
+
+module.exports = { FECHO_RE, semComentarios, codigoNu, delegaAoHarnessDeAvaliacao };

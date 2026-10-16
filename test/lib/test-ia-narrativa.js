@@ -442,7 +442,9 @@ function pedido(extra = {}) {
     });
     const r = await narrative.composeNarrative(pedido({ cds: cdsCom(db) }));
     assert.strictEqual(r.grounded, false, 'declarou fundamentação com o acervo fora do ar');
-    assert.strictEqual(r.summary, 'Sem base regulatória.', 'a geração não aconteceu');
+    // S2: com `grounded: false` o PRODUTO antepõe o aviso do bundle (locale do caso) ao resumo do modelo
+    const { msg } = require(path.join(ROOT, 'srv/lib/errors.js'));
+    assert.strictEqual(r.summary, `${msg('ai_narrative_notice_library_unavailable', {}, r.locale)} Sem base regulatória.`, 'a geração não aconteceu, ou o aviso do acervo não foi anteposto');
     assert.ok(!('grounding_module_config' in corpo.orchestration_config.module_configurations),
       'o módulo foi enviado sem acervo garantido');
     assert.ok(!('input_params' in corpo), 'a consulta foi enviada sem acervo garantido');
@@ -543,7 +545,15 @@ function pedido(extra = {}) {
     // Congelado de novo em 2026-10-08: o corpo ganhou `model_version` (PLAN
     // CTX_IA_ADOCAO_GOLDEN_PATH §3.5) e nada mais — o corpo sem a versão reproduz
     // o hash anterior, 8ac461e0039f…, byte a byte.
-    const CONGELADO = '8cb7b6d9b66332f4f10291361a6470bb49ca04f7ae979eb4a44b09871a14b4b1';
+    // E em 2026-10-15, pelo S2 (PLAN_CTX_IA_SNAPSHOT_S2 §3.4): o teto de
+    // `narrative.full` subiu a 2400 e nada mais mudou no corpo — com o teto do S1
+    // ele reproduz o hash anterior, 8cb7b6d9b663…, byte a byte.
+    // E em 2026-10-15, pelo S3 (PLAN_CTX_IA_NARRATIVA_SNAPSHOT_S3 §3.1): o
+    // `response_format` de `narrative.full` passou de `json_object` ao esquema
+    // `narrative_full` e nada mais mudou no corpo — com o `json_object` ele
+    // reproduz o hash anterior, f53fc4a45ae0…, byte a byte (medido com a troca
+    // aplicada e revertida pelo sha256).
+    const CONGELADO = 'e9f047400f44b9317a07c6d18502c7fc94b52e5b1a8bdc17f51cc5c8abb32a87';
     const obtido = require('node:crypto').createHash('sha256').update(canonico(corpo), 'utf8').digest('hex');
     assert.deepStrictEqual(Object.keys(corpo).sort(), ['orchestration_config'],
       'o corpo sem fundamentação ganhou chave nova no nível de topo');
@@ -552,7 +562,7 @@ function pedido(extra = {}) {
       'o corpo sem fundamentação ganhou módulo novo');
     assert.strictEqual(corpo.orchestration_config.module_configurations.llm_module_config.model_version,
       policy.policyOf('narrative.full').model_version, 'a versão do registry tem de viajar no corpo');
-    assert.strictEqual(obtido, CONGELADO, 'o corpo sem fundamentação mudou — retrocompatibilidade quebrada');
+    assert.strictEqual(obtido, CONGELADO, `o corpo sem fundamentação mudou — retrocompatibilidade quebrada (obtido ${obtido})`);
   });
 
   // ── TC-IAN-9 ──────────────────────────────────────────────────────────────
@@ -609,8 +619,8 @@ function pedido(extra = {}) {
   // ── TC-IAN-10 ─────────────────────────────────────────────────────────────
   await it('TC-IAN-10: cada profundidade usa a sua operação, e o teto de saída as distingue', async () => {
     assert.deepStrictEqual(Object.keys(narrative.PROFUNDIDADES).sort(), ['FULL', 'SUMMARY']);
-    assert.strictEqual(policy.policyOf(narrative.PROFUNDIDADES.SUMMARY).model_params.max_tokens, 350);
-    assert.strictEqual(policy.policyOf(narrative.PROFUNDIDADES.FULL).model_params.max_tokens, 1200);
+    assert.strictEqual(policy.policyOf(narrative.PROFUNDIDADES.SUMMARY).model_params.max_tokens, 600);
+    assert.strictEqual(policy.policyOf(narrative.PROFUNDIDADES.FULL).model_params.max_tokens, 2400);
     assert.ok(!Object.prototype.hasOwnProperty.call(narrative.PROFUNDIDADES, 'X'),
       'profundidade desconhecida não pode ter operação — o handler a recusa antes de gerar');
     // Tetos ÚNICOS: dois casos que medissem o MESMO teto mediriam a mesma chamada.

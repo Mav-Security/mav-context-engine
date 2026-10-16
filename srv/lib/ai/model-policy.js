@@ -30,11 +30,15 @@
  *
  * Modelo E versão são pinados (ai-capabilities §2.4.2): `model_version` viaja
  * no corpo, e a identidade `modelo@versão` (`identidadeDoModelo`) é o que o
- * registro de geração, o metering, o log e a chave de cache gravam. Temperatura
- * e `top_p` ficam no default do provedor — declarados aqui e na seção 4 das
- * fichas, e não enviados: mudar qualquer um muda o comportamento e é snapshot
- * novo, avaliado.
+ * registro de geração, o metering, o log e a chave de cache gravam. Temperatura,
+ * `top_p`, as penalidades de presença e de frequência e `seed` ficam no default
+ * do provedor — declarados aqui e na seção 4 das fichas, e não enviados: mudar
+ * qualquer um muda o comportamento e é snapshot novo, avaliado.
  */
+
+// O esquema do envelope da narrativa, por profundidade — vive em narrative-form.js,
+// ao lado do teto de seções que o perímetro corta (S3, §3.1).
+const { formatoDaResposta } = require('./narrative-form');
 
 /**
  * Perfil estrito do Azure Content Safety (o filtro que o Orchestration expõe).
@@ -179,22 +183,31 @@ const POLICY = Object.freeze({
   // resumo executivo (barato, pedido de relance) não pode ficar diluído no custo
   // do texto completo, que é o que o relatório da IA-F2b embute.
   //
-  // TETOS 350 e 1200, e os dois são ÚNICOS no registry de propósito: os dublês
-  // de teste reconhecem a operação pelo teto de saída, porque `model_name` é o
-  // mesmo em todas as operações. Repetir um teto faria dois casos medirem a MESMA
-  // chamada. 350 cabe um resumo de ≤ 1.200 caracteres com o envelope; 1200
-  // cabe o resumo mais as seções por tema com âncoras e citações.
+  // TETOS 600 e 2400 (S2, PLAN_CTX_IA_SNAPSHOT_S2 §3.4), e os dois são ÚNICOS no
+  // registry de propósito: os dublês de teste reconhecem a operação pelo teto de
+  // saída, porque `model_name` é o mesmo em todas as operações. Repetir um teto
+  // faria dois casos medirem a MESMA chamada — os sete seguem distintos (40, 200,
+  // 300, 500, 700, 600, 2400). 600 cabe o resumo de até 1.000 caracteres com as
+  // listas da raiz (`anchorIds`, `citationIds`); 2400 cabe o resumo e seis seções
+  // de até 700 caracteres com as listas de cada uma. No S1, com 350, seis
+  // envelopes do SUMMARY estouraram o teto escrevendo seções.
   //
-  // `response_format` nas duas: o envelope é JSON e o perímetro lhe dá
-  // `JSON.parse` sem regex sobre prosa. Não substitui a degradação do handler
-  // (envelope imparseável → texto bruto): reduz a chance, não elimina.
+  // `response_format` com ESQUEMA por profundidade (S3, PLAN_CTX_IA_NARRATIVA_SNAPSHOT_S3 §3.1):
+  // o envelope do SUMMARY não tem `sections`, e o do FULL as limita ao teto do
+  // perímetro. MEDIDO em 2026-10-15 contra o Orchestration real, aqui em
+  // `model_params`: aceito para gpt-4o-mini@2024-07-18, `strict`, com `maxItems`.
+  // No S2, com o envelope livre, o modelo escreveu seções no resumo em 17 de 30
+  // amostras e cortou 7 no teto; com o esquema, 0 em 48. O perímetro continua
+  // dando `JSON.parse` sem regex sobre prosa, e o descarte de seções do SUMMARY
+  // continua como rede para o provedor que ignorar o esquema; envelope
+  // imparseável ou cortado segue UNREADABLE.
   'narrative.summary': Object.freeze({
     capability: 'NARRATIVA_DE_EVIDENCIA', // a ficha docs/ai/FICHA_NARRATIVA_DE_EVIDENCIA.md responde por esta operação
     model_name: 'gpt-4o-mini',
     model_version: GPT_4O_MINI_VERSAO,
     model_params: Object.freeze({
-      max_tokens: 350,
-      response_format: Object.freeze({ type: 'json_object' }),
+      max_tokens: 600,
+      response_format: formatoDaResposta('narrative.summary'),
     }),
     group: 'GENERATION',
     filtering: CONTENT_SAFETY_ESTRITO,
@@ -205,8 +218,8 @@ const POLICY = Object.freeze({
     model_name: 'gpt-4o-mini',
     model_version: GPT_4O_MINI_VERSAO,
     model_params: Object.freeze({
-      max_tokens: 1200,
-      response_format: Object.freeze({ type: 'json_object' }),
+      max_tokens: 2400,
+      response_format: formatoDaResposta('narrative.full'),
     }),
     group: 'GENERATION',
     filtering: CONTENT_SAFETY_ESTRITO,

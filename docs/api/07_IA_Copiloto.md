@@ -42,6 +42,7 @@ Devolve a explicação do achado em linguagem natural, ancorada nos fatos do pr�
 | `anchors` | JSON array (serializado) dos fatos do contexto que a geração citou — o cliente faz `JSON.parse` |
 | `cached` | `true` = veio do Trace Store, **sem chamada ao modelo e sem custo** (§6) |
 | `outcome` | `OK` \| `FILTERED` (§7) |
+| `truncated` | `true` = o modelo bateu no teto de saída e o texto está **incompleto**. É a ressalva declarada: a explicação não tem desfecho `UNREADABLE` — o texto é prosa, não envelope, e quem exibe mostra a ressalva junto dele |
 | `code` / `message` | Preenchidos só em `FILTERED`: `ai_content_filtered` + texto pronto para exibir |
 | `model` | Identidade `modelo@versão` da política da operação — e **parte da chave do cache** (§6) |
 | `locale` | Idioma em que a explicação foi gerada — vem do request e é **parte da chave do cache** |
@@ -305,9 +306,11 @@ Planner e resposta serem operações **separadas** no registry tem um efeito de 
 
 Uma linha por superfície que gera — explicação, turno de conversa, narrativa e preparo de bifurcação —, **inclusive quando a chamada ao modelo falha**: `findingId`, `conversationId`, `operation`, `promptId`/`promptVersion`, `model`, `contextHash`, `cacheKey`, `maskingProfile`, `locale`, `outcome`, `output`, `anchors`, `plan`, `plannerOutcome`, `generations`, `promptTokens`, `completionTokens`, `durationMs`, `createdBy`, `createdAt`. `model` é a identidade `modelo@versão`.
 
-`generations` é a lista (JSON) das chamadas ao modelo que a linha pagou, uma por chamada: `operation`, `promptId`, `promptVersion`, `model`, `outcome`, `promptTokens`, `completionTokens`, `totalTokens`, `durationMs`, `finishReason` e `requestId` — o `request_id` do provedor, nulo quando a resposta não o trouxe. A linha do turno lista o plano (e a retentativa, quando houve), a resposta e, no 1º turno, o título; os tokens da linha são a soma da lista. Nula só nas linhas gravadas antes de a coluna existir.
+`generations` é a lista (JSON) das chamadas ao modelo que a linha pagou, uma por chamada: `operation`, `promptId`, `promptVersion`, `model`, `outcome`, `promptTokens`, `completionTokens`, `totalTokens`, `durationMs`, `finishReason` e `requestId` — o `request_id` do provedor, nulo quando a resposta não o trouxe. A linha do turno lista o plano (e a retentativa, quando houve), a resposta e, no 1º turno, o título — inclusive os que falharam ou foram filtrados, cada um com o desfecho dele. Os tokens da linha somam as chamadas que devolveram conteúdo e a que falhou; o consumo de uma chamada recusada pelo filtro fica no item dela e no metering, não na linha. Nula só nas linhas gravadas antes de a coluna existir.
 
-`outcome` é `OK`, `FILTERED` (§7) ou `FAILED`: a chamada foi tentada e não devolveu resposta utilizável — transporte, HTTP de erro ou resposta sem forma. A linha `FAILED` grava `cacheKey` igual ao próprio `ID` e por isso **nunca ocupa o cache** — o pedido seguinte gera de novo —, com `output` nulo e o item da chamada que falhou na lista; no turno, ela leva também os itens já pagos (plano, título), e nenhuma mensagem nem conversa nova é gravada. O cliente recebe o erro de sempre (`ai_call_failed`, 502). **Portão não deixa linha**: o teto do tenant (`ai_budget_exhausted`) e a capacidade desligada (`ai_capability_disabled`) recusam antes de chamar o modelo.
+`outcome` é `OK`, `FILTERED` (§7) ou `FAILED`: a chamada foi tentada e não devolveu resposta utilizável — transporte, HTTP de erro ou resposta sem forma. A linha `FAILED` grava `cacheKey` igual ao próprio `ID` e por isso **nunca ocupa o cache** — o pedido seguinte gera de novo —, com `output` nulo e o item da chamada que falhou na lista; no turno, ela leva também os itens já pagos (plano, título), e nenhuma mensagem nem conversa nova é gravada. O cliente recebe o 502 de sempre (`ai_call_failed`; em produção, com o corpo higienizado — [00_Contrato_de_Erro.md](00_Contrato_de_Erro.md) §3). **Portão não deixa linha**: o teto do tenant (`ai_budget_exhausted`) e a capacidade desligada (`ai_capability_disabled`) recusam antes de chamar o modelo.
+
+Duas situações não deixam linha nenhuma, e o consumo delas fica só no metering: o portão que recusa a resposta do turno **depois** de o plano e o título já terem sido pagos — o teto é conferido a cada chamada —, e a perda depois da geração: a disputa de concorrência ao gravar o turno (`ai_conversation_busy`), um erro de banco entre o plano e a resposta, e o perdedor da chave única na explicação e na narrativa, que devolve a linha do vencedor. As duas estão registradas em `DT-CTX-AI-TURNO-PAGO-E-PERDIDO-01`.
 
 `cacheKey` é o regime da linha (§6), e a superfície se lê por ele: na explicação e na narrativa, o hash da evidência com o modelo; no turno, no preparo e em toda linha `FAILED`, o `ID` da própria linha. É `null` apenas nos traces gravados antes de a coluna existir.
 
@@ -356,12 +359,12 @@ Narra o recorte **declarado**: resumo executivo em `SUMMARY`, resumo mais seçõ
 ### 12.1 `NarrativeResult`, campo a campo
 
 ```json
-{ "summary": "Nos últimos 30 dias o recorte acumulou 312 achados, 37% acima…",
+{ "summary": "Nos últimos 30 dias o recorte acumulou 312 achados, contra 228 nos 30 dias anteriores…",
   "sections": "[{\"title\":\"Dado pessoal\",\"text\":\"…\",\"anchorIds\":[\"agg:criticality:CRITICAL\"],\"citationIds\":[\"reg:lgpd-seguranca#4\"]}]",
-  "anchors": "{\"anchorIds\":[…],\"citationIds\":[…],\"dropped\":{\"anchors\":1,\"citations\":0,\"sections\":0},\"grounded\":true,\"citationsVerified\":true,\"libraryVersion\":\"v1\"}",
+  "anchors": "{\"anchorIds\":[…],\"citationIds\":[…],\"dropped\":{\"anchors\":1,\"citations\":0,\"sections\":0,\"figures\":0},\"grounded\":true,\"citationsVerified\":true,\"libraryVersion\":\"v1\",\"figuresVerified\":true}",
   "citations": "[{\"id\":\"reg:lgpd-seguranca#4\",\"ref\":\"LGPD\",\"excerpt\":\"Art. 46\\n\\nOs agentes de tratamento devem adotar…\",\"sourceUrl\":\"https://…\",\"translation\":\"n/a\",\"lang\":\"pt\"}]",
-  "grounded": true, "citationsVerified": true,
-  "plan": "{\"view\":\"findings\",\"period\":{…},\"asOf\":\"2026-09-26T12:00:00.000Z\",\"contextHash\":\"…\"}",
+  "grounded": true, "citationsVerified": true, "figuresVerified": true,
+  "plan": "{\"view\":\"findings\",\"period\":{…},\"comparison\":{…},\"asOf\":\"2026-09-26T12:00:00.000Z\",\"contextHash\":\"…\"}",
   "cached": false, "traceId": "…", "outcome": "OK", "code": null, "message": null,
   "truncated": false, "locale": "pt", "model": "gpt-4o-mini@2024-07-18", "libraryVersion": "v1",
   "durationMs": 4120, "promptTokens": 1180, "completionTokens": 640 }
@@ -372,16 +375,22 @@ Narra o recorte **declarado**: resumo executivo em `SUMMARY`, resumo mais seçõ
 | Campo | Significado |
 |---|---|
 | `summary` | O resumo executivo. **Nulo** quando `outcome != 'OK'` |
-| `sections` | JSON array (serializado) das seções por tema; vazio em `SUMMARY`, por contrato. Cortado em `AI_NARRATIVE_MAX_SECTIONS`, e o excedente é **contado** em `anchors.dropped.sections` |
+| `sections` | JSON array (serializado) das seções por tema; vazio em `SUMMARY`, por forma e por contrato: o envelope que o `response_format` impõe ao `SUMMARY` (um esquema JSON por profundidade) **não tem o campo**, e, como rede para o provedor que ignorar o esquema, as seções que vierem no `SUMMARY` são **descartadas e contadas** em `anchors.dropped.sections`, sem que as citações delas entrem em `dropped.citations`. No `FULL`, o esquema e o perímetro cortam no mesmo teto, `AI_NARRATIVE_MAX_SECTIONS`, e o excedente é **contado** no mesmo campo |
 | `anchors` | JSON com os ids conferidos, a contagem de descartes e o regime da geração — é o que a auditoria lê para saber **quanto** o modelo propôs e o perímetro recusou |
 | `citations` | JSON array `{id, ref, excerpt, sourceUrl, translation, lang}`. `ref` e `excerpt` vêm do **manifesto do acervo**, pelo id — nunca do modelo |
-| `grounded` | `true` = o acervo estava disponível nesta chamada. `false` = a narrativa saiu **sem citação normativa nenhuma**, e o prompt obriga a declarar a ausência no texto |
+| `grounded` | `true` = o acervo estava disponível nesta chamada. `false` = a narrativa saiu **sem citação normativa nenhuma**, e o **produto antepõe ao resumo** a frase que declara a ausência da base regulatória (`ai_narrative_notice_library_unavailable`, no idioma do pedido) |
 | `citationsVerified` | `true` = as citações foram conferidas contra os trechos que a recuperação devolveu NESTA chamada. `false` = a resposta não trouxe os resultados do módulo e a conferência caiu para "existe no acervo" — declarado, não escondido |
+| `figuresVerified` | `true` = todo número do texto pertence aos agregados do contexto enviado (totais, contagens de balde e anteriores, delta, contagens de regra e por nível de cada regra, exemplos, dias da janela) **e**, quando a oração o prende a uma regra ou a um nível de criticidade, é o dela/dele: pertencimento **e** ligação — "5 ocorrências críticas sob a regra X", com X em 3, sai `false`; "das 5 críticas, 3 são de X" sai `true`; a referência por tema sem o nome da regra não é ligada. Também sai `false` o **nível sem base**: a regra nomeada sem achado em nenhum dos níveis de criticidade que a oração lhe dá ("a regra X, classificada como crítica", com X só em média), mesmo sem número na frase; com dois níveis na oração, basta um deles ter base. O nível negado até quatro palavras antes ("nenhuma delas crítica", "não foram registradas ocorrências críticas") não é ligado. `false` = ao menos um número sem base ou preso a outro rótulo, ou um nível sem base; `anchors.dropped.figures` conta cada número uma vez e cada nível sem base (regra e nível) uma vez; o texto é servido como o modelo o escreveu — sinalizado, nunca reescrito. Nulo fora de `OK` |
 | `plan` | O recorte **executado**, mais `asOf` (o instante de referência) e `contextHash`. O trio que reproduz a narrativa |
 | `cached` | `true` = veio do Trace Store, **sem chamada ao modelo e sem custo** |
 | `libraryVersion` | Versão do acervo que fundamentou. Ela e o **hash** do acervo entram na chave do cache — o hash porque a versão é literal do gerador e não sobe quando um documento é editado (§12.3) |
 
-Erros (envelope padrão — [00_Contrato_de_Erro.md](00_Contrato_de_Erro.md)): `ai_narrative_depth_invalid` (400), `ai_narrative_period_invalid` (400), `ai_scope_not_found` (404), `ai_budget_exhausted` (429), `ai_call_failed` (502), `ai_capability_disabled` (503, a capacidade `NARRATIVA_DE_EVIDENCIA` desligada por `AI_DISABLED_CAPABILITIES`). Bloqueio do content filter é **desfecho**, não erro: 200 com `outcome: 'FILTERED'`, `summary` nulo e o trace gravado (mesmo regime de §7 e §3.6).
+Erros (envelope padrão — [00_Contrato_de_Erro.md](00_Contrato_de_Erro.md)): `ai_narrative_depth_invalid` (400), `ai_narrative_period_invalid` (400), `ai_scope_not_found` (404), `ai_budget_exhausted` (429), `ai_call_failed` (502), `ai_capability_disabled` (503, a capacidade `NARRATIVA_DE_EVIDENCIA` desligada por `AI_DISABLED_CAPABILITIES`).
+
+Dois desfechos saem sem texto, e nenhum é erro: os dois respondem 200 com `summary` nulo e `code`/`message` próprios da narrativa, a `message` na frase do bundle do idioma do pedido.
+
+- **`FILTERED`**: o bloqueio do content filter, com `code: 'ai_narrative_content_filtered'` e o trace gravado na chave do cache (mesmo regime de §7 e §3.6) — o bloqueio de entrada é determinístico.
+- **`UNREADABLE`**: o envelope do modelo saiu ilegível ou cortado no teto de saída, com `code: 'ai_narrative_unreadable'` e `truncated` como medido (`true` quando o corte foi a causa). Nada do texto bruto é servido, e a linha fica **fora do cache** (`cacheKey` = ID, como a `FAILED`), com o consumo da chamada: o pedido seguinte gera de novo.
 
 ### 12.2 A citação é a norma, não a paráfrase
 
@@ -416,10 +425,11 @@ Consequência: evidência mudou ⇒ hash mudou ⇒ miss natural. Acervo novo, ou
 
 | Situação | O que acontece |
 |---|---|
-| Acervo indisponível (indisponibilidade, ou `AI_GROUNDING_ENABLED=false`) | `grounded: false`, `citationsVerified: false`, nenhuma citação, e o prompt obriga o texto a dizer que a base regulatória não estava disponível. A geração acontece; nada bloqueia — e **nenhuma** requisição sai para a Vector API. O marcador que a Orchestration preenche com o resultado da recuperação é retirado do prompt quando o módulo não viaja: medido em 2026-09-28, um template que o carrega sem o módulo é recusado com `400 … Unused parameters`, e a narrativa inteira cairia em 502 exatamente na janela em que a degradação deveria salvá-la |
+| Acervo indisponível (indisponibilidade, ou `AI_GROUNDING_ENABLED=false`) | `grounded: false`, `citationsVerified: false`, nenhuma citação, e o **produto antepõe ao resumo** a frase do bundle que declara que a base regulatória não estava disponível, no idioma do pedido — sem bundle legível, o texto embutido em inglês, nunca a chave. A geração acontece; nada bloqueia — e **nenhuma** requisição sai para a Vector API. O marcador que a Orchestration preenche com o resultado da recuperação é retirado do prompt quando o módulo não viaja: medido em 2026-09-28, um template que o carrega sem o módulo é recusado com `400 … Unused parameters`, e a narrativa inteira cairia em 502 exatamente na janela em que a degradação deveria salvá-la |
 | Resposta sem os resultados do módulo | `citationsVerified: false`; as citações são validadas contra o manifesto |
-| Envelope JSON imparseável | `summary` recebe o texto bruto e as listas saem vazias — a resposta nunca se perde pelo envelope |
-| Teto de saída atingido | `truncated: true` junto do texto: ressalva sobre a resposta, não medida de custo |
+| Envelope JSON imparseável | `outcome: 'UNREADABLE'`, `summary` nulo, `code: 'ai_narrative_unreadable'`: nada do texto bruto é servido, e a linha fica fora do cache — o pedido seguinte gera de novo |
+| Teto de saída atingido | O envelope cortado é `UNREADABLE`, com `truncated: true` e o consumo da chamada gravado na linha; nenhuma narrativa `OK` sai com `truncated: true` |
+| Número sem base nos agregados, ou ligado ao rótulo errado; regra nomeada com nível em que não tem achado | `figuresVerified: false` e o número (ou o nível sem base) contado em `anchors.dropped.figures`; o texto é servido como o modelo o escreveu — a conferência sinaliza, não reescreve |
 | Janela pedida terminando no passado | Aceita, e a diferença entra como **nota** no contexto: a janela executada termina no instante do pedido, e a regra do prompt obriga a declarar a lacuna antes de qualquer número |
 
 ## 13. `aiFactsheet` — a ficha técnica desta IA
@@ -440,10 +450,9 @@ Os **limites** publicados são os *defaults declarados do produto*, não os valo
 
 Detalhe de cada uma na [CONSOLIDADA](../debt/DIVIDA_TECNICA_CONSOLIDADA.md):
 
-- [ ] `DT-CTX-AI-OUTCOME-FAILED-01` — o desfecho `FAILED` está documentado e nada o grava: geração que falha não deixa trace.
-- [ ] `DT-CTX-AI-TRACE-PROMPT-DO-PLANNER-01` — o trace de um turno registra a versão do prompt da resposta e não a do plano.
+- [ ] `DT-CTX-AI-TURNO-PAGO-E-PERDIDO-01` — as situações que não deixam linha (§8): o portão depois de gerações pagas e a perda depois da geração.
 - [ ] `DT-IA-PLANNER-SEM-SAIDA-FORA-DO-ALCANCE-01` — pergunta fora do alcance das vistas cai no retrato padrão sem nota.
-- [ ] Aguardando decisão: `DT-CTX-COPILOT-BIFURCADA-SEM-AVISO-01` (sinal de origem excluída na projeção, ou retirar a promessa do aviso), `DT-CTX-IA-PORTA-DE-AUDITORIA-01` (a projeção de auditoria da §4.2) e `DT-CTX-IA-MASKING-GERENCIADO-01` (ligar ou não o masking do Orchestration além da pseudonimização do produto).
+- [ ] Aguardando decisão: `DT-CTX-COPILOT-BIFURCADA-SEM-AVISO-01` (sinal de origem excluída na projeção, ou retirar a promessa do aviso), `DT-CTX-IA-PORTA-DE-AUDITORIA-01` (a projeção de auditoria da §4.2), `DT-CTX-IA-MASKING-GERENCIADO-01` (ligar ou não o masking do Orchestration além da pseudonimização do produto) e `DT-CTX-IA-ALERTA-ANTES-DO-TETO-01` (o limiar do alerta antes do teto mensal de tokens e o padrão do teto; o alerta vai por e-mail aos admin recipients do tenant).
 
 ### Limitações conhecidas
 

@@ -81,7 +81,7 @@ SELECT OPERATION, OUTCOME, COUNT(*) AS LINHAS, ROUND(AVG(DURATIONMS)) AS DURACAO
 
 `<schema>` é o `credentials.schema` do binding do container do tenant; `<AAAA-MM>` é o mês UTC. Trace de explicação de achado tem `CONVERSATION_ID` nulo e fica fora da contagem 3, porque `NULL NOT IN (…)` não é verdadeiro.
 
-**Como ler a consulta 1.** `CACHEAVEL` é 1 nas linhas que servem a repetição — explicação e narrativa, cuja chave é o hash da evidência com o modelo — e 0 no turno, no preparo de bifurcação e em toda linha `FAILED`, que gravam o próprio `ID` como chave e nunca ocupam o cache. `MODEL` é a identidade `modelo@versão`. `GENERATIONS` lista as chamadas que a linha pagou, uma por chamada, com o par de prompt, o desfecho, os tokens, a duração e o `requestId` do provedor — é por ele que um incidente se cruza com o suporte da SAP.
+**Como ler a consulta 1.** `CACHEAVEL` é 1 nas linhas em regime de cache — explicação e narrativa, cuja chave é o hash da evidência com o modelo — e 0 no turno, no preparo de bifurcação e em toda linha `FAILED` ou `UNREADABLE` (o envelope da narrativa ilegível ou cortado no teto), que gravam o próprio `ID` como chave e nunca ocupam o cache. Linha de explicação ou narrativa gravada com uma chave sem o modelo também sai com 1, mas não volta a ser servida: a consulta do cache não a encontra mais. `MODEL` é a identidade `modelo@versão`. `GENERATIONS` lista as chamadas que a linha pagou, uma por chamada, com o par de prompt, o desfecho, os tokens, a duração e o `requestId` do provedor — é por ele que um incidente se cruza com o suporte da SAP.
 
 **Como ler o painel.** A consulta 4 responde quatro das seis medidas do §9.1 da norma: volume (`LINHAS`), latência (`DURACAO_MEDIA_MS`), taxa de erro e de bloqueio (a parte `FAILED` e `FILTERED` do total da operação) e consumo (os tokens somados, contra o teto pela consulta 2). As duas restantes não vêm do registro: intervenção humana não existe numa capacidade informativa, e a qualidade amostrada vem da amostra humana anotada na ficha. A operação pertence à capacidade que a ficha declara na seção 5; a linha do turno (`copilot.chat`) soma o plano, o título e a resposta.
 
@@ -112,7 +112,7 @@ Nada a corrigir no produto: o filtro estrito do Orchestration recusou o conteúd
 
 ### 3.3 `grounded: false`
 
-- Janela de onboarding: esperar e repetir a narrativa. `ensureRegulatoryLibrary` trata 500 e 503 como janela, com cooldown, e a narrativa sai sem citação normativa enquanto ela durar — é regra do prompt declarar isso.
+- Janela de onboarding: esperar e repetir a narrativa. `ensureRegulatoryLibrary` trata 500 e 503 como janela, com cooldown, e a narrativa sai sem citação normativa enquanto ela durar — o produto antepõe ao resumo a frase do bundle que declara a ausência (`ai_narrative_notice_library_unavailable`), em qualquer idioma.
 - Coleção inexistente (400): a garantia da coleção do acervo fica em memória do processo depois da primeira narrativa, e uma coleção apagada por fora não é percebida. Reiniciar o app refaz a garantia na narrativa seguinte (`cf restart mav-ctx-srv`, **interrompe as requisições em curso**).
 - Desligar a fundamentação de propósito: `AI_GROUNDING_ENABLED=false` ([ENVIRONMENT_PARAMS.md](../../runtime/ENVIRONMENT_PARAMS.md)).
 
@@ -126,7 +126,7 @@ Conferir na consulta 1 se a lentidão é do 1º turno (plano, retentativa do pla
 
 ### 3.6 Órfãs de conversa
 
-**Ação destrutiva — apaga dado de tenant.** Pré-condições: a contagem 3 do §2.2 devolveu mais que 0, e a medição foi refeita no momento da limpeza (o número faz parte do registro de fechamento da `DT-CTX-AI-ORFAS-PREEXISTENTES-01`). A ordem importa: mensagem antes de trace, porque a mensagem aponta o trace.
+**Ação destrutiva — apaga dado de tenant.** Pré-condições: a contagem 3 do §2.2 devolveu mais que 0, e a medição foi refeita no momento da limpeza; a contagem de antes e a de depois entram no registro da limpeza. As órfãs que o modo `LIMPA` deixou no DEV foram varridas em 2026-10-15 (`DT-CTX-AI-ORFAS-PREEXISTENTES-01`, [RESOLVIDA §77](../../work/done/DIVIDA_TECNICA_RESOLVIDA.md)). Com as arestas de escopo da conversa em `ANULA`, o produto não produz órfã, e uma órfã nova é defeito: investigar a causa antes de limpar. A ordem importa: mensagem antes de trace, porque a mensagem aponta o trace.
 
 ```sql
 DELETE FROM "<schema>".MAV_CONTEXT_AIMESSAGES
@@ -169,18 +169,32 @@ SELECT COUNT(*) FROM "<schema>".MAV_CONTEXT_AITRACES WHERE CREATEDBY = '<usuári
 -- 1. As mensagens das conversas dele
 DELETE FROM "<schema>".MAV_CONTEXT_AIMESSAGES
  WHERE CONVERSATION_ID IN (SELECT ID FROM "<schema>".MAV_CONTEXT_AICONVERSATIONS WHERE CREATEDBY = '<usuário>');
--- 2. Os traces dessas conversas, e as linhas fora do cache que ele originou sem conversa
---    (a falha de um 1º turno: leva o plano dele e não é cache)
+-- 2. Os traces dessas conversas; todo trace de conversa que ele originou, mesmo órfão
+--    (`copilot.*`, gravado antes da coluna `CACHEKEY` ou de conversa já apagada); e as
+--    linhas fora do cache que ele originou (a falha de um 1º turno leva o plano dele)
 DELETE FROM "<schema>".MAV_CONTEXT_AITRACES
  WHERE CONVERSATION_ID IN (SELECT ID FROM "<schema>".MAV_CONTEXT_AICONVERSATIONS WHERE CREATEDBY = '<usuário>')
-    OR (CREATEDBY = '<usuário>' AND CACHEKEY = ID);
+    OR (CREATEDBY = '<usuário>' AND (OPERATION LIKE 'copilot.%' OR CACHEKEY = ID));
 -- 3. As conversas
 DELETE FROM "<schema>".MAV_CONTEXT_AICONVERSATIONS WHERE CREATEDBY = '<usuário>';
 -- 4. Explicações e narrativas que ele originou: cache compartilhado do tenant — o autor sai, a linha fica
 UPDATE "<schema>".MAV_CONTEXT_AITRACES SET CREATEDBY = 'titular-eliminado' WHERE CREATEDBY = '<usuário>';
+-- Conferência: nenhuma linha de conversa ficou anonimizada (o passo 2 as apagou todas)
+SELECT COUNT(*) FROM "<schema>".MAV_CONTEXT_AITRACES WHERE CREATEDBY = 'titular-eliminado' AND OPERATION LIKE 'copilot.%';
 ```
 
-Verificação: as duas contagens da medição, refeitas, devolvem 0. O marcador é o **mesmo** para todo titular: um marcador por pessoa permitiria reagrupar as linhas dela. As linhas de explicação e narrativa seguem servindo a repetição — a chave do cache não leva o autor — e saem com a retenção, como as outras. O consumo já medido permanece no extrato, que não identifica pessoa.
+Verificação: as duas contagens da medição, refeitas, devolvem 0, e a conferência do fim também. O marcador é o **mesmo** para todo titular: um marcador por pessoa permitiria reagrupar as linhas dela. As linhas de explicação e narrativa seguem servindo a repetição — a chave do cache não leva o autor — e saem com a retenção, como as outras. O consumo já medido permanece no extrato, que não identifica pessoa.
+
+### 3.10 Voltar o serviço a uma versão anterior ao registro de falha
+
+A versão anterior a 2026-10-08 consulta o cache da explicação sem `CACHEKEY`, e a linha `FAILED` de uma explicação casa os outros campos da consulta: ela seria servida como explicação em cache, sem texto, em todo clique. **Ação destrutiva — apaga registro de geração.** Pré-condição: o deploy da versão anterior está decidido; a contagem abaixo, medida antes, faz parte do registro da ação.
+
+```sql
+SELECT COUNT(*) FROM "<schema>".MAV_CONTEXT_AITRACES WHERE OPERATION = 'finding.explain' AND OUTCOME = 'FAILED';
+DELETE FROM "<schema>".MAV_CONTEXT_AITRACES WHERE OPERATION = 'finding.explain' AND OUTCOME = 'FAILED';
+```
+
+Em cada container de tenant, antes do deploy da versão anterior. A narrativa não precisa do passo: a consulta dela já levava `CACHEKEY`, e a linha de falha grava o próprio `ID` ali.
 
 ## 4. Verificação
 
@@ -191,7 +205,7 @@ Verificação: as duas contagens da medição, refeitas, devolvem 0. O marcador 
 
 ## 5. Causa-raiz e prevenção
 
-- Dívidas do módulo: `grep -n "IA /" docs/debt/DIVIDAS_PENDENTES.md docs/debt/DIVIDAS_REPRESADAS.md`, uma linha por DT, com o detalhe na [CONSOLIDADA](../../debt/DIVIDA_TECNICA_CONSOLIDADA.md). As deste runbook: `DT-CTX-AI-ORFAS-PREEXISTENTES-01`, `DT-CTX-AI-STREAMING-01`, `DT-CTX-AI-TURNO-PAGO-E-PERDIDO-01` e `DT-CTX-IA-RG-SEM-ROTULO-DE-GROUNDING-01`.
+- Dívidas do módulo: `grep -n "IA /" docs/debt/DIVIDAS_PENDENTES.md docs/debt/DIVIDAS_REPRESADAS.md`, uma linha por DT, com o detalhe na [CONSOLIDADA](../../debt/DIVIDA_TECNICA_CONSOLIDADA.md). As deste runbook: `DT-CTX-AI-STREAMING-01`, `DT-CTX-AI-TURNO-PAGO-E-PERDIDO-01` e `DT-CTX-IA-RG-SEM-ROTULO-DE-GROUNDING-01`.
 - Defeito visto em operação vira caso de suíte antes da correção, na ficha da capacidade ([contrato das fichas](../../ai/README.md)); o procedimento de incidente é o de [ai-capabilities.md](../../standards/ai-capabilities.md) §9.3.
 - O comportamento medido da plataforma, com datas: [camada-de-ia.md](../../architecture/camada-de-ia.md) §5 e §6.2.
 - Armadilhas genéricas de CAP e BTP: [pitfalls.md](../../standards/pitfalls.md).

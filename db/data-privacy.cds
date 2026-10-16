@@ -48,9 +48,9 @@ annotate db.Events with @PersonalData: {
  * produto não tem entidade de pessoa. Conversa e registro de geração são do usuário
  * que os criou (`createdBy`); a mensagem chega a ele pela conversa (`Other` com a
  * associação navegável — a forma do README do plugin). Texto livre é potencialmente
- * pessoal — pergunta de usuário e evidência colada num prompt —, e não sensível: o
- * produto não pede categoria sensível de dado, e marcar sensível sem ser encheria a
- * trilha de leitura.
+ * pessoal — pergunta de usuário, evidência colada num prompt e os rótulos de
+ * cadastro que o plano gravado carrega —, e não sensível: o produto não pede
+ * categoria sensível de dado, e marcar sensível sem ser encheria a trilha de leitura.
  *
  * Efeito medido na trilha: ZERO eventos. O plugin registra leitura só de campo
  * sensível e modificação só quando o alvo é entidade de um serviço; a IA grava
@@ -77,4 +77,5 @@ annotate db.AiTraces with @PersonalData: {
 } {
   createdBy @PersonalData: { FieldSemantics: 'DataSubjectID' };
   output    @PersonalData: { IsPotentiallyPersonal };
+  plan      @PersonalData: { IsPotentiallyPersonal };
 };

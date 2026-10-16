@@ -343,6 +343,44 @@ const DIA = 86_400_000;
     await db.run(DELETE.from(CONV).where({ ID: bifurcada }));
   });
 
+  await check('TC-RET-15: a conversa vencida leva junto as linhas de falha e de bifurcação que a citam, mesmo mais novas', async () => {
+    // A linha `FAILED` de uma continuação e a do preparo de bifurcação levam a
+    // conversa e nenhuma mensagem, e não tocam `lastAt`: nascem depois do último
+    // turno e vencem depois da conversa. Sem levá-las junto, ficavam apontando
+    // para uma conversa expurgada até a própria janela.
+    const CONV = 'mav.context.AiConversations';
+    const TRACES = 'mav.context.AiTraces';
+    const vencida = uuid();
+    const viva = uuid();
+    const velho = iso(now - 200 * DIA);
+    const recente = iso(now - 1 * DIA);
+    await db.run(INSERT.into(CONV).entries([
+      { ID: vencida, title: 'conversa vencida', turns: 1, lastAt: velho, createdBy: 'ana@mav.com.br', createdAt: velho },
+      { ID: viva, title: 'conversa viva', turns: 1, lastAt: recente, createdBy: 'ana@mav.com.br', createdAt: recente },
+    ]));
+    const linha = (conversa, operation, outcome) => {
+      const ID = uuid();
+      return {
+        ID, conversation_ID: conversa, operation, promptId: 'p-ret', promptVersion: 'v1', model: 'm-test@v',
+        contextHash: 'd'.repeat(64), cacheKey: ID, maskingProfile: 'catalog-v1', locale: 'en', outcome,
+        createdBy: 'ana@mav.com.br', createdAt: recente,
+      };
+    };
+    const falha = linha(vencida, 'copilot.chat', 'FAILED');
+    const ramo = linha(vencida, 'copilot.branch', 'OK');
+    const daViva = linha(viva, 'copilot.branch', 'OK');
+    await db.run(INSERT.into(TRACES).entries([falha, ramo, daViva]));
+
+    await rodar(janelas());
+
+    assert.strictEqual(await count(CONV, { ID: vencida }), 0, 'anti-vacuidade: a conversa vencida tinha de ser expurgada');
+    assert.strictEqual(await count(TRACES, { conversation_ID: vencida }), 0,
+      'linhas de falha e de bifurcação sobreviveram à conversa que citam — trace apontando para conversa inexistente');
+    assert.strictEqual(await count(TRACES, { ID: daViva.ID }), 1, 'a cascata alcançou a linha de uma conversa viva');
+    await db.run(DELETE.from(TRACES).where({ ID: daViva.ID }));
+    await db.run(DELETE.from(CONV).where({ ID: viva }));
+  });
+
   say('\n── TC-RET-7/8: janelas e política ──');
 
   await check('TC-RET-7: resolveWindows aplica clamp, defaults do tier e Wn >= Wf', async () => {

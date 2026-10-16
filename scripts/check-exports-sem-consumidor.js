@@ -54,6 +54,7 @@ const path = require('node:path');
 const Module = require('node:module');
 const { execFileSync } = require('node:child_process');
 const { criarGuarda, problema, mascarar } = require('./lib/guarda');
+const { delegaAoHarnessDeAvaliacao } = require('./lib/contrato-suite');
 
 const PASTAS_JS = ['srv', 'mtx', 'db', 'scripts', 'test'];
 const PODA = new Set(['node_modules', 'gen', 'dist', '.git', 'temp', 'coverage']);
@@ -63,6 +64,16 @@ const PISO_ARQUIVOS = 80;
 const PISO_EXPORTS = 100;
 const PISO_COLUNAS = 40;
 const PISO_TESTES = 20;
+
+/**
+ * Afirmar é poder reprovar: `assert`, exceção, o contrato de saída do runner
+ * (0 = PASS, ≠ 0 = FAIL), que várias suítes usam direto, ou a delegação ao harness
+ * de avaliação de IA, que reprova com 1 (a mesma que `check-harness` aceita como fecho).
+ */
+function assercaoDe(cru, mascarado = mascarar(cru)) {
+  return /\bassert\b|\bthrow new Error\b|process\.exitCode\s*=\s*[1-9]|process\.exit\(\s*[1-9]/.test(mascarado)
+    || delegaAoHarnessDeAvaliacao(cru);
+}
 
 // ── Coleta (o único ponto de I/O) ────────────────────────────────────────────
 
@@ -508,9 +519,7 @@ function coletar(raiz) {
       importado: requeridos.has(rel),
       // Diretório da fixture citado por alguma suíte (ex.: 'adapters/<origem>').
       citado: textoDasSuites.includes(path.dirname(rel).replace(/^test\/fixtures\//, '')),
-      // Afirmar é poder reprovar: `assert`, exceção, ou o contrato de saída
-      // do runner (0 = PASS, ≠ 0 = FAIL), que várias suítes usam direto.
-      temAssercao: /\bassert\b|\bthrow new Error\b|process\.exitCode\s*=\s*[1-9]|process\.exit\(\s*[1-9]/.test(mascarado),
+      temAssercao: assercaoDe(cru, mascarado),
     };
   });
 
@@ -921,6 +930,30 @@ const CASOS = [
     nome: '(c) suíte descoberta e SEM asserção é acusada',
     espera: 'acusa',
     modelo: { ...MODELO_LIMPO, testes: [{ rel: 'test/lib/test-a.js', descoberto: true, importado: false, temAssercao: false }] },
+  },
+  {
+    nome: '(c) suíte de avaliação que delega o veredito ao harness afirma',
+    espera: 'limpo',
+    modelo: { ...MODELO_LIMPO, testes: [{ rel: 'test/evals/test-eval-x.js', descoberto: true, importado: false,
+      temAssercao: assercaoDe("const { avaliar } = require('./support/eval-harness');\navaliar({ capacidade: 'X' });\n") }] },
+  },
+  {
+    nome: '(c) controle: harness e avaliar só no comentário não são delegação',
+    espera: 'acusa',
+    modelo: { ...MODELO_LIMPO, testes: [{ rel: 'test/evals/test-eval-y.js', descoberto: true, importado: false,
+      temAssercao: assercaoDe("// const { avaliar } = require('./support/eval-harness'); avaliar({});\nconsole.log('sem veredito');\n") }] },
+  },
+  {
+    nome: '(c) o harness requerido sem chamar avaliar não é delegação',
+    espera: 'acusa',
+    modelo: { ...MODELO_LIMPO, testes: [{ rel: 'test/evals/test-eval-z.js', descoberto: true, importado: false,
+      temAssercao: assercaoDe("const { avaliar } = require('./support/eval-harness');\nconsole.log('não chama');\n") }] },
+  },
+  {
+    nome: '(c) um avaliar próprio, sem o do harness, não é delegação',
+    espera: 'acusa',
+    modelo: { ...MODELO_LIMPO, testes: [{ rel: 'test/evals/test-eval-w.js', descoberto: true, importado: false,
+      temAssercao: assercaoDe("const { graders } = require('./support/eval-harness');\nconst avaliar = (s) => graders.contem(s, {});\navaliar('y');\n") }] },
   },
   {
     nome: '(d) coluna escrita e nunca lida é acusada',

@@ -4175,12 +4175,21 @@ const CAO_DE_GUARDA = setTimeout(() => {
     assert.strictEqual(banco.linhas(ENT.TRACES).length, 1, 'um turno, um trace');
   });
 
-  await it('TC-BRC-10: o explainFinding não muda de prompt — só a conversa subiu a v2', async () => {
+  // A explicação tem versão própria: a subida da conversa à v2 não a arrastou, e o
+  // snapshot S2 a levou à v2 por decisão própria (PLAN_CTX_IA_SNAPSHOT_S2 §4.6). Com a
+  // conversa também em v2, o literal da versão já não distingue as duas constantes; o
+  // template que viajou distingue: a frase que manda abrir citando o nome da regra, no fim
+  // da penúltima instrução do bloco do usuário, antes da do idioma, só existe no v2.
+  await it('TC-BRC-10: o explainFinding grava a versão do próprio prompt e envia o template dele — v2 desde o S2', async () => {
     const banco = montar(semear());
     await explain({ finding: ACHADO_A1 });
     const t = banco.linhas(ENT.TRACES)[0];
     assert.strictEqual(t.promptId, 'explain-finding');
-    assert.strictEqual(t.promptVersion, 'v1', 'a explicação de achado não pode ter mudado de versão');
+    assert.strictEqual(t.promptVersion, 'v2', 'a linha da explicação não grava o explain-finding.v2 do S2');
+    const enviada = chamadas.find((c) => c.operacao === 'finding.explain');
+    assert.ok(enviada, 'a explicação não chamou o modelo');
+    assert.ok(textoDoPrompt(enviada).includes('Open by quoting the rule name exactly as it appears in `rule.name`'),
+      'o template enviado ao modelo não é o do explain-finding.v2');
   });
 
   clearTimeout(CAO_DE_GUARDA);

@@ -234,13 +234,13 @@ FICHA ─ GET /ai/aiFactsheet() ── sem geração: factsheet.js lê model-pol
 
 **b) Grounding: consulta derivada, nunca livre.** A consulta ao grounding é montada pelo perímetro a partir dos **temas** da evidência — os nomes das regras e das categorias presentes no recorte (já pseudonimizados onde o catálogo manda) —, não da entrada do usuário. Quem escolhe o que perguntar à biblioteca é código; o modelo recebe os chunks que voltaram. Cada chunk ingerido carrega o prefixo literal `[reg:<docId>#<n>]` no conteúdo e o mesmo id nos metadados: é assim que o modelo consegue citar por id e o perímetro consegue conferir.
 
-**c) Envelope e conferência.** `response_format: json_object`; `{summary, sections[{title, text, anchorIds[], citationIds[]}]}`. O perímetro: `anchorIds` fora de `CITABLE_IDS` → descartados; `citationIds` fora do conjunto devolvido pelo módulo de grounding **nesta chamada** → descartados; contagem de descartes no trace (`anchors.dropped`). O resultado exibe, por citação, `{id, ref, excerpt}` — `ref` e `excerpt` vêm do **manifesto**, pelo id, nunca do modelo (P7). Se a resposta do `/completion` não trouxer os resultados do módulo de grounding (shape a medir, §3.1), a conferência degrada para "citação existe no manifesto" e o resultado leva `citationsVerified: false` — declarado, não escondido.
+**c) Envelope e conferência.** `response_format` com esquema JSON por profundidade (`srv/lib/ai/narrative-form.js`): `narrative_summary` = `{summary, anchorIds[], citationIds[]}`, sem `sections`; `narrative_full` acrescenta `sections[{title, text, anchorIds[], citationIds[]}]` até `AI_NARRATIVE_MAX_SECTIONS`. O perímetro: `anchorIds` fora de `CITABLE_IDS` → descartados; `citationIds` fora do conjunto devolvido pelo módulo de grounding **nesta chamada** → descartados; contagem de descartes no trace (`anchors.dropped`). O resultado exibe, por citação, `{id, ref, excerpt}` — `ref` e `excerpt` vêm do **manifesto**, pelo id, nunca do modelo (P7). Se a resposta do `/completion` não trouxer os resultados do módulo de grounding (shape a medir, §3.1), a conferência degrada para "citação existe no manifesto" e o resultado leva `citationsVerified: false` — declarado, não escondido.
 
 **d) Cache e regime de trace.** `contextHash` = SHA-256 canônico de `{scope, period ancorado no dia UTC, depth, locale, libraryVersion, evidência}`; `cacheKey = contextHash` — a narrativa é cacheável como `explainFinding`: mesma evidência, mesma biblioteca, mesma língua ⇒ mesmo texto sem custo. Biblioteca nova ⇒ hash novo ⇒ miss natural (invalidação estrutural, sem TTL). Dois pedidos simultâneos colidem na UNIQUE e o perdedor relê o vencedor (o molde de `srv/ai-service.js:948-987`). `finding` e `conversation` nulos participam da chave no HANA — comportamento **medido** na IA-F1c (`db/schema.cds:1026-1033`), e é o desejado aqui.
 
-**e) Duas profundidades, duas operações.** `SUMMARY` = resumo executivo (≤ 1.200 caracteres) — a "sumarização" do master; `FULL` = resumo + seções por tema + o que fazer. Operações `narrative.summary` (teto 350) e `narrative.full` (teto 1200), tetos únicos no registry (P6). O relatório embute a `FULL` e reaproveita o cache dela.
+**e) Duas profundidades, duas operações.** `SUMMARY` = resumo executivo (≤ 1.000 caracteres) — a "sumarização" do master; `FULL` = resumo + seções por tema + o que fazer. Operações `narrative.summary` (teto 600) e `narrative.full` (teto 2400), tetos únicos no registry (P6). O relatório embute a `FULL` e reaproveita o cache dela.
 
-**f) Degradações declaradas, nunca silenciosas.** Sem grounding disponível → `grounded: false`, texto sem citações normativas e o prompt obrigado a dizer isso; `FILTERED` → desfecho no resultado, sem trace de output; `truncated` → ressalva visível; JSON imparseável → `summary` = texto bruto, listas vazias (lição IA-F1: âncora malformada é ausência de âncora, não erro).
+**f) Degradações declaradas, nunca silenciosas.** Sem grounding disponível → `grounded: false`, texto sem citações normativas, e o produto antepõe ao resumo a frase que declara a ausência; `FILTERED` → desfecho no resultado, sem trace de output; envelope JSON ilegível, ou cortado no teto de saída (`truncated`), → desfecho `UNREADABLE`, `summary` nulo, listas vazias e a linha gravada fora do cache — o pedido seguinte gera de novo. O executor do relatório trata `UNREADABLE` como `FILTERED`: linha de desfecho no arquivo, sem resumo.
 
 ### 3.5 Ficha técnica de IA — derivada, publicada, verificável
 
@@ -322,7 +322,7 @@ type NarrativeResult {
   plan               : LargeString;   // spec aplicado + asOf + contextHash (o trio da reprodução)
   cached             : Boolean;
   traceId            : UUID;
-  outcome            : String(12);    // OK | FILTERED
+  outcome            : String(12);    // OK | FILTERED | UNREADABLE
   code               : String(40);
   message            : LargeString;
   truncated          : Boolean;
@@ -461,10 +461,10 @@ Um prompt, duas operações (o `depth` entra como placeholder `{depth}` e muda s
 ```js
 // DEPOIS — tetos ÚNICOS no registry (16, 40, 200, 300, 500, 700 já existem):
 'narrative.summary': Object.freeze({ model_name: 'gpt-4o-mini',
-  model_params: Object.freeze({ max_tokens: 350, response_format: Object.freeze({ type: 'json_object' }) }),
+  model_params: Object.freeze({ max_tokens: 600, response_format: formatoDaResposta('narrative.summary') }),   // esquema de narrative-form.js
   group: 'GENERATION', filtering: CONTENT_SAFETY_ESTRITO }),
 'narrative.full': Object.freeze({ model_name: 'gpt-4o-mini',
-  model_params: Object.freeze({ max_tokens: 1200, response_format: Object.freeze({ type: 'json_object' }) }),
+  model_params: Object.freeze({ max_tokens: 2400, response_format: formatoDaResposta('narrative.full') }),   // esquema de narrative-form.js
   group: 'GENERATION', filtering: CONTENT_SAFETY_ESTRITO }),
 ```
 
@@ -518,7 +518,7 @@ Um arquivo por documento normativo, em pt e en: `content/regulatory-library/<id>
 | TC-IAN-7 | Nenhum dado de tenant sobe à Vector API (proibitivo) | interceptador do cliente HTTP durante `ensureRegulatoryLibrary` | narrativa num tenant com evidência | todo corpo enviado à Vector API é igual ao manifesto; zero ocorrência de valor de evento/achado |
 | TC-IAN-8 | Retrocompatibilidade do `orchestrate` | chamada sem `grounding` | `copilot.chat` como hoje | payload byte a byte igual ao de antes (fixture congelada da IA-F1c) |
 | TC-IAN-9 | Concorrência na UNIQUE | dois `composeNarrative` iguais em paralelo | idem | 1 INSERT; o perdedor relê o vencedor; um só custo |
-| TC-IAN-10 | SUMMARY vs FULL | dublê reconhece a operação pelo teto (350 × 1200) | dois pedidos | operação certa por `depth`; `depth` inválido → 400 tipado |
+| TC-IAN-10 | SUMMARY vs FULL | dublê reconhece a operação pelo teto (600 × 2400) | dois pedidos | operação certa por `depth`; `depth` inválido → 400 tipado |
 | TC-IAN-11 | Placeholder do Orchestration sobrevive ao `render` | template real | `render(user, {...})` | `{{?groundingOutput}}` literal no texto renderizado |
 | TC-IAN-12 | Ficha derivada e conferida | registry com uma operação a mais | `aiFactsheet()`; `gen-ai-factsheet --check` | a operação aparece na ficha; `--check` exit 1 até regenerar (mutação) |
 | TC-IAR-1 | Pedido de relatório happy path | escopo válido | `requestReport(scope, 7 d, XLSX)` | `AiReports QUEUED` + `Jobs REPORT` com `payload.report`, **na mesma transação** (falha no INSERT do job desfaz o histórico) |
@@ -575,7 +575,7 @@ Mutações declaradas (uma por decisão do §3): M-IAN-1 aceitar âncora fora de
 
 - [ ] `grep -n "entity AiReports\|report     : Association to AiReports\|REPORT_XLSX\|REPORT = 'REPORT'" db/schema.cds` → 4 hits
 - [ ] `grep -n "composeNarrative\|requestReport\|getReportDownloadUrl\|aiFactsheet" srv/ai-service.cds` → 4 declarações; `grep -c "AI.Read" srv/ai-service.cds` cresce em 4 e `xs-security.json` não muda
-- [ ] `grep -n "narrative.summary\|narrative.full" srv/lib/ai/model-policy.js` → 2 operações com `max_tokens` 350 e 1200 (únicos: `grep -o "max_tokens: [0-9]*" srv/lib/ai/model-policy.js | sort | uniq -d` → vazio)
+- [ ] `grep -n "narrative.summary\|narrative.full" srv/lib/ai/model-policy.js` → 2 operações com `max_tokens` 600 e 2400 (únicos: `grep -o "max_tokens: [0-9]*" srv/lib/ai/model-policy.js | sort | uniq -d` → vazio)
 - [ ] `grep -n "grounding_module_config\|input_params" srv/lib/ai/orchestration.js` → presentes e condicionais a `grounding`
 - [ ] `grep -n "content/regulatory-library" srv/lib/ai/grounding.js` → única fonte de ingestão; `node scripts/gen-reglib-manifest.js --check` → exit 0
 - [ ] Guarda E call site: `grep -n "citationIdsIn\|citationOf" srv/lib/ai/narrative.js srv/lib/ai/grounding.js` → definição e uso; `grep -n "CITABLE_IDS" srv/lib/ai/narrative.js` → conferência das âncoras

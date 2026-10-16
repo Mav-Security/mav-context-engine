@@ -54,9 +54,12 @@ const FRONTEIRA_DE_ACAO = 'Geração apenas: explicar, conversar e narrar sobre 
   + 'um Change Gate, nas fases seguintes do trilho.';
 
 const RASTRO = {
-  what: 'Uma linha por geração: operação, prompt e versão, modelo efetivo, hash do contexto, '
-    + 'regime de cache, perfil de pseudonimização, idioma, desfecho, texto produzido, '
-    + 'identificadores citados, recorte executado, tokens de entrada e de saída, latência e autor.',
+  what: 'Uma linha por superfície que gera — explicação, turno de conversa, narrativa e preparo de '
+    + 'bifurcação —, inclusive quando a chamada ao modelo falha: operação, prompt e versão, modelo com '
+    + 'a versão pinada, hash do contexto, regime de cache, perfil de pseudonimização, idioma, desfecho, '
+    + 'texto produzido, identificadores citados, recorte executado, tokens de entrada e de saída, '
+    + 'latência e autor — e a lista das chamadas ao modelo que a linha pagou, cada uma com o par de '
+    + 'prompt, o desfecho, os tokens e o identificador da requisição no provedor.',
   retention: 'A janela de retenção dos achados do tenant (RETENTION_FINDINGS_DAYS). O expurgo remove '
     + 'mensagem antes do trace e trace antes do achado que ele explica: nenhum acessório sobrevive ao que descreve.',
 };
@@ -116,7 +119,10 @@ function operacoesDe(policy) {
       model: p.model_name ?? null,
       version: p.model_version ?? null,
       maxTokens: params.max_tokens ?? null,
-      jsonEnvelope: !!(params.response_format && params.response_format.type === 'json_object'),
+      // `json_schema` também é envelope JSON (S3, a narrativa); o tipo vai nomeado
+      // para a ficha técnica distinguir o esquema imposto do JSON livre.
+      jsonEnvelope: !!(params.response_format && ['json_object', 'json_schema'].includes(params.response_format.type)),
+      responseFormat: params.response_format ? params.response_format.type : null,
       group: p.group ?? null,
       contentFiltered: !!p.filtering,
     };

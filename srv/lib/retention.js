@@ -175,10 +175,13 @@ const RETENTION_OWNED = Object.freeze({
   // disser. `lastAt` é um número que alguém precisa lembrar de escrever; o
   // anti-join é um fato do banco. O dia em que um caminho novo gravar mensagem
   // sem tocar `lastAt`, o carimbo mente e só o anti-join impede a órfã — a guarda
-  // tem de viver no MOTOR, não na disciplina de quem escreve. O trace vem de
-  // carona no mesmo movimento: trace de conversa só existe pareado com a mensagem
-  // `assistant` do turno, mesmo `createdAt` e mesma janela, então some junto com
-  // ela e nunca antes dela.
+  // tem de viver no MOTOR, não na disciplina de quem escreve.
+  // O trace do turno sai com a mensagem `assistant` dele (mesmo `createdAt`, mesma
+  // janela). Mas há trace de conversa SEM mensagem e que não toca `lastAt`: a
+  // linha de falha de uma continuação e a do preparo de bifurcação. Elas podem
+  // nascer depois do último turno e vencer depois da conversa — por isso o
+  // `cascade`: saem no mesmo ato que a conversa, como no `deleteConversation` e
+  // na aresta LIMPA do mapa de integridade (`srv/lib/referential-integrity.js`).
   // `cursor` é OBRIGATÓRIO junto com anti-join (ver o cabeçalho do mapa): um lote
   // inteiro pode ser de conversas ativas e retido por completo, e sem cursor o
   // laço releria eternamente o mesmo lote sem apagar nada.
@@ -187,6 +190,7 @@ const RETENTION_OWNED = Object.freeze({
     knob: 'RETENTION_FINDINGS_DAYS',
     antiJoin: { entity: 'mav.context.AiMessages', fk: 'conversation_ID' },
     cursor: true,
+    cascade: [{ entity: 'mav.context.AiTraces', fk: 'conversation_ID' }],
     // A conversa BIFURCADA aponta para a origem (`branchOf`), e a origem pode
     // vencer antes dela — a bifurcada é mais nova por construção. A aresta é
     // ANULA no mapa de integridade (`srv/lib/referential-integrity.js`): o

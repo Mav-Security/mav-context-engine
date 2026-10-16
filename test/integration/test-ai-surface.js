@@ -16,6 +16,9 @@ const { falhaDeBoot } = require('../_harness/boot.js');
 //   • FILTRO: erro do Orchestration com o marcador MEDIDO vira 422
 //     `ai_content_filtered` e grava trace `FILTERED` (com output nulo).
 //   • TRACE: a linha nasce no banco com as colunas do contrato.
+//   • VERSÃO NA CHAVE (TC-IAS2-10): a linha `v1` gravada com a MESMA evidência,
+//     modelo e locale não é servida como resposta do `v2` — a chave leva
+//     `promptVersion`, e a linha antiga continua lá.
 //
 // O transporte HTTP é dublado por injeção (`orchestration._setHttp`) e a
 // destination por `destinations._setLookup` — nenhuma chamada real de IA.
@@ -123,7 +126,7 @@ const is403 = (e) => Number(e?.code) === 403 || /403|forbidden/i.test(`${codeDe(
   // Isolamento por DADO, não por limpeza: cada caso tem o seu achado, então o
   // cache de um nunca contamina o outro (e um DELETE que falhe em silêncio não
   // vira falso verde no caso seguinte).
-  const CASOS = ['escopo', 'cache', 'redacao', 'filtro', 'locale', 'colisao'];
+  const CASOS = ['escopo', 'cache', 'redacao', 'filtro', 'locale', 'colisao', 'versao'];
   const idDe = (nome, i) => `aaaaaaaa-0000-4000-8000-0000000000${String(i + 10).padStart(2, '0')}`;
   const finding = {};
   await cds.tx({ tenant: TENANT }, async (tx) => {
@@ -294,7 +297,7 @@ const is403 = (e) => Number(e?.code) === 403 || /403|forbidden/i.test(`${codeDe(
     const t = traces[0];
     assert.strictEqual(t.operation, 'finding.explain');
     assert.strictEqual(t.promptId, 'explain-finding');
-    assert.strictEqual(t.promptVersion, 'v1');
+    assert.strictEqual(t.promptVersion, 'v2');
     assert.strictEqual(t.outcome, 'OK');
     assert.strictEqual(t.maskingProfile, 'catalog-v1');
     assert.strictEqual(String(t.contextHash).length, 64);
@@ -365,12 +368,61 @@ const is403 = (e) => Number(e?.code) === 403 || /403|forbidden/i.test(`${codeDe(
     assert.deepStrictEqual(traces.map((t) => t.locale).sort(), ['en', 'pt']);
   });
 
+  // ── TC-IAS2-10: o `v1` gravado não é servido como `v2` ───────────────────
+  //
+  // A linha `v1` é semeada com a tupla que a chamada produziria — o mesmo
+  // `contextHash`, a mesma `cacheKey` (`chaveDeCache` com a identidade do modelo)
+  // e o mesmo locale —, mudando só a versão. A anti-vacuidade fica no fim: a
+  // linha nova tem de repetir a tupla da `v1` exceto a versão; sem isso, uma
+  // chave semeada errada daria o miss por outro motivo e o caso passaria vazio.
+  await check('TC-IAS2-10: linha v1 com a mesma evidência, modelo e locale ⇒ miss, linha v2 nova e a v1 intacta', async () => {
+    const ALVO = finding['versao'];
+    armarTransporte();
+    respostaCompletion = completionOk('Explicação do v2.\nANCHORS: ["Regra do copiloto"]');
+    const { buildContext } = require('../../srv/lib/ai/context-builder.js');
+    const { chaveDeCache } = require('../../srv/ai-service.js')._testables;
+    const policy = require('../../srv/lib/ai/model-policy.js');
+    const LOCALE = 'en';
+    const identidade = policy.identidadeDoModelo(policy.policyOf('finding.explain'));
+
+    const V1 = await cds.tx({ tenant: TENANT }, async (tx) => {
+      const { contextHash } = await buildContext(tx, cds, { findingId: ALVO });
+      const linha = {
+        ID: 'aaaaaaaa-0000-4000-8000-0000000000d1', finding_ID: ALVO, operation: 'finding.explain',
+        promptId: 'explain-finding', promptVersion: 'v1', model: identidade,
+        contextHash, cacheKey: chaveDeCache(contextHash, identidade),
+        maskingProfile: 'catalog-v1', locale: LOCALE, outcome: 'OK', output: 'Explicação do v1.', anchors: '[]',
+        promptTokens: 1, completionTokens: 1, durationMs: 1, truncated: false,
+        createdBy: 'semente@teste', createdAt: new Date().toISOString(),
+      };
+      await tx.run(INSERT.into('mav.context.AiTraces').entries(linha));
+      return linha;
+    });
+
+    const r = await ai.tx(
+      { user: new cds.User({ id: 'u@teste', roles: ['Viewer', 'AI.Read'] }), tenant: TENANT, locale: LOCALE },
+      (tx) => tx.send('explainFinding', { finding: ALVO }));
+    assert.strictEqual(r.cached, false, 'a linha v1 foi servida como resposta do v2 — a chave não leva promptVersion');
+    assert.strictEqual(r.content, 'Explicação do v2.', `o miss devolveu '${r.content}' em vez da geração nova`);
+    assert.strictEqual(chamadasHttp.filter((c) => c.url.includes('/completion')).length, 1, 'o miss tem de gerar uma vez');
+
+    const traces = await tracesDe(ALVO);
+    assert.strictEqual(traces.length, 2, `esperava a linha v1 e a nova — vieram ${traces.length}`);
+    const v1 = traces.find((t) => t.ID === V1.ID);
+    const v2 = traces.find((t) => t.ID !== V1.ID);
+    assert.ok(v1 && v1.promptVersion === 'v1' && v1.output === 'Explicação do v1.', 'a linha v1 tem de continuar intacta');
+    assert.strictEqual(v2.promptVersion, 'v2');
+    assert.strictEqual(v2.contextHash, V1.contextHash, 'anti-vacuidade: a evidência semeada não é a da chamada');
+    assert.strictEqual(v2.cacheKey, V1.cacheKey, 'anti-vacuidade: a cacheKey semeada não é a da chamada');
+    assert.strictEqual(v2.locale, V1.locale, 'anti-vacuidade: o locale semeado não é o da chamada');
+  });
+
   orchestration._setHttp(null);
   destinations._setLookup(null);
   metering._setPlatformReader(null);
 
-  if (passed + failures !== 8) {
-    say(`ERRO DE VACUIDADE: esperados 8 casos, executados ${passed + failures}`);
+  if (passed + failures !== 9) {
+    say(`ERRO DE VACUIDADE: esperados 9 casos, executados ${passed + failures}`);
     process.exit(1);
   }
   say(failures === 0 ? `\nOK — ${passed} caso(s), nenhum falhou.\n` : `\n${failures} caso(s) falharam.\n`);

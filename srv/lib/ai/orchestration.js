@@ -39,7 +39,7 @@
 
 const { executeHttpRequest } = require('@sap-cloud-sdk/http-client');
 const { resolveChannelDestination, readPositiveIntEnv } = require('../destinations');
-const { asError, aiCallFailed, aiBudgetExhausted } = require('../errors');
+const { asError, aiCallFailed, aiBudgetExhausted, semSerializar } = require('../errors');
 const { policyOf, identidadeDoModelo } = require('./model-policy');
 const metering = require('./metering');
 const { ensureResourceGroup } = require('./resource-groups');
@@ -88,8 +88,9 @@ function aiDestination() {
  *   "location": "Filtering Module - Input Filter"
  *   "message": "400 - Filtering Module - Input Filter: Filtering module blocked
  *               content: content violated a configured category."
- * Este módulo embrulha isso em `ai_call_failed` com o corpo truncado em ~300
- * chars — e os dois marcadores aparecem MUITO antes disso.
+ * Este módulo embrulha isso em `ai_call_failed`, com o corpo truncado em 300
+ * caracteres no campo `detail` do erro — fora da mensagem pública desde a
+ * DT-CTX-ERRO-5XX-HIGIENIZADO-01 — e os dois marcadores aparecem MUITO antes disso.
  */
 const CONTENT_FILTER_MARKERS = Object.freeze(['Filtering Module', 'blocked content']);
 
@@ -104,7 +105,10 @@ const CONTENT_FILTER_MARKERS = Object.freeze(['Filtering Module', 'blocked conte
  * falha de sistema. Filtro é desfecho previsto (ADR-0011 r.5), nunca falha.
  */
 function foiFiltrado(err) {
-  const m = String((err && err.message) || '');
+  // O corpo do provedor saiu da mensagem pública (ERRO-5XX) e vive em
+  // `err.detail`; a mensagem continua sendo lida para o erro montado à mão com o
+  // marcador (dublês dos testes de hoje) seguir classificado.
+  const m = [err && err.detail, err && err.message].filter(Boolean).join(' ');
   return CONTENT_FILTER_MARKERS.some((marker) => m.includes(marker));
 }
 
@@ -206,11 +210,32 @@ function detailOf(err) {
 }
 
 /**
+ * A falha de uma chamada — função de MÓDULO: monta o `ai_call_failed`, carrega o
+ * que a resposta trouxe (consumo já medido, identificador da requisição), loga com
+ * o detalhe — que saiu da mensagem pública e vive em `detail` — e devolve o erro
+ * para o `throw`. UM lugar para os SETE pontos de falha deste módulo: o lookup de
+ * deployment é o que falha no elo 6 da cadeia do S2, e antes não deixava linha.
+ * `logger` padrão é o `LOG` do módulo; `console` como default é reprovado por
+ * scripts/check-console-logger.js.
+ */
+function falhaDaChamada(operation, detalhe, { modelo = null, ms = null, usage = null, requestId = null, logger = LOG } = {}) {
+  const falha = asError(aiCallFailed(operation, detalhe));
+  falha.usage = usage;
+  falha.requestId = requestId;
+  // Consumo e identificador da requisição são da linha de falha e do log, não do
+  // cliente: com a marca de mensagem pública, o adaptador do CAP serializaria em
+  // produção toda propriedade enumerável do erro (ver `semSerializar`).
+  semSerializar(falha, 'usage', 'requestId');
+  logger.warn?.(`[ai] operation=${operation} model=${modelo} request=${requestId} ms=${ms} ERRO ${falha.message} detalhe=${falha.detail}`);
+  return falha;
+}
+
+/**
  * Path (relativo à destination) do deployment de orchestration RUNNING no RG
  * das chamadas. Nenhum RUNNING → falha alta (não existe modo degradado sem
  * deployment). Cacheado por 60 s.
  */
-async function resolveDeploymentPath(destination, { operation, timeoutMs }) {
+async function resolveDeploymentPath(destination, { operation, timeoutMs, logger = LOG }) {
   const nowMs = Date.now();
   if (deploymentCache && deploymentCache.expiresAt > nowMs) return deploymentCache.path;
 
@@ -223,18 +248,18 @@ async function resolveDeploymentPath(destination, { operation, timeoutMs }) {
       timeout: timeoutMs,
     });
   } catch (err) {
-    throw asError(aiCallFailed(operation, `lookup de deployment falhou — ${detailOf(err)}`));
+    throw falhaDaChamada(operation, `lookup de deployment falhou — ${detailOf(err)}`, { logger });
   }
   const running = (((resp || {}).data || {}).resources || [])
     .find((d) => d && d.status === 'RUNNING' && d.deploymentUrl);
   if (!running) {
-    throw asError(aiCallFailed(operation, 'nenhum deployment de orchestration RUNNING no RG default'));
+    throw falhaDaChamada(operation, 'nenhum deployment de orchestration RUNNING no RG default', { logger });
   }
   let path;
   try {
     path = new URL(running.deploymentUrl).pathname;
   } catch {
-    throw asError(aiCallFailed(operation, `deploymentUrl imparseável: ${String(running.deploymentUrl).slice(0, 120)}`));
+    throw falhaDaChamada(operation, `deploymentUrl imparseável: ${String(running.deploymentUrl).slice(0, 120)}`, { logger });
   }
   deploymentCache = { path, expiresAt: nowMs + DEPLOYMENT_TTL_MS };
   return path;
@@ -302,7 +327,7 @@ async function orchestrate({ tenant, operation, input, system, history, cds, tim
 
   // 1. política — NUNCA HTTP para operação fora do registry
   const policy = policyOf(operation);
-  if (!policy) throw asError(aiCallFailed(operation, 'operação fora do registry de política (model-policy.js)'));
+  if (!policy) throw falhaDaChamada(operation, 'operação fora do registry de política (model-policy.js)', { logger });
   // 1b. desligamento da capacidade — ANTES do teto e de qualquer HTTP: o ato de
   // emergência vale para todo call site, inclusive os que ainda vão nascer.
   assertCapacidadeLigada(policy.capability);
@@ -323,11 +348,17 @@ async function orchestrate({ tenant, operation, input, system, history, cds, tim
   await ensureResourceGroup({ destination, tenant, http, timeoutMs, logger });
 
   // 4. deployment RUNNING no RG default (cacheado)
-  const deploymentPath = await resolveDeploymentPath(destination, { operation, timeoutMs });
+  const deploymentPath = await resolveDeploymentPath(destination, { operation, timeoutMs, logger });
 
   // 5. completion — shape MEDIDO (cabeçalho). A partir daqui NENHUMA transação
   // está aberta (§3.1): as duas fases que tocam banco (gate acima, metering
   // abaixo) abriram e fecharam as suas.
+  //
+  // Cada chamada deixa UMA linha de log com o identificador da requisição no
+  // provedor e a latência do POST — é o que liga um relato de usuário a uma
+  // chamada (ai-capabilities §2.7, item 3); a que falha também.
+  const modelo = identidadeDoModelo(policy);
+  const tPost = Date.now();
   let resp;
   try {
     resp = await http(destination, {
@@ -379,11 +410,12 @@ async function orchestrate({ tenant, operation, input, system, history, cds, tim
     // O erro leva o que a resposta trouxe: o consumo já medido e o identificador
     // da requisição — é o que a linha de falha da superfície grava (PLAN
     // CTX_IA_ADOCAO_GOLDEN_PATH §3.6, regra 4).
-    const falha = asError(aiCallFailed(operation, detailOf(err)));
-    falha.usage = gasto;
-    falha.requestId = (err && err.response && err.response.data && err.response.data.request_id) || null;
-    throw falha;
+    throw falhaDaChamada(operation, detailOf(err), {
+      modelo, ms: Date.now() - tPost, usage: gasto,
+      requestId: (err && err.response && err.response.data && err.response.data.request_id) || null, logger,
+    });
   }
+  const ms = Date.now() - tPost;
 
   // 6. extração — shape ausente é falha alta, nunca undefined silencioso
   const result = resp && resp.data && resp.data.orchestration_result;
@@ -392,10 +424,8 @@ async function orchestrate({ tenant, operation, input, system, history, cds, tim
   const rawUsage = result && result.usage;
   const requestIdDaResposta = (resp && resp.data && resp.data.request_id) || null;
   if (typeof content !== 'string' || !rawUsage) {
-    const falha = asError(aiCallFailed(operation, `resposta sem o shape esperado: ${truncate(resp && resp.data)}`));
-    falha.usage = null;
-    falha.requestId = requestIdDaResposta;
-    throw falha;
+    throw falhaDaChamada(operation, `resposta sem o shape esperado: ${truncate(resp && resp.data)}`,
+      { modelo, ms, requestId: requestIdDaResposta, logger });
   }
   const usage = {
     promptTokens: Number(rawUsage.prompt_tokens),
@@ -407,10 +437,8 @@ async function orchestrate({ tenant, operation, input, system, history, cds, tim
     // PARCIAL do provider virar totalTokens=0 em silêncio — gate nunca sobe,
     // espelho nunca é somado, e a chamada paga é faturada como zero. Shape
     // ausente é falha alta VALE PARA CADA CAMPO, não só para o objeto.
-    const falha = asError(aiCallFailed(operation, `usage sem os 3 contadores: ${truncate(rawUsage)}`));
-    falha.usage = null;
-    falha.requestId = requestIdDaResposta;
-    throw falha;
+    throw falhaDaChamada(operation, `usage sem os 3 contadores: ${truncate(rawUsage)}`,
+      { modelo, ms, requestId: requestIdDaResposta, logger });
   }
 
   // 7. metering no FECHO — falha loga e NÃO derruba a resposta (M-IAF-4 vigia),
@@ -444,9 +472,8 @@ async function orchestrate({ tenant, operation, input, system, history, cds, tim
   // conferiu as citações em vez de afirmar conferência que não houve.
   const moduleResults = (resp.data && resp.data.module_results) || null;
 
-  const modelo = identidadeDoModelo(policy);
   const requestId = requestIdDaResposta;
-  logger.info?.(`[ai] operation=${operation} model=${modelo} request=${requestId} tokens=${usage.totalTokens}${truncated ? ' TRUNCADA' : ''}`);
+  logger.info?.(`[ai] operation=${operation} model=${modelo} request=${requestId} tokens=${usage.totalTokens} ms=${ms}${truncated ? ' TRUNCADA' : ''}`);
   return { content, usage, model: modelo, finishReason, truncated, moduleResults, requestId };
 }
 

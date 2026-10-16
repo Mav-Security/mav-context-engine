@@ -7,10 +7,11 @@ const { falhaDeBoot } = require('../_harness/boot.js');
 //
 // O que só aqui se prova (a bateria unit não boota CAP):
 //
-//   • ISOLAMENTO DE TENANT NA EVIDÊNCIA. Dois tenants com achados distintos: o
-//     que sai no prompt da narrativa de A não pode conter NADA de B. A prova é o
-//     corpo capturado no transporte, não a confiança na tx — porque o caminho
-//     inteiro (escopo → spec → executor → redação → prompt) é o que pode vazar.
+//   • DADO PESSOAL FORA DO PROMPT, E O TRACE SÓ PARA O DONO. A evidência semeada
+//     chega ao prompt e o ator dela não chega cru — a prova é o corpo capturado
+//     no transporte, porque o caminho inteiro (escopo → spec → executor → redação
+//     → prompt) é o que pode vazar. O isolamento entre tenants não se prova aqui:
+//     o banco é um SQLite único (ver o TC-IAN-13).
 //   • ESCOPO É A PORTA. Sem `AI.Read`, 403; sem autenticação nenhuma, 401 — e o
 //     403 tem de barrar ANTES de qualquer chamada ao modelo.
 //   • DESFECHO NO RESULTADO. Bloqueio do content filter volta como 200 com
@@ -122,14 +123,24 @@ const is403 = (e) => Number(e?.code) === 403 || /403|forbidden/i.test(`${codeDe(
  * acervo dão a chave. Dois casos com a mesma janela fariam o segundo acertar o
  * cache do primeiro e medir o caminho errado em silêncio — foi o que aconteceu na
  * primeira execução desta suíte, e o sintoma foi um envelope sem seções que
- * ninguém tinha pedido. Janela própria por caso, e a data é o nome do caso.
+ * ninguém tinha pedido. Janela própria por caso, e o comprimento é o nome do caso.
+ *
+ * As datas são RELATIVAS ao relógio. O produto executa "os últimos N dias até
+ * agora", com N do comprimento da janela pedida (`diasDaJanela`,
+ * srv/lib/ai/narrative.js); o fim pedido só decide a nota
+ * `narrative_window_anchored_now`, quando fica mais de um dia antes de agora, e
+ * entra na chave do cache. Todas terminam no começo de hoje (UTC), sem a nota, e
+ * a semeadura cai dois dias antes, dentro de todas. Com data fixa, o achado
+ * semeado saiu dos "últimos 21 dias" em 2026-10-11, e o TC-IAN-13 passou a
+ * reprovar sem que nada no produto tivesse mudado.
  */
-const JANELA = {
-  escopo: { windowFrom: '2026-08-27T00:00:00.000Z', windowTo: '2026-09-26T00:00:00.000Z' },
-  tenant: { windowFrom: '2026-09-05T00:00:00.000Z', windowTo: '2026-09-26T00:00:00.000Z' },
-  feliz: { windowFrom: '2026-09-19T00:00:00.000Z', windowTo: '2026-09-26T00:00:00.000Z' },
-  filtrado: { windowFrom: '2026-09-12T00:00:00.000Z', windowTo: '2026-09-26T00:00:00.000Z' },
-};
+const DIA_MS = 86400000;
+const HOJE = Math.floor(Date.now() / DIA_MS) * DIA_MS;
+const iso = (ms) => new Date(ms).toISOString();
+const janela = (dias) => ({ windowFrom: iso(HOJE - dias * DIA_MS), windowTo: iso(HOJE) });
+const JANELA = { escopo: janela(30), tenant: janela(21), feliz: janela(7), filtrado: janela(14) };
+/** O instante do evento semeado: há dois dias, 09:00 UTC. */
+const SEMEADO = HOJE - 2 * DIA_MS + 9 * 3600000;
 
 (async () => {
   const cds = require('@sap/cds');
@@ -166,12 +177,12 @@ const JANELA = {
       await tx.run(INSERT.into('mav.context.RuleVersions').entries({ rule_ID: uid(marca, 2), versionNo: 1, definition: JSON.stringify({ field: 'eventType', operator: 'EQ', value: 'rolecollection.created' }), publishedAt: '2026-08-01T00:00:00Z', publishedBy: 'teste', origin: 'USER' }));
       await tx.run(INSERT.into('mav.context.Events').entries({
         ID: uid(marca, 3), source_ID: uid(marca, 1), nativeEventId: `n-${marca}`, payloadHash: `h-${marca}`,
-        occurredAt: '2026-09-20T09:00:00Z', classifiedAt: '2026-09-20T09:01:00Z',
+        occurredAt: iso(SEMEADO), classifiedAt: iso(SEMEADO + 60000),
         normalized: JSON.stringify({ eventType: 'rolecollection.created', category: 'btp.audit', actorId: SENTINELA[tenant] }),
       }));
       await tx.run(INSERT.into('mav.context.Findings').entries({
         ID: uid(marca, 4), event_ID: uid(marca, 3), rule_ID: uid(marca, 2), versionNo: 1,
-        criticality: 'HIGH', status: 'NEW', detectedAt: '2026-09-20T09:02:00Z',
+        criticality: 'HIGH', status: 'NEW', detectedAt: iso(SEMEADO + 120000),
       }));
     });
   }

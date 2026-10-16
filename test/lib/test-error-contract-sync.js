@@ -223,13 +223,24 @@ check('TC-GC-3: CODE e STATUS de cada fábrica exportada casam com §6', () => {
   }
   assert.ok(conferidas >= 50, `${conferidas} fábricas — piso 50`);
   assert.deepStrictEqual([...implementadas].filter(k => typeof errors[camel(k)] !== 'function').sort(),
-    ['ai_chat_content_filtered', 'ai_content_filtered'], 'chave sem fábrica e sem desfecho conferido');
+    ['ai_chat_content_filtered', 'ai_content_filtered', 'ai_narrative_content_filtered', 'ai_narrative_unreadable'],
+    'chave sem fábrica e sem desfecho conferido');
   const { respostaDe } = require('../../srv/ai-service.js')._testables;
   const resultados = [respostaDe({ outcome: 'FILTERED', finding_ID: 'sonda' }, { cached: false })];
   assert.deepStrictEqual([...statuses.get('ai_chat_content_filtered')], [200]);
   for (const resultado of resultados) {
     assert.deepStrictEqual([...statuses.get(resultado.code)], [200], `${resultado.code}: desfecho deve ser 200`);
     assert.strictEqual(resultado.outcome, 'FILTERED');
+    assert.ok(!Object.hasOwn(resultado, 'status'), 'resultado normal não é envelope de rejeição');
+  }
+  // A narrativa: os dois desfechos sem texto, pelo `resultadoDe` dela. A chave é
+  // conferida LITERAL — é o que dá asserção à troca da chave do filtro (F1).
+  const { resultadoDe } = require('../../srv/lib/ai/narrative.js')._testables;
+  for (const [outcome, chave] of [['FILTERED', 'ai_narrative_content_filtered'], ['UNREADABLE', 'ai_narrative_unreadable']]) {
+    const resultado = resultadoDe({ outcome, locale: 'en', output: null, anchors: '{}' }, { cached: false });
+    assert.strictEqual(resultado.code, chave, `narrativa ${outcome}: code '${resultado.code}', esperado '${chave}'`);
+    assert.deepStrictEqual([...statuses.get(resultado.code)], [200], `${resultado.code}: desfecho deve ser 200`);
+    assert.strictEqual(resultado.outcome, outcome);
     assert.ok(!Object.hasOwn(resultado, 'status'), 'resultado normal não é envelope de rejeição');
   }
 });

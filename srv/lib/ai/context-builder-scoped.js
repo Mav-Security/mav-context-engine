@@ -622,6 +622,27 @@ async function agrupar(db, cds, view, coluna, clausulasBase, j) {
 }
 
 /**
+ * GROUP BY duplo — regra × criticidade — para a narrativa (PLAN_CTX_IA_NARRATIVA_SNAPSHOT_S3
+ * §3.3): `Map<ruleId, Map<criticality, n>>`. Cardinalidade de catálogo × enum
+ * fechado, como `agrupar`; uma consulta a mais na mesma tx curta, só quando
+ * `criticidadePorRegra` é pedida.
+ */
+async function agruparRegraPorCriticidade(db, cds, view, clausulasBase, j) {
+  const { SELECT } = cds.ql;
+  const q = comClausulas(SELECT.from(view.entity).columns(`${view.dimensions.rule} as k`, `${view.dimensions.criticality} as c`, 'count(1) as n'),
+    [...clausulasBase, ...clausulasDeJanela(view.timeColumn, j)]).groupBy(view.dimensions.rule, view.dimensions.criticality);
+  const linhas = await db.run(q) || [];
+  const mapa = new Map();
+  for (const l of linhas) {
+    const k = String(leia(l, 'k'));
+    const c = String(leia(l, 'c'));
+    if (!mapa.has(k)) mapa.set(k, new Map());
+    mapa.get(k).set(c, numero(l, 'n'));
+  }
+  return mapa;
+}
+
+/**
  * Série diária por FAIXA de dia, um COUNT por dia (M3: não há função de data
  * portável entre SQLite e HANA, e `substring` mediu errado).
  *
@@ -1132,6 +1153,10 @@ async function inventario(db, cds, { scope, notas, spec }) {
  */
 async function buildScopedContext(db, cds, {
   scope, spec, nowMs = Date.now(), maxFindings, maxAttrs, analysisFallback = false,
+  // `criticidadePorRegra`: a agregação cruzada regra × nível, que SÓ a narrativa
+  // pede (PLAN_CTX_IA_NARRATIVA_SNAPSHOT_S3 §3.3). Sem a opção o contexto é byte
+  // a byte o de hoje — a conversa nunca a passa, e TC-IAS3-4 prova.
+  criticidadePorRegra = false,
 } = {}) {
   if (!db || !cds) throw new TypeError('buildScopedContext: db e cds são obrigatórios');
   if (!spec || typeof spec !== 'object') {
@@ -1212,6 +1237,12 @@ async function buildScopedContext(db, cds, {
     const idx = dimensoesAgrupaveis.indexOf('rule');
     grupoRegras = idx >= 0 ? gruposAtuais[idx] : await agrupar(db, cds, view, view.dimensions.rule, base, janela);
   }
+  // S3 — a criticidade por regra (§3.3), lida AQUI, antes dos rótulos, para que
+  // toda regra que ela cita tenha nome no catálogo mesmo quando `rule` não é uma
+  // dimensão pedida. Sem a opção, nenhuma consulta a mais.
+  const cruzado = (criticidadePorRegra && grupoRegras && view.dimensions.criticality)
+    ? await agruparRegraPorCriticidade(db, cds, view, base, janela)
+    : null;
 
   const serieDia = dimensoes.includes('day') ? await serieDiaria(db, cds, view, base, janela) : null;
 
@@ -1240,6 +1271,7 @@ async function buildScopedContext(db, cds, {
     for (const key of gruposAtuais[i].keys()) anote(cat, key);
   });
   if (grupoRegras) [...grupoRegras.entries()].sort((a, b) => b[1] - a[1]).slice(0, TOP_RULES_SHOWN).forEach(([id]) => anote('rule', id));
+  if (cruzado) for (const id of cruzado.keys()) anote('rule', id);
   for (const l of linhas) { anote(view.catalogo.rule, leia(l, 'rule_ID')); anote(view.catalogo.matrix, leia(l, 'matrix_ID')); anote(view.catalogo.source, leia(l, 'source_ID')); }
   for (const f of filtrosAplicados) {
     const cat = view.catalogo[f.field];
@@ -1268,6 +1300,32 @@ async function buildScopedContext(db, cds, {
       total: ordenadas.length,          // universo: nº de regras DISTINTAS no recorte
       items: ordenadas.slice(0, TOP_RULES_SHOWN).map(([id, n]) => ({ ruleId: id, name: rotuloDe('rule', id), count: n })),
     };
+  }
+
+  // S3 — a criticidade por regra, dos dois lados (§3.3): `byCriticality` em cada
+  // item de topRules e `byRule` em cada balde de criticidade — as regras do
+  // recorte naquele nível, até MAX_BUCKETS, com `byRuleTotal` quando houver corte
+  // (o universo sempre declarado, como nas outras listas). Ordem determinística
+  // (contagem decrescente, desempate pela chave), porque os dois blocos entram no
+  // hash. Sem a opção, nada disto existe e o contexto é o de hoje.
+  if (cruzado) {
+    if (topRules) {
+      for (const it of topRules.items) {
+        const porNivel = cruzado.get(String(it.ruleId)) || new Map();
+        it.byCriticality = Object.fromEntries([...porNivel.entries()].sort((a, b) => (b[1] - a[1]) || a[0].localeCompare(b[0])));
+      }
+    }
+    const dimCrit = byDimension.find((d) => d.dimension === 'criticality');
+    if (dimCrit) {
+      for (const b of dimCrit.buckets) {
+        const todas = [...cruzado.entries()]
+          .filter(([, porNivel]) => porNivel.has(String(b.key)))
+          .map(([ruleId, porNivel]) => ({ ruleId, name: rotuloDe('rule', ruleId), count: porNivel.get(String(b.key)) }))
+          .sort((x, y) => (y.count - x.count) || String(x.ruleId).localeCompare(String(y.ruleId)));
+        b.byRule = todas.slice(0, MAX_BUCKETS);
+        if (todas.length > MAX_BUCKETS) b.byRuleTotal = todas.length;
+      }
+    }
   }
 
   const itensDeExemplo = linhas.map((l) => {
@@ -1349,6 +1407,9 @@ async function buildScopedContext(db, cds, {
         ? { field: 'day', path: view.timeColumn, bucket: 'day' }
         : { field: d, path: view.dimensions[d] })),
       metrics: ['count', ...metricas],
+      // A marca da agregação cruzada (S3 §4.4), só quando ela rodou: o plano
+      // gravado continua reproduzindo a consulta executada.
+      ...(cruzado ? { criticalityByRule: true } : {}),
       // `limit` = linhas de EXEMPLO lidas de fato. O `limit` do plano só pode
       // estreitar: gravar o pedido faria o trace afirmar 50 linhas onde o teto
       // do produto leu 10.

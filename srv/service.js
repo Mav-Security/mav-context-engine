@@ -3323,8 +3323,8 @@ module.exports = cds.service.impl(function () {
         bearerTemZdn: !!bearerPayload(req)?.ext_attr?.zdn,
         claimsDoBearer: Object.keys(bearerPayload(req) || {}),
       });
-      const { destinationTenantContextRequired } = require('./lib/errors');
-      return req.reject(destinationTenantContextRequired('(listagem)'));
+      const { destinationSemContexto } = require('./lib/destinations');
+      return req.reject(destinationSemContexto('(listagem)'));
     }
     // `require` tardio: o SDK de conectividade entra na memória de quem abre o
     // wizard, não no boot de todo o serviço (ver nota em positiveIntEnv).
@@ -3379,8 +3379,8 @@ module.exports = cds.service.impl(function () {
       // Mesma guarda do picker e do caminho unitário: sem contexto do
       // assinante NÃO se tenta resolver — tentar já seria a chance de cair no
       // provider e verificar a conexão de outro tenant.
-      const { destinationTenantContextRequired } = require('./lib/errors');
-      return req.reject(destinationTenantContextRequired(destinationName));
+      const { destinationSemContexto } = require('./lib/destinations');
+      return req.reject(destinationSemContexto(destinationName));
     }
 
     // `require` tardio, pelo mesmo motivo do picker: o SDK de conectividade e

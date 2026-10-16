@@ -136,7 +136,7 @@ Os valores de produto são parâmetros de ambiente com default declarado; o regi
 ### Dívida técnica atual
 
 - As dívidas do módulo são um recorte por grep, uma linha por DT: `grep -n "IA /" docs/debt/DIVIDAS_PENDENTES.md docs/debt/DIVIDAS_REPRESADAS.md`; o detalhe de cada uma está na [CONSOLIDADA](../debt/DIVIDA_TECNICA_CONSOLIDADA.md).
-- Quatro esperam decisão, e nenhuma deve começar antes dela: a nota de incompatibilidade entre conector e matriz olhar regra a regra (`DT-COPILOT-AFINIDADE-POR-REGRA-1`); o aviso prometido para a conversa bifurcada cuja origem foi excluída (`DT-CTX-COPILOT-BIFURCADA-SEM-AVISO-01`); a porta de auditoria de conversas alheias (`DT-CTX-IA-PORTA-DE-AUDITORIA-01`); e ligar ou não a pseudonimização gerenciada do provedor além da do produto (`DT-CTX-IA-MASKING-GERENCIADO-01`).
+- Cinco esperam decisão, e nenhuma deve começar antes dela: a nota de incompatibilidade entre conector e matriz olhar regra a regra (`DT-COPILOT-AFINIDADE-POR-REGRA-1`); o aviso prometido para a conversa bifurcada cuja origem foi excluída (`DT-CTX-COPILOT-BIFURCADA-SEM-AVISO-01`); a porta de auditoria de conversas alheias (`DT-CTX-IA-PORTA-DE-AUDITORIA-01`); ligar ou não a pseudonimização gerenciada do provedor além da do produto (`DT-CTX-IA-MASKING-GERENCIADO-01`); e o limiar e o padrão do alerta antes do teto mensal de tokens, que vai por e-mail aos admin recipients do tenant (`DT-CTX-IA-ALERTA-ANTES-DO-TETO-01`).
 
 ### Limitações conhecidas
 

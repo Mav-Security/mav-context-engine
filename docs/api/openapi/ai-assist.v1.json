@@ -541,6 +541,10 @@
             "nullable": true,
             "type": "integer"
           },
+          "figuresVerified": {
+            "nullable": true,
+            "type": "boolean"
+          },
           "grounded": {
             "nullable": true,
             "type": "boolean"

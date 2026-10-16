@@ -78,7 +78,7 @@ const MESSAGES = {
   destination_not_found: "Destination '{name}' does not exist in the subaccount (or the Destination Service binding is missing).",
   destination_missing_contract: "Destination '{name}' does not have the Additional Property 'MAV.connectorType' (ADR-0023 contract).",
   push_ingest_failed: 'Ingestion of the delivered event failed on our side; the broker should redeliver.',
-  destination_tenant_context_required: "Source-system destination '{name}' requires subscriber context (subdomain): sources live in the TENANT subaccount and are never resolved in the provider's (ADR-0023).",
+  destination_tenant_context_required: 'The source-system destination could not be resolved in the context of this request.',
 
   // ── Matrizes de regras (ADR-0024) ───────────────────────────────
   matrix_version_not_found: "Version {version} of matrix '{matrix}' not found.",
@@ -151,10 +151,10 @@ const MESSAGES = {
 
   // ── Fundação de IA (IA-F0, ADR-0011) ─────────────────────────────────────
   // A frase de `ai_budget_exhausted` REPETE a promessa do r.4: a aplicação
-  // nunca falha por inteiro — só o grupo de IA recusa. `ai_call_failed` carrega
-  // o detalhe truncado do Orchestration (nunca o corpo inteiro).
+  // nunca falha por inteiro — só o grupo de IA recusa. `ai_call_failed` NÃO leva
+  // o detalhe do Orchestration na frase: ele viaja em `detail`, para o log.
   ai_budget_exhausted: "The monthly AI token cap of this tenant is exhausted ({used} of {cap} tokens, group {group}). Detection, collection and notification are NOT affected — raise or clear the AI_MONTHLY_TOKEN_CAP parameter to resume AI features this month.",
-  ai_call_failed: "The AI call for operation '{operation}' failed ({detail}). Detection keeps running — AI is never on the critical path.",
+  ai_call_failed: "The AI call for operation '{operation}' failed. Detection keeps running — AI is never on the critical path.",
   ai_capability_disabled: "The AI capability {capability} is disabled in this environment.",
   ai_content_filtered: "The AI content filter blocked the explanation of finding '{finding}'. The evidence of this finding contains material that the safety filter refuses to process. The finding itself, its evidence and its notification are unaffected — only this explanation was not produced.",
 
@@ -175,6 +175,11 @@ const MESSAGES = {
   ai_chat_content_filtered: "The AI content filter blocked the answer of this turn of conversation '{conversation}'. The question, or the evidence of this scope, contains material that the safety filter refuses to process. The conversation is intact and the next question works normally — only this turn produced no answer.",
   ai_narrative_depth_invalid: "Narrative depth '{depth}' does not exist. Use 'SUMMARY' for the executive paragraph or 'FULL' for the paragraph plus the sections by theme. Nothing was sent to the model.",
   ai_narrative_period_invalid: "The narrative window is invalid: '{windowTo}' has to be after '{windowFrom}', and the span cannot exceed {max} days. Nothing was sent to the model — pick a window inside the limit and ask again.",
+  // Desfechos da narrativa sem texto (PLAN_CTX_IA_SNAPSHOT_S2 §4.5): viajam no
+  // RESULTADO com 200, como o filtro da conversa — chave própria por superfície,
+  // porque a frase do filtro da explicação fala de um achado.
+  ai_narrative_unreadable: "The narrative could not be read (the model's envelope was cut or malformed); request it again.",
+  ai_narrative_content_filtered: "The AI content filter blocked the narrative of this slice. The evidence of the slice contains material that the safety filter refuses to process. The findings, their evidence and their notifications are unaffected — only this narrative was not produced.",
 
   // ── Parametrização governada (ADMIN_CONSUMO) ─────────────────────────────
   // A escrita de knob é a ÚNICA superfície em que o cliente altera a própria
@@ -468,14 +473,43 @@ function destinationMissingContract(name) {
 }
 
 /**
+ * O detalhe de infraestrutura de um 5xx — o corpo da resposta do provedor, o nome
+ * de uma destination — vive em `detail`, campo próprio do envelope e do Error,
+ * nunca na mensagem pública (DT-CTX-ERRO-5XX-HIGIENIZADO-01). Truncado: serve ao
+ * log e ao classificador do filtro de conteúdo, não à reprodução da resposta.
+ */
+const DETALHE_MAX = 300;
+const detalhe = (v) => (v == null ? null : String(v).slice(0, DETALHE_MAX));
+
+/**
+ * Torna campos do envelope ou do Error NÃO enumeráveis — continuam legíveis por
+ * quem trata (log, `foiFiltrado`, a linha de falha), e é a não enumerabilidade que
+ * os mantém fora da resposta HTTP. Medido em 2026-10-15 (cds 10.0.5): o adaptador
+ * serializa toda propriedade enumerável que sobra no erro (`cleansed` em
+ * `@sap/cds/lib/srv/protocols/http.js`: `{ message, ...etc }`), e `req.reject` de
+ * um objeto simples o copia com `Object.assign`, que só leva as enumeráveis. Com a
+ * marca de mensagem pública, em produção, `detail` chegaria ao cliente.
+ */
+function semSerializar(alvo, ...chaves) {
+  for (const k of chaves) {
+    if (Object.prototype.hasOwnProperty.call(alvo, k)) Object.defineProperty(alvo, k, { enumerable: false });
+  }
+  return alvo;
+}
+
+/**
  * 500 — tentativa de resolver destination de FONTE sem contexto de assinante.
  *
  * Não é erro do usuário: é defeito de programação/topologia (chamador que não
  * propagou o subdomínio do tenant). Falhar TIPADO e alto é o ponto — o ADR-0023
  * proíbe cair na subaccount do provider, que devolveria dados de outro tenant.
+ * A mensagem é escrita para quem usa e leva a marca que atravessa a
+ * higienização do CAP em produção, como `aiCapabilityDisabled`.
  */
 function destinationTenantContextRequired(name) {
-  return buildError('destination_tenant_context_required', 500, { name });
+  // O nome da destination é detalhe de infraestrutura (decisão de 2026-10-08): sai da
+  // mensagem e vai em `detail`, para o log do call site.
+  return semSerializar({ ...buildError('destination_tenant_context_required', 500, {}), $sanitize: false, detail: detalhe(name) }, 'detail');
 }
 
 /**
@@ -484,10 +518,12 @@ function destinationTenantContextRequired(name) {
  * O status é deliberado: é o 500 que faz o broker REENTREGAR. Devolver 2xx
  * aqui perderia o evento em silêncio, e devolver 4xx faria o broker desistir
  * de um evento que nós é que não conseguimos guardar. A reentrega é segura
- * porque o dedupe é estrutural (a UNIQUE de `Events`).
+ * porque o dedupe é estrutural (a UNIQUE de `Events`). A marca de mensagem
+ * pública vem pela paridade com os outros 5xx; a resposta da porta push sai pelo
+ * Express, onde nunca houve higienização.
  */
 function pushIngestFailed() {
-  return buildError('push_ingest_failed', 500, {});
+  return { ...buildError('push_ingest_failed', 500, {}), $sanitize: false };
 }
 
 /** 404 — versão de matriz inexistente (rollback/consulta). */
@@ -623,21 +659,33 @@ function aiBudgetExhausted(group, cap, used) {
 
 /**
  * 502 — a chamada via Orchestration falhou (transporte, deployment ausente,
- * shape inesperado, content filter). `detail` chega truncado em ~300 chars.
- * Nunca derruba nada além da própria operação de IA (P5: caminho crítico de
- * detecção não conhece IA).
+ * shape inesperado, content filter). A mensagem é escrita para quem usa e leva a
+ * marca que atravessa a higienização do CAP em produção, como em
+ * `aiCapabilityDisabled`; o detalhe da resposta do provedor NÃO se perde: vai em
+ * `detail` (truncado em 300), que `asError` copia — é dele que o log e
+ * `foiFiltrado` leem. Nunca derruba nada além da própria operação de IA (P5:
+ * caminho crítico de detecção não conhece IA).
  */
 function aiCallFailed(operation, detail) {
-  return buildError('ai_call_failed', 502, { operation, detail });
+  return semSerializar({ ...buildError('ai_call_failed', 502, { operation }), $sanitize: false, detail: detalhe(detail) }, 'detail');
 }
 
 /**
  * 503 — a capacidade de IA está desligada por `AI_DISABLED_CAPABILITIES`, o ato
  * de emergência sem deploy (ai-capabilities §8.4). Desligada, ela não serve nem
  * o cache; o resto do produto segue respondendo.
+ *
+ * `$sanitize: false`: em produção, o CAP troca o código e a mensagem de todo erro
+ * com status ≥ 500 pelo texto do protocolo na resposta HTTP — `{"code":"503",
+ * "message":"Service Unavailable"}` —, a não ser que o erro declare a marca. É a
+ * proteção certa para falha interna não prevista, cuja mensagem pode levar detalhe
+ * de infraestrutura, e apagava esta recusa, que é deliberada e redigida para
+ * quem usa: medido no DEV em 2026-10-08, a tela do copiloto recebia o 503 sem o
+ * código e sem a frase. Código 5xx só ganha a marca com a mensagem escrita para o
+ * usuário, sem detalhe de infraestrutura (00_Contrato_de_Erro.md).
  */
 function aiCapabilityDisabled(capability) {
-  return buildError('ai_capability_disabled', 503, { capability });
+  return { ...buildError('ai_capability_disabled', 503, { capability }), $sanitize: false };
 }
 
 /**
@@ -817,10 +865,11 @@ function settingOutOfRange(name, value, min, max) {
 /**
  * 503 — binding da plataforma indisponível na ESCRITA de knob. Fail-closed
  * deliberado (divergência dos readers, que são fail-open): aceitar um teto e
- * não gravá-lo seria mentir para o cliente.
+ * não gravá-lo seria mentir para o cliente. A mensagem é escrita para quem usa,
+ * sem detalhe de infraestrutura, e leva a marca que atravessa a higienização.
  */
 function platformUnavailable() {
-  return buildError('platform_unavailable', 503, {});
+  return { ...buildError('platform_unavailable', 503, {}), $sanitize: false };
 }
 
 /**
@@ -993,14 +1042,20 @@ function tierLimitExceeded(resource, limit, plan) {
  * caminhos SEM `req` (worker/conectores), onde não existe `req.reject`. O
  * Em handler com `req`, passe o envelope diretamente a `req.reject`.
  * `code` vai junto: quem trata (fila → `lastError`, testes) discrimina por ele.
- * @param {{code: string, status: number, message: string}} envelope
+ * A marca `$sanitize: false` também — sem ela, a mensagem pública de um 5xx
+ * (`aiCapabilityDisabled`) volta a sair higienizada em produção. E `detail`, o
+ * detalhe de infraestrutura que saiu da mensagem: quem trata (log, `foiFiltrado`)
+ * o lê, e por ser NÃO enumerável o adaptador do CAP não o serializa (`semSerializar`).
+ * @param {{code: string, status: number, message: string, $sanitize?: false, detail?: (string|null)}} envelope
  * @returns {Error & {code: string, status: number}}
  */
 function asError(envelope) {
   const e = new Error(envelope.message);
   e.code = envelope.code;
   e.status = envelope.status;
-  return e;
+  if (envelope.$sanitize === false) e.$sanitize = false;
+  if (envelope.detail !== undefined) e.detail = envelope.detail;
+  return semSerializar(e, 'detail');
 }
 
 module.exports = {
@@ -1008,6 +1063,7 @@ module.exports = {
   MESSAGES,
   interpolate,
   buildError,
+  semSerializar,
   msg,
   fieldRequired,
   fieldInvalidValue,

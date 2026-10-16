@@ -4,7 +4,7 @@ Como a camada de IA deste produto funciona: onde a inferência acontece, qual mo
 
 > **Documento gerado.** Ele é a projeção dos registries do produto, renderizada por `npm run gen:factsheet`. Editá-lo à mão é perda de trabalho: `node scripts/gen-ai-factsheet.js --check` roda na cadeia de lint e reprova qualquer divergência. A mesma projeção é servida por `GET /ai/aiFactsheet()`.
 
-Gerado a partir de: política de modelo `b9a846650d93ae9d` · prompts `727e1c3e25115a79` · acervo regulatório `v1` (`1f809a4f2e6ebefe`).
+Gerado a partir de: política de modelo `f9295ea85b80fe14` · prompts `cb85b9a67776c7be` · acervo regulatório `v1` (`1f809a4f2e6ebefe`).
 
 ## 1. Hospedagem e caminho da inferência
 
@@ -16,15 +16,15 @@ Decisões: [ADR-0011](../architecture/adr/ADR-0011-consumo-de-ia-via-orchestrati
 
 Uma operação é uma finalidade de geração. O modelo e os parâmetros de cada uma vivem num registry fechado: nenhum ponto do código escolhe modelo, e trocar o de uma operação é editar uma linha de registry.
 
-| Operação | Capacidade | Modelo | Versão | Teto de saída (tokens) | Envelope JSON | Grupo | Filtro de conteúdo |
+| Operação | Capacidade | Modelo | Versão | Teto de saída (tokens) | Envelope | Grupo | Filtro de conteúdo |
 |---|---|---|---|---|---|---|---|
-| copilot.branch | CONVERSA_DE_RECORTE | gpt-4o-mini | 2024-07-18 | 200 | não | GENERATION | sim |
-| copilot.chat | CONVERSA_DE_RECORTE | gpt-4o-mini | 2024-07-18 | 700 | sim | GENERATION | sim |
-| copilot.plan | CONVERSA_DE_RECORTE | gpt-4o-mini | 2024-07-18 | 300 | sim | GENERATION | sim |
-| copilot.title | CONVERSA_DE_RECORTE | gpt-4o-mini | 2024-07-18 | 40 | não | GENERATION | sim |
-| finding.explain | EXPLICAR_ACHADO | gpt-4o-mini | 2024-07-18 | 500 | não | GENERATION | sim |
-| narrative.full | NARRATIVA_DE_EVIDENCIA | gpt-4o-mini | 2024-07-18 | 1200 | sim | GENERATION | sim |
-| narrative.summary | NARRATIVA_DE_EVIDENCIA | gpt-4o-mini | 2024-07-18 | 350 | sim | GENERATION | sim |
+| copilot.branch | CONVERSA_DE_RECORTE | gpt-4o-mini | 2024-07-18 | 200 | texto | GENERATION | sim |
+| copilot.chat | CONVERSA_DE_RECORTE | gpt-4o-mini | 2024-07-18 | 700 | JSON livre | GENERATION | sim |
+| copilot.plan | CONVERSA_DE_RECORTE | gpt-4o-mini | 2024-07-18 | 300 | JSON livre | GENERATION | sim |
+| copilot.title | CONVERSA_DE_RECORTE | gpt-4o-mini | 2024-07-18 | 40 | texto | GENERATION | sim |
+| finding.explain | EXPLICAR_ACHADO | gpt-4o-mini | 2024-07-18 | 500 | texto | GENERATION | sim |
+| narrative.full | NARRATIVA_DE_EVIDENCIA | gpt-4o-mini | 2024-07-18 | 2400 | esquema JSON | GENERATION | sim |
+| narrative.summary | NARRATIVA_DE_EVIDENCIA | gpt-4o-mini | 2024-07-18 | 600 | esquema JSON | GENERATION | sim |
 
 ## 3. Prompts versionados
 
@@ -37,7 +37,10 @@ O par (id, versão) é imutável: mudar o texto de um prompt publicado cria uma 
 | chat-scoped | v2 | fdd3f5598f9098234e77fba3699a4cb84f02a3447183c344cb059c872209c24f |
 | chat-title | v1 | 462cb08b95e94a846d72a03c84502f5442d2d6aded92dc1d0effdb09b4df4cfc |
 | explain-finding | v1 | 224257ce48610e82437762cdccb0c7000332efe984f6d885a882fd6e232048a8 |
+| explain-finding | v2 | 3839da91be7118290b1ea1cb509f55f020484101b23fc6b83d26681825dea138 |
 | narrative-compose | v1 | 1e30ff57499c03efaa51212e262fbec1de05dcdb8ebde5692511a9d61a5910b8 |
+| narrative-compose | v2 | c860a359631bb4c1ed238515a97213059c289667899ce6ff7bed5b601944d469 |
+| narrative-compose | v3 | cefe12d46976d6d745bacd04b870ad69a158bfecff67c10c853863591d086863 |
 | plan-analysis | v1 | 5e04cfe24f4fb3f0decb9411b73473bc2b8edb497bbd75457057b706e4e43c98 |
 | plan-analysis | v2 | 92007fcf8f614d63484f18e37723f81b355e21b5d6c539aae36ff04e54d7ade4 |
 
@@ -83,7 +86,7 @@ Acervo `v1`, hash `1f809a4f2e6ebefe1fb6bba980d6cde2abcccb6202d5c23894387d76fc287
 
 ## 7. Rastro e retenção
 
-Uma linha por geração: operação, prompt e versão, modelo efetivo, hash do contexto, regime de cache, perfil de pseudonimização, idioma, desfecho, texto produzido, identificadores citados, recorte executado, tokens de entrada e de saída, latência e autor.
+Uma linha por superfície que gera — explicação, turno de conversa, narrativa e preparo de bifurcação —, inclusive quando a chamada ao modelo falha: operação, prompt e versão, modelo com a versão pinada, hash do contexto, regime de cache, perfil de pseudonimização, idioma, desfecho, texto produzido, identificadores citados, recorte executado, tokens de entrada e de saída, latência e autor — e a lista das chamadas ao modelo que a linha pagou, cada uma com o par de prompt, o desfecho, os tokens e o identificador da requisição no provedor.
 
 A janela de retenção dos achados do tenant (RETENTION_FINDINGS_DAYS). O expurgo remove mensagem antes do trace e trace antes do achado que ele explica: nenhum acessório sobrevive ao que descreve.
 

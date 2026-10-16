@@ -50,17 +50,17 @@ Quando uma DT é **resolvida**:
 | [§16](#16--manutenção-de-sistemas-e-fontes-prompt_ctx_sources_manutencao) | Manutenção de sistemas e fontes (PROMPT_CTX_SOURCES_MANUTENCAO) | ativa | 3 |
 | [§17](#17--acesso-pelo-work-zone-prompt_ctx_workzone_serving) | Acesso pelo Work Zone (PROMPT_CTX_WORKZONE_SERVING) | ativa | 1 |
 | [§18](#18--administração-do-tenant-prompt_ctx_admin_consumo) | Administração do tenant (PROMPT_CTX_ADMIN_CONSUMO) | ativa | 0 |
-| [§19](#19--copiloto-de-ia-prompt_ctx_ia_copiloto) | Copiloto de IA (PROMPT_CTX_IA_COPILOTO) | ativa | 1 |
+| [§19](#19--copiloto-de-ia-prompt_ctx_ia_copiloto) | Copiloto de IA (PROMPT_CTX_IA_COPILOTO) | ativa | 0 |
 | [§20](#20--copiloto-conversacional-prompt_ctx_ia_conversa) | Copiloto conversacional (PROMPT_CTX_IA_CONVERSA) | ativa | 1 (represada) |
 | [§21](#21--navegação-dos-apps-fiori-elements-conserto-em-operação) | Navegação dos apps Fiori Elements (conserto em operação) | ativa | 1 |
-| [§22](#22--refino-do-copiloto-prompt_ctx_copilot_refino) | Refino do copiloto (PROMPT_CTX_COPILOT_REFINO) | ativa | 6 |
-| [§23](#23--revisão-de-arquitetura-do-copiloto-prompt_ctx_copilot_escopo_e_navegacao) | Revisão de arquitetura do copiloto (PROMPT_CTX_COPILOT_ESCOPO_E_NAVEGACAO) | ativa | 8 (1 represada) |
+| [§22](#22--refino-do-copiloto-prompt_ctx_copilot_refino) | Refino do copiloto (PROMPT_CTX_COPILOT_REFINO) | ativa | 5 |
+| [§23](#23--revisão-de-arquitetura-do-copiloto-prompt_ctx_copilot_escopo_e_navegacao) | Revisão de arquitetura do copiloto (PROMPT_CTX_COPILOT_ESCOPO_E_NAVEGACAO) | ativa | 7 (1 represada) |
 | [§24](#24--afinidade-de-conector-por-regra-prompt_ctx_afinidade_conector_por_regra) | Afinidade de conector por regra (PROMPT_CTX_AFINIDADE_CONECTOR_POR_REGRA) | ativa | 4 |
 | [§25](#25--m6-packs-de-audit-log-por-área-prompt_ctx_packs_auditlog_por_area) | M6: packs de Audit Log por área (PROMPT_CTX_PACKS_AUDITLOG_POR_AREA) | ativa | 8 |
 | [§26](#26--revisão-de-módulos-de-maior-risco-plan_revisao_modulos_de_maior_risco) | Revisão de módulos de maior risco (PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO) | ativa | 17 |
 | [§7](#7--ciclo-de-vida-de-tenant-achado-em-operação) | Ciclo de vida de tenant (achado em operação) | ativa | 0 |
 | [§29](#29--achados-da-sessão-autenticada-no-dev-2026-09-19) | Achados da sessão autenticada no DEV (2026-09-19) | ativa | 1 |
-| [§30](#30--apuração-transversal-de-consumo-prompt_ctx_medicao_transversal) | Apuração transversal de consumo (PROMPT_CTX_MEDICAO_TRANSVERSAL) | ativa | 3 |
+| [§30](#30--apuração-transversal-de-consumo-prompt_ctx_medicao_transversal) | Apuração transversal de consumo (PROMPT_CTX_MEDICAO_TRANSVERSAL) | ativa | 2 |
 | [§31](#31--instrumentos-e-medição-prompt_ctx_instrumentos_e_medicao) | Instrumentos e medição (PROMPT_CTX_INSTRUMENTOS_E_MEDICAO) | ativa | 7 |
 | [§32](#32--composição-dos-adaptadores-de-eventos-prompt_ctx_adaptadores_eventos_extensiveis_composicao) | Composição dos adaptadores de eventos (PROMPT_CTX_ADAPTADORES_EVENTOS_EXTENSIVEIS_COMPOSICAO) | ativa | 1 |
 | [§33](#33--catálogo-de-regras-compartilhado-prompt_ctx_catalogo_regras_compartilhado) | Catálogo de regras compartilhado (PROMPT_CTX_CATALOGO_REGRAS_COMPARTILHADO) | ativa | 3 |
@@ -71,17 +71,19 @@ Quando uma DT é **resolvida**:
 | [§38](#38--narrativa-de-evidência-com-fundamentação-documental-prompt_ctx_ia_narrativa_grounding) | Narrativa de evidência com fundamentação documental (PROMPT_CTX_IA_NARRATIVA_GROUNDING) | ativa | 1 |
 | [§39](#39--rolagem-da-transcrição-do-ctx-copilot-reportado-em-2026-09-29) | Rolagem da transcrição do ctx-copilot (reportado em 2026-09-29) | ativa | 1 |
 | [§40](#40--organização-do-módulo-de-ia-plan_ctx_ia_organizacao_do_modulo) | Organização do módulo de IA (PLAN_CTX_IA_ORGANIZACAO_DO_MODULO) | ativa | 3 (1 represada) |
+| [§41](#41--adoção-do-golden-path-de-ia-plan_ctx_ia_adocao_golden_path) | Adoção do golden path de IA (PLAN_CTX_IA_ADOCAO_GOLDEN_PATH) | ativa | 2 (1 represada) |
+| [§42](#42--snapshot-s2-da-narrativa-e-da-explicação-prompt_ctx_ia_snapshot_s2) | Snapshot S2 da narrativa e da explicação (PROMPT_CTX_IA_SNAPSHOT_S2) | ativa | 1 |
 
 **Total: 87 DTs ativas** nas seções acima. Este número é **conferível**, e as três contagens têm de fechar entre si:
 
 ```bash
 grep -c "^### " docs/debt/DIVIDA_TECNICA_CONSOLIDADA.md          # 87 — o corpo
-awk '/^## 1\./{f=1;next} /^## 2\./{f=0} f&&/^\| DT-/{n++} END{print n}' docs/debt/DIVIDAS_PENDENTES.md   # 78 — acionáveis
-awk '/^## 2\./{f=1;next} /^## 3\./{f=0} f&&/^\| DT-/{n++} END{print n}' docs/debt/DIVIDAS_PENDENTES.md   #  4 — aguardando decisão
-grep -c "^| DT-" docs/debt/DIVIDAS_REPRESADAS.md                 #  5 — represadas
+awk '/^## 1\./{f=1;next} /^## 2\./{f=0} f&&/^\| DT-/{n++} END{print n}' docs/debt/DIVIDAS_PENDENTES.md   # 76 — acionáveis
+awk '/^## 2\./{f=1;next} /^## 3\./{f=0} f&&/^\| DT-/{n++} END{print n}' docs/debt/DIVIDAS_PENDENTES.md   #  5 — aguardando decisão
+grep -c "^| DT-" docs/debt/DIVIDAS_REPRESADAS.md                 #  6 — represadas
 ```
 
-**78 + 4 + 5 = 87.** Uma diferença aqui significa DT em registry só, e é isso que faz uma dívida sumir sem ser resolvida. As seções vazias (`§7`, `§10`, `§13`, `§14`, `§15`, `§18`) ficam listadas com **0** porque a origem existe e é referenciada pela RESOLVIDA; uma origem sem seção nenhuma sai da tabela.
+**76 + 5 + 6 = 87.** Uma diferença aqui significa DT em registry só, e é isso que faz uma dívida sumir sem ser resolvida. As seções vazias (`§7`, `§10`, `§13`, `§14`, `§15`, `§18`, `§19`) ficam listadas com **0** porque a origem existe e é referenciada pela RESOLVIDA; uma origem sem seção nenhuma sai da tabela.
 
 ## §2 — F1 / SaaS multitenant (PROMPT_CTX_SAAS_MTXS)
 
@@ -223,15 +225,6 @@ Resíduos da execução de [PROMPT_CTX_ADMIN_CONSUMO](../work/done/PROMPT_CTX_AD
 
 Resíduos da execução de [PROMPT_CTX_IA_COPILOTO](../work/done/PROMPT_CTX_IA_COPILOTO.md) (IA-F1, 2026-09-03). Os quatro CRÍTICOS que a revisão adversarial achou foram **corrigidos na própria entrega** (findings F9-F12 do PROMPT) — o que sobra aqui exige medição de uso real ou mexe em fluxo que merece frente própria.
 
-### [rev] DT-CTX-AI-OUTCOME-FAILED-01 — `FAILED` é contrato sem emissor
-
-- **Tipo:** Contrato morto.
-- **Sintoma:** `AiTraces.outcome` documenta `OK | FILTERED | FAILED`, mas nenhum caminho grava `FAILED`: quando a geração falha (transporte, teto, shape), o erro sobe e não fica trace — a régua de performance perde sistematicamente as chamadas que falharam.
-- **O que fazer:** decidir com dado de uso — ou passa a gravar o trace de falha (e a régua fica completa), ou o valor sai do contrato. Não inventar o meio-termo antes de saber a frequência real de falha.
-- **Gatilho:** fim do período de validação da IA-F1 (mesma medição que alimenta a decisão de morada do copiloto, PLAN §3.5).
-- **Prioridade Baixa.**
-- **Origem:** revisão adversarial da IA-F1 (2026-09-03).
-
 ## §20 — Copiloto conversacional (PROMPT_CTX_IA_CONVERSA)
 
 Resíduo da execução de [PROMPT_CTX_IA_CONVERSA](../work/done/PROMPT_CTX_IA_CONVERSA.md) (IA-F1b, 2026-09-03). Os 7 CRÍTICOS que a revisão adversarial achou foram **corrigidos na própria entrega** (findings F15-F21 do PROMPT); o que sobra aqui é a única escolha que depende de medição de uso real.
@@ -253,25 +246,15 @@ Resíduo da execução de [PROMPT_CTX_COPILOT_REFINO](../work/done/PROMPT_CTX_CO
 ### [rev] DT-CTX-AI-TURNO-PAGO-E-PERDIDO-01 — a geração acontece antes da persistência, então falha ao gravar queima o custo
 
 - **Tipo:** Custo / desenho do turno.
-- **O que acontece:** todas as gerações do turno rodam **antes** da transação que persiste conversa, mensagens e trace (`srv/ai-service.js:1359`, com os INSERTs em `:1365`, `:1375`, `:1376` e `:1385`). O 1º turno paga **até quatro chamadas** — plano (`:1147`), retentativa do plano (`:1156`), título (`:1120`) e resposta (`:1235`) —, os seguintes até três. Entre a primeira delas e essa transação há **três pontos de perda**, e cada um lança com tudo já pago: a validação do spec em transação própria (`:1143`), a tx1 de evidência e histórico (`:1199`) e a falha não filtrada da resposta (`:1243`). Qualquer um deles reverte o turno, o cliente recebe erro, e nada do que foi gerado fica.
-- **Duas agravantes medidas:** chamada que **falha também custa** — o metering registra o consumo do erro (`srv/lib/ai/orchestration.js:266-286`) —, e a falha do título é **silenciosa**, porque `gerarTitulo` engole toda exceção (`:453-456`): o custo dele some sem sinal nenhum.
-- **A mesma exposição no `explainFinding`:** a geração roda em `:951` e o trace só é gravado depois, em tx curta (`:987`); se o INSERT falhar por algo que não seja violação de UNIQUE, o erro sobe (`:993`) e a explicação paga se perde.
-- **Por que não foi feito agora:** inverter a ordem não é opção — o conteúdo a persistir é o que a geração produz. As saídas reais são (a) reservar a posição do turno numa transação curta ANTES de gerar, e confirmá-la depois, o que muda o desenho de idempotência inteiro; ou (b) persistir a geração num estágio intermediário para reaproveitá-la na retentativa. As duas são frente própria, não ajuste.
+- **O que acontece:** todas as gerações do turno rodam **antes** da transação que persiste conversa, mensagens e trace (`srv/ai-service.js:1393`, com os INSERTs em `:1411`, `:1421`, `:1422` e `:1431` e o token de concorrência em `:1433`). O 1º turno paga **até quatro chamadas** — plano (`:1129`), retentativa do plano (`:1138`), título (`:1100`) e resposta (`:1266`) —, os seguintes até três. A falha da resposta deixa a linha `FAILED` com o plano e o título pagos na lista `generations`, antes de relançar (`:1295`). Sem linha nenhuma — o consumo fica só no metering, e o cliente recebe erro — ficam: (a) o **portão** que recusa a resposta depois do plano e do título pagos, porque o teto é conferido a cada chamada e portão não deixa linha (`PLAN_CTX_IA_ADOCAO_GOLDEN_PATH` §3.6, regra 1); (b) a validação do spec em transação própria (`:1125`) e a tx1 de evidência e histórico (`:1181`) que falham depois do plano pago; (c) a disputa do token otimista na tx2 (`TurnoPerdido` → `ai_conversation_busy`), com todas as gerações pagas.
+- **Duas agravantes medidas:** chamada que **falha também custa** — o metering registra o consumo do erro (`srv/lib/ai/orchestration.js:379`) —, e a falha do título cai no fallback em silêncio (`srv/ai-service.js:467`): ela só aparece na lista da linha quando o turno chega a gravar.
+- **A mesma exposição no `explainFinding` e na narrativa:** a geração roda antes (`srv/ai-service.js:905`) e o trace é gravado depois, em tx curta (`:955`). O perdedor de dois pedidos simultâneos colide na chave única e devolve a linha do vencedor, sem deixar a sua; um INSERT que falhe por outra razão sobe o erro (`:962`) e a explicação paga se perde. A narrativa tem o mesmo desenho (`srv/lib/ai/narrative.js`, passo 10).
+- **Por que não foi feito agora:** inverter a ordem não é opção — o conteúdo a persistir é o que a geração produz. As saídas reais são (a) reservar a posição do turno numa transação curta ANTES de gerar, e confirmá-la depois, o que muda o desenho de idempotência inteiro; ou (b) persistir a geração num estágio intermediário para reaproveitá-la na retentativa. As duas são frente própria, não ajuste. Gravar linha no portão depois de gerações pagas pede decisão sobre o desfecho dela, que não é `FAILED`.
 - **Detector — não existe hoje:** a comparação sem instrumentação (`AiConsumptionCounters.calls` contra `COUNT(AiTraces)` do mesmo período) **deixou de valer em 2026-09-09**, quando o botão Excluir conversa chegou ao ar: uma exclusão legítima produz a mesma assinatura de geração queimada, e a exclusão não deixa rastro por decisão do operador. A direção escolhida com o operador em 2026-09-09 é instrumentar o ponto da falha com um contador de `TurnoPerdido`; a medição histórica que sustentava o detector antigo e o registro dessa decisão vivem na `DT-CTX-AI-CUSTO-SEM-DETECTOR-01`, que se funde nesta — quem retomar esta retoma aquela.
 - **Gatilho:** custo de IA se tornar sensível no metering de um tenant real, **ou** a primeira reclamação de "paguei e não recebi". Enquanto o contador de `TurnoPerdido` não existir, não há como conferir a frequência — a ausência de detector faz parte da dívida.
-- **Critério de aceite (conferível):** existir contador de `TurnoPerdido` incrementado nos três pontos de perda do turno (`srv/ai-service.js:1143`, `:1199`, `:1243`) e no `explainFinding` (`:993`), com caso na bancada que force a falha **depois** da geração e afirme o incremento; a mutação que o discrimina é remover o incremento de um dos pontos, e o caso TEM de falhar.
+- **Critério de aceite (conferível):** existir contador de `TurnoPerdido` incrementado nos pontos de perda do turno — a validação do spec (`srv/ai-service.js:1125`), a tx1 (`:1181`), a tx2 (`:1393`) e o portão depois de gerações pagas — e no `explainFinding` (`:962`), com caso na bancada que force a falha **depois** da geração e afirme o incremento; a mutação que o discrimina é remover o incremento de um dos pontos, e o caso TEM de falhar.
 - **Prioridade Média** — mantida.
-- **Origem:** investigação do 409 na ETAPA 9 do [PROMPT_CTX_COPILOT_REFINO](../work/done/PROMPT_CTX_COPILOT_REFINO.md) (2026-09-07); direção do detector decidida com o operador em 2026-09-09; [PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO](../work/done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md), achado A28.
-
-### [rev] DT-CTX-AI-TRACE-PROMPT-DO-PLANNER-01 — o trace não registra a versão do prompt que produziu o PLANO
-
-- **Tipo:** Lacuna de auditoria / governança de modelo.
-- **O que acontece:** um turno analítico paga duas gerações de texto distintas — `copilot.plan` e `copilot.chat` — e o trace do turno tem **um único par** `promptId`/`promptVersion` (`db/schema.cds:977-978`, entidade `AiTraces` em `:951`). O que ele grava ali é o prompt da **RESPOSTA**: `promptId: CHAT_PROMPT_ID, promptVersion: CHAT_PROMPT_VERSION` (`srv/ai-service.js:1293`, dentro do `traceDoTurno` aberto em `:1289`). A versão do prompt do PLANNER (`PLAN_PROMPT_VERSION`, `srv/lib/ai/analysis-planner.js:59`) não vai para lugar nenhum do registro — e o JSON de `plan` (`srv/ai-service.js:1308-1321`) guarda a análise executada, `asOf` e `plannerModel`, isto é, o **modelo**, nunca o prompt. Quem auditar "qual prompt produziu este plano?" lê a versão do chat.
-- **Por que o sintoma não se reproduz hoje:** os dois prompts estão em `v2` (`srv/ai-service.js:110` e `srv/lib/ai/analysis-planner.js:59`), então o número gravado coincide por acaso com o do planner e a ambiguidade fica invisível. Ela reaparece no primeiro versionamento que separe os dois — foi exatamente o que se mediu em 2026-09-07, quando o planner estava em `v2` e o chat em `v1`, e um turno de inventário com `plan.view: inventory` gravou `promptVersion: v1`. **O defeito é estrutural — uma coluna para duas gerações — e independe da coincidência.**
-- **Por que não foi feito agora:** acrescentar coluna a `AiTraces` é schema change, e a entrega que o descobriu era explicitamente sem schema. A alternativa sem migração — embutir a versão no JSON do `plan` — mistura o registro do que foi EXECUTADO com o de como ele foi PRODUZIDO, e essa separação é o que torna o `plan` derivável do CQN.
-- **Gatilho:** a próxima entrega que tocar o schema de IA, **ou** o primeiro versionamento que deixe `CHAT_PROMPT_VERSION` (`srv/ai-service.js:110`) diferente de `PLAN_PROMPT_VERSION` (`srv/lib/ai/analysis-planner.js:59`) — conferível por `grep` nos dois arquivos, e é o instante em que o trace volta a afirmar a versão errada. Enquanto os dois forem iguais, a correspondência é recuperável pela data do turno contra o git.
-- **Prioridade Média** — mantida. O que a sustenta é a lacuna estrutural, não o sintoma de 2026-09-07, que hoje não se reproduz.
-- **Origem:** medição em runtime da ETAPA 9 do [PROMPT_CTX_COPILOT_REFINO](../work/done/PROMPT_CTX_COPILOT_REFINO.md) (2026-09-07); [PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO](../work/done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md), achado A29.
+- **Origem:** investigação do 409 na ETAPA 9 do [PROMPT_CTX_COPILOT_REFINO](../work/done/PROMPT_CTX_COPILOT_REFINO.md) (2026-09-07); direção do detector decidida com o operador em 2026-09-09; [PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO](../work/done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md), achado A28; resíduo remedido pela revisão adversarial do [PROMPT_CTX_IA_ADOCAO_GOLDEN_PATH_CONFORMIDADE](../work/done/PROMPT_CTX_IA_ADOCAO_GOLDEN_PATH_CONFORMIDADE.md) (2026-10-08).
 
 ### [rev] DT-CTX-PORTA-CONTRATO-DIVERGENTE-01 — a porta do `ctx-sources` lê sem paginador
 
@@ -370,19 +353,6 @@ Primeira aplicação do [`REVIEW_GUIDE`](../process/REVIEW_GUIDE.md) sobre uma e
 - **Gatilho:** **evento datado** — abertura do [gate final e handoff](../ROTEIRO_IMPLEMENTACAO.md#7-gate-final-e-handoff) do ROTEIRO (§7), que é o "fim do desenvolvimento" da decisão do operador. Conferência: o estado de execução registrado no ROTEIRO §7.
 - **Prioridade Baixa** — os dois sinais de runtime disponíveis apontam para fora do caminho crítico, e o que falta é a comparação controlada.
 - **Origem:** passo A6 do roteiro da sessão de tela de 2026-09-10, o elo 7 estrito da cadeia do [PLAN_CTX_COPILOT_OUTRO_AMBIENTE_E_TITULO](../work/done/PLAN_CTX_COPILOT_OUTRO_AMBIENTE_E_TITULO.md) §5.2.
-
-### [novo] DT-CTX-AI-ORFAS-PREEXISTENTES-01 — o tenant DEV tem 6 mensagens/traces órfãos do defeito `LIMPA`, e cada um envenena a UNIQUE global
-
-- **Tipo:** Resíduo de dado, deixado por um defeito **já corrigido**. Não é regressão: é o que o defeito produziu enquanto vigorou.
-- **Medido em 2026-09-08** (probe somente-leitura no droplet `mav-ctx-srv`, tenant `90ea880a-45db-4c36-a2c9-59634e2e9715`): `conversas=13 · mensagens=46 (órfãs: 4) · traces=25 (órfãs: 2)`. Órfã = `conversation_ID` apontando para uma conversa que não existe mais.
-- **Re-medido em 2026-09-09**, depois de o operador **excluir uma conversa de verdade** pela tela nova: `conversas=13 · mensagens=48 (órfãs: 4) · traces=26 (órfãs: 2)`. Os totais subiram (conversa nova, turnos novos); as **órfãs não se mexeram**. É a prova de campo, e não só de suíte, de que a exclusão atômica não vaza filho — e a razão de este resíduo ser um número fechado, que só uma varredura reduz.
-- **Como nasceram:** as três arestas de escopo de `AiConversations` estavam classificadas como `LIMPA`, e `LIMPA` **apaga** o filho. Excluir um Sistema, Conector ou Matriz apagava as conversas daquele escopo e deixava as mensagens e os traces delas pendurados. A onda de manutenção de conversas trocou as três para o modo `ANULA`: **o produto não produz mais órfãs** (provado por `TC-MAN-6` mais a mutação que devolve a aresta para `LIMPA`), e a exclusão nova é atômica (`TC-MAN-3/4`).
-- **Por que não é cosmético — o que o reenvio custa:** a UNIQUE de `clientTurnId` é **global no tenant**, sem `conversation` na chave (`db/schema.cds:1136`, `@assert.unique.turno: [ clientTurnId ]`). Com a conversa apagada e a mensagem órfã de pé, `arbitrarClientTurnId` acha a mensagem e **não** acha a conversa, e devolve `estado: 'novo'` (`srv/ai-service.js:829`): o turno roda inteiro. Sendo a 1ª pergunta, ele nasce como conversa nova e paga **até quatro gerações** — plano (`:1147`), retentativa do plano (`:1156`), título (`:1120`) e resposta (`:1235`) — e só então colide no INSERT da tx2. A colisão não é das modeladas (nem `turno` nem `ordem` estão tomadas), então o servidor loga e relança: **500** (`:1459-1463`). O usuário é cobrado por até quatro gerações para receber um erro.
-- **Correção:** varredura de limpeza, na ordem `AiMessages → AiTraces`, apagando as linhas cujo `conversation_ID` não existe em `AiConversations`. **Não** precisa de janela de manutenção (nada as lê), mas precisa rodar por tenant. O probe usado na medição serve de instrumento — ele já enumera as órfãs.
-- **Antes de limpar, medir de novo:** o número pode ter mudado, e a contagem faz parte do registro de fechamento.
-- **Gatilho:** a próxima frente que tocar retenção ou a camada de IA; ou um relato de 500 em reenvio. **Conferência:** o probe somente-leitura conta, por tenant, as linhas de `AiMessages` e `AiTraces` cujo `conversation_ID` não tem correspondente em `AiConversations` — a DT fecha quando ele devolver 0 nas duas.
-- **Prioridade Média** — mantida. O dano é raro (exige reenvio com o `clientTurnId` exato de uma mensagem órfã) e é caro quando acontece: até quatro gerações pagas e um 500 que o usuário não tem como diagnosticar.
-- **Origem:** elo 3 da cadeia de observação do `PROMPT_CTX_COPILOT_MANUTENCAO_CONVERSAS`, medido contra o DEV real em vez de deduzido do código; [PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO](../work/done/PLAN_REVISAO_MODULOS_DE_MAIOR_RISCO.md), achado A87.
 
 ### [rev] DT-CTX-FRONT-FORMATADORES-SEM-DONO-01 — formatador de número e de data sem dono no corpo comum, contado por PAPEL
 
@@ -1155,3 +1125,47 @@ Lacunas que a documentação do módulo de IA guardava em prosa, fora dos regist
 - **Impacto / Risco:** primeiro tenant BYO ou primeira coleção por tenant espera horas pelo rótulo aplicado a posteriori.
 - **Gatilho (se houver):** **evento datado** — primeiro contrato de AI Core do assinante (BYO), ou decisão registrada de coleção de grounding por tenant.
 - **Data:** 2026-10-07
+
+## §41 — Adoção do golden path de IA (PLAN_CTX_IA_ADOCAO_GOLDEN_PATH)
+
+Dívidas que a conformidade do código da camada de IA à norma `ai-capabilities.md` ([PROMPT_CTX_IA_ADOCAO_GOLDEN_PATH_CONFORMIDADE](../work/done/PROMPT_CTX_IA_ADOCAO_GOLDEN_PATH_CONFORMIDADE.md), 2026-10-08) e a avaliação das três capacidades com o modelo real ([PROMPT_CTX_IA_ADOCAO_GOLDEN_PATH_AVALIACAO](../work/done/PROMPT_CTX_IA_ADOCAO_GOLDEN_PATH_AVALIACAO.md), 2026-10-13 e 14) deixaram abertas.
+
+### [decisão] DT-CTX-IA-ALERTA-ANTES-DO-TETO-01 — não há alerta antes do teto mensal de tokens
+
+- **ID:** DT-CTX-IA-ALERTA-ANTES-DO-TETO-01
+- **Tipo:** Decisão não especificada (produto e custo)
+- **Severidade:** 🟠 Média
+- **Arquivo afetado:** `srv/lib/ai/metering.js` (`checkBudget`); `srv/lib/tenant-settings-registry.js` (`AI_MONTHLY_TOKEN_CAP`); `srv/lib/notify/channels.js` (o canal de e-mail); `db/schema.cds` (a lista de destinatários do tenant, a criar)
+- **Descrição:** a norma `ai-capabilities.md` §6.5.1 pede alerta antes do teto; o produto recusa no teto (`429 ai_budget_exhausted`) sem avisar antes, e o teto vem desligado por padrão (`AI_MONTHLY_TOKEN_CAP` = 0). O alerta sai por e-mail para os admin recipients do tenant: a lista de endereços que recebe os alertas gerais da ferramenta, dos quais o do teto é um. Essa lista não existe — o único e-mail que o produto manda é o digest de achados, para os destinatários de cada matriz (`MatrixNotificationTargets`), pelo canal central do provider (`SMTP_CENTRAL`, ADR-0006) —, e criá-la faz parte desta DT.
+- **Decisão tomada:** o operador decidiu em 2026-10-08 o canal (e-mail) e o destinatário (os admin recipients do tenant). Falta decidir o limiar do alerta e se o teto deixa de vir desligado por padrão.
+- **Impacto / Risco:** o tenant que liga o teto descobre o esgotamento pela recusa da IA.
+- **Gatilho (se houver):** decisão do operador sobre o limiar e o padrão do teto.
+- **Data:** 2026-10-08
+
+### [IA] DT-CTX-IA-TRANSFERENCIA-INTERNACIONAL-01 — o instrumento de transferência internacional para a inferência fora do Brasil, a conferir antes do lançamento `[⏸️ represada]`
+
+- **ID:** DT-CTX-IA-TRANSFERENCIA-INTERNACIONAL-01
+- **Tipo:** Conformidade (LGPD, art. 33 — transferência internacional de dados pessoais)
+- **Severidade:** 🟠 Média
+- **Arquivo afetado:** a linha LGPD da seção 9 e a seção 3.3 de `docs/ai/FICHA_EXPLICAR_ACHADO.md`, `docs/ai/FICHA_CONVERSA_DE_RECORTE.md` e `docs/ai/FICHA_NARRATIVA_DE_EVIDENCIA.md`, que apontam para esta DT; o PLAN de origem, §10.5 e P6
+- **Descrição:** a evidência pseudonimizada que as três capacidades de IA mandam ao modelo — e, na conversa, a pergunta em texto livre — vai à inferência nos EUA (`us-east-1`); o identificador de quem pede fica no registro de geração e não vai ao modelo. É dado pessoal sob a LGPD, que só sai do Brasil com um mecanismo do art. 33; o mais comum são as cláusulas-padrão contratuais da ANPD (Resolução CD/ANPD nº 19/2024), obrigatórias desde 23/08/2025 para quem se apoia em cláusula contratual. No DEV, a subaccount inteira — banco, apps e AI Core — está em `us10`, nos EUA ([RUNBOOK_DEV_HANA_FREE](../operations/runbooks/RUNBOOK_DEV_HANA_FREE.md)). Os dois contratos que a MAV assinou na parceria não trazem o instrumento: os termos de uso do SAP Partner Portal (SAP SE, lei alemã, versão de 20/05/2021) tratam só do portal, e as *General Terms and Conditions for Open Ecosystem – Build* do SAP PartnerEdge (`enGLOBAL.v.5-2025`, Business Objects Software Limited, lei irlandesa) não têm acordo de tratamento de dados, cláusula de transferência internacional nem cláusula-padrão. O GTC declara que não concede o uso de "any SAP Software or Cloud Service for testing, development, demonstration or production use", que fica "subject to the conclusion of a separate Development Agreement or applicable partner agreement" (2.2(a); também 3.1(c), e o glossário 1.9, em que o Development Agreement só cobre teste, demonstração e desenvolvimento); o único dado pessoal que os dois preveem é o contato de funcionários da MAV compartilhado com a SAP (GTC 4.3(c)); e o GTC termina sozinho quando a MAV assinar os contratos do PartnerEdge Build (5.2(d)). Se o instrumento existe, estaria no acordo que rege a conta do BTP e do AI Core — hoje, o Development Agreement ou os termos aceitos na criação da conta; na produção, o partner agreement ou o contrato comercial de nuvem. A afirmação do PLAN (P6, §10.5) de que a transferência estava "coberta pelo contrato de tratamento de dados da SAP" não foi conferida em documento. A leitura tem um limite: do GTC só aparecem nas imagens os rodapés das páginas 1, 2 e 4 de 10, e as últimas páginas podem não ter sido capturadas.
+- **Decisão tomada:** o operador decidiu em 2026-10-14 que o ponto não impede o fecho da adoção do golden path: não há ambiente de produção, o produto não foi lançado, a rota de inferência pode mudar antes do lançamento — subir o sistema numa subaccount de outra região é trivial —, e a MAV vai assinar com a SAP os contratos do plano SAP PartnerEdge oficial. A conferência é feita sobre a rota e os contratos finais; até lá, as três fichas ficam em `Construção`, e a da conversa, aprovada no `S1`, vai a `Ativa` com o instrumento conferido (PLAN §10.5) e as transcrições lidas, e as da narrativa e da explicação a `Ativa` — a da explicação com o `S2`, aprovado em 2026-10-15, e a da narrativa com o snapshot que a aprovar (`DT-CTX-IA-NARRATIVA-REPROVADA-NO-S2-01`) —, cada uma com as transcrições do anexo do PLAN dela lidas. Ao revisitar, conferir: o documento que rege a conta atual e o acordo de tratamento de dados dele; se os contratos do PartnerEdge oficial autorizam o uso produtivo do BTP e do AI Core e trazem esse acordo, com as cláusulas-padrão da ANPD, alcançando a MAV como operadora e a SAP — e o provedor que executa o modelo — como suboperadoras; os contratos com os clientes, que precisam permitir a suboperação e a transferência; a região — trocar a subaccount só evita a transferência se a inferência também ficar no Brasil, e destino na Europa continua sendo transferência; e se algum dado pessoal real já vai ao modelo, inclusive dos testadores, nos eventos de auditoria do DEV — essa transferência acontece sob o acordo da conta atual e não espera o lançamento. Cautela: o que a MAV entrega à SAP sobre software ou nuvem — chamado de suporte com prompt, log ou evidência; feedback — vira material da SAP (GTC, glossário 1.15, 4.1 e 4.3(d)), e dado de cliente não vai por esse canal.
+- **Impacto / Risco:** lançar sem o instrumento é transferir dado pessoal para fora do Brasil sem base no art. 33 da LGPD.
+- **Gatilho (se houver):** **Evento datado**, anterior ao lançamento — a abertura do [gate final e handoff](../ROTEIRO_IMPLEMENTACAO.md#7-gate-final-e-handoff) do ROTEIRO (§7), a assinatura dos contratos do plano SAP PartnerEdge oficial ou a primeira assinatura de cliente, piloto inclusive, o que vier primeiro.
+- **Data:** 2026-10-14
+
+## §42 — Snapshot S2 da narrativa e da explicação (PROMPT_CTX_IA_SNAPSHOT_S2)
+
+Dívida que a execução do snapshot `S2` ([PROMPT_CTX_IA_SNAPSHOT_S2](../work/done/PROMPT_CTX_IA_SNAPSHOT_S2.md), 2026-10-15) deixou aberta: a narrativa reprovada, levada a dívida por decisão do operador.
+
+### [IA] DT-CTX-IA-NARRATIVA-REPROVADA-NO-S2-01 — a narrativa reprova no `S2` por comportamento do modelo
+
+- **ID:** DT-CTX-IA-NARRATIVA-REPROVADA-NO-S2-01
+- **Tipo:** Dívida técnica (comportamento do modelo diante do prompt `narrative-compose.v2`), com correção num PLAN novo
+- **Severidade:** 🔴 Alta
+- **Arquivo afetado:** `srv/ai/prompts/narrative-compose.v2.md`; `srv/lib/ai/narrative.js` (o pedido e a conferência); `srv/lib/ai/context-builder-scoped.js` (a ordem e os rótulos dos baldes de criticidade); `srv/lib/ai/model-policy.js` (o teto do resumo); `test/evals/casos/narrativa-de-evidencia.jsonl` e `test/evals/support/ctx-ia.js`; `docs/ai/FICHA_NARRATIVA_DE_EVIDENCIA.md`, que fica em `Construção`
+- **Descrição:** na avaliação do `S2` (`gpt-4o-mini@2024-07-18`, 2026-10-15), a sonda de 5 amostras aprovou 1 — 2 com a régua corrigida na F36 do PROMPT, porque a reprovação do P-02 foi falso positivo de grader —, e a sonda de taxa, com uma amostra de cada caso de resumo, 13 de 15. Três defeitos de comportamento do modelo, nenhum do código entregue. (1) Com acervo, o resumo escreve seções que o prompt manda deixar vazias: 7 de 17 amostras no `S2`, com o prompt `v2` e o contexto com a janela anterior, contra 6 de 56 no `S1` (teste exato de Fisher, unicaudal, p = 0,0085, supondo amostras independentes); 3 das 7 passam do teto de 600 tokens e saem `UNREADABLE`. (2) Ao enumerar os baldes de criticidade, o texto põe número no rótulo errado: 2 em 7 enumerações no campo `summary` das respostas `SUMMARY` do `S2`, lidas cruas, e três números no `S1`; a conferência dos números é por pertencimento e aprova com `figuresVerified: true`. O mecanismo é hipótese — a ordem dos baldes por contagem, com chave em inglês, ou a confusão entre "crítica" e "alta" —, e o anexo traz o experimento que decide. (3) Das 7 frases da sonda de taxa que dão criticidade definida a uma regra, 3 contradizem os exemplos do contexto e 3 generalizam além deles. A análise, com as medidas, o que o PLAN do `S2` assumiu e por que não previu, está no [anexo](../work/anexos/PLAN_CTX_IA_SNAPSHOT_S2/narrativa-divida-s2.md).
+- **Decisão tomada:** o operador decidiu em 2026-10-15 levar a narrativa a dívida e executar um PLAN novo para corrigi-la em seguida. A ficha fica em `Construção`, sem `Última avaliação` do `S2`, e a capacidade segue no ar com o `S2`, cujo perímetro funciona: nenhum envelope cru é servido. Esta DT substitui a dívida da narrativa no `S1`, reclassificada nela (RESOLVIDA §77). O PLAN novo decide a partir das medidas: impedir seções no resumo pela forma — envelope do resumo sem `sections` ou esquema JSON por profundidade, se o Orchestration o aceitar para o modelo pinado, o que se mede antes —; isolar a causa do aumento por ablação; a forma dos baldes decidida pelo experimento do anexo — a ordem de gravidade e o rótulo no idioma do pedido, contra a forma atual —, e a conferência ligando número a rótulo; a criticidade por regra agregada no contexto ou proibida, com conferência; o teto pela distribuição das respostas inteiras; e a avaliação inteira, com 3 amostras.
+- **Impacto / Risco:** cerca de um resumo com acervo em cada seis sai `UNREADABLE`, e o novo pedido paga outra geração; uma enumeração de criticidades pode trazer números no balde errado; a criticidade de uma regra pode contradizer os exemplos.
+- **Gatilho (se houver):** o PLAN novo da narrativa, que o operador mandou executar em seguida.
+- **Data:** 2026-10-15

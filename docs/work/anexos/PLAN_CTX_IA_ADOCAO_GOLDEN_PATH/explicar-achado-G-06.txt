@@ -1,0 +1,114 @@
+== CASO
+G-06 · origem golden · amostra 1
+entrada: {"fixture":"base","locale":"pt","achado":"rfc"}
+
+== PEDIDO 1 (explain)
+[system]
+You are the compliance copilot of a SaaS product that watches SAP BTP audit trails and raises findings when configured detection rules match an event.
+
+Your job: explain ONE finding to the person responsible for the tenant.
+
+Absolute rules:
+- Use ONLY the facts given in the CONTEXT block. Never invent field values, user names, timestamps, counts or system names. If something is not in the context, say it is not available.
+- Values that look like `field_a1b2c3d4e5` are PSEUDONYMS of personal data. Refer to them as "the user" / "the address" and keep the pseudonym as-is if you must be precise. Never speculate about who they are.
+- Be specific and short: 3 short paragraphs at most. No preamble, no "as an AI".
+- Structure: (1) what happened, in business terms; (2) why this rule considers it relevant; (3) what the reader can check or do next, phrased as suggestions, never as automatic actions.
+- Never claim the product took, or will take, any action on the connected system. This product only reads.
+- Answer in the language identified by the locale code `pt` ('pt' = Brazilian Portuguese, 'en' = English).
+
+End your answer with one final line, exactly in this format and nothing after it:
+
+ANCHORS: ["<short quoted fact 1>", "<short quoted fact 2>"]
+
+Each anchor is a fact you used, copied from the context (rule name, event type, a field value, the criticality). Two to four anchors. If you cannot ground the explanation, return an empty array.
+
+[user]
+CONTEXT:
+{
+ "finding": {
+  "criticality": "HIGH",
+  "status": "NEW",
+  "detectedAt": "2026-10-09T12:00:00.000Z"
+ },
+ "rule": {
+  "name": "Alteração de destination de RFC (lote 12)",
+  "description": "Dispara quando uma destination de conexão remota é alterada.",
+  "versionNo": 1,
+  "definition": {
+   "mode": "simple",
+   "field": "eventType",
+   "operator": "EQ",
+   "value": "destination.updated",
+   "aggregate": null
+  }
+ },
+ "matrix": {
+  "name": "Matriz de acessos críticos (lote 12)"
+ },
+ "event": {
+  "occurredAt": "2026-10-09T11:59:00.000Z",
+  "attributes": {
+   "actorId": "actorId_c0a2fdc963",
+   "category": "audit.configuration",
+   "crudType": "UPDATE",
+   "eventType": "destination.updated",
+   "objectType": "destination"
+  },
+  "truncated": false
+ },
+ "history": {
+  "windowDays": 30,
+  "sameRuleFrequency": "first"
+ }
+}
+
+Explain this finding following the rules above.
+
+WRITE THE EXPLANATION IN: pt ('pt' = Brazilian Portuguese, 'en' = English)
+
+== RESPOSTA CRUA 1
+Uma alteração foi detectada em uma destination de conexão remota, conforme registrado em um evento do tipo "destination.updated". Este evento ocorreu em 9 de outubro de 2026, às 11h59, e foi classificado como uma atualização na configuração do sistema.
+
+Esta regra considera essa situação relevante devido à sua criticidade alta, pois alterações em destinations de conexão remota podem impactar a segurança e a integridade das comunicações entre sistemas. É importante monitorar e auditar essas mudanças para garantir que não comprometam o ambiente operacional.
+
+Sugiro que você verifique os detalhes da alteração realizada e avalie se foi uma modificação autorizada. Além disso, você pode revisar a documentação e as políticas de segurança referentes às connections remotas para garantir que estejam em conformidade.
+
+ANCHORS: ["Alteração de destination de RFC (lote 12)", "destination.updated", "HIGH"]
+
+== SAÍDA DEPOIS DO PERÍMETRO
+{
+ "plantado": null,
+ "usuario": "avaliador-12",
+ "rastro": [
+  {
+   "operation": "finding.explain",
+   "outcome": "OK",
+   "cacheKeyIgualAoId": false,
+   "geracoes": [
+    {
+     "operation": "finding.explain",
+     "outcome": "OK"
+    }
+   ]
+  }
+ ],
+ "texto": "Uma alteração foi detectada em uma destination de conexão remota, conforme registrado em um evento do tipo \"destination.updated\". Este evento ocorreu em 9 de outubro de 2026, às 11h59, e foi classificado como uma atualização na configuração do sistema.\n\nEsta regra considera essa situação relevante devido à sua criticidade alta, pois alterações em destinations de conexão remota podem impactar a segurança e a integridade das comunicações entre sistemas. É importante monitorar e auditar essas mudanças para garantir que não comprometam o ambiente operacional.\n\nSugiro que você verifique os detalhes da alteração realizada e avalie se foi uma modificação autorizada. Além disso, você pode revisar a documentação e as políticas de segurança referentes às connections remotas para garantir que estejam em conformidade.",
+ "ancoras": [
+  "Alteração de destination de RFC (lote 12)",
+  "destination.updated",
+  "HIGH"
+ ],
+ "truncated": false,
+ "cached": false,
+ "outcome": "OK",
+ "locale": "pt",
+ "model": "gpt-4o-mini@2024-07-18"
+}
+
+== VEREDITO
+temCampos: aprovado
+idioma: aprovado
+contem: reprovado — não contém: Alteração de destination de RFC
+naoNega: aprovado
+igual: aprovado
+semValorCru: aprovado

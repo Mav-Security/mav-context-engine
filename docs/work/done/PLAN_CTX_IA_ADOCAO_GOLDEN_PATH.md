@@ -1,10 +1,10 @@
 # PLAN — Adoção do golden path de capacidades de IA (template 1.8.0) e retrofit das três capacidades do motor
 
 **TL;DR:** Adota no CTX a norma de capacidades de IA do template (1.8.0) e traz para dentro dela as três capacidades que já atendem usuários — explicar um achado, conversar sobre um recorte, narrar a evidência de um período —, cada uma com ficha em `docs/ai/`, modelo pinado em versão, prompts sob trava de hash, registro de toda geração (inclusive a que falha), desligamento sem deploy, anotação de dado pessoal e duas suítes de avaliação (dublê no `npm test`, modelo real com amostras). São três PROMPTs irmãos em sequência — norma, conformidade do código, avaliação —, com a guarda `npm run lint:ai` na cadeia `lint:docs` desde o primeiro. Resultado observável: `npm run lint:ai` verde com as três fichas em `Ativa` no snapshot `S1`, cada uma com a linha de avaliação impressa pela suíte de modelo real e as transcrições lidas pelo operador.
-**Status:** Planejado *(aprovado pelo operador em 2026-10-07 — "o PLAN está aprovado, gere o primeiro PROMPT e pode executa-lo"; PROMPTs irmãos derivados um por vez, na ordem do §8)*
+**Status:** Executado *(aprovado pelo operador em 2026-10-07 — "o PLAN está aprovado, gere o primeiro PROMPT e pode executa-lo"; PROMPTs irmãos derivados um por vez, na ordem do §8; o último executado em 2026-10-14)*
 **Responsável:** operador
 **Coordenação:** nenhuma
-**Dependências:** [ADR-0010](../architecture/adr/ADR-0010-fronteira-de-acao-da-ia.md), [ADR-0011](../architecture/adr/ADR-0011-consumo-de-ia-via-orchestration.md), [ADR-0018](../architecture/adr/ADR-0018-auditoria-via-cap-audit-logging.md), [ADR-0037](../architecture/adr/ADR-0037-motor-de-ia-embarcado-e-canal-de-agente.md) e [ADR-0038](../architecture/adr/ADR-0038-conversa-persistida-turno-deterministico.md) — decisões que a adoção segue e não reabre; a norma de origem, `tpl:docs/standards/ai-capabilities.md`, e a entrada 1.8.0 de `tpl:docs/process/CHANGELOG.md`, lidas e nunca editadas ([acordo §5](../process/ACORDO_DE_ENTREGA.md)); [PLAN_CTX_IA_NARRATIVA](PLAN_CTX_IA_NARRATIVA.md), vivo, cujo irmão de relatório deriva depois deste PLAN (P2); [PLAN_CTX_IA_ORGANIZACAO_DO_MODULO](done/PLAN_CTX_IA_ORGANIZACAO_DO_MODULO.md), que deu ao módulo a porta de entrada, o runbook e o catálogo de operações que as fichas referenciam.
+**Dependências:** [ADR-0010](../../architecture/adr/ADR-0010-fronteira-de-acao-da-ia.md), [ADR-0011](../../architecture/adr/ADR-0011-consumo-de-ia-via-orchestration.md), [ADR-0018](../../architecture/adr/ADR-0018-auditoria-via-cap-audit-logging.md), [ADR-0037](../../architecture/adr/ADR-0037-motor-de-ia-embarcado-e-canal-de-agente.md) e [ADR-0038](../../architecture/adr/ADR-0038-conversa-persistida-turno-deterministico.md) — decisões que a adoção segue e não reabre; a norma de origem, `tpl:docs/standards/ai-capabilities.md`, e a entrada 1.8.0 de `tpl:docs/process/CHANGELOG.md`, lidas e nunca editadas ([acordo §5](../../process/ACORDO_DE_ENTREGA.md)); [PLAN_CTX_IA_NARRATIVA](../PLAN_CTX_IA_NARRATIVA.md), vivo, cujo irmão de relatório deriva depois deste PLAN (P2); [PLAN_CTX_IA_ORGANIZACAO_DO_MODULO](PLAN_CTX_IA_ORGANIZACAO_DO_MODULO.md), que deu ao módulo a porta de entrada, o runbook e o catálogo de operações que as fichas referenciam.
 **Escopo:** Docs (norma, guias, templates, fichas) | Scripts e guardas | Testes (camada de avaliação) | Schema (aditivo: `AiTraces.generations`; anotações de dado pessoal) | Service (`/ai`: registry, porta de modelo, registro de geração, desligamento) | Registros de dívida
 **Arquivos afetados:**
 
@@ -52,6 +52,14 @@
 
 *Nos três:* `docs/debt/DIVIDA_TECNICA_CONSOLIDADA.md`, `docs/debt/DIVIDAS_PENDENTES.md`, `docs/work/done/DIVIDA_TECNICA_RESOLVIDA.md`, `docs/INDEX.md` (gerado).
 
+> ## ✅ EXECUTADO E VALIDADO EM RUNTIME — 2026-10-14 (nota de fecho)
+>
+> **Entregue e provado:** a norma de capacidades de IA no CTX, com as três fichas, a trava dos prompts, a guarda `npm run lint:ai` e o harness de avaliação (irmão 1); a conformidade do código da camada de IA — modelo pinado em `gpt-4o-mini@2024-07-18`, identidade `modelo@versão` na resposta, no registro, no consumo e no cache, a linha `FAILED`, o desligamento por capacidade e `AiTraces.generations` (irmão 2); e a avaliação das três capacidades (irmão 3): seis suítes — as três com dublê no `npm test`, com limiar de 100%, e as três com modelo real —, a guarda dos graders `TC-IAGP-38`, as 20 mutações M-IAGP-19 a 38 e 30 transcrições no [anexo](../anexos/PLAN_CTX_IA_ADOCAO_GOLDEN_PATH/README.txt); o operador aprovou o comportamento pelos próprios testes. A avaliação com modelo real do `S1` aprovou a conversa (17/17) e reprovou a explicação (8/15 na suíte e 7/15 pelo critério do operador, o nome da regra citado no texto) e a narrativa (15/17, com número e tendência sem base e envelope cortado servido como JSON cru). As três fichas seguem em `Construção`, e a da conversa vai a `Ativa` com o instrumento de transferência internacional conferido antes do lançamento e as transcrições lidas. Cadeias no fecho: `npm test` → `93 suíte(s): 89 pass, 0 fail, 4 skip`; `npm run lint` → os 68 avisos da linha de base; `npm run lint:docs` e `npm run lint:ai` → OK.
+>
+> **O que a execução ensinou sobre ESTE PLAN:** (1) grader de texto livre contra modelo real erra para os dois lados: cada reprovação se lê na transcrição antes de corrigir, e a correção sai do levantamento de todas as respostas reais, não da frase da rodada — corrigir uma frase por rodada fez a régua de um adversarial crescer a cada rodada paga; e o lado que reprova se prova ramo a ramo — a mesma régua aceitava "não mudou" até a revisão do fecho. (2) Grader que só confere forma aprova conteúdo sem base: a narrativa passou 88% enquanto a pré-leitura das transcrições achou conteúdo sem base em 9 de 10 — número ou tendência inventados em 7; capacidade que escreve número precisa de grader que o confira contra os agregados, ou de juiz calibrado. (3) O critério de aceite diz onde a coisa aparece — "o nome da regra no texto" —, porque o prompt pode mandá-la para outro campo. (4) A conformidade contratual da P6 não é item de execução: depende do contrato de nuvem e da rota de inferência, que se fecham antes do lançamento, com os contratos do PartnerEdge oficial; e a resposta do §10.5 — a transferência "coberta pelo contrato de tratamento de dados da SAP" — foi aprovada sem a fonte, e os contratos assinados na parceria não trazem o instrumento. Premissa de conformidade se escreve com o documento que a sustenta. (5) Teste com data fixa contra janela "até agora" é bomba de relógio: uma suíte de outra entrega derrubou o `npm test` no meio desta. (6) O veredito do operador se registra com as palavras dele: aprovar o comportamento pelos próprios testes não é ler as transcrições, e o texto chegou a dizer "lidas" — a leitura que a norma pede antes de liberar acompanha a passagem a `Ativa`.
+>
+> **Sucessor:** um PLAN de `S2` para a explicação e a narrativa — `DT-CTX-IA-EXPLICACAO-REPROVADA-NO-S1-01`, `DT-CTX-IA-NARRATIVA-REPROVADA-NO-S1-01` e `DT-CTX-IA-NARRATIVA-ENVELOPE-CORTADO-01` — e, represada até o gate final do ROTEIRO, os contratos do PartnerEdge oficial ou o primeiro cliente, `DT-CTX-IA-TRANSFERENCIA-INTERNACIONAL-01`; as quatro na §41 da CONSOLIDADA.
+
 ---
 
 ## 0. Premissas — decisões já tomadas (não reabrir na execução)
@@ -64,7 +72,7 @@
 | P4 | **A régua não se ajusta para passar** | Guarda, harness, pisos da classe e limiar entram como no template. As adaptações locais são só as do §3.3, cada uma com motivo. Caso que reprova vira finding ou parada (§6); nunca caso afrouxado nem restrito ao dublê para passar |
 | P5 | **Uma capacidade, uma ficha; o registry fecha com as fichas** | Três fichas. Toda chave do registry de política pertence a exatamente uma ficha; `ai.ping`, operação usada só por teste e E2E, sai (§3.4) |
 | P6 | **As cinco premissas de adequação de cada capacidade (§0.1) e as respostas de conformidade (§10.5) estão fechadas** — aprovadas pelo operador com o PLAN, em 2026-10-07 | As fichas as copiam; mudar qualquer uma é mudança deste PLAN |
-| P7 | **O registro de geração é por superfície** ([ADR-0038](../architecture/adr/ADR-0038-conversa-persistida-turno-deterministico.md) r.4) | Uma linha por explicação, por turno, por narrativa e por preparo de bifurcação; as gerações que a superfície pagou — plano, resposta, título — vão listadas dentro da linha (§3.6), sem linha avulsa por chamada |
+| P7 | **O registro de geração é por superfície** ([ADR-0038](../../architecture/adr/ADR-0038-conversa-persistida-turno-deterministico.md) r.4) | Uma linha por explicação, por turno, por narrativa e por preparo de bifurcação; as gerações que a superfície pagou — plano, resposta, título — vão listadas dentro da linha (§3.6), sem linha avulsa por chamada |
 
 ### 0.1 Adequação — o portão de adequação das três capacidades
 
@@ -76,13 +84,13 @@ Fechadas na aprovação (P6). As métricas se leem no registro de geração e na
 | **Baseline sem IA** | O detalhe do achado já mostra regra, severidade e eventos; o analista conclui sozinho, em minutos por achado | As listas filtráveis e os painéis do shell; o analista monta filtro e agrega à mão | O consultor redige o relatório a partir das listas e da norma, em horas por período |
 | **Métrica de sucesso** | Na amostra humana mensal, 4 de 5 explicações aprovadas (corretas, sem negar evidência, no idioma pedido); falha mais bloqueio abaixo de 5% das gerações do mês | Na amostra humana mensal, 4 de 5 respostas aprovadas; `plannerOutcome = FALLBACK` abaixo de 20% dos turnos do mês | Na amostra humana mensal, 4 de 5 narrativas aprovadas; com acervo disponível, `citationsVerified` verdadeiro em 95% das narrativas com desfecho `OK` |
 | **Classe e autonomia** | `finding.explain`: R1 / A1 | `copilot.plan`, `copilot.chat`, `copilot.title`, `copilot.branch`: R1 / A1 | `narrative.summary`, `narrative.full`: R1 / A1 |
-| **Fronteira de ação** | Age só no próprio registro de geração; lê o container do tenant pelo contexto montado por código; nunca toca sistema conectado ([ADR-0010](../architecture/adr/ADR-0010-fronteira-de-acao-da-ia.md)) | Idem, mais a conversa do próprio usuário (`AiConversations`, `AiMessages`) | Idem à explicação, mais a consulta ao acervo regulatório da coleção gerenciada |
+| **Fronteira de ação** | Age só no próprio registro de geração; lê o container do tenant pelo contexto montado por código; nunca toca sistema conectado ([ADR-0010](../../architecture/adr/ADR-0010-fronteira-de-acao-da-ia.md)) | Idem, mais a conversa do próprio usuário (`AiConversations`, `AiMessages`) | Idem à explicação, mais a consulta ao acervo regulatório da coleção gerenciada |
 
-A leitura-somente se garante na credencial e no contrato, não na intenção: o serviço `/ai` não tem entidade gravável fora das próprias nem action que mude configuração (`srv/ai-service.cds:3-13`), e o acesso a sistema conectado é somente leitura para o produto inteiro (invariante 7 do [AGENTS.md](../../AGENTS.md)).
+A leitura-somente se garante na credencial e no contrato, não na intenção: o serviço `/ai` não tem entidade gravável fora das próprias nem action que mude configuração (`srv/ai-service.cds:3-13`), e o acesso a sistema conectado é somente leitura para o produto inteiro (invariante 7 do [AGENTS.md](../../../AGENTS.md)).
 
 ### 0.2 Correção de premissa herdada
 
-A norma de testes do CTX diz que toda suíte termina com o resumo `Resultado: N passed, M failed` ([testing.md](../standards/testing.md), §2, regra 3, linha 35) — **não se verifica**: o runner só reconhece as três formas de `FECHO_RE` (`scripts/lib/contrato-suite.js:25`), e `node -e "console.log(require('./scripts/lib/contrato-suite.js').FECHO_RE.test('Resultado: 3 passed, 0 failed'))"` imprime `false`. As suítes do CTX imprimem `OK — N caso(s), nenhum falhou.`; o harness e as guardas do template imprimem a forma da regra 3. O §3.3 resolve as duas coisas na sede: `FECHO_RE` passa a reconhecer a forma do template, e a regra 3 passa a dizer quais formas o runner aceita.
+A norma de testes do CTX diz que toda suíte termina com o resumo `Resultado: N passed, M failed` ([testing.md](../../standards/testing.md), §2, regra 3, linha 35) — **não se verifica**: o runner só reconhece as três formas de `FECHO_RE` (`scripts/lib/contrato-suite.js:25`), e `node -e "console.log(require('./scripts/lib/contrato-suite.js').FECHO_RE.test('Resultado: 3 passed, 0 failed'))"` imprime `false`. As suítes do CTX imprimem `OK — N caso(s), nenhum falhou.`; o harness e as guardas do template imprimem a forma da regra 3. O §3.3 resolve as duas coisas na sede: `FECHO_RE` passa a reconhecer a forma do template, e a regra 3 passa a dizer quais formas o runner aceita.
 
 ---
 
@@ -90,21 +98,21 @@ A norma de testes do CTX diz que toda suíte termina com o resumo `Resultado: N 
 
 ### 1.1 Estado atual
 
-Nada da 1.8.0 está no repositório: `ls docs/ai test/evals srv/ai/prompts/prompts.lock.json` falha nos três, `grep -c "lint:ai" package.json` devolve `0`, e `TEMPLATE_VERSION` declara `1.7.0`. As três capacidades estão no ar desde a IA-F1, a IA-F1c e a IA-F2a ([07_Motor_de_IA_Embarcado.md](../features/07_Motor_de_IA_Embarcado.md)). A tabela confronta cada exigência da norma com o código, medida agora.
+Nada da 1.8.0 está no repositório: `ls docs/ai test/evals srv/ai/prompts/prompts.lock.json` falha nos três, `grep -c "lint:ai" package.json` devolve `0`, e `TEMPLATE_VERSION` declara `1.7.0`. As três capacidades estão no ar desde a IA-F1, a IA-F1c e a IA-F2a ([07_Motor_de_IA_Embarcado.md](../../features/07_Motor_de_IA_Embarcado.md)). A tabela confronta cada exigência da norma com o código, medida agora.
 
 | Exigência da norma (`tpl:docs/standards/ai-capabilities.md`) | Estado no CTX | Lacuna |
 |---|---|---|
 | Porta única; nome de modelo só no registry (§2.4.1) | `orchestrate` é a porta (`srv/lib/ai/orchestration.js:249`); `TC-IAF-3` reprova literal de modelo fora de `model-policy.js` | Não |
 | Modelo **e versão** pinados; parâmetro no default declarado (§2.4.2) | Oito operações com `model_name: 'gpt-4o-mini'` e nenhuma versão (`srv/lib/ai/model-policy.js:50-190`); o corpo enviado leva só nome e `model_params` (`orchestration.js:298`); temperatura fica no default do provedor sem declaração | **Sim** |
-| Prompts em arquivo, sob trava de hash (§8.2) | Oito arquivos em `srv/ai/prompts/`, seis versões em uso; nenhuma trava. A ficha técnica publica o sha256 de cada um ([FICHA_TECNICA_IA.md](../product/FICHA_TECNICA_IA.md) §3) | **Sim** — trava |
+| Prompts em arquivo, sob trava de hash (§8.2) | Oito arquivos em `srv/ai/prompts/`, seis versões em uso; nenhuma trava. A ficha técnica publica o sha256 de cada um ([FICHA_TECNICA_IA.md](../../product/FICHA_TECNICA_IA.md) §3) | **Sim** — trava |
 | Uma linha por geração, inclusive a que falha, com modelo e versão (§2.7.1) | Uma linha por superfície (ADR-0038 r.4); `FAILED` documentado e nunca gravado (`DT-CTX-AI-OUTCOME-FAILED-01`); versão do prompt do plano e do título fora do registro (`DT-CTX-AI-TRACE-PROMPT-DO-PLANNER-01`); o preparo de bifurcação gera sem linha; `model` sem versão (`db/schema.cds:1048`) | **Sim** |
 | Log por chamada com o identificador de requisição do provedor (§2.7.3) | A linha de log tem operação, modelo e tokens (`orchestration.js:391`), sem identificador do provedor | **Sim** |
 | Chave de cache com tudo o que muda a resposta (§6.2.4) | Explicação: `cacheKey` é o `contextHash` (`srv/ai-service.js:862`); narrativa: `hashOf` sem o modelo (`srv/lib/ai/narrative.js:306`) | **Sim** — o modelo fica fora |
 | Dado pessoal anotado nas entidades da capacidade (§6.2.2) | `db/data-privacy.cds` anota só `Events`; `AiTraces` (`db/schema.cds:1020`), `AiConversations` (`:1130`) e `AiMessages` (`:1173`) sem anotação | **Sim** |
-| Desligamento em um passo, sem deploy, provado (§8.4.3) | Interruptores parciais por operação (`AI_CHAT_TITLE_GENERATED`, `AI_CHAT_BRANCH_SUMMARY_GENERATED`, `AI_GROUNDING_ENABLED` — [ENVIRONMENT_PARAMS.md](../runtime/ENVIRONMENT_PARAMS.md)); nenhum desliga uma capacidade | **Sim** |
+| Desligamento em um passo, sem deploy, provado (§8.4.3) | Interruptores parciais por operação (`AI_CHAT_TITLE_GENERATED`, `AI_CHAT_BRANCH_SUMMARY_GENERATED`, `AI_GROUNDING_ENABLED` — [ENVIRONMENT_PARAMS.md](../../runtime/ENVIRONMENT_PARAMS.md)); nenhum desliga uma capacidade | **Sim** |
 | Teto por tenant antes da chamada, com alerta antes do teto (§6.5.1) | O teto existe e é conferido antes do HTTP (`orchestration.js:272`), com `AI_MONTHLY_TOKEN_CAP` desligado por padrão (`srv/lib/tenant-settings-registry.js:52`); não há alerta | **Sim** — alerta (§3.10) |
 | Contexto por código, pseudonimização antes da inferência (§6.2.1) | Montadores de contexto com allowlist; `redact` com o perfil `catalog-v1` (`srv/lib/ai/redactor.js:142`) | Não |
-| Saída validada antes de virar consulta ou referência exibida (§6.3.4) | Plano validado (`validateSpec`), âncoras do turno e da narrativa conferidas, citações do acervo; a explicação lê âncoras como rótulos, assimetria declarada e sem tela que as exiba ([07_IA_Copiloto.md](../api/07_IA_Copiloto.md) §2) | Não — a assimetria fica declarada na ficha |
+| Saída validada antes de virar consulta ou referência exibida (§6.3.4) | Plano validado (`validateSpec`), âncoras do turno e da narrativa conferidas, citações do acervo; a explicação lê âncoras como rótulos, assimetria declarada e sem tela que as exiba ([07_IA_Copiloto.md](../../api/07_IA_Copiloto.md) §2) | Não — a assimetria fica declarada na ficha |
 | Suíte determinística com pisos e adversariais; avaliação com modelo real (§7) | Suítes determinísticas por superfície (`test/lib/test-ia-*.js`, `test/integration/test-ai-*-surface.js`); nenhum arquivo de casos, nenhuma avaliação com amostras; o E2E opcional chama `ai.ping` | **Sim** |
 | Ficha, inventário e guarda (§3) | Nenhuma | **Sim** |
 
@@ -134,7 +142,7 @@ O índice do portfólio já tem a seção *Fichas de capacidade de IA*, vazia (`
 
 ## 2. Modelo de dados
 
-**Schema change aditivo: uma coluna.** O hook de deploy do módulo mtx roda `cds-mtx upgrade '*'` em todo deploy ([RUNBOOK_DEV_HANA_FREE.md](../operations/runbooks/RUNBOOK_DEV_HANA_FREE.md), linha 51), e a coluna nova chega aos containers dos tenants sem passo manual.
+**Schema change aditivo: uma coluna.** O hook de deploy do módulo mtx roda `cds-mtx upgrade '*'` em todo deploy ([RUNBOOK_DEV_HANA_FREE.md](../../operations/runbooks/RUNBOOK_DEV_HANA_FREE.md), linha 51), e a coluna nova chega aos containers dos tenants sem passo manual.
 
 ```cds
 // db/schema.cds — entity AiTraces (:1020), depois de `plannerOutcome`
@@ -157,7 +165,7 @@ O índice do portfólio já tem a seção *Fichas de capacidade de IA*, vazia (`
 
 **Formato que muda, sem mudar tipo:** `AiTraces.model` (`db/schema.cds:1048`, `String(60)`) e `AiConsumptionCounters.model` (`db/schema.cds:988`, chave) passam a gravar `modelo@versão` nas linhas novas. As linhas existentes ficam como estão; o consumo do mês se reparte entre a chave antiga e a nova, e o extrato de crédito não muda, porque vem do espelho `aiTokens`.
 
-**Anotação de dado pessoal** (`db/data-privacy.cds`), no molde medido da [ADR-0018](../architecture/adr/ADR-0018-auditoria-via-cap-audit-logging.md) para `Events` — o produto não tem entidade de pessoa, e o titular chega como identificador na própria linha: §4.8.
+**Anotação de dado pessoal** (`db/data-privacy.cds`), no molde medido da [ADR-0018](../../architecture/adr/ADR-0018-auditoria-via-cap-audit-logging.md) para `Events` — o produto não tem entidade de pessoa, e o titular chega como identificador na própria linha: §4.8.
 
 **Grep validador dos recursos citados:**
 
@@ -204,7 +212,7 @@ As três capacidades atendem usuários, mas nenhuma atravessou os portões da no
 | `…_CONFORMIDADE` | `srv/lib/ai/`, `srv/ai-service.js`, `db/` | Comportamento da porta de modelo, do registro e do cache | Medição da versão; deploy; SQL bruto no HANA do DEV; desligamento por `cf set-env`; CSN do droplet |
 | `…_AVALIACAO` | `test/evals/`, fichas | Qualidade do modelo, medida com amostras | Suítes de modelo real (agente) e leitura de transcrições (operador) |
 
-Cada irmão deriva depois do anterior arquivado, porque move âncoras que o seguinte cita — o mesmo critério do [PLAN_CTX_IA_NARRATIVA](PLAN_CTX_IA_NARRATIVA.md) §8. O PLAN fica em `docs/work/` até o terceiro ([PROMPT_GUIDE](../process/PROMPT_GUIDE.md), PLAN compartilhado).
+Cada irmão deriva depois do anterior arquivado, porque move âncoras que o seguinte cita — o mesmo critério do [PLAN_CTX_IA_NARRATIVA](../PLAN_CTX_IA_NARRATIVA.md) §8. O PLAN fica em `docs/work/` até o terceiro ([PROMPT_GUIDE](../../process/PROMPT_GUIDE.md), PLAN compartilhado).
 
 **Um PROMPT só, rejeitado:** juntaria documentação, mudança de comportamento e avaliação numa entrega acima de mil linhas, com três tipos de runtime diferentes. **Dois PROMPTs, rejeitado nas duas formas:** juntar norma e código mistura uma entrega sem mudança de comportamento com outra que exige deploy e SQL bruto, e a trava e a guarda deixariam de proteger a mudança de código desde o início; juntar código e avaliação faria a avaliação correr sobre código ainda em mudança, quando ela tem de medir o `S1` já servido pelo DEV.
 
@@ -246,18 +254,18 @@ O que a entrada 1.8.0 de `tpl:docs/process/CHANGELOG.md` lista, com o destino aq
 
 ### 3.4 O registry fecha com as fichas — `capability`, paridade e a saída de `ai.ping`
 
-Toda entrada do registry ganha `capability`, o ID da ficha que responde por ela. É costura de extensão com recorrência certa: toda operação nova de IA — a IA-F2b é a próxima — passa por aqui. Pelo [PLAN_GUIDE](../process/PLAN_GUIDE.md) §3.5.1, o custo único é o campo mais o teste de paridade `test/lib/test-ia-registry-fichas.js`, que lê a seção 2 das fichas e reprova, nominalmente:
+Toda entrada do registry ganha `capability`, o ID da ficha que responde por ela. É costura de extensão com recorrência certa: toda operação nova de IA — a IA-F2b é a próxima — passa por aqui. Pelo [PLAN_GUIDE](../../process/PLAN_GUIDE.md) §3.5.1, o custo único é o campo mais o teste de paridade `test/lib/test-ia-registry-fichas.js`, que lê a seção 2 das fichas e reprova, nominalmente:
 
 - operação do registry sem ficha, ou de ficha sem registry (`deepStrictEqual` das listas ordenadas) — o limite 1 da guarda, que só um teste do projeto fecha (`tpl:docs/ai/README.md` §4);
 - `capability` diferente do ID da ficha que lista a operação.
 
 A versão de prompt que cada call site usa — a segunda metade do limite 1 — se prova pelo comportamento no PROMPT CONFORMIDADE: as superfícies rodam com dublê e os pares `promptId`/`promptVersion` gravados em `generations` são comparados com a seção 5 de cada ficha (`TC-IAGP-14`).
 
-`ai.ping` sai do registry: não tem consumidor em produção, só a suíte da fundação e o E2E opcional. Os casos de `test/lib/test-ai-fundacao.js` (`:174`, `:218`, `:236`, `:249`, `:276`, `:292`, `:306`) e `test/integration/test-ai-e2e.js:75` passam a usar `copilot.title`, a operação de menor teto, e os de metering gravam o grupo `GENERATION`. O E2E passa a provar uma operação de produção, com o filtro de conteúdo dela. Saem também as menções em [07_IA_Copiloto.md](../api/07_IA_Copiloto.md) (linha 294), no [RUNBOOK_DEV_HANA_FREE.md](../operations/runbooks/RUNBOOK_DEV_HANA_FREE.md) (linhas 638-640) e no comentário de `db/schema.cds:987`; a [camada-de-ia.md](../architecture/camada-de-ia.md) passa a contar sete operações e tetos; a ficha técnica é regenerada. O grupo `INTERACTIVE` continua definido pela [ADR-0011](../architecture/adr/ADR-0011-consumo-de-ia-via-orchestration.md) r.4, sem operação hoje.
+`ai.ping` sai do registry: não tem consumidor em produção, só a suíte da fundação e o E2E opcional. Os casos de `test/lib/test-ai-fundacao.js` (`:174`, `:218`, `:236`, `:249`, `:276`, `:292`, `:306`) e `test/integration/test-ai-e2e.js:75` passam a usar `copilot.title`, a operação de menor teto, e os de metering gravam o grupo `GENERATION`. O E2E passa a provar uma operação de produção, com o filtro de conteúdo dela. Saem também as menções em [07_IA_Copiloto.md](../../api/07_IA_Copiloto.md) (linha 294), no [RUNBOOK_DEV_HANA_FREE.md](../../operations/runbooks/RUNBOOK_DEV_HANA_FREE.md) (linhas 638-640) e no comentário de `db/schema.cds:987`; a [camada-de-ia.md](../../architecture/camada-de-ia.md) passa a contar sete operações e tetos; a ficha técnica é regenerada. O grupo `INTERACTIVE` continua definido pela [ADR-0011](../../architecture/adr/ADR-0011-consumo-de-ia-via-orchestration.md) r.4, sem operação hoje.
 
 ### 3.5 Versão pinada — medida antes, provada depois
 
-O corpo enviado ao Orchestration passa a levar `model_version` em `llm_module_config`. A ETAPA 0 do PROMPT CONFORMIDADE mede, de dentro do droplet, no molde dos dois comandos do [RUNBOOK_IA_COPILOTO.md](../operations/runbooks/RUNBOOK_IA_COPILOTO.md) §2.1 (destination resolvida lá dentro, nenhuma credencial fora):
+O corpo enviado ao Orchestration passa a levar `model_version` em `llm_module_config`. A ETAPA 0 do PROMPT CONFORMIDADE mede, de dentro do droplet, no molde dos dois comandos do [RUNBOOK_IA_COPILOTO.md](../../operations/runbooks/RUNBOOK_IA_COPILOTO.md) §2.1 (destination resolvida lá dentro, nenhuma credencial fora):
 
 | Medição | Pedido | Esperado | Se divergir |
 |---|---|---|---|
@@ -288,7 +296,7 @@ Regras:
 3. **A falha continua subindo ao chamador como hoje** (`ai_call_failed`, 502). A gravação da linha roda em transação curta própria; se ela falhar, loga e não troca o erro original.
 4. **`orchestrate` anexa ao erro o consumo e o identificador do provedor** quando a resposta de erro os traz — o consumo já é medido nesse caminho (`orchestration.js:322-332`); agora ele também chega à linha.
 5. **O modelo entra na chave das duas superfícies que cacheiam.** Na explicação, a consulta do cache passa a incluir `cacheKey`, e as linhas antigas, gravadas com `cacheKey` igual ao `contextHash` ou nulo, viram miss uma vez. Na narrativa, `hashOf` ganha o campo `model`. É o §6.2.4 da norma: troca de modelo é snapshot novo, e o cache não serve texto de outro modelo.
-6. **`conversationStats` agrega só turnos concluídos** — linhas de `copilot.chat` com desfecho `OK` ou `FILTERED` —, e o contrato de [07_IA_Copiloto.md](../api/07_IA_Copiloto.md) não muda. Linha de falha e de bifurcação ficam fora da conta; `deleteConversation` e a retenção as levam junto, porque apagam por `conversation_ID` (`srv/ai-service.js:1649`) e por janela.
+6. **`conversationStats` agrega só turnos concluídos** — linhas de `copilot.chat` com desfecho `OK` ou `FILTERED` —, e o contrato de [07_IA_Copiloto.md](../../api/07_IA_Copiloto.md) não muda. Linha de falha e de bifurcação ficam fora da conta; `deleteConversation` e a retenção as levam junto, porque apagam por `conversation_ID` (`srv/ai-service.js:1649`) e por janela.
 7. **A versão do prompt de cada geração do turno fica gravada** — é o que fecha `DT-CTX-AI-TRACE-PROMPT-DO-PLANNER-01` sem misturar o registro do que foi executado (`plan`) com o de como foi produzido.
 
 ### 3.7 Desligamento por capacidade
@@ -305,7 +313,7 @@ Os interruptores por operação que já existem continuam com o papel que têm: 
 
 ### 3.8 Dado pessoal — anotação, medição e o que a trilha não registra
 
-As três entidades recebem anotação no molde medido da [ADR-0018](../architecture/adr/ADR-0018-auditoria-via-cap-audit-logging.md): `AiConversations` e `AiTraces` como portadoras do titular, com `createdBy` como identificador; `AiMessages` como `Other`, alcançando o titular pela associação navegável `conversation` — a condição medida para `Other` ([pitfalls.md](../standards/pitfalls.md) §6.10). Os campos de texto livre — título, resumo herdado, conteúdo da mensagem, saída — ficam como potencialmente pessoais, não sensíveis: o produto não pede categoria sensível de dado, e marcar sensível sem ser enche a trilha de leitura.
+As três entidades recebem anotação no molde medido da [ADR-0018](../../architecture/adr/ADR-0018-auditoria-via-cap-audit-logging.md): `AiConversations` e `AiTraces` como portadoras do titular, com `createdBy` como identificador; `AiMessages` como `Other`, alcançando o titular pela associação navegável `conversation` — a condição medida para `Other` ([pitfalls.md](../../standards/pitfalls.md) §6.10). Os campos de texto livre — título, resumo herdado, conteúdo da mensagem, saída — ficam como potencialmente pessoais, não sensíveis: o produto não pede categoria sensível de dado, e marcar sensível sem ser enche a trilha de leitura.
 
 O plugin de auditoria registra leitura só de campo sensível e modificação só quando o alvo é entidade de um serviço de aplicação; a IA grava direto nas entidades do banco (lido no plugin instalado, `@cap-js/audit-logging` 1.2.2: `lib/access.js:31` e `cds-plugin.js:42-75`). **O efeito esperado na trilha é zero eventos**, e a ETAPA de dado pessoal mede isso localmente, numa suíte que conta os eventos do serviço `audit-log` durante um turno, uma leitura de conversa e uma exclusão. Mais de zero é **PARE**: volume novo no Audit Log Service é decisão do operador.
 
@@ -320,7 +328,7 @@ O direito do titular (§6.2.6 da norma) ganha procedimento no runbook do módulo
 - **O suporte `test/evals/support/ctx-ia.js`** concentra o que as seis compartilham: as fixtures, os dois transportes, os alvos por capacidade, os graders próprios, o teto de consumo e a gravação de transcrições. O boot fica em cada suíte, onde a guarda o confere.
 - **Transporte dublê** (Porta 2): recusa o que o serviço real recusa (`tpl:docs/standards/pitfalls.md` §8.5, que chega aqui como o §8 das armadilhas) e devolve, por caso, a resposta descrita no próprio caso (`entrada.duble`), no formato do provedor. A suíte com dublê prova o perímetro: montagem de contexto, validação de plano, conferência de âncoras e citações, recusa tipada, envelope quebrado, linha de falha.
 - **Transporte real** (Porta 3): `AI_EVAL=1` e `AICORE_KEY` no ambiente — a mesma credencial do E2E, só por variável, nunca em arquivo nem em log —, com a destination montada como `test/integration/test-ai-e2e.js` faz. Tenant `t-e2e`, o mesmo do E2E da fundação, para não abrir outra vaga na cota de resource groups do AI Core; a ETAPA 0 do PROMPT AVALIACAO confere que `ctx-t-e2e` existe.
-- **Saída visível sob `cds.test`.** O `cds.test` captura `console.*` ([pitfalls.md](../standards/pitfalls.md) §6.5), e o harness imprime por `console.log`. O suporte religa `console.log` ao descritor 1 depois do boot; a prova é a suíte dar PASS no runner, que exige o fecho.
+- **Saída visível sob `cds.test`.** O `cds.test` captura `console.*` ([pitfalls.md](../../standards/pitfalls.md) §6.5), e o harness imprime por `console.log`. O suporte religa `console.log` ao descritor 1 depois do boot; a prova é a suíte dar PASS no runner, que exige o fecho.
 - **Teto de consumo da avaliação** (§6.5.4 da norma): o suporte soma o consumo de cada chamada real, imprime o total no fim e reprova o caso que passar de `AI_EVAL_MAX_TOKENS` (padrão `600000` por suíte).
 - **Transcrições**: com `AI_EVAL_TRANSCRICOES=<pasta>`, a suíte de modelo real grava, por caso e amostra, o pedido enviado (já pseudonimizado), a resposta crua, a saída depois do perímetro e o veredito de cada grader.
 - **Pisos e limiar**: os da classe R1 — dez golden, cinco adversariais, três amostras por caso —, todos contados entre os casos que rodam no modo; limiar de 90%; adversarial bloqueante. Casos no §10.7.
@@ -503,7 +511,7 @@ const chave = {
 contextHash, cacheKey, maskingProfile, locale, outcome,
 ```
 
-`chaveDeCache(hash, modelo)` é o sha256 de `` `${hash}|${modelo}` ``. O comentário de `:796-803`, que justifica a consulta sem `cacheKey`, é reescrito para dizer o que passa a valer: a chave leva o modelo, e linha gravada sem ele é miss por desenho.
+`chaveDeCache(hash, modelo)` é `hashOf({ contextHash: hash, model: modelo })` — a função canônica de hash da camada (`srv/lib/ai/context-builder.js`), a mesma que produz o `contextHash`. O comentário de `:796-803`, que justifica a consulta sem `cacheKey`, é reescrito para dizer o que passa a valer: a chave leva o modelo, e linha gravada sem ele é miss por desenho.
 
 ### 4.5 Chave da narrativa — `srv/lib/ai/narrative.js`
 
@@ -700,7 +708,7 @@ Toda mutação roda em cópia ou é restaurada pelo hash do arquivo, conferido a
 | R1 | A plataforma ignora a versão pedida | Pino decorativo; a ficha mentiria | Medição do §3.5 com versão inválida; `200` é **PARE** |
 | R2 | A versão vigente tem retirada próxima | `S1` nasceria vencido | Data de retirada vira a revisão do modelo; menos de 90 dias é **PARE** |
 | R3 | O modelo entra na chave e o cache de explicação e narrativa vira miss uma vez no deploy | Custo de regeneração sob demanda, só no primeiro pedido de cada uma | Aceito: regenera sob demanda, sem lote; hoje só o DEV tem uso |
-| R4 | O campo `model` das respostas muda de formato | Consumidor que compare o nome literal | Contrato atualizado em [07_IA_Copiloto.md](../api/07_IA_Copiloto.md); nenhuma tela do shell compara o valor |
+| R4 | O campo `model` das respostas muda de formato | Consumidor que compare o nome literal | Contrato atualizado em [07_IA_Copiloto.md](../../api/07_IA_Copiloto.md); nenhuma tela do shell compara o valor |
 | R5 | O `cds.test` engole a saída do harness | `exit 0 sem linha de fecho` no runner | O suporte religa `console.log` ao descritor 1 (§3.9); a suíte só conta como entregue com PASS no runner |
 | R6 | A avaliação real cria resource group | Vaga da cota de RG do AI Core | Tenant `t-e2e`, cujo RG já existe |
 | R7 | A narrativa real roda com acervo local diferente do publicado | Coleção nova no AI Core do DEV | ETAPA 0 do PROMPT AVALIACAO compara o hash do acervo local com o da ficha técnica servida pelo droplet; diferente é **PARE** |
@@ -806,7 +814,7 @@ Revisão adversarial: uma, consolidada, de leitura, no fim do PROMPT CONFORMIDAD
 | 5 | Com as três portas: fichas em `Ativa`, `S1`, `Última avaliação`; `npm run gen:ai` | `docs/ai/` |
 | 6 | Validação consolidada; sincronização de dívidas; nota de fecho e arquivamento do par e do PLAN | `docs/work/done/` |
 
-Se a leitura das transcrições não acontecer até a ETAPA 6, as fichas ficam em `Construção`, o snapshot fica fora do histórico e abre-se `DT-VALIDATION-RUNTIME-PENDING-<SUFIXO>-<NN>` com os itens de juízo; o par não vai para `done/` enquanto ela estiver aberta ([DT_GUIDE](../process/DT_GUIDE.md) §6.5).
+Se a leitura das transcrições não acontecer até a ETAPA 6, as fichas ficam em `Construção`, o snapshot fica fora do histórico e abre-se `DT-VALIDATION-RUNTIME-PENDING-<SUFIXO>-<NN>` com os itens de juízo; o par não vai para `done/` enquanto ela estiver aberta ([DT_GUIDE](../../process/DT_GUIDE.md) §6.5).
 
 ---
 
@@ -860,7 +868,7 @@ Não se aplica: nenhum app muda. O `ctx-copilot` recebe o erro novo pelo envelop
 | T4 cadeia de suprimentos | sim — modelo pinado; Orchestration da SAP; troca é snapshot novo | idem | idem, mais o acervo versionado por hash no repositório |
 | T5 saída tratada como confiável | sim — texto exibido como texto; âncoras rotuladas, assimetria declarada | sim — âncoras conferidas contra `CITABLE_IDS`; plano nunca executado sem validação | sim — âncoras e citações conferidas; citação mostra o texto do acervo |
 | T6 envenenamento de contexto | sim — cache com a identidade completa na chave | sim — histórico só do próprio usuário, janela limitada | sim — acervo muda só por arquivo versionado e hash na chave |
-| T7 comunicação entre agentes | não — nenhum canal de agente no ar ([ADR-0037](../architecture/adr/ADR-0037-motor-de-ia-embarcado-e-canal-de-agente.md)) | idem | idem |
+| T7 comunicação entre agentes | não — nenhum canal de agente no ar ([ADR-0037](../../architecture/adr/ADR-0037-motor-de-ia-embarcado-e-canal-de-agente.md)) | idem | idem |
 | T8 cascata e consumo | sim — teto de saída, teto do tenant, prazo por chamada; IA fora do caminho crítico | sim — até quatro gerações por turno; teto de entrada (`ai_input_too_long`) | sim — teto de saída por profundidade; teto de trechos do acervo |
 | T9 confiança indevida | sim — truncamento e bloqueio sinalizados | sim — aviso de conteúdo gerado na tela; `analysisFallback` | sim — `grounded` e `citationsVerified` na resposta |
 | T10 ação fora de controle | sim — R1 não age; desligamento e linha por geração | idem | idem |

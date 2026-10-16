@@ -43,7 +43,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { FECHO_RE, semComentarios, codigoNu } = require('./lib/contrato-suite.js');
+const { FECHO_RE, semComentarios, codigoNu, delegaAoHarnessDeAvaliacao } = require('./lib/contrato-suite.js');
 
 const ROOT = process.argv[2] ? path.resolve(process.argv[2]) : path.resolve(__dirname, '..');
 const PISO_SUITES = 40;   // anti-vacuidade: corpus menor que isto é árvore quebrada, não "OK"
@@ -55,14 +55,6 @@ function lerHarness(raiz) {
   const abs = path.join(raiz, HARNESS_DE_AVALIACAO);
   return fs.existsSync(abs) ? fs.readFileSync(abs, 'utf8') : null;
 }
-
-// PENDENTE-CONSUMIDOR(PLAN_CTX_IA_ADOCAO_GOLDEN_PATH): `avaliar` e
-// `skipSeAusente` do harness ganham chamador nas suítes de avaliação
-// (`test/evals/test-eval-<id>.js`) que o terceiro PROMPT desse PLAN cria. Até
-// lá, `test/lib/test-eval-harness.js` os exercita por suítes que gera em
-// texto, e a leitura mascarada de `check-exports-sem-consumidor` não as vê. O
-// harness é cópia literal do template e não leva o marcador: ele mora aqui,
-// ao lado da regra que conhece o harness, e morre com a frente.
 
 // ── coletar: I/O ─────────────────────────────────────────────────────────────
 function coletar(raiz) {
@@ -100,9 +92,7 @@ function verificar(itens, { harnessFecha = false } = {}) {
     const codigo = codigoNu(src);
 
     // (a) fecho — próprio, ou delegado ao harness de avaliação que o imprime.
-    // `require` vive numa string: procurar em `comTexto`, que as preserva.
-    const delega = /require\([^)]*support\/eval-harness/.test(comTexto) && /\bavaliar\s*\(/.test(codigo);
-    if (!FECHO_RE.test(comTexto) && !(delega && harnessFecha)) {
+    if (!FECHO_RE.test(comTexto) && !(delegaAoHarnessDeAvaliacao(src) && harnessFecha)) {
       violacoes.push({
         rel,
         linha: src.split('\n').length,
@@ -168,6 +158,10 @@ function selfTest() {
     { rel: 'fixture/test-fecho-template.js', src: 'console.log(`\\nResultado: ${passed} passed, ${failed} failed`);\n' },
     // controle negativo: suíte de avaliação que delega o fecho ao harness que o imprime
     { rel: 'fixture/test-eval-delega.js', src: "const { avaliar } = require('./support/eval-harness');\navaliar({ capacidade: 'X' });\n" },
+    // positivos: a delegação exige os DOIS lados — o harness requerido e o `avaliar` DELE chamado
+    { rel: 'fixture/test-eval-so-require.js', src: "const { avaliar } = require('./support/eval-harness');\nconsole.log('não chama');\n" },
+    { rel: 'fixture/test-eval-so-avaliar.js', src: "function avaliar() {}\navaliar({ capacidade: 'X' });\n" },
+    { rel: 'fixture/test-eval-avaliar-local.js', src: "const { graders } = require('./support/eval-harness');\nconst avaliar = (s) => graders.contem(s, {});\navaliar('y');\n" },
   ];
 
   const v = verificar(corpus, { harnessFecha: true });
@@ -182,6 +176,9 @@ function selfTest() {
     'fixture/test-unref-de-caso.js': '',
     'fixture/test-fecho-template.js': '',
     'fixture/test-eval-delega.js': '',
+    'fixture/test-eval-so-require.js': 'fecho',
+    'fixture/test-eval-so-avaliar.js': 'fecho',
+    'fixture/test-eval-avaliar-local.js': 'fecho',
   };
   const erros = [];
   for (const [rel, esp] of Object.entries(esperado)) {
@@ -204,7 +201,9 @@ function selfTest() {
     for (const e of erros) console.error(e);
     return false;
   }
-  console.log(`[check-harness] self-test OK — ${corpus.length + 1} fixtures, 4 violações detectadas e 6 controles limpos`);
+  const violacoes = Object.values(esperado).filter(Boolean).length + 1;   // + a delegação sem fecho
+  const controles = Object.values(esperado).filter((x) => !x).length;
+  console.log(`[check-harness] self-test OK — ${corpus.length + 1} fixtures, ${violacoes} violações detectadas e ${controles} controles limpos`);
   return true;
 }
 

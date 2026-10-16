@@ -58,6 +58,18 @@ const {
 const cds = require('@sap/cds');
 const LOG = cds.log('destinations');
 
+/**
+ * Destination de sistema-fonte sem o contexto do assinante: a explicação, que
+ * saiu da mensagem pública (DT-CTX-ERRO-5XX-HIGIENIZADO-01), fica no log — com o
+ * nome da destination. Devolve o envelope; quem chama lança (`asError`) ou
+ * recusa (`req.reject`). `logger` padrão é o `LOG` deste módulo; `console` como
+ * default é reprovado por scripts/check-console-logger.js.
+ */
+function destinationSemContexto(name, logger = LOG) {
+  logger.warn?.(`[destinations] destination '${name}' sem contexto do assinante — fontes vivem na subaccount do TENANT e nunca são resolvidas na do provider (ADR-0023)`);
+  return destinationTenantContextRequired(name);
+}
+
 // ── Leitura ESTRITA de env numérica ─────────────────────────────────
 // parseInt('120000abc') === 120000 e parseInt('12e5') === 12: um typo no
 // manifest viraria timeout silenciosamente errado. Só dígitos puros e > 0.
@@ -265,7 +277,7 @@ async function resolveSourceDestination(name, expectedType, { subdomain } = {}) 
   if (!name) throw asError(destinationNotFound(String(name)));
   // Guarda ANTES do lookup: sem contexto NÃO se tenta resolver — tentar já
   // seria a chance de cair no provider (ADR-0023).
-  if (!subdomain) throw asError(destinationTenantContextRequired(name));
+  if (!subdomain) throw asError(destinationSemContexto(name));
 
   const key = `${subdomain}::${name}`;
   const hit = cache.get(key);
@@ -425,7 +437,7 @@ async function assertTenantToken(opts, subdomain) {
  * @returns {Promise<Array<{name: string, connectorType: string, available: boolean}>>}
  */
 async function listSourceCandidates({ subdomain, jwt, isAvailable } = {}) {
-  if (!subdomain) throw asError(destinationTenantContextRequired('(listagem)'));
+  if (!subdomain) throw asError(destinationSemContexto('(listagem)'));
 
   // ── `jwt` é OBRIGATÓRIO, e o motivo é medido (DEV, 2026-08-10) ──────
   // `serviceToken('destination', { iss })` IGNORA o `iss` e devolve token do
@@ -440,7 +452,7 @@ async function listSourceCandidates({ subdomain, jwt, isAvailable } = {}) {
   // picker do wizard). Não há listagem de destinations em job de background —
   // e não deveria haver: lá o produto resolve destination POR NOME, que é o
   // caminho unitário e já protegido (`resolveSourceDestination`).
-  if (!jwt) throw asError(destinationTenantContextRequired('(listagem sem token de requisição)'));
+  if (!jwt) throw asError(destinationSemContexto('(listagem sem token de requisição)'));
   const opts = { jwt };
 
   // A guarda compara o tenant DENTRO do token emitido com o pedido: se o
@@ -484,6 +496,7 @@ module.exports = {
   resolveSourceDestination,
   resolveChannelDestination,
   listSourceCandidates,
+  destinationSemContexto,
   additionalProperties,
   getDestinationWithTimeout,
   readPositiveIntEnv,

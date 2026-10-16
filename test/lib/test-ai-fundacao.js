@@ -3,10 +3,11 @@
 
 // TC-IAF-1..11 — a fundação de IA (IA-F0): cliente Orchestration, política
 // fechada, metering nas duas pontas, gate de teto e RG por tenant.
-// TC-IAGP-10, 11, 13, 24 e 25 — a conformidade com a norma de capacidades de IA
+// TC-IAGP-10, 11, 13, 24, 25 e 31 — a conformidade com a norma de capacidades de IA
 // (PLAN_CTX_IA_ADOCAO_GOLDEN_PATH): versão pinada no registry e no corpo, nenhum
-// literal de versão fora dele, e o desligamento por capacidade na porta de modelo,
-// com falha fechada para ID desconhecido.
+// literal de versão fora dele, o desligamento por capacidade na porta de modelo,
+// com falha fechada para ID desconhecido, e o log de cada chamada com a requisição
+// e a latência.
 //
 // O que cada bloco protege:
 //   a) GATE ANTES DO HTTP (ADR-0011 r.4). Recusa de teto DEPOIS da chamada
@@ -445,11 +446,15 @@ function fontes(sub) {
 
   // ── TC-IAGP-13: literal de versão só no registry ──────────────────────────
   await it('TC-IAGP-13: literal de versão de modelo só existe em model-policy.js', () => {
+    // As duas formas de fixar a versão fora do registry: o campo do corpo e a
+    // identidade `modelo@AAAA-MM-DD` escrita à mão — esta passaria pela chave do
+    // cache e pelo metering sem nunca ter passado por `identidadeDoModelo`.
     const violacoes = [];
     for (const f of fontes('srv')) {
       if (f.endsWith(path.join('lib', 'ai', 'model-policy.js'))) continue;
       const s = fs.readFileSync(f, 'utf8');
-      if (/model_version\s*:\s*['"]/.test(s)) violacoes.push(path.relative(process.cwd(), f));
+      if (/model_version\s*:\s*['"]/.test(s)) violacoes.push(`${path.relative(process.cwd(), f)} (model_version)`);
+      if (/['"`][\w.-]+@\d{4}-\d{2}-\d{2}['"`]/.test(s)) violacoes.push(`${path.relative(process.cwd(), f)} (identidade)`);
     }
     assert.deepStrictEqual(violacoes, [],
       `call site fixando versão por literal (a versão é do registry): ${violacoes.join(', ')}`);
@@ -510,10 +515,42 @@ function fontes(sub) {
     }
   });
 
-  // anti-vacuidade: os 17 casos TÊM de ter rodado (runner async — a cicatriz
+  // ── TC-IAGP-31: log por chamada com requisição e latência (norma §2.7, item 3) ──
+  await it('TC-IAGP-31: o log de cada chamada leva o request_id do provedor e a latência — no sucesso e na falha', async () => {
+    const infos = [];
+    const avisos = [];
+    const logger = { info: (m) => infos.push(String(m)), warn: (m) => avisos.push(String(m)) };
+
+    reset();
+    transporte(roteador({ compResp: { ...COMPLETION_OK, data: { ...COMPLETION_OK.data, request_id: 'req-sucesso' } } }));
+    await orchestration.orchestrate({ tenant: 't1', operation: 'copilot.title', input: 'diga OK', cds: cdsCom(fakeDb()), logger });
+    const sucesso = infos.find((m) => m.startsWith('[ai] operation=copilot.title'));
+    assert.ok(sucesso, `a chamada não deixou linha de log: ${JSON.stringify(infos)}`);
+    assert.match(sucesso, /model=gpt-4o-mini@\d{4}-\d{2}-\d{2} request=req-sucesso\b.*\bms=\d+/,
+      `a linha da chamada não leva requisição e latência: ${sucesso}`);
+
+    reset();
+    transporte((config) => {
+      if (config.url.includes('/completion')) {
+        const e = new Error('Request failed with status code 500');
+        e.response = { status: 500, data: { request_id: 'req-falha', message: 'Internal Server Error' } };
+        throw e;
+      }
+      return roteador()(config);
+    });
+    await assert.rejects(
+      orchestration.orchestrate({ tenant: 't1', operation: 'copilot.title', input: 'diga OK', cds: cdsCom(fakeDb()), logger }),
+      (e) => e.code === 'ai_call_failed',
+    );
+    const falha = avisos.find((m) => m.startsWith('[ai] operation=copilot.title') && m.includes('request='));
+    assert.ok(falha, `a chamada que falha não deixou linha de log com a requisição: ${JSON.stringify(avisos)}`);
+    assert.match(falha, /request=req-falha\b.*\bms=\d+/, `a linha da falha não leva requisição e latência: ${falha}`);
+  });
+
+  // anti-vacuidade: os 18 casos TÊM de ter rodado (runner async — a cicatriz
   // do test-licoes: caso async em runner sync passa sem assertar).
-  if (passed + failures !== 17) {
-    console.error(`ERRO DE VACUIDADE: esperados 17 casos, executados ${passed + failures}`);
+  if (passed + failures !== 18) {
+    console.error(`ERRO DE VACUIDADE: esperados 18 casos, executados ${passed + failures}`);
     process.exit(1);
   }
   orchestration._setHttp(null);

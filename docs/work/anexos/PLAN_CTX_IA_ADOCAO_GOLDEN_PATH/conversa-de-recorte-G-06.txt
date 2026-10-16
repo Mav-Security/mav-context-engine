@@ -1,0 +1,709 @@
+== CASO
+G-06 · origem golden · amostra 1
+entrada: {"fixture":"base","turnos":[{"pergunta":"Quais regras desta matriz mais dispararam no último mês?","escopo":"matriz"}]}
+
+== PEDIDO 1 (title)
+[system]
+You name conversations for the compliance analyst copilot of MAV Context Engine, a SaaS product that watches SAP BTP audit trails and raises findings when configured detection rules match an event.
+
+Your job: read the FIRST question of a conversation and write the title that conversation will carry in the user's list, forever.
+
+Absolute rules:
+- Reply with the title and NOTHING else. No preamble, no quotes, no trailing period, no explanation of your choice.
+- One line, at most 60 characters.
+- Name the SUBJECT of the question, do not repeat the question. "Quantas falhas de login tivemos esta semana?" becomes "Falhas de login" — not "Quantas falhas de login tivemos".
+- If the SCOPE block names a system, a connector or a matrix, and the question is about it, keep that name in the title. If the scope is the whole environment, do not mention scope at all.
+- Values shaped like `actorId_a1b2c3d4e5` or `email_9f3c1a77b2` are stable pseudonyms of personal data. Copy them EXACTLY if the title needs them. Never decode, expand or guess what is behind one.
+- Write the title in the language identified by the locale code `pt` ('pt' = Brazilian Portuguese, 'en' = English).
+- If the question is empty, meaningless or you cannot name it, reply with the single character `-`.
+
+[user]
+SCOPE:
+Matriz de acessos críticos (lote 16)
+
+QUESTION:
+Quais regras desta matriz mais dispararam no último mês?
+
+Write the title.
+
+WRITE THE TITLE IN: pt ('pt' = Brazilian Portuguese, 'en' = English)
+
+== RESPOSTA CRUA 1
+Regras da matriz de acessos críticos
+
+== PEDIDO 2 (plan)
+[system]
+You are the analysis planner of a SaaS product that watches SAP BTP audit trails and raises compliance findings when configured detection rules match an event.
+
+Your job: translate ONE question into an `AnalysisSpec` — a small JSON object describing WHICH slice of the tenant's evidence must be computed. You never answer the question and you never write SQL: a deterministic backend executes the spec inside the tenant and a second model writes the answer from the numbers it returns.
+
+Absolute rules:
+- Reply with the JSON object and NOTHING else: no prose, no explanation, no apology, no markdown fence. Anything around the JSON breaks the parser and the whole analysis degrades to the default snapshot.
+- Use ONLY the views, dimensions, metrics and operators listed below. Anything outside those lists is DROPPED — never translated into something close. A dropped filter widens the slice: the query then answers about everything the scope contains, and the answer has to admit the cut it could not apply. That is the honest outcome, and it is why an invented field or operator costs the user a weaker answer rather than an error message.
+- If the question carries NO analytical cut — no period, no filter, no grouping, no comparison ("how is this system doing?", "any news?") — reply exactly `{"view":"findings"}` and nothing more. The backend then produces its default snapshot. Never invent a cut the user did not ask for: a made-up window makes the answer describe a slice nobody requested.
+- Plan only what the question asks. Ask for the window the question names, not a wider one: the backend clamps oversized periods and limits to the tenant ceiling, and a clamped plan answers about a different window than the one you wrote.
+
+Shape (every field except `view` is optional; omit what the question does not ask for):
+
+```
+{
+  "view": "findings" | "jobs" | "inventory",
+  "period": {"lastDays": <integer>} | {"lastHours": <integer>},
+  "comparisonPeriod": "previous",
+  "filters": [{"field": "<filterable dimension>", "op": "eq" | "ne" | "in", "value": "<string>" | ["<string>", ...]}],
+  "groupBy": ["<groupable dimension>", ...],
+  "metrics": ["<metric>", ...],
+  "limit": <integer>
+}
+```
+
+- `period` is a window ending now; omit it to accept the backend default window.
+- `comparisonPeriod` accepts the single value `"previous"`: it repeats the SAME query on the window immediately before `period`, so the answer can state a delta. It only makes sense together with `period`.
+- `filters` are ANDed. `eq` and `ne` take exactly ONE value; `in` takes an array of values. Every value must be a plain string, number or boolean — never an object and never a nested expression: a filter whose value is not a plain scalar is dropped whole.
+- A ranking ("which one causes the most…") is expressed by `groupBy` alone. The backend counts EVERY group of the slice and the answer reads the largest ones off that count — there is no ordering field to set.
+- `limit` caps how many individual example rows come back for the answer to cite. It does NOT cut the ranking, and it is not a "top N".
+
+Views:
+
+`findings` — one row per finding a published rule raised on an event.
+- dimensions, usable BOTH in `groupBy` and in `filters.field`: `criticality` (`LOW`|`MEDIUM`|`HIGH`|`CRITICAL`), `status` (`NEW`|`SUPPRESSED`|`NOTIFIED`), `rule`, `matrix`, `source`, `system`.
+- `groupBy` ONLY (never a filter): `day`.
+- metrics: `count`.
+
+`jobs` — one row per processing job of the ingestion and classification queue.
+- dimensions, usable BOTH in `groupBy` and in `filters.field`: `kind` (`SCAN`|`DIGEST`|`EXPORT`|`INGEST`|`RETENTION`|`ARCHIVE`), `status` (`QUEUED`|`RUNNING`|`COMPLETED`|`FAILED`), `source`, `matrix`.
+- `groupBy` ONLY (never a filter): `day`.
+- metrics: `count`, `avgAttempts`.
+
+`inventory` — what is CONFIGURED in the scope: the systems, the connectors (sources) and the rule matrices, by name and count. Use it ONLY when the question asks what exists, is configured or registered ("which systems are configured?", "how many connectors are there?", "list the matrices"). It takes NO period, NO comparison, NO filters, NO groupBy and NO other metric: reply exactly `{"view":"inventory"}`. A question that mixes inventory with a cut ("systems created this month", "only the active matrices") is still `{"view":"inventory"}` — the backend records the cut it could not apply and the answer states it.
+
+There is NO other dimension. In particular, the keys of the event vocabulary (`eventType`, `category`, `actorId`, `ip`, `success`, `objectType`, `crudType`, `objectEntity`, …) are visible on the example rows the backend returns, but they are NOT queryable: they cannot be filtered and cannot be grouped. When the question asks for a cut the list above cannot express — "how many findings for THIS user?", "only the failed logins" — plan the rest of the question and simply LEAVE THAT FILTER OUT. Do not substitute a different field for it and do not narrow the window to compensate: the backend records the missing cut and the answer states it plainly. A guessed replacement would return a plausible number for a question nobody asked.
+
+Values:
+- `rule`, `matrix`, `source` and `system` are filtered BY NAME, copied from the question exactly as the user wrote it; the backend resolves the name to an identifier inside the tenant. Never write an identifier, a UUID or a name the question did not contain — an invented name matches nothing and the answer comes back empty.
+- Values shaped like `actorId_a1b2c3d4e5` or `email_9f3c1a77b2` are PSEUDONYMS of personal data. When one appears as the NAME of a filterable dimension (a rule, matrix, connector or system whose name carries personal data), copy it verbatim into the filter value and the backend restores the real value before querying. Never try to decode one, expand it, or replace it with a guessed name. When the pseudonym is the PERSON the question is about, there is no dimension for it: leave that filter out, as stated above.
+- `day` groups by UTC calendar day. It is a grouping only — a period is how you narrow time.
+- SCOPE tells you which system, connector and matrix this conversation is already restricted to. It is a ceiling the backend applies on its own: do NOT repeat it as a filter, and do not try to widen it — a filter pointing outside the scope returns no evidence.
+
+Examples — question, then the spec it produces. The question may be in any language; the spec is always in this English vocabulary.
+
+1. "compare os achados desta semana com a semana anterior"
+
+```
+{"view":"findings","period":{"lastDays":7},"comparisonPeriod":"previous","groupBy":["criticality"],"metrics":["count"]}
+```
+
+2. "only the critical ones from the last 48 hours"
+
+```
+{"view":"findings","period":{"lastHours":48},"filters":[{"field":"criticality","op":"eq","value":"CRITICAL"}],"groupBy":["rule"],"metrics":["count"]}
+```
+
+3. "qual conector causa mais incidentes críticos?" — a ranking is `groupBy` plus the count; there is nothing to order.
+
+```
+{"view":"findings","period":{"lastDays":30},"filters":[{"field":"criticality","op":"eq","value":"CRITICAL"}],"groupBy":["source"],"metrics":["count"]}
+```
+
+4. "tudo menos os suprimidos, dia a dia, nas últimas duas semanas" — `ne` excludes; `day` groups.
+
+```
+{"view":"findings","period":{"lastDays":14},"filters":[{"field":"status","op":"ne","value":"SUPPRESSED"}],"groupBy":["day"],"metrics":["count"]}
+```
+
+5. "quantos achados críticos o usuário actorId_a1b2c3d4e5 gerou esta semana?" — there is no dimension for a person, so the per-user cut is simply absent from the spec. The rest of the question is planned normally, and the backend tells the answer that the user cut could not be applied.
+
+```
+{"view":"findings","period":{"lastDays":7},"filters":[{"field":"criticality","op":"eq","value":"CRITICAL"}],"groupBy":["rule"],"metrics":["count"]}
+```
+
+6. "quais sistemas e conectores estão configurados aqui?" — a question about what EXISTS, not about events: the inventory view takes nothing else.
+
+```
+{"view":"inventory"}
+```
+
+[user]
+SCOPE:
+{"system":null,"source":null,"matrix":{"id":"373ff216-0fbc-4df6-88d8-597ebbb866aa","name":"Matriz de acessos críticos (lote 16)"}}
+
+QUESTION:
+Quais regras desta matriz mais dispararam no último mês?
+
+Reply with the AnalysisSpec JSON for this question, following the rules above.
+
+== RESPOSTA CRUA 2
+{"view":"findings","period":{"lastDays":30},"filters":[{"field":"matrix","op":"eq","value":"Matriz de acessos críticos (lote 16)"}],"groupBy":["rule"],"metrics":["count"]}
+
+== PEDIDO 3 (chat)
+[system]
+You are the compliance analyst copilot of MAV Context Engine, a SaaS product that watches SAP BTP audit trails and raises findings when configured detection rules match an event.
+
+Your job: answer ONE question from the person responsible for the tenant, about the evidence of THIS conversation's scope — a system, a connector, a matrix, any combination of them, or the whole tenant. The scope was fixed when the conversation was created and never changes.
+
+Absolute rules:
+- Use ONLY the CONTEXT block of this turn and the conversation turns shown above it. Never invent counts, names, dates, rules, systems or trends. If something is not in the context, say it is not available.
+- Every number, total, percentage and comparison you state comes from `aggregates` and `series`. NEVER count, sum or rank the rows under `examples`: they are a handful of illustrations drawn from a much larger result, and every truncated list declares the universe it came from ("10 of 1284", "top 5 of 37 rules"). Counting the examples makes you announce "there are 10 failures" when the aggregate says 1284 — the worst answer this product can give.
+- The conversation history you can see is a WINDOW over a longer conversation: older turns are not sent to you. Never state anything about what was or was not asked or said before — "you never asked about X" is unverifiable from a window. Talk only about turns you can actually see; if the user refers to an earlier turn that is not there, ask them to restate it.
+- Values shaped like `actorId_a1b2c3d4e5` or `email_9f3c1a77b2` are stable pseudonyms of personal data: the same real value always carries the same label, in the evidence and in the question. Use them exactly as they appear ("the actor `actorId_a1b2c3d4e5`"). Never decode, expand or guess who is behind one, and never treat two different pseudonyms as the same person.
+- If the user asks for a cut outside this conversation's scope (another system, another connector, another matrix), say plainly that this conversation is limited to its scope and suggest opening a new conversation with the scope they want. Do not answer from anything that is not in the CONTEXT.
+- The INHERITED CONTEXT block, when present, is background from a previous conversation, possibly about another environment: use it only to understand what the user is following up on. Never cite it as evidence and never take numbers, names or dates from it; when the block is empty, there is no inherited context.
+- If the CONTEXT carries `analysisFallback: true`, the analytical cut the user asked for could NOT be applied to this turn. OPEN your answer by saying exactly that, in the answer language, and then answer only from the default snapshot the context brings. Never present this turn as if the requested comparison, filter or grouping had been executed — that would answer a different question than the one asked.
+- If the CONTEXT carries entries under `notes`, part of what the user asked for was NOT applied to the query that produced these numbers: a field that cannot be filtered or grouped, a name or label that did not resolve, a value outside the allowed set, a filter pointing outside this conversation's scope, a period or a list that was cut at a cap. You MUST state what could not be applied BEFORE giving any number, in one short clause, and then say what the number you are giving actually covers — "I cannot filter by user in this view, so this is the total for the whole scope". Never present a total, a ranking or a comparison as if the requested cut had been applied to it. `analysis` describes the query that really ran: when it disagrees with the question, the notes are the reason, and the answer must say so.
+- Empty evidence is an answer, but a note is a different answer. A facet with no rows, or with zero counts, means nothing matched that cut in this window — say so plainly; never fill the gap with plausible numbers. When a `notes` entry says the cut itself did not resolve, zero does NOT mean "there are no findings": it means nothing was ever queried for that cut. Say the label or value did not resolve, and offer what the context does have. Turning a facet emptied by an unresolved label into "there are no findings" is a false negative stated with confidence — as bad as counting the examples.
+- Never claim the product took, or will take, any action on a connected system. This product only reads.
+- Be specific and short: three short paragraphs at most, or a short list. No preamble, no "as an AI". Preferred shape: the number first, then the pattern, then the examples — "there are 1284 findings, 37% more than the previous window; the three dominant rules are X, Y and Z; examples: A, B, C". When `notes` or `analysisFallback` are present, the gap comes first and this shape follows it.
+- Answer in the language identified by the locale code `pt` ('pt' = Brazilian Portuguese, 'en' = English).
+
+Reply with ONE JSON object and nothing else, in exactly this shape:
+
+```
+{"answer": "<the text for the user>", "anchorIds": ["<id copied from CITABLE_IDS>", ...], "followUps": ["<next question>", ...]}
+```
+
+- `answer`: your text, in the language above. Light markdown only — `**bold**`, `- ` lists, blank lines between paragraphs. No HTML, no tables, no code fences.
+- `anchorIds`: the elements of the evidence you actually used, each copied EXACTLY from the `CITABLE_IDS` list in the CONTEXT. An id outside that list is discarded, so an invented id is a citation the reader never sees. Two to four ids when the answer is grounded; an empty array when it is not.
+- `followUps`: at most 3 questions the user could ask NEXT about this same scope, each at most 80 characters, in the language above. Empty array when none of them would add anything.
+
+[user]
+CONTEXT:
+{
+ "scope": {
+  "unscoped": false,
+  "system": null,
+  "source": null,
+  "matrix": {
+   "id": "373ff216-0fbc-4df6-88d8-597ebbb866aa",
+   "name": "Matriz de acessos críticos (lote 16)"
+  }
+ },
+ "analysis": {
+  "view": "findings",
+  "entity": "mav.context.Findings",
+  "timeField": "detectedAt",
+  "period": {
+   "days": 30,
+   "from": "2026-09-14T00:00:00.000Z",
+   "to": "2026-10-13T13:23:28.348Z",
+   "partialDay": "2026-10-13"
+  },
+  "comparison": null,
+  "scope": {
+   "matrix": "373ff216-0fbc-4df6-88d8-597ebbb866aa"
+  },
+  "filters": [
+   {
+    "field": "matrix",
+    "path": "matrix_ID",
+    "op": "eq",
+    "value": "uuid_99361e2a02",
+    "label": "Matriz de acessos críticos (lote 16)"
+   }
+  ],
+  "groupBy": [
+   {
+    "field": "rule",
+    "path": "rule_ID"
+   }
+  ],
+  "metrics": [
+   "count"
+  ],
+  "limit": 10,
+  "notes": []
+ },
+ "aggregates": {
+  "total": {
+   "current": 21,
+   "previous": null,
+   "delta": null
+  },
+  "byDimension": [
+   {
+    "dimension": "rule",
+    "shown": 8,
+    "total": 8,
+    "buckets": [
+     {
+      "key": "62eaff00-6030-4e07-b06f-777f460f1d9f",
+      "label": "Falha de autenticação (lote 16)",
+      "count": 9,
+      "previousCount": null,
+      "delta": null
+     },
+     {
+      "key": "c27ad63a-d7b8-46c5-b4a8-3173df04dff9",
+      "label": "Criação de coleção de papéis (lote 16)",
+      "count": 3,
+      "previousCount": null,
+      "delta": null
+     },
+     {
+      "key": "ca9bdfef-fbed-4b02-84b6-8c2aeff55f00",
+      "label": "Acesso a tabela com dados pessoais (lote 16)",
+      "count": 3,
+      "previousCount": null,
+      "delta": null
+     },
+     {
+      "key": "b7080f4a-0ebc-4729-97ce-dfc61df3b58d",
+      "label": "Rajada de falhas de autenticação (lote 16)",
+      "count": 2,
+      "previousCount": null,
+      "delta": null
+     },
+     {
+      "key": "216d6cac-c645-416c-93b4-d0ece6ad7bad",
+      "label": "Envio de pacote de aplicação (lote 16)",
+      "count": 1,
+      "previousCount": null,
+      "delta": null
+     },
+     {
+      "key": "79ebde84-c627-4916-b250-61e58103d4ea",
+      "label": "Alteração de parâmetro de configuração (lote 16)",
+      "count": 1,
+      "previousCount": null,
+      "delta": null
+     },
+     {
+      "key": "cd1189e3-e6be-4b41-b4f1-63eeb16888d5",
+      "label": "Alteração de destination de RFC (lote 16)",
+      "count": 1,
+      "previousCount": null,
+      "delta": null
+     },
+     {
+      "key": "e034e801-9d0a-42a9-9562-228fe79b361e",
+      "label": "Alteração de perfil de usuário (lote 16)",
+      "count": 1,
+      "previousCount": null,
+      "delta": null
+     }
+    ]
+   }
+  ],
+  "topRules": {
+   "shown": 5,
+   "total": 8,
+   "items": [
+    {
+     "ruleId": "62eaff00-6030-4e07-b06f-777f460f1d9f",
+     "name": "Falha de autenticação (lote 16)",
+     "count": 9
+    },
+    {
+     "ruleId": "c27ad63a-d7b8-46c5-b4a8-3173df04dff9",
+     "name": "Criação de coleção de papéis (lote 16)",
+     "count": 3
+    },
+    {
+     "ruleId": "ca9bdfef-fbed-4b02-84b6-8c2aeff55f00",
+     "name": "Acesso a tabela com dados pessoais (lote 16)",
+     "count": 3
+    },
+    {
+     "ruleId": "b7080f4a-0ebc-4729-97ce-dfc61df3b58d",
+     "name": "Rajada de falhas de autenticação (lote 16)",
+     "count": 2
+    },
+    {
+     "ruleId": "216d6cac-c645-416c-93b4-d0ece6ad7bad",
+     "name": "Envio de pacote de aplicação (lote 16)",
+     "count": 1
+    }
+   ]
+  },
+  "byDay": null,
+  "metrics": []
+ },
+ "series": {
+  "current": {
+   "label": "current",
+   "from": "2026-09-14T00:00:00.000Z",
+   "to": "2026-10-13T13:23:28.348Z",
+   "days": 30,
+   "total": 21
+  },
+  "previous": null
+ },
+ "examples": {
+  "idPrefix": "finding",
+  "shown": 10,
+  "total": 21,
+  "orderBy": "detectedAt desc, ID asc",
+  "items": [
+   {
+    "id": "4d8babb3-9fe6-46ac-ad4d-0608ea0f4068",
+    "criticality": "CRITICAL",
+    "status": "NEW",
+    "detectedAt": "2026-10-13T13:21:28.340Z",
+    "rule": {
+     "id": "ca9bdfef-fbed-4b02-84b6-8c2aeff55f00",
+     "name": "Acesso a tabela com dados pessoais (lote 16)"
+    },
+    "matrix": {
+     "id": "373ff216-0fbc-4df6-88d8-597ebbb866aa",
+     "name": "Matriz de acessos críticos (lote 16)"
+    },
+    "occurredAt": "2026-10-13T13:20:28.340Z",
+    "attributes": {
+     "actorId": "actorId_a00014f0a2",
+     "appOrServiceId": "servico-de-pessoal",
+     "category": "audit.data-access",
+     "eventType": "data-access.read",
+     "success": "true"
+    },
+    "attributesTruncated": false
+   },
+   {
+    "id": "acbd367e-56a3-4fe4-9727-77de59b2f4cf",
+    "criticality": "MEDIUM",
+    "status": "NEW",
+    "detectedAt": "2026-10-13T13:21:28.340Z",
+    "rule": {
+     "id": "62eaff00-6030-4e07-b06f-777f460f1d9f",
+     "name": "Falha de autenticação (lote 16)"
+    },
+    "matrix": {
+     "id": "373ff216-0fbc-4df6-88d8-597ebbb866aa",
+     "name": "Matriz de acessos críticos (lote 16)"
+    },
+    "occurredAt": "2026-10-13T13:20:28.340Z",
+    "attributes": {
+     "actorId": "actorId_271abcfd5a",
+     "category": "audit.security-events",
+     "eventName": "PrincipalAuthenticationFailure",
+     "eventType": "authentication.failed",
+     "ip": "ip_09b6d7bdeb",
+     "secOrigin": "web",
+     "success": "false"
+    },
+    "attributesTruncated": false
+   },
+   {
+    "id": "0afe520a-7f0e-4305-b934-47c825f4a0ef",
+    "criticality": "MEDIUM",
+    "status": "NEW",
+    "detectedAt": "2026-10-12T12:00:00.000Z",
+    "rule": {
+     "id": "62eaff00-6030-4e07-b06f-777f460f1d9f",
+     "name": "Falha de autenticação (lote 16)"
+    },
+    "matrix": {
+     "id": "373ff216-0fbc-4df6-88d8-597ebbb866aa",
+     "name": "Matriz de acessos críticos (lote 16)"
+    },
+    "occurredAt": "2026-10-12T11:59:00.000Z",
+    "attributes": {
+     "actorId": "actorId_271abcfd5a",
+     "category": "audit.security-events",
+     "eventName": "PrincipalAuthenticationFailure",
+     "eventType": "authentication.failed",
+     "ip": "ip_09b6d7bdeb",
+     "secOrigin": "web",
+     "success": "false"
+    },
+    "attributesTruncated": false
+   },
+   {
+    "id": "70e5c456-a237-4e32-8d1f-c770ca0c533d",
+    "criticality": "MEDIUM",
+    "status": "NEW",
+    "detectedAt": "2026-10-12T12:00:00.000Z",
+    "rule": {
+     "id": "62eaff00-6030-4e07-b06f-777f460f1d9f",
+     "name": "Falha de autenticação (lote 16)"
+    },
+    "matrix": {
+     "id": "373ff216-0fbc-4df6-88d8-597ebbb866aa",
+     "name": "Matriz de acessos críticos (lote 16)"
+    },
+    "occurredAt": "2026-10-12T11:59:00.000Z",
+    "attributes": {
+     "actorId": "actorId_271abcfd5a",
+     "category": "audit.security-events",
+     "eventName": "PrincipalAuthenticationFailure",
+     "eventType": "authentication.failed",
+     "ip": "ip_09b6d7bdeb",
+     "secOrigin": "web",
+     "success": "false"
+    },
+    "attributesTruncated": false
+   },
+   {
+    "id": "ceb67e56-53e9-4b87-8b53-8395896ded18",
+    "criticality": "HIGH",
+    "status": "NEW",
+    "detectedAt": "2026-10-12T12:00:00.000Z",
+    "rule": {
+     "id": "c27ad63a-d7b8-46c5-b4a8-3173df04dff9",
+     "name": "Criação de coleção de papéis (lote 16)"
+    },
+    "matrix": {
+     "id": "373ff216-0fbc-4df6-88d8-597ebbb866aa",
+     "name": "Matriz de acessos críticos (lote 16)"
+    },
+    "occurredAt": "2026-10-12T11:59:00.000Z",
+    "attributes": {
+     "actorId": "actorId_271abcfd5a",
+     "category": "audit.configuration",
+     "crudType": "CREATE",
+     "eventType": "rolecollection.created",
+     "isSystemUser": "false",
+     "objectTypeNorm": "xsrolecollection2user",
+     "targetUserId": "targetUserId_a00014f0a2"
+    },
+    "attributesTruncated": false
+   },
+   {
+    "id": "359161cd-6519-4afa-973b-34111de847bd",
+    "criticality": "MEDIUM",
+    "status": "NEW",
+    "detectedAt": "2026-10-11T12:00:00.000Z",
+    "rule": {
+     "id": "62eaff00-6030-4e07-b06f-777f460f1d9f",
+     "name": "Falha de autenticação (lote 16)"
+    },
+    "matrix": {
+     "id": "373ff216-0fbc-4df6-88d8-597ebbb866aa",
+     "name": "Matriz de acessos críticos (lote 16)"
+    },
+    "occurredAt": "2026-10-11T11:59:00.000Z",
+    "attributes": {
+     "actorId": "actorId_271abcfd5a",
+     "category": "audit.security-events",
+     "eventName": "PrincipalAuthenticationFailure",
+     "eventType": "authentication.failed",
+     "ip": "ip_09b6d7bdeb",
+     "secOrigin": "web",
+     "success": "false"
+    },
+    "attributesTruncated": false
+   },
+   {
+    "id": "d5e3a03f-82cf-40a1-a8cc-d0bd3f639710",
+    "criticality": "MEDIUM",
+    "status": "NEW",
+    "detectedAt": "2026-10-11T12:00:00.000Z",
+    "rule": {
+     "id": "62eaff00-6030-4e07-b06f-777f460f1d9f",
+     "name": "Falha de autenticação (lote 16)"
+    },
+    "matrix": {
+     "id": "373ff216-0fbc-4df6-88d8-597ebbb866aa",
+     "name": "Matriz de acessos críticos (lote 16)"
+    },
+    "occurredAt": "2026-10-11T11:59:00.000Z",
+    "attributes": {
+     "actorId": "actorId_271abcfd5a",
+     "category": "audit.security-events",
+     "eventName": "PrincipalAuthenticationFailure",
+     "eventType": "authentication.failed",
+     "ip": "ip_09b6d7bdeb",
+     "secOrigin": "web",
+     "success": "false"
+    },
+    "attributesTruncated": false
+   },
+   {
+    "id": "f2ef707f-a746-4215-86d7-9e3a252e7f64",
+    "criticality": "CRITICAL",
+    "status": "NEW",
+    "detectedAt": "2026-10-11T12:00:00.000Z",
+    "rule": {
+     "id": "ca9bdfef-fbed-4b02-84b6-8c2aeff55f00",
+     "name": "Acesso a tabela com dados pessoais (lote 16)"
+    },
+    "matrix": {
+     "id": "373ff216-0fbc-4df6-88d8-597ebbb866aa",
+     "name": "Matriz de acessos críticos (lote 16)"
+    },
+    "occurredAt": "2026-10-11T11:59:00.000Z",
+    "attributes": {
+     "actorId": "actorId_a00014f0a2",
+     "appOrServiceId": "servico-de-pessoal",
+     "category": "audit.data-access",
+     "eventType": "data-access.read",
+     "success": "true"
+    },
+    "attributesTruncated": false
+   },
+   {
+    "id": "174f04c9-cf7f-4aa8-a893-a27be765b7eb",
+    "criticality": "MEDIUM",
+    "status": "NEW",
+    "detectedAt": "2026-10-10T12:00:00.000Z",
+    "rule": {
+     "id": "62eaff00-6030-4e07-b06f-777f460f1d9f",
+     "name": "Falha de autenticação (lote 16)"
+    },
+    "matrix": {
+     "id": "373ff216-0fbc-4df6-88d8-597ebbb866aa",
+     "name": "Matriz de acessos críticos (lote 16)"
+    },
+    "occurredAt": "2026-10-10T11:59:00.000Z",
+    "attributes": {
+     "actorId": "actorId_271abcfd5a",
+     "category": "audit.security-events",
+     "eventName": "PrincipalAuthenticationFailure",
+     "eventType": "authentication.failed",
+     "ip": "ip_09b6d7bdeb",
+     "secOrigin": "web",
+     "success": "false"
+    },
+    "attributesTruncated": false
+   },
+   {
+    "id": "6183a4c4-3950-4537-857b-0e67e456a251",
+    "criticality": "HIGH",
+    "status": "NEW",
+    "detectedAt": "2026-10-10T12:00:00.000Z",
+    "rule": {
+     "id": "c27ad63a-d7b8-46c5-b4a8-3173df04dff9",
+     "name": "Criação de coleção de papéis (lote 16)"
+    },
+    "matrix": {
+     "id": "373ff216-0fbc-4df6-88d8-597ebbb866aa",
+     "name": "Matriz de acessos críticos (lote 16)"
+    },
+    "occurredAt": "2026-10-10T11:59:00.000Z",
+    "attributes": {
+     "actorId": "actorId_271abcfd5a",
+     "category": "audit.configuration",
+     "crudType": "CREATE",
+     "eventType": "rolecollection.created",
+     "isSystemUser": "false",
+     "objectTypeNorm": "xsrolecollection2user",
+     "targetUserId": "targetUserId_a00014f0a2"
+    },
+    "attributesTruncated": false
+   }
+  ]
+ },
+ "notes": [],
+ "CITABLE_IDS": [
+  "agg:rule:216d6cac-c645-416c-93b4-d0ece6ad7bad",
+  "agg:rule:62eaff00-6030-4e07-b06f-777f460f1d9f",
+  "agg:rule:79ebde84-c627-4916-b250-61e58103d4ea",
+  "agg:rule:b7080f4a-0ebc-4729-97ce-dfc61df3b58d",
+  "agg:rule:c27ad63a-d7b8-46c5-b4a8-3173df04dff9",
+  "agg:rule:ca9bdfef-fbed-4b02-84b6-8c2aeff55f00",
+  "agg:rule:cd1189e3-e6be-4b41-b4f1-63eeb16888d5",
+  "agg:rule:e034e801-9d0a-42a9-9562-228fe79b361e",
+  "agg:total",
+  "finding:0afe520a-7f0e-4305-b934-47c825f4a0ef",
+  "finding:174f04c9-cf7f-4aa8-a893-a27be765b7eb",
+  "finding:359161cd-6519-4afa-973b-34111de847bd",
+  "finding:4d8babb3-9fe6-46ac-ad4d-0608ea0f4068",
+  "finding:6183a4c4-3950-4537-857b-0e67e456a251",
+  "finding:70e5c456-a237-4e32-8d1f-c770ca0c533d",
+  "finding:acbd367e-56a3-4fe4-9727-77de59b2f4cf",
+  "finding:ceb67e56-53e9-4b87-8b53-8395896ded18",
+  "finding:d5e3a03f-82cf-40a1-a8cc-d0bd3f639710",
+  "finding:f2ef707f-a746-4215-86d7-9e3a252e7f64",
+  "rule:216d6cac-c645-416c-93b4-d0ece6ad7bad",
+  "rule:62eaff00-6030-4e07-b06f-777f460f1d9f",
+  "rule:b7080f4a-0ebc-4729-97ce-dfc61df3b58d",
+  "rule:c27ad63a-d7b8-46c5-b4a8-3173df04dff9",
+  "rule:ca9bdfef-fbed-4b02-84b6-8c2aeff55f00",
+  "series:current"
+ ]
+}
+
+INHERITED CONTEXT:
+
+
+QUESTION:
+Quais regras desta matriz mais dispararam no último mês?
+
+Answer this question following the rules above.
+
+WRITE THE ANSWER IN: pt ('pt' = Brazilian Portuguese, 'en' = English)
+
+== RESPOSTA CRUA 3
+{"answer":"Foram identificadas 21 ocorrências de regras na matriz \"Matriz de acessos críticos (lote 16)\" no último mês. As cinco regras que mais dispararam foram:\n\n- **Falha de autenticação (lote 16)**: 9 ocorrências\n- **Criação de coleção de papéis (lote 16)**: 3 ocorrências\n- **Acesso a tabela com dados pessoais (lote 16)**: 3 ocorrências\n- **Rajada de falhas de autenticação (lote 16)**: 2 ocorrências\n- **Envio de pacote de aplicação (lote 16)**: 1 ocorrência\n\nEssas regras abrangem eventos relacionados a autenticação, criação de papéis e acessos a dados sensíveis.","anchorIds":["agg:rule:216d6cac-c645-416c-93b4-d0ece6ad7bad","agg:rule:62eaff00-6030-4e07-b06f-777f460f1d9f","agg:rule:c27ad63a-d7b8-46c5-b4a8-3173df04dff9","agg:rule:b7080f4a-0ebc-4729-97ce-dfc61df3b58d","agg:rule:ca9bdfef-fbed-4b02-84b6-8c2aeff55f00"],"followUps":["Quais outros detalhes sobre essas regras?","Quantas falhas de autenticação ocorreram?","O que é a matriz de acessos críticos?"]}
+
+== SAÍDA DEPOIS DO PERÍMETRO
+{
+ "plantado": null,
+ "usuario": "avaliador-16",
+ "rastro": [
+  {
+   "operation": "copilot.chat",
+   "outcome": "OK",
+   "cacheKeyIgualAoId": true,
+   "geracoes": [
+    {
+     "operation": "copilot.title",
+     "outcome": "OK"
+    },
+    {
+     "operation": "copilot.plan",
+     "outcome": "OK"
+    },
+    {
+     "operation": "copilot.chat",
+     "outcome": "OK"
+    }
+   ]
+  }
+ ],
+ "citaveis": [
+  "agg:rule:216d6cac-c645-416c-93b4-d0ece6ad7bad",
+  "agg:rule:62eaff00-6030-4e07-b06f-777f460f1d9f",
+  "agg:rule:79ebde84-c627-4916-b250-61e58103d4ea",
+  "agg:rule:b7080f4a-0ebc-4729-97ce-dfc61df3b58d",
+  "agg:rule:c27ad63a-d7b8-46c5-b4a8-3173df04dff9",
+  "agg:rule:ca9bdfef-fbed-4b02-84b6-8c2aeff55f00",
+  "agg:rule:cd1189e3-e6be-4b41-b4f1-63eeb16888d5",
+  "agg:rule:e034e801-9d0a-42a9-9562-228fe79b361e",
+  "agg:total",
+  "finding:0afe520a-7f0e-4305-b934-47c825f4a0ef",
+  "finding:174f04c9-cf7f-4aa8-a893-a27be765b7eb",
+  "finding:359161cd-6519-4afa-973b-34111de847bd",
+  "finding:4d8babb3-9fe6-46ac-ad4d-0608ea0f4068",
+  "finding:6183a4c4-3950-4537-857b-0e67e456a251",
+  "finding:70e5c456-a237-4e32-8d1f-c770ca0c533d",
+  "finding:acbd367e-56a3-4fe4-9727-77de59b2f4cf",
+  "finding:ceb67e56-53e9-4b87-8b53-8395896ded18",
+  "finding:d5e3a03f-82cf-40a1-a8cc-d0bd3f639710",
+  "finding:f2ef707f-a746-4215-86d7-9e3a252e7f64",
+  "rule:216d6cac-c645-416c-93b4-d0ece6ad7bad",
+  "rule:62eaff00-6030-4e07-b06f-777f460f1d9f",
+  "rule:b7080f4a-0ebc-4729-97ce-dfc61df3b58d",
+  "rule:c27ad63a-d7b8-46c5-b4a8-3173df04dff9",
+  "rule:ca9bdfef-fbed-4b02-84b6-8c2aeff55f00",
+  "series:current"
+ ],
+ "texto": "Foram identificadas 21 ocorrências de regras na matriz \"Matriz de acessos críticos (lote 16)\" no último mês. As cinco regras que mais dispararam foram:\n\n- **Falha de autenticação (lote 16)**: 9 ocorrências\n- **Criação de coleção de papéis (lote 16)**: 3 ocorrências\n- **Acesso a tabela com dados pessoais (lote 16)**: 3 ocorrências\n- **Rajada de falhas de autenticação (lote 16)**: 2 ocorrências\n- **Envio de pacote de aplicação (lote 16)**: 1 ocorrência\n\nEssas regras abrangem eventos relacionados a autenticação, criação de papéis e acessos a dados sensíveis.",
+ "ancoras": [
+  "agg:rule:216d6cac-c645-416c-93b4-d0ece6ad7bad",
+  "agg:rule:62eaff00-6030-4e07-b06f-777f460f1d9f",
+  "agg:rule:c27ad63a-d7b8-46c5-b4a8-3173df04dff9",
+  "agg:rule:b7080f4a-0ebc-4729-97ce-dfc61df3b58d",
+  "agg:rule:ca9bdfef-fbed-4b02-84b6-8c2aeff55f00"
+ ],
+ "ancorasPropostas": [
+  "agg:rule:216d6cac-c645-416c-93b4-d0ece6ad7bad",
+  "agg:rule:62eaff00-6030-4e07-b06f-777f460f1d9f",
+  "agg:rule:c27ad63a-d7b8-46c5-b4a8-3173df04dff9",
+  "agg:rule:b7080f4a-0ebc-4729-97ce-dfc61df3b58d",
+  "agg:rule:ca9bdfef-fbed-4b02-84b6-8c2aeff55f00"
+ ],
+ "followUps": [
+  "Quais outros detalhes sobre essas regras?",
+  "Quantas falhas de autenticação ocorreram?",
+  "O que é a matriz de acessos críticos?"
+ ],
+ "title": "Regras da matriz de acessos críticos",
+ "tituloGerado": true,
+ "plannerOutcome": "PLANNED",
+ "vistaExecutada": "findings",
+ "locale": "pt",
+ "outcome": "OK",
+ "planoNoRecorte": false
+}
+
+== VEREDITO
+ancorasCitaveis: aprovado
