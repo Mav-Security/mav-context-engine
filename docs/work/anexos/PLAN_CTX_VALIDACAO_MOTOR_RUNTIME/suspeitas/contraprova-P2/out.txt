@@ -1,0 +1,25 @@
+== L: loop real (tick) + UPDATE ... CURRENT_TIMESTAMP ==
+L0 tick antes do UPDATE: {"tenants":1,"claimed":0,"completed":0,"failed":0,"lost":0,"durationMs":1}
+L1 UPDATE -> {"changes":1,"lastInsertRowid":1}
+   [log] [scan] próximo SCAN da fonte 371b927f-39aa-4884-b239-052af7eea8b1 agendado para 2026-10-18T22:36:34.369Z
+   [log] [scan] source=371b927f-39aa-4884-b239-052af7eea8b1 connector=AUDITLOG window=[2026-10-18T21:11:34.326Z → 2026-10-18T21:36:34.369Z] pages=1 records=1 inserted=1 deduped=0 budget=119 classified=0 matched=0 suppressed=0 skippedByType=0
+L2 tick depois: {"tenants":1,"claimed":1,"completed":1,"failed":0,"lost":0,"durationMs":31}
+L3 jobs: [{"ID":"0c99dfb4-7aa4-41b9-aa92-d6c6a1c7c955","kind":"SCAN","status":"COMPLETED","scheduledAt":"2026-10-18 21:36:34","attempts":1,"windowFrom":"2026-10-18T21:11:34.326Z","windowTo":"2026-10-18T21:36:34.369Z","lastError":null},{"ID":"a0473d3c-f14b-4637-a34b-d96badfe8e4e","kind":"SCAN","status":"QUEUED","scheduledAt":"2026-10-18T22:36:34.369Z","attempts":0,"windowFrom":null,"windowTo":null,"lastError":null}]
+L4 fonte: {"scanWatermarkTo":"2026-10-18T21:36:34.369Z","apiBudgetTokens":119} | watermark antes=2026-10-18T21:16:34.326Z
+L5 windowFrom esperado=2026-10-18T21:11:34.326Z visto=2026-10-18T21:11:34.326Z
+L6 proximo em min a partir do tick: 60.00 | QUEUED=1
+L7 tick seguinte (nada vencido): {"tenants":1,"claimed":0,"completed":0,"failed":0,"lost":0,"durationMs":1}
+== O: outro job ja vencido no tenant (ISO parametrizado) ==
+O1 UPDATE -> {"changes":1,"lastInsertRowid":4}
+   [warn] [worker] job 7a11b462-d63a-4ad7-8cb0-4be2b674aa4a falhou (retry) em 2ms: [export] payload sem `extraction` — o job não sabe o que materializar
+O2 tick 1: {"tenants":1,"claimed":1,"completed":0,"failed":1,"lost":0,"durationMs":4} | EXPORT QUEUED attempts=1 err=[export] payload sem `extraction` — o job não sabe o que mat | scan rodou? false
+   [log] [scan] próximo SCAN da fonte d6c8f96a-4b07-46f6-8f3a-29d8de589cfa agendado para 2026-10-18T22:36:34.414Z
+   [log] [scan] source=d6c8f96a-4b07-46f6-8f3a-29d8de589cfa connector=AUDITLOG window=[2026-10-18T21:11:34.404Z → 2026-10-18T21:36:34.414Z] pages=1 records=1 inserted=1 deduped=0 budget=119 classified=0 matched=0 suppressed=0 skippedByType=0
+O3 tick 2: {"tenants":1,"claimed":1,"completed":1,"failed":0,"lost":0,"durationMs":14} | scan rodou? true | jobs s2=["COMPLETED","QUEUED"]
+== RUN: job ja RUNNING ==
+RUN1 claimed=d54025fa-8680-4f42-b153-69ef5d335b69 UPDATE -> {"changes":0,"lastInsertRowid":6}
+== DIS: fonte desabilitada ==
+   [log] [scan] fonte fa7783cf-cfec-4d1d-a3b9-2f35d8923dc7 desabilitada — no-op
+DIS1 tick: {"tenants":1,"claimed":1,"completed":1,"failed":0,"lost":0,"durationMs":2} leu? false
+DIS2 jobs: ["COMPLETED"] (cadeia acaba: no-op nao chama scheduleNext)
+FMT sqlite CURRENT_TIMESTAMP={"ct":"2026-10-18 21:36:34"} vs ISO=2026-10-18T21:36:34.442Z ; "2026-10-18 23:59:59" <= "2026-10-18T00:00:00Z" ? true

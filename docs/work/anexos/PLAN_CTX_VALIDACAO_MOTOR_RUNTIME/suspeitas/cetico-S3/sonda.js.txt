@@ -1,0 +1,124 @@
+'use strict';
+// Sonda S3: o executor DIGEST sob a transacao de PRODUCAO (runJob + cds.tx) x autocommit da suite.
+process.env.NODE_ENV = 'test';
+const fs = require('node:fs');
+const say = (s) => fs.writeSync(2, s + '\n');
+const ROOT = 'C:/Users/Vinicius/OneDrive - MAV Soluções/Projetos GIT - MAV/mav-context-engine';
+const queue = require(ROOT + '/srv/lib/job-queue.js');
+const digest = require(ROOT + '/srv/lib/notify/digest.js');
+const executors = require(ROOT + '/srv/worker/executors.js');
+const { createLoop } = require(ROOT + '/srv/worker/loop.js');
+const { verdictOf } = require(ROOT + '/srv/lib/notify/mail-channel.js');
+const { CHANNELS } = require(ROOT + '/srv/lib/notify/channels.js');
+
+const RAW_SUCESSO = [{ accepted: ['x@y.z'], rejected: [], response: '250 2.0.0 Ok: queued as abc', messageId: '<id-real@mavhub.com>' }];
+const RAW_550 = [{ response: '550 5.7.1 Sending from domain  is not allowed' }];
+const silent = { info: () => {}, warn: () => {}, error: () => {} };
+
+(async () => {
+  const cds = require(ROOT + '/node_modules/@sap/cds');
+  await cds.test(ROOT);
+  const db = await cds.connect.to('db');
+  const { SELECT, INSERT, DELETE, UPDATE } = cds.ql;
+  const S = 'mav.context.Sources', R = 'mav.context.Rules', E = 'mav.context.Events';
+  const F = 'mav.context.Findings', N = 'mav.context.Notifications';
+  const M = 'mav.context.RuleMatrices', T = 'mav.context.MatrixNotificationTargets';
+  const WIPE = [F, N, T, 'mav.context.MatrixRules', 'mav.context.MatrixVersions', 'mav.context.MatrixSources',
+    'mav.context.ContentPacks', M, 'mav.context.CooldownStates', 'mav.context.RuleVersions', E, R, S,
+    'mav.context.NotificationTemplates', 'mav.context.NotificationSettings'];
+  async function clear() { for (const e of WIPE) await db.run(DELETE.from(e)); await db.run(`DELETE FROM ${queue.TABLE}`); }
+  async function seedMatrix(name) {
+    const ID = cds.utils.uuid();
+    await db.run(INSERT.into(M).entries({ ID, name, active: true, status: 'published', publishedVersion: 1,
+      firstMatchWins: false, origin: 'USER', baselineProtected: false, notificationChannel: 'SMTP_CENTRAL' }));
+    return ID;
+  }
+  async function seedTarget(matrixId, address) { await db.run(INSERT.into(T).entries({ ID: cds.utils.uuid(), matrix_ID: matrixId, address, enabled: true })); }
+  async function seedFinding(matrix, i) {
+    const srcId = cds.utils.uuid();
+    await db.run(INSERT.into(S).entries({ ID: srcId, destinationName: `d-${srcId.slice(0, 8)}` }));
+    const ruleId = cds.utils.uuid();
+    await db.run(INSERT.into(R).entries({ ID: ruleId, name: `Regra ${i}`, field: 'eventType', operator: 'EQ', value: 'user.created',
+      criticality: 'HIGH', notify: true, enabled: true, origin: 'USER' }));
+    const evId = cds.utils.uuid();
+    await db.run(INSERT.into(E).entries({ ID: evId, source_ID: srcId, nativeEventId: `n${i}`, payloadHash: `h${i}`,
+      occurredAt: new Date(Date.UTC(2026, 7, 8, 12, 0, i)).toISOString(), actorId: `a${i}`,
+      normalized: JSON.stringify({ eventType: 'user.created' }), classifiedAt: new Date().toISOString() }));
+    await db.run(INSERT.into(F).entries({ ID: cds.utils.uuid(), event_ID: evId, rule_ID: ruleId, matrix_ID: matrix, versionNo: 1,
+      criticality: 'HIGH', status: 'NEW', detectedAt: new Date(Date.UTC(2026, 7, 8, 12, 0, i)).toISOString() }));
+  }
+  const txProd = (tenantId, fn) => cds.tx({ tenant: tenantId }, (tx) => fn(tx));
+
+  let mails = [];
+  function channelBy(fnRaw) {
+    return { cds, enqueue: (d, j) => queue.enqueue(d, j), channels: { SMTP_CENTRAL: {
+      render: CHANNELS.SMTP_CENTRAL.render,
+      send: async (mail) => { mails.push(mail.recipients.join(',')); const raw = fnRaw(mail); return { ...verdictOf(raw), raw }; },
+    } } };
+  }
+  async function estado(tag, jobId) {
+    const ns = await db.run(SELECT.from(N).columns('ID', 'matrix_ID', 'status', 'reason'));
+    const fs_ = await db.run(SELECT.from(F).columns('matrix_ID', 'status', 'notification_ID'));
+    const j = await db.run(SELECT.one.from('mav.context.Jobs').columns('status', 'attempts', 'lastError', 'payload').where({ ID: jobId }));
+    say(`[${tag}] Notifications=${JSON.stringify(ns.map((n) => ({ st: n.status, reason: n.reason && n.reason.slice(0, 40) })))}`);
+    say(`[${tag}] Findings=${JSON.stringify(fs_.map((f) => f.status + (f.notification_ID ? '+fk' : '')))}`);
+    say(`[${tag}] Job=${JSON.stringify({ status: j.status, attempts: j.attempts, lastError: j.lastError && String(j.lastError).slice(0, 60), payload: j.payload == null ? null : String(j.payload) })}`);
+    say(`[${tag}] mails enviados (acumulado)=${JSON.stringify(mails)}`);
+  }
+  async function claimTx(matrix) {
+    await txProd('t0', (tx) => queue.enqueue(tx, { kind: 'DIGEST', matrix: matrix ?? null, scheduledAt: Date.now() - 1000 }));
+    return txProd('t0', (tx) => queue.claim(tx, { owner: 'w-sonda', leaseSeconds: 60, logger: silent }));
+  }
+  async function reclaimTx(jobId) {
+    await db.run(UPDATE('mav.context.Jobs').set({ scheduledAt: new Date(Date.now() - 1000).toISOString() }).where({ ID: jobId }));
+    return txProd('t0', (tx) => queue.claim(tx, { owner: 'w-sonda', leaseSeconds: 60, logger: silent }));
+  }
+  const loop = createLoop({ logger: silent, config: { leaseSeconds: 60, backoffBaseSeconds: 30 },
+    listTenants: async () => [{ tenantId: 't0' }], withTenant: txProd,
+    metering: { emit() {} } });
+
+  // ---- CENARIO A: job POR MATRIZ (forma de producao), SMTP 550, sob runJob/cds.tx ----
+  await clear(); mails = [];
+  { const mx = await seedMatrix('A'); await seedTarget(mx, 'a@c.x'); await seedFinding(mx, 1);
+    executors.register('DIGEST', (job, ctx) => digest.executor(job, ctx, channelBy(() => RAW_550)));
+    const job = await claimTx(mx);
+    const r = await loop.runJob('t0', job, undefined, undefined);
+    say(`[A] runJob outcome=${r.outcome}`);
+    await estado('A pos-falha', job.ID); }
+
+  // ---- CENARIO A-controle: mesmo, mas executor direto em autocommit (como a suite) ----
+  await clear(); mails = [];
+  { const mx = await seedMatrix('A'); await seedTarget(mx, 'a@c.x'); await seedFinding(mx, 1);
+    await queue.enqueue(db, { kind: 'DIGEST', matrix: mx, scheduledAt: Date.now() - 1000 });
+    const job = await queue.claim(db, { owner: 'w-sonda', leaseSeconds: 60, logger: silent });
+    try { await digest.executor(job, { db, logger: silent }, channelBy(() => RAW_550)); } catch (e) { say(`[A-ctl] lançou ${e.code}`); }
+    await estado('A-ctl autocommit', job.ID); }
+
+  // ---- CENARIO B: send LANÇA (erro de transporte), sob runJob/cds.tx ----
+  await clear(); mails = [];
+  { const mx = await seedMatrix('B'); await seedTarget(mx, 'b@c.x'); await seedFinding(mx, 1);
+    executors.register('DIGEST', (job, ctx) => digest.executor(job, ctx, { cds, enqueue: (d, j) => queue.enqueue(d, j),
+      channels: { SMTP_CENTRAL: { render: CHANNELS.SMTP_CENTRAL.render, send: async () => { throw new Error('ECONNREFUSED smtp'); } } } }));
+    const job = await claimTx(mx);
+    const r = await loop.runJob('t0', job, undefined, undefined);
+    say(`[B] runJob outcome=${r.outcome}`);
+    await estado('B pos-falha', job.ID); }
+
+  // ---- CENARIO C: job LEGADO (sem matriz) com 2 matrizes: A entrega, B recusa; depois o retry ----
+  await clear(); mails = [];
+  { const a = await seedMatrix('A'); const b = await seedMatrix('B');
+    await seedTarget(a, 'a@c.x'); await seedTarget(b, 'b@c.x'); await seedFinding(a, 1); await seedFinding(b, 2);
+    executors.register('DIGEST', (job, ctx) => digest.executor(job, ctx, channelBy((m) => (m.recipients.includes('b@c.x') ? RAW_550 : RAW_SUCESSO))));
+    const job = await claimTx(null);
+    const r = await loop.runJob('t0', job, undefined, undefined);
+    say(`[C] 1a execucao outcome=${r.outcome}`);
+    await estado('C pos-1a', job.ID);
+    executors.register('DIGEST', (job2, ctx) => digest.executor(job2, ctx, channelBy(() => RAW_SUCESSO)));
+    const job2 = await reclaimTx(job.ID);
+    say(`[C] reclaim job=${job2 && job2.ID === job.ID} attempts=${job2 && job2.attempts}`);
+    const r2 = await loop.runJob('t0', job2, undefined, undefined);
+    say(`[C] retry outcome=${r2.outcome}`);
+    await estado('C pos-retry', job.ID); }
+
+  process.exit(0);
+})().catch((e) => { say('ERRO ' + (e.stack || e)); process.exit(1); });

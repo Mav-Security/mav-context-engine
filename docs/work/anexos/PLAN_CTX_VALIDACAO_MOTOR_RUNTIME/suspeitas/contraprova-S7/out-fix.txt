@@ -1,0 +1,9 @@
+csv='Description, clientId, User, clientSecret, tokenServiceURL, etag, Password' esperado=true atual=true fix=true
+csv='clientSecret, etag' esperado=true atual=false fix=true
+csv='etag, Password' esperado=true atual=false fix=true
+csv='Password' esperado=true atual=false fix=true
+csv='Description, etag' esperado=false atual=false fix=false
+csv='clientSecretX, etag' esperado=false atual=false fix=false
+csv='URL, etag' esperado=false atual=false fix=false
+aninhado-so-JSON atual= false fix= false
+outro attribute new="Password" (FP do fix?) atual= false fix= true

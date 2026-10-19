@@ -1,0 +1,42 @@
+'use strict';
+// Servidor SMTP que conversa ate AUTH e fica MUDO no MAIL FROM (sessao aberta).
+const net = require('net');
+const R = 'C:/Users/Vinicius/OneDrive - MAV Soluções/Projetos GIT - MAV/mav-context-engine';
+const { sendMail } = require(R + '/node_modules/@sap-cloud-sdk/mail-client');
+const { verdictOf } = (() => { try { return require(R + '/srv/lib/notify/mail-channel.js'); } catch (e) { console.log('require mail-channel falhou:', e.message); return {}; } })();
+
+function server() {
+  return new Promise((res) => {
+    const s = net.createServer((c) => {
+      c.write('220 fake ESMTP\r\n');
+      c.on('data', (d) => {
+        const l = d.toString();
+        if (/^EHLO/i.test(l)) c.write('250-fake\r\n250 AUTH PLAIN LOGIN\r\n');
+        else if (/^AUTH/i.test(l)) c.write('235 ok\r\n');
+        // MAIL FROM e o resto: silencio
+      });
+    });
+    s.listen(0, '127.0.0.1', () => res(s));
+  });
+}
+
+async function run(label, opts, watchMs) {
+  const s = await server();
+  const port = s.address().port;
+  const dest = { type: 'MAIL', name: 'X', originalProperties: { 'mail.smtp.host': '127.0.0.1', 'mail.smtp.port': String(port), 'mail.user': 'u', 'mail.password': 'p' } };
+  const t0 = Date.now();
+  const p = sendMail(dest, [{ from: 'a@b.c', to: 'd@e.f', subject: 's', text: 't' }], opts)
+    .then((r) => ({ kind: 'resolveu', r }), (e) => ({ kind: 'lancou', e: e.message }));
+  const w = new Promise((r) => setTimeout(() => r({ kind: 'AINDA_PENDENTE' }), watchMs));
+  const out = await Promise.race([p, w]);
+  const ms = Date.now() - t0;
+  console.log(`${label}: ${out.kind} em ${ms} ms`, out.r ? JSON.stringify(out.r) : (out.e || ''), out.r && verdictOf ? 'verdictOf=' + JSON.stringify(verdictOf(out.r)) : '');
+  s.close();
+  for (const c of []) c;
+}
+
+(async () => {
+  await run('A sdkOptions.timeout=1000 (mail-channel.js:144)', { sdkOptions: { timeout: 1000 } }, 8000);
+  await run('B socketTimeout=1000 (chave que nodemailer le)', { socketTimeout: 1000 }, 8000);
+  process.exit(0);
+})();

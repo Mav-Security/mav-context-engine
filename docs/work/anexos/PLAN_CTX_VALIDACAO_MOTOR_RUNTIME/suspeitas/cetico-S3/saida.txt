@@ -1,0 +1,28 @@
+(node:19844) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+[A] runJob outcome=retry
+[A pos-falha] Notifications=[]
+[A pos-falha] Findings=["NEW"]
+[A pos-falha] Job={"status":"QUEUED","attempts":1,"lastError":"SMTP recusou: 550 5.7.1 Sending from domain  is not allowed","payload":null}
+[A pos-falha] mails enviados (acumulado)=["a@c.x"]
+[A-ctl] lançou notification_delivery_failed
+[A-ctl autocommit] Notifications=[{"st":"FAILED","reason":"SMTP recusou: 550 5.7.1 Sending from dom"}]
+[A-ctl autocommit] Findings=["NOTIFIED+fk"]
+[A-ctl autocommit] Job={"status":"RUNNING","attempts":1,"lastError":null,"payload":"{\"notifications\":[\"1690d556-c547-419a-812c-3c779b5e4298\"]}"}
+[A-ctl autocommit] mails enviados (acumulado)=["a@c.x"]
+[B] runJob outcome=retry
+[B pos-falha] Notifications=[]
+[B pos-falha] Findings=["NEW"]
+[B pos-falha] Job={"status":"QUEUED","attempts":1,"lastError":"ECONNREFUSED smtp","payload":null}
+[B pos-falha] mails enviados (acumulado)=[]
+[C] 1a execucao outcome=retry
+[C pos-1a] Notifications=[]
+[C pos-1a] Findings=["NEW","NEW"]
+[C pos-1a] Job={"status":"QUEUED","attempts":1,"lastError":"SMTP recusou: 550 5.7.1 Sending from domain  is not allowed","payload":null}
+[C pos-1a] mails enviados (acumulado)=["a@c.x","b@c.x"]
+[C] reclaim job=true attempts=2
+[C] retry outcome=completed
+[C pos-retry] Notifications=[{"st":"SENT","reason":null},{"st":"SENT","reason":null}]
+[C pos-retry] Findings=["NOTIFIED+fk","NOTIFIED+fk"]
+[C pos-retry] Job={"status":"COMPLETED","attempts":2,"lastError":null,"payload":"{\"notifications\":[\"7a3fbc54-4e33-4037-9e5d-7fa995f78de7\",\"6091e940-dc09-4cfa-80b4-6ad70f7eb3ad\"]}"}
+[C pos-retry] mails enviados (acumulado)=["a@c.x","b@c.x","a@c.x","b@c.x"]

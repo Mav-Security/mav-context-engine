@@ -1,0 +1,33 @@
+[adapters] - [adapters] composição: AUDITLOG, S4_EVENTS, CF_EVENTS (contrato 1)
+DEF {"when":{"all":[{"field":"category","op":"eq","value":"cf.audit"},{"field":"cfEventType","op":"in","value":["audit.service_instance.delete","audit.service_key.delete","audit.route.delete-request"]},{"field":"isSystemUser","op":"eq","value":"false"}]},"aggregate":{"window":"30m","groupBy":["actorGuid"],"metric":"count","threshold":{"op":"gte","value":5}}}
+POLITICA criticality=HIGH cooldown=30 notify=true connectorType=CF_EVENTS
+kind=aggregate
+PURO fixture service_instance.delete: material=true eventType=cf.service_instance.delete cfEventType=audit.service_instance.delete targetType=service_instance targetName=teste_cf actorGuid=2509d0f6-ce9b-4de2-8fb2-b3150acdcfea isSystemUser=false occurredAt=2026-04-15T20:25:00.000Z
+PURO fixture service_key.delete: material=true eventType=cf.service_key.delete cfEventType=audit.service_key.delete targetType=service_key targetName=teste_cf_secret actorGuid=2509d0f6-ce9b-4de2-8fb2-b3150acdcfea isSystemUser=false occurredAt=2026-04-15T20:21:52.000Z
+PURO create (N1): material=false eventType=cf.service_instance.create cfEventType=audit.service_instance.create targetType=service_instance targetName=mce-teste-AuditLog actorGuid=2509d0f6-ce9b-4de2-8fb2-b3150acdcfea isSystemUser=false occurredAt=2026-10-20T13:01:00.000Z
+PURO start_create: material=false eventType=cf.service_instance.start_create cfEventType=audit.service_instance.start_create targetType=service_instance targetName=teste_cf actorGuid=2509d0f6-ce9b-4de2-8fb2-b3150acdcfea isSystemUser=false occurredAt=2026-10-20T13:01:00.000Z
+PURO start_delete: material=false eventType=cf.service_instance.start_delete cfEventType=audit.service_instance.start_delete targetType=service_instance targetName=teste_cf actorGuid=2509d0f6-ce9b-4de2-8fb2-b3150acdcfea isSystemUser=false occurredAt=2026-10-20T13:01:00.000Z
+PURO route.delete-request: material=true eventType=cf.route.delete-request cfEventType=audit.route.delete-request targetType=route targetName=teste_cf actorGuid=2509d0f6-ce9b-4de2-8fb2-b3150acdcfea isSystemUser=false occurredAt=2026-10-20T13:01:00.000Z
+PURO actor.type=process: material=false eventType=cf.service_key.delete cfEventType=audit.service_key.delete targetType=service_key targetName=teste_cf_secret actorGuid=2509d0f6-ce9b-4de2-8fb2-b3150acdcfea isSystemUser=true occurredAt=2026-10-20T13:01:00.000Z
+PURO actor.name sb-xxx: material=false eventType=cf.service_key.delete cfEventType=audit.service_key.delete targetType=service_key targetName=teste_cf_secret actorGuid=2509d0f6-ce9b-4de2-8fb2-b3150acdcfea isSystemUser=true occurredAt=2026-10-20T13:01:00.000Z
+PURO actor.name vazio (só guid): material=false eventType=cf.service_key.delete cfEventType=audit.service_key.delete targetType=service_key targetName=teste_cf_secret actorGuid=2509d0f6-ce9b-4de2-8fb2-b3150acdcfea isSystemUser=true occurredAt=2026-10-20T13:01:00.000Z
+PURO actor sem guid: material=true eventType=cf.service_key.delete cfEventType=audit.service_key.delete targetType=service_key targetName=teste_cf_secret actorGuid=undefined isSystemUser=false occurredAt=2026-10-20T13:01:00.000Z
+NORMALIZED_KEY {"eventType":"cf.service_key.delete","category":"cf.audit","cfEventType":"audit.service_key.delete","actorId":"vinicius.asada@mavhub.com","actorGuid":"2509d0f6-ce9b-4de2-8fb2-b3150acdcfea","actorType":"user","actorName":"vinicius.asada@mavhub.com","targetGuid":"f3f422e6-5266-4b79-9310-950796aa222f","targetType":"service_key","targetName":"teste_cf_secret","spaceGuid":"1d12c636-1f98-492c-8162-3a2fb06d9c1e","orgGuid":"20688f6b-a85a-459c-9dcb-c384c169df13","cfData":"{\"request\":{\"app_guid\":null,\"route_guid\":null,\"service_instance_guid\":\"595e3cdf-454f-4eed-913a-9be1e7edd4a6\"}}","isSystemUser":"false"}
+INSTALL matriz=8dd05348-44ec-4f7f-b15a-29aded01dcb0 regra=c4c3f8cd-00cc-478e-af7e-4785c9de4bc9 connectorType=CF_EVENTS criticality=HIGH
+MATRIZ {"connectorType":null,"active":true,"publishedVersion":1}
+CF-MC-N1 stats={"scanned":4,"matched":1,"suppressed":3,"matrices":1,"rules":3,"skippedByType":8} findingsMC=0 todos=[plat-env-create-cf:NEW:MEDIUM, plat-env-create-cf:SUPPRESSED:MEDIUM, plat-env-create-cf:SUPPRESSED:MEDIUM, plat-env-create-cf:SUPPRESSED:MEDIUM]
+CF-MC-L1 stats={"scanned":4,"matched":0,"suppressed":0,"matrices":1,"rules":3,"skippedByType":8} findingsMC=0 todos=[plat-env-create-cf:NEW:MEDIUM, plat-env-create-cf:SUPPRESSED:MEDIUM, plat-env-create-cf:SUPPRESSED:MEDIUM, plat-env-create-cf:SUPPRESSED:MEDIUM]
+AGG após L1 [{"windowStart":"2026-10-20T13:00:00.000Z","count":4,"fired":false}]
+CF-MC-P1 (3 primeiras) stats={"scanned":3,"matched":0,"suppressed":0,"matrices":1,"rules":3,"skippedByType":8} findingsMC=0
+CF-MC-P1 stats={"scanned":5,"matched":2,"suppressed":2,"matrices":1,"rules":3,"skippedByType":8,"aggregateFires":1} findingsMC=1 todos=[plat-env-create-cf:NEW:MEDIUM, plat-env-create-cf:SUPPRESSED:MEDIUM, plat-env-create-cf:SUPPRESSED:MEDIUM, plat-env-create-cf:SUPPRESSED:MEDIUM, mass-cf-cleanup:NEW:HIGH, plat-env-delete-cf:NEW:HIGH, plat-env-delete-cf:SUPPRESSED:HIGH, plat-env-delete-cf:SUPPRESSED:HIGH]
+  gatilho status=NEW crit=HIGH occurredAt=2026-10-20T13:40:00.000Z cfEventType=audit.service_key.delete
+AGG após P1 [{"windowStart":"2026-10-20T13:00:00.000Z","count":4,"fired":false},{"windowStart":"2026-10-20T13:30:00.000Z","count":8,"fired":true}]
+B3 com 4 findingsMC=1
+B3 com 5 findingsMC=2 status=[NEW,SUPPRESSED]
+SEM-GUID 5 atores distintos sem actor.guid findingsMC=1
+CF-MC-X1a evaluated=5 matched=0 sample=[]
+CF-MC-X1b evaluated=5 matched=0 sample=[]
+CF-MC-X1c evaluated=5 matched=1 sample=[{"event":null,"sampleIndex":4,"occurredAt":"2026-10-20T13:15:00Z","actorId":"vinicius.asada@mavhub.com"}]
+CF-MC-X1d-create evaluated=5 matched=0 sample=[]
+CF-MC-X1-sem-occurredAt evaluated=5 matched=1 sample=[{"event":null,"sampleIndex":4,"occurredAt":"2026-10-18T20:19:05.640Z","actorId":"vinicius.asada@mavhub.com"}]
+FIM

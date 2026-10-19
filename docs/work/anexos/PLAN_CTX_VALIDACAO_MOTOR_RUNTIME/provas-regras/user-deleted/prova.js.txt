@@ -1,0 +1,200 @@
+'use strict';
+// Prova cética da regra user-deleted pelo código REAL do repositório.
+// Parte A: pura (normalize + compile + matchesOf). Parte B: cds.test em memória
+// + installContentPack + setMatrixActive + classifyPending (o caminho do motor).
+process.env.NODE_ENV = 'test';
+const path = require('node:path');
+const crypto = require('node:crypto');
+const ROOT = 'C:/Users/Vinicius/OneDrive - MAV Soluções/Projetos GIT - MAV/mav-context-engine';
+const R = (p) => require(path.join(ROOT, p));
+
+const PACK = R('srv/packs/btp-auditlog-identity.v1.json');
+const { normalize } = R('srv/connectors/normalize.js');
+const { compile, explain } = R('srv/lib/rule-evaluator.js');
+const ruleAttributes = R('srv/lib/rule-attributes.js');
+const { matchesOf } = R('srv/lib/matrices.js');
+const { casos } = R('test/fixtures/auditlog-payloads-referencia.json');
+
+const vocab = ruleAttributes.catalogFields().map((f) => f.key);
+const regra = PACK.rules.find((r) => r.ruleKey === 'user-deleted');
+const mud = PACK.rules.find((r) => r.ruleKey === 'mass-user-delete');
+const pred = compile(regra.definition, { knownKeys: vocab });
+const OUTF = path.join(__dirname, 'saida-completa.txt');
+require('node:fs').writeFileSync(OUTF, '');
+const out = (...a) => require('node:fs').appendFileSync(OUTF, a.join(' ') + '\n');
+
+out('== A. definição lida do pack ==');
+out(JSON.stringify({ criticality: regra.criticality, cooldownMinutes: regra.cooldownMinutes, notify: regra.notify, suppressionKeyFields: regra.suppressionKeyFields ?? null, when: regra.definition.when }));
+
+const casosUD = casos.filter((c) => c.ruleKey === 'user-deleted');
+out(`casos user-deleted na fixture: ${casosUD.length}`);
+const posScim = casosUD.find((c) => c.casa && typeof c.raw.message === 'object');
+const posUsers = casosUD.find((c) => c.casa && typeof c.raw.message === 'string');
+for (const c of casosUD) {
+  const n = normalize('AUDITLOG', c.raw);
+  const ev = JSON.parse(n.normalized);
+  out(`- origem=${c.origem.slice(0, 70)} | casa(fixture)=${c.casa} | casa(medido)=${pred.test(ev)}`);
+  out(`  eventType=${n.eventType} actorId=${n.actorId} occurredAt=${n.occurredAt}`);
+  const { attributes, ...semAttr } = ev;
+  out(`  normalized(sem attributes)=${JSON.stringify(semAttr)}`);
+}
+
+// ── Construtores de payload cru a partir do positivo REAL (scim user) ──
+function rawScim({ crud = 'DELETE', time, alvo, user = posScim.raw.user, tipo = 'scim user' }) {
+  const r = JSON.parse(JSON.stringify(posScim.raw));
+  r.time = time; r.user = user;
+  r.message.object.type = tipo;
+  r.message.object.id.crudType = crud;
+  r.message.object.id.onBehalfOf = user;
+  r.message.attributes[0].old = r.message.attributes[0].old.replace('henrique.soares@mavhub.com', alvo).replace('henrique.soares@mavhub.com', alvo);
+  r.message_uuid = crypto.randomUUID();
+  return r;
+}
+function rawUsers({ crud = 'DELETE', time, user = 'user/sap.default/admin@empresa.com' }) {
+  const r = JSON.parse(JSON.stringify(posUsers.raw));
+  const m = JSON.parse(r.message);
+  m.object.id.crudType = crud; m.user = user; m.time = time; m.uuid = crypto.randomUUID();
+  r.message = JSON.stringify(m); r.user = user; r.time = time; r.message_uuid = m.uuid;
+  return r;
+}
+const evDe = (raw) => JSON.parse(normalize('AUDITLOG', raw).normalized);
+
+out('\n== A. N1 (CREATE, as duas grafias, ator humano) ==');
+for (const [rot, raw] of [
+  ['scim user CREATE', rawScim({ crud: 'CREATE', time: '2026-10-20T12:00:30.000Z', alvo: 'mce.teste.u1@mavhub.com' })],
+  ['users CREATE', rawUsers({ crud: 'CREATE', time: '2026-10-20T12:00:31.000Z' })],
+]) {
+  const n = normalize('AUDITLOG', raw); const ev = JSON.parse(n.normalized);
+  out(`${rot}: eventType=${n.eventType} objectTypeNorm=${ev.objectTypeNorm} crudType=${ev.crudType} isSystemUser=${ev.isSystemUser} → user-deleted=${pred.test(ev)} mass-user-delete(when)=${compile(mud.definition, { knownKeys: vocab }).test(ev)}`);
+}
+
+out('\n== A. X1 (cópias do normalized real de P1, 1 campo por cópia) ==');
+const base = evDe(rawScim({ time: '2026-10-20T12:00:30.000Z', alvo: 'mce.teste.u4@mavhub.com' }));
+const variantes = [
+  ['original', {}],
+  ["objectTypeNorm 'users'", { objectTypeNorm: 'users' }],
+  ["objectTypeNorm 'scim users'", { objectTypeNorm: 'scim users' }],
+  ["isSystemUser 'true'", { isSystemUser: 'true' }],
+  ["crudType 'Delete'", { crudType: 'Delete' }],
+];
+let matchedX1 = 0;
+for (const [rot, d] of variantes) {
+  const ev = { ...base, ...d };
+  const casou = pred.test(ev);
+  if (casou) matchedX1++;
+  const ex = explain(regra.definition, ev, { knownKeys: vocab });
+  const folhasFalsas = (ex.nodes || []).filter((x) => x.result === false && x.field).map((x) => `${x.path}:${x.field}`);
+  out(`${rot}: casa=${casou} folhas-falsas=${JSON.stringify(folhasFalsas)}`);
+}
+out(`X1 matched=${matchedX1}`);
+out(`P1 campos: onBehalfOf=${base.onBehalfOf} targetUserId=${base.targetUserId} actorId(raw.user)=${posScim.raw.user} eventType=${normalize('AUDITLOG', rawScim({ time: '2026-10-20T12:00:30.000Z', alvo: 'x' })).eventType}`);
+
+// Co-disparo na matriz gerenciada (travessia real, firstMatchWins=false)
+const entries = PACK.rules.filter((r) => r.connectorType === 'AUDITLOG').map((r) => ({ ruleKey: r.ruleKey, predicate: compile(r.definition, { knownKeys: vocab }) }));
+out(`matchesOf(identity, firstMatchWins=false, P1) = ${matchesOf(entries, false, base).map((e) => e.ruleKey).join(', ')}`);
+out(`matchesOf(identity, firstMatchWins=TRUE, P1)  = ${matchesOf(entries, true, base).map((e) => e.ruleKey).join(', ')}`);
+out(`matchesOf(identity, false, users DELETE humano) = ${matchesOf(entries, false, evDe(rawUsers({ time: '2026-10-20T12:00:31.000Z' }))).map((e) => e.ruleKey).join(', ')}`);
+
+// ══ Parte B: motor real ══════════════════════════════════════════════════
+(async () => {
+  const cds = require(path.join(ROOT, 'node_modules/@sap/cds'));
+  await cds.test(ROOT);
+  const srv = await cds.connect.to('MainService');
+  const db = await cds.connect.to('db');
+  const { SELECT, INSERT, DELETE } = cds.ql;
+  const as = (fn) => srv.tx({ user: new cds.User.Privileged() }, fn);
+  const asDb = (fn) => db.tx({ user: new cds.User.Privileged() }, fn);
+  const call = (a, d) => as((tx) => tx.send(a, d));
+  const noDb = (q) => asDb((tx) => tx.run(q));
+  const { classifyPending } = R('srv/lib/classifier.js');
+  const silent = { info() {}, warn() {}, error() {}, debug() {} };
+
+  const r = await call('installContentPack', { packId: 'btp-auditlog-identity' });
+  const matrixId = r.matrixId;
+  await call('setMatrixActive', { matrix: matrixId, active: true });
+  const regras = await noDb(SELECT.from('mav.context.Rules').columns('ID', 'ruleKey', 'cooldownMinutes', 'notify', 'criticality', 'suppressionKeyFields'));
+  const keyDe = new Map(regras.map((g) => [g.ID, g.ruleKey]));
+  const ud = regras.find((g) => g.ruleKey === 'user-deleted');
+  out(`\n== B. instalado: matriz=${matrixId} user-deleted no banco: ${JSON.stringify(ud)}`);
+  const mrow = await noDb(SELECT.one.from('mav.context.RuleMatrices').columns('firstMatchWins', 'active', 'publishedVersion').where({ ID: matrixId }));
+  out(`matriz: ${JSON.stringify(mrow)}`);
+
+  let nsrc = 0;
+  async function fonte() {
+    nsrc++;
+    const dest = `prova-ud-${nsrc}`;
+    await as((tx) => tx.run(INSERT.into('MainService.Sources').entries({ destinationName: dest, scanEveryMinutes: 15 })));
+    return (await as((tx) => tx.run(SELECT.one.from('MainService.Sources').where({ destinationName: dest })))).ID;
+  }
+  async function semear(src, raws) {
+    for (const raw of raws) {
+      const n = normalize('AUDITLOG', raw);
+      await noDb(INSERT.into('mav.context.Events').entries({ source_ID: src, nativeEventId: n.nativeEventId, payloadHash: n.payloadHash, occurredAt: n.occurredAt, actorId: n.actorId, normalized: n.normalized }));
+    }
+  }
+  const limpar = () => asDb(async (tx) => {
+    for (const e of ['Findings', 'Events', 'AggregateStates', 'AggregateContributions', 'CooldownStates', 'SuppressionStates']) await tx.run(DELETE.from(`mav.context.${e}`));
+  });
+  async function resumo(rot) {
+    const f = await noDb(SELECT.from('mav.context.Findings').columns('rule_ID', 'status', 'detectedAt', 'criticality'));
+    const agg = {};
+    for (const x of f) { const k = `${keyDe.get(x.rule_ID)}:${x.status}:${x.criticality}`; agg[k] = (agg[k] ?? 0) + 1; }
+    const udf = f.filter((x) => keyDe.get(x.rule_ID) === 'user-deleted');
+    const news = udf.filter((x) => x.status === 'NEW').map((x) => x.detectedAt);
+    const sup = udf.filter((x) => x.status === 'SUPPRESSED').map((x) => x.detectedAt);
+    out(`${rot}: ${JSON.stringify(agg)}`);
+    out(`   user-deleted NEW.detectedAt=${JSON.stringify(news)} SUPPRESSED.detectedAt=${JSON.stringify([...new Set(sup)])}`);
+    const cd = await noDb(SELECT.from('mav.context.CooldownStates').columns('rule_ID', 'suppressUntil'));
+    out(`   CooldownStates: ${JSON.stringify(cd.map((c) => `${keyDe.get(c.rule_ID)}→${c.suppressUntil}`))}`);
+  }
+  const classificar = (src, nowIso) => classifyPending(db, { cds, sourceId: src, connectorType: 'AUDITLOG', now: Date.parse(nowIso), logger: silent });
+
+  // Lote A2: B1 (12:00:30, 12:01:00) u4,u5 ; B2 (12:05:30..12:07:00) u1,u2,u3,u6
+  const T = (hhmmss) => `2026-10-20T${hhmmss}.000Z`;
+  const B1 = [rawScim({ time: T('12:00:30'), alvo: 'mce.teste.u4@mavhub.com' }), rawScim({ time: T('12:01:00'), alvo: 'mce.teste.u5@mavhub.com' })];
+  const B2 = ['u1', 'u2', 'u3', 'u6'].map((u, i) => rawScim({ time: T(`12:0${5 + Math.floor(i / 2)}:${i % 2 ? '50' : '30'}`), alvo: `mce.teste.${u}@mavhub.com` }));
+
+  out('\n== B. P1 — S1: os 6 DELETE numa execução só ==');
+  await limpar(); let s = await fonte(); await semear(s, [...B1, ...B2]);
+  out(`stats=${JSON.stringify(await classificar(s, T('12:10:00')))}`); await resumo('S1');
+
+  out('\n== B. P1 — S2: B1 às 12:10, B2 às 12:40 (30 min depois) ==');
+  await limpar(); s = await fonte(); await semear(s, B1); await classificar(s, T('12:10:00'));
+  await semear(s, B2); await classificar(s, T('12:40:00')); await resumo('S2');
+
+  out('\n== B. P1 — S3: B1 às 12:10, B2 às 13:11 (61 min depois) ==');
+  await limpar(); s = await fonte(); await semear(s, B1); await classificar(s, T('12:10:00'));
+  await semear(s, B2); await classificar(s, T('13:11:00')); await resumo('S3');
+
+  out('\n== B. P1 — S4: portão u0 (1 DELETE) classificado 12:00, A2 classificado 12:30 ==');
+  await limpar(); s = await fonte();
+  await semear(s, [rawScim({ time: T('11:50:00'), alvo: 'mce.teste.u0@mavhub.com' })]); await classificar(s, T('12:00:00'));
+  await semear(s, [...B1, ...B2]); await classificar(s, T('12:30:00')); await resumo('S4');
+
+  out('\n== B. N1 — 6 CREATE (3 scim user + 3 users, ator humano) numa execução ==');
+  await limpar(); s = await fonte();
+  await semear(s, [
+    ...['u1', 'u2', 'u3'].map((u, i) => rawScim({ crud: 'CREATE', time: T(`11:0${i}:10`), alvo: `mce.teste.${u}@mavhub.com` })),
+    ...[0, 1, 2].map((i) => rawUsers({ crud: 'CREATE', time: T(`11:0${i}:20`), user: 'user/sap.default/vinicius.asada@mavhub.com' })),
+  ]);
+  out(`stats=${JSON.stringify(await classificar(s, T('11:10:00')))}`); await resumo('N1');
+
+  out('\n== B. grafia users: 3 DELETE humanos em 5 min ==');
+  await limpar(); s = await fonte();
+  await semear(s, [0, 1, 2].map((i) => rawUsers({ time: T(`12:0${i}:20`), user: 'user/sap.default/vinicius.asada@mavhub.com' })));
+  await classificar(s, T('12:10:00')); await resumo('users');
+
+  out('\n== B. X1 — dryRunRule real (rule=ID, explain, sampleEvents) ==');
+  const sample = variantes.map(([, d]) => ({ ...base, ...d }));
+  await limpar();
+  out(`Findings/Events antes do dryRun: ${(await noDb(SELECT.from('mav.context.Findings'))).length}/${(await noDb(SELECT.from('mav.context.Events'))).length}`);
+  try {
+    const dr = await call('dryRunRule', { rule: ud.ID, explain: true, sampleEvents: JSON.stringify(sample) });
+    out(`dryRunRule: evaluated=${dr.evaluated} matched=${dr.matched} sampleIdx=${JSON.stringify((dr.sample || []).map((x) => x.sampleIndex))} suppressed=${dr.suppressed} wouldNotify=${dr.wouldNotify} policy=${JSON.stringify(dr.policy)} context.kind=${dr.context?.kind}`);
+    const fin = await noDb(SELECT.from('mav.context.Findings'));
+    out(`Findings após dryRun: ${fin.length}`);
+  } catch (e) { out(`dryRunRule ERRO: ${e.code} ${e.message}`); }
+
+  await limpar();
+  process.exit(0);
+})().catch((e) => { console.error('FALHA B', e); process.exit(1); });

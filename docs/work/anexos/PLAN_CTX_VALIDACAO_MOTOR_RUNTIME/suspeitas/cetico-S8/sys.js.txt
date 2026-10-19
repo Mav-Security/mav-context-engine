@@ -1,0 +1,5 @@
+'use strict';
+const { contaTecnica } = require('C:/Users/Vinicius/OneDrive - MAV Soluções/Projetos GIT - MAV/mav-context-engine/srv/connectors/adapters/kit.js');
+for (const u of ['client/sb-cis-local_b4', 'sb-cis-local_b4', 'user/sap.default/admin@empresa.com', 'vinicius.asada@mavhub.com']) {
+  console.log(u, '->', contaTecnica(u));
+}

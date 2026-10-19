@@ -1,0 +1,119 @@
+'use strict';
+// Contraprova P2: dirige o LOOP REAL do worker (createLoop().tick()) sobre sqlite em memoria,
+// com o executor SCAN REAL registrado por registerAll(); so resolve/readers/classify/credito
+// sao trocados em scan.defaultDeps (o registry chama scan.executor(job, ctx) sem overrides).
+process.env.NODE_ENV = 'test';
+const fs = require('node:fs');
+const path = require('node:path');
+const say = (s) => fs.writeSync(1, s + '\n');
+const ROOT = 'C:/Users/Vinicius/OneDrive - MAV Soluções/Projetos GIT - MAV/mav-context-engine';
+const R = (p) => require(path.join(ROOT, p));
+const quiet = { info: () => {}, warn: (...a) => say('   [warn] ' + a.map(String).join(' ')), error: () => {}, debug: () => {} };
+const scanLog = { info: (...a) => { const m = a.map(String).join(' '); if (m.includes('[scan]')) say('   [log] ' + m); }, warn: (...a) => say('   [warn] ' + a.map(String).join(' ')), error: () => {} };
+
+(async () => {
+  const cds = require(path.join(ROOT, 'node_modules/@sap/cds'));
+  await cds.test(ROOT);
+  const db = await cds.connect.to('db');
+  const queue = R('srv/lib/job-queue.js');
+  const scan = R('srv/connectors/scan.js');
+  const { normalize } = R('srv/connectors/normalize.js');
+  R('srv/connectors/index.js').registerAll();
+  const { createLoop } = R('srv/worker/loop.js');
+  const { SELECT, INSERT } = cds.ql;
+  const SOURCES = 'mav.context.Sources';
+  const JOBS = 'mav.context.Jobs';
+
+  let windows = [];
+  let pagesToServe = 1;
+  function rec(i) {
+    return {
+      message_uuid: `u-${i}-${Math.random()}`, time: new Date(Date.now() - 60_000).toISOString(),
+      tenant: 't', org_id: 'o', space_id: 's', app_or_service_id: 'xsuaa', als_service_id: 'auditlog', format_version: '2.2',
+      user: `user-${i}`, category: 'audit.configuration',
+      message: JSON.stringify({ uuid: `u-${i}`, user: `user-${i}`, success: true, object: { type: 'users', id: { tableName: 'users', crudType: 'CREATE' } }, attributes: [{ name: 'operation', old: '', new: 'CREATE' }], status: 'END', category: 'audit.configuration', tenant: 't', customDetails: {} }),
+    };
+  }
+  Object.assign(scan.defaultDeps, {
+    resolve: async () => ({ connectorType: 'AUDITLOG', destination: { url: 'stub://' }, properties: {} }),
+    readers: { AUDITLOG: { readWindow: async ({ budget, onPage, windowFrom, windowTo }) => {
+      windows.push({ windowFrom, windowTo });
+      let total = 0;
+      for (let p = 0; p < pagesToServe; p++) { budget.consume(1); const items = [rec(p)]; total += items.length; await onPage({ items }); }
+      return { pages: pagesToServe, total, truncated: false };
+    } } },
+    normalize,
+    classify: async () => ({ scanned: 0, matched: 0, suppressed: 0 }),
+    degradeFactorFor: () => 1,
+  });
+
+  const loop = createLoop({
+    listTenants: async () => [{ tenantId: 't1', subdomain: 'sub', plan: 'STANDARD' }],
+    withTenant: (t, fn) => cds.tx((tx) => fn(tx)),
+    logger: scanLog,
+    config: { leaseSeconds: 60, backoffBaseSeconds: 30 },
+  });
+  const jobs = async (sid) => db.run(SELECT.from(JOBS).columns('ID', 'kind', 'status', 'scheduledAt', 'attempts', 'windowFrom', 'windowTo', 'lastError').where({ source_ID: sid }).orderBy('createdAt'));
+  const src = async (sid) => db.run(SELECT.one.from(SOURCES).columns('scanWatermarkTo', 'apiBudgetTokens').where({ ID: sid }));
+  const newSource = async (wmMinAgo) => {
+    const ID = cds.utils.uuid();
+    await db.run(INSERT.into(SOURCES).entries({ ID, destinationName: 'd-' + ID.slice(0, 4), scanEveryMinutes: 60, scanOverlapMinutes: 5, scanLookbackMinutes: 1440, apiBudgetTokens: 120, apiBudgetRefillAt: new Date(Date.now() + 3600_000).toISOString(), enabled: true, scanWatermarkTo: new Date(Date.now() - wmMinAgo * 60_000).toISOString() }));
+    return ID;
+  };
+
+  // ===== L: loop real, CURRENT_TIMESTAMP =====
+  say('== L: loop real (tick) + UPDATE ... CURRENT_TIMESTAMP ==');
+  const s1 = await newSource(20);
+  const wm1 = (await src(s1)).scanWatermarkTo;
+  await queue.enqueue(db, { kind: 'SCAN', source: s1, scheduledAt: Date.now() + 40 * 60_000 });
+  say('L0 tick antes do UPDATE: ' + JSON.stringify(await loop.tick()));
+  const u1 = await db.run(`UPDATE ${queue.TABLE} SET scheduledAt = CURRENT_TIMESTAMP WHERE status='QUEUED' AND kind='SCAN' AND source_ID=?`, [s1]);
+  say('L1 UPDATE -> ' + JSON.stringify(u1));
+  const tickAt = Date.now();
+  say('L2 tick depois: ' + JSON.stringify(await loop.tick()));
+  const j1 = await jobs(s1);
+  say('L3 jobs: ' + JSON.stringify(j1));
+  const s1after = await src(s1);
+  say('L4 fonte: ' + JSON.stringify(s1after) + ' | watermark antes=' + wm1);
+  say('L5 windowFrom esperado=' + new Date(new Date(wm1).getTime() - 5 * 60_000).toISOString() + ' visto=' + windows[0]?.windowFrom);
+  const next = j1.find((j) => j.status === 'QUEUED');
+  say('L6 proximo em min a partir do tick: ' + (next ? ((new Date(next.scheduledAt).getTime() - tickAt) / 60000).toFixed(2) : 'nenhum') + ' | QUEUED=' + j1.filter((j) => j.status === 'QUEUED').length);
+  say('L7 tick seguinte (nada vencido): ' + JSON.stringify(await loop.tick()));
+
+  // ===== O: ordem - job vencido mais antigo do mesmo tenant vem antes =====
+  say('== O: outro job ja vencido no tenant (ISO parametrizado) ==');
+  const s2 = await newSource(20);
+  await queue.enqueue(db, { kind: 'SCAN', source: s2, scheduledAt: Date.now() + 40 * 60_000 });
+  const other = await queue.enqueue(db, { kind: 'EXPORT', source: null, payload: null, scheduledAt: Date.now() - 120_000 });
+  const u2 = await db.run(`UPDATE ${queue.TABLE} SET scheduledAt = ? WHERE status='QUEUED' AND kind='SCAN' AND source_ID=?`, [new Date().toISOString(), s2]);
+  say('O1 UPDATE -> ' + JSON.stringify(u2));
+  windows = [];
+  const t1 = await loop.tick();
+  const oRow = await queue.getById(db, other.ID);
+  say('O2 tick 1: ' + JSON.stringify(t1) + ' | EXPORT ' + oRow.status + ' attempts=' + oRow.attempts + ' err=' + String(oRow.lastError).slice(0, 60) + ' | scan rodou? ' + (windows.length > 0));
+  const t2 = await loop.tick();
+  say('O3 tick 2: ' + JSON.stringify(t2) + ' | scan rodou? ' + (windows.length > 0) + ' | jobs s2=' + JSON.stringify((await jobs(s2)).map((j) => j.status)));
+
+  // ===== RUN: job RUNNING nao e antecipavel =====
+  say('== RUN: job ja RUNNING ==');
+  const s3 = await newSource(20);
+  await queue.enqueue(db, { kind: 'SCAN', source: s3, scheduledAt: Date.now() - 1000 });
+  const claimed = await cds.tx((tx) => queue.claim(tx, { owner: 'zumbi', kinds: ['SCAN'] }));
+  const u3 = await db.run(`UPDATE ${queue.TABLE} SET scheduledAt = CURRENT_TIMESTAMP WHERE status='QUEUED' AND kind='SCAN' AND source_ID=?`, [s3]);
+  say('RUN1 claimed=' + (claimed && claimed.ID) + ' UPDATE -> ' + JSON.stringify(u3));
+
+  // ===== DIS: fonte desabilitada com job antecipado =====
+  say('== DIS: fonte desabilitada ==');
+  const s4 = await newSource(20);
+  await db.run(cds.ql.UPDATE(SOURCES).set({ enabled: false }).where({ ID: s4 }));
+  await queue.enqueue(db, { kind: 'SCAN', source: s4, scheduledAt: Date.now() + 40 * 60_000 });
+  await db.run(`UPDATE ${queue.TABLE} SET scheduledAt = CURRENT_TIMESTAMP WHERE status='QUEUED' AND kind='SCAN' AND source_ID=?`, [s4]);
+  windows = [];
+  say('DIS1 tick: ' + JSON.stringify(await loop.tick()) + ' leu? ' + (windows.length > 0));
+  say('DIS2 jobs: ' + JSON.stringify((await jobs(s4)).map((j) => j.status)) + ' (cadeia acaba: no-op nao chama scheduleNext)');
+
+  // ===== sqlite: formato do CURRENT_TIMESTAMP vs ISO =====
+  const [fmt] = await db.run(`SELECT CURRENT_TIMESTAMP AS "ct"`);
+  say('FMT sqlite CURRENT_TIMESTAMP=' + JSON.stringify(fmt) + ' vs ISO=' + new Date().toISOString() + ' ; "2026-10-18 23:59:59" <= "2026-10-18T00:00:00Z" ? ' + ('2026-10-18 23:59:59' <= '2026-10-18T00:00:00Z'));
+  process.exit(0);
+})().catch((e) => { say('ERRO ' + (e.stack || e)); process.exit(1); });

@@ -1,0 +1,13 @@
+const repo = 'C:/Users/Vinicius/OneDrive - MAV Soluções/Projetos GIT - MAV/mav-context-engine';
+const cds = require(repo + '/node_modules/@sap/cds');
+(async () => {
+  const csn = await cds.load(repo + '/db/schema.cds');
+  const names = Object.keys(csn.definitions)
+    .filter((n) => csn.definitions[n].kind === 'entity' && !csn.definitions[n].query && !csn.definitions[n].projection)
+    .map((n) => n.replace(/\./g, '_').toUpperCase());
+  const alvo = names.filter((n) => /NOTIFICATIONTARGETS|RULEVERSIONS|NOTIFICATIONSETTINGS|CONTENTPACKS/.test(n));
+  console.log('tabelas casando:', alvo);
+  console.log('MAV_CONTEXT_NOTIFICATIONTARGETS existe?', names.includes('MAV_CONTEXT_NOTIFICATIONTARGETS'));
+  const e = csn.definitions['mav.context.MatrixNotificationTargets'];
+  console.log('colunas MatrixNotificationTargets:', Object.keys(e.elements));
+})().catch((e) => { console.error('ERRO', e.message); process.exit(1); });

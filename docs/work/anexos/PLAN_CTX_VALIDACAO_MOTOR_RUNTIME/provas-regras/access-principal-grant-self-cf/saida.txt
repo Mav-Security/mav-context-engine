@@ -1,0 +1,88 @@
+[adapters] - [adapters] composição: AUDITLOG, S4_EVENTS, CF_EVENTS (contrato 1)
+REGRA access-principal-grant-self-cf CRITICAL 15 true
+DEF {"when":{"all":[{"field":"category","op":"eq","value":"cf.audit"},{"field":"cfEventType","op":"regex","value":"^audit\\.user\\.(space|organization)_[a-z_]+_add$"},{"field":"isSystemUser","op":"eq","value":"false"},{"field":"actorGuid","op":"eq","valueField":"targetGuid"}]}}
+
+== 1. Casos da fixture para a regra ==
+fixture casa=false medido={"suite":false,"classif":false} origem="ACCESS/ACCESS_PRINCIPAL_GRANT_SELF/CF_EVENTS.md:67-76 (desachatado: ch..."
+   normalized: {"eventType":"cf.user.space_manager_add","category":"cf.audit","cfEventType":"audit.user.space_manager_add","actorId":"vinicius.asada@mavhub.com","actorGuid":"2509d0f6-ce9b-4de2-8fb2-b3150acdcfea","actorName":"vinicius.asada@mavhub.com","targetGuid":"c365c302-030b-4c90-890f-97c97dce9077","targetName":"viniciuslfta@gmail.com","isSystemUser":"false"}
+fixture casa=true medido={"suite":true,"classif":true} origem="cópia adaptada do positivo da concessão — 1 diferença semântica: o MES..."
+   normalized: {"eventType":"cf.user.space_manager_add","category":"cf.audit","cfEventType":"audit.user.space_manager_add","actorId":"vinicius.asada@mavhub.com","actorGuid":"2509d0f6-ce9f-4a30-8f2e-7b1a0c5d4e63","actorType":"user","actorName":"vinicius.asada@mavhub.com","targetGuid":"2509d0f6-ce9f-4a30-8f2e-7b1a0c5d4e63","targetType":"user","targetName":"viniciuslfta@gmail.com","spaceGuid":"1d12c636-1f98-492c-8162-3a2fb06d9c1e","orgGuid":"20688f6b-a85a-459c-9dcb-c384c169df13","cfData":"{\"request\":{\"type\":\"space_manager\"}}","isSystemUser":"false"}
+registro REAL de papel (sem guid) -> grant-self-cf: {"suite":false,"classif":false} actorGuid= undefined targetGuid= undefined
+
+== 2. CF-GS-P1 / C1 / N1 ==
+OK   P1 space_auditor_add self: esperado=true medido={"suite":true,"classif":true}
+     eventType=cf.user.space_auditor_add cfEventType=audit.user.space_auditor_add actorGuid=2509d0f6-ce9f-4a30-8f2e-7b1a0c5d4e63 targetGuid=2509d0f6-ce9f-4a30-8f2e-7b1a0c5d4e63 actorType=user targetType=user isSystemUser=false spaceGuid=aaaaaaaa-0000-4000-8000-00000000mce1 orgGuid=abc7a55d-7708-48b5-b1d1-4d8d9435cbce
+     co-disparo na matriz (todas as CF das 4 areas): ["identity/access-principal-grant-self-cf:CRITICAL"]
+OK   C1 space_supporter_add self: esperado=true medido={"suite":true,"classif":true}
+     eventType=cf.user.space_supporter_add cfEventType=audit.user.space_supporter_add actorGuid=2509d0f6-ce9f-4a30-8f2e-7b1a0c5d4e63 targetGuid=2509d0f6-ce9f-4a30-8f2e-7b1a0c5d4e63 actorType=user targetType=user isSystemUser=false spaceGuid=aaaaaaaa-0000-4000-8000-00000000mce1 orgGuid=abc7a55d-7708-48b5-b1d1-4d8d9435cbce
+     co-disparo na matriz (todas as CF das 4 areas): ["identity/access-principal-grant-cf-developer-supporter:MEDIUM","identity/access-principal-grant-self-cf:CRITICAL"]
+OK   N1 space_auditor_remove self: esperado=false medido={"suite":false,"classif":false}
+     eventType=cf.user.space_auditor_remove cfEventType=audit.user.space_auditor_remove actorGuid=2509d0f6-ce9f-4a30-8f2e-7b1a0c5d4e63 targetGuid=2509d0f6-ce9f-4a30-8f2e-7b1a0c5d4e63 actorType=user targetType=user isSystemUser=false spaceGuid=aaaaaaaa-0000-4000-8000-00000000mce1 orgGuid=abc7a55d-7708-48b5-b1d1-4d8d9435cbce
+     co-disparo na matriz (todas as CF das 4 areas): ["identity/mass-role-revoke-cf(material):MEDIUM","identity/access-principal-revoke-self-cf:CRITICAL"]
+OK   N1 space_supporter_remove self: esperado=false medido={"suite":false,"classif":false}
+     eventType=cf.user.space_supporter_remove cfEventType=audit.user.space_supporter_remove actorGuid=2509d0f6-ce9f-4a30-8f2e-7b1a0c5d4e63 targetGuid=2509d0f6-ce9f-4a30-8f2e-7b1a0c5d4e63 actorType=user targetType=user isSystemUser=false spaceGuid=aaaaaaaa-0000-4000-8000-00000000mce1 orgGuid=abc7a55d-7708-48b5-b1d1-4d8d9435cbce
+     co-disparo na matriz (todas as CF das 4 areas): ["identity/mass-role-revoke-cf(material):MEDIUM","identity/access-principal-revoke-cf-developer-supporter:MEDIUM","identity/access-principal-revoke-self-cf:CRITICAL"]
+OK   G2 create-space: space_manager_add self: esperado=true medido={"suite":true,"classif":true}
+     eventType=cf.user.space_manager_add cfEventType=audit.user.space_manager_add actorGuid=2509d0f6-ce9f-4a30-8f2e-7b1a0c5d4e63 targetGuid=2509d0f6-ce9f-4a30-8f2e-7b1a0c5d4e63 actorType=user targetType=user isSystemUser=false spaceGuid=aaaaaaaa-0000-4000-8000-00000000mce1 orgGuid=abc7a55d-7708-48b5-b1d1-4d8d9435cbce
+     co-disparo na matriz (todas as CF das 4 areas): ["identity/access-principal-grant-cf-space-manager:HIGH","identity/access-principal-grant-self-cf:CRITICAL"]
+OK   G2 create-space: space_developer_add self: esperado=true medido={"suite":true,"classif":true}
+     eventType=cf.user.space_developer_add cfEventType=audit.user.space_developer_add actorGuid=2509d0f6-ce9f-4a30-8f2e-7b1a0c5d4e63 targetGuid=2509d0f6-ce9f-4a30-8f2e-7b1a0c5d4e63 actorType=user targetType=user isSystemUser=false spaceGuid=aaaaaaaa-0000-4000-8000-00000000mce1 orgGuid=abc7a55d-7708-48b5-b1d1-4d8d9435cbce
+     co-disparo na matriz (todas as CF das 4 areas): ["identity/access-principal-grant-cf-developer-supporter:MEDIUM","identity/access-principal-grant-self-cf:CRITICAL"]
+
+== 3. CF-GS-X1 (mutacoes de 1 campo sobre o normalized de P1) ==
+OK   X1 original: esperado=true medido={"suite":true,"classif":true} explain.result=true folhas_falsas=[]
+OK   X1 targetGuid outro: esperado=false medido={"suite":false,"classif":false} explain.result=false folhas_falsas=["actorGuid=targetGuid(present=true,vfPresent=true)"]
+OK   X1 sem targetGuid: esperado=false medido={"suite":false,"classif":false} explain.result=false folhas_falsas=["actorGuid=targetGuid(present=true,vfPresent=false)"]
+OK   X1 isSystemUser true: esperado=false medido={"suite":false,"classif":false} explain.result=false folhas_falsas=["isSystemUser(present=true)"]
+OK   X1 cfEventType organization_user_add: esperado=true medido={"suite":true,"classif":true} explain.result=true folhas_falsas=[]
+X1 matched=2 (esperado 2)
+
+== 3b. Bordas extras (ceticismo) ==
+OK   actor sem guid, target com guid: esperado=false medido={"suite":false,"classif":false}
+     eventType=cf.user.space_auditor_add cfEventType=audit.user.space_auditor_add actorGuid=undefined targetGuid=2509d0f6-ce9f-4a30-8f2e-7b1a0c5d4e63 actorType=user targetType=user isSystemUser=false spaceGuid=aaaaaaaa-0000-4000-8000-00000000mce1 orgGuid=abc7a55d-7708-48b5-b1d1-4d8d9435cbce
+     co-disparo na matriz (todas as CF das 4 areas): []
+OK   ambos sem guid (forma dos registros reais da fixture): esperado=false medido={"suite":false,"classif":false}
+     eventType=cf.user.space_auditor_add cfEventType=audit.user.space_auditor_add actorGuid=undefined targetGuid=undefined actorType=user targetType=user isSystemUser=false spaceGuid=aaaaaaaa-0000-4000-8000-00000000mce1 orgGuid=abc7a55d-7708-48b5-b1d1-4d8d9435cbce
+     co-disparo na matriz (todas as CF das 4 areas): []
+OK   actor.type ausente: esperado=true medido={"suite":true,"classif":true}
+     eventType=cf.user.space_auditor_add cfEventType=audit.user.space_auditor_add actorGuid=2509d0f6-ce9f-4a30-8f2e-7b1a0c5d4e63 targetGuid=2509d0f6-ce9f-4a30-8f2e-7b1a0c5d4e63 actorType=undefined targetType=user isSystemUser=false spaceGuid=aaaaaaaa-0000-4000-8000-00000000mce1 orgGuid=abc7a55d-7708-48b5-b1d1-4d8d9435cbce
+     co-disparo na matriz (todas as CF das 4 areas): ["identity/access-principal-grant-self-cf:CRITICAL"]
+OK   actor nome tecnico viniciuslfta@gmail.com: esperado=true medido={"suite":true,"classif":true}
+     eventType=cf.user.space_auditor_add cfEventType=audit.user.space_auditor_add actorGuid=2509d0f6-ce9f-4a30-8f2e-7b1a0c5d4e63 targetGuid=2509d0f6-ce9f-4a30-8f2e-7b1a0c5d4e63 actorType=user targetType=user isSystemUser=false spaceGuid=aaaaaaaa-0000-4000-8000-00000000mce1 orgGuid=abc7a55d-7708-48b5-b1d1-4d8d9435cbce
+     co-disparo na matriz (todas as CF das 4 areas): ["identity/access-principal-grant-self-cf:CRITICAL"]
+OK   actor provisioned_user_operations: esperado=false medido={"suite":false,"classif":false}
+     eventType=cf.user.space_auditor_add cfEventType=audit.user.space_auditor_add actorGuid=2509d0f6-ce9f-4a30-8f2e-7b1a0c5d4e63 targetGuid=2509d0f6-ce9f-4a30-8f2e-7b1a0c5d4e63 actorType=user targetType=user isSystemUser=true spaceGuid=aaaaaaaa-0000-4000-8000-00000000mce1 orgGuid=abc7a55d-7708-48b5-b1d1-4d8d9435cbce
+     co-disparo na matriz (todas as CF das 4 areas): []
+OK   actor.name = guid puro: esperado=false medido={"suite":false,"classif":false}
+     eventType=cf.user.space_auditor_add cfEventType=audit.user.space_auditor_add actorGuid=2509d0f6-ce9f-4a30-8f2e-7b1a0c5d4e63 targetGuid=2509d0f6-ce9f-4a30-8f2e-7b1a0c5d4e63 actorType=user targetType=user isSystemUser=true spaceGuid=aaaaaaaa-0000-4000-8000-00000000mce1 orgGuid=abc7a55d-7708-48b5-b1d1-4d8d9435cbce
+     co-disparo na matriz (todas as CF das 4 areas): []
+OK   GUID maiusculo de um lado: esperado=false medido={"suite":false,"classif":false}
+     eventType=cf.user.space_auditor_add cfEventType=audit.user.space_auditor_add actorGuid=2509d0f6-ce9f-4a30-8f2e-7b1a0c5d4e63 targetGuid=2509D0F6-CE9F-4A30-8F2E-7B1A0C5D4E63 actorType=user targetType=user isSystemUser=false spaceGuid=aaaaaaaa-0000-4000-8000-00000000mce1 orgGuid=abc7a55d-7708-48b5-b1d1-4d8d9435cbce
+     co-disparo na matriz (todas as CF das 4 areas): []
+OK   organization_manager_add self: esperado=true medido={"suite":true,"classif":true}
+     eventType=cf.user.organization_manager_add cfEventType=audit.user.organization_manager_add actorGuid=2509d0f6-ce9f-4a30-8f2e-7b1a0c5d4e63 targetGuid=2509d0f6-ce9f-4a30-8f2e-7b1a0c5d4e63 actorType=user targetType=user isSystemUser=false spaceGuid=aaaaaaaa-0000-4000-8000-00000000mce1 orgGuid=abc7a55d-7708-48b5-b1d1-4d8d9435cbce
+     co-disparo na matriz (todas as CF das 4 areas): ["identity/access-principal-grant-self-cf:CRITICAL"]
+OK   space_auditor_add com sufixo (_add_x): esperado=false medido={"suite":false,"classif":false}
+     eventType=cf.user.space_auditor_add_x cfEventType=audit.user.space_auditor_add_x actorGuid=2509d0f6-ce9f-4a30-8f2e-7b1a0c5d4e63 targetGuid=2509d0f6-ce9f-4a30-8f2e-7b1a0c5d4e63 actorType=user targetType=user isSystemUser=false spaceGuid=aaaaaaaa-0000-4000-8000-00000000mce1 orgGuid=abc7a55d-7708-48b5-b1d1-4d8d9435cbce
+     co-disparo na matriz (todas as CF das 4 areas): []
+OK   audit.space.create (create-space em si): esperado=false medido={"suite":false,"classif":false}
+     eventType=cf.space.create cfEventType=audit.space.create actorGuid=2509d0f6-ce9f-4a30-8f2e-7b1a0c5d4e63 targetGuid=aaaaaaaa-0000-4000-8000-00000000mce1 actorType=user targetType=space isSystemUser=false spaceGuid=aaaaaaaa-0000-4000-8000-00000000mce1 orgGuid=abc7a55d-7708-48b5-b1d1-4d8d9435cbce
+     co-disparo na matriz (todas as CF das 4 areas): []
+
+== 4. Cooldown (SuppressionLedger real) — C1, O1 e a fronteira CF1->CF2 ==
+C1 mesma execucao, cooldown 15: NEW + SUPPRESSED
+C1 execucoes a 16 min, cooldown 15: NEW + NEW
+O1 cooldown 0 (v2), 2 eventos mesma execucao, ledger limpo: NEW + NEW
+O1 cooldown 0, mas CF2 a 10 min de P1 (ledger herdado da CF1: until=P1+15): SUPPRESSED + SUPPRESSED
+effectiveCooldownMinutes override 0 = 0
+effectivePolicy override: {"criticality":"HIGH","criticalitySource":"override","notify":true,"notifySource":"rule","cooldownMinutes":0,"cooldownMinutesSource":"override","suppressionKeyFields":[],"suppressionKeyFieldsSource":"default"}
+effectivePolicy sem override: {"criticality":"CRITICAL","criticalitySource":"rule","notify":true,"notifySource":"rule","cooldownMinutes":15,"cooldownMinutesSource":"rule","suppressionKeyFields":[],"suppressionKeyFieldsSource":"default"}
+
+== 5. CF-GS-X2 — mass-role-revoke-cf pelo caminho do dryRunRule (simularAgregacao replicado com as funcoes reais) ==
+OK   X2 (a) 3x mesmo targetGuid: esperado=0 matched=0
+OK   X2 (b) 3 distintos: esperado=1 matched=1
+OK   X2 (c) 2 distintos + 1 sem targetGuid: esperado=0 matched=0
+OK   X2 (d) 3 distintos cruzando hh:05: esperado=0 matched=0
+OK   X2 (b0) 3 distintos SEM occurredAt na amostra (cai em Date.now()+i): esperado=1 matched=1
+normalized persistido traz occurredAt? false
+N1 _remove casa o when de mass-role-revoke-cf? true | grant-self-cf? false

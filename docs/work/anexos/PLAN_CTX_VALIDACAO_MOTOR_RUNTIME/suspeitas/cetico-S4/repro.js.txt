@@ -1,0 +1,32 @@
+'use strict';
+const path = require('path');
+const net = require('net');
+const R = 'C:/Users/Vinicius/OneDrive - MAV Soluções/Projetos GIT - MAV/mav-context-engine';
+const { sendMail } = require(path.join(R, 'node_modules/@sap-cloud-sdk/mail-client'));
+const { verdictOf } = require(path.join(R, 'srv/lib/notify/mail-channel.js'));
+
+function dest(port) {
+  return {
+    type: 'MAIL', name: 'PROBE',
+    originalProperties: { 'mail.smtp.host': '127.0.0.1', 'mail.smtp.port': String(port), 'mail.user': 'u', 'mail.password': 'p' },
+  };
+}
+const mail = [{ from: 'no-reply@mavhub.com', to: 'a@b.com', subject: 's', text: 't' }];
+
+(async () => {
+  // Caso 1: ECONNREFUSED (porta fechada)
+  let t0 = Date.now();
+  let raw, threw = null;
+  try { raw = await sendMail(dest(1), mail, { sdkOptions: { timeout: 1000 } }); } catch (e) { threw = e.message; }
+  console.log('CASO1 ECONNREFUSED threw=', threw, 'raw=', JSON.stringify(raw), 'verdict=', JSON.stringify(raw && verdictOf(raw)), 'ms=', Date.now() - t0);
+
+  // Caso 2: servidor mudo (aceita TCP, nunca manda greeting) — mede se sdkOptions.timeout=1000 age
+  const srv = net.createServer(() => {}).listen(0);
+  await new Promise((r) => srv.once('listening', r));
+  const port = srv.address().port;
+  t0 = Date.now(); raw = undefined; threw = null;
+  try { raw = await sendMail(dest(port), mail, { sdkOptions: { timeout: 1000 } }); } catch (e) { threw = e.message; }
+  console.log('CASO2 servidor mudo threw=', threw, 'raw=', JSON.stringify(raw), 'verdict=', JSON.stringify(raw && verdictOf(raw)), 'ms=', Date.now() - t0);
+  srv.close();
+  process.exit(0);
+})();

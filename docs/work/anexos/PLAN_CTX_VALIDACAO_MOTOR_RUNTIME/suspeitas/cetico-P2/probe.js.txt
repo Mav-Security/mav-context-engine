@@ -1,0 +1,98 @@
+'use strict';
+process.env.NODE_ENV = 'test';
+const fs = require('node:fs');
+const path = require('node:path');
+const say = (s) => fs.writeSync(2, s + '\n');
+const ROOT = 'C:/Users/Vinicius/OneDrive - MAV Soluções/Projetos GIT - MAV/mav-context-engine';
+const R = (p) => require(path.join(ROOT, p));
+const silent = { info: () => {}, warn: () => {}, error: () => {} };
+const logs = { info: (m) => say('   [log] ' + m), warn: (m) => say('   [warn] ' + m), error: () => {} };
+
+(async () => {
+  const cds = require(path.join(ROOT, 'node_modules/@sap/cds'));
+  await cds.test(ROOT);
+  const queue = R('srv/lib/job-queue.js');
+  const scan = R('srv/connectors/scan.js');
+  const { normalize } = R('srv/connectors/normalize.js');
+  const db = await cds.connect.to('db');
+  const { SELECT, INSERT, DELETE } = cds.ql;
+  const SOURCES = 'mav.context.Sources';
+  const JOBS = 'mav.context.Jobs';
+
+  function rawRecord(i) {
+    return {
+      message_uuid: `uuid-${i}`, time: new Date(Date.now() - 60_000).toISOString(),
+      tenant: 't', org_id: 'o', space_id: 's', app_or_service_id: 'xsuaa', als_service_id: 'auditlog', format_version: '2.2',
+      user: `user-${i}`, category: 'audit.configuration',
+      message: JSON.stringify({ uuid: `uuid-${i}`, user: `user-${i}`, success: true, object: { type: 'users', id: { tableName: 'users', crudType: 'CREATE' } }, attributes: [{ name: 'operation', old: '', new: 'CREATE' }], status: 'END', category: 'audit.configuration', tenant: 't', customDetails: {} }),
+    };
+  }
+  let seenWindow = null;
+  const deps = (pages, tokens) => ({
+    resolve: async () => ({ connectorType: 'AUDITLOG', destination: { url: 'stub://' }, properties: {} }),
+    readers: { AUDITLOG: { readWindow: async ({ budget, onPage, windowFrom, windowTo }) => {
+      seenWindow = { windowFrom, windowTo };
+      let total = 0, i = 0;
+      for (const items of pages) { i++; budget.consume(1); total += items.length; await onPage({ items }); }
+      return { pages: i, total, truncated: false };
+    } } },
+    normalize,
+    enqueue: (d, j) => queue.enqueue(d, j),
+    classify: async () => ({ scanned: 0, matched: 0, suppressed: 0 }),
+    degradeFactorFor: () => 1,
+  });
+
+  const live = async (sid) => db.run(SELECT.from(JOBS).columns('ID', 'status', 'scheduledAt', 'attempts', 'lastError').where({ kind: 'SCAN', source_ID: sid }));
+
+  // ── Cenário A: caminho feliz ──
+  const sid = cds.utils.uuid();
+  const wm = new Date(Date.now() - 20 * 60_000).toISOString();
+  await db.run(INSERT.into(SOURCES).entries({ ID: sid, destinationName: 'd1', scanEveryMinutes: 60, scanOverlapMinutes: 5, scanLookbackMinutes: 1440, apiBudgetTokens: 120, apiBudgetRefillAt: new Date(Date.now() + 3600_000).toISOString(), enabled: true, scanWatermarkTo: wm }));
+  await queue.enqueue(db, { kind: 'SCAN', source: sid, scheduledAt: Date.now() + 40 * 60_000 });
+  say('A0 job futuro: ' + JSON.stringify(await live(sid)));
+  say('A1 claim antes do UPDATE: ' + JSON.stringify(await queue.claim(db, { owner: 'w1', logger: silent })));
+  const upd = await db.run(`UPDATE ${queue.TABLE} SET scheduledAt = CURRENT_TIMESTAMP WHERE status='QUEUED' AND kind='SCAN' AND source_ID=?`, [sid]);
+  say('A2 UPDATE CURRENT_TIMESTAMP -> ' + JSON.stringify(upd) + ' | linha: ' + JSON.stringify(await live(sid)));
+  const job = await queue.claim(db, { owner: 'w1', logger: silent });
+  say('A3 claim depois: ' + (job ? `ID=${job.ID} attempts=${job.attempts}` : 'null'));
+  const t0 = Date.now();
+  await scan.executor(job, { db, tenant: 't1', logger: logs }, deps([[rawRecord(1), rawRecord(2)]]));
+  say('A4 janela vista pelo leitor: ' + JSON.stringify(seenWindow) + ' esperado from=' + new Date(new Date(wm).getTime() - 5 * 60_000).toISOString());
+  const src = await db.run(SELECT.one.from(SOURCES).columns('scanWatermarkTo', 'apiBudgetTokens', 'connectorType').where({ ID: sid }));
+  say('A5 fonte depois: ' + JSON.stringify(src));
+  await queue.complete(db, { ID: job.ID, owner: 'w1', logger: silent });
+  const jobsA = await live(sid);
+  say('A6 jobs da fonte: ' + JSON.stringify(jobsA));
+  const next = jobsA.find((j) => j.status === 'QUEUED');
+  say('A7 delta do próximo (min): ' + ((new Date(next.scheduledAt).getTime() - t0) / 60000).toFixed(2));
+
+  // ── Cenário B: dois QUEUED na mesma fonte (corrida check-then-insert) ──
+  const sidB = cds.utils.uuid();
+  await db.run(INSERT.into(SOURCES).entries({ ID: sidB, destinationName: 'd2', scanEveryMinutes: 60, scanOverlapMinutes: 5, scanLookbackMinutes: 1440, apiBudgetTokens: 120, apiBudgetRefillAt: new Date(Date.now() + 3600_000).toISOString(), enabled: true, scanWatermarkTo: wm }));
+  await queue.enqueue(db, { kind: 'SCAN', source: sidB, scheduledAt: Date.now() + 40 * 60_000 });
+  await queue.enqueue(db, { kind: 'SCAN', source: sidB, scheduledAt: Date.now() + 50 * 60_000 });
+  const updB = await db.run(`UPDATE ${queue.TABLE} SET scheduledAt = CURRENT_TIMESTAMP WHERE status='QUEUED' AND kind='SCAN' AND source_ID=?`, [sidB]);
+  say('B1 UPDATE com 2 QUEUED -> ' + JSON.stringify(updB));
+  const j1 = await queue.claim(db, { owner: 'w1', logger: silent });
+  const j2 = await queue.claim(db, { owner: 'w2', logger: silent });
+  say('B2 dois claims simultâneos: ' + Boolean(j1) + ' ' + Boolean(j2) + ' (mesma fonte: ' + (j1?.source === sidB && j2?.source === sidB) + ')');
+
+  // ── Cenário C: job em retry por orçamento esgotado ──
+  const sidC = cds.utils.uuid();
+  await db.run(INSERT.into(SOURCES).entries({ ID: sidC, destinationName: 'd3', scanEveryMinutes: 60, scanOverlapMinutes: 5, scanLookbackMinutes: 1440, apiBudgetTokens: 0, apiBudgetRefillAt: new Date(Date.now() + 3600_000).toISOString(), enabled: true, scanWatermarkTo: wm }));
+  await queue.enqueue(db, { kind: 'SCAN', source: sidC, scheduledAt: Date.now() + 40 * 60_000 });
+  await db.run(`UPDATE ${queue.TABLE} SET scheduledAt = CURRENT_TIMESTAMP WHERE status='QUEUED' AND kind='SCAN' AND source_ID=?`, [sidC]);
+  // drena B e A antes
+  let jc;
+  for (let k = 0; k < 5; k++) { const x = await queue.claim(db, { owner: 'w3', logger: silent }); if (x && x.source === sidC) { jc = x; break; } }
+  try { await scan.executor(jc, { db, tenant: 't1', logger: silent }, deps([[rawRecord(9)]])); say('C1 executou sem erro (inesperado)'); }
+  catch (e) {
+    say('C1 executor lançou: ' + e.message);
+    const r = await queue.fail(db, { ID: jc.ID, owner: 'w3', error: e, attempts: jc.attempts, maxAttempts: jc.maxAttempts, logger: silent });
+    say('C2 fail -> ' + JSON.stringify(r));
+  }
+  const srcC = await db.run(SELECT.one.from(SOURCES).columns('scanWatermarkTo').where({ ID: sidC }));
+  say('C3 watermark intacto: ' + (srcC.scanWatermarkTo === wm || new Date(srcC.scanWatermarkTo).toISOString() === wm));
+  say('C4 jobs C: ' + JSON.stringify(await live(sidC)));
+  process.exit(0);
+})().catch((e) => { say('ERRO ' + e.stack); process.exit(1); });

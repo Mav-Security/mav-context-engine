@@ -1,0 +1,18 @@
+xs_rolecollection CREATE -> eventType=rolecollection.created objectTypeNorm=xsrolecollection | regras: btp-auditlog-identity:access-group-create
+xs_rolecollection UPDATE -> eventType=rolecollection.updated objectTypeNorm=xsrolecollection | regras: btp-auditlog-identity:access-group-update
+xs_rolecollection DELETE -> eventType=rolecollection.deleted objectTypeNorm=xsrolecollection | regras: btp-auditlog-identity:access-group-delete
+xsrolecollection CREATE -> eventType=rolecollection.created objectTypeNorm=xsrolecollection | regras: btp-auditlog-identity:access-group-create
+xsrolecollection UPDATE -> eventType=rolecollection.updated objectTypeNorm=xsrolecollection | regras: btp-auditlog-identity:access-group-update
+xsrolecollection DELETE -> eventType=rolecollection.deleted objectTypeNorm=xsrolecollection | regras: btp-auditlog-identity:access-group-delete
+xsrolecollections CREATE -> eventType=rolecollection.created objectTypeNorm=xsrolecollections | regras: (nenhuma)
+xsrolecollections UPDATE -> eventType=rolecollection.updated objectTypeNorm=xsrolecollections | regras: (nenhuma)
+xsrolecollections DELETE -> eventType=rolecollection.deleted objectTypeNorm=xsrolecollections | regras: (nenhuma)
+xs_rolecollections CREATE -> eventType=rolecollection.created objectTypeNorm=xsrolecollections | regras: (nenhuma)
+xs_rolecollections UPDATE -> eventType=rolecollection.updated objectTypeNorm=xsrolecollections | regras: (nenhuma)
+xs_rolecollections DELETE -> eventType=rolecollection.deleted objectTypeNorm=xsrolecollections | regras: (nenhuma)
+xsrolecollection2role CREATE -> eventType=rolecollection.created objectTypeNorm=xsrolecollection2role | regras: btp-auditlog-identity:access-group-role-add
+xsrolecollection2role UPDATE -> eventType=rolecollection.updated objectTypeNorm=xsrolecollection2role | regras: (nenhuma)
+xsrolecollection2role DELETE -> eventType=rolecollection.deleted objectTypeNorm=xsrolecollection2role | regras: btp-auditlog-identity:access-group-role-remove
+xs_rolecollection2user CREATE -> eventType=rolecollection.created objectTypeNorm=xsrolecollection2user | regras: btp-auditlog-identity:access-principal-grant
+xs_rolecollection2user UPDATE -> eventType=rolecollection.updated objectTypeNorm=xsrolecollection2user | regras: (nenhuma)
+xs_rolecollection2user DELETE -> eventType=rolecollection.deleted objectTypeNorm=xsrolecollection2user | regras: btp-auditlog-identity:mass-role-revoke, btp-auditlog-identity:access-principal-revoke

@@ -1,0 +1,41 @@
+// Mede: cds.serve('MainService').from(cds.model) com e sem .with(impl)
+// APP_HOME = replica do droplet (gen/srv) ou raiz do projeto.
+// Modos via env: WITH=1 (passa .with), SET_ROOT=1 (cds.root = APP), LOAD=csnreq (model via require csn.json)
+const path = require('node:path');
+const APP = process.env.APP_HOME;
+const cds = require(path.join(APP, 'node_modules/@sap/cds'));
+if (process.env.SET_ROOT) cds.root = APP;
+const out = (...a) => process.stdout.write(a.join(' ') + '\n');
+
+(async () => {
+  out('cds.version', cds.version, '| cwd', process.cwd(), '| cds.root', cds.root);
+  if (process.env.LOAD === 'csnreq') {
+    cds.model = cds.linked(cds.compile.for.nodejs(require(path.join(APP, 'srv/csn.json'))));
+  } else {
+    cds.model = await cds.load(path.join(APP, 'srv'));
+    cds.model = cds.compile.for.nodejs(cds.model);
+  }
+  const def = cds.model.definitions.MainService;
+  out('@source', def['@source'], '| $location', JSON.stringify(def.$location));
+
+  let b = cds.serve('MainService').from(cds.model);
+  if (process.env.WITH) b = b.with(path.join(APP, 'srv/service.js'));
+  let main;
+  try { main = await b; } catch (e) { out('SERVE ERRO', e.message); process.exit(2); }
+
+  const impl = main.options.impl;
+  out('impl tipo', typeof impl, '| impl._source', impl && impl._source);
+  const h = main.handlers;
+  out('handlers before/on/after', h.before.length, h.on.length, h.after.length);
+  const onNames = h.on.map((x) => x.on).filter(Boolean);
+  out('tem on checkArchiveDestination?', onNames.includes('checkArchiveDestination'));
+
+  try {
+    const r = await main.tx({ tenant: 't1', user: new cds.User.Privileged() },
+      (tx) => tx.send('checkArchiveDestination', { destinationName: '' }));
+    out('RESULTADO send: SEM ERRO', JSON.stringify(r));
+  } catch (e) {
+    out('RESULTADO send: ERRO code=' + (e.code ?? '') + ' status=' + (e.status ?? e.statusCode ?? '') + ' msg=' + e.message);
+  }
+  process.exit(0);
+})().catch((e) => { out('FALHA GERAL', e.stack); process.exit(3); });

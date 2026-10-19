@@ -1,0 +1,15 @@
+const path = require('path');
+const R = 'C:/Users/Vinicius/OneDrive - MAV Soluções/Projetos GIT - MAV/mav-context-engine';
+const cds = require(path.join(R, 'node_modules/@sap/cds'));
+(async () => {
+  const csn = await cds.load(path.join(R, 'db/schema.cds'));
+  const out = cds.compile.to.hdbtable ? cds.compile.to.hdbtable(csn) : cds.compile.to.hana(csn);
+  const names = [];
+  for (const [src, meta] of out) names.push(meta.file || meta.name);
+  const notif = names.filter(n => /notificationtarget/i.test(n));
+  console.log('artefatos HANA com notificationtarget:', notif);
+  console.log('mav.context.NotificationTargets.hdbtable presente?', names.includes('mav.context.NotificationTargets.hdbtable'));
+  for (const [src, meta] of out) {
+    if ((meta.file || meta.name) === 'mav.context.MatrixNotificationTargets.hdbtable') console.log(src);
+  }
+})().catch(e => { console.error('ERRO', e.message); process.exit(1); });

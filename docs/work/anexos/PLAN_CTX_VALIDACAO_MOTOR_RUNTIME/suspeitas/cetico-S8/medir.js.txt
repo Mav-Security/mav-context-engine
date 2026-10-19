@@ -1,0 +1,31 @@
+'use strict';
+const path = require('path');
+const fs = require('fs');
+const ROOT = 'C:/Users/Vinicius/OneDrive - MAV Soluções/Projetos GIT - MAV/mav-context-engine';
+const { map } = require(path.join(ROOT, 'srv/connectors/adapters/AUDITLOG/normalize.js'));
+const { compile } = require(path.join(ROOT, 'srv/lib/rule-evaluator.js'));
+
+const packs = fs.readdirSync(path.join(ROOT, 'srv/packs')).filter((f) => f.endsWith('.json'));
+const rules = [];
+for (const f of packs) {
+  const p = JSON.parse(fs.readFileSync(path.join(ROOT, 'srv/packs', f), 'utf8'));
+  for (const r of (p.rules || [])) {
+    if (r.connectorType !== 'AUDITLOG') continue;
+    if (!JSON.stringify(r.definition).includes('rolecollection')) continue;
+    rules.push({ pack: f, key: r.ruleKey, pred: compile(r.definition) });
+  }
+}
+const tipos = ['xs_rolecollection', 'xsrolecollection', 'xsrolecollections', 'xs_rolecollections', 'xsrolecollection2role', 'xs_rolecollection2user'];
+for (const t of tipos) {
+  for (const crud of ['CREATE', 'UPDATE', 'DELETE']) {
+    const raw = {
+      time: '2026-04-15T20:10:00.000Z', category: 'audit.configuration',
+      user: 'user/sap.default/admin@empresa.com',
+      message: JSON.stringify({ object: { type: t, id: { crudType: crud, rolecollection_name: 'X' } }, success: true }),
+    };
+    const row = map(raw);
+    const n = JSON.parse(row.normalized);
+    const hits = rules.filter((r) => r.pred.test(n)).map((r) => `${r.pack.replace('.v1.json', '')}:${r.key}`);
+    console.log(`${t} ${crud} -> eventType=${n.eventType} objectTypeNorm=${n.objectTypeNorm} | regras: ${hits.join(', ') || '(nenhuma)'}`);
+  }
+}

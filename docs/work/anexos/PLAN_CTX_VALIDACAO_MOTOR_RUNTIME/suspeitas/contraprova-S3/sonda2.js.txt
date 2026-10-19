@@ -1,0 +1,86 @@
+'use strict';
+// Contraprova S3 — caminho diferente do 1o cetico: sem createLoop; executor
+// chamado SEM overrides (defaultDeps reais), canal trocado no proprio objeto
+// CHANNELS do registry; transacao aberta com cds.tx(fn) como srv/worker/index.js:90.
+process.env.NODE_ENV = 'test';
+const fs = require('node:fs');
+const say = (s) => fs.writeSync(1, s + '\n');
+const ROOT = 'C:/Users/Vinicius/OneDrive - MAV Soluções/Projetos GIT - MAV/mav-context-engine';
+process.chdir(ROOT);
+const cds = require(ROOT + '/node_modules/@sap/cds');
+const queue = require(ROOT + '/srv/lib/job-queue.js');
+const digest = require(ROOT + '/srv/lib/notify/digest.js');
+const { CHANNELS } = require(ROOT + '/srv/lib/notify/channels.js');
+const { verdictOf } = require(ROOT + '/srv/lib/notify/mail-channel.js');
+
+const silent = { info: () => {}, warn: () => {}, error: () => {} };
+const RAW_550 = [{ response: '550 5.7.1 Sending from domain  is not allowed' }];
+const RAW_OK = [{ accepted: ['x@y'], rejected: [], response: '250 2.0.0 Ok: queued as abc',
+  messageId: '<a0c21c0a-71b0-34b9-dd40-d35383198b3c@mavhub.com>' }];
+
+(async () => {
+  await cds.test(ROOT);
+  const db = await cds.connect.to('db');
+  const { SELECT, INSERT, DELETE } = cds.ql;
+  const S = 'mav.context.Sources', R = 'mav.context.Rules', E = 'mav.context.Events';
+  const F = 'mav.context.Findings', N = 'mav.context.Notifications';
+  const M = 'mav.context.RuleMatrices', T = 'mav.context.MatrixNotificationTargets';
+  const WIPE = [F, N, T, 'mav.context.MatrixRules', 'mav.context.MatrixVersions', 'mav.context.MatrixSources',
+    'mav.context.ContentPacks', M, 'mav.context.CooldownStates', 'mav.context.RuleVersions', E, R, S,
+    'mav.context.NotificationTemplates', 'mav.context.NotificationSettings'];
+  async function clear() { for (const e of WIPE) await db.run(DELETE.from(e)); await db.run(`DELETE FROM ${queue.TABLE}`); }
+  async function seed() {
+    const mx = cds.utils.uuid();
+    await db.run(INSERT.into(M).entries({ ID: mx, name: 'Mx', active: true, status: 'published', publishedVersion: 1,
+      firstMatchWins: false, origin: 'USER', baselineProtected: false, notificationChannel: 'SMTP_CENTRAL' }));
+    await db.run(INSERT.into(T).entries({ ID: cds.utils.uuid(), matrix_ID: mx, address: 'ops@c.x', enabled: true }));
+    const src = cds.utils.uuid(); await db.run(INSERT.into(S).entries({ ID: src, destinationName: 'd-' + src.slice(0, 8) }));
+    const rule = cds.utils.uuid();
+    await db.run(INSERT.into(R).entries({ ID: rule, name: 'R', field: 'eventType', operator: 'EQ', value: 'u',
+      criticality: 'HIGH', notify: true, enabled: true, origin: 'USER' }));
+    const ev = cds.utils.uuid();
+    await db.run(INSERT.into(E).entries({ ID: ev, source_ID: src, nativeEventId: 'n1', payloadHash: 'h1',
+      occurredAt: new Date().toISOString(), actorId: 'a', normalized: '{"eventType":"u"}', classifiedAt: new Date().toISOString() }));
+    await db.run(INSERT.into(F).entries({ ID: cds.utils.uuid(), event_ID: ev, rule_ID: rule, matrix_ID: mx, versionNo: 1,
+      criticality: 'HIGH', status: 'NEW', detectedAt: new Date().toISOString() }));
+    return mx;
+  }
+  async function claimed(mx) {
+    await queue.enqueue(db, { kind: 'DIGEST', matrix: mx, scheduledAt: Date.now() - 1000 });
+    return queue.claim(db, { owner: 'w-s3', leaseSeconds: 60, logger: silent });
+  }
+  async function estado(tag) {
+    const ns = await db.run(SELECT.from(N).columns('status', 'reason'));
+    const fs_ = await db.run(SELECT.from(F).columns('status', 'notification_ID'));
+    const js = await db.run(SELECT.from(queue.TABLE).columns('status', 'payload'));
+    say(`[${tag}] Notifications=${JSON.stringify(ns.map((n) => n.status + ':' + String(n.reason).slice(0, 30)))}`
+      + ` Findings=${JSON.stringify(fs_.map((f) => f.status + (f.notification_ID ? '+fk' : '')))}`
+      + ` Jobs.payload=${JSON.stringify(js.map((j) => j.payload))}`);
+  }
+
+  const mailChannel = require(ROOT + '/srv/lib/notify/mail-channel.js'); const origSend = mailChannel.send;
+  const setRaw = (raw) => { mailChannel.send = async (mail) => ({ ...verdictOf(raw), recipients: mail.recipients, raw }); };
+
+  // 1) sob transacao de producao (cds.tx(ctx, fn), mesma forma de srv/worker/index.js:90)
+  await clear(); let mx = await seed(); let job = await claimed(mx); setRaw(RAW_550);
+  let err = null;
+  try { await cds.tx({ tenant: 't-s3' }, (tx) => digest.executor(job, { db: tx, logger: silent, tenant: 't-s3' })); }
+  catch (e) { err = e; }
+  say(`[1 tx] lancou=${err && err.code}`);
+  await estado('1 tx pos-falha');
+
+  // 2) controle: mesma coisa em autocommit (db raiz, como a suite)
+  await clear(); mx = await seed(); job = await claimed(mx); setRaw(RAW_550);
+  err = null;
+  try { await digest.executor(job, { db, logger: silent, tenant: 't-s3' }); } catch (e) { err = e; }
+  say(`[2 autocommit] lancou=${err && err.code}`);
+  await estado('2 autocommit pos-falha');
+
+  // 3) controle positivo: sob tx com sucesso, a linha SENT sobrevive (tx comita)
+  await clear(); mx = await seed(); job = await claimed(mx); setRaw(RAW_OK);
+  await cds.tx({ tenant: 't-s3' }, (tx) => digest.executor(job, { db: tx, logger: silent, tenant: 't-s3' }));
+  await estado('3 tx sucesso');
+
+  mailChannel.send = origSend;
+  process.exit(0);
+})().catch((e) => { say('ERRO ' + (e.stack || e)); process.exit(2); });

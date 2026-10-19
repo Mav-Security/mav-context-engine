@@ -1,0 +1,160 @@
+'use strict';
+// Prova local de mass-cf-cleanup pelo caminho REAL do motor:
+// normalize CF_EVENTS -> compile -> classifyPending (sqlite em memória via cds.test)
+// e dryRunRule (sampleEvents). Nada é gravado no repositório.
+process.env.NODE_ENV = 'test';
+const fs = require('node:fs');
+const path = require('node:path');
+const ROOT = 'C:/Users/Vinicius/OneDrive - MAV Soluções/Projetos GIT - MAV/mav-context-engine';
+process.chdir(ROOT);
+const say = (s) => fs.writeSync(1, s + '\n');
+
+const { normalize } = require(path.join(ROOT, 'srv/connectors/normalize.js'));
+const { compile } = require(path.join(ROOT, 'srv/lib/rule-evaluator.js'));
+const { casos } = require(path.join(ROOT, 'test/fixtures/auditlog-payloads-referencia.json'));
+const pack = JSON.parse(fs.readFileSync(path.join(ROOT, 'srv/packs/btp-auditlog-platform.v1.json'), 'utf8'));
+const regra = pack.rules.find((r) => r.ruleKey === 'mass-cf-cleanup');
+say('DEF ' + JSON.stringify(regra.definition));
+say(`POLITICA criticality=${regra.criticality} cooldown=${regra.cooldownMinutes} notify=${regra.notify} connectorType=${regra.connectorType}`);
+const pred = compile(JSON.stringify(regra.definition));
+say('kind=' + pred.kind);
+
+const rawInst = casos.find((c) => c.ruleKey === 'mass-cf-cleanup' && c.casa === true).raw;
+const rawKey = casos.find((c) => c.ruleKey === 'cred-svckey-delete-cf' && c.casa === true).raw;
+const clone = (o) => JSON.parse(JSON.stringify(o));
+let n = 0;
+function variante(base, mut, ts) {
+  const r = clone(base); mut(r); n++;
+  r.guid = `prova-${n}`; r.created_at = ts; return r;
+}
+function norm(raw) { const ev = normalize('CF_EVENTS', raw); return { ev, nz: JSON.parse(ev.normalized) }; }
+
+// ── Parte pura: materialidade evento a evento ──
+const casosPuros = {
+  'fixture service_instance.delete': rawInst,
+  'fixture service_key.delete': rawKey,
+  'create (N1)': variante(rawInst, (r) => { r.type = 'audit.service_instance.create'; r.target.name = 'mce-teste-AuditLog'; }, '2026-10-20T13:01:00Z'),
+  'start_create': variante(rawInst, (r) => { r.type = 'audit.service_instance.start_create'; }, '2026-10-20T13:01:00Z'),
+  'start_delete': variante(rawInst, (r) => { r.type = 'audit.service_instance.start_delete'; }, '2026-10-20T13:01:00Z'),
+  'route.delete-request': variante(rawInst, (r) => { r.type = 'audit.route.delete-request'; r.target.type = 'route'; }, '2026-10-20T13:01:00Z'),
+  'actor.type=process': variante(rawKey, (r) => { r.actor.type = 'process'; }, '2026-10-20T13:01:00Z'),
+  'actor.name sb-xxx': variante(rawKey, (r) => { r.actor.name = 'sb-abc!b1|cf'; }, '2026-10-20T13:01:00Z'),
+  'actor.name vazio (só guid)': variante(rawKey, (r) => { delete r.actor.name; }, '2026-10-20T13:01:00Z'),
+  'actor sem guid': variante(rawKey, (r) => { delete r.actor.guid; }, '2026-10-20T13:01:00Z'),
+};
+for (const [k, raw] of Object.entries(casosPuros)) {
+  const { ev, nz } = norm(raw);
+  say(`PURO ${k}: material=${pred.test(nz)} eventType=${ev.eventType} cfEventType=${nz.cfEventType} targetType=${nz.targetType} targetName=${nz.targetName} actorGuid=${nz.actorGuid} isSystemUser=${nz.isSystemUser} occurredAt=${ev.occurredAt}`);
+}
+say('NORMALIZED_KEY ' + norm(rawKey).ev.normalized);
+
+(async () => {
+  const cds = require(path.join(ROOT, 'node_modules/@sap/cds'));
+  await cds.test(ROOT);
+  const srv = await cds.connect.to('MainService');
+  const db = await cds.connect.to('db');
+  const { SELECT, INSERT, DELETE } = cds.ql;
+  const priv = () => new cds.User.Privileged();
+  const call = (a, d) => srv.tx({ user: priv() }, (tx) => tx.send(a, d));
+  const run = (q) => db.tx({ user: priv() }, (tx) => tx.run(q));
+  const { classifyPending } = require(path.join(ROOT, 'srv/lib/classifier.js'));
+  const silent = { info() {}, warn(m) { say('WARN ' + m); }, error(m) { say('ERR ' + m); }, debug() {} };
+
+  const r = await call('installContentPack', { packId: 'btp-auditlog-platform' });
+  const mx = r.matrixId;
+  await call('setMatrixActive', { matrix: mx, active: true });
+  const regraRow = await run(SELECT.one.from('mav.context.Rules').where({ pack_packId: 'btp-auditlog-platform', ruleKey: 'mass-cf-cleanup' }));
+  say(`INSTALL matriz=${mx} regra=${regraRow.ID} connectorType=${regraRow.connectorType} criticality=${regraRow.criticality}`);
+  const mrow = await run(SELECT.one.from('mav.context.RuleMatrices').columns('connectorType', 'active', 'publishedVersion').where({ ID: mx }));
+  say('MATRIZ ' + JSON.stringify(mrow));
+  const allRules = await run(SELECT.from('mav.context.Rules').columns('ID', 'ruleKey'));
+  const keyOf = new Map(allRules.map((x) => [x.ID, x.ruleKey]));
+
+  const { Sources } = srv.entities;
+  await srv.tx({ user: priv() }, (tx) => tx.run(INSERT.into(Sources).entries({ destinationName: 'prova-cf', scanEveryMinutes: 15 })));
+  const src = (await srv.tx({ user: priv() }, (tx) => tx.run(SELECT.one.from(Sources).where({ destinationName: 'prova-cf' })))).ID;
+
+  async function semear(raws) {
+    for (const raw of raws) {
+      const ev = normalize('CF_EVENTS', raw);
+      await run(INSERT.into('mav.context.Events').entries({
+        source_ID: src, nativeEventId: ev.nativeEventId, payloadHash: ev.payloadHash,
+        occurredAt: ev.occurredAt, actorId: ev.actorId ?? null, normalized: ev.normalized,
+      }));
+    }
+    return classifyPending(db, { cds, sourceId: src, connectorType: 'CF_EVENTS', logger: silent });
+  }
+  async function achados() {
+    const f = await run(SELECT.from('mav.context.Findings').columns('ID', 'rule_ID', 'status', 'criticality', 'event_ID'));
+    return f.map((x) => ({ ...x, ruleKey: keyOf.get(x.rule_ID) }));
+  }
+  const resumo = (fs_) => fs_.map((f) => `${f.ruleKey}:${f.status}:${f.criticality}`).join(', ') || '(nenhum)';
+  const doMc = (fs_) => fs_.filter((f) => f.ruleKey === 'mass-cf-cleanup');
+
+  const T = (hh, mm, ss = 0) => `2026-10-20T${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}Z`;
+  // N1: 4 creates em B1
+  const n1 = ['mce-teste-AuditLog', 'mce-teste-audit--log', 'mce-teste-AuditLog-1', 'mce-teste-AuditLog-2'].map((nm, i) =>
+    variante(rawInst, (x) => { x.type = 'audit.service_instance.create'; x.target.name = nm; }, T(13, 1 + i)));
+  let st = await semear(n1);
+  let f = await achados();
+  say(`CF-MC-N1 stats=${JSON.stringify(st)} findingsMC=${doMc(f).length} todos=[${resumo(f)}]`);
+
+  // L1: 4 key deletes em B1
+  const l1 = [1, 2, 3, 4].map((i) => variante(rawKey, (x) => { x.target.name = `k0${i}`; }, T(13, 10 + i)));
+  st = await semear(l1);
+  f = await achados();
+  say(`CF-MC-L1 stats=${JSON.stringify(st)} findingsMC=${doMc(f).length} todos=[${resumo(f)}]`);
+  const aggB1 = await run(SELECT.from('mav.context.AggregateStates').columns('windowStart', 'count', 'fired'));
+  say('AGG após L1 ' + JSON.stringify(aggB1));
+
+  // P1: B2: 5 key deletes + 3 instance deletes, classificados em 2 varreduras
+  const p1a = [5, 6, 7].map((i) => variante(rawKey, (x) => { x.target.name = `k0${i}`; }, T(13, 31 + i)));
+  const p1b = [8, 9].map((i) => variante(rawKey, (x) => { x.target.name = `k0${i}`; }, T(13, 31 + i)));
+  const p1c = ['mce-teste-keys', 'mce-teste-AuditLog', 'mce-teste-audit--log'].map((nm, i) =>
+    variante(rawInst, (x) => { x.target.name = nm; }, T(13, 45 + i)));
+  st = await semear(p1a);
+  say(`CF-MC-P1 (3 primeiras) stats=${JSON.stringify(st)} findingsMC=${doMc(await achados()).length}`);
+  st = await semear([...p1b, ...p1c]);
+  f = await achados();
+  const mc = doMc(f);
+  say(`CF-MC-P1 stats=${JSON.stringify(st)} findingsMC=${mc.length} todos=[${resumo(f)}]`);
+  const evIds = await run(SELECT.from('mav.context.Events').columns('ID', 'occurredAt', 'normalized'));
+  for (const a of mc) {
+    const e = evIds.find((x) => x.ID === a.event_ID);
+    say(`  gatilho status=${a.status} crit=${a.criticality} occurredAt=${e?.occurredAt} cfEventType=${JSON.parse(e.normalized).cfEventType}`);
+  }
+  say('AGG após P1 ' + JSON.stringify(await run(SELECT.from('mav.context.AggregateStates').columns('windowStart', 'count', 'fired'))));
+
+  // B3: 4 → sem 2º disparo; +1 (5) → 2º disparo, status?
+  const b3a = [1, 2, 3, 4].map((i) => variante(rawKey, (x) => { x.target.name = `z0${i}`; }, T(14, 1 + i)));
+  st = await semear(b3a);
+  say(`B3 com 4 findingsMC=${doMc(await achados()).length}`);
+  st = await semear([variante(rawKey, (x) => { x.target.name = 'z05'; }, T(14, 6))]);
+  say(`B3 com 5 findingsMC=${doMc(await achados()).length} status=[${doMc(await achados()).map((x) => x.status).join(',')}]`);
+
+  // Grupo colapsado: actorGuid ausente em 5 atores diferentes (B4)
+  const semGuid = [1, 2, 3, 4, 5].map((i) => variante(rawKey, (x) => { delete x.actor.guid; x.actor.name = `pessoa${i}@x.com`; }, T(15, 1 + i)));
+  await run(DELETE.from('mav.context.Findings'));
+  await run(DELETE.from('mav.context.CooldownStates'));
+  await semear(semGuid);
+  say(`SEM-GUID 5 atores distintos sem actor.guid findingsMC=${doMc(await achados()).length}`);
+
+  // Fronteira: event em 13:29:59.999 vs 13:30:00
+  // X1 via dryRunRule (caminho do produto), com rule:<ID>
+  const baseNz = norm(l1[0]).nz;
+  const sample = (lst) => JSON.stringify(lst);
+  const casoA = [T(13, 27), T(13, 28), T(13, 29), T(13, 31), T(13, 32)].map((t) => ({ ...baseNz, occurredAt: t }));
+  const casoB = [1, 2, 3, 4, 5].map((i) => ({ ...baseNz, actorGuid: `guid-${i}`, occurredAt: T(13, 10 + i) }));
+  const casoC = [1, 2, 3, 4, 5].map((i) => ({ ...baseNz, occurredAt: T(13, 10 + i) }));
+  const casoD = [1, 2, 3, 4, 5].map((i) => ({ ...baseNz, occurredAt: T(13, 10 + i), cfEventType: 'audit.service_instance.create' }));
+  const casoSemOcc = [1, 2, 3, 4, 5].map(() => ({ ...baseNz }));
+  for (const [rot, lst] of [['X1a', casoA], ['X1b', casoB], ['X1c', casoC], ['X1d-create', casoD], ['X1-sem-occurredAt', casoSemOcc]]) {
+    try {
+      const out = await call('dryRunRule', { rule: regraRow.ID, sampleEvents: sample(lst) });
+      say(`CF-MC-${rot} evaluated=${out.evaluated} matched=${out.matched} sample=${JSON.stringify(out.sample)}`);
+    } catch (e) { say(`CF-MC-${rot} ERRO ${e.code} ${e.message}`); }
+  }
+  // dryRunRule com o normalized SEM chave occurredAt mas com campos personalData — sample real sai pseudonimizado?
+  say('FIM');
+  process.exit(0);
+})().catch((e) => { say('FALHA ' + (e.stack || e.message)); process.exit(1); });

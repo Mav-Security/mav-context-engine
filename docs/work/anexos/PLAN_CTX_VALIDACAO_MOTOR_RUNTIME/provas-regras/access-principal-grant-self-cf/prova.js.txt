@@ -1,0 +1,167 @@
+'use strict';
+// Prova local da regra access-principal-grant-self-cf com o codigo REAL do repo.
+process.env.NODE_ENV = 'test';
+const REPO = 'C:/Users/Vinicius/OneDrive - MAV Soluções/Projetos GIT - MAV/mav-context-engine';
+const { normalize } = require(REPO + '/srv/connectors/normalize.js');
+const cfAdapter = require(REPO + '/srv/connectors/adapters/CF_EVENTS/normalize.js');
+const { compile, explain } = require(REPO + '/srv/lib/rule-evaluator.js');
+const { matchesOf, effectivePolicy, effectiveCooldownMinutes } = require(REPO + '/srv/lib/matrices.js');
+const { parseWindow, janelaDe, chaveDoGrupo, aplicar } = require(REPO + '/srv/lib/aggregate-matcher.js');
+const ruleAttributes = require(REPO + '/srv/lib/rule-attributes.js');
+const { SuppressionLedger } = require(REPO + '/srv/lib/suppression.js');
+const { casos } = require(REPO + '/test/fixtures/auditlog-payloads-referencia.json');
+const fs = require('node:fs');
+
+const vocab = ruleAttributes.catalogFields().map((f) => f.key);
+const PACKS = ['btp-auditlog-identity', 'btp-auditlog-security', 'btp-auditlog-compliance', 'btp-auditlog-platform'];
+const packs = Object.fromEntries(PACKS.map((id) => [id, JSON.parse(fs.readFileSync(`${REPO}/srv/packs/${id}.v1.json`, 'utf8'))]));
+const regra = packs['btp-auditlog-identity'].rules.find((r) => r.ruleKey === 'access-principal-grant-self-cf');
+const massCf = packs['btp-auditlog-identity'].rules.find((r) => r.ruleKey === 'mass-role-revoke-cf');
+console.log('REGRA', regra.ruleKey, regra.criticality, regra.cooldownMinutes, regra.notify);
+console.log('DEF', JSON.stringify(regra.definition));
+
+// Dois caminhos de compilacao: suite/dryRun (com vocabulario) e classificador (snapshot string, sem vocabulario).
+const predSuite = compile(regra.definition, { knownKeys: vocab });
+const predClass = compile(JSON.stringify(regra.definition));
+const casa = (ev) => ({ suite: predSuite.test(ev), classif: predClass.test(ev) });
+
+// Todas as regras CF das 4 areas, na ordem do arquivo, para co-disparo (firstMatchWins=false, default do schema).
+const entriesPorPack = Object.fromEntries(PACKS.map((id) => [id, packs[id].rules
+  .filter((r) => r.connectorType === 'CF_EVENTS')
+  .map((r) => ({ ruleKey: r.ruleKey, criticality: r.criticality, predicate: compile(JSON.stringify(r.definition)), aggregate: !!r.definition.aggregate }))]));
+const coDisparo = (ev) => PACKS.flatMap((id) => matchesOf(entriesPorPack[id], false, ev).map((e) => `${id.replace('btp-auditlog-', '')}/${e.ruleKey}${e.aggregate ? '(material)' : ''}:${e.criticality}`));
+
+const norm = (raw) => JSON.parse(normalize('CF_EVENTS', raw).normalized);
+const mapped = (raw) => normalize('CF_EVENTS', raw);
+
+console.log('\n== 1. Casos da fixture para a regra ==');
+for (const c of casos.filter((x) => x.ruleKey === 'access-principal-grant-self-cf')) {
+  const ev = norm(c.raw);
+  console.log(`fixture casa=${c.casa} medido=${JSON.stringify(casa(ev))} origem="${c.origem.slice(0, 70)}..."`);
+  console.log('   normalized:', JSON.stringify(ev));
+}
+// Os registros REAIS de papel (sem guid) da fixture:
+const realSemGuid = casos.find((c) => c.ruleKey === 'access-principal-grant-cf-space-manager' && c.casa === true);
+const evReal = norm(realSemGuid.raw);
+console.log('registro REAL de papel (sem guid) -> grant-self-cf:', JSON.stringify(casa(evReal)), 'actorGuid=', evReal.actorGuid, 'targetGuid=', evReal.targetGuid);
+
+// ===== Payloads dos cenarios =====
+const ME = '2509d0f6-ce9f-4a30-8f2e-7b1a0c5d4e63';
+const SPACE = 'aaaaaaaa-0000-4000-8000-00000000mce1';
+const ORG = 'abc7a55d-7708-48b5-b1d1-4d8d9435cbce';
+const base = (type, created, extra = {}) => ({
+  guid: `g-${type}-${created}`,
+  created_at: created,
+  updated_at: created,
+  type,
+  actor: { guid: ME, type: 'user', name: 'vinicius.asada@mavhub.com' },
+  target: { guid: ME, type: 'user', name: 'vinicius.asada@mavhub.com' },
+  data: {},
+  space: { guid: SPACE },
+  organization: { guid: ORG },
+  ...extra,
+});
+
+const relata = (rotulo, raw, esperado) => {
+  const m = mapped(raw);
+  const ev = JSON.parse(m.normalized);
+  const r = casa(ev);
+  const ok = r.suite === esperado && r.classif === esperado;
+  console.log(`${ok ? 'OK  ' : 'DIFF'} ${rotulo}: esperado=${esperado} medido=${JSON.stringify(r)}`);
+  console.log(`     eventType=${m.eventType} cfEventType=${ev.cfEventType} actorGuid=${ev.actorGuid} targetGuid=${ev.targetGuid} actorType=${ev.actorType} targetType=${ev.targetType} isSystemUser=${ev.isSystemUser} spaceGuid=${ev.spaceGuid} orgGuid=${ev.orgGuid}`);
+  console.log(`     co-disparo na matriz (todas as CF das 4 areas): ${JSON.stringify(coDisparo(ev))}`);
+  return ev;
+};
+
+console.log('\n== 2. CF-GS-P1 / C1 / N1 ==');
+const evP1 = relata('P1 space_auditor_add self', base('audit.user.space_auditor_add', '2026-10-20T13:01:10Z'), true);
+const evC1 = relata('C1 space_supporter_add self', base('audit.user.space_supporter_add', '2026-10-20T13:02:10Z'), true);
+const evN1a = relata('N1 space_auditor_remove self', base('audit.user.space_auditor_remove', '2026-10-20T13:03:10Z'), false);
+const evN1b = relata('N1 space_supporter_remove self', base('audit.user.space_supporter_remove', '2026-10-20T13:03:20Z'), false);
+relata('G2 create-space: space_manager_add self', base('audit.user.space_manager_add', '2026-10-20T12:00:00Z'), true);
+relata('G2 create-space: space_developer_add self', base('audit.user.space_developer_add', '2026-10-20T12:00:01Z'), true);
+
+console.log('\n== 3. CF-GS-X1 (mutacoes de 1 campo sobre o normalized de P1) ==');
+const mut = (f) => { const e = structuredClone(evP1); f(e); return e; };
+const X1 = [
+  ['original', evP1, true],
+  ['targetGuid outro', mut((e) => { e.targetGuid = 'c365c302-030b-4c90-890f-97c97dce9077'; }), false],
+  ['sem targetGuid', mut((e) => { delete e.targetGuid; }), false],
+  ['isSystemUser true', mut((e) => { e.isSystemUser = 'true'; }), false],
+  ['cfEventType organization_user_add', mut((e) => { e.cfEventType = 'audit.user.organization_user_add'; }), true],
+];
+let matchedX1 = 0;
+for (const [rot, ev, esp] of X1) {
+  const r = casa(ev);
+  if (r.classif) matchedX1++;
+  const ex = explain(regra.definition, ev, { knownKeys: vocab });
+  const recusa = ex.nodes.filter((n) => n.nodeType === 'leaf' && !n.result).map((n) => `${n.field}${n.valueField ? '=' + n.valueField : ''}(present=${n.present}${n.valueField ? ',vfPresent=' + n.valueFieldPresent : ''})`);
+  console.log(`${r.suite === esp && r.classif === esp ? 'OK  ' : 'DIFF'} X1 ${rot}: esperado=${esp} medido=${JSON.stringify(r)} explain.result=${ex.result} folhas_falsas=${JSON.stringify(recusa)}`);
+}
+console.log(`X1 matched=${matchedX1} (esperado 2)`);
+
+console.log('\n== 3b. Bordas extras (ceticismo) ==');
+const extra = [
+  ['actor sem guid, target com guid', base('audit.user.space_auditor_add', '2026-10-20T13:05:00Z', { actor: { type: 'user', name: 'vinicius.asada@mavhub.com' } }), false],
+  ['ambos sem guid (forma dos registros reais da fixture)', base('audit.user.space_auditor_add', '2026-10-20T13:05:00Z', { actor: { type: 'user', name: 'a@b.com' }, target: { type: 'user', name: 'a@b.com' } }), false],
+  ['actor.type ausente', base('audit.user.space_auditor_add', '2026-10-20T13:05:00Z', { actor: { guid: ME, name: 'vinicius.asada@mavhub.com' } }), true],
+  ['actor nome tecnico viniciuslfta@gmail.com', base('audit.user.space_auditor_add', '2026-10-20T13:05:00Z', { actor: { guid: ME, type: 'user', name: 'viniciuslfta@gmail.com' } }), true],
+  ['actor provisioned_user_operations', base('audit.user.space_auditor_add', '2026-10-20T13:05:00Z', { actor: { guid: ME, type: 'user', name: 'provisioned_user_operations-x@uaa.cf.eu10.hana.ondemand.com' } }), false],
+  ['actor.name = guid puro', base('audit.user.space_auditor_add', '2026-10-20T13:05:00Z', { actor: { guid: ME, type: 'user', name: ME } }), false],
+  ['GUID maiusculo de um lado', base('audit.user.space_auditor_add', '2026-10-20T13:05:00Z', { target: { guid: ME.toUpperCase(), type: 'user', name: 'x' } }), false],
+  ['organization_manager_add self', base('audit.user.organization_manager_add', '2026-10-20T13:05:00Z'), true],
+  ['space_auditor_add com sufixo (_add_x)', base('audit.user.space_auditor_add_x', '2026-10-20T13:05:00Z'), false],
+  ['audit.space.create (create-space em si)', base('audit.space.create', '2026-10-20T13:05:00Z', { target: { guid: SPACE, type: 'space', name: 'mce-teste-motor' } }), false],
+];
+for (const [rot, raw, esp] of extra) relata(rot, raw, esp);
+
+console.log('\n== 4. Cooldown (SuppressionLedger real) — C1, O1 e a fronteira CF1->CF2 ==');
+const simula = (rotulo, eventosMs, cooldown, preArmadoAte = 0) => {
+  const L = new SuppressionLedger();
+  const key = 'mx|rule|';
+  if (preArmadoAte) L.until.set(key, preArmadoAte);
+  const out = eventosMs.map((t) => { const s = L.isSuppressed(key, t); if (!s) L.arm(key, t, cooldown); return s ? 'SUPPRESSED' : 'NEW'; });
+  console.log(`${rotulo}: ${out.join(' + ')}`);
+};
+const T = Date.parse('2026-10-20T13:10:00Z');
+simula('C1 mesma execucao, cooldown 15', [T, T], 15);
+simula('C1 execucoes a 16 min, cooldown 15', [T, T + 16 * 60000], 15);
+simula('O1 cooldown 0 (v2), 2 eventos mesma execucao, ledger limpo', [T + 60 * 60000, T + 60 * 60000], 0);
+simula('O1 cooldown 0, mas CF2 a 10 min de P1 (ledger herdado da CF1: until=P1+15)', [T + 10 * 60000, T + 10 * 60000], 0, T + 15 * 60000);
+console.log('effectiveCooldownMinutes override 0 =', effectiveCooldownMinutes({ cooldownMinutes: 15, cooldownMinutesOverride: 0 }));
+console.log('effectivePolicy override:', JSON.stringify(effectivePolicy({ criticality: 'CRITICAL', notify: true, cooldownMinutes: 15, cooldownMinutesOverride: 0, criticalityOverride: 'HIGH' })));
+console.log('effectivePolicy sem override:', JSON.stringify(effectivePolicy({ criticality: 'CRITICAL', notify: true, cooldownMinutes: 15 })));
+
+console.log('\n== 5. CF-GS-X2 — mass-role-revoke-cf pelo caminho do dryRunRule (simularAgregacao replicado com as funcoes reais) ==');
+const predMass = compile(massCf.definition, { knownKeys: vocab });
+function simularAgregacao(estados, predicate, row, normalized) { // copia literal de srv/service.js:183-197
+  const agg = predicate.aggregate;
+  const windowMs = parseWindow(agg.window);
+  let windowStart;
+  try { windowStart = janelaDe(row.occurredAt, windowMs); } catch { return false; }
+  const chave = `${windowStart}|${chaveDoGrupo(normalized, agg.groupBy)}`;
+  let estado = estados.get(chave);
+  if (!estado) { estado = { count: 0, fired: false }; estados.set(chave, estado); }
+  const r = aplicar(estado, normalized, agg, {});
+  if (r.contabilizou && r.cruzou && !estado.fired) { estado.fired = true; return true; }
+  return false;
+}
+function dryRunAgg(sample) { // ramo de agregacao de srv/service.js:1477-1489 + 1564-1573
+  const b = Date.now();
+  const parsed = sample.map((ev, i) => ({ row: { occurredAt: typeof ev.occurredAt === 'string' && !Number.isNaN(Date.parse(ev.occurredAt)) ? ev.occurredAt : new Date(b + i).toISOString() }, normalized: ev }));
+  const estados = new Map();
+  for (const it of parsed) { if (!predMass.test(it.normalized)) continue; simularAgregacao(estados, predMass, it.row, it.normalized); }
+  return [...estados.values()].filter((e) => e.fired).length;
+}
+const cp = (tg, at) => { const e = structuredClone(evN1a); if (tg === null) delete e.targetGuid; else e.targetGuid = tg; if (at !== undefined) e.occurredAt = at; return e; };
+const G = ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', '33333333-3333-4333-8333-333333333333'];
+const X2 = [
+  ['(a) 3x mesmo targetGuid', [cp(G[0], '2026-10-20T13:01:00Z'), cp(G[0], '2026-10-20T13:02:00Z'), cp(G[0], '2026-10-20T13:03:00Z')], 0],
+  ['(b) 3 distintos', [cp(G[0], '2026-10-20T13:01:00Z'), cp(G[1], '2026-10-20T13:02:00Z'), cp(G[2], '2026-10-20T13:03:00Z')], 1],
+  ['(c) 2 distintos + 1 sem targetGuid', [cp(G[0], '2026-10-20T13:01:00Z'), cp(G[1], '2026-10-20T13:02:00Z'), cp(null, '2026-10-20T13:03:00Z')], 0],
+  ['(d) 3 distintos cruzando hh:05', [cp(G[0], '2026-10-20T13:04:30Z'), cp(G[1], '2026-10-20T13:04:50Z'), cp(G[2], '2026-10-20T13:05:10Z')], 0],
+  ['(b0) 3 distintos SEM occurredAt na amostra (cai em Date.now()+i)', [cp(G[0]), cp(G[1]), cp(G[2])], 1],
+];
+for (const [rot, s, esp] of X2) { const m = dryRunAgg(s); console.log(`${m === esp ? 'OK  ' : 'DIFF'} X2 ${rot}: esperado=${esp} matched=${m}`); }
+console.log('normalized persistido traz occurredAt?', Object.prototype.hasOwnProperty.call(evN1a, 'occurredAt'));
+console.log('N1 _remove casa o when de mass-role-revoke-cf?', predMass.test(evN1a), '| grant-self-cf?', predClass.test(evN1a));

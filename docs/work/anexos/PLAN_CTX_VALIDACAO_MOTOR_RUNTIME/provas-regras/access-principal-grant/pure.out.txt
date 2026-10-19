@@ -1,0 +1,60 @@
+[adapters] - [adapters] composição: AUDITLOG, S4_EVENTS, CF_EVENTS (contrato 1)
+regra identity: {"criticality":"HIGH","cooldownMinutes":30,"notify":true,"def":{"when":{"all":[{"field":"category","op":"eq","value":"audit.configuration"},{"field":"objectTypeNorm","op":"eq","value":"xsrolecollection2user"},{"field":"crudType","op":"eq","value":"CREATE"},{"field":"isSystemUser","op":"eq","value":"false"}]}}}
+homonima corpus mesma definicao? true crit/cool/notify corpus: HIGH 30 true
+
+=== AL-PG-P1 (positivo da fixture, origem: ACCESS/ACCESS_PRINCIPAL_GRANT/AUDITLOG.md:5-21 )
+
+[P1-fixture] casa=true eventType=rolecollection.created actorId=user/sap.default/admin@empresa.com nativeEventId=''
+  normalized: {"eventType":"rolecollection.created","category":"audit.configuration","actorId":"user/sap.default/admin@empresa.com","objectType":"xs_rolecollection2user","crudType":"CREATE","success":"true","isSystemUser":"false","objectTypeNorm":"xsrolecollection2user","targetUserId":"10767dad-6be5-4a9b-a9b7-4c4bf4cd5778"}
+
+=== Variante formato do Retrieval API (message string JSON, message_uuid, campos do registro real da probe) ===
+
+[P1-formato-real] casa=true eventType=rolecollection.created actorId=user/sap.default/operador@mavhub.com nativeEventId='mce-teste-u1'
+  normalized: {"eventType":"rolecollection.created","category":"audit.configuration","actorId":"user/sap.default/operador@mavhub.com","tenant":"tenant-uuid","orgId":"org-uuid","spaceId":"","appOrServiceId":"xsuaa","objectType":"xs_rolecollection2user","crudType":"CREATE","success":"true","isSystemUser":"false","objectTypeNorm":"xsrolecollection2user","targetUserId":"mce.teste.u1@example.com"}
+
+=== Sensibilidade ao formato do ATOR (isSystemUser deriva de raw.user via contaTecnica) ===
+  user="user/sap.default/operador@mavhub.com" -> isSystemUser=false casa=true
+  user="operador@mavhub.com" -> isSystemUser=false casa=true
+  user="sb-clone-xyz!b123" -> isSystemUser=true casa=false
+  user="client/cockpit" -> isSystemUser=true casa=false
+  user="10767dad-6be5-4a9b-a9b7-4c4bf4cd5778" -> isSystemUser=true casa=false
+  user="admin" -> isSystemUser=true casa=false
+  user="" -> isSystemUser=true casa=false
+  user=undefined -> isSystemUser=true casa=false
+
+=== crudType so em attributes[operation] (sem object.id.crudType) ===
+
+[P1-crud-em-attributes] casa=true eventType=rolecollection.created actorId=user/sap.default/operador@mavhub.com nativeEventId='mce-teste-u1'
+  normalized: {"eventType":"rolecollection.created","category":"audit.configuration","actorId":"user/sap.default/operador@mavhub.com","tenant":"tenant-uuid","orgId":"org-uuid","spaceId":"","appOrServiceId":"xsuaa","objectType":"xs_rolecollection2user","crudType":"CREATE","success":"true","isSystemUser":"false","objectTypeNorm":"xsrolecollection2user","targetUserId":"mce.teste.u1@example.com","attributes":"[{\"name\":\"operation\",\"old\":\"\",\"new\":\"CREATE\"}]"}
+
+=== crudType minusculo no CRU (normalize faz toUpperCase) ===
+
+[P1-crud-minusculo-no-cru] casa=true eventType=rolecollection.created actorId=user/sap.default/operador@mavhub.com nativeEventId='mce-teste-u1'
+  normalized: {"eventType":"rolecollection.created","category":"audit.configuration","actorId":"user/sap.default/operador@mavhub.com","tenant":"tenant-uuid","orgId":"org-uuid","spaceId":"","appOrServiceId":"xsuaa","objectType":"xs_rolecollection2user","crudType":"CREATE","success":"true","isSystemUser":"false","objectTypeNorm":"xsrolecollection2user","targetUserId":"mce.teste.u1@example.com"}
+
+=== AL-PG-C1: 3 atribuicoes (u1,u2,u3) — avaliacao pura (cooldown so na prova integrada) ===
+  u1 casa=true
+  u2 casa=true
+  u3 casa=true
+
+=== AL-PG-N1: Unassign (crudType DELETE) ===
+
+[N1-unassign] casa=false eventType=rolecollection.deleted actorId=user/sap.default/operador@mavhub.com nativeEventId='mce-teste-u1'
+  normalized: {"eventType":"rolecollection.deleted","category":"audit.configuration","actorId":"user/sap.default/operador@mavhub.com","tenant":"tenant-uuid","orgId":"org-uuid","spaceId":"","appOrServiceId":"xsuaa","objectType":"xs_rolecollection2user","crudType":"DELETE","success":"true","isSystemUser":"false","objectTypeNorm":"xsrolecollection2user","targetUserId":"mce.teste.u1@example.com"}
+  folhas que recusam: crudType eq undefined (visto "DELETE")
+
+=== negativo da fixture ( registro real do corpus, positivo de ACCESS_GROUP_CREATE/AUD ) ===
+
+[N-fixture-xs_rolecollection] casa=false eventType=rolecollection.created actorId=user/sap.default/admin@empresa.com nativeEventId=''
+  normalized: {"eventType":"rolecollection.created","category":"audit.configuration","actorId":"user/sap.default/admin@empresa.com","objectType":"xs_rolecollection","crudType":"CREATE","success":"true","isSystemUser":"false","objectTypeNorm":"xsrolecollection"}
+  folhas que recusam: objectTypeNorm eq undefined (visto "xsrolecollection")
+
+=== AL-PG-X1: mutacoes de 1 campo sobre o NORMALIZED real (como dryRunRule recebe) ===
+  original casa=true
+  isSystemUser=true: casa=false explain.result=false nodes=[{"path":"when.all[0]","nodeType":"leaf","field":"category","op":"eq","present":true,"result":true},{"path":"when.all[1]","nodeType":"leaf","field":"objectTypeNorm","op":"eq","present":true,"result":true},{"path":"when.all[2]","nodeType":"leaf","field":"crudType","op":"eq","present":true,"result":true},{"path":"when.all[3]","nodeType":"leaf","field":"isSystemUser","op":"eq","present":true,"result":false},{"path":"when","nodeType":"all","result":false}]
+  crudType='create': casa=false explain.result=false nodes=[{"path":"when.all[0]","nodeType":"leaf","field":"category","op":"eq","present":true,"result":true},{"path":"when.all[1]","nodeType":"leaf","field":"objectTypeNorm","op":"eq","present":true,"result":true},{"path":"when.all[2]","nodeType":"leaf","field":"crudType","op":"eq","present":true,"result":false},{"path":"when.all[3]","nodeType":"leaf","field":"isSystemUser","op":"eq","present":true,"result":true},{"path":"when","nodeType":"all","result":false}]
+  objectTypeNorm='xsrolecollections': casa=false explain.result=false nodes=[{"path":"when.all[0]","nodeType":"leaf","field":"category","op":"eq","present":true,"result":true},{"path":"when.all[1]","nodeType":"leaf","field":"objectTypeNorm","op":"eq","present":true,"result":false},{"path":"when.all[2]","nodeType":"leaf","field":"crudType","op":"eq","present":true,"result":true},{"path":"when.all[3]","nodeType":"leaf","field":"isSystemUser","op":"eq","present":true,"result":true},{"path":"when","nodeType":"all","result":false}]
+  sem crudType: casa=false explain.result=false nodes=[{"path":"when.all[0]","nodeType":"leaf","field":"category","op":"eq","present":true,"result":true},{"path":"when.all[1]","nodeType":"leaf","field":"objectTypeNorm","op":"eq","present":true,"result":true},{"path":"when.all[2]","nodeType":"leaf","field":"crudType","op":"eq","present":false,"result":false},{"path":"when.all[3]","nodeType":"leaf","field":"isSystemUser","op":"eq","present":true,"result":true},{"path":"when","nodeType":"all","result":false}]
+
+=== Co-disparo: outras regras do pack identity que casam o P1 formato-real ===
+  casa: access-principal-grant (HIGH, kind=event)

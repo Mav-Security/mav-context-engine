@@ -1,0 +1,27 @@
+'use strict';
+const R = 'C:/Users/Vinicius/OneDrive - MAV Soluções/Projetos GIT - MAV/mav-context-engine';
+const { normalize } = require(R + '/srv/connectors/normalize.js');
+const { casos } = require(R + '/test/fixtures/auditlog-payloads-referencia.json');
+const base = casos.find((c) => c.ruleKey === 'cred-dest-secret-change' && c.casa).raw;
+const fix = new RegExp('(?:"new":"|, )(?:clientSecret|Password|User|clientId|tokenServiceURL)(?:,|")');
+const atual = new RegExp('(?:^|, )(?:clientSecret|Password|User|clientId|tokenServiceURL)(?:,|$)');
+function attrs(csv, extraOldNew) {
+  const r = JSON.parse(JSON.stringify(base));
+  r.message.attributes[0].new = csv;
+  if (extraOldNew) r.message.attributes[1] = extraOldNew;
+  return JSON.parse(normalize('AUDITLOG', r).normalized).attributes;
+}
+const casosT = [
+  ['Description, clientId, User, clientSecret, tokenServiceURL, etag, Password', true],
+  ['clientSecret, etag', true], ['etag, Password', true], ['Password', true],
+  ['Description, etag', false], ['clientSecretX, etag', false], ['URL, etag', false],
+];
+for (const [csv, esp] of casosT) {
+  const t = attrs(csv);
+  console.log(`csv='${csv}' esperado=${esp} atual=${atual.test(t)} fix=${fix.test(t)}`);
+}
+// negativo: chave sensivel so no JSON aninhado, CSV sem sensivel; e attribute nomeado 'Password' com new simples
+const t2 = attrs('Description, etag', { name: 'd', old: '{"clientSecret":"a"}', new: '{"clientSecret":"b"}' });
+console.log('aninhado-so-JSON atual=', atual.test(t2), 'fix=', fix.test(t2));
+const t3 = attrs('Description, etag', { name: 'x', new: 'Password' });
+console.log('outro attribute new="Password" (FP do fix?) atual=', atual.test(t3), 'fix=', fix.test(t3));

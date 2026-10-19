@@ -1,0 +1,105 @@
+[
+  {
+    "nome": "F-mesmo-tipo-falso-positivo",
+    "fmw": false,
+    "evaluated": 2,
+    "X": {
+      "dryRunMatrix": 1,
+      "dryRunRule": 0,
+      "motorFindings": 0,
+      "motorEstado": [
+        "count=2 fired=false"
+      ]
+    },
+    "Y": {
+      "dryRunMatrix": 0,
+      "dryRunRule": 0,
+      "motorFindings": 0,
+      "motorEstado": [
+        "count=2 fired=false"
+      ]
+    }
+  },
+  {
+    "nome": "G-mesmo-tipo-falso-negativo",
+    "fmw": false,
+    "evaluated": 3,
+    "X": {
+      "dryRunMatrix": 1,
+      "dryRunRule": 1,
+      "motorFindings": 1,
+      "motorEstado": [
+        "count=3 fired=true"
+      ]
+    },
+    "Y": {
+      "dryRunMatrix": 0,
+      "dryRunRule": 1,
+      "motorFindings": 1,
+      "motorEstado": [
+        "count=3 fired=true"
+      ]
+    }
+  },
+  {
+    "nome": "H-count-x-distinct",
+    "fmw": false,
+    "evaluated": 2,
+    "X": {
+      "dryRunMatrix": 1,
+      "dryRunRule": 1,
+      "motorFindings": 1,
+      "motorEstado": [
+        "count=2 fired=true"
+      ]
+    },
+    "Y": {
+      "dryRunMatrix": 0,
+      "dryRunRule": 1,
+      "motorFindings": 1,
+      "motorEstado": [
+        "count=2 fired=true"
+      ]
+    }
+  },
+  {
+    "nome": "I-controle-fmw",
+    "fmw": true,
+    "evaluated": 2,
+    "X": {
+      "dryRunMatrix": 0,
+      "dryRunRule": 0,
+      "motorFindings": 0,
+      "motorEstado": [
+        "count=2 fired=false"
+      ]
+    },
+    "Y": {
+      "dryRunMatrix": 0,
+      "dryRunRule": 0,
+      "motorFindings": 0,
+      "motorEstado": []
+    }
+  },
+  {
+    "nome": "J-controle-atores",
+    "fmw": false,
+    "evaluated": 2,
+    "X": {
+      "dryRunMatrix": 0,
+      "dryRunRule": 0,
+      "motorFindings": 0,
+      "motorEstado": [
+        "count=1 fired=false"
+      ]
+    },
+    "Y": {
+      "dryRunMatrix": 0,
+      "dryRunRule": 0,
+      "motorFindings": 0,
+      "motorEstado": [
+        "count=1 fired=false"
+      ]
+    }
+  }
+]

@@ -1,0 +1,9 @@
+'use strict';
+const fs = require('fs');
+const [file, re] = process.argv.slice(2);
+const t = fs.readFileSync(file, 'utf8').split('\n');
+const rx = new RegExp(re, 'iu');
+t.forEach((l, i) => {
+  let m; const g = new RegExp(re, 'giu');
+  while ((m = g.exec(l))) console.log(`${i + 1}: ...${l.slice(Math.max(0, m.index - 300), m.index + 300)}...`);
+});

@@ -1,0 +1,1121 @@
+ANÁLISE PRÉVIA — PLAN_CTX_VALIDACAO_MOTOR_RUNTIME
+Texto literal devolvido pelos agentes de leitura (2026-10-17/18). Scripts e saídas nas pastas provas-regras/ e suspeitas/.
+Os scripts fazem require por caminho ABSOLUTO do checkout local; para reproduzir, ajuste a constante do repositório no topo.
+
+════════ 1. SELEÇÃO (juiz) ════════
+
+## access-principal-grant (AUDITLOG, btp-auditlog-identity)
+Por quê: ENTRA NO LUGAR DE mass-role-revoke (proposta cobertura) e user-created. Definição: 4 folhas eq em all, sem derivação composta: category, objectTypeNorm 'xsrolecollection2user', crudType 'CREATE' e isSystemUser 'false'; HIGH, cooldown 30, notify true (srv/packs/btp-auditlog-identity.v1.json:440-483). O tipo xs_rolecollection2user e o crudType em id foram MEDIDOS na probe real do MCE (srv/connectors/adapters/AUDITLOG/normalize.js:6-15 e :39-41). Já mass-role-revoke depende de targetUserId = id.user_id: nenhum registro real com ator humano traz esse campo (o corpus só tem 'alvo@mav' e ator sb-x, test/fixtures/adapters/corpus/AUDITLOG.json:183-211; fixture:161-176 é ilustrativa, admin@empresa.com). Por isso o distinctCount sai para simulação. Pelo mesmo motivo, REPROVEI o suppressionKeyFieldsOverride=["targetUserId"] da proposta operador: a supressão por atributos vai para audit-svc-deactivated-cf, sobre targetName, cujo payload é real. Esta regra fica com o cooldown legado de 30 min e com a DESATIVAÇÃO real do conector AUDITLOG: MatrixRules.enabled é liveness (srv/service.js:2550-2554) e o evento é consumido sem achado (srv/lib/classifier.js:1148). O gatilho é o mais curto do cockpit: atribuir e remover uma RC vazia a usuários-sombra.
+Recursos: eq (String(), case-sensitive); grupo all; isSystemUser; cooldown legado (regra, fonte, matriz) no relógio da classificação; liveness MatrixRules.enabled sem draft; consumo definitivo do evento (classifiedAt); criticidade HIGH efetiva; digest/e-mail
+Riscos: O cockpit pode registrar a atribuição com ator técnico. Nesse caso isSystemUser='true' cala a regra. O portão G1 do dreno (u0) decide antes da rodada. | O payload de xs_rolecollection2user com ator humano não tem registro real; só o tipo e o crudType foram medidos (normalize.js:6-15, 39-41). | Há uma homônima em btp-auditlog-corpus (srv/packs/btp-auditlog-corpus.v1.json:465): vincular pela linha de Rules com pack_packID='btp-auditlog-identity'. | Cooldown de 30 min contra uma cadência efetiva de até 60 min (STANDARD 15 × fator 4): C1 só sai 1 NEW + 2 SUPPRESSED se for classificado na mesma execução. | Excluir um usuário que ainda tem a RC pode gerar xs_rolecollection2user DELETE filho. É quase-casa inofensivo, mas quebra a contagem 1:1. Por isso o lote A2 remove as RCs antes de excluir.
+
+## user-deleted (AUDITLOG, btp-auditlog-identity)
+Por quê: ENTRA NO LUGAR DE user-created. É a única regra de grupo any com payload REAL de ator humano: 'scim user' DELETE com raw.user 'user/sap.default/vinicius.asada@mavhub.com' (test/fixtures/auditlog-payloads-referencia.json:126-155). user-created não tem CREATE real; o único 'users' real é um UPDATE de ator técnico sb-ut-clone_b6267 (test/fixtures/adapters/corpus/AUDITLOG.json:31). Definição: all[category; any(objectTypeNorm eq 'scim user' | 'users'); crudType eq 'DELETE'; isSystemUser eq 'false'], MEDIUM, cooldown 60, notify true (srv/packs/btp-auditlog-identity.v1.json:630-680). As exclusões do lote A2 alimentam esta regra e mass-user-delete sem nenhuma ação extra. Ela aceita as duas grafias e mass-user-delete só 'scim user', e essa diferença separa veredito de CONTEÚDO de veredito de MOTOR.
+Recursos: grupo any aninhado em all; eq case-sensitive; isSystemUser; cooldown legado 60 min (regra, fonte, matriz); relógio da classificação (um now por execução); criticidade MEDIUM; digest/e-mail
+Riscos: A grafia real do DELETE no DEV do MCE não foi medida; o registro real vem do Sentinel (fixture:128). O portão G1 (u0) mede antes. | Cooldown 60 contra a cadência efetiva: com B1 e B2 em execuções separadas por 60 min ou mais, saem 2 NEW. O oráculo sai dos detectedAt reais. | Excluir só usuários com prefixo mce.teste.; nunca usuários reais da subaccount.
+
+## mass-user-delete (AUDITLOG, btp-auditlog-identity)
+Por quê: As duas propostas concordam. É count com groupBy [actorId], janela fixa de 5m e gte 3 sobre 'scim user' DELETE com ator humano (srv/packs/btp-auditlog-identity.v1.json:74-128). Tem payload REAL (fixture:126-155). O groupBy usa raw.user, que é coluna e campo diretos, sem derivação duvidosa. Usa as MESMAS exclusões de user-deleted. O limiar (2→0, 4→1), a fronteira do balde e o disparo único (4 materiais, 1 achado: classifier.js:1059-1067) saem por contagem de Findings. É a única agregação AUDITLOG com gatilho evidenciado; o distinctCount (mass-role-revoke) depende de targetUserId e foi reprovado.
+Recursos: agregação count; groupBy actorId (sha256 dos valores); janela fixa 5m alinhada à época sobre occurredAt; threshold gte por travessia; disparo único por (matriz, regra, janela, grupo); acumulação entre execuções (livro exactly-once); achado ligado ao evento-gatilho
+Riscos: Aceita só 'scim user'. Se o DEV emitir 'users' no DELETE, fica muda enquanto user-deleted dispara: é sinal de CONTEÚDO, não do motor. Nesse caso troca pela reserva. | Uma rajada que cruza a fronteira de 5 min não soma; o agente informa hh:m0 e confere os occurredAt. | As 6 exclusões têm de ser feitas pelo mesmo login humano (groupBy raw.user). | Há uma homônima em btp-auditlog-corpus (srv/packs/btp-auditlog-corpus.v1.json:182): vincular pela linha com pack_packID='btp-auditlog-identity'. | O estado de agregação some cerca de 25 h depois (classifier.js:569-689). A prova direta por SQL, se o operador autorizar, tem de ser feita no mesmo dia.
+
+## access-principal-grant-self-cf (CF_EVENTS, btp-auditlog-identity)
+Por quê: As duas propostas concordam. Junta regex ancorada com alternância e valueField: cfEventType regex '^audit\.user\.(space|organization)_[a-z_]+_add$' e actorGuid eq valueField targetGuid; CRITICAL, cooldown 15, notify true (srv/packs/btp-auditlog-identity.v1.json:813-856). O gatilho é um papel de leitura num space descartável. Desempate de evidência: os registros de papel reais da fixture não trazem guid (fixture:673-699). Mesmo assim, a ingestão real do MCE já gravou actorGuid e targetGuid no normalized (docs/work/done/DIVIDA_TECNICA_RESOLVIDA.md:765), e o tipo space_auditor_add foi medido nesta fonte (srv/connectors/adapters/CF_EVENTS/normalize.js:61-63). O dreno ganha prova antecipada: 'cf create-space' tende a gerar autoatribuição do criador, que é um _add com ator = alvo, e o portão G2 mede actorGuid = targetGuid antes da rodada. Esta regra concentra os overrides de vínculo (cooldownMinutesOverride=0 e criticalityOverride; 0 é válido: srv/lib/matrices.js:183-186), o draft-flip com publishMatrix e a desativação real do conector CF.
+Recursos: regex ancorada ^…$ com alternância; valueField (campo a campo; lado ausente = false); grupo all; isSystemUser; cooldown legado 15 min; overrides de vínculo (cooldownMinutesOverride=0, criticalityOverride); draft-flip e publishMatrix (snapshot × vivo); origem da política no dryRunMatrix (override|rule|default); liveness MatrixRules.enabled e consumo definitivo
+Riscos: Depende de o CF emitir actor.guid = target.guid quando a pessoa é a mesma. Os registros de papel reais da fixture não têm guid. O portão G2 (autoatribuição do create-space no dreno) decide antes da CF1. | 'cf create-space' pode dar SpaceManager/SpaceDeveloper ao criador. Por isso o space é criado no dreno, com os vínculos desligados. | O operador precisa ser SpaceManager do space ou OrgManager, e o papel não pode estar concedido ainda: papel já concedido não gera evento. | Nunca mexer no Org Auditor do usuário técnico da fonte: sem ele, o CF responde 200 com zero eventos (RUNBOOK_FONTE_CF_EVENTS.md:37-47). | O override abre rascunho; sem publishMatrix o motor segue na v1 sem erro aparente.
+
+## mass-cf-cleanup (CF_EVENTS, btp-auditlog-platform)
+Por quê: ENTRA NO LUGAR DE mass-role-revoke-cf (proposta operador). Junta 'in' sobre cfEventType e count gte 5 em janela fixa de 30m, com groupBy [actorGuid]; HIGH, cooldown 30, notify true (srv/packs/btp-auditlog-platform.v1.json:78-131). service_key.delete foi MEDIDO nesta org (CF_EVENTS/normalize.js:39-67). Há registro real de service_key.delete (fixture:2617-2650) e de service_instance.delete (fixture:990-1013), os dois com actor.guid. Isso dá ao groupBy um campo com evidência. mass-role-revoke-cf foi reprovada por dois motivos: o targetGuid de evento de papel não tem registro real, e a regra exige 3 outros usuários membros da org, que o CF gerenciado não deixa criar (PROMPT_CTX_INGESTAO_CF_EVENTS.md:632). O distinctCount fica coberto em simulação (CF-GS-X2). Esta regra prova o limiar (4→0, 5→1), o disparo único (8 materiais → 1 achado: classifier.js:1059-1067), o 'in' negativo (create) e a afinidade e o escopo da matriz mista.
+Recursos: in (lista item a item); eq; grupo all; isSystemUser; agregação count; groupBy actorGuid; janela fixa 30m; threshold gte por travessia; disparo único por janela×grupo; afinidade de conector por entrada (matriz connectorType NULL); escopo MatrixSources
+Riscos: A org observada é a do próprio produto. 'cf deploy' ou sondas durante a janela somam service_key.delete no mesmo actorGuid do operador. Congelar deploys e criar recursos só no space descartável. | Exclusão assíncrona de instância pode emitir 'start_delete' (fora do 'in') antes do 'delete' (lacuna). O dreno mede com 'mce-teste-shape'; as chaves são síncronas pela evidência real. | Se actorGuid vier ausente, o grupo vira '' (aggregate-matcher.js:103-107) e colapsa atores. | B3 tem de ficar com no máximo 4 exclusões, para não gerar um 2º disparo, que sairia SUPPRESSED pelo cooldown de 30 (F18) e confundiria a leitura.
+
+## audit-svc-deactivated-cf (CF_EVENTS, btp-auditlog-compliance)
+Por quê: As duas propostas concordam. Junta eq 'audit.service_instance.delete' e regex '(?i).*audit.?log.*' sobre targetName; CRITICAL, cooldown 15, notify true, pack protegido (srv/packs/btp-auditlog-compliance.v1.json:364-410). target.name vem direto do raw e o payload de delete é real (fixture:990-1013), então a derivação é direta. A regra olha só o NOME: a instância descartável 'mce-teste-AuditLog' prova a flag i sem tocar a mav-ctx-auditlog real, e 'mce-teste-audit--log' é o quase-casa da regex. Aqui ficam a supressão por atributos (suppressionKeyFieldsOverride ['targetName'], validado pelo vocabulário em srv/service.js:119-133 e :2540-2546, que vai a SuppressionStates por attributeHash: classifier.js:1082-1084, 1131-1133), o 403 de baselineProtected e a prova de firstMatchWins=false (srv/lib/matrices.js:231-239): o mesmo evento é material para mass-cf-cleanup, que vem antes no sortOrder.
+Recursos: regex com prefixo (?i) e sem âncora (substring); eq; grupo all; isSystemUser; cooldown legado 15; supressão por atributos (SuppressionStates via suppressionKeyFieldsOverride); baselineProtected (403); firstMatchWins=false (sem curto-circuito entre vínculos); draft-flip e publishMatrix
+Riscos: Nunca tocar a instância real 'mav-ctx-auditlog' (mta.yaml:214-218), que fica no space do produto. Só o space descartável entra no teste. | O override abre rascunho; sem publishMatrix o resultado fica igual ao legado, sem erro. | O broker pode registrar delete assíncrono (start_delete) ou um ator não humano, e aí isSystemUser='true' cala a regra. Isso é medido no dreno com 'mce-teste-shape'. | Se a matriz de área compliance estiver ativa, os destinatários dela recebem CRITICAL de teste. Ver a decisão D1 no desenho.
+
+Reservas:
+- AUDITLOG · user-created (btp-auditlog-identity, grupo any, MEDIUM, cd 60): 1ª reserva. Repõe access-principal-grant se o portão G1 mostrar ator técnico ou ausência de xs_rolecollection2user. O gatilho são as mesmas criações u1..u6 do lote A1; a quase-casa passa a ser o CREATE contra o DELETE. Vincular pela linha do pack identity (homônima em btp-audit-baseline).
+- AUDITLOG · mass-role-revoke (btp-auditlog-identity, distinctCount de targetUserId ≥3/5m por actorId): 2ª reserva. Repõe mass-user-delete se o DELETE vier como 'users', ou access-principal-grant se G1 provar targetUserId GUID no unassign de u0. Gatilho: unassign de MCE_TESTE_RC de u1, u1 e u2 num balde (2 distintos, 0 disparo) e de u3, u4 e u5 no balde seguinte (1 disparo). Exige atribuir a RC a u1..u5 antes.
+- CF_EVENTS · plat-env-delete-cf (btp-auditlog-platform, eq service_instance.delete, HIGH, cd 30, payload real fixture:1509): 1ª reserva. Repõe audit-svc-deactivated-cf se o broker emitir delete com ator não humano ou se a regex/targetName falhar. Usa as mesmas exclusões de B2/B3.
+- CF_EVENTS · access-principal-grant-cf-developer-supporter (btp-auditlog-identity, in [space_developer_add, space_supporter_add], MEDIUM, cd 60): 2ª reserva. Repõe access-principal-grant-self-cf se G2 mostrar actor.guid ≠ target.guid ou guid ausente, porque não depende de guid. Gatilho: 'cf set-space-role <seu-usuario> … SpaceSupporter'; a quase-casa é o SpaceAuditor.
+
+Fora:
+- distinctCount na classificação real (mass-role-revoke, mass-role-revoke-cf): Reprovado pelo critério de evidência. targetUserId = id.user_id não tem registro real com ator humano: o corpus tem 'alvo@mav' e ator sb-x (test/fixtures/adapters/corpus/AUDITLOG.json:183-211), e fixture:161-176 é ilustrativa. targetGuid de evento de papel CF não tem registro real (fixture:673-699). A versão CF ainda exige 3 outros usuários membros da org, e o CF gerenciado não permite criar usuário. Fica coberto por simulação (CF-GS-X2). Promoção: se o portão G1 mostrar targetUserId GUID no unassign de u0, mass-role-revoke pode substituir access-principal-grant (ver reservas).
+- user-created: Não há CREATE real; o único 'users' real é UPDATE de ator técnico (corpus AUDITLOG.json:31). O grupo any já é coberto por user-deleted, que tem DELETE real.
+- suppressionKeyFieldsOverride sobre targetUserId (proposta operador): Depende de id.user_id, uma derivação sem evidência. A supressão por atributos fica em audit-svc com targetName, campo direto do raw com payload real.
+- Operadores exists, contains, notContains, startsWith, not e gt/gte/lt/lte no classificador real: Só aparecem em regras inseguras (trust, IdP, subaccount, metering), de nível global account sem prova de chegada à Central, ou com payload duvidoso (access-principal-grant-self: formato de onBehalfOf × user_id). Dá para exercitá-los por dryRunRule {definition, source, windowFrom/To} sobre os Events reais do teste, sem persistir.
+- Modo v1 (CAIXA_ALTA): Nenhuma regra de pack usa v1. Exigiria uma regra USER (UpsertSimpleRule), fora do pedido.
+- firstMatchWins=true: Imutável nas matrizes de pack (srv/service.js:2208). Na dedicada mudaria todos os vereditos. Opcional, só com o agente: copyMatrix inativa + PATCH + publishMatrix + dryRunMatrix, comparando apenas matched.
+- Classificação adiada (represado): Só existe sem NENHUMA matriz ativa no tenant (classifier.js:331-337). Provocá-la consumiria eventos reais de outras áreas.
+- notify=false e notifyOverride: O pedido exige e-mail nas 6 regras. Além disso, o digest lê notify ao vivo e o classificador lê do snapshot (DT-CTX-POLITICA-RESIDUO-E2-01), o que poluiria o veredito.
+- Gêmeas compliance × identity e a mesma regra em duas matrizes: Gera duplicatas e e-mails a terceiros. Só se o operador escolher manter as áreas ativas (D1): aí sai de graça, contando por matrix_ID.
+- Prova direta de estado (CooldownStates, SuppressionStates, AggregateStates/Contributions) e expurgo de cerca de 25 h: Não há projeção OData (srv/service.cds:37-229). Só por SQL no droplet via cf ssh, que é decisão do operador (D3). O expurgo exige mais de 25 h de espera.
+- Reprocesso explícito (exactly-once ao zerar classifiedAt): Não existe API que zere classifiedAt. Só o overlap do SCAN fica coberto, de forma indireta (UNIQUE de Events).
+- cred-dest-secret-change, conn-dest-*, int-*, trust/IdP, subaccount, entitlement, quota: cred-dest-secret-change tem defeito de CONTEÚDO medido (regex ancorada no JSON do array). conn-dest-* têm notify=false. Não há tenant Cloud Integration evidenciado para int-*. Trust, subaccount e quota são inseguros ou de nível global account.
+- dryRunMatrix como oráculo numérico: Arma a supressão no instante do evento (service.js:147-149) e compartilha o estado de agregação entre regras com a mesma janela e grupo (service.js:188). Nesta seleção não há colisão, mas ele serve só para ler a política.
+
+════════ 2. PROVA LOCAL POR REGRA (verificadores céticos) ════════
+
+## access-principal-grant — CONFIRMADA
+Script: C:/Users/Vinicius/AppData/Local/Temp/claude/c--Users-Vinicius-OneDrive---MAV-Solu--es-Projetos-GIT---MAV/14fa1889-2ab9-4937-8c8f-e280088add10/scratchpad/wf/prova-access-principal-grant/pure.js (normalize + compile + explain reais; saída em pure.out.txt) e .../prova-access-principal-grant/integ.js (cds.test em memória: installContentPack real, matriz USER dedicada, publishMatrixVersion, setMatrixActive, classifyPending real com relógio injetado, UPDATE de MatrixRules pelo service, claimableFindings do digest; saída em integ.out.json)
+Gatilho: Sim, com evidência indireta. O tipo xs_rolecollection2user está entre os medidos na probe real (normalize.js:39-41). O produto de referência validou o mesmo predicado base no feed real: sentinel/docs/rule-classifier/rules-catalog/ACCESS/ACCESS_PRINCIPAL_GRANT/AUDITLOG.md:92 registra '~60 eventos da regra-base' no Central feed, Consumer e SentinelDev em 2026-04-22. A heurística de conta técnica é a mesma da referência, caso a caso (kit.js:138-140). O exemplo da fixture vem desse documento (AUDITLOG.md:5-21) e não traz message_uuid. O MCE não tem nenhum registro real seu de xs_rolecollection2user com ator humano: os dois do corpus vêm de test-rule-vocabulario.js ('joao@mav' e 'sb-x', corpus/AUDITLOG.json:183-211). Dependência crítica: o formato de raw.user. Se o cockpit registrar o ator como UUID, sb-*, client/*, 'admin' ou vazio, o isSystemUser sai 'true' e a regra cala (medido). O portão G1 do seletor (u0) precisa decidir isso antes da rodada. targetUserId e onBehalfOf não são lidos pela regra.
+Campos normalizados reais: P1 (formato Retrieval API, ator 'user/sap.default/operador@mavhub.com'): eventType='rolecollection.created', category='audit.configuration', actorId='user/sap.default/operador@mavhub.com', objectType='xs_rolecollection2user', crudType='CREATE', success='true', isSystemUser='false', objectTypeNorm='xsrolecollection2user', targetUserId='mce.teste.u1@example.com' (sai de id.user_id e não é lido pela regra). N1: os mesmos campos com crudType='DELETE' e eventType='rolecollection.deleted'. O crudType é posto em maiúsculas na ingestão (srv/connectors/adapters/AUDITLOG/normalize.js:146-148) e cai para attributes[operation].new quando falta. isSystemUser = String(contaTecnica(raw.user)) (normalize.js:349; kit.js:163-172).
+  [OK] AL-PG-P1: esperado=normalized com category audit.configuration, objectTypeNorm xsrolecollection2user, crudType CREATE, isSystemUser 'false', eventType rolecollection.created; 1 Finding NEW HIGH, versionNo = currentVersionNo; entra no digest | medido=Fixture e variante no formato do Retrieval API (message string JSON) casam; campos idênticos ao esperado. Na integração, u1 vira NEW HIGH v1 = currentVersionNo 1, e claimableFindings devolve só u1:NEW
+  [OK] AL-PG-C1: esperado=3 Findings: 1 NEW e 2 SUPPRESSED com o mesmo detectedAt; qual evento vira NEW não é determinístico; SUPPRESSED fora do digest | medido=Execução única: matched 1, suppressed 2, os três com detectedAt 12:00:00.000Z; o digest só traz o NEW. Em execução separada a +10 min, u4b ainda sai SUPPRESSED, porque o cooldown persiste em CooldownStates
+  [OK] AL-PG-N1: esperado=Unassign gera crudType DELETE e eventType rolecollection.deleted; 0 Findings; evento consumido | medido=casa=false, só a folha crudType recusa (visto 'DELETE'); u1del com classifiedAt preenchido e sem Finding
+  [OK] AL-PG-D1: esperado=enabled=false não abre rascunho (status published, sem MatrixVersions nova); u4 consumido sem achado e sem volta; u5 depois de 30 min sai NEW | medido=MatrixVersions 1->1, status published/1 mantido; u4 classif com 0 Findings (matrices 0, mas não adiado porque hasAnyActiveMatrix=true); religar não reavalia u4 (scanned 0); u5 a +31 min sai NEW. A +10 min sai SUPPRESSED, como o cenário prevê
+  [OK] AL-PG-X1: esperado=matched=1, só o original; cada uma das 4 mutações recusada pela folha certa | medido=original casa; isSystemUser=true recusado em all[3]; crudType 'create' recusado em all[2] (eq case-sensitive); objectTypeNorm 'xsrolecollections' recusado em all[1]; sem crudType recusado em all[2] com present:false. explain coincide com test()
+Problemas:
+  - Risco 4 do seletor está errado: '1 NEW + 2 SUPPRESSED só se for classificado na mesma execução'. O cooldown vem de CooldownStates em toda execução (classifier.js:790-797) e é rearmado por UPSERT (classifier.js:1131-1133). Execuções separadas a menos de 30 min do NEW também dão SUPPRESSED (medido: u4b a +10 min). Só o detectedAt igual depende de ser a mesma execução.
+  - O seletor diz que o corpus só tem 'alvo@mav' e ator sb-x. Também há ator humano 'joao@mav' (corpus/AUDITLOG.json:183), mas é fixture de teste, não registro real. A conclusão de que não há registro real com ator humano no MCE continua de pé.
+  - O 'explainDefinition de srv/lib/rule-evaluator.js' não existe com esse nome: o módulo exporta `explain` (rule-evaluator.js:747), e service.js:64 o renomeia para explainDefinition.
+  - A mutação X1 crudType 'create' só discrimina no dryRunRule com o normalized colado. Na ingestão real, 'create' no cru vira 'CREATE' e casa (medido: P1-crud-minusculo-no-cru casa=true).
+  - D1: com o único vínculo desligado, o classificador fica com 0 matrizes para a fonte. O evento só é consumido porque existe outra matriz ativa e publicada no tenant: aqui a própria dedicada, que segue ativa (classifier.js:758). Se alguém desativar a matriz em vez do vínculo e não houver outra matriz ativa, a classificação é ADIADA e o u4 fica pendente.
+  - No DEV, se a matriz gerenciada do identity (ou a homônima de btp-auditlog-corpus) estiver ativa, u4 e N1 também geram achado e e-mail lá. O '0 Findings' tem de ser sempre filtrado por matrix_ID=<mx> e rule_ID.
+Ajustes:
+  - Reescrever o risco 4: 'C1 sai 1 NEW + 2 SUPPRESSED sempre que u2 e u3 forem classificados antes de detectedAt(NEW)+30 min, na mesma execução ou não. O detectedAt igual só vale para a mesma execução.'
+  - Em X1, citar `explain` de rule-evaluator.js (exportado como explainDefinition em service.js:64) e anotar que a mutação crudType 'create' testa o eq case-sensitive, não a ingestão (normalize.js:146-148 põe o valor em maiúsculas).
+  - Em D1, deixar explícito: desligar o VÍNCULO (MatrixRules.enabled) e nunca a matriz. Toda contagem de Findings filtrada por matrix_ID=<mx> e rule_ID=<access-principal-grant do identity>. Antes da rodada, conferir se a matriz gerenciada do identity e a do corpus estão inativas ou sem destino, para não sair e-mail fora do teste.
+  - No portão G1 (u0), registrar o valor literal de raw.user da atribuição feita pelo cockpit. Se não for 'user/<origem>/<email>' ou e-mail puro (UUID, sb-*, client/*, vazio), o P1 inteiro vira negativo e a regra deve ser trocada antes de seguir.
+  - A coluna OData do pack é pack_packId (Rules.pack -> ContentPacks.packId), não pack_packID.
+Saída relevante:
+pure.js:
+regra identity: {"criticality":"HIGH","cooldownMinutes":30,"notify":true,"def":{"when":{"all":[category eq audit.configuration, objectTypeNorm eq xsrolecollection2user, crudType eq CREATE, isSystemUser eq false]}}}
+homonima corpus mesma definicao? true crit/cool/notify corpus: HIGH 30 true
+[P1-fixture] casa=true eventType=rolecollection.created actorId=user/sap.default/admin@empresa.com nativeEventId=''
+[P1-formato-real] casa=true ... normalized: {"eventType":"rolecollection.created","category":"audit.configuration","actorId":"user/sap.default/operador@mavhub.com",...,"objectType":"xs_rolecollection2user","crudType":"CREATE","success":"true","isSystemUser":"false","objectTypeNorm":"xsrolecollection2user","targetUserId":"mce.teste.u1@example.com"}
+  user="sb-clone-xyz!b123" -> isSystemUser=true casa=false | "client/cockpit" -> true/false | UUID -> true/false | "admin" -> true/false | "" -> true/false
+[P1-crud-em-attributes] casa=true ; [P1-crud-minusculo-no-cru] casa=true (crudType sai 'CREATE')
+[N1-unassign] casa=false eventType=rolecollection.deleted crudType "DELETE"
+X1: isSystemUser=true casa=false (all[3] false) | crudType='create' casa=false (all[2] false) | objectTypeNorm='xsrolecollections' casa=false (all[1] false) | sem crudType casa=false (all[2] present:false)
+Co-disparo no pack identity: só access-principal-grant
+integ.js:
+regra: {"pack_packId":"btp-auditlog-identity","criticality":"HIGH","cooldownMinutes":30,"notify":true,"currentVersionNo":1}
+snapshot entry: {"versionNo":1,"criticality":"HIGH","cooldownMinutes":30,"notify":true,"connectorType":"AUDITLOG"}
+classify lote A1 @T0: {"scanned":4,"matched":1,"suppressed":2}
+achados apos A1: u1 NEW HIGH v1 12:00:00 | u2 SUPPRESSED 12:00:00 | u3 SUPPRESSED 12:00:00 ; eventos: u1,u1del,u2,u3 classif
+candidatos do digest por evento/status: ["u1:NEW"]
+D1 PATCH enabled=false: MatrixVersions 1 -> 1 status published/1 -> published/1
+classify D1 desligado @T0+5min: {"scanned":1,"matched":0,"suppressed":0,"matrices":0} ; u4:classif ; achados inalterados
+religado sem evento novo @T0+6: scanned 0 (u4 não volta)
+u4b @T0+10min (execução separada): suppressed 1
+u5 @T0+31min: matched 1 -> u5 NEW 12:31
+CooldownStates: suppressUntil 13:01 (relógio da classificação + 30)
+
+## user-deleted — AJUSTAR
+Script: C:/Users/Vinicius/AppData/Local/Temp/claude/c--Users-Vinicius-OneDrive---MAV-Solu--es-Projetos-GIT---MAV/14fa1889-2ab9-4937-8c8f-e280088add10/scratchpad/wf/prova-user-deleted/prova.js (saída em saida-completa.txt na mesma pasta)
+Gatilho: Sim, mas a evidência vem de outro feed. O registro 'scim user' DELETE com ator humano e onBehalfOf igual ao user é o shape real do "Remove User" do cockpit BTP, capturado no Consumer_AuditLog_Service em 2026-04-07 (sentinel/docs/rule-classifier/rules-catalog/BEHAVIOR/MASS_USER_DELETE/AUDITLOG.md:9-36 e :174-190). Esse registro vem depois de 1 DELETE de xs_rolecollection2user para cada role collection atribuída. No snapshot do Sentinel, o feed Central_Audit_Log_Service tinha 6 'scim user' (4 CREATE e 2 UPDATE) e 0 DELETE (AUDITLOG.md:137-143). Ou seja, esse feed transporta eventos SCIM, mas nenhum DELETE foi medido nele, nem no DEV do MCE. O único 'users' real do corpus é um UPDATE do ator técnico sb-ut-clone_b6267 (test/fixtures/adapters/corpus/AUDITLOG.json:31-33). A grafia 'users' DELETE só existe como cópia adaptada (fixture :3007). A regra não depende de targetUserId nem de onBehalfOf. Depende de isSystemUser='false', e isso exige login humano no formato user/<origin>/<email>. Login com ator sb-*, client/*, UUID ou literal da lista técnica (kit.js:150-172) é recusado.
+Campos normalizados reais: Positivo real 'scim user' DELETE (fixture auditlog-payloads-referencia.json:2846-2875), normalizado por srv/connectors/adapters/AUDITLOG/normalize.js:
+- category=audit.configuration
+- objectTypeNorm='scim user' (normalize.js:117-119)
+- crudType='DELETE'
+- isSystemUser='false' (kit.js:163-172: 'user/sap.default/...' não é técnico)
+- eventType='configuration.changed': 'scim user' não casa /^users$/ (normalize.js:45), então cai no fallback (normalize.js:167-168)
+- onBehalfOf='user/sap.default/vinicius.asada@mavhub.com' (normalize.js:134)
+- targetUserId ausente, porque não existe id.user_id (normalize.js:135)
+- actorId=raw.user
+- objectStatus='END'
+
+Grafia 'users' DELETE com ator humano (fixture :3006-3022): eventType='user.deleted', objectTypeNorm='users', isSystemUser='false'.
+Ator sb-ut-clone_b6267 (fixture :3042-3058): isSystemUser='true', recusado.
+Política no banco depois do installContentPack: criticality MEDIUM, cooldownMinutes 60, notify true, suppressionKeyFields null (chave legada CooldownStates matriz#regra por fonte, classifier.js:790-797 e 1082-1085). Matriz gerenciada: firstMatchWins=false.
+  [OK] AL-UD-N1: esperado=0 Findings de user-deleted e de mass-user-delete nos 6 CREATE; objectTypeNorm 'scim user' (eventType configuration.changed) ou 'users' (eventType user.created); crudType CREATE; isSystemUser false | medido=Pelo normalize real: 'scim user' CREATE dá eventType=configuration.changed e 'users' CREATE dá user.created, com crudType=CREATE e isSystemUser=false. classifyPending nos 6 CREATE: 0 achados de user-deleted e 0 de mass-user-delete. O que saiu foi user-created, 1 NEW e 5 SUPPRESSED, que é de outra regra.
+  [XX] AL-UD-P1: esperado=6 Findings: 1 NEW MEDIUM + 5 SUPPRESSED (mesma execução ou menos de 60 min do NEW); todo SUPPRESSED.detectedAt < NEW.detectedAt + 60 min; uma linha MEDIUM 'User deleted' no e-mail | medido=S1, numa execução só: 1 NEW + 5 SUPPRESSED, todos MEDIUM. S2, B2 classificado 30 min depois: 1 NEW + 5 SUPPRESSED. S3, 61 min depois: 2 NEW + 4 SUPPRESSED. S4, com o u0 do portão G1 classificado 30 min antes: o NEW é do u0 e os 6 do lote saem SUPPRESSED. Em todos os casos sai junto 1 NEW de mass-user-delete (co-disparo). Ressalvas: o digest troca NEW por NOTIFIED (srv/lib/notify/digest.js:223-229). E o e-mail traz também a linha de mass-user-delete.
+  [OK] AL-UD-X1: esperado=matched=2 (original e 'users'); 'scim users', isSystemUser 'true' e crudType 'Delete' dão 0; nada persistido | medido=Pelo dryRunRule real: evaluated=5, matched=2, sampleIndex [0,1], suppressed=1 (é a supressão simulada). Findings/Events ficaram 0/0 antes e depois. explain mostra a folha que recusa: 'scim users' recusa nos dois ramos do any, 'true' em all[3] (isSystemUser) e 'Delete' em all[2] (crudType, comparação sensível à caixa).
+Problemas:
+  - Status depois do e-mail: o digest reivindica os achados NEW e grava status='NOTIFIED' (srv/lib/notify/digest.js:223-229). Se a contagem rodar depois do resumo, o oráculo '1 NEW + 5 SUPPRESSED' falha em silêncio.
+  - Cooldown herdado do portão G1: medido no S4, um user-deleted NEW do u0 nos 60 min anteriores, na mesma fonte e matriz, deixa os 6 do lote A2 como SUPPRESSED, sem nenhum NEW. A chave é matriz#regra (suppression.js:102-104; classifier.js:790-797, 1085). O cenário P1 não exige esse intervalo.
+  - Cadência da fonte: docs/tests/PLANO_DE_TESTES_CTX.md:13 dá 120 min para Central_Audit_Log_Service, acima do cooldown de 60. Se B1 e B2 caírem em execuções diferentes, saem 2 NEW (medido no S3). A janela 'menos de 60 min' só acontece se for a mesma execução.
+  - firstMatchWins: a matriz gerenciada nasce com false (db/schema.cds:318; medido). Com true, mass-user-delete (sortOrder anterior) consome a vez no 'scim user' DELETE e user-deleted nunca dispara (medido: matchesOf(..., true) = mass-user-delete).
+  - E-mail com mais de uma linha: o mesmo lote dispara 1 NEW de mass-user-delete, também MEDIUM (B2 tem 4 DELETE no balde de 5 min; medido em S1, S2 e S3). O 'Unassign' e a cascata do Remove User (AUDITLOG.md:174-190) também geram linhas de access-principal-revoke. A expectativa 'uma linha MEDIUM User deleted' só vale se for lida como exatamente uma linha DESSA regra.
+  - A grafia do DELETE no feed do MCE não foi medida. A evidência é de outro feed (Consumer_AuditLog_Service) do Sentinel.
+Ajustes:
+  - AL-UD-P1, achado_esperado: trocar '1 NEW' por '1 achado com status NEW ou NOTIFIED (o digest troca NEW por NOTIFIED) + 5 SUPPRESSED'. Ou contar antes do primeiro digest da matriz.
+  - AL-UD-P1, pré-condição: classificar o lote A2 pelo menos 60 min depois do detectedAt do NEW de user-deleted do u0 (portão G1), ou de qualquer NEW anterior dessa regra na mesma matriz e fonte. Antes de começar, conferir CooldownStates de user-deleted (suppressUntil < agora). Se não der, o esperado passa a ser 0 NEW + 6 SUPPRESSED, com o NEW sendo o do u0.
+  - AL-UD-P1, oráculo de cadência: com a fonte em 120 min, o esperado é 1 NEW + 5 SUPPRESSED só se os 6 DELETE caírem na mesma execução. Se caírem em duas, 2 NEW (um por execução) + 4 SUPPRESSED. Decidir pelos detectedAt distintos.
+  - AL-UD-P1, email_esperado: 'exatamente 1 linha MEDIUM User deleted (nome vivo de Rules.name). Na mesma matriz também vêm 1 linha de mass-user-delete e as de access-principal-revoke do Unassign e da cascata do Remove User.'
+  - Pré-condição comum: matriz btp-auditlog-identity com firstMatchWins=false e notificação ligada, e exclusões feitas com login humano no cockpit, nunca por service key ou CLI com ator sb-*.
+  - AL-UD-X1: acrescentar que a resposta traz suppressed=1 (supressão simulada sobre os 2 matches) e que Findings e Events não mudam. O resto confere.
+Saída relevante:
+casos user-deleted na fixture: 3
+- origem=BEHAVIOR/MASS_USER_DELETE/AUDITLOG.md:11-36 | casa(fixture)=true | casa(medido)=true
+  eventType=configuration.changed actorId=user/sap.default/vinicius.asada@mavhub.com
+  normalized(sem attributes)={"eventType":"configuration.changed","category":"audit.configuration","actorId":"user/sap.default/vinicius.asada@mavhub.com","tenant":"067d7fb0-...","objectType":"scim user","crudType":"DELETE","success":"true","isSystemUser":"false","objectTypeNorm":"scim user","onBehalfOf":"user/sap.default/vinicius.asada@mavhub.com","objectStatus":"END"}
+scim user CREATE: eventType=configuration.changed objectTypeNorm=scim user crudType=CREATE isSystemUser=false → user-deleted=false mass-user-delete(when)=false
+users CREATE: eventType=user.created objectTypeNorm=users crudType=CREATE isSystemUser=false → user-deleted=false mass-user-delete(when)=false
+X1 matched=2 (original=true; 'users'=true; 'scim users'=false; isSystemUser 'true'=false; crudType 'Delete'=false)
+matchesOf(identity, firstMatchWins=false, P1) = mass-user-delete, user-deleted
+matchesOf(identity, firstMatchWins=TRUE, P1)  = mass-user-delete
+matriz: {"firstMatchWins":false,"active":true,"publishedVersion":1}
+S1: {"user-deleted:NEW:MEDIUM":1,"user-deleted:SUPPRESSED:MEDIUM":5,"mass-user-delete:NEW:MEDIUM":1}
+S2 (B2 30 min depois): {"user-deleted:NEW:MEDIUM":1,"user-deleted:SUPPRESSED:MEDIUM":5,"mass-user-delete:NEW:MEDIUM":1}
+S3 (B2 61 min depois): {"user-deleted:NEW:MEDIUM":2,"user-deleted:SUPPRESSED:MEDIUM":4,"mass-user-delete:NEW:MEDIUM":1}
+S4 (u0 classificado 12:00, A2 às 12:30): {"user-deleted:NEW:MEDIUM":1,"user-deleted:SUPPRESSED:MEDIUM":6,...}  user-deleted NEW.detectedAt=["2026-10-20T12:00:00.000Z"] SUPPRESSED.detectedAt=["2026-10-20T12:30:00.000Z"]
+N1: {"user-created:NEW:MEDIUM":1,"user-created:SUPPRESSED:MEDIUM":5}  user-deleted NEW=[] SUPPRESSED=[]
+Findings/Events antes do dryRun: 0/0
+dryRunRule: evaluated=5 matched=2 sampleIdx=[0,1] suppressed=1 ... context.kind=sample
+Findings após dryRun: 0
+
+## mass-user-delete — CONFIRMADA
+Script: C:/Users/Vinicius/AppData/Local/Temp/claude/c--Users-Vinicius-OneDrive---MAV-Solu--es-Projetos-GIT---MAV/14fa1889-2ab9-4937-8c8f-e280088add10/scratchpad/wf/prova-mass-user-delete/puro.js (predicado e simulação pela aritmética do dry-run) + .../prova-mass-user-delete/motor.js (caminho real: cds.test com sqlite :memory:, installContentPack, setMatrixActive, Events gerados pelo normalize real, classifyPending real, contagem de Findings). As saídas estão em puro.out e motor.out, na mesma pasta.
+Gatilho: Sim. O payload da fixture é um registro real, copiado de sentinel/docs/rule-classifier/rules-catalog/BEHAVIOR/MASS_USER_DELETE/AUDITLOG.md:12-36 ("Shape do evento DELETE (real — Consumer_AuditLog_Service, 2026-04-07)"). O mesmo documento, nas linhas 174-190, registra que o "Remove User" do Cockpit BTP emite 'scim user' DELETE, precedido de 1 'xs_rolecollection2user' DELETE por role collection do usuário. Essas linhas não casam a regra (o negativo da fixture dá false). A regra não depende de targetUserId nem de onBehalfOf. Depende só de raw.user ser um login humano (formato user/<origin>/<email>) e igual nas exclusões. Fica uma lacuna sem evidência no repo: em qual subaccount a destination Central_Audit_Log_Service lê o audit log. O shape real veio de um feed Consumer, e o documento do sentinel (AUDITLOG.md:7) afirma que o predicado é o mesmo nos feeds Central e Consumer. O operador precisa excluir os usuários no subaccount que essa destination lê.
+Campos normalizados reais: Payload real da fixture (test/fixtures/auditlog-payloads-referencia.json:126-155) passado pelo normalize do AUDITLOG: category='audit.configuration', objectType='scim user', objectTypeNorm='scim user', crudType='DELETE', isSystemUser='false', actorId='user/sap.default/vinicius.asada@mavhub.com' (raw.user cru, com prefixo: normalize.js:226 e :549), onBehalfOf=igual ao actorId, success='true', eventType='configuration.changed'. O tipo 'scim user' não casa o slug /^users$/ (srv/connectors/adapters/AUDITLOG/normalize.js:45), então cai no fallback (normalize.js:146-171). isSystemUser vem de contaTecnica(raw.user) (srv/connectors/adapters/kit.js:163-172 e AUDITLOG/normalize.js:349). sb-*, client/*, user ausente e UUID dão 'true' e a regra fica muda. targetUserId não é lido. A chave do grupo é sha256(actorId) e bate com sha256(raw.user): 6de2b641d55a nos dois.
+  [OK] AL-MD-L1: esperado=0 Findings de mass-user-delete com 2 eventos no balde B1 (2 < 3) | medido=M2 (L1 isolado): só user-deleted, nenhum 'mass'. M1 (L1 seguido de P1 na mesma execução): o único Finding 'mass' tem event_ID em B2, nenhum em B1
+  [OK] AL-MD-P1: esperado=1 Finding NEW MEDIUM, event_ID entre os eventos de B2; o 4º evento não redispara | medido=M1: mass:NEW:MEDIUM = 1, event_ID em B2 = true; aggregateFires=1. M3: 0 depois de 2 eventos, 1 depois do 3º (o gatilho foi o 3º), continua 1 depois do 4º; AggregateStates count=4 fired=true. Nesta execução o gatilho foi o 3º evento de B2 em ordem de inserção (06:30), coerente com a regra de não afirmar qual é
+  [OK] AL-MD-X1a: esperado=0, por causa da fronteira (04:20, 04:50, 05:10) | medido=puro: []; motor M4: nenhum 'mass'
+  [OK] AL-MD-X1b: esperado=1 (os 3 dentro de hh:05:10–07:00) | medido=puro: disparo no índice 2 (3º evento)
+  [OK] AL-MD-X1c: esperado=0, por causa do groupBy (3 actorId distintos) | medido=puro: []; motor M5: nenhum 'mass'
+  [OK] AL-MD-X1d: esperado=0, porque a folha só aceita 'scim user', sem ramo any | medido=puro: []; motor M6 (type 'users' no raw): mass 0, user-deleted dispara; o normalize leva 'users' a eventType 'user.deleted'
+Problemas:
+  - O e-mail de P1 é afetado pelo cooldown de user-deleted. user-deleted tem cooldownMinutes=60 (srv/packs/btp-auditlog-identity.v1.json:642) e chave de supressão legada (matriz, regra), sem atributo (classifier.js:1085-1097). Medido em M1: das 6 exclusões, 1 sai NEW e 5 saem SUPPRESSED. Se AL-UD-P1 aconteceu menos de 60 min antes do lote A2, nenhum user-deleted de A2 sai NEW. O digest só envia NEW (srv/lib/notify/digest.js:200). A frase 'Pode sair no mesmo e-mail do NEW de user-deleted' só vale se AL-UD-P1 tiver ficado fora dessa hora.
+  - mass-user-delete também tem cooldownMinutes=60 (pack:91). Medido em M7: uma 2ª rajada em outra janela, menos de 60 min depois, gera Finding SUPPRESSED e não manda e-mail. Repetir P1 dentro de uma hora (retentativa) quebra o esperado '1 Finding NEW'.
+  - Co-disparos que o cenário não declara: se os usuários de teste têm role collections, o Cockpit emite antes 1 xs_rolecollection2user DELETE por papel (sentinel AUDITLOG.md:174-190). Com a matriz identity ativa, isso gera achados de access-principal-revoke (pack:532) e pode acionar mass-role-revoke (pack:16, distinctCount de targetUserId). O e-mail fica com mais linhas do que o PLAN prevê.
+  - A regra não tem folha de success: medido, success=false casa mass e user-deleted. Uma tentativa de exclusão que falha também conta. Isso não invalida os cenários, mas o agente não deve tratar uma exclusão recusada como 'não ocorreu'.
+  - Lacuna sem evidência no repo: qual subaccount alimenta a destination Central_Audit_Log_Service. A fixture é de um feed Consumer (tenant 067d7fb0).
+Ajustes:
+  - Pré-condição de AL-MD-P1 e AL-MD-L1: nenhum Finding NEW de mass-user-delete nessa matriz nos últimos 60 min. Se P1 tiver de ser refeito, esperar 60 min ou ajustar o cooldown do vínculo. Do contrário o esperado passa a ser 1 Finding SUPPRESSED, sem e-mail (medido em M7).
+  - email_esperado de AL-MD-P1: trocar 'Pode sair no mesmo e-mail do NEW de user-deleted' por 'user-deleted só aparece como NEW se nenhum NEW de user-deleted tiver ocorrido nos 60 min anteriores. Senão os 6 de A2 saem SUPPRESSED e não vão para o e-mail' (medido em M1: 1 NEW e 5 SUPPRESSED).
+  - Usar usuários de teste u1..u6 SEM role collection, para que o Cockpit não emita xs_rolecollection2user DELETE junto com a exclusão. Se não der, declarar no PLAN os co-disparos access-principal-revoke e possivelmente mass-role-revoke.
+  - Na acao_agente de P1, além de conferir event_ID em B2, conferir que todos os eventos de A2 têm o mesmo actorId cru (user/<origin>/<email>) e isSystemUser='false'. Isso identifica um ator sb-* ou client/*, que deixaria a regra muda pelo predicado e não por defeito do motor.
+  - Antes de A2, o operador confirma em qual subaccount a destination Central_Audit_Log_Service lê o audit log, e é nesse subaccount que cria e exclui u1..u6.
+Saída relevante:
+puro.js:
+kind aggregate aggregate {"window":"5m","groupBy":["actorId"],"metric":"count","threshold":{"op":"gte","value":3}}
+campos {"eventType":"configuration.changed","category":"audit.configuration","objectType":"scim user","objectTypeNorm":"scim user","crudType":"DELETE","isSystemUser":"false","actorId":"user/sap.default/vinicius.asada@mavhub.com","onBehalfOf":"user/sap.default/vinicius.asada@mavhub.com","success":"true"}
+P (fixture) casa mass? true | casa user-deleted? true
+NEG fixture xsrolecollection2user -> casa? false
+VAR type users: ... eventType=user.deleted -> mass=false user-deleted=true
+VAR user sb-xxx: isSystemUser=true -> mass=false
+VAR success false: -> mass=true user-deleted=true
+X1a fronteira 04:20,04:50,05:10 -> []
+X1b 05:10,06:00,07:00 -> [ 2 ]
+X1c 3 actorId distintos -> []
+X1d objectTypeNorm users -> []
+L1+P1 (2 em B1, 4 em B2) -> [ 4 ]
+homonima identica a definition? true (btp-auditlog-corpus 2.0.0 deprecated replacedBy as 4 areas)
+
+motor.js (classifyPending real):
+matriz: active=false firstMatchWins=false connectorType=null
+sortOrder mass=1 user-deleted=12
+M1 stats={"scanned":6,"matched":2,"suppressed":5,"matrices":1,"rules":13,"skippedByType":7,"aggregateFires":1}
+M1 findings={"unit:NEW:MEDIUM":1,"unit:SUPPRESSED:MEDIUM":5,"mass:NEW:MEDIUM":1} | mass.event_ID em B2? true em B1? false
+M2 (L1 isolado) findings={"unit:NEW:MEDIUM":1,"unit:SUPPRESSED:MEDIUM":1}
+M3 acumulação: após 2=0 após 3=1 (gatilho=3º? true) após 4=1
+M3 AggregateStates=[{"windowStart":"2026-10-20T14:05:00.000Z","count":4,"fired":true}]
+M4 fronteira findings={"unit:NEW:MEDIUM":1,"unit:SUPPRESSED:MEDIUM":2}
+M5 atores distintos findings={"unit:NEW:MEDIUM":1,"unit:SUPPRESSED:MEDIUM":2}
+M6 type=users findings={"unit:NEW:MEDIUM":1,"unit:SUPPRESSED:MEDIUM":2}
+M7 2 rajadas em 10 min findings={...,"mass:NEW:MEDIUM":1,"mass:SUPPRESSED:MEDIUM":1}
+M8 matriz inativa findings={}
+
+## access-principal-grant-self-cf — AJUSTAR
+Script: C:/Users/Vinicius/AppData/Local/Temp/claude/c--Users-Vinicius-OneDrive---MAV-Solu--es-Projetos-GIT---MAV/14fa1889-2ab9-4937-8c8f-e280088add10/scratchpad/wf/prova-access-principal-grant-self-cf/prova.js (saída em saida.txt na mesma pasta; exit=0)
+Gatilho: Parcial, e depende do portão G2. A favor: o leitor CF não filtra por tipo, só por organization_guids (srv/connectors/adapters/CF_EVENTS/reader.js:153). A ingestão real do DEV já viu 'cf.user.space_auditor_add', 'cf.user.organization_user_add' e 'cf.user.organization_auditor_add' (normalize.js:39-63, janela de 24 h de 2026-09-02). Logo o usuário técnico com Org Auditor enxerga eventos de papel. Contra: nenhum registro real de papel no repositório traz actor.guid/target.guid. Os dois da fixture vêm sem guid (fixture:673-699), e o positivo é 'cópia adaptada' (fixture:753). O corpus test/fixtures/adapters/corpus/CF_EVENTS.json só tem eventos de app. DIVIDA_TECNICA_RESOLVIDA.md:765 prova actorGuid/targetGuid no normalized só para evento de APP (targetType app), não de usuário. Que o CF grave actor.guid = target.guid na autoatribuição continua sem evidência no repositório, e é o G2 (create-space no dreno) que tem de medir isso antes da CF1. Se o registro de papel real vier sem guid, a regra fica MUDA (medido: 'ambos sem guid' dá false, sem co-disparo).
+Campos normalizados reais: P1 (raw no shape v3 com actor/target guid iguais), via normalize('CF_EVENTS') real: eventType='cf.user.space_auditor_add', category='cf.audit', cfEventType='audit.user.space_auditor_add', actorId='vinicius.asada@mavhub.com', actorGuid=targetGuid='2509d0f6-ce9f-4a30-8f2e-7b1a0c5d4e63', actorType='user', targetType='user', spaceGuid=<space>, orgGuid='abc7a55d-7708-48b5-b1d1-4d8d9435cbce', isSystemUser='false', cfData='{}'. Positivo da fixture (test/fixtures/auditlog-payloads-referencia.json:752-782): os mesmos campos com space_manager_add, casa=true medido. Registro REAL de papel (fixture:673-699): actorGuid e targetGuid AUSENTES, e grant-self-cf dá false. isSystemUser='false' também para o nome do usuário técnico viniciuslfta@gmail.com. É 'true' para provisioned_user_operations-*@uaa.*, para actor.name = GUID puro e para actor.type != 'user' (normalize.js:114-120). Diferença de caixa entre os GUIDs dá false, porque coerceStr compara com caixa (rule-evaluator.js:256-257).
+  [OK] CF-GS-P1: esperado=casa; 1 NEW CRITICAL; e-mail com linha CRITICAL e assunto '· CRITICAL' | medido=casa nos dois caminhos (compile com vocabulário e compile da string do snapshot). Único co-disparo entre as 15 regras CF das 4 áreas: o próprio grant-self-cf. Assunto = maior criticidade presente (srv/lib/notify/renderer.js:199-201). Campos: eventType=cf.user.space_auditor_add, actorGuid=targetGuid, actorType=targetType=user, isSystemUser=false
+  [XX] CF-GS-C1: esperado=1 NEW + 1 SUPPRESSED de grant-self-cf; e-mail com uma só linha CRITICAL | medido=grant-self-cf: NEW + SUPPRESSED na mesma execução, NEW+NEW com 16 min (ledger real, suppression.js:115-122; cooldown pelo relógio, classifier.js:1085). PORÉM space_supporter_add também casa access-principal-grant-cf-developer-supporter (MEDIUM, cooldown 60). firstMatchWins vem false por padrão (db/schema.cds:318), então o resumo da matriz traz também 1 linha MEDIUM
+  [XX] CF-GS-N1: esperado=0 Findings; e-mail: nenhum | medido=grant-self-cf não casa nenhum dos 2 _remove: só a âncora _add$ recusa, as outras 3 folhas são verdadeiras. A MESMA matriz, porém, dispara access-principal-revoke-self-cf (CRITICAL) nos dois eventos (NEW + SUPPRESSED) e access-principal-revoke-cf-developer-supporter (MEDIUM) no supporter_remove. mass-role-revoke-cf só conta material (1 distinto). Logo a matriz gera Findings e e-mail
+  [OK] CF-GS-X1: esperado=matched=2 (original + organization_user_add); alvo diferente, alvo ausente e conta técnica dão 0 | medido=matched=2. explain aponta a folha recusada: actorGuid=targetGuid com vfPresent=true (alvo diferente), vfPresent=false (alvo ausente), isSystemUser (conta técnica)
+  [XX] CF-GS-O1: esperado=2 NEW HIGH; policy.cooldownMinutesSource=criticalitySource='override'; e-mail com 2 linhas HIGH | medido=effectivePolicy dá HIGH/override e 0/override. Com o ledger limpo: NEW+NEW. Mas o ledger é carregado de CooldownStates por fonte (classifier.js:789-805). Se a CF2 cair a menos de 15 min do NEW de P1, os dois saem SUPPRESSED mesmo com override 0. O SpaceSupporter também co-dispara developer-supporter MEDIUM: SUPPRESSED se a CF2 vier até 60 min depois do C1, NEW depois disso
+  [XX] CF-GS-D1: esperado=passo 2: 0 Findings e evento nunca reavaliado; passo 3: 1 NEW HIGH; só o passo 3 gera linha | medido=Para grant-self-cf, confere: o vínculo desligado é pulado (classifier.js:460-468,512), classifiedAt é marcado depois do laço (classifier.js:1148) e o cooldown 0 não suprime. Os passos 1 e 3 incluem 'unset SpaceAuditor', que dispara access-principal-revoke-self-cf CRITICAL. Logo 'só o passo 3 gera linha' é falso para o e-mail da matriz
+  [OK] CF-GS-X2: esperado=(a) 0, (b) 1, (c) 0, (d) 0 | medido=(a) 0, (b) 1, (c) 0, (d) 0, pelo caminho de dryRunRule com parseWindow/janelaDe/chaveDoGrupo/aplicar reais. O normalized persistido NÃO traz occurredAt. Sem occurredAt no item da amostra, o dryRunRule usa Date.now()+i (service.js:1486-1488), e o caso (d) não se monta
+Problemas:
+  - C1: space_supporter_add co-dispara access-principal-grant-cf-developer-supporter (MEDIUM, cooldown 60) na mesma matriz IDENTITY, porque firstMatchWins é false por padrão (db/schema.cds:318; pack-sync.js:307-315 não o liga). O e-mail não tem 'uma só linha CRITICAL': tem CRITICAL + MEDIUM.
+  - N1: '0 Findings / e-mail nenhum' só vale para grant-self-cf. Os dois _remove com ator = alvo disparam access-principal-revoke-self-cf CRITICAL (NEW + SUPPRESSED, cooldown 15). O supporter_remove ainda dispara access-principal-revoke-cf-developer-supporter MEDIUM. A matriz gera Findings e envia e-mail.
+  - O1: o ledger de cooldown é carregado de CooldownStates por (regra, fonte, matriz) (classifier.js:789-805) e a 1ª varredura da CF2 lê o suppressUntil = NEW de P1 + 15 min, armado na CF1. Medido: CF2 a 10 min de P1 dá SUPPRESSED + SUPPRESSED, mesmo com override 0. O SpaceSupporter da CF2 também co-dispara developer-supporter: SUPPRESSED até 60 min depois do C1, linha MEDIUM depois disso.
+  - D1: os passos 1 e 3 incluem 'cf unset-space-role ... SpaceAuditor', que gera audit.user.space_auditor_remove com ator = alvo e dispara access-principal-revoke-self-cf CRITICAL. 'Só o passo 3 gera linha' é falso para o e-mail da matriz.
+  - X2: o normalized persistido em Events não carrega occurredAt (é coluna; medido hasOwnProperty=false). Copiar o normalized de N1 sem injetar occurredAt em CADA item faz o dryRunRule usar Date.now()+i (service.js:1486-1488), e o caso (d), que cruza hh:05, não se monta.
+  - Gatilho: não há no repositório registro REAL de papel com actor.guid = target.guid, e os reais da fixture vêm sem guid. A regra só é testável se o G2 medir os GUIDs nos eventos _add do create-space; sem isso, P1/C1/O1/D1 dão 0 e a regra parece quebrada.
+Ajustes:
+  - C1 e-mail esperado: 'linha CRITICAL Self-granted space role (Cloud Foundry) + linha MEDIUM Space developer or auditor role granted (Cloud Foundry) (co-disparo de access-principal-grant-cf-developer-supporter, firstMatchWins=false); assunto · CRITICAL'. Achado esperado: grant-self-cf 1 NEW + 1 SUPPRESSED, e grant-cf-developer-supporter 1 NEW. Alternativa: desligar antes o vínculo de grant-cf-developer-supporter (PATCH MatrixRules enabled:false, que é só liveness).
+  - N1 achado esperado: '0 Findings de access-principal-grant-self-cf. Na matriz: access-principal-revoke-self-cf CRITICAL 1 NEW (auditor_remove) + 1 SUPPRESSED (supporter_remove), access-principal-revoke-cf-developer-supporter MEDIUM 1 NEW (supporter_remove), mass-role-revoke-cf só material'. E-mail esperado: linhas CRITICAL + MEDIUM dessas regras, nenhuma de grant-self-cf. Toda asserção de 'zero' fica filtrada por rule_ID de grant-self-cf.
+  - O1 pré-condição: liberar a CF2 só quando now > CooldownStates.suppressUntil de (grant-self-cf, CFEvents_CTX_Provider, matriz IDENTITY), que vale ~ detectedAt do NEW de P1 + 15 min. O agente lê essa linha e informa a hora ao operador. E-mail esperado: 2 linhas HIGH de grant-self-cf, mais 1 linha MEDIUM de developer-supporter se a CF2 vier mais de 60 min depois do C1 (antes disso, SUPPRESSED, sem linha).
+  - D1 e-mail esperado: 'passo 1: linha de access-principal-revoke-self-cf (CRITICAL; ou SUPPRESSED se cair até 15 min de um NEW anterior da mesma regra); passo 2: nenhuma linha de grant-self-cf; passo 3: linha HIGH de grant-self-cf, mais a de revoke-self-cf conforme o cooldown'. A asserção do passo 2 conta Findings com rule_ID = grant-self-cf e event_ID = o evento do passo 2.
+  - X2: dizer explicitamente que cada item de sampleEvents recebe a propriedade occurredAt (ISO) dentro do objeto, porque o normalized de Events não a traz. Valores medidos: (a) 13:01/13:02/13:03, (b) idem com 3 GUIDs, (c) idem com targetGuid removido no 3º, (d) 13:04:30/13:04:50/13:05:10.
+  - G2 vira portão eliminatório: ler o Events.normalized dos _add gerados pelo create-space (space_manager_add/space_developer_add) e exigir actorGuid e targetGuid PRESENTES e iguais, na mesma caixa. Se faltar algum, a regra fica REPROVADA para o teste em DEV (não é defeito do motor: o lado ausente dá false, rule-evaluator.js:256), e P1/C1/O1/D1 não rodam.
+Saída relevante:
+fixture casa=true medido={"suite":true,"classif":true} (cópia adaptada actor.guid=target.guid)
+registro REAL de papel (sem guid) -> grant-self-cf: {"suite":false,"classif":false} actorGuid= undefined targetGuid= undefined
+OK   P1 space_auditor_add self ... co-disparo: ["identity/access-principal-grant-self-cf:CRITICAL"]
+OK   C1 space_supporter_add self ... co-disparo: ["identity/access-principal-grant-cf-developer-supporter:MEDIUM","identity/access-principal-grant-self-cf:CRITICAL"]
+OK   N1 space_auditor_remove self: esperado=false ... co-disparo: ["identity/mass-role-revoke-cf(material):MEDIUM","identity/access-principal-revoke-self-cf:CRITICAL"]
+OK   N1 space_supporter_remove self: esperado=false ... co-disparo: ["identity/mass-role-revoke-cf(material):MEDIUM","identity/access-principal-revoke-cf-developer-supporter:MEDIUM","identity/access-principal-revoke-self-cf:CRITICAL"]
+OK   X1 targetGuid outro ... folhas_falsas=["actorGuid=targetGuid(present=true,vfPresent=true)"]
+OK   X1 sem targetGuid ... folhas_falsas=["actorGuid=targetGuid(present=true,vfPresent=false)"]
+OK   X1 isSystemUser true ... folhas_falsas=["isSystemUser(present=true)"]
+X1 matched=2 (esperado 2)
+C1 mesma execucao, cooldown 15: NEW + SUPPRESSED
+C1 execucoes a 16 min, cooldown 15: NEW + NEW
+O1 cooldown 0 (v2), 2 eventos mesma execucao, ledger limpo: NEW + NEW
+O1 cooldown 0, mas CF2 a 10 min de P1 (ledger herdado da CF1: until=P1+15): SUPPRESSED + SUPPRESSED
+effectivePolicy override: {"criticality":"HIGH","criticalitySource":"override",...,"cooldownMinutes":0,"cooldownMinutesSource":"override",...}
+OK   X2 (a) 0 | (b) 1 | (c) 0 | (d) 0 | (b0 sem occurredAt) 1
+normalized persistido traz occurredAt? false
+
+## mass-cf-cleanup — AJUSTAR
+Script: C:/Users/Vinicius/AppData/Local/Temp/claude/c--Users-Vinicius-OneDrive---MAV-Solu--es-Projetos-GIT---MAV/14fa1889-2ab9-4937-8c8f-e280088add10/scratchpad/wf/prova-mass-cf-cleanup/prova.js (saída em saida.txt, mesma pasta; exit=0)
+Gatilho: Sim, para as exclusões; parcial para o create.
+- audit.service_key.delete: tem registro real na fixture (auditlog-payloads-referencia.json:2617-2650, origem 'real, linha 20 do snapshot diario', com actor.type=user, actor.name=email e actor.guid) e foi medido na org do DEV (CF_EVENTS/normalize.js:39-42,59).
+- audit.service_instance.delete: tem registro real da referência (fixture:990-1013, 'real, 2026-04-15'), mas NÃO foi observado na janela medida desta org (normalize.js:64-66). Por isso pode sair start_delete, e start_delete não é material (medido).
+- Isso não derruba o P1: as 5 exclusões de chave já cruzam o limiar sozinhas.
+- audit.service_instance.create também não foi observado nesta org (normalize.js:64-66). Se vier start_create, o N1 continua 0 para esta regra.
+- O reader não filtra tipo: busca só por org e created_at (CF_EVENTS/reader.js:153-156).
+- Dependências de campo: isSystemUser exige actor.type='user' e actor.name não vazio e não técnico. O cf CLI com usuário pessoal preenche os dois (registro real). Login com conta técnica (sb-*, client/) ou ação feita por deploy de pipeline tira o material.
+- A regra não lê targetGuid nem onBehalfOf.
+Campos normalizados reais: Saída de normalize('CF_EVENTS', raw) sobre o positivo real de service_key.delete (fixture, caso cred-svckey-delete-cf): {"eventType":"cf.service_key.delete","category":"cf.audit","cfEventType":"audit.service_key.delete","actorId":"vinicius.asada@mavhub.com","actorGuid":"2509d0f6-ce9b-4de2-8fb2-b3150acdcfea","actorType":"user","actorName":"vinicius.asada@mavhub.com","targetGuid":"f3f422e6-...","targetType":"service_key","targetName":"teste_cf_secret","spaceGuid":"1d12c636-...","orgGuid":"20688f6b-...","cfData":"{...}","isSystemUser":"false"}.
+
+Regras de derivação:
+- category vem sempre como 'cf.audit' (CF_EVENTS/normalize.js:124).
+- cfEventType = raw.type cru (normalize.js:135).
+- actorGuid = actor.guid (normalize.js:154).
+- isSystemUser = contaTecnicaCf (normalize.js:114-120,266). Dá 'true' quando actor.name está vazio, quando actor.type ≠ 'user' ou quando o nome começa com sb-.
+- Sem actor.guid, o evento continua material e o groupBy cai no grupo '' (aggregate-matcher.js:103-107). Medido: 5 atores sem guid deram 1 Finding.
+  [XX] CF-MC-N1: esperado=0 Findings de mass-cf-cleanup; nenhum e-mail | medido=0 Findings de mass-cf-cleanup: create fica fora do 'in' (material=false). Só que a matriz do pack btp-auditlog-platform gerou 4 achados de plat-env-create-cf (1 NEW MEDIUM e 3 SUPPRESSED): a regra é eq audit.service_instance.create com notify=true (srv/packs/btp-auditlog-platform.v1.json:448+). Com essa matriz ativa, 'nenhum e-mail' é falso: chega a linha MEDIUM do plat-env-create-cf.
+  [OK] CF-MC-L1: esperado=4 materiais no balde B1, 0 Findings | medido=AggregateStates fica em windowStart 13:00, count=4, fired=false; 0 Findings de mass-cf-cleanup; normalized com cfEventType=audit.service_key.delete, eventType=cf.service_key.delete, targetType=service_key, isSystemUser=false
+  [XX] CF-MC-P1: esperado=1 só Finding NEW HIGH apesar dos 8 materiais; e-mail com a linha HIGH do gatilho | medido=No balde 13:30: count=8, fired=true, aggregateFires=1. Sai 1 só Finding mass-cf-cleanup NEW HIGH, mesmo com a classificação repartida em 2 varreduras (3 eventos e depois 5). Gatilho medido: um service_key.delete às 13:40, o 5º material na ordem de inserção. Junto saíram 3 achados de plat-env-delete-cf (1 NEW HIGH e 2 SUPPRESSED) nas 3 instâncias apagadas, que o cenário não prevê. O e-mail traria 2 linhas HIGH, não 1.
+  [OK] CF-MC-X1: esperado=(a) 0, (b) 0, (c) 1 | medido=dryRunRule {rule:<ID instalado>, sampleEvents} deu: (a) matched=0 (:27/:28/:29 num balde, :31/:32 no outro); (b) matched=0 (5 actorGuid); (c) matched=1, gatilho no sampleIndex 4. Extra: as 5 cópias com cfEventType create deram matched=0.
+  [OK] CF-MC-O1: esperado=regras CF só com sourceName CFEvents_CTX_Provider; afinidade por entrada | medido=Matriz do pack com connectorType=null; a fonte CF_EVENTS compila rules=3 (mass-cf-cleanup, plat-env-create-cf, plat-env-delete-cf) e pula skippedByType=8 (as AUDITLOG). Isso confirma a afinidade por entrada (classifier.js:381-422). Não medi o $apply groupby sobre statusText: é coluna calculada por case, em srv/service.cds:135, e fica como lacuna.
+  [OK] B3 (risco declarado): esperado=até 4 exclusões em B3 não geram 2º disparo; o 5º disparo sai SUPPRESSED | medido=B3 com 4 eventos: segue 1 Finding. B3 com 5: 2 Findings, [NEW, SUPPRESSED]. O SUPPRESSED só aparece porque o relógio do processo ainda estava dentro dos 30 min do cooldown.
+Problemas:
+  - N1 conflita com o pack. A matriz do btp-auditlog-platform tem plat-env-create-cf (MEDIUM, notify=true, cooldown 60). Os 4 'cf create-service' de N1 geram 1 Finding NEW e 3 SUPPRESSED, e portanto um e-mail. O 'email_esperado: Nenhum' só vale se a matriz do teste não tiver essa regra ligada.
+  - P1 subestima os achados. As 3 exclusões de instância em B2 disparam plat-env-delete-cf (HIGH, notify=true, cooldown 30): 1 NEW e 2 SUPPRESSED, medido. O e-mail traria 2 linhas HIGH (mass-cf-cleanup e plat-env-delete-cf), não 1. Se a SECURITY estiver ativa, cred-svckey-delete-cf também co-dispara nas exclusões de chave (co-disparo declarado em test/lib/test-pack-areas.js:239).
+  - A ordem do gatilho não é determinística. classifyPending lê os pendentes sem ORDER BY (classifier.js:852-856), então event_ID pode ser qualquer um dos materiais. O cenário já evita afirmar qual; manter assim.
+  - O SUPPRESSED do 2º disparo depende do relógio do scan, não do instante do evento. O ledger usa `now` do processo (classifier.js:1085). No DEV, um disparo em B3 30 min ou mais depois do de B2 pode sair NEW. A instrução 'B3 até 4' continua necessária.
+  - O $apply groupby sobre statusText (coluna calculada por case, srv/service.cds:135) não foi medido. Pode ser recusado pelo CAP, e O1 deve ter alternativa.
+Ajustes:
+  - CF-MC-N1: trocar achado_esperado por '0 Findings de mass-cf-cleanup; com a matriz btp-auditlog-platform ativa, 1 Finding NEW MEDIUM e 3 SUPPRESSED de plat-env-create-cf (se o CF emitir audit.service_instance.create; com start_create, 0)'. Trocar email_esperado por '1 linha MEDIUM de plat-env-create-cf (Mass/Environment create), nenhuma de mass-cf-cleanup'. A outra saída é declarar que a matriz do teste é uma matriz própria sem plat-env-create-cf vinculada, e nesse caso manter 'Nenhum'.
+  - CF-MC-P1: acrescentar ao achado_esperado '+ 1 NEW HIGH e 2 SUPPRESSED de plat-env-delete-cf (as 3 exclusões de instância), se a matriz for a do pack platform'. Ajustar email_esperado para 2 linhas HIGH: mass-cf-cleanup e plat-env-delete-cf. Se a SECURITY estiver ativa, somar as linhas de cred-svckey-delete-cf.
+  - CF-MC-P1 e L1: registrar no plano que o limiar se cumpre só com as 5 exclusões de chave. O delete-service é complemento e pode sair start_delete, que não é material (medido).
+  - CF-MC-X1: manter os casos como estão (medidos 0/0/1). Ao montar a amostra a partir de Events.normalized, pôr occurredAt dentro de cada objeto da amostra: o dryRunRule lê ev.occurredAt (srv/service.js, handler dryRunRule).
+  - CF-MC-O1: preparar plano B para o groupby sem statusText (agrupar por ruleName, sourceName e status) caso o $apply sobre a coluna calculada seja recusado.
+Saída relevante:
+DEF {"when":{"all":[{"field":"category","op":"eq","value":"cf.audit"},{"field":"cfEventType","op":"in","value":["audit.service_instance.delete","audit.service_key.delete","audit.route.delete-request"]},{"field":"isSystemUser","op":"eq","value":"false"}]},"aggregate":{"window":"30m","groupBy":["actorGuid"],"metric":"count","threshold":{"op":"gte","value":5}}}
+POLITICA criticality=HIGH cooldown=30 notify=true connectorType=CF_EVENTS
+PURO create (N1): material=false eventType=cf.service_instance.create cfEventType=audit.service_instance.create targetType=service_instance targetName=mce-teste-AuditLog ... isSystemUser=false
+PURO start_delete: material=false
+PURO route.delete-request: material=true
+PURO actor.type=process: material=false ... isSystemUser=true
+PURO actor.name vazio (só guid): material=false ... isSystemUser=true
+PURO actor sem guid: material=true ... actorGuid=undefined isSystemUser=false
+INSTALL ... connectorType=CF_EVENTS criticality=HIGH
+MATRIZ {"connectorType":null,"active":true,"publishedVersion":1}
+CF-MC-N1 stats={"scanned":4,"matched":1,"suppressed":3,"matrices":1,"rules":3,"skippedByType":8} findingsMC=0 todos=[plat-env-create-cf:NEW:MEDIUM, plat-env-create-cf:SUPPRESSED:MEDIUM, plat-env-create-cf:SUPPRESSED:MEDIUM, plat-env-create-cf:SUPPRESSED:MEDIUM]
+CF-MC-L1 stats={"scanned":4,"matched":0,...} findingsMC=0
+AGG após L1 [{"windowStart":"2026-10-20T13:00:00.000Z","count":4,"fired":false}]
+CF-MC-P1 (3 primeiras) ... findingsMC=0
+CF-MC-P1 stats={"scanned":5,"matched":2,"suppressed":2,...,"aggregateFires":1} findingsMC=1 todos=[...plat-env-create-cf x4..., mass-cf-cleanup:NEW:HIGH, plat-env-delete-cf:NEW:HIGH, plat-env-delete-cf:SUPPRESSED:HIGH, plat-env-delete-cf:SUPPRESSED:HIGH]
+  gatilho status=NEW crit=HIGH occurredAt=2026-10-20T13:40:00.000Z cfEventType=audit.service_key.delete
+AGG após P1 [{"windowStart":"2026-10-20T13:00:00.000Z","count":4,"fired":false},{"windowStart":"2026-10-20T13:30:00.000Z","count":8,"fired":true}]
+B3 com 4 findingsMC=1
+B3 com 5 findingsMC=2 status=[NEW,SUPPRESSED]
+SEM-GUID 5 atores distintos sem actor.guid findingsMC=1
+CF-MC-X1a evaluated=5 matched=0
+CF-MC-X1b evaluated=5 matched=0
+CF-MC-X1c evaluated=5 matched=1 sample=[{"sampleIndex":4,"occurredAt":"2026-10-20T13:15:00Z",...}]
+CF-MC-X1d-create evaluated=5 matched=0
+
+## audit-svc-deactivated-cf — AJUSTAR
+Script: C:/Users/Vinicius/AppData/Local/Temp/claude/c--Users-Vinicius-OneDrive---MAV-Solu--es-Projetos-GIT---MAV/14fa1889-2ab9-4937-8c8f-e280088add10/scratchpad/wf/prova-audit-svc-deactivated-cf/prova.js (saída em saida.txt); complemento da janela de agregação: prova-janela.js (saida-janela.txt), na mesma pasta
+Gatilho: Sim, com ressalvas. O registro REAL do corpus (test/fixtures/auditlog-payloads-referencia.json:989-1015, origem 'BEHAVIOR/MASS_CF_CLEANUP/CF_EVENTS.md:192-205 … real, 2026-04-15') é um audit.service_instance.delete de instância managed ('teste_cf', criada como type 'managed' no caso das linhas 30-76) feito por um ator humano (actor.type 'user'). Logo, 'cf delete-service' por um usuário humano produz esse tipo. O positivo da própria regra é uma cópia adaptada desse registro, com 1 diferença: o nome (fixture:5-28). O leitor pega eventos da org inteira de MAV.cfOrgGuid (reader.js:137-156), então o space mce-teste-motor tem de pertencer a essa org. Ressalvas: (a) normalize.js:64-66 marca cf.service_instance.delete como 'não observado' na janela medida de 24 h; a evidência é só o registro do corpus. (b) Um broker assíncrono emite start_delete, e medi que esse tipo não casa. O repo não diz se o 'destination lite' é síncrono (lacuna, a medir no dreno 'mce-teste-shape' como o seletor prevê). (c) Instância user-provided (cf cups) não serve: o repo não tem nenhum registro do tipo dela, então ela não é prova. (d) Se o operador usar usuário técnico (sb-/client/UUID) ou o ator vier sem nome, isSystemUser='true' e a regra fica muda (medido).
+Campos normalizados reais: Registro real (fixture:990-1013) → {eventType:'cf.service_instance.delete', category:'cf.audit', cfEventType:'audit.service_instance.delete', actorId:'vinicius.asada@mavhub.com', actorGuid:'2509d0f6-…', actorType:'user', actorName:'vinicius.asada@mavhub.com', targetGuid:'595e3cdf-…', targetType:'service_instance', targetName:'teste_cf', spaceGuid:'1d12c636-…', orgGuid:'20688f6b-…', isSystemUser:'false'}. P1 é o mesmo com targetName='mce-teste-AuditLog'. A regra lê category (pick fixo 'cf.audit', normalize.js:124), cfEventType (raw.type cru, :135), targetName (raw.target.name, :223) e isSystemUser (contaTecnicaCf, :114-120 e :266). isSystemUser vira 'true' com actor.type diferente de 'user', nome sb-/client//UUID/vazio (kit.js:163-171) ou provisioned_user_operations-*@uaa.
+  [XX] CF-AS-P1: esperado=casa; 1 Finding NEW CRITICAL; também material para mass-cf-cleanup e o achado sai mesmo assim (firstMatchWins=false) | medido=casa=true com o normalize real (targetName='mce-teste-AuditLog', isSystemUser='false', cfEventType='audit.service_instance.delete'); material para mass-cf-cleanup=true. matchesOf na MESMA matriz: firstMatchWins=false -> [mass,audit], true -> [mass]. As duas regras ficam em packs DIFERENTES, cada um com a sua matriz gerenciada (compliance, índice 7; platform, índice 1), e lá as duas disparam com qualquer firstMatchWins. O cenário só prova firstMatchWins=false se as duas estiverem na mesma matriz <mx> com mass-cf-cleanup antes. O 'sortOrder 50 < 60' não vem do pack (pack-sync.js:322 grava sortOrder = índice).
+  [OK] CF-AS-N1: esperado=não casa ('audit.?log' não aceita dois hífens); material para mass-cf-cleanup | medido=casa=false; o explain mostra só a folha when.all[2] (targetName regex) falsa, e as outras três verdadeiras; material para mass=true
+  [OK] CF-AS-D1: esperado=PATCH Rules {enabled:false} -> 403 rule_baseline_protected; Rules.enabled continua true | medido=Não executável localmente sem boot. Leitura do código: enabled não está em CONTENT_FIELDS (content-packs.js:320), então recusaConteudoManaged não pega (service.js:997-1003). O ramo baselineProtected && enabled===false recusa (service.js:1139-1144), e ruleBaselineProtected tem status 403 (errors.js:408-410). O install grava baselineProtected=pack.baselineProtected (service.js:2038), e o compliance tem true (medido).
+  [XX] CF-AS-S1: esperado=com override ['targetName'] publicado: 3 Findings, 2 NEW + 1 SUPPRESSED; com a chave legada, 1 NEW + 2 SUPPRESSED; execuções separadas por mais de 15 min deixam a 2ª AuditLog-1 NEW; mass-cf-cleanup dá 0 (3 materiais) | medido=Override: [NEW,NEW,SUPPRESSED] em qualquer ordem. Legado: [NEW,SUPPRESSED,SUPPRESSED]. Com 16 min: [NEW,NEW,NEW]. Hash de targetName igual nas duas AuditLog-1 (true). O create intermediário não casa. Policy efetiva: suppressionKeyFieldsSource='override'. mass B3 sozinho: 3 < 5, não dispara. Somado ao B2 do mesmo ator no mesmo balde de 30 min (pelo created_at), dá 5 e DISPARA. A legada armada pelo P1 cala o S1 inteiro se o override não estiver publicado dentro de 15 min da classificação do P1.
+Problemas:
+  - A prova de firstMatchWins=false do CF-AS-P1 não discrimina no arranjo dos packs. audit-svc-deactivated-cf fica no btp-auditlog-compliance e mass-cf-cleanup no btp-auditlog-platform. Cada pack vira a sua própria matriz gerenciada (service.js:2086, ensureManagedMatrix), e o firstMatchWins vale POR MATRIZ (classifier.js:1138-1142). Medido: em matrizes separadas as duas disparam mesmo com firstMatchWins=true. O 'sortOrder 50 < 60' não sai do pack (pack-sync.js:322 grava o índice: compliance 7, platform 1), então depende de uma matriz de teste <mx> que o seletor não declara.
+  - O estado esperado 'NEW' muda com o digest. O e-mail só leva Findings status NEW (digest.js:200, :228), e depois do envio eles deixam de ser NEW. SUPPRESSED nunca vai ao e-mail. A leitura dos Findings precisa dizer se é antes ou depois do digest.
+  - Risco de falso positivo de mass-cf-cleanup no S1. A janela é tumbling de 30 min pelo created_at (aggregate-matcher.js:82-92, janelaDe), agrupada por actorGuid. Os 2 deletes do B2 (P1 e N1) mais os 3 do B3 no mesmo balde de 30 min somam 5 >= 5 e DISPARAM (medido). A expectativa '3 materiais em B3, logo 0' só vale se o B3 cair noutro balde e nenhum outro delete de serviço, chave ou rota do mesmo ator entrar nele.
+  - Contaminação pela chave legada. O P1 arma CooldownStates (legado) por 15 min a partir da CLASSIFICAÇÃO (classifier.js:699 now=Date.now(), :1085, :1124-1133). Se o override não estiver publicado (a v2 de publishMatrix) antes do SCAN do S1 e dentro desses 15 min, o S1 sai 4/4 SUPPRESSED contando o P1 (medido). E a frase 'com a chave legada seria 1 NEW + 2 SUPPRESSED' só vale sem um P1 armado dentro de 15 min.
+  - A janela de supressão se mede pelo instante da classificação, não pelo created_at. O SELECT de pendentes não tem ORDER BY (classifier.js:852-856), então não dá para saber qual das duas AuditLog-1 sai NEW, só a contagem (2 NEW + 1 SUPPRESSED, medida nas duas ordens).
+  - A regex casa o nome da instância REAL 'mav-ctx-auditlog' (medido). Um delete acidental fora do space descartável gera um CRITICAL verdadeiro, e a ação é destrutiva.
+Ajustes:
+  - CF-AS-P1: declarar a matriz. Para provar firstMatchWins=false, vincular as duas regras (mass-cf-cleanup com sortOrder menor que audit-svc-deactivated-cf) numa MESMA matriz de teste CF_EVENTS com firstMatchWins=false. Acrescentar o controle que discrimina: dryRunMatrix (ou a travessia local matchesOf) com firstMatchWins=true deve devolver só mass-cf-cleanup para o mesmo evento. Se o teste usar só as matrizes gerenciadas dos packs, tirar 'firstMatchWins=false' dos recursos provados por este cenário e escrever 'as duas disparam em matrizes independentes'.
+  - P1 e S1: trocar 'Finding NEW' por 'Finding NEW antes do digest, NOTIFIED depois (só o NEW vai ao e-mail)'. No S1: '2 achados vão ao e-mail + 1 SUPPRESSED que não vai'.
+  - CF-AS-S1: exigir que os 3 deletes do B3 caiam num balde de 30 min (UTC alinhado: :00 ou :30, pelo created_at do CF) que não tenha nenhum outro delete de service_instance, service_key ou route.delete-request do mesmo actorGuid, B2 inclusive. Senão a expectativa de mass-cf-cleanup passa de 0 para 1 achado HIGH.
+  - CF-AS-S1: só rodar depois de publishMatrix gerar a v2 com o override E depois de o dryRunMatrix mostrar suppressionKeyFieldsSource='override'. Rodar também a pelo menos 15 min da classificação do P1, ou registrar que a chave legada do P1 não interfere na tabela por atributos (medido: com o override publicado, o S1 sai 2 NEW + 1 SUPPRESSED mesmo 5 min depois do P1). Escrever que a janela de 15 min conta pelo instante do SCAN, não pelo horário do delete.
+  - Pré-condições do operador: instâncias MANAGED ('cf create-service …', nunca 'cf cups'); space mce-teste-motor dentro da org de MAV.cfOrgGuid da destination CFEvents_CTX_Provider; login com usuário humano (actor.type 'user', nome sem sb-/client/ e que não seja UUID). Medir no dreno 'mce-teste-shape' se o broker do destination lite emite 'audit.service_instance.delete' ou só 'start_delete' (start_delete não casa, medido).
+Saída relevante:
+casa(fixture)=true medido=true :: cópia adaptada de um registro real de exclusão...
+casa(fixture)=false medido=false :: registro real do corpus, positivo de PLAT_ENV_CREATE...
+audit-svc casa o REAL (teste_cf)? false
+CF-AS-P1: esperado=true medido=true OK | cfEventType=audit.service_instance.delete eventType=cf.service_instance.delete category=cf.audit targetType=service_instance targetName=mce-teste-AuditLog ... isSystemUser=false | mass-cf-cleanup material=true
+CF-AS-N1 (audit--log): esperado=false medido=false OK | ... | mass-cf-cleanup material=true
+extra: mav-ctx-auditlog (REAL, nunca tocar): esperado=true medido=true OK
+extra: start_delete: esperado=false medido=false OK
+extra: actor.type=system / sb-xxx / provisioned_user_operations: medido=false (isSystemUser=true)
+explain N1: when.all[2] targetName regex present:true result:false; demais folhas true
+mesma matriz [mass(sort menor), audit], firstMatchWins=false: ["mass","audit"]
+mesma matriz [mass(sort menor), audit], firstMatchWins=true: ["mass"]
+matrizes separadas (compliance / platform), cada uma firstMatchWins=true: compliance=["audit"] platform=["mass"]
+posicao no arquivo compliance: 7 / mass-cf-cleanup no arquivo platform: 1
+assertKeyFields(["targetName"]) -> ["targetName"]; (["targetNome"]) recusou: unknown
+politica efetiva c/ override: suppressionKeyFields:["targetName"], suppressionKeyFieldsSource:"override", cooldownMinutes:15
+S1 mesma execucao, override targetName: [AuditLog-1:NEW, AuditLog-2:NEW, AuditLog-1:SUPPRESSED]
+S1 mesma execucao, legado: [AuditLog-1:NEW, AuditLog-2:SUPPRESSED, AuditLog-1:SUPPRESSED]
+S1 ordem invertida, override: 2 NEW + 1 SUPPRESSED
+S1 execucoes separadas 16 min (override): [NEW, NEW, NEW]
+P1 legado e S1 legado 5 min depois: [AuditLog:NEW, AuditLog-1:SUPPRESSED, AuditLog-2:SUPPRESSED, AuditLog-1:SUPPRESSED]
+P1 legado e S1 override 5 min depois: [AuditLog:NEW, AuditLog-1:NEW, AuditLog-2:NEW, AuditLog-1:SUPPRESSED]
+create intermediario casa audit-svc? false / material mass? false
+mass-cf-cleanup B3: grupos=1, contagem=3, cruza gte 5? false
+prova-janela: B2 14:02,14:04 + B3 14:20,14:21,14:23 : ["14:00=5 cruza=true"]; B3 em 14:31.. : ["14:00=2","14:30=3"] sem disparo
+
+════════ 3. SUSPEITAS (1º cético + contraprova independente) ════════
+
+## S1 — 1º cético: refutada=false classe=DEFEITO_NOVO
+Evidência:
+CÓDIGO: em srv/service.js:188 a chave é `${windowStart}|${chaveDoGrupo(normalized, agg.groupBy)}`, sem a regra. O Map é criado uma vez por chamada em srv/service.js:1668 e serve a todas as entradas da matriz em :1675-1677. O motor monta a PK com `matrix_ID` e `rule_ID` (srv/lib/classifier.js:910-913), e db/schema.cds:666-669 e :683-687 declaram que a chave é (matriz, regra, janela, grupo). O `aplicar` (service.js:191) recebe o `agg` (limiar) de cada regra, mas opera sobre `count`/`fired` compartilhados.
+
+TENTATIVA DE REFUTAR:
+(a) Desenho declarado: não há. docs/api/01_Motor_de_Regras.md:451-458 declara só duas divergências (arme da supressão; limiar por travessia × cruzamento efêmero), as duas de backlog. O comentário de service.js:172-182 diz só que o estado é efêmero. O PLAN (docs/work/done/PLAN_CTX_MOTOR_POLITICAS_E_SIMULACAO.md:941-946) também nada diz sobre estado entre regras.
+(b) DT: nenhuma. A mais próxima, DT-CTX-POLITICA-RESIDUO-E2-01 item (d) (docs/debt/DIVIDA_TECNICA_CONSOLIDADA.md:1034), trata só da guarda de escrita zero. RESOLVIDA (DT-CTX-DRYRUN-SAMPLE-ORDER-01, :557) é outro defeito.
+(c) Guarda: a paridade TC-POL-22 (test/integration/test-simulacao-service.js:349-392) usa UMA regra de agregação e uma simples, então a colisão não aparece. `dryRunRule` (service.js:1569) simula uma regra só e não é afetado.
+
+REPRODUÇÃO com a action REAL via cds.test em memória, contra o classifyPending real:
+- sonda: C:/Users/Vinicius/AppData/Local/Temp/claude/c--Users-Vinicius-OneDrive---MAV-Solu--es-Projetos-GIT---MAV/14fa1889-2ab9-4937-8c8f-e280088add10/scratchpad/wf2/cetico-S1/sonda-s1.js
+- saída: .../wf2/cetico-S1/saida-s1.json
+- comando: `node sonda-s1.js`, exit=0
+- nenhum arquivo do repo modificado (`find -newer marco` vazio)
+- montagem: duas regras de agregação, count gte 3, groupBy actorId, eventos user.deleted / role.revoked do mesmo ator. Saída literal:
+```
+A-mesma-janela-5m mass-user-delete sim.matched= 0 motor.findings= 0
+A-mesma-janela-5m mass-role-revoke sim.matched= 1 motor.findings= 0
+B-controle-atores-distintos mass-user-delete sim.matched= 0 motor.findings= 0
+B-controle-atores-distintos mass-role-revoke sim.matched= 0 motor.findings= 0
+C-janelas-5m-10m-alinhadas mass-user-delete sim.matched= 0 motor.findings= 0
+C-janelas-5m-10m-alinhadas mass-role-revoke sim.matched= 1 motor.findings= 0
+D-fired-compartilhado mass-user-delete sim.matched= 1 motor.findings= 1
+D-fired-compartilhado mass-role-revoke sim.matched= 0 motor.findings= 1
+E-fired-compartilhado-fmw mass-user-delete sim.matched= 1 motor.findings= 1
+E-fired-compartilhado-fmw mass-role-revoke sim.matched= 0 motor.findings= 1
+```
+
+O DEFEITO DÁ DOIS SINAIS:
+- falso positivo (A, C): o motor guarda count 2 e 1 em linhas separadas de AggregateStates; a simulação soma 3 e dispara.
+- falso negativo (D, E, inclusive com firstMatchWins): o `fired` compartilhado esconde o disparo da segunda regra.
+- C amplia a suspeita: janelas diferentes (5m/10m) também colidem quando o windowStart se alinha.
+- B é o controle: com atores distintos não há colisão.
+
+ALCANCE REAL: content/rules-manifest.v1.json tem MASS_ROLE_REVOKE/AUDITLOG e MASS_USER_DELETE/AUDITLOG, ambas com window 5m, groupBy ["user"] e classId BEHAVIOR_MASS (5 variantes). Há outros grupos com a mesma janela e o mesmo grupo, por exemplo INT_*_CHANGE com 10m ["als_service_id"] e CPI_DISCARDED/CPI_FAIL_BURST com 30m ["integrationFlowName"]. Não conferi se ficam na mesma matriz gerenciada.
+Efeito no teste de runtime:
+A paridade classificar × simular (TC-POL-22) precisa de um caso com DUAS regras de agregação na mesma matriz, mesma janela e mesmo groupBy, em quatro variantes:
+- (1) contagens parciais que só somadas cruzam o limiar: espera 0 disparo nos dois lados;
+- (2) a primeira regra dispara e a segunda também deve disparar: espera 1+1;
+- (3) janelas diferentes com windowStart alinhado (5m/10m);
+- (4) com firstMatchWins true e false.
+Cada variante compara, por regra, o `matched` do dryRunMatrix com os Findings do classifyPending.
+
+Na validação no DEV: simular uma matriz de comportamento AUDITLOG com MASS_USER_DELETE e MASS_ROLE_REVOKE ativas, contra uma fonte com eventos dos dois tipos do mesmo usuário em 5 min. Até a correção, os números do dryRunMatrix para regras de agregação irmãs não servem de oráculo.
+
+Correção esperada: a chave de srv/service.js:188 passa a incluir o rule_ID, espelhando a PK de AggregateStates. A mutação que tira o rule_ID da chave tem de derrubar o caso novo.
+DT sugerida: DT-CTX-DRYRUN-MATRIZ-AGREGACAO-ESTADO-COMPARTILHADO-01 — dryRunMatrix divide count/fired entre regras de agregação da mesma matriz (chave sem rule_ID), gera disparo falso e esconde disparo real — Média
+
+## S1 — contraprova: refutada=false classe=DEFEITO_NOVO
+Evidência:
+CÓDIGO (lido de novo):
+- srv/service.js:188: a chave é `${windowStart}|${chaveDoGrupo(normalized, agg.groupBy)}`, sem rule_ID nem matriz.
+- srv/service.js:1668: um único `const estados = new Map()` por chamada, servindo a todas as entradas em :1675-1677.
+- srv/service.js:191: `aplicar` recebe o limiar de cada regra, mas muta o `count`/`distintos` do estado compartilhado. Em :192-193, `fired` também é compartilhado.
+- O motor usa PK (matriz, regra, janela, grupo): db/schema.cds:666-669 e :683-687; srv/lib/classifier.js:911.
+- dryRunRule (srv/service.js:1565) cria o próprio Map por regra, então serve de oráculo por regra e não é afetado.
+
+TENTATIVA DE REFUTAR:
+(a) Desenho declarado: não achei. O comentário de srv/service.js:172-182 só diz que o estado é efêmero. srv/lib/aggregate-matcher.js:139-149 diz que `aplicar` serve à simulação e não decide disparo, sem nada sobre estado entre regras.
+(b) DT: grep de `dryRunMatrix`/`simularAgregacao` em docs/debt e em DIVIDA_TECNICA_RESOLVIDA só acha DT-CTX-MATRICES-AFINIDADE-APROXIMADA-01 (DIVIDAS_PENDENTES.md:39; CONSOLIDADA:990-991, que trata de outro assunto) e o registro da entrega E2 (RESOLVIDA:1368-1369, que afirma paridade em TC-POL-22).
+(c) Guarda: TC-POL-22 (test/integration/test-simulacao-service.js:352-362) usa UMA regra de agregação, uma simples e firstMatchWins=true, então não alcança a colisão.
+
+REPRODUÇÃO INDEPENDENTE, por outro caminho:
+- Regras irmãs sobre o MESMO eventType: o mesmo evento alimenta as duas, conta duas vezes no Map. Mais um caso de mistura count × distinctCount.
+- Três oráculos: a action real dryRunMatrix, a action real dryRunRule por regra e o classifyPending real (cds.test em memória, SQLite).
+- Sonda: C:/Users/Vinicius/AppData/Local/Temp/claude/c--Users-Vinicius-OneDrive---MAV-Solu--es-Projetos-GIT---MAV/14fa1889-2ab9-4937-8c8f-e280088add10/scratchpad/wf2/contraprova-S1/sonda-cp.js
+- Saída: .../contraprova-S1/saida-cp.json
+- Comando: `node sonda-cp.js`, exit=0.
+
+Saída literal:
+```
+F-mesmo-tipo-falso-positivo | X: matrix=1 rule=0 motor=0 | Y: matrix=0 rule=0 motor=0
+G-mesmo-tipo-falso-negativo | X: matrix=1 rule=1 motor=1 | Y: matrix=0 rule=1 motor=1
+H-count-x-distinct | X: matrix=1 rule=1 motor=1 | Y: matrix=0 rule=1 motor=1
+I-controle-fmw | X: matrix=0 rule=0 motor=0 | Y: matrix=0 rule=0 motor=0
+J-controle-atores | X: matrix=0 rule=0 motor=0 | Y: matrix=0 rule=0 motor=0
+```
+
+Leitura dos casos:
+- F: count gte 3 nas duas regras, 2 eventos. O motor e o dryRunRule dão 0; o dryRunMatrix dispara X, porque cada evento somou 2 no estado compartilhado. Falso positivo.
+- G: gte 2 e gte 3, 3 eventos. Os dois oráculos corretos disparam as duas regras; o dryRunMatrix esconde Y, porque `fired` é compartilhado. Falso negativo.
+- H: count gte 2 e distinctCount gte 2, mesmo resultado de G. As métricas diferentes convivem no mesmo objeto de estado.
+- I e J são controles sem colisão (firstMatchWins; atores distintos) e batem nos três oráculos.
+
+A evidência do 1º cético se sustenta, e o defeito é mais amplo do que ele descreveu: não exige eventTypes diferentes. Duas regras sobre o mesmo tipo de evento contam cada evento em dobro.
+
+Integridade: `find srv db test content -newer marco` sai vazio. Na raiz, só o diretório `.git` teve o mtime alterado (18:36), e não rodei git; o mais provável é um refresh de índice externo, como o VSCode.
+Efeito no teste de runtime:
+Este efeito soma-se ao que o 1º cético propôs.
+
+1. A paridade TC-POL-22 precisa de casos com duas regras de agregação na mesma matriz, mesma janela e mesmo groupBy, com firstMatchWins=false, incluindo regras sobre o MESMO eventType:
+   - (F) limiares iguais com contagem que só cruza somada em dobro: espera 0 disparo nos dois lados;
+   - (G) limiares diferentes em que as duas devem disparar: espera 1+1;
+   - (H) count × distinctCount;
+   - além das variantes de eventType distinto e de janelas 5m/10m alinhadas do 1º cético.
+
+2. Em cada caso, o `matched` do dryRunMatrix por regra é comparado com o classifyPending e, como terceiro oráculo barato, com o dryRunRule da própria regra, que já tem Map próprio.
+
+3. A mutação que tira o rule_ID da chave de srv/service.js:188 tem de derrubar F e G.
+
+4. No DEV, até a correção, o dryRunMatrix não serve de oráculo para nenhuma matriz com duas ou mais regras de agregação de mesma janela e grupo sem firstMatchWins. Isso vale para os pares MASS_USER_DELETE/MASS_ROLE_REVOKE e para os pares do mesmo eventType. Nesses casos, conferir cada regra pelo dryRunRule.
+DT sugerida: DT-CTX-DRYRUN-MATRIZ-AGREGACAO-ESTADO-COMPARTILHADO-01: dryRunMatrix divide count, distintos e fired entre regras de agregação da mesma matriz (chave sem rule_ID). Conta em dobro o evento que casa duas regras, dispara em falso e esconde disparo real. Criticidade Média.
+
+## S2 — 1º cético: refutada=true classe=DESENHO_DECLARADO
+Evidência:
+O fato mecânico confere, mas é desenho declarado e testado, não defeito.
+
+(1) Código: srv/service.js:1446-1453. `dryRunRule({rule})` lê `SELECT.one.from(RuleVersions).where({rule_ID}).orderBy('versionNo desc')`, ou seja, a última RuleVersion, e devolve o número em `context.ruleVersion` (service.js:1453, 1493). O classificador lê só a `definition` pinada no snapshot de `MatrixVersions` da `publishedVersion` (srv/lib/classifier.js:471-490, 532 `compilePinned(entry.definition)`).
+
+(2) Declaração do desenho, em três lugares:
+- srv/service.cds:276-277 diz, literalmente: "Simula uma definição contra eventos já ingeridos. NÃO persiste nada. `rule` usa a última versão publicada; `definition` (JSON) tem precedência."
+- srv/lib/classifier.js:15-18 diz: "este módulo não lê a versão viva da regra [...] Editar e republicar uma regra não muda a detecção até alguém republicar a MATRIZ".
+- docs/api/01_Motor_de_Regras.md:66 diz: "Editar uma regra não muda a detecção enquanto a matriz não for republicada — o motor lê o snapshot".
+
+(3) A doc separa as duas perguntas. O "Contexto 1" (01_Motor_de_Regras.md:418) é `dryRunRule`, simulação da REGRA, sem parâmetro de matriz. A mesma regra pode estar em N matrizes pinadas em versões diferentes, então nem existe "a versão do snapshot" no nível da regra. O "Contexto 2" (01_Motor_de_Regras.md:433-447, e a tabela em :166) é `dryRunMatrix`, que "simula a versão publicada da matriz [...] pela mesma elegibilidade do motor" e responde `versionNo` por regra. A ferramenta de fidelidade ao motor que a suspeita procura já existe, e é outra action.
+
+(4) Teste que fixa o comportamento: test/integration/test-rule-motor.js:209-217 (TC-CTX-12 d). Depois de `publishRule` v2, `dryRunRule({rule})` passa a refletir a v2 (`afterV2.matched === 1`); depois de `revertRule`, volta ao da v1 (:220-225). Ler a última versão é contrato asserido.
+
+(5) Registros de dívida: nenhuma DT aberta ou resolvida sobre "dryRunRule × versão pinada". Busquei `dryRun` em CONSOLIDADA, PENDENTES e RESOLVIDA. Só aparecem DT-DRYRUN-CONNECTOR-AFFINITY-1 (RESOLVIDA:1327) e o corte sem ORDER BY (RESOLVIDA:559), que são outros defeitos.
+
+Não executei em runtime: o caminho é determinístico, a leitura está acima e o TC-CTX-12(d) já é a reprodução.
+
+Resíduo de redação, que é risco de leitura e não do motor: 01_Motor_de_Regras.md não diz em lugar nenhum, com todas as letras, que `dryRunRule(rule)` usa a última versão publicada. Isso só está no service.cds:277. Além disso, o Fluxo 2 (01_Motor_de_Regras.md:491) termina em "`publishRule` → a versão passa a valer para tudo que vier depois", o que contradiz a :66 da mesma doc: sem republicar a matriz, nada passa a valer. Se o operador quiser registrar, cabe uma DT de doc Baixa: "Fluxo 2 da doc do motor omite republicar a matriz e não declara que dryRunRule(rule) lê a última RuleVersion".
+Efeito no teste de runtime:
+O PLAN de runtime não deve tratar `dryRunRule({rule})` como oráculo do classificador nem esperar que ele coincida com os Findings de uma matriz não republicada. Para comparar simulação com motor, o oráculo é `dryRunMatrix(matrix, source)`, que lê a `publishedVersion` e devolve `versionNo` por regra. Fica um caso útil: publicar a v2 de uma regra sem republicar a matriz. Esperado: `dryRunRule` com `context.ruleVersion=2` e o novo `matched`, enquanto `dryRunMatrix` e o classificador seguem com o `versionNo` antigo. Depois de republicar a matriz, os três convergem. Isso prova a divergência declarada em 01_Motor_de_Regras.md:66, e não um defeito. Se o PLAN cita o Fluxo 2 (:491) como passo a passo, deve incluir republicar a matriz depois do `publishRule`.
+DT sugerida: (opcional, só doc) Baixa — Fluxo 2 de 01_Motor_de_Regras.md omite republicar a matriz e não declara que dryRunRule(rule) lê a última RuleVersion
+
+## S3 — 1º cético: refutada=false classe=DEFEITO_NOVO
+Evidência:
+CAMINHO DE PRODUÇÃO. srv/worker/index.js:90 injeta `withTenant: (tenantId, fn) => cds.tx({ tenant: tenantId }, (tx) => fn(tx))`. srv/worker/loop.js:166-172 roda o executor dentro de um withTenant próprio. O comentário de :166-167 diz "Uma falha no meio desfaz o efeito parcial dele". O fecho de falha roda numa tx separada, depois do rollback (:197-204), e só `Jobs.lastError`/attempts sobrevivem. O nome certo da tabela é `mav.context.Jobs`; JobRuns não existe.
+
+DIGEST. srv/lib/notify/digest.js grava FAILED e depois lança em três pontos:
+- canal desconhecido, :345-349;
+- send que lança, :368-372;
+- veredito FAILED, :375-380 seguido do throw em :387-392.
+
+O claim (NOTIFIED, :223-230), o INSERT da Notification (:466-473) e o payload `notifications` (:482-484) estão na mesma tx. Na falha, tudo é desfeito. Isso contradiz o desenho declarado: a retomada em :31-34, "o retry reusa a notificação" em :367, "esta linha é o único rastro" em :342-344, e srv/lib/errors.js:881-883 ("chega ao usuário como `Notifications.status='FAILED'`").
+
+REPRODUÇÃO. Sonda real com cds.test + sqlite + `createLoop({withTenant: cds.tx})` + `loop.runJob`, com o canal stubado no shape real de 550. Arquivo: C:/Users/Vinicius/AppData/Local/Temp/claude/c--Users-Vinicius-OneDrive---MAV-Solu--es-Projetos-GIT---MAV/14fa1889-2ab9-4937-8c8f-e280088add10/scratchpad/wf2/cetico-S3/sonda.js. Comando: `node sonda.js`, exit=0. Saída literal:
+
+```
+[A] runJob outcome=retry
+[A pos-falha] Notifications=[]
+[A pos-falha] Findings=["NEW"]
+[A pos-falha] Job={"status":"QUEUED","attempts":1,"lastError":"SMTP recusou: 550 5.7.1 Sending from domain  is not allowed","payload":null}
+```
+
+Controle, mesmo executor em autocommit como na suíte:
+
+```
+[A-ctl autocommit] Notifications=[{"st":"FAILED","reason":"SMTP recusou: 550 5.7.1 Sending from dom"}]
+Findings=["NOTIFIED+fk"]
+payload={"notifications":[...]}
+```
+
+Cenário B (send lança ECONNREFUSED): `Notifications=[]`, `Findings=["NEW"]`, `lastError":"ECONNREFUSED smtp"`.
+
+Cenário C (job legado sem matriz; A entrega, B recusa):
+
+```
+[C pos-1a] Notifications=[] Findings=["NEW","NEW"] mails=["a@c.x","b@c.x"]
+```
+
+O retry fica `completed`, mas `mails enviados (acumulado)=["a@c.x","b@c.x","a@c.x","b@c.x"]`: a matriz A recebeu o e-mail DUAS vezes. É exatamente o que a retomada promete impedir. Esse ramo só alcança jobs DIGEST sem matrix_ID: a política só enfileira por matriz (digest.js:583), então hoje são apenas os legados em voo.
+
+TESTES QUE AFIRMAM O CONTRÁRIO. Todos em test/integration/test-notify-pipeline.js, e todos chamam `digest.executor(job, { db, ... })` com o `db` raiz, em autocommit:
+- TC-CTX-7b, :518-532 (`n.status === 'FAILED'`, :529);
+- TC-CTX-7c, :534-547 (:545);
+- TC-CTX-7e, :563-583 (payload `"notifications"`, :575, e a mesma Notification reusada, :580-581);
+- TC-CTX-7f, :585-627 (:617-618 SENT/FAILED, e :624 "a retomada reenviou um grupo que já tinha sido entregue");
+- 'retomada: o payload guarda cada grupo…', :629-669;
+- TC-OCP-5, :1211-1228 (:1225).
+
+O próprio repositório admite que o dublê é autocommit: test/integration/test-worker-lifecycle.js:286-290 ("`withTenant: async (_t, fn) => fn(db)`, que é autocommit"), mas o txProd só é usado nos casos do loop, nunca com o DIGEST. test/lib/test-push-port.js:483 diz o mesmo.
+
+CETICISMO.
+- (a) O rollback do executor é desenho declarado em loop.js:166-167, e na RESOLVIDA §41 (docs/work/done/DIVIDA_TECNICA_RESOLVIDA.md:1016, onda 2 CONCORRENCIA, que o introduziu). Já a persistência do FAILED e da retomada é desenho declarado do digest em sentido oposto. Nenhum documento reconcilia os dois. A onda 2 regrediu o digest sem perceber: antes dela, executor e queue.fail comitavam juntos (PROMPT_CTX_AJUSTES_..._CONCORRENCIA.md:184-208).
+- (b) Nenhuma DT cobre isto. Busquei digest, rollback, retomada e autocommit em DIVIDA_TECNICA_CONSOLIDADA.md, DIVIDAS_PENDENTES.md e DIVIDA_TECNICA_RESOLVIDA.md: só aparecem I18N do digest, notify vivo×snapshot (CONSOLIDADA:1032) e o Switch do ctx-notify.
+- (c) Nenhuma guarda ou teste exercita o DIGEST sob tx.
+Efeito no teste de runtime:
+1. O PLAN não pode usar a linha `Notifications.status='FAILED'` como evidência de falha de entrega no DEV. Sob o worker real ela nunca aparece. Forçada uma recusa SMTP, o esperado é:
+   - Notifications sem a linha;
+   - achados de volta a `NEW` e sem `notification_ID`;
+   - `Jobs` com status QUEUED (ou FAILED terminal), attempts+1 e `lastError` com o motivo (550 / notify_unknown_channel).
+   A asserção de runtime tem de ler `mav.context.Jobs.lastError`, e de procurar o marcador `job_terminal_failure` nos logs.
+2. Os casos TC-CTX-7b, 7c, 7e, 7f, 'retomada' e TC-OCP-5 dão verde em autocommit e não provam produção. A validação do motor precisa rodar o DIGEST por `createLoop({ withTenant: (t, fn) => cds.tx({tenant: t}, tx => fn(tx)) }).runJob(...)`, o mesmo `txProd` de test-worker-lifecycle.js:290. Sem isso, qualquer mutação na retomada sobrevive à bancada.
+3. Incluir um caso que conte e-mails por matriz no job legado com duas matrizes (a entrega duplicada foi medida: a@c.x duas vezes), ou registrar no PLAN que o ramo legado está fora do escopo.
+4. Na matriz com canal órfão, verificar que a política reenfileira a cada cadência depois de o job esgotar as tentativas, sem deixar rastro em Notifications. A UI do ctx-notify não mostra nada nesse caso.
+5. Antes de qualquer correção, o PLAN tem de decidir onde o FAILED e o payload de retomada passam a comitar (tx própria antes do throw, ou fecho de falha que os grave). A decisão sai da comparação com loop.js:166-167.
+DT sugerida: DT-CTX-DIGEST-FALHA-DESFEITA-PELO-ROLLBACK-01: no worker, o rollback da transação do executor apaga a Notification FAILED e o payload de retomada do digest, e a suíte não vê porque roda em autocommit. Criticidade sugerida: Média.
+
+## S3 — contraprova: refutada=false classe=DEFEITO_NOVO
+Evidência:
+CONTRAPROVA INDEPENDENTE: CONFIRMA. Usei um caminho diferente do 1º cético: sem createLoop, executor DIGEST SEM overrides (defaultDeps reais, registry CHANNELS real) e só `mailChannel.send` trocado. É possível porque srv/lib/notify/channels.js:25 resolve `mailChannel.send` na hora da chamada. O CHANNELS é Object.freeze (:23-27), então não dá para trocar o canal direto. A transação é aberta com `cds.tx({tenant}, tx => ...)`, exatamente a forma de srv/worker/index.js:90.
+
+Sonda: C:/Users/Vinicius/AppData/Local/Temp/claude/c--Users-Vinicius-OneDrive---MAV-Solu--es-Projetos-GIT---MAV/14fa1889-2ab9-4937-8c8f-e280088add10/scratchpad/wf2/contraprova-S3/sonda2.js. Comando: `node sonda2.js`, exit=0. Saída literal:
+
+```
+[1 tx] lancou=notification_delivery_failed
+[1 tx pos-falha] Notifications=[] Findings=["NEW"] Jobs.payload=[null]
+[2 autocommit] lancou=notification_delivery_failed
+[2 autocommit pos-falha] Notifications=["FAILED:SMTP recusou: 550 5.7.1 Sendin"] Findings=["NOTIFIED+fk"] Jobs.payload=["{\"notifications\":[\"8ba128dc-...\"]}"]
+[3 tx sucesso] Notifications=["SENT:null"] Findings=["NOTIFIED+fk"] Jobs.payload=["{\"notifications\":[...]}"]
+```
+
+O caso 3 é o controle positivo: a tx comita quando não há throw, então a diferença vem do rollback, não da sonda.
+
+MECANISMO NO CÓDIGO
+- srv/worker/loop.js:166-172 roda o executor numa tx própria e diz "Uma falha no meio desfaz o efeito parcial dele".
+- O fecho de falha (:197-204) roda depois do rollback e grava só attempts/lastError em mav.context.Jobs. A tabela JobRuns citada na suspeita não existe.
+- O executor está registrado direto, sem wrapper: srv/connectors/index.js:52.
+- digest.js grava FAILED e depois lança em três pontos: :345-349, :368-372 e :375-392. O claim (:223-230), o INSERT (:466-473) e o payload (:482-484) estão na mesma tx.
+
+A EVIDÊNCIA DO 1º CÉTICO SE SUSTENTA. Conferi os testes em autocommit: em test/integration/test-notify-pipeline.js, `digest.executor(job, { db, ... })` usa o db raiz (:126) em todos estes casos:
+- TC-CTX-7b, :518-532 (asserção :529);
+- TC-CTX-7c, :534-547;
+- TC-CTX-7e, :563-583 (payload :575);
+- TC-CTX-7f, :585-627 (:617-618);
+- TC-OCP-5, :1211-1228 (:1225).
+
+O único txProd da suíte (test/integration/test-worker-lifecycle.js:290) não é usado com o DIGEST. Busquei os testes que citam digest junto com cds.tx/createLoop: só aparecem settings, registry e contagem de kind (test-scan-pipeline.js:157, test-worker-observability.js:156). Nenhum roda o executor DIGEST sob tx.
+
+TENTATIVAS DE REFUTAR
+- (a) Desenho declarado: o rollback é declarado (loop.js:166-167; RESOLVIDA §41, :1016). A persistência do FAILED também é declarada, em sentido contrário: digest.js:31-34, :342-344 e :367; errors.js:881-883 ("chega ao usuário como `Notifications.status='FAILED'`"). E há uma ocorrência que o 1º cético não citou: o runbook docs/api/03_Classificacao_e_Notificacao.md:164 manda o operador procurar "`Notifications FAILED` com `550`/`554`", uma linha que o worker nunca deixa. Nenhum documento reconcilia os dois desenhos. O PROMPT da onda 2 só cita o digest numa questão de acoplamento do TC-S4P-9 (PROMPT_CTX_AJUSTES_..._CONCORRENCIA.md:507).
+- (b) DT existente: nenhuma cobre. As menções a digest nas DTs são outras coisas: I18N (CONSOLIDADA:110), notify vivo×snapshot (:1032), o Switch do ctx-notify (:292/:695). A RESOLVIDA não tem nenhuma ocorrência de digest/Notification junto com transação/rollback.
+- (c) Guarda ou teste que impeça o efeito: nenhum.
+Efeito no teste de runtime:
+1. Concordo com o PLAN do 1º cético. No DEV, uma recusa SMTP forçada (550) NÃO deixa linha em Notifications. Esperado:
+   - achados de volta a `NEW` e sem `notification_ID`;
+   - `Jobs.payload` sem `notifications`;
+   - `mav.context.Jobs` com attempts+1 e `lastError` "SMTP recusou: 550...";
+   - depois de maxAttempts, o marcador `job_terminal_failure` no log.
+   A asserção de runtime lê Jobs e os logs, nunca a linha Notifications FAILED.
+2. Acréscimo: o runbook docs/api/03:164 e srv/lib/errors.js:881-883 descrevem um sintoma que o DEV não produz. O PLAN tem de listá-los como texto a corrigir junto com a decisão do item 5 do 1º cético: comitar o FAILED e o payload numa tx própria antes do throw, OU assumir o rollback e reescrever digest.js:31-34/:342-344/:367 e os seis casos da suíte.
+3. A bancada do motor precisa de pelo menos um caso DIGEST sob `cds.tx` (pode ser o forma de sonda2.js: executor sem overrides e `mailChannel.send` stubado). Sem ele, TC-CTX-7b/7c/7e/7f, 'retomada' e TC-OCP-5 continuam verdes sem provar produção.
+4. Do ponto de vista de runtime, o sucesso sob tx funciona: controle positivo SENT + NOTIFIED + payload comitados. A verificação de entrega bem-sucedida no DEV continua válida.
+DT sugerida: DT-CTX-DIGEST-FALHA-DESFEITA-PELO-ROLLBACK-01. No worker real, o rollback da transação do executor apaga três coisas: a Notification FAILED, o claim NOTIFIED e o payload de retomada. A suíte, o runbook (docs/api/03:164) e srv/lib/errors.js:881-883 prometem a linha FAILED, mas só a suíte, que roda em autocommit, a vê. Criticidade sugerida: Média (Baixa no ramo por matriz, onde não há e-mail duplicado; o ramo legado sem matrix_ID reenvia).
+
+## S4 — 1º cético: refutada=false classe=DEFEITO_NOVO
+Evidência:
+MECANISMO (código real, sem dublê):
+1) node_modules/@sap-cloud-sdk/mail-client/dist/mail-client.js:158-164 (v3.24.0): o catch do envio em paralelo, que é o default, engole a exceção do nodemailer e devolve `{ response: error.response, rejected: error.rejected }`. Erro de transporte (ECONNREFUSED, "Greeting never received", timeout de socket) não tem `response` nem `rejected`, então o retorno sai `[{}]`. O caminho sequencial, em :137-143, faz o mesmo.
+2) srv/lib/notify/mail-channel.js:65-83: `verdictOf([{}])` dá response '' (não casa /^[45]\d\d/, :70), rejected [] (:73) e messageId null (:76), e por isso cai em `ACCEPTED_NO_ID` com reason "canal aceitou sem identificador de entrega" (:81). O motivo engana: o canal não aceitou nada.
+3) srv/lib/notify/digest.js:65 `DELIVERED = ['SENT','ACCEPTED_NO_ID']`. Em `deliver`, :375-393 grava o status e lança só para FAILED (:387). Os achados já estão NOTIFIED pelo claim (:227) e não voltam. O job completa sem retry, porque o lançamento em :505 não acontece. `notificationsSent` conta a entrega (:496, :510; é uso medido pelo ADR-0040). A cadência passa a contar a partir dessa 'entrega' (:570-579). Na retomada, o retry também pularia a linha (:421).
+
+REPRODUÇÃO (script em C:/Users/Vinicius/AppData/Local/Temp/claude/c--Users-Vinicius-OneDrive---MAV-Solu--es-Projetos-GIT---MAV/14fa1889-2ab9-4937-8c8f-e280088add10/scratchpad/wf2/cetico-S4/repro.js, que chama `sendMail` real com destination MAIL para 127.0.0.1 e o `verdictOf` real do repo):
+`node repro.js` →
+"ERROR (mail-client): Failed to send email 1/1 ... Error: connect ECONNREFUSED 127.0.0.1:1
+CASO1 ECONNREFUSED threw= null raw= [{}] verdict= {"outcome":"ACCEPTED_NO_ID","deliveryId":null,"reason":"canal aceitou sem identificador de entrega"} ms= 22
+ERROR (mail-client): ... Error: Greeting never received
+CASO2 servidor mudo threw= null raw= [{}] verdict= {"outcome":"ACCEPTED_NO_ID",...} ms= 30007"
+
+NÃO É DESENHO DECLARADO: o desenho declarado é "aceite sem id" contar como entregue (PLAN_CTX_DIGEST_CADENCIA.md:28 P5; docs/api/02_Ingestao_e_Fontes.md:253). O estado, porém, é definido como "Canal aceitou sem devolver identificador" (docs/api/03_Classificacao_e_Notificacao.md:60, :163 "não é falha"), "sem sinal de falha" (mail-channel.js:17; docs/features/04_Notificacao_e_Digest.md:39 "Servidor aceitou sem messageId") e "aceito-sem-identificador" (ADR-0006 §3, :19; pitfalls.md L1, :683-685). A probe que derivou o contrato mediu só respostas SMTP (550/554/250) e registra ACCEPTED_NO_ID como "não observado nesta probe" (docs/work/done/PROMPT_CTX_CLASSIFY_NOTIFY.md:86). Erro de rede nunca foi medido nem classificado de forma intencional.
+
+SEM DT: nenhuma ocorrência de ACCEPTED_NO_ID, mail-channel, sendMail ou NOTIFY_MAIL_TIMEOUT em docs/debt/DIVIDA_TECNICA_CONSOLIDADA.md, DIVIDAS_PENDENTES.md ou DIVIDAS_REPRESADAS.md. Em docs/work/done/DIVIDA_TECNICA_RESOLVIDA.md só aparece um log de SENT feliz (:326-327).
+
+SEM GUARDA: a grade de test/lib/test-licoes.js:120-135 inclui {messageId:undefined, rejected:undefined, response:undefined}, mas só exige que NÃO seja SENT; ACCEPTED_NO_ID passa. Em test/integration/test-notify-pipeline.js:90, o fixture RAW_ACEITO_SEM_ID tem `response:'250 2.0.0 Ok'`; o shape `{}` de erro de transporte não é testado.
+
+ACHADO CONEXO (mesmo arquivo): NOTIFY_MAIL_TIMEOUT_MS é inerte. mail-channel.js:144 passa `{ sdkOptions: { timeout } }`, mas `SDKOptions` só tem `parallel` (mail-client-types.d.ts:255-260), e `createTransport` espalha `sdkOptions` como chave que o nodemailer ignora (mail-client.js:117-120). Valem os defaults do nodemailer 6.9.16 (smtp-connection/index.js:14-16: conexão 2 min, greeting 30 s, socket 10 min). O CASO2 levou 30007 ms com timeout pedido de 1000 ms. docs/runtime/ENVIRONMENT_PARAMS.md:50 documenta o knob como "teto do envio SMTP".
+Efeito no teste de runtime:
+O PLAN de validação em runtime não pode provar o canal só pelo caminho feliz (SENT com messageId no DEV). Ele precisa de um caso negativo de transporte, que dá para provar localmente, sem DEV. Use uma destination MAIL apontando para uma porta fechada e outra para um servidor TCP mudo, como no repro.js. O esperado depois da correção:
+- (a) Notification FAILED com reason de transporte, nunca ACCEPTED_NO_ID nem "canal aceitou";
+- (b) o job DIGEST falha e a fila reagenda;
+- (c) a retomada reenvia a MESMA notificação, e os achados ficam NOTIFIED apontando para ela até a entrega real;
+- (d) `usage.notificationsSent` = 0;
+- (e) `schedule()` não considera a cadência cumprida (não há linha DELIVERED).
+A regressão entra na grade da L1 em test-licoes.js: o shape `[{}]` (e `[{response:undefined, rejected:undefined}]`) tem de dar FAILED, e ACCEPTED_NO_ID passa a exigir sinal positivo de aceite (response 2xx ou `accepted` não-vazio). O teste de runtime também mede o tempo contra servidor mudo com NOTIFY_MAIL_TIMEOUT_MS baixo. Hoje dá cerca de 30 s, independentemente do knob. A correção passa connectionTimeout, greetingTimeout e socketTimeout no nível raiz de mailClientOptions. Observação para quem lê os logs: o motivo real (ECONNREFUSED) só aparece no log do mail-client, porque o SDK descarta `error.message`. A prova lê o status e o reason da linha em Notifications, não o log do canal.
+DT sugerida: DT-CTX-NOTIFY-ERRO-DE-TRANSPORTE-VIRA-ENTREGA-01: erro de rede ou timeout do SMTP vira ACCEPTED_NO_ID e é contado como entregue (achado NOTIFIED sem e-mail, sem retry, cadência e uso apurado avançam), e NOTIFY_MAIL_TIMEOUT_MS é inerte. Criticidade: Alta
+
+## S4 — contraprova: refutada=false classe=DEFEITO_NOVO
+Evidência:
+Não consegui refutar a suspeita. Refiz a prova por outro caminho e ela se confirma.
+
+CONTRAPROVA INDEPENDENTE. Usei outro caminho e outras falhas: chamei o `send()` REAL de srv/lib/notify/mail-channel.js:129-154, que passa pelo `assertMailDestination` real (:95-119 → destinations.js:320-335) e resolve a destination MAIL por env `destinations`. O 1º cético chamou o `sendMail` cru. Testei três falhas de transporte que ele não testou, contra servidores TCP falsos locais. Script: C:/Users/Vinicius/AppData/Local/Temp/claude/c--Users-Vinicius-OneDrive---MAV-Solu--es-Projetos-GIT---MAV/14fa1889-2ab9-4937-8c8f-e280088add10/scratchpad/wf2/contraprova-S4/repro2.js (e repro3.js).
+
+`node repro2.js` →
+"ERROR (mail-client): Failed to send email 1/1 ... Error: Connection closed unexpectedly
+DROP_AFTER_EHLO threw= null outcome= ACCEPTED_NO_ID reason= \"canal aceitou sem identificador de entrega\" raw= [{}] ms= 21
+DROP_IN_DATA threw= null outcome= ACCEPTED_NO_ID reason= \"canal aceitou sem identificador de entrega\" raw= [{}] ms= 12
+GREETING_421 threw= null outcome= FAILED reason= \"SMTP recusou: 421 busy\" raw= [{\"response\":\"421 busy\"}] ms= 4"
+
+O GREETING_421 é o controle. Um erro SMTP traz `response`, e o veredito acerta. Um erro de transporte não traz `response` e vira `[{}]`.
+
+`NOTIFY_MAIL_TIMEOUT_MS=1000 node repro3.js` (servidor mudo) →
+"Error: Greeting never received ... MUDO_T1000 ... outcome= ACCEPTED_NO_ID ... raw= [{}] ms= 30054"
+
+Isso confirma o conexo: o knob é inerte.
+
+EVIDÊNCIA DO 1º CÉTICO: todas as âncoras conferem.
+- node_modules/@sap-cloud-sdk/mail-client/dist/mail-client.js:158-164 (paralelo) e :137-143 (sequencial): o catch devolve `{response: error.response, rejected: error.rejected}`. A versão é 3.24.0 (package.json).
+- O `sendMail` (:201-208) não relê `sdkOptions` para timeout.
+- `createTransport` (:101-121) espalha `mailClientOptions`, e `sdkOptions` cai como chave ignorada.
+- `SDKOptions` só tem `parallel` (mail-client-types.d.ts:255-260).
+- mail-channel.js:76-82: sem messageId e sem sinal de falha, o resultado é ACCEPTED_NO_ID.
+- mail-channel.js:144 passa `{ sdkOptions: { timeout } }`.
+- digest.js:65 `DELIVERED=['SENT','ACCEPTED_NO_ID']`.
+- digest.js:227: o claim marca NOTIFIED antes do envio.
+- digest.js:366-373: só um throw grava FAILED.
+- digest.js:375-393: só lança para outcome FAILED.
+- digest.js:421: a retomada pula DELIVERED.
+- digest.js:496/:510: `notificationsSent` conta a entrega.
+- digest.js:570-579: a cadência é medida pela última DELIVERED.
+
+NÃO É DESENHO DECLARADO. O contrato L1 define ACCEPTED_NO_ID como aceite sem identificador:
+- ADR-0006:19 "aceito-sem-identificador";
+- mail-channel.js:17 "sem sinal de falha e sem messageId";
+- docs/features/04_Notificacao_e_Digest.md:39 "Servidor aceitou sem `messageId`";
+- docs/api/03_Classificacao_e_Notificacao.md:60 e :163 "Canal aceitou ... não é falha".
+
+A probe que fundou o contrato mediu só respostas SMTP, e o ACCEPTED_NO_ID foi "não observado nesta probe" (docs/work/done/PROMPT_CTX_CLASSIFY_NOTIFY.md:86). Nenhum doc trata erro de rede ou timeout. Contar ACCEPTED_NO_ID como entregue é desenho (PLAN_CTX_DIGEST_CADENCIA.md:28; 02_Ingestao_e_Fontes.md:253). Falha de conexão cair nesse estado não é desenho.
+
+SEM DT. Procurei mail, smtp, digest e notif em docs/debt/*.md e não há item sobre o canal SMTP. As ocorrências são DT-CTX-I18N-BACKEND-01 e DT-CTX-NOTIFY-BINDINGS-SEM-DESTROY-01, alheias. DIVIDA_TECNICA_RESOLVIDA.md:326 é só um log de SENT feliz. A revisão de módulos de maior risco tem achados de "erro de rede", mas são do front (B2, B-S38, S23), não do canal.
+
+SEM GUARDA. A grade de test/lib/test-licoes.js:119-135 só exige a equivalência SENT ⟺ 3 sinais. O `{}` dá não-SENT e passa. test/integration/test-notify-pipeline.js:549-558 (TC-CTX-7d) fixa ACCEPTED_NO_ID para aceite com 250 sem id, e nenhum teste exercita o shape de erro de transporte.
+
+NUANCE (não derruba). No DROP_IN_DATA a queda acontece antes do `250` final do DATA. Pelo protocolo, o servidor não assumiu a mensagem, então FAILED com retry é o certo. O risco residual de duplicata, se o servidor confirmou e a conexão caiu antes da leitura do 250, é o custo normal do at-least-once.
+Efeito no teste de runtime:
+Isto confirma o efeito proposto pelo 1º cético e acrescenta casos.
+
+A validação do canal não pode se apoiar só no SENT feliz do DEV. Precisa de uma bateria negativa de transporte, local e sem DEV. Ela chama o `send()` real com destination MAIL via env `destinations` contra servidores TCP falsos, como no repro2.js. A bateria cobre quatro casos:
+- porta fechada (ECONNREFUSED);
+- queda do socket após o EHLO;
+- queda durante o DATA;
+- servidor mudo.
+Mais um controle com 421 na saudação, que já dá FAILED hoje.
+
+Esperado após a correção, em todos os casos de transporte:
+- (a) Notification FAILED com reason de transporte, nunca "canal aceitou";
+- (b) o job DIGEST lança e a fila reagenda;
+- (c) a retomada reenvia a mesma notificação, e os achados seguem NOTIFIED apontando para ela;
+- (d) `usage.notificationsSent` = 0;
+- (e) `schedule()` não trata a cadência como cumprida.
+
+A grade L1 de test-licoes.js ganha `[{}]` e `[{response:undefined,rejected:undefined}]` com resultado FAILED. ACCEPTED_NO_ID passa a exigir sinal positivo de aceite: response 2xx ou `accepted` não-vazio.
+
+Também entra a medição de tempo contra o servidor mudo com NOTIFY_MAIL_TIMEOUT_MS=1000. Hoje dá cerca de 30 s (30054 ms medidos). Depois de passar connectionTimeout, greetingTimeout e socketTimeout na raiz de mailClientOptions, tem de ficar perto de 1 s.
+
+A prova lê status e reason em Notifications. O motivo real só aparece no log do mail-client, porque o SDK descarta error.message.
+DT sugerida: DT-CTX-NOTIFY-ERRO-DE-TRANSPORTE-VIRA-ENTREGA-01: falha de conexão, queda de socket ou timeout do SMTP vira ACCEPTED_NO_ID e conta como entregue. O achado fica NOTIFIED sem e-mail, não há retry, e a cadência e o uso apurado avançam. NOTIFY_MAIL_TIMEOUT_MS é inerte (o envio pendura cerca de 30 s com qualquer valor). Criticidade: Alta
+
+## S5 — 1º cético: refutada=false classe=DEFEITO_NOVO
+Evidência:
+Tentei refutar e não consegui. A suspeita se confirma, mas a parte que fala no teto efetivo precisa de ajuste.
+
+CÓDIGO
+- srv/lib/notify/mail-channel.js:50 lê NOTIFY_MAIL_TIMEOUT_MS (padrão 30000), e a linha 144 passa `{ sdkOptions: { timeout: SEND_TIMEOUT_MS } }` ao sendMail.
+- @sap-cloud-sdk/mail-client 3.24.0, dist/mail-client-types.d.ts:255-260: SDKOptions só declara `parallel`. A única leitura de sdkOptions fica em dist/mail-client.js:218 (`sdkOptions?.parallel === false`).
+- dist/mail-client.js:117-120 espalha mailClientOptions inteiro em `nodemailer.createTransport({...baseOptions, ...mailClientOptions})`. Com isso `sdkOptions` chega ao nodemailer, que não lê essa chave: `grep -rn sdkOptions node_modules/nodemailer/lib` não traz nada.
+- nodemailer 6.9.16, lib/smtp-connection/index.js:14-16 e :238/:721/:729/:950, só aplica connectionTimeout (padrão 2 min), greetingTimeout (padrão 30 s) e socketTimeout (padrão 10 min, contado por inatividade).
+
+REPRODUÇÃO
+Rodei o mail-client real contra um servidor TCP local que aceita a conexão e nunca manda greeting. Script: scratchpad/wf2/cetico-S5/repro.js. Saída literal:
+`A sdkOptions.timeout=1000 (como mail-channel.js:144): resolveu em 30063 ms [{}]`
+`B greetingTimeout=1000 (opcao que o nodemailer le): resolveu em 1016 ms [{}]`
+O valor de 1000 ms foi ignorado; quem cortou foi o greetingTimeout padrão de 30 s. Com a chave que o nodemailer lê, o corte veio em cerca de 1 s.
+
+AJUSTE NA SUSPEITA
+O teto efetivo nem sempre é o runtimeCap. Ele vale o padrão do nodemailer em cada fase:
+- 30 s quando o greeting não chega;
+- 2 min quando a conexão não se estabelece;
+- 10 min de inatividade com a sessão já aberta. Nesse caso o runtimeCap do job corta antes, em 300 s (srv/worker/loop.js:157, padrão de srv/lib/job-queue.js:172; digest.js:583 enfileira sem cap próprio).
+
+ACHADO LATERAL
+Na reprodução, a falha de transporte resolveu como `[{}]` em vez de lançar. O SDK engole o erro em dist/mail-client.js:137-141 e :158-162 e devolve `{response: error.response, rejected: error.rejected}`, ambos undefined num timeout. Com isso verdictOf (mail-channel.js:64-83) classifica como ACCEPTED_NO_ID, quando deveria ser FAILED. O tipo do erro (Timeout, Greeting never received) só aparece no log do SDK.
+
+O QUE PODERIA REFUTAR, E NÃO REFUTA
+(a) Nenhum comentário ou ADR declara a chave como intencional. O comentário da linha 49 promete "socket pendurado não pode segurar o job", e docs/runtime/ENVIRONMENT_PARAMS.md:50 e docs/api/03_Classificacao_e_Notificacao.md:147 documentam o knob como "teto do envio".
+(b) Nenhuma DT cobre o defeito: grep por timeout/NOTIFY_MAIL/sdkOptions em DIVIDA_TECNICA_CONSOLIDADA.md e DIVIDAS_PENDENTES.md não traz nada, e a única menção em DIVIDA_TECNICA_RESOLVIDA.md:257 trata do registro de envs, não do efeito.
+(c) Nenhum teste em test/ confere timeout ou sdkOptions do mail.
+Efeito no teste de runtime:
+O PLAN de runtime não pode tratar NOTIFY_MAIL_TIMEOUT_MS como um knob que funciona: mudar esse env não altera nada. Para provar o teto, o teste precisa de um servidor SMTP que trave e de um cronômetro do envio. Com um servidor que aceita a conexão e não manda greeting, o envio para em cerca de 30 s, qualquer que seja o valor do env. Com um servidor que manda greeting e depois fica mudo, o job só termina em runtime_cap_exceeded aos 300 s. O resultado esperado do teste precisa refletir isso até a correção, que é passar connectionTimeout/greetingTimeout/socketTimeout no nível raiz de mailClientOptions. O mesmo teste deve conferir o veredito de uma falha de transporte. Hoje um timeout de SMTP vira ACCEPTED_NO_ID, porque o SDK devolve `[{}]` sem lançar. A asserção correta é FAILED com motivo tipado, então o caso entra como defeito esperado até a correção, e não como aprovação.
+DT sugerida: NOTIFY_MAIL_TIMEOUT_MS inerte (sdkOptions.timeout ignorado pelo mail-client e pelo nodemailer); timeout de SMTP sai como ACCEPTED_NO_ID e não FAILED. Criticidade Média.
+
+## S5 — contraprova: refutada=false classe=DEFEITO_NOVO
+Evidência:
+Tentei refutar a suspeita por outro caminho e não consegui. A evidência do 1º cético se sustenta.
+
+CÓDIGO (lido de novo)
+- srv/lib/notify/mail-channel.js:50 lê NOTIFY_MAIL_TIMEOUT_MS (padrão 30000), e a linha 144 passa `{ sdkOptions: { timeout: SEND_TIMEOUT_MS } }`.
+- node_modules/@sap-cloud-sdk/mail-client (3.24.0), dist/mail-client-types.d.ts: `SDKOptions` declara só `parallel?: boolean`. A única leitura fica em dist/mail-client.js, `isMailSentInSequential` (`mailClientOptions?.sdkOptions?.parallel === false`). `createTransport` espalha `{...baseOptions, ...mailClientOptions}` em `nodemailer.createTransport`, então `sdkOptions.timeout` chega ao nodemailer como chave morta.
+- nodemailer 6.9.16, lib/smtp-connection/index.js:14-17: os padrões são CONNECTION 2 min, SOCKET 10 min, GREETING 30 s e DNS 30 s. As linhas :721 e :950 usam `this.options.socketTimeout || SOCKET_TIMEOUT`. Procurei `options.timeout` em smtp-connection, smtp-pool e smtp-transport e não há nenhuma leitura.
+- Nenhum chamador põe um teto por fora. srv/lib/notify/digest.js:365 chama `impl.send(...)` sem `Promise.race`, e channels.js:26 só repassa a chamada. O único teto externo é o `Promise.race` com o runtimeCap em srv/worker/loop.js:157-172 (padrão de 300 s em srv/lib/job-queue.js:172).
+
+REPRODUÇÃO INDEPENDENTE
+O cenário é diferente do primeiro cético: o servidor fala até o AUTH e fica mudo no MAIL FROM, com a sessão já aberta. Rodei o `sendMail` real do SDK com um objeto Destination MAIL e passei o retorno pelo `verdictOf` real do repositório. Script: C:/Users/Vinicius/AppData/Local/Temp/claude/c--Users-Vinicius-OneDrive---MAV-Solu--es-Projetos-GIT---MAV/14fa1889-2ab9-4937-8c8f-e280088add10/scratchpad/wf2/contraprova-S5/repro2.js. Saída literal:
+`A sdkOptions.timeout=1000 (mail-channel.js:144): AINDA_PENDENTE em 8012 ms`
+`B socketTimeout=1000 (chave que nodemailer le): resolveu em 1032 ms [{}] verdictOf={"outcome":"ACCEPTED_NO_ID","deliveryId":null,"reason":"canal aceitou sem identificador de entrega"}`
+Em A, o valor de 1000 ms é ignorado e o envio continua pendente. Nesse cenário o padrão do nodemailer é de 10 min de inatividade, então quem corta é o runtimeCap de 300 s. Isso confirma a nuance do 1º cético: o teto efetivo depende da fase em que o servidor trava.
+
+ACHADO LATERAL CONFIRMADO
+O SDK engole o erro de transporte (os catch de sendMailInSequential e sendMailInParallel devolvem `{response: error.response, rejected: error.rejected}`), e o `verdictOf` real transforma o resultado `[{}]` em ACCEPTED_NO_ID. Isso pesa mais porque ACCEPTED_NO_ID conta como entregue:
+- docs/api/02_Ingestao_e_Fontes.md:253: `notificationsSent` conta SENT e ACCEPTED_NO_ID;
+- docs/work/done/PLAN_CTX_DIGEST_CADENCIA.md:28: a cadência é medida pela última Notification SENT ou ACCEPTED_NO_ID;
+- docs/api/03_Classificacao_e_Notificacao.md:163 diz explicitamente que ACCEPTED_NO_ID "não é falha".
+Resultado: um timeout de SMTP é apurado como mensagem entregue e reinicia a cadência do digest.
+
+O QUE PODERIA REFUTAR, E NÃO REFUTA
+(a) Nada declara o comportamento como desenho intencional. O comentário em mail-channel.js:49 promete "socket pendurado não pode segurar o job", e docs/runtime/ENVIRONMENT_PARAMS.md:50 chama o env de "teto do envio SMTP".
+(b) Nenhuma DT cobre o defeito: o grep por NOTIFY_MAIL, sdkOptions, mail-channel, ACCEPTED_NO_ID, nodemailer e socketTimeout não traz nada em DIVIDA_TECNICA_CONSOLIDADA.md nem em DIVIDAS_PENDENTES.md. Em DIVIDA_TECNICA_RESOLVIDA.md, a linha 257 só trata do registro de envs e a linha 326 é um log de SENT.
+(c) Nenhum teste cobre o caso: test/integration/test-notify-pipeline.js:549 testa ACCEPTED_NO_ID só com aceite sem messageId, e nenhum teste confere timeout, sdkOptions ou falha de transporte.
+Efeito no teste de runtime:
+O PLAN não pode tratar NOTIFY_MAIL_TIMEOUT_MS como um knob que funciona. Para provar o teto, o teste precisa de um servidor SMTP que trave e de um cronômetro do envio, com um caso para cada fase:
+1. Sem greeting: o envio para em cerca de 30 s, qualquer que seja o valor do env.
+2. Mudo depois do AUTH/MAIL FROM: o envio continua pendente até o runtime_cap_exceeded de 300 s do worker.
+Até a correção, os dois resultados entram como defeito esperado. A correção é passar socketTimeout, greetingTimeout e connectionTimeout na raiz de mailClientOptions, ou envolver o envio num Promise.race próprio.
+O mesmo teste precisa conferir o veredito e a apuração de uma falha de transporte. A asserção correta é FAILED com motivo tipado, sem incremento de notificationsSent e sem reiniciar a cadência do digest. Hoje o resultado é ACCEPTED_NO_ID, contado como entregue. Um teste que só confira "não ficou SENT" aprovaria o defeito.
+DT sugerida: NOTIFY_MAIL_TIMEOUT_MS inerte (sdkOptions.timeout ignorado pelo mail-client e pelo nodemailer), e uma falha de transporte SMTP vira ACCEPTED_NO_ID, apurada como entregue e reiniciando a cadência. Criticidade Média.
+
+## S6 — 1º cético: refutada=false classe=DEFEITO_NOVO
+Evidência:
+Tentei refutar e não consegui. A suspeita se confirma, mas o defeito está só na documentação.
+
+O que o runbook diz:
+- docs/operations/runbooks/RUNBOOK_DEV_HANA_FREE.md:262, no bloco SQL de diagnóstico da §5.3 (linhas 253-266), manda rodar `SELECT ADDRESS, ENABLED FROM <schema>.MAV_CONTEXT_NOTIFICATIONTARGETS;`.
+- A mesma seção, na linha 247, já trata o destinatário como coisa de cada matriz: `POST /main/MatrixNotificationTargets {"matrix_ID": ...}`. Ou seja, a linha 262 contradiz a linha 247 da própria seção.
+
+O que o modelo tem hoje:
+- db/schema.cds:427 só define `entity MatrixNotificationTargets : cuid, managed`. Na lista de entidades do schema (linhas 155-1182) não existe `NotificationTargets`.
+- docs/work/done/DIVIDA_TECNICA_RESOLVIDA.md:133 registra a remoção quando o ADR-0024 entrou: "2 removidas (`RuleSources`, `NotificationTargets`)".
+- test/integration/test-notify-pipeline.js:16 diz o mesmo: "a `NotificationTargets` global morreu".
+
+Reprodução: o script scratchpad/wf2/cetico-S6/tabelas.js carrega db/schema.cds com o @sap/cds do repositório e lista os nomes de tabela. Rodei com `node .../wf2/cetico-S6/tabelas.js`. Saída literal:
+`tabelas casando: [ 'MAV_CONTEXT_MATRIXNOTIFICATIONTARGETS', 'MAV_CONTEXT_RULEVERSIONS', 'MAV_CONTEXT_CONTENTPACKS', 'MAV_CONTEXT_NOTIFICATIONSETTINGS' ]`
+`MAV_CONTEXT_NOTIFICATIONTARGETS existe? false`
+`colunas MatrixNotificationTargets: [ 'ID', 'createdAt', 'createdBy', 'modifiedAt', 'modifiedBy', 'matrix', 'address', 'enabled' ]`
+
+As outras tabelas citadas no mesmo bloco (NOTIFICATIONSETTINGS, CONTENTPACKS e RULEVERSIONS, linhas 261, 264 e 265) existem. O erro está só na linha 262.
+
+O que procurei para refutar:
+- Desenho intencional: não há. O ADR-0024 e o RESOLVIDA:133 declaram a entidade global removida.
+- DT existente: nenhuma. Não há menção a NOTIFICATIONTARGETS em docs/debt/ fora de `MatrixNotificationTargets` (DIVIDA_TECNICA_CONSOLIDADA.md:1139, que é outro assunto), e o RESOLVIDA:133/227 não trata do runbook. As DTs que citam o RUNBOOK_DEV_HANA_FREE (CONSOLIDADA:211, :665, :1151) cobrem outras seções.
+- Guarda: nenhuma encontrada. Nenhum teste ou lint confere nomes de tabela `MAV_CONTEXT_*` em runbooks. Os únicos arquivos com `MAV_CONTEXT_` em scripts/ e test/ são sondas e testes de IA.
+
+Ressalva: db/ não tem undeploy.json. Por isso não descartei que a tabela velha continue existindo, órfã, em containers de tenant criados antes do ADR-0024. Isso não salva o runbook. Se a tabela existir, a query devolve dados mortos que ninguém mais grava, o que é pior que um erro. Se não existir, o HANA responde com "invalid table name". Não consultei o DEV para verificar.
+
+A correção sugerida é `SELECT MATRIX_ID, ADDRESS, ENABLED FROM <schema>.MAV_CONTEXT_MATRIXNOTIFICATIONTARGETS;`. A coluna `matrix` vira MATRIX_ID e precisa estar no SELECT, porque o digest envia um e-mail por matriz (linha 247).
+Efeito no teste de runtime:
+O PLAN de validação em runtime não deve copiar o SQL de diagnóstico da §5.3 do runbook como está. Para conferir destinatários no container do tenant, a consulta deve ir a MAV_CONTEXT_MATRIXNOTIFICATIONTARGETS e filtrar por MATRIX_ID da matriz em teste, ou usar a rota do caminho da tela (GET /main/MatrixNotificationTargets?$filter=matrix_ID eq ...). Também convém um passo que distinga "tabela inexistente" de "tabela órfã com dados antigos": se MAV_CONTEXT_NOTIFICATIONTARGETS ainda responder em algum container, isso revela que falta undeploy, e é um achado à parte. Nada muda no motor em si: digest.js:57 e service.js:2863 já leem a entidade por matriz.
+DT sugerida: RUNBOOK_DEV_HANA_FREE §5.3 consulta a tabela removida MAV_CONTEXT_NOTIFICATIONTARGETS em vez de MAV_CONTEXT_MATRIXNOTIFICATIONTARGETS (sem MATRIX_ID). Criticidade: Baixa
+
+## S6 — contraprova: refutada=false classe=DEFEITO_NOVO
+Evidência:
+Tentei refutar por outro caminho e não consegui. A suspeita se confirma, e a evidência do 1º cético se sustenta.
+
+1) O runbook. docs/operations/runbooks/RUNBOOK_DEV_HANA_FREE.md:262 tem, dentro do bloco SQL de diagnóstico da §5.3 (linhas 253-266), a consulta `SELECT ADDRESS, ENABLED FROM <schema>.MAV_CONTEXT_NOTIFICATIONTARGETS;`. A linha 247 da mesma seção diz que o destinatário é cadastrado por matriz, via `POST /main/MatrixNotificationTargets {"matrix_ID": ...}`. A seção, portanto, contradiz a si mesma.
+
+2) Reprodução por um caminho diferente do 1º cético. Ele listou os nomes de tabela. Eu compilei o artefato HANA. O script scratchpad/wf2/contraprova-S6/hdb.js roda `cds.compile.to.hdbtable` sobre db/schema.cds, usando o @sap/cds do próprio repositório. Comando: `node hdb.js`. Saída literal:
+`artefatos HANA com notificationtarget: [ 'mav.context.MatrixNotificationTargets.hdbtable', 'mav.context.MatrixNotificationTargets.addressInMatrix.hdbindex' ]`
+`mav.context.NotificationTargets.hdbtable presente? false`
+
+3) O artefato já buildado no disco confirma o mesmo. Em gen/db/src/gen/ só existe `mav.context.MatrixNotificationTargets.hdbtable` (datado de 16/10), com `COLUMN TABLE mav_context_MatrixNotificationTargets (ID, createdAt, createdBy, modifiedAt, modifiedBy, matrix_ID NVARCHAR(36) NOT NULL, address, enabled BOOLEAN NOT NULL DEFAULT TRUE)`. Não há nenhum `mav.context.NotificationTargets.*`. Como o identificador não vai entre aspas, o HANA o grava em maiúsculas: MAV_CONTEXT_MATRIXNOTIFICATIONTARGETS.
+
+4) A entidade foi removida de propósito, e o runbook ficou para trás:
+- db/schema.cds:427 só define `entity MatrixNotificationTargets`.
+- docs/work/done/DIVIDA_TECNICA_RESOLVIDA.md:133 registra a resolução da DT-CTX-ATIVACAO-UNIDADE-01 (ADR-0024): "2 removidas (`RuleSources`, `NotificationTargets`)".
+- docs/work/done/PROMPT_CTX_MATRIZES.md:76 traz a instrução "− `entity NotificationTargets`".
+A DT resolvida trata do modelo, não desta linha do runbook. Não há nada declarando que a consulta antiga continua válida.
+
+5) DT existente: nenhuma cobre o problema.
+- `grep MAV_CONTEXT_NOTIFICATIONTARGETS` no repositório inteiro (fora de node_modules e gen) só encontra RUNBOOK_DEV_HANA_FREE.md:262.
+- As menções ao runbook em docs/debt/DIVIDA_TECNICA_CONSOLIDADA.md (linhas 211, 665 e 1151) tratam de outras seções.
+- A CONSOLIDADA:1139 cita `MatrixNotificationTargets` a propósito do alerta de teto de IA, que é outro assunto.
+- DIVIDAS_PENDENTES.md não cita notificationtarget.
+
+6) Guarda: nenhuma confere nomes de tabela citados nos runbooks.
+
+Ressalva, que não refuta a suspeita: gen/db/undeploy.json só libera para undeploy os padrões *.hdbview, *.hdbindex, *.hdbconstraint, *_drafts.hdbtable e *.hdbcalculationview. Um .hdbtable removido do modelo não entra nessa lista e não é apagado. Containers de tenant criados antes do ADR-0024 (2026-08-08/09) podem, portanto, ainda ter a tabela MAV_CONTEXT_NOTIFICATIONTARGETS órfã, que ninguém mais grava. Nesse caso a consulta da linha 262 não dá erro e devolve dados mortos. Não verifiquei no DEV.
+
+Correção já conferida contra o hdbtable: `SELECT MATRIX_ID, ADDRESS, ENABLED FROM <schema>.MAV_CONTEXT_MATRIXNOTIFICATIONTARGETS;`.
+Efeito no teste de runtime:
+Não copiar a §5.3 do runbook como está para o PLAN de validação em runtime. Para conferir destinatários no container do tenant, consultar MAV_CONTEXT_MATRIXNOTIFICATIONTARGETS e filtrar por MATRIX_ID da matriz em teste, ou usar o caminho da tela: GET /main/MatrixNotificationTargets?$filter=matrix_ID eq <id>.
+
+Também convém incluir um passo opcional que verifique se MAV_CONTEXT_NOTIFICATIONTARGETS ainda existe nos containers de tenant mais antigos. O undeploy.json não apaga .hdbtable removido do modelo, então a tabela pode ter ficado órfã. Se ela ainda responder, é um achado à parte, sobre falta de undeploy, e não um sinal de que o digest está errado.
+
+O motor não muda. O e-mail do digest já sai com base nos destinatários de cada matriz, e é por esse caminho que o teste deve conferir a entrega.
+DT sugerida: RUNBOOK_DEV_HANA_FREE §5.3 manda consultar a tabela MAV_CONTEXT_NOTIFICATIONTARGETS, removida pelo ADR-0024, e não MAV_CONTEXT_MATRIXNOTIFICATIONTARGETS; a consulta também não traz MATRIX_ID. Criticidade: Baixa
+
+## S7 — 1º cético: refutada=false classe=DEFEITO_NOVO
+Evidência:
+RESUMO: a forma literal da suspeita cai, porque a fixture positiva casa. O defeito de âncora é real, e a fixture positiva não o enxerga.
+
+1) A fixture positiva casa. Rodei normalize('AUDITLOG') + compile(definition, {knownKeys: vocab}) reais, igual ao TC-AREA-8 (test/lib/test-pack-areas.js:820,829), com o script scratchpad/wf2/cetico-S7/repro.js (saída em out.txt):
+- fixture #0 (test/fixtures/auditlog-payloads-referencia.json:1868-1899, casa:true): "regra inteira casa: true | so a folha regex casa: true".
+- fixture #1 (:1900-1927, casa:false): false.
+- Forma do Retrieval API, com message como STRING JSON: "regra inteira casa: true". O normalize desserializa e o 'attributes' sai idêntico.
+
+2) Por que casa, e onde quebra. O normalize grava attributes = JSON.stringify(msg.attributes) (srv/connectors/adapters/AUDITLOG/normalize.js:140). O texto começa sempre com '[{"' e termina sempre com '}]', então as alternativas ^ e $ da regex nunca casam nesse campo (regex em srv/packs/btp-auditlog-security.v1.json:388-391). O avaliador usa RegExp sem flags (srv/lib/rule-evaluator.js:281-293).
+- O que sobra é ', KEY,'. Só casa a chave sensível que está no MEIO do CSV, com vizinho dos dois lados. Na fixture casam ', clientId,', ', User,', ', clientSecret,' e ', tokenServiceURL,'. O 'Password', último do CSV, não casa por si.
+- O mesmo repro.js, variando só changedConfigurationPropertyKeys.new:
+  - 'clientSecret' → false
+  - 'clientSecret, etag' → false
+  - 'Description, Password' → false
+  - 'Description,clientSecret' → false
+  - os negativos 'Description, etag' e 'clientSecretX' → false (correto)
+
+3) O efeito vale para qualquer ordem do CSV. A referência diz que 'etag' está em 100% dos deltas (sentinel/docs/rule-classifier/rules-catalog/CREDENTIALS/CRED_DEST_SECRET_CHANGE/AUDITLOG.md:114). Logo, trocar uma única chave de credencial gera um CSV de 2 itens. As duas posições são borda, e a regra NUNCA casa.
+- Complemento por inferência (javahash.js, saída em out-javahash.txt): a ordem de HashSet do Java reproduz o CSV real. Ela prevê 'etag, Password', 'User, etag, Password' e 'tokenServiceURL, etag', e todos dão false.
+- O evento não some: cai só em conn-dest-update, MEDIUM/60 (mesmo pack, sem a folha 'attributes'). A rotação de segredo perde o HIGH.
+
+4) A premissa da origem é falsa. A referência afirma que 'clientSecret,' casa no início (AUDITLOG.md:62,65). No texto JSON, o início do CSV vem depois de '"new":"', e o ^ não casa ali.
+- O recall de 100% (AUDITLOG.md:125-130) foi medido em 17 eventos que tinham 3 ou mais chaves e alguma sensível no meio (:136-152).
+- O MCE copiou o desenho sem medir a borda (docs/work/PLAN_CTX_PACKS_AUDITLOG_POR_AREA.md:263, 'fixture atual').
+
+5) Ceticismo, nada cobre o caso:
+- Nenhuma DT registrada: busca nos três registries com 'dest-secret', 'clientSecret' e 'changedConfiguration' voltou vazia (docs/debt/DIVIDA_TECNICA_CONSOLIDADA.md, docs/debt/DIVIDAS_PENDENTES.md, docs/work/done/DIVIDA_TECNICA_RESOLVIDA.md).
+- Nenhum comentário ou ADR declara a cegueira na borda como intencional. A descrição da regra promete 'delta toca clientSecret, Password…' (security.v1.json:349-350).
+- Guardas: TC-AREA-8 e TC-AREA-6 só usam o único positivo real, que é do meio do CSV, e ficam verdes.
+- A mesma regex está em srv/packs/btp-auditlog-corpus.v1.json:734 (descontinuado), em content/rules-manifest.v1.json:8864 e no artefato buildado gen/srv/srv/packs/btp-auditlog-security.v1.json:391.
+Efeito no teste de runtime:
+O PLAN de validação em runtime precisa de casos de borda para cred-dest-secret-change, e só o registro real de 7 chaves não basta, porque prova só o caso do meio do CSV:
+- Positivos que hoje reprovam: CSV de 2 itens com etag ('clientSecret, etag', 'etag, Password', 'tokenServiceURL, etag'), sensível no início e sensível no fim.
+- Esperado em cada um: dispara cred-dest-secret-change (HIGH) junto com conn-dest-update. Hoje dispara só conn-dest-update (MEDIUM).
+- Negativos que devem continuar recusados: 'Description, etag', 'clientSecretX', e o JSON old/new com \"clientSecret\": fora do CSV.
+
+Correção a provar, com esses casos e sem desmontar o anti-FP do JSON aninhado: trocar as âncoras por delimitadores do texto JSON, por exemplo (?:"new":"|, )(?:clientSecret|Password|User|clientId|tokenServiceURL)(?:,|"). O \" do JSON aninhado faz a borda final recusar.
+- A mudança exige bump da versão do btp-auditlog-security, hoje 1.1.0 (security.v1.json:8), com hash novo em CONTEUDO_POR_VERSAO (test-pack-areas.js:251-261). Sem o bump, o pack-sync nunca entrega a regra corrigida ao tenant.
+- Os casos de borda entram em content/rules-manifest.v1.json, que gera a fixture.
+
+Até a correção, qualquer medição em runtime de 'rotação de segredo detectada como HIGH' com uma chave só sai negativa por defeito de conteúdo, e não do motor.
+DT sugerida: DT-CTX-PACK-CRED-DEST-SECRET-ANCORA-CSV-01: em cred-dest-secret-change, os âncoras ^/$ da regex nunca casam porque 'attributes' é JSON.stringify do array. A troca de uma única chave de credencial ('etag, Password', 'clientSecret, etag') não casa e o evento cai só em conn-dest-update (MEDIUM). Criticidade sugerida: Média.
+
+## S7 — contraprova: refutada=false classe=DEFEITO_NOVO
+Evidência:
+CONCLUSÃO: a forma literal da suspeita ("não casa a fixture") cai, porque a fixture positiva casa. O defeito de âncora é real, e a fixture não o enxerga: ela só tem chave sensível no meio do CSV. Refiz tudo de forma independente: carreguei a regra por packs.byId, não pelo JSON cru, e usei o normalize e o compile reais. Os scripts estão em scratchpad/wf2/contraprova-S7/repro.js e fix.js, com as saídas em out.txt e out-fix.txt.
+
+1) Cadeia do código
+- normalize.js:140 grava attributes = JSON.stringify(msg.attributes). O texto sempre começa com '[{"' e termina com '}]'.
+- rule-evaluator.js:287-293 aplica new RegExp(pattern, '') sem a flag m. Por isso ^ e $ só casam no início e no fim do texto inteiro.
+- A regex está em btp-auditlog-security.v1.json:391: (?:^|, )(?:clientSecret|Password|User|clientId|tokenServiceURL)(?:,|$).
+- O que sobra são só os casos ', KEY,', isto é, chave com vizinho dos dois lados.
+
+2) Saída literal de repro.js (pack version 1.1.0)
+- 'fixture casa= true -> regra: true' e 'fixture casa= false -> regra: false'. A fixture está em auditlog-payloads-referencia.json:1868-1927.
+- Com o message serializado como string JSON, como o Retrieval API entrega (normalize.js:534 tryParse), o resultado é idêntico ao do message como objeto.
+- Mudando só o CSV, o cred-dest-secret-change respondeu assim (conn-dest-update deu true em todos os casos):
+
+| CSV | Esperado | cred-dest-secret-change |
+|---|---|---|
+| 'clientSecret, etag' | casar | false |
+| 'etag, clientSecret' | casar | false |
+| 'etag, Password' | casar | false |
+| 'Password' | casar | false |
+| 'clientSecret' | casar | false |
+| 'Description, Password, etag' | casar | true (só porque a chave está no meio) |
+| 'Description, etag' | recusar | false (correto) |
+| 'clientSecretX, etag' | recusar | false (correto) |
+| 'URL, etag' | recusar | false (correto) |
+
+- Prova direta: re.test sobre '[{"name":"changedConfigurationPropertyKeys","new":"clientSecret, etag"},...]' deu false, e match deu null.
+- Criticidades: conn-dest-update é MEDIUM, cred-dest-secret-change é HIGH.
+
+3) A origem do erro está na referência
+O documento de origem (sentinel/docs/rule-classifier/rules-catalog/CREDENTIALS/CRED_DEST_SECRET_CHANGE/AUDITLOG.md) reconhece que o flat é 'JSON-stringified array' (seção 'Campos flat apos enrichRecord'). Mesmo assim, ele afirma que 'clientSecret,' casa 'no inicio' (tabela 'Por que funciona sem FP'), o que é falso em JSON. Diz ainda que etag 'aparece em 100% dos deltas'. Com isso, um delta de uma chave só tem sempre 2 itens, as duas posições são borda, e a regra nunca casa. O recall de 100% foi medido em 17 eventos, e todos eram clientId/clientSecret/tokenServiceURL juntos (a chave do meio salva o caso).
+
+4) A cópia no MCE
+- O MCE copiou o desenho sem medir a borda. PLAN_CTX_PACKS_AUDITLOG_POR_AREA.md:263 registra 'fixture atual'.
+- O catálogo marca a regra como 'equivalent' (anexos/PLAN_CTX_CATALOGO_REGRAS_COMPARTILHADO/variantes.md:105).
+- A mesma regex aparece em btp-auditlog-corpus.v1.json:734, content/rules-manifest.v1.json:8864 e gen/srv/srv/packs/*:391/734.
+
+5) O que procurei para refutar, sem achar
+- DT: o Grep por cred-dest, CRED_DEST, changedConfiguration, clientSecret e 'secret-change' em docs/debt/*.md e docs/work/done/DIVIDA_TECNICA_RESOLVIDA.md não achou nada que cubra o caso.
+- Desenho intencional: nenhum comentário ou ADR declara a borda como cega. A descrição da regra promete 'delta toca clientSecret, Password…' (security.v1.json:349-350).
+- Guarda: o TC-AREA-8 (test/lib/test-pack-areas.js:795-842) só roda os casos da fixture, que não têm borda, e fica verde.
+
+6) A evidência do 1º cético se sustenta
+Ressalva sobre a correção que ele sugere: a alternativa '"new":"' abre falso positivo. No out-fix.txt, um outro attribute com new="Password" e CSV 'Description, etag' dá 'atual=false fix=true'. A âncora precisa ficar presa ao attribute changedConfigurationPropertyKeys, por exemplo "changedConfigurationPropertyKeys","new":"(?:[^"]*, )?(?:clientSecret|Password|User|clientId|tokenServiceURL)(?:,|"). Essa regex precisa ser provada contra os mesmos casos.
+Efeito no teste de runtime:
+O PLAN de validação em runtime não pode usar o registro real de 7 chaves como prova de 'rotação de segredo detecta HIGH', porque ele só exercita o caso do meio do CSV.
+
+Casos de borda a incluir. Esperado: cred-dest-secret-change (HIGH) junto com conn-dest-update. Hoje sai só conn-dest-update (MEDIUM, notify:false):
+- 'clientSecret, etag'
+- 'etag, Password'
+- 'tokenServiceURL, etag'
+- 'Password' sozinho
+
+Negativos que devem continuar recusados:
+- 'Description, etag'
+- 'clientSecretX, etag'
+- 'URL, etag'
+- chave sensível só no JSON old/new aninhado
+- outro attribute cujo new comece com 'Password' ou 'User'. Esse caso derruba a correção com '"new":"' que o 1º cético sugeriu.
+
+Para a correção chegar ao tenant:
+- prender a âncora ao attribute changedConfigurationPropertyKeys
+- bump do btp-auditlog-security (hoje 1.1.0, security.v1.json:8), com hash novo em CONTEUDO_POR_VERSAO, senão o pack-sync não entrega
+- casos de borda em content/rules-manifest.v1.json, que gera a fixture
+- decisão explícita sobre o pack corpus descontinuado (:734)
+
+Até lá, a medição negativa de HIGH com uma chave só é defeito de conteúdo, não do motor.
+DT sugerida: DT-CTX-PACK-CRED-DEST-SECRET-BORDA-CSV-01: na regra cred-dest-secret-change, as âncoras ^/$ da regex nunca casam porque 'attributes' é o JSON.stringify do array. Uma chave sensível na borda do CSV de changedConfigurationPropertyKeys ('clientSecret, etag', 'etag, Password' ou 'Password' sozinho) não dispara o HIGH, e o evento fica só em conn-dest-update (MEDIUM, notify:false). Criticidade sugerida: Média.
+
+## S8 — 1º cético: refutada=true classe=PREMISSA_REFUTADA
+Evidência:
+Medi com a normalização real (o script faz require absoluto de srv/connectors/adapters/AUDITLOG/normalize.js e de srv/lib/rule-evaluator.js#compile, e compila toda regra AUDITLOG dos packs cuja definição cita rolecollection). Script: scratchpad/wf2/cetico-S8/medir.js; saída literal em scratchpad/wf2/cetico-S8/saida.txt:
+- `xs_rolecollection CREATE|UPDATE|DELETE` gera eventType=rolecollection.created|updated|deleted e objectTypeNorm=xsrolecollection, e casa com access-group-create|update|delete (btp-auditlog-identity).
+- `xsrolecollection` dá a mesma saída e casa com as mesmas regras.
+- `xsrolecollections` e `xs_rolecollections` geram eventType=rolecollection.* e objectTypeNorm=xsrolecollections, e NÃO casam com nenhuma regra.
+- `xsrolecollection2role CREATE/DELETE` casa com access-group-role-add/remove; `xs_rolecollection2user CREATE` casa com access-principal-grant.
+
+O mecanismo existe: normalizeObjType (normalize.js:117-119) só tira o underscore e não trata o plural. As folhas são `objectTypeNorm eq "xsrolecollection"` (btp-auditlog-identity.v1.json:329-331, 513-515, 709-711; corpus.v1.json:256-258, 528-530, 610-612). Já a derivação do eventType usa /rolecollection/i (normalize.js:44), e por isso o plural ainda gera rolecollection.*.
+
+A premissa de que o feed real deixa essas regras mudas no DEV, porém, não se sustenta:
+(1) A única ocorrência de 'xsrolecollections' em todo o repositório é o comentário normalize.js:39-41 (a probe do boot do subaccount). Na rodada real, os rolecollection.created vieram do ator `client/sb-cis-local_b4` (PROMPT_CTX_INGESTAO.md:285-286). contaTecnica('client/sb-cis-local_b4') devolve true (scratchpad/wf2/cetico-S8/sys.js). A folha `isSystemUser eq "false"` já recusa esses registros por desenho (identity.v1.json:339-341), qualquer que seja a grafia.
+(2) A referência (Sentinel), feita sobre logs reais com atores humanos, usa o singular: sentinel/docs/rule-classifier/rules-catalog/ACCESS/ACCESS_GROUP_CREATE/AUDITLOG.md:15,30-31,59 (grep nos logs reais excluindo client/* e sb-*). O seed do Sentinel registra o plural como bug já corrigido: sentinel/scripts/bash/seed-sentinel.sh:19 e :663 ('"xsrolecollections" plural (3 regras) — conector emite singular').
+(3) As fixtures do MCE que vêm de registro real usam xs_rolecollection: test/fixtures/auditlog-payloads-referencia.json:330,350 ('registro real do corpus'), e o golden test/fixtures/adapters/golden/AUDITLOG.json:11,23,59 dá objectTypeNorm=xsrolecollection.
+
+Não há DT aberta sobre isso: grep de rolecollection|access-group|objectTypeNorm em docs/debt não acha nada, e em DIVIDA_TECNICA_RESOLVIDA.md:457 só aparece o revertRule. Também não há guarda contra a grafia plural.
+
+Risco residual, não provado: o classificador do Sentinel aceitava as duas grafias com `includes('xsrolecollection')` (sentinel/srv/lib/audit-rules.js:296-297). O pack do MCE trocou isso por igualdade exata. Se uma ação humana algum dia emitir o plural, as três regras falham sem aviso.
+Efeito no teste de runtime:
+O PLAN de runtime não deve tratar access-group-* como mudo nem corrigir o pack a partir desta suspeita. Ele deve incluir no DEV uma medição que decida a grafia:
+(a) Um humano cria, altera e apaga uma role collection pelo cockpit. Depois do SCAN, ler em Events.normalized o objectType cru e o objectTypeNorm desses registros. O esperado é xs_rolecollection/xsrolecollection, com isSystemUser='false'.
+(b) dryRunRule de access-group-create/update/delete sobre esses Events. Esperado: 1 match cada.
+(c) Consulta de vigilância: Events com eventType rolecollection.(created|updated|deleted), isSystemUser='false' e objectTypeNorm fora de {xsrolecollection, xsrolecollection2role, xsrolecollection2user}. O esperado é 0. Se der maior que 0 com 'xsrolecollections', a suspeita vira DEFEITO_NOVO de criticidade Alta: três regras, uma delas CRITICAL, mudas para ação humana. A correção seria trocar a folha por `in ["xsrolecollection","xsrolecollections"]` ou normalizar o plural em normalizeObjType.
+Os eventos de boot do sb-cis-local não servem de prova em nenhum sentido, porque o filtro isSystemUser já os exclui.
+
+## P1 — 1º cético: refutada=true classe=PREMISSA_REFUTADA
+Evidência:
+Mecanismo no CAP 10.0.5 (node_modules/@sap/cds/package.json "version": "10.0.5"). Em node_modules/@sap/cds/lib/srv/factory.js:17 o impl é escolhido assim: `o.with || def['@impl'] || _sibling(def) || o.impl || _kind()`. `_sibling` (factory.js:47-58) pega `d['@source'] || d.$location?.file` e testa `srv/service.js` com `isfile`, que resolve a partir de `cds.root` (lib/utils/cds-utils.js:165-167). `cds.root` é `process.cwd()` (lib/index.js:23). O csn.json do build guarda `"@source": "srv/service.cds"` (gen/srv/srv/csn.json:3755), um caminho relativo à raiz do app. Resultado: o .js ao lado do .cds só é achado quando cds.root, ou seja o cwd, é a pasta do app.
+
+Reprodução: o script C:/Users/Vinicius/AppData/Local/Temp/claude/c--Users-Vinicius-OneDrive---MAV-Solu--es-Projetos-GIT---MAV/14fa1889-2ab9-4937-8c8f-e280088add10/scratchpad/wf2/cetico-P1/serve-probe.js rodou contra gen/srv, que é a réplica do /home/vcap/app. Ele carrega o modelo como as sondas fazem (cds.load(APP/srv) + compile.for.nodejs), roda `cds.serve('MainService').from(cds.model)` e depois `send('checkArchiveDestination',{destinationName:''})`, que bate na guarda de srv/service.js:1714-1716. Saída literal:
+- A (cwd=APP, sem .with): `handlers before/on/after 30 37 13` / `RESULTADO send: ERRO code=field_required status=400 msg=The 'destinationName' field is required.`
+- B (cwd=APP, com .with): idêntico a A.
+- C (cwd=scratchpad, sem .with): `impl tipo undefined` / `handlers before/on/after 0 5 3` / `RESULTADO send: ERRO code=501 ... Service "MainService" has no handler for "checkArchiveDestination".` Aqui o serviço sobe oco, sem aviso.
+- D (cwd=scratchpad, com .with): 30/37/13 e field_required 400.
+- E (cwd=scratchpad, cds.root=APP, sem .with): 30/37/13 e field_required 400.
+
+As três sondas citadas servem sem .with: scripts/probe-afinidade-runtime.js:100, scripts/probe-areas-runtime.js:845 e scripts/probe-medicao-runtime.js:96. Todas documentam a execução com `cd /home/vcap/app &&` (probe-afinidade-runtime.js:46, probe-areas-runtime.js:201/207/215, probe-medicao-runtime.js:45). Rodadas como está escrito, caem no caso A, os handlers sobem e as sondas NÃO estão ocas.
+
+O runbook (docs/operations/runbooks/RUNBOOK_DEV_HANA_FREE.md:88-91) exagera ao dizer "`.with(impl)` é OBRIGATÓRIO ... sem ele o serviço sobe SEM os handlers". Isso só é verdade quando o cwd/cds.root não é a raiz do app, que é o caso C e provavelmente o da medição F8a registrada em docs/work/done/PLAN_CTX_GTM_STORE.md:35. Achado lateral: `process.env.CDS_ROOT` (runbook:83) não é lido pelo @sap/cds 10. Um grep por CDS_ROOT em node_modules/@sap/cds/lib e bin não deu nenhuma ocorrência, então quem fixa a raiz na receita é o `process.chdir` da linha 81. Nenhuma DT aberta cobre o tema: grep por `.with`/`cds.root`/`oco` em DIVIDA_TECNICA_CONSOLIDADA.md e DIVIDAS_PENDENTES.md sem resultado. O .with continua sendo a forma robusta, porque não depende do cwd.
+Efeito no teste de runtime:
+Não é preciso reescrever as sondas para pôr .with. Elas exercitam os handlers reais desde que rodem com cwd=/home/vcap/app, como a linha COMO RODAR de cada uma já manda. Em vez de supor, o PLAN de validação em runtime deve (1) manter o `cd /home/vcap/app` como condição dura da execução, ou passar a usar `.with(path.join(APP,'srv/service.js'))` como defesa barata que não depende do cwd; (2) acrescentar uma asserção de sanidade logo depois do serve, por exemplo `main.handlers.before.length > 0` ou uma chamada a `checkArchiveDestination` com destinationName vazio esperando `field_required`, para que um serviço oco (sem handler, 501) vire FALHA explícita e não verde falso; (3) não contar com `CDS_ROOT`, que o CAP 10 ignora. Quem sobe o serviço via `cds.serve` também deve emitir `cds.emit('served')` quando o comportamento medido depende de `cds.once('served')`, ponto do runbook que esta medição não alcança.
+
+## P2 — 1º cético: refutada=false classe=PREMISSA_CONFIRMADA
+Evidência:
+Executei o código real numa sonda sqlite em memória: cds.test sobre o modelo do repo, com srv/lib/job-queue.js e srv/connectors/scan.js reais, e só o leitor e a classificação trocados por dublê. Script e saída estão em C:/Users/Vinicius/AppData/Local/Temp/claude/c--Users-Vinicius-OneDrive---MAV-Solu--es-Projetos-GIT---MAV/14fa1889-2ab9-4937-8c8f-e280088add10/scratchpad/wf2/cetico-P2/probe.js. O `git status --short` saiu igual antes e depois, ou seja, nada mudou no repositório.
+
+CADA PARTE DA PREMISSA
+1) Claim. O claim lê `WHERE status='QUEUED' AND scheduledAt <= ? ORDER BY scheduledAt ASC` (job-queue.js:102-103) e só vence com o mesmo predicado no UPDATE (job-queue.js:106-108). Sonda: job a +40 min, claim antes do UPDATE = `null` (A1). Depois de `UPDATE ... SET scheduledAt = CURRENT_TIMESTAMP` saiu `{"changes":1}` e o claim seguinte devolveu o job com attempts=1 (A2/A3).
+   - O "~5 s" é só o melhor caso. O poll é de 5000 ms (srv/worker/index.js:39,184), mas o tick percorre os tenants em sequência, faz um claim por tenant e espera o `runJob` terminar (loop.js:233-246). Logo, um job longo em execução, de qualquer tenant, atrasa o claim.
+   - Pelo `ORDER BY scheduledAt ASC`, o job antecipado fica atrás de qualquer job já vencido do mesmo tenant.
+2) Janela. Vai de watermark−overlap até now (scan.js:133-143). Sonda: com watermark em now−20 min e overlap de 5, a janela vista pelo leitor foi `windowFrom=21:07:06.232Z` (igual ao esperado) até `windowTo=21:32:06.310Z` (A4).
+3) Watermark. Avança no fecho com guarda anti-retrocesso (scan.js:263-266). Sonda: `scanWatermarkTo` passou a ser o windowTo (A5).
+4) scheduleNext. Agenda em now + scanEveryMinutes×fator (scan.js:282,326) e tira o próprio job da conta (scan.js:286,309-314). Sonda: ficou 1 COMPLETED e 1 QUEUED, com o próximo em 60,00 min (A6/A7). Não duplicou.
+5) Orçamento e guarda de fonte continuam valendo: `refillIfDue`/`makeBudget` (scan.js:196-197, 76-108), `enabled` (scan.js:159) e a guarda R4 de tipo (scan.js:179). Sonda C: com orçamento 0, o executor lançou `Source page budget exhausted (0 consumed)` e o watermark ficou intacto (C1/C3).
+
+RISCOS
+- **0 linhas afetadas = nada foi antecipado.** Acontece quando não há job QUEUED: ou o job está RUNNING, ou a cadeia quebrou e o recovery ainda não repôs. O UPDATE não toca linha RUNNING, e não deve tocar: mexer nela burlaria o fencing (job-queue.js:14-18,111-148). Contra o claim não há corrida, porque o predicado `status='QUEUED' AND scheduledAt<=?` (job-queue.js:108) decide quem vence. Também não há interferência com lease ou reaper.
+- **Dois jobs QUEUED.** O anti-duplicação é ler-depois-inserir, não atômico (scan.js:322 e 351; service.js:875-876). Se já existirem 2 QUEUED, o UPDATE move os dois: a sonda deu `{"changes":2}` e dois donos reivindicaram ambos, `true true` (B1/B2). Com `instances: 1` (mta.yaml:86) e tick sequencial, rodam um depois do outro. O segundo tem janela mínima, o dedupe pela UNIQUE absorve as duplicatas e o scheduleNext do 2º vê o 1º... mas os dois consomem página e são apurados.
+- **Job em retry por orçamento.** Antecipar queima uma tentativa: a sonda deu `{"outcome":"retry","scheduledAt":now+60s}` com attempts=1 (C2/C4). O backoff é 30·2^n s (job-queue.js:75-79, até 3600 s), não o refill de 1 h. Com 3 tentativas o job vira FAILED, e o recovery repõe em ≤10 min (scan.js:338-357).
+- **CURRENT_TIMESTAMP.** No sqlite grava `'2026-10-18 21:32:06'` em formato diferente do ISO que o CAP grava (A2). Funciona porque a comparação é lexical. No HANA, CURRENT_TIMESTAMP é a hora local do servidor, enquanto o CAP grava UTC. O seguro é `CURRENT_UTCTIMESTAMP`. O próprio runbook usa CURRENT_TIMESTAMP (RUNBOOK_DEV_HANA_FREE.md:133). O UPDATE roda no container do TENANT, em `"<schema>".MAV_CONTEXT_JOBS` (runbook :115-118).
+- **Vigia de silêncio.** Mede pela atividade REAL em `Events.occurredAt` com janela pela cadência (watchdog.js:132-153,187-193). Antecipar não cria nem mascara silêncio. A DT-CTX-VIGIA-FATOR-OSCILANTE-01 (DIVIDAS_PENDENTES.md:29) é ortogonal.
+- **Burla de piso e cobrança.** O piso de cadência por tier é imposto só no CRUD (service.js:239,822-827), e o atalho por SQL contorna esse piso. Toda execução concluída é apurada: `jobRuns` e `ingestedEvents` (loop.js:185-192; scan.js:300).
+
+CAMINHO MAIS LIMPO
+Não existe caminho já suportado para varrer agora uma fonte existente.
+- O service.cds só tem as actions dryRunRule e dryRunMatrix (:282,:324).
+- O SCAN imediato só nasce no CREATE de fonte (service.js:855-882).
+- O recovery pula fonte com job vivo (scan.js:351).
+- `cf restart mav-ctx-worker` (runbook:193) força um ciclo, mas não antecipa job futuro.
+- A alternativa (apagar o QUEUED e reiniciar o worker para o recovery no boot+5 s, index.js:192) é mais invasiva.
+Conclusão: o UPDATE de scheduledAt é o atalho menos invasivo. Nenhuma DT cobre "varredura sob demanda". Nenhum comentário ou ADR proíbe o atalho.
+Efeito no teste de runtime:
+Antes do UPDATE, conferir as pré-condições no container do tenant:
+- existe exatamente 1 linha `STATUS='QUEUED' AND KIND='SCAN' AND SOURCE_ID=<id>`, e nenhuma RUNNING;
+- `LASTERROR IS NULL`, para não queimar tentativa de um job em retry;
+- `APIBUDGETTOKENS > 0` ou refill vencido em `MAV_CONTEXT_SOURCES`;
+- `ENABLED = TRUE` e `DESTINATIONNAME` não nulo.
+
+O UPDATE:
+- usar `SCHEDULEDAT = CURRENT_UTCTIMESTAMP`, não CURRENT_TIMESTAMP;
+- manter `STATUS='QUEUED'` no WHERE;
+- exigir 1 linha afetada. Se der 0, o job está RUNNING ou a cadeia está ausente: esperar o fecho ou o recovery. Se der mais de 1, registrar o duplicado como achado, sem tratar como sucesso.
+
+O prazo de observação não é fixo em 5 s. É o poll (5 s) somado à duração dos jobs em execução no worker e aos jobs já vencidos do tenant.
+
+Provas a coletar:
+- a linha `[scan] source=<id> ... window=[...]` em `cf logs mav-ctx-worker`;
+- `WINDOWFROM` igual ao watermark anterior − overlap e `WINDOWTO` igual ao instante do claim;
+- `SCANWATERMARKTO` avançado;
+- o job antecipado COMPLETED e exatamente 1 QUEUED novo em ≈ fecho + scanEveryMinutes×fator;
+- `APIBUDGETTOKENS` decrementado pelas páginas lidas.
+
+Não repetir o atalho em sequência curta: cada execução consome orçamento de páginas e entra na apuração (jobRuns/ingestedEvents), e contorna o piso de cadência do tier.
+
+Ao repetir, não usar a passagem do vigia de silêncio como prova: ele independe do atalho.
+
+## P2 — contraprova: refutada=false classe=PREMISSA_CONFIRMADA dt=DT-CTX-SCAN-JOB-UNICO-SEM-UNIQUE-01 (risco de dois jobs QUEUED); DT de normalize fora do try (CONSOLIDADA:765) para passada abortada por registro sem instante
+Evidência:
+Refiz a prova por outro caminho. O 1º cético chamou `scan.executor` direto. Eu rodei o LOOP REAL do worker (`createLoop().tick()`, srv/worker/loop.js:227-256) com o executor SCAN registrado por `registerAll()` (srv/connectors/index.js:47). Só troquei por dublê `resolve`, `readers`, `classify` e `degradeFactorFor`, em `scan.defaultDeps` (scan.js:56-69), sobre sqlite em memória via cds.test.
+- Script: C:/Users/Vinicius/AppData/Local/Temp/claude/c--Users-Vinicius-OneDrive---MAV-Solu--es-Projetos-GIT---MAV/14fa1889-2ab9-4937-8c8f-e280088add10/scratchpad/wf2/contraprova-P2/probe-loop.js
+- Saída: out.txt, na mesma pasta.
+- O `git status --short` saiu IGUAL antes e depois.
+
+SAÍDA LITERAL (trechos)
+- L0, tick antes do UPDATE: `{"claimed":0,...}`
+- L1, UPDATE ... `CURRENT_TIMESTAMP`: `{"changes":1}`
+- L2, tick: `{"claimed":1,"completed":1}`
+- L3, jobs: o antecipado ficou `COMPLETED attempts=1 windowFrom=21:11:34.326Z windowTo=21:36:34.369Z`, mais 1 `QUEUED` novo.
+- L4/L5: watermark foi de 21:16:34.326Z para 21:36:34.369Z. windowFrom esperado = visto = 21:11:34.326Z (watermark − 5 min). Tokens 120→119.
+- L6: próximo em 60,00 min, QUEUED=1.
+- L7, tick seguinte: `claimed:0`. Não duplicou.
+
+AS PARTES DA PREMISSA SE SUSTENTAM
+- Claim: job-queue.js:102-108.
+- Janela: scan.js:133-143.
+- Watermark com guarda anti-retrocesso: scan.js:263-266.
+- scheduleNext excluindo o próprio job: scan.js:286, 309-314, 322-327.
+- Orçamento: scan.js:196-197.
+- Guarda de fonte: `enabled` em scan.js:159 e R4 em scan.js:179.
+
+FATOS NOVOS, POR OUTRO CAMINHO
+1. **Ordem.** Com um job EXPORT já vencido no mesmo tenant (cenário O), o tick 1 levou o EXPORT e o SCAN só rodou no tick 2 (`O2 scan rodou? false` / `O3 ... true`). Confirma 1 claim por tenant por tick (loop.js:242) com `ORDER BY scheduledAt ASC` (job-queue.js:103). As políticas digest-schedule, retention-schedule e archive-schedule (connectors/index.js:80-94) enfileiram jobs vencidos que podem passar à frente.
+2. **RUNNING.** `RUN1 ... UPDATE -> {"changes":0}`: um job RUNNING não é tocado, e o fencing segue intacto (job-queue.js:111-148).
+3. **Fonte desabilitada.** `DIS1 ... completed:1 leu? false` e `DIS2 ["COMPLETED"]`. O no-op retorna antes do scheduleNext (scan.js:159-162), a cadeia ACABA, e o recovery só repõe fonte `enabled` (scan.js:347). Antecipar numa fonte desligada consome o job.
+4. **Artefato do sqlite.** `CURRENT_TIMESTAMP` grava `'2026-10-18 21:36:34'`, e `'2026-10-18 23:59:59' <= '2026-10-18T00:00:00Z'` dá `true`. Ou seja, no sqlite qualquer valor do mesmo dia passa por vencido. A prova local com CURRENT_TIMESTAMP não prova o comportamento horário do HANA.
+5. **windowTo.** É o `Date.now()` no INÍCIO do executor (scan.js:155), não exatamente o instante do claim. A diferença é de ms.
+
+CORREÇÕES À EVIDÊNCIA DO 1º CÉTICO (o veredito não muda)
+- (a) Não é verdade que "service.cds só tem dryRunRule/dryRunMatrix". Existem ~30 actions (srv/service.cds:238-568: replayArchive, checkSourceDestination, requestExtraction...). Nenhuma enfileira SCAN: o único `enqueue` de kind SCAN no service é o hook de CREATE (service.js:855-882, enqueue em :876). replayArchive enfileira ARCHIVE (service.js:1774). A conclusão "não há caminho suportado para varrer agora" se mantém.
+- (b) O risco de 2 jobs QUEUED já é DT aberta: DT-CTX-SCAN-JOB-UNICO-SEM-UNIQUE-01 (DIVIDA_TECNICA_CONSOLIDADA.md:602-610, sem UNIQUE em Jobs).
+- (c) O UPDATE de SCHEDULEDAT já foi usado no DEV: em PROMPT_CTX_CREDITO_CONSUMO.md:342 (F3), "o job foi antecipado para o ritmo normal". Há também precedente de `SCHEDULEDAT=CURRENT_TIMESTAMP` reivindicado de imediato no HANA do DEV (RUNBOOK_DEV_HANA_FREE.md:131-133 e PROMPT_CTX_OBSERVABILIDADE_WORKER.md:259). O risco de fuso do CURRENT_TIMESTAMP é teórico no DEV (sem defeito observado), mas `CURRENT_UTCTIMESTAMP` é o que o próprio runbook usa em outros pontos (:437, :504, :561) e continua sendo o seguro.
+- (d) Risco adicional já registrado: DT de `normalize` fora do try (CONSOLIDADA:765-772). Um único registro sem instante aborta a passada antecipada, o watermark não avança e o job entra em retry (backoff em job-queue.js:75-79).
+
+CAMINHO MAIS LIMPO
+Não existe action, política ou endpoint de "varrer agora". `cf restart mav-ctx-worker` (runbook:193) só força um ciclo, e o recovery pula fonte com job vivo (scan.js:351). O UPDATE condicional de SCHEDULEDAT continua sendo o atalho menos invasivo, com `instances: 1` (mta.yaml:86).
+Efeito no teste de runtime:
+O 1º cético propôs para o PLAN um conjunto de pré-condições, um formato de UPDATE e provas a coletar. Tudo isso se mantém, com estes ajustes.
+
+1) **Pré-condição ENABLED=TRUE é OBRIGATÓRIA, não cosmética.** Antecipar numa fonte desligada fecha o job COMPLETED sem leitura e encerra a cadeia (scan.js:159-162). O recovery não repõe enquanto a fonte estiver desligada (scan.js:347).
+
+2) **UPDATE e checagens.**
+- Usar `SET SCHEDULEDAT = CURRENT_UTCTIMESTAMP` com `STATUS='QUEUED' AND KIND='SCAN' AND SOURCE_ID=<id>` no WHERE.
+- Exigir exatamente 1 linha afetada.
+- 0 linhas: o job está RUNNING ou a cadeia está ausente.
+- Mais de 1 linha: instância de DT-CTX-SCAN-JOB-UNICO-SEM-UNIQUE-01. Registrar como evidência dessa DT, não como DT nova.
+
+3) **Prazo de observação.**
+- Até o próximo tick (5 s), mais os jobs já vencidos do tenant, que vêm antes em `ORDER BY scheduledAt` (1 claim por tenant por tick).
+- Mais a duração do job em voo de qualquer tenant.
+- Antes do UPDATE, conferir `SELECT KIND, SCHEDULEDAT FROM ..._JOBS WHERE STATUS='QUEUED' AND SCHEDULEDAT <= CURRENT_UTCTIMESTAMP`.
+
+4) **Provas.**
+- `WINDOWFROM` = watermark anterior − overlap.
+- `WINDOWTO` ≈ início da execução (não o claim).
+- `SCANWATERMARKTO` = WINDOWTO.
+- 1 QUEUED novo em ≈ WINDOWTO + scanEveryMinutes × fator.
+- `APIBUDGETTOKENS` decrementado.
+- Linha `[scan] source=... window=[...]` no `cf logs mav-ctx-worker`.
+
+5) **Retry não é falha do atalho.** Se a passada falhar com `ingest_event_time_missing`, é a DT do normalize fora do try (CONSOLIDADA:765), não defeito do atalho. O job entra em retry com backoff e o watermark fica parado.
+
+6) **Prova local em sqlite não comprova a semântica horária.** Ela não serve para provar a semântica de CURRENT_TIMESTAMP/UTC do HANA, porque o formato com espaço passa por vencido lexicalmente. A prova horária é só no DEV.
+
+7) **Não repetir em sequência.** Cada antecipação consome página, entra em jobRuns/ingestedEvents e contorna o piso de cadência do tier.

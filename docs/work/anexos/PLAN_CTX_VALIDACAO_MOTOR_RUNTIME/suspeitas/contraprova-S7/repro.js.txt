@@ -1,0 +1,54 @@
+'use strict';
+const R = 'C:/Users/Vinicius/OneDrive - MAV Soluções/Projetos GIT - MAV/mav-context-engine';
+const packs = require(R + '/srv/lib/content-packs.js');
+const ruleAttributes = require(R + '/srv/lib/rule-attributes.js');
+const { normalize } = require(R + '/srv/connectors/normalize.js');
+const { compile, evaluate } = require(R + '/srv/lib/rule-evaluator.js');
+const { casos } = require(R + '/test/fixtures/auditlog-payloads-referencia.json');
+const vocab = ruleAttributes.catalogFields().map((f) => f.key);
+
+const pack = packs.byId('btp-auditlog-security');
+console.log('pack version:', pack.version || pack.meta?.version);
+const regra = (pack.rules || []).find((r) => r.ruleKey === 'cred-dest-secret-change');
+const upd = (pack.rules || []).find((r) => r.ruleKey === 'conn-dest-update');
+console.log('regex folha:', JSON.stringify(regra.definition.when.all.find((f) => f.field === 'attributes')));
+const cRegra = compile(regra.definition, { knownKeys: vocab });
+const cUpd = upd ? compile(upd.definition, { knownKeys: vocab }) : null;
+
+const ev = (raw) => JSON.parse(normalize('AUDITLOG', raw).normalized);
+const fx = casos.filter((c) => c.ruleKey === 'cred-dest-secret-change');
+for (const c of fx) {
+  const e = ev(c.raw);
+  console.log('fixture casa=', c.casa, '-> regra:', cRegra.test(e), '| attributes:', e.attributes);
+}
+
+const base = JSON.parse(JSON.stringify(fx.find((c) => c.casa).raw));
+function variante(csv, asString) {
+  const r = JSON.parse(JSON.stringify(base));
+  r.message.attributes[0].new = csv;
+  if (asString) r.message = JSON.stringify(r.message);
+  return r;
+}
+const csvs = [
+  'Description, clientId, User, clientSecret, tokenServiceURL, etag, Password',
+  'clientSecret, etag',
+  'etag, clientSecret',
+  'etag, Password',
+  'Password',
+  'clientSecret',
+  'Description, Password, etag',
+  'Description, etag',
+  'clientSecretX, etag',
+  'URL, etag',
+];
+for (const csv of csvs) {
+  for (const asString of [false, true]) {
+    const e = ev(variante(csv, asString));
+    console.log(`[msg ${asString ? 'string' : 'objeto'}] csv='${csv}' -> secret:${cRegra.test(e)} conn-dest-update:${cUpd ? cUpd.test(e) : 'n/a'}`);
+  }
+}
+// regex isolada, sobre o texto exato
+const re = new RegExp(regra.definition.when.all.find((f) => f.field === 'attributes').value);
+const t = ev(variante('clientSecret, etag', false)).attributes;
+console.log('texto:', t, '\nre.test:', re.test(t), 'match:', t.match(re));
+console.log('upd criticality:', upd && upd.criticality, 'secret criticality:', regra.criticality);

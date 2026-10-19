@@ -1,0 +1,68 @@
+== A. definição lida do pack ==
+{"criticality":"MEDIUM","cooldownMinutes":60,"notify":true,"suppressionKeyFields":null,"when":{"all":[{"field":"category","op":"eq","value":"audit.configuration"},{"any":[{"field":"objectTypeNorm","op":"eq","value":"scim user"},{"field":"objectTypeNorm","op":"eq","value":"users"}]},{"field":"crudType","op":"eq","value":"DELETE"},{"field":"isSystemUser","op":"eq","value":"false"}]}}
+casos user-deleted na fixture: 3
+- origem=BEHAVIOR/MASS_USER_DELETE/AUDITLOG.md:11-36 | casa(fixture)=true | casa(medido)=true
+  eventType=configuration.changed actorId=user/sap.default/vinicius.asada@mavhub.com occurredAt=2026-04-07T21:19:36.456Z
+  normalized(sem attributes)={"eventType":"configuration.changed","category":"audit.configuration","actorId":"user/sap.default/vinicius.asada@mavhub.com","tenant":"067d7fb0-dd24-40dc-8948-a86a147517c6","objectType":"scim user","crudType":"DELETE","success":"true","isSystemUser":"false","objectTypeNorm":"scim user","onBehalfOf":"user/sap.default/vinicius.asada@mavhub.com","objectStatus":"END"}
+- origem=test/lib/test-normalize.js:41-52 RAW_CONFIG_USER (cópia adaptada: crud | casa(fixture)=true | casa(medido)=true
+  eventType=user.deleted actorId=user/sap.default/admin@empresa.com occurredAt=2026-08-07T14:01:05.864Z
+  normalized(sem attributes)={"eventType":"user.deleted","category":"audit.configuration","actorId":"user/sap.default/admin@empresa.com","tenant":"tenant-uuid","orgId":"org-uuid","spaceId":"","appOrServiceId":"xsuaa","objectType":"users","crudType":"DELETE","success":"true","isSystemUser":"false","objectTypeNorm":"users","objectStatus":"END"}
+- origem=test/lib/test-normalize.js:41-52 RAW_CONFIG_USER (cópia adaptada: crud | casa(fixture)=false | casa(medido)=false
+  eventType=user.deleted actorId=sb-ut-clone_b6267 occurredAt=2026-08-07T14:01:05.864Z
+  normalized(sem attributes)={"eventType":"user.deleted","category":"audit.configuration","actorId":"sb-ut-clone_b6267","tenant":"tenant-uuid","orgId":"org-uuid","spaceId":"","appOrServiceId":"xsuaa","objectType":"users","crudType":"DELETE","success":"true","isSystemUser":"true","objectTypeNorm":"users","objectStatus":"END"}
+
+== A. N1 (CREATE, as duas grafias, ator humano) ==
+scim user CREATE: eventType=configuration.changed objectTypeNorm=scim user crudType=CREATE isSystemUser=false → user-deleted=false mass-user-delete(when)=false
+users CREATE: eventType=user.created objectTypeNorm=users crudType=CREATE isSystemUser=false → user-deleted=false mass-user-delete(when)=false
+
+== A. X1 (cópias do normalized real de P1, 1 campo por cópia) ==
+original: casa=true folhas-falsas=["when.all[1].any[1]:objectTypeNorm"]
+objectTypeNorm 'users': casa=true folhas-falsas=["when.all[1].any[0]:objectTypeNorm"]
+objectTypeNorm 'scim users': casa=false folhas-falsas=["when.all[1].any[0]:objectTypeNorm","when.all[1].any[1]:objectTypeNorm"]
+isSystemUser 'true': casa=false folhas-falsas=["when.all[1].any[1]:objectTypeNorm","when.all[3]:isSystemUser"]
+crudType 'Delete': casa=false folhas-falsas=["when.all[1].any[1]:objectTypeNorm","when.all[2]:crudType"]
+X1 matched=2
+P1 campos: onBehalfOf=user/sap.default/vinicius.asada@mavhub.com targetUserId=undefined actorId(raw.user)=user/sap.default/vinicius.asada@mavhub.com eventType=configuration.changed
+matchesOf(identity, firstMatchWins=false, P1) = mass-user-delete, user-deleted
+matchesOf(identity, firstMatchWins=TRUE, P1)  = mass-user-delete
+matchesOf(identity, false, users DELETE humano) = user-deleted
+
+== B. instalado: matriz=69f76535-7260-4878-a7dc-1fd811e7c12b user-deleted no banco: {"ID":"26b332ee-8a0f-41dd-8824-1a8bd4a88dc8","ruleKey":"user-deleted","cooldownMinutes":60,"notify":true,"criticality":"MEDIUM","suppressionKeyFields":null}
+matriz: {"firstMatchWins":false,"active":true,"publishedVersion":1}
+
+== B. P1 — S1: os 6 DELETE numa execução só ==
+stats={"scanned":6,"matched":2,"suppressed":5,"matrices":1,"rules":13,"skippedByType":7,"aggregateFires":1}
+S1: {"user-deleted:NEW:MEDIUM":1,"user-deleted:SUPPRESSED:MEDIUM":5,"mass-user-delete:NEW:MEDIUM":1}
+   user-deleted NEW.detectedAt=["2026-10-20T12:10:00.000Z"] SUPPRESSED.detectedAt=["2026-10-20T12:10:00.000Z"]
+   CooldownStates: ["user-deleted→2026-10-20T13:10:00.000Z","mass-user-delete→2026-10-20T13:10:00.000Z"]
+
+== B. P1 — S2: B1 às 12:10, B2 às 12:40 (30 min depois) ==
+S2: {"user-deleted:NEW:MEDIUM":1,"user-deleted:SUPPRESSED:MEDIUM":5,"mass-user-delete:NEW:MEDIUM":1}
+   user-deleted NEW.detectedAt=["2026-10-20T12:10:00.000Z"] SUPPRESSED.detectedAt=["2026-10-20T12:10:00.000Z","2026-10-20T12:40:00.000Z"]
+   CooldownStates: ["user-deleted→2026-10-20T13:10:00.000Z","mass-user-delete→2026-10-20T13:40:00.000Z"]
+
+== B. P1 — S3: B1 às 12:10, B2 às 13:11 (61 min depois) ==
+S3: {"user-deleted:NEW:MEDIUM":2,"user-deleted:SUPPRESSED:MEDIUM":4,"mass-user-delete:NEW:MEDIUM":1}
+   user-deleted NEW.detectedAt=["2026-10-20T12:10:00.000Z","2026-10-20T13:11:00.000Z"] SUPPRESSED.detectedAt=["2026-10-20T12:10:00.000Z","2026-10-20T13:11:00.000Z"]
+   CooldownStates: ["user-deleted→2026-10-20T14:11:00.000Z","mass-user-delete→2026-10-20T14:11:00.000Z"]
+
+== B. P1 — S4: portão u0 (1 DELETE) classificado 12:00, A2 classificado 12:30 ==
+S4: {"user-deleted:NEW:MEDIUM":1,"user-deleted:SUPPRESSED:MEDIUM":6,"mass-user-delete:NEW:MEDIUM":1}
+   user-deleted NEW.detectedAt=["2026-10-20T12:00:00.000Z"] SUPPRESSED.detectedAt=["2026-10-20T12:30:00.000Z"]
+   CooldownStates: ["user-deleted→2026-10-20T13:00:00.000Z","mass-user-delete→2026-10-20T13:30:00.000Z"]
+
+== B. N1 — 6 CREATE (3 scim user + 3 users, ator humano) numa execução ==
+stats={"scanned":6,"matched":1,"suppressed":5,"matrices":1,"rules":13,"skippedByType":7}
+N1: {"user-created:NEW:MEDIUM":1,"user-created:SUPPRESSED:MEDIUM":5}
+   user-deleted NEW.detectedAt=[] SUPPRESSED.detectedAt=[]
+   CooldownStates: ["user-created→2026-10-20T12:10:00.000Z"]
+
+== B. grafia users: 3 DELETE humanos em 5 min ==
+users: {"user-deleted:NEW:MEDIUM":1,"user-deleted:SUPPRESSED:MEDIUM":2}
+   user-deleted NEW.detectedAt=["2026-10-20T12:10:00.000Z"] SUPPRESSED.detectedAt=["2026-10-20T12:10:00.000Z"]
+   CooldownStates: ["user-deleted→2026-10-20T13:10:00.000Z"]
+
+== B. X1 — dryRunRule real (rule=ID, explain, sampleEvents) ==
+Findings/Events antes do dryRun: 0/0
+dryRunRule: evaluated=5 matched=2 sampleIdx=[0,1] suppressed=1 wouldNotify=undefined policy={"criticality":"MEDIUM","criticalitySource":"rule","notify":true,"notifySource":"rule","cooldownMinutes":60,"cooldownMinutesSource":"rule","suppressionKeyFields":[],"suppressionKeyFieldsSource":"default"} context.kind=sample
+Findings após dryRun: 0

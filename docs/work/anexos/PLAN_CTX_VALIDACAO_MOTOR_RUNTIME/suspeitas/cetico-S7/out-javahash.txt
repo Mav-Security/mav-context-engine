@@ -1,0 +1,12 @@
+real  : Description, clientId, User, clientSecret, tokenServiceURL, etag, Password
+simul : Description, clientId, User, clientSecret, tokenServiceURL, etag, Password | bate: true
+simul (inserção alfabética): Description, User, clientId, clientSecret, etag, tokenServiceURL, Password
+["Password","etag"] -> CSV previsto: "etag, Password" | regex casa o flat: false
+["clientSecret","etag"] -> CSV previsto: "clientSecret, etag" | regex casa o flat: false
+["clientId","clientSecret","etag"] -> CSV previsto: "clientId, clientSecret, etag" | regex casa o flat: true
+["clientId","clientSecret","tokenServiceURL","etag"] -> CSV previsto: "clientId, clientSecret, tokenServiceURL, etag" | regex casa o flat: true
+["User","Password","etag"] -> CSV previsto: "User, etag, Password" | regex casa o flat: false
+["Description","Password","etag"] -> CSV previsto: "Description, etag, Password" | regex casa o flat: false
+["tokenServiceURL","etag"] -> CSV previsto: "tokenServiceURL, etag" | regex casa o flat: false
+["User","etag"] -> CSV previsto: "User, etag" | regex casa o flat: false
+["clientId","User","Password","tokenServiceURL","etag"] -> CSV previsto: "clientId, User, tokenServiceURL, etag, Password" | regex casa o flat: true

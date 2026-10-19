@@ -1,0 +1,139 @@
+'use strict';
+// Prova pelo CAMINHO REAL do motor: cds.test (sqlite :memory:) + installContentPack + setMatrixActive
+// + Events semeados pelo normalize real + classifyPending real + contagem de Findings.
+process.env.NODE_ENV = 'test';
+const fs = require('node:fs');
+const path = require('node:path');
+const ROOT = 'C:/Users/Vinicius/OneDrive - MAV Soluções/Projetos GIT - MAV/mav-context-engine';
+const say = (s) => fs.writeSync(1, s + '\n');
+const req = (p) => require(path.join(ROOT, p));
+const cds = require(path.join(ROOT, 'node_modules/@sap/cds'));
+const { normalize } = req('srv/connectors/normalize.js');
+const { casos } = JSON.parse(fs.readFileSync(path.join(ROOT, 'test/fixtures/auditlog-payloads-referencia.json'), 'utf8'));
+const pos = casos.find((c) => c.ruleKey === 'mass-user-delete' && c.casa === true);
+
+(async () => {
+  const t = cds.test(ROOT);
+  await t; // boot
+  const srv = await cds.connect.to('MainService');
+  const db = await cds.connect.to('db');
+  const { SELECT, INSERT, DELETE } = cds.ql;
+  const { Sources } = srv.entities;
+  const as = (fn) => srv.tx({ user: new cds.User.Privileged() }, fn);
+  const asDb = (fn) => db.tx({ user: new cds.User.Privileged() }, fn);
+  const call = (a, d) => as((tx) => tx.send(a, d));
+  const noDb = (q) => asDb((tx) => tx.run(q));
+  const { classifyPending } = req('srv/lib/classifier.js');
+  const silent = { info() {}, warn(m) { say('  WARN ' + m); }, error(m) { say('  ERR ' + m); }, debug() {} };
+
+  const r = await call('installContentPack', { packId: 'btp-auditlog-identity' });
+  say(`install identity: matrixId=${r.matrixId} rulesCreated=${r.rulesCreated}`);
+  const m = await noDb(SELECT.one.from('mav.context.RuleMatrices').where({ ID: r.matrixId }));
+  say(`matriz: active=${m.active} firstMatchWins=${m.firstMatchWins} connectorType=${m.connectorType}`);
+  const regras = await noDb(SELECT.from('mav.context.Rules').columns('ID', 'ruleKey', 'pack_packId').where({ ruleKey: { in: ['mass-user-delete', 'user-deleted'] } }));
+  say('regras: ' + JSON.stringify(regras.map((g) => `${g.pack_packId}/${g.ruleKey}`)));
+  const idMass = regras.find((g) => g.ruleKey === 'mass-user-delete').ID;
+  const idUnit = regras.find((g) => g.ruleKey === 'user-deleted').ID;
+  const vinc = await noDb(SELECT.from('mav.context.MatrixRules').columns('rule_ID', 'sortOrder').where({ matrix_ID: r.matrixId }));
+  const ord = (id) => vinc.find((v) => v.rule_ID === id)?.sortOrder;
+  say(`sortOrder mass=${ord(idMass)} user-deleted=${ord(idUnit)}`);
+  await call('setMatrixActive', { matrix: r.matrixId, active: true });
+
+  await as((tx) => tx.run(INSERT.into(Sources).entries({ destinationName: 'prova-mud', scanEveryMinutes: 15 })));
+  const src = (await as((tx) => tx.run(SELECT.one.from(Sources).where({ destinationName: 'prova-mud' })))).ID;
+
+  let seq = 0;
+  async function semear(iso, { user, type } = {}) {
+    seq++;
+    const raw = JSON.parse(JSON.stringify(pos.raw));
+    raw.time = iso;
+    if (user) { raw.user = user; raw.message.object.id.onBehalfOf = user; }
+    if (type) raw.message.object.type = type;
+    raw.message.attributes[0].old = raw.message.attributes[0].old.replace('henrique.soares', `u${seq}`);
+    const ev = normalize('AUDITLOG', raw);
+    const ID = cds.utils.uuid();
+    await noDb(INSERT.into('mav.context.Events').entries({
+      ID, source_ID: src, nativeEventId: ev.nativeEventId || `n-${seq}`, payloadHash: ev.payloadHash,
+      occurredAt: ev.occurredAt, actorId: ev.actorId ?? null, normalized: ev.normalized,
+    }));
+    return { ID, iso };
+  }
+  const limpar = () => asDb(async (tx) => {
+    for (const e of ['Findings', 'Events', 'AggregateStates', 'AggregateContributions', 'CooldownStates']) await tx.run(DELETE.from(`mav.context.${e}`));
+  });
+  const classificar = () => classifyPending(db, { cds, sourceId: src, connectorType: 'AUDITLOG', logger: silent });
+  async function achados() {
+    const f = await noDb(SELECT.from('mav.context.Findings').columns('ID', 'rule_ID', 'event_ID', 'status', 'criticality'));
+    return f.map((x) => ({ ...x, k: x.rule_ID === idMass ? 'mass' : x.rule_ID === idUnit ? 'unit' : x.rule_ID }));
+  }
+  const H = '2026-10-20T14:';
+  const resumo = (fs_) => JSON.stringify(fs_.reduce((o, x) => { const k = `${x.k}:${x.status}:${x.criticality}`; o[k] = (o[k] || 0) + 1; return o; }, {}));
+
+  // ── M1: AL-MD-L1 + AL-MD-P1 na MESMA execução (2 em B1, 4 em B2)
+  await limpar();
+  const b1 = [await semear(H + '01:00.000Z'), await semear(H + '02:00.000Z')];
+  const b2 = [await semear(H + '05:30.000Z'), await semear(H + '06:00.000Z'), await semear(H + '06:30.000Z'), await semear(H + '07:00.000Z')];
+  let st = await classificar();
+  let f = await achados();
+  const fm = f.filter((x) => x.k === 'mass');
+  say(`M1 stats=${JSON.stringify(st)}`);
+  say(`M1 findings=${resumo(f)} | mass.event_ID em B2? ${fm.map((x) => b2.some((e) => e.ID === x.event_ID))} em B1? ${fm.map((x) => b1.some((e) => e.ID === x.event_ID))}`);
+  const evGat = fm[0] && b2.find((e) => e.ID === fm[0].event_ID);
+  say(`M1 evento-gatilho occurredAt=${evGat?.iso}`);
+
+  // ── M2: só L1 (2 em B1) numa execução isolada → 0
+  await limpar();
+  await semear(H + '01:00.000Z'); await semear(H + '02:00.000Z');
+  await classificar();
+  f = await achados();
+  say(`M2 (L1 isolado) findings=${resumo(f)}`);
+
+  // ── M3: acumulação entre execuções: 2 em B2, classifica; +1, classifica; +1, classifica
+  await limpar();
+  await semear(H + '05:30.000Z'); await semear(H + '06:00.000Z');
+  await classificar();
+  const a1 = (await achados()).filter((x) => x.k === 'mass').length;
+  const terc = await semear(H + '06:30.000Z');
+  await classificar();
+  const f2 = (await achados()).filter((x) => x.k === 'mass');
+  await semear(H + '07:00.000Z');
+  await classificar();
+  const a3 = (await achados()).filter((x) => x.k === 'mass').length;
+  say(`M3 acumulação: após 2=${a1} após 3=${f2.length} (gatilho=3º? ${f2[0]?.event_ID === terc.ID}) após 4=${a3}`);
+  const estado = await noDb(SELECT.from('mav.context.AggregateStates').columns('windowStart', 'count', 'fired'));
+  say(`M3 AggregateStates=${JSON.stringify(estado)}`);
+
+  // ── M4: fronteira real (04:20, 04:50, 05:10) → 0
+  await limpar();
+  await semear(H + '04:20.000Z'); await semear(H + '04:50.000Z'); await semear(H + '05:10.000Z');
+  await classificar();
+  say(`M4 fronteira findings=${resumo(await achados())}`);
+
+  // ── M5: 3 atores distintos no mesmo balde → 0
+  await limpar();
+  await semear(H + '05:10.000Z', { user: 'user/sap.default/a@x.com' }); await semear(H + '06:00.000Z', { user: 'user/sap.default/b@x.com' }); await semear(H + '07:00.000Z');
+  await classificar();
+  say(`M5 atores distintos findings=${resumo(await achados())}`);
+
+  // ── M6: 'users' no lugar de 'scim user' (3 no balde) → mass 0, unit dispara
+  await limpar();
+  for (const t of ['05:10', '06:00', '07:00']) await semear(H + t + '.000Z', { type: 'users' });
+  await classificar();
+  say(`M6 type=users findings=${resumo(await achados())}`);
+
+  // ── M7: 2ª rajada em OUTRA janela dentro de 60 min (cooldown da regra) → SUPPRESSED?
+  await limpar();
+  for (const t of ['05:10', '06:00', '07:00']) await semear(H + t + '.000Z');
+  await classificar();
+  for (const t of ['15:10', '16:00', '17:00']) await semear(H + t + '.000Z');
+  await classificar();
+  say(`M7 2 rajadas em 10 min findings=${resumo(await achados())}`);
+
+  await call('setMatrixActive', { matrix: r.matrixId, active: false });
+  // ── M8: matriz INATIVA → 0
+  await limpar();
+  for (const t of ['05:10', '06:00', '07:00']) await semear(H + t + '.000Z');
+  await classificar();
+  say(`M8 matriz inativa findings=${resumo(await achados())}`);
+  process.exit(0);
+})().catch((e) => { say('ERRO ' + (e.stack || e)); process.exit(1); });

@@ -1,0 +1,31 @@
+[adapters] - [adapters] composição: AUDITLOG, S4_EVENTS, CF_EVENTS (contrato 1)
+== A. definição lida do pack ==
+{"criticality":"MEDIUM","cooldownMinutes":60,"notify":true,"suppressionKeyFields":null,"when":{"all":[{"field":"category","op":"eq","value":"audit.configuration"},{"any":[{"field":"objectTypeNorm","op":"eq","value":"scim user"},{"field":"objectTypeNorm","op":"eq","value":"users"}]},{"field":"crudType","op":"eq","value":"DELETE"},{"field":"isSystemUser","op":"eq","value":"false"}]}}
+casos user-deleted na fixture: 3
+- origem=BEHAVIOR/MASS_USER_DELETE/AUDITLOG.md:11-36 | casa(fixture)=true | casa(medido)=true
+  eventType=configuration.changed actorId=user/sap.default/vinicius.asada@mavhub.com occurredAt=2026-04-07T21:19:36.456Z
+  normalized(sem attributes)={"eventType":"configuration.changed","category":"audit.configuration","actorId":"user/sap.default/vinicius.asada@mavhub.com","tenant":"067d7fb0-dd24-40dc-8948-a86a147517c6","objectType":"scim user","crudType":"DELETE","success":"true","isSystemUser":"false","objectTypeNorm":"scim user","onBehalfOf":"user/sap.default/vinicius.asada@mavhub.com","objectStatus":"END"}
+- origem=test/lib/test-normalize.js:41-52 RAW_CONFIG_USER (cópia adaptada: crud | casa(fixture)=true | casa(medido)=true
+  eventType=user.deleted actorId=user/sap.default/admin@empresa.com occurredAt=2026-08-07T14:01:05.864Z
+  normalized(sem attributes)={"eventType":"user.deleted","category":"audit.configuration","actorId":"user/sap.default/admin@empresa.com","tenant":"tenant-uuid","orgId":"org-uuid","spaceId":"","appOrServiceId":"xsuaa","objectType":"users","crudType":"DELETE","success":"true","isSystemUser":"false","objectTypeNorm":"users","objectStatus":"END"}
+- origem=test/lib/test-normalize.js:41-52 RAW_CONFIG_USER (cópia adaptada: crud | casa(fixture)=false | casa(medido)=false
+  eventType=user.deleted actorId=sb-ut-clone_b6267 occurredAt=2026-08-07T14:01:05.864Z
+  normalized(sem attributes)={"eventType":"user.deleted","category":"audit.configuration","actorId":"sb-ut-clone_b6267","tenant":"tenant-uuid","orgId":"org-uuid","spaceId":"","appOrServiceId":"xsuaa","objectType":"users","crudType":"DELETE","success":"true","isSystemUser":"true","objectTypeNorm":"users","objectStatus":"END"}
+
+== A. N1 (CREATE, as duas grafias, ator humano) ==
+scim user CREATE: eventType=configuration.changed objectTypeNorm=scim user crudType=CREATE isSystemUser=false → user-deleted=false mass-user-delete(when)=false
+users CREATE: eventType=user.created objectTypeNorm=users crudType=CREATE isSystemUser=false → user-deleted=false mass-user-delete(when)=false
+
+== A. X1 (cópias do normalized real de P1, 1 campo por cópia) ==
+original: casa=true folhas-falsas=["when.all[1].any[1]:objectTypeNorm"]
+objectTypeNorm 'users': casa=true folhas-falsas=["when.all[1].any[0]:objectTypeNorm"]
+objectTypeNorm 'scim users': casa=false folhas-falsas=["when.all[1].any[0]:objectTypeNorm","when.all[1].any[1]:objectTypeNorm"]
+isSystemUser 'true': casa=false folhas-falsas=["when.all[1].any[1]:objectTypeNorm","when.all[3]:isSystemUser"]
+crudType 'Delete': casa=false folhas-falsas=["when.all[1].any[1]:objectTypeNorm","when.all[2]:crudType"]
+X1 matched=2
+P1 campos: onBehalfOf=user/sap.default/vinicius.asada@mavhub.com targetUserId=undefined actorId(raw.user)=user/sap.default/vinicius.asada@mavhub.com eventType=configuration.changed
+matchesOf(identity, firstMatchWins=false, P1) = mass-user-delete, user-deleted
+matchesOf(identity, firstMatchWins=TRUE, P1)  = mass-user-delete
+matchesOf(identity, false, users DELETE humano) = user-deleted
+(node:18708) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)

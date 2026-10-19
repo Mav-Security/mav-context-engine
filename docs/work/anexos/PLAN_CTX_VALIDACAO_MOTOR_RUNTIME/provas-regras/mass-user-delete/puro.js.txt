@@ -1,0 +1,83 @@
+'use strict';
+// Prova PURA de mass-user-delete: normalize real + compile real + aggregate-matcher real.
+const path = require('node:path');
+const fs = require('node:fs');
+const ROOT = 'C:/Users/Vinicius/OneDrive - MAV Soluções/Projetos GIT - MAV/mav-context-engine';
+const R = (p) => require(path.join(ROOT, p));
+const { normalize } = R('srv/connectors/normalize.js');
+const { compile } = R('srv/lib/rule-evaluator.js');
+const ruleAttributes = R('srv/lib/rule-attributes.js');
+const { parseWindow, janelaDe, chaveDoGrupo, aplicar } = R('srv/lib/aggregate-matcher.js');
+const { casos } = JSON.parse(fs.readFileSync(path.join(ROOT, 'test/fixtures/auditlog-payloads-referencia.json'), 'utf8'));
+
+const pack = JSON.parse(fs.readFileSync(path.join(ROOT, 'srv/packs/btp-auditlog-identity.v1.json'), 'utf8'));
+const regra = pack.rules.find((r) => r.ruleKey === 'mass-user-delete');
+const unit = pack.rules.find((r) => r.ruleKey === 'user-deleted');
+const corpus = JSON.parse(fs.readFileSync(path.join(ROOT, 'srv/packs/btp-auditlog-corpus.v1.json'), 'utf8'));
+const homo = corpus.rules.find((r) => r.ruleKey === 'mass-user-delete');
+console.log('pack', pack.packId, pack.version, '| corpus pack', corpus.packId, corpus.version, 'deprecated=', JSON.stringify(corpus.deprecated ?? null));
+console.log('homonima identica a definition?', JSON.stringify(homo.definition) === JSON.stringify(regra.definition));
+
+const vocab = ruleAttributes.catalogFields().map((f) => f.key);
+const pred = compile(regra.definition, { knownKeys: vocab });
+const predU = compile(unit.definition, { knownKeys: vocab });
+console.log('kind', pred.kind, 'aggregate', JSON.stringify(pred.aggregate));
+
+const pos = casos.find((c) => c.ruleKey === 'mass-user-delete' && c.casa === true);
+const ev = normalize('AUDITLOG', pos.raw);
+const n = JSON.parse(ev.normalized);
+console.log('normalize.actorId', ev.actorId, 'occurredAt', ev.occurredAt);
+const campos = ['eventType', 'category', 'objectType', 'objectTypeNorm', 'crudType', 'isSystemUser', 'actorId', 'onBehalfOf', 'targetUserId', 'success'];
+console.log('campos', JSON.stringify(Object.fromEntries(campos.map((k) => [k, n[k]]))));
+console.log('P (fixture) casa mass?', pred.test(n), '| casa user-deleted?', predU.test(n));
+for (const c of casos.filter((c) => c.ruleKey === 'mass-user-delete' && c.casa === false)) {
+  const nn = JSON.parse(normalize('AUDITLOG', c.raw).normalized);
+  console.log('NEG fixture', nn.objectTypeNorm, '-> casa?', pred.test(nn));
+}
+
+// Variantes de 1 diferença (no raw, passando pelo normalize real)
+const clone = (o) => JSON.parse(JSON.stringify(o));
+const variante = (rot, f) => {
+  const raw = clone(pos.raw); f(raw);
+  const nn = JSON.parse(normalize('AUDITLOG', raw).normalized);
+  console.log(`VAR ${rot}: objectTypeNorm=${nn.objectTypeNorm} crudType=${nn.crudType} isSystemUser=${nn.isSystemUser} actorId=${nn.actorId} eventType=${nn.eventType} -> mass=${pred.test(nn)} user-deleted=${predU.test(nn)}`);
+};
+variante('type users', (r) => { r.message.object.type = 'users'; });
+variante('type SCIM User (maiusc)', (r) => { r.message.object.type = 'SCIM User'; });
+variante('type scim_user', (r) => { r.message.object.type = 'scim_user'; });
+variante('crud CREATE', (r) => { r.message.object.id.crudType = 'CREATE'; });
+variante('crud delete minusc', (r) => { r.message.object.id.crudType = 'delete'; });
+variante('user sb-xxx', (r) => { r.user = 'sb-clone-123!b1|xsuaa!b2'; });
+variante('user client/...', (r) => { r.user = 'client/abc'; });
+variante('user ausente', (r) => { delete r.user; });
+variante('category security', (r) => { r.category = 'audit.security-events'; });
+variante('success false', (r) => { r.message.success = false; });
+
+// Simulação da agregação: composição de simularAgregacao (srv/service.js:183-199) sobre os exports reais.
+function simular(itens) {
+  const agg = pred.aggregate; const windowMs = parseWindow(agg.window);
+  const estados = new Map(); let disparos = [];
+  for (const [i, it] of itens.entries()) {
+    if (!pred.test(it.n)) continue;
+    const ws = janelaDe(it.occurredAt, windowMs);
+    const chave = `${ws}|${chaveDoGrupo(it.n, agg.groupBy)}`;
+    let e = estados.get(chave); if (!e) { e = { count: 0, fired: false }; estados.set(chave, e); }
+    const r = aplicar(e, it.n, agg, {});
+    if (r.contabilizou && r.cruzou && !e.fired) { e.fired = true; disparos.push(i); }
+  }
+  return disparos;
+}
+const H = '2026-10-20T14:';
+const com = (t, mut) => { const c = clone(n); if (mut) mut(c); return { occurredAt: H + t + 'Z', n: c }; };
+console.log('X1a fronteira 04:20,04:50,05:10 ->', simular([com('04:20.000'), com('04:50.000'), com('05:10.000')]));
+console.log('X1b 05:10,06:00,07:00 ->', simular([com('05:10.000'), com('06:00.000'), com('07:00.000')]));
+console.log('X1c 3 actorId distintos ->', simular([com('05:10.000', (c) => { c.actorId = 'user/sap.default/a@x'; }), com('06:00.000', (c) => { c.actorId = 'user/sap.default/b@x'; }), com('07:00.000')]));
+console.log('X1d objectTypeNorm users ->', simular([com('05:10.000', (c) => { c.objectTypeNorm = 'users'; }), com('06:00.000', (c) => { c.objectTypeNorm = 'users'; }), com('07:00.000', (c) => { c.objectTypeNorm = 'users'; })]));
+console.log('X1d-bis (só 1 users, 2 scim) ->', simular([com('05:10.000', (c) => { c.objectTypeNorm = 'users'; }), com('06:00.000'), com('07:00.000')]));
+console.log('L1+P1 (2 em B1, 4 em B2) ->', simular([com('01:00.000'), com('02:00.000'), com('05:30.000'), com('06:00.000'), com('06:30.000'), com('07:00.000')]));
+console.log('limiar exato 3 em B2 ->', simular([com('05:30.000'), com('06:00.000'), com('06:30.000')]));
+console.log('chaveDoGrupo usa normalized.actorId:', chaveDoGrupo(n, ['actorId']).slice(0, 12), 'vs sha(raw.user)=', require('node:crypto').createHash('sha256').update(pos.raw.user).digest('hex').slice(0, 12));
+// O sampleEvents do dryRun é o normalized; occurredAt fica DENTRO do item. Confere se a chave occurredAt
+// no normalized muda o predicado (não deve) nem a chave do grupo (não deve).
+const comOcc = { ...n, occurredAt: H + '05:10.000Z' };
+console.log('normalized+occurredAt ainda casa?', pred.test(comOcc), 'mesma chave?', chaveDoGrupo(comOcc, ['actorId']) === chaveDoGrupo(n, ['actorId']));

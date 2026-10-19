@@ -1,0 +1,58 @@
+'use strict';
+// Contraprova S4: chama o send() REAL de mail-channel.js (inclui assertMailDestination
+// real via env `destinations`) contra servidores SMTP falsos com falhas de transporte
+// distintas das do 1o cetico.
+const net = require('net');
+const R = 'C:/Users/Vinicius/OneDrive - MAV Soluções/Projetos GIT - MAV/mav-context-engine';
+process.chdir(R);
+
+function server(behavior) {
+  return new Promise((res) => {
+    const s = net.createServer((sock) => behavior(sock));
+    s.listen(0, '127.0.0.1', () => res(s));
+  });
+}
+
+async function run(label, behavior, port0) {
+  let srv = null; let port = port0;
+  if (behavior) { srv = await server(behavior); port = srv.address().port; }
+  process.env.destinations = JSON.stringify([{
+    name: 'SMTP_MAIL_' + label, type: 'MAIL', url: 'smtp://127.0.0.1',
+    'mail.smtp.host': '127.0.0.1', 'mail.smtp.port': String(port),
+    'mail.user': 'u', 'mail.password': 'p',
+  }]);
+  const ch = require(R + '/srv/lib/notify/mail-channel.js');
+  const t0 = Date.now();
+  let out, threw = null;
+  try {
+    out = await ch.send({ subject: 's', html: '<p>x</p>', text: 'x', recipients: 'a@example.com' },
+      { destinationName: 'SMTP_MAIL_' + label, logger: { info() {}, warn() {}, error() {} } });
+  } catch (e) { threw = e.code || e.message; }
+  console.log(label, 'threw=', threw, 'outcome=', out && out.outcome, 'reason=', out && JSON.stringify(out.reason),
+    'raw=', out && JSON.stringify(out.raw), 'ms=', Date.now() - t0);
+  if (srv) srv.close();
+}
+
+(async () => {
+  // A) greeting ok, derruba o socket no EHLO
+  await run('DROP_AFTER_EHLO', (sock) => {
+    sock.write('220 fake ESMTP\r\n');
+    sock.on('data', () => sock.destroy());
+  });
+  // B) sessao ok ate DATA, derruba durante o corpo (mensagem pode ou nao ter sido entregue)
+  await run('DROP_IN_DATA', (sock) => {
+    sock.write('220 fake ESMTP\r\n');
+    let inData = false;
+    sock.on('data', (b) => {
+      const l = b.toString();
+      if (inData) { sock.destroy(); return; }
+      if (/^EHLO|^HELO/i.test(l)) sock.write('250 fake\r\n');
+      else if (/^MAIL/i.test(l)) sock.write('250 ok\r\n');
+      else if (/^RCPT/i.test(l)) sock.write('250 ok\r\n');
+      else if (/^DATA/i.test(l)) { inData = true; sock.write('354 go\r\n'); }
+    });
+  });
+  // C) controle: 421 na saudacao (erro SMTP COM response) -> deve dar FAILED
+  await run('GREETING_421', (sock) => { sock.write('421 busy\r\n'); sock.end(); });
+  process.exit(0);
+})();

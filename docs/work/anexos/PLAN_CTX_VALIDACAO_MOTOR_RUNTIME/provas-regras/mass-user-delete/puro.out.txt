@@ -1,0 +1,27 @@
+[adapters] - [adapters] composição: AUDITLOG, S4_EVENTS, CF_EVENTS (contrato 1)
+pack btp-auditlog-identity 1.1.0 | corpus pack btp-auditlog-corpus 2.0.0 deprecated= {"replacedBy":["btp-auditlog-identity","btp-auditlog-security","btp-auditlog-compliance","btp-auditlog-platform"]}
+homonima identica a definition? true
+kind aggregate aggregate {"window":"5m","groupBy":["actorId"],"metric":"count","threshold":{"op":"gte","value":3}}
+normalize.actorId user/sap.default/vinicius.asada@mavhub.com occurredAt 2026-04-07T21:19:36.456Z
+campos {"eventType":"configuration.changed","category":"audit.configuration","objectType":"scim user","objectTypeNorm":"scim user","crudType":"DELETE","isSystemUser":"false","actorId":"user/sap.default/vinicius.asada@mavhub.com","onBehalfOf":"user/sap.default/vinicius.asada@mavhub.com","success":"true"}
+P (fixture) casa mass? true | casa user-deleted? true
+NEG fixture xsrolecollection2user -> casa? false
+VAR type users: objectTypeNorm=users crudType=DELETE isSystemUser=false actorId=user/sap.default/vinicius.asada@mavhub.com eventType=user.deleted -> mass=false user-deleted=true
+VAR type SCIM User (maiusc): objectTypeNorm=scim user crudType=DELETE isSystemUser=false actorId=user/sap.default/vinicius.asada@mavhub.com eventType=configuration.changed -> mass=true user-deleted=true
+VAR type scim_user: objectTypeNorm=scimuser crudType=DELETE isSystemUser=false actorId=user/sap.default/vinicius.asada@mavhub.com eventType=configuration.changed -> mass=false user-deleted=false
+VAR crud CREATE: objectTypeNorm=scim user crudType=CREATE isSystemUser=false actorId=user/sap.default/vinicius.asada@mavhub.com eventType=configuration.changed -> mass=false user-deleted=false
+VAR crud delete minusc: objectTypeNorm=scim user crudType=DELETE isSystemUser=false actorId=user/sap.default/vinicius.asada@mavhub.com eventType=configuration.changed -> mass=true user-deleted=true
+VAR user sb-xxx: objectTypeNorm=scim user crudType=DELETE isSystemUser=true actorId=sb-clone-123!b1|xsuaa!b2 eventType=configuration.changed -> mass=false user-deleted=false
+VAR user client/...: objectTypeNorm=scim user crudType=DELETE isSystemUser=true actorId=client/abc eventType=configuration.changed -> mass=false user-deleted=false
+VAR user ausente: objectTypeNorm=scim user crudType=DELETE isSystemUser=true actorId=undefined eventType=configuration.changed -> mass=false user-deleted=false
+VAR category security: objectTypeNorm=undefined crudType=undefined isSystemUser=false actorId=user/sap.default/vinicius.asada@mavhub.com eventType=security.event -> mass=false user-deleted=false
+VAR success false: objectTypeNorm=scim user crudType=DELETE isSystemUser=false actorId=user/sap.default/vinicius.asada@mavhub.com eventType=configuration.changed -> mass=true user-deleted=true
+X1a fronteira 04:20,04:50,05:10 -> []
+X1b 05:10,06:00,07:00 -> [ 2 ]
+X1c 3 actorId distintos -> []
+X1d objectTypeNorm users -> []
+X1d-bis (só 1 users, 2 scim) -> []
+L1+P1 (2 em B1, 4 em B2) -> [ 4 ]
+limiar exato 3 em B2 -> [ 2 ]
+chaveDoGrupo usa normalized.actorId: 6de2b641d55a vs sha(raw.user)= 6de2b641d55a
+normalized+occurredAt ainda casa? true mesma chave? true

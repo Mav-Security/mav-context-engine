@@ -1,0 +1,28 @@
+[adapters] - [adapters] composição: AUDITLOG, S4_EVENTS, CF_EVENTS (contrato 1)
+pack version: 1.1.0
+regex folha: {"field":"attributes","op":"regex","value":"(?:^|, )(?:clientSecret|Password|User|clientId|tokenServiceURL)(?:,|$)"}
+fixture casa= true -> regra: true | attributes: [{"name":"changedConfigurationPropertyKeys","new":"Description, clientId, User, clientSecret, tokenServiceURL, etag, Password"},{"name":"test_destination_log","old":"{\"Name\":\"test_destination_log\",...,\"clientSecret\":\"sdfdfsdf\",\"tokenServiceURL\":\"https://google.com\",...}","new":"{...,\"clientSecret\":\"<hash>\",\"tokenServiceURL\":\"<hash>\",...}"}]
+fixture casa= false -> regra: false | attributes: [{"name":"ClientCertificateAuthentication_TEST","new":"{\"KeyStorePassword\":\"<hash>\",\"Type\":\"HTTP\",\"Owner\":{\"SubaccountId\":\"067d7fb0-...\",\"InstanceId\":null},\"Description\":\"<hash>\",\"KeyStoreLocation\":\"<hash>\",\"Authentication\":\"ClientCertificateAuthentication\",\"propertiesMetadata\":[],\"ProxyType\":\"Internet\",\"KeyStore.Source\":\"<hash do .p12/.pfx>\",\"URL\":\"https://customer-consumer...\",...}"}]
+[msg objeto] csv='Description, clientId, User, clientSecret, tokenServiceURL, etag, Password' -> secret:true conn-dest-update:true
+[msg string] csv='Description, clientId, User, clientSecret, tokenServiceURL, etag, Password' -> secret:true conn-dest-update:true
+[msg objeto] csv='clientSecret, etag' -> secret:false conn-dest-update:true
+[msg string] csv='clientSecret, etag' -> secret:false conn-dest-update:true
+[msg objeto] csv='etag, clientSecret' -> secret:false conn-dest-update:true
+[msg string] csv='etag, clientSecret' -> secret:false conn-dest-update:true
+[msg objeto] csv='etag, Password' -> secret:false conn-dest-update:true
+[msg string] csv='etag, Password' -> secret:false conn-dest-update:true
+[msg objeto] csv='Password' -> secret:false conn-dest-update:true
+[msg string] csv='Password' -> secret:false conn-dest-update:true
+[msg objeto] csv='clientSecret' -> secret:false conn-dest-update:true
+[msg string] csv='clientSecret' -> secret:false conn-dest-update:true
+[msg objeto] csv='Description, Password, etag' -> secret:true conn-dest-update:true
+[msg string] csv='Description, Password, etag' -> secret:true conn-dest-update:true
+[msg objeto] csv='Description, etag' -> secret:false conn-dest-update:true
+[msg string] csv='Description, etag' -> secret:false conn-dest-update:true
+[msg objeto] csv='clientSecretX, etag' -> secret:false conn-dest-update:true
+[msg string] csv='clientSecretX, etag' -> secret:false conn-dest-update:true
+[msg objeto] csv='URL, etag' -> secret:false conn-dest-update:true
+[msg string] csv='URL, etag' -> secret:false conn-dest-update:true
+texto: [{"name":"changedConfigurationPropertyKeys","new":"clientSecret, etag"},{"name":"test_destination_log","old":"{\"Name\":\"test_destination_log\",...,\"clientSecret\":\"sdfdfsdf\",\"tokenServiceURL\":\"https://google.com\",...}","new":"{...,\"clientSecret\":\"<hash>\",\"tokenServiceURL\":\"<hash>\",...}"}] 
+re.test: false match: null
+upd criticality: MEDIUM secret criticality: HIGH

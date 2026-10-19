@@ -1,0 +1,47 @@
+[adapters] - [adapters] composição: AUDITLOG, S4_EVENTS, CF_EVENTS (contrato 1)
+regex value: (?:^|, )(?:clientSecret|Password|User|clientId|tokenServiceURL)(?:,|$)
+--- fixture #0 | esperado casa = true
+attributes = [{"name":"changedConfigurationPropertyKeys","new":"Description, clientId, User, clientSecret, tokenServiceURL, etag, Password"},{"name":"test_destination_log","old":"{\"Name\":\"test_destination_log\",...,\"clientSecret\":\"sdfdfsdf\",\"tokenServiceURL\":\"https://google.com\",...}","new":"{...,\"clientSecret\":\"<hash>\",\"tokenServiceURL\":\"<hash>\",...}"}]
+eventType= configuration.changed operationType= Update objectStatus= END success= true isSystemUser= false loggedBy= com.sap.cloud.cf.destinations.audit.AuditLogOperationHelper category= audit.configuration
+regra inteira casa: true | so a folha regex casa: true
+RegExp nativo: true
+--- fixture #1 | esperado casa = false
+attributes = [{"name":"ClientCertificateAuthentication_TEST","new":"{\"KeyStorePassword\":\"<hash>\",\"Type\":\"HTTP\",\"Owner\":{\"SubaccountId\":\"067d7fb0-...\",\"InstanceId\":null},\"Description\":\"<hash>\",\"KeyStoreLocation\":\"<hash>\",\"Authentication\":\"ClientCertificateAuthentication\",\"propertiesMetadata\":[],\"ProxyType\":\"Internet\",\"KeyStore.Source\":\"<hash do .p12/.pfx>\",\"URL\":\"https://customer-consumer...\",...}"}]
+eventType= configuration.changed operationType= Create objectStatus= END success= true isSystemUser= false loggedBy= com.sap.cloud.cf.destinations.audit.AuditLogOperationHelper category= audit.configuration
+regra inteira casa: false | so a folha regex casa: false
+RegExp nativo: false
+--- retrieval (message string) | esperado casa = true
+attributes = [{"name":"changedConfigurationPropertyKeys","new":"Description, clientId, User, clientSecret, tokenServiceURL, etag, Password"},{"name":"test_destination_log","old":"{\"Name\":\"test_destination_log\",...,\"clientSecret\":\"sdfdfsdf\",\"tokenServiceURL\":\"https://google.com\",...}","new":"{...,\"clientSecret\":\"<hash>\",\"tokenServiceURL\":\"<hash>\",...}"}]
+eventType= configuration.changed operationType= Update objectStatus= END success= true isSystemUser= false loggedBy= com.sap.cloud.cf.destinations.audit.AuditLogOperationHelper category= audit.configuration
+regra inteira casa: true | so a folha regex casa: true
+RegExp nativo: true
+--- so clientSecret (unica chave) | esperado casa = true
+attributes = [{"name":"changedConfigurationPropertyKeys","new":"clientSecret"}]
+eventType= configuration.changed operationType= Update objectStatus= END success= true isSystemUser= false loggedBy= com.sap.cloud.cf.destinations.audit.AuditLogOperationHelper category= audit.configuration
+regra inteira casa: false | so a folha regex casa: false
+RegExp nativo: false
+--- primeira chave clientSecret, depois etag | esperado casa = true
+attributes = [{"name":"changedConfigurationPropertyKeys","new":"clientSecret, etag"}]
+eventType= configuration.changed operationType= Update objectStatus= END success= true isSystemUser= false loggedBy= com.sap.cloud.cf.destinations.audit.AuditLogOperationHelper category= audit.configuration
+regra inteira casa: false | so a folha regex casa: false
+RegExp nativo: false
+--- ultima chave Password | esperado casa = true
+attributes = [{"name":"changedConfigurationPropertyKeys","new":"Description, Password"}]
+eventType= configuration.changed operationType= Update objectStatus= END success= true isSystemUser= false loggedBy= com.sap.cloud.cf.destinations.audit.AuditLogOperationHelper category= audit.configuration
+regra inteira casa: false | so a folha regex casa: false
+RegExp nativo: false
+--- sem espaco "Description,clientSecret" | esperado casa = true
+attributes = [{"name":"changedConfigurationPropertyKeys","new":"Description,clientSecret"}]
+eventType= configuration.changed operationType= Update objectStatus= END success= true isSystemUser= false loggedBy= com.sap.cloud.cf.destinations.audit.AuditLogOperationHelper category= audit.configuration
+regra inteira casa: false | so a folha regex casa: false
+RegExp nativo: false
+--- so Description, etag | esperado casa = false
+attributes = [{"name":"changedConfigurationPropertyKeys","new":"Description, etag"}]
+eventType= configuration.changed operationType= Update objectStatus= END success= true isSystemUser= false loggedBy= com.sap.cloud.cf.destinations.audit.AuditLogOperationHelper category= audit.configuration
+regra inteira casa: false | so a folha regex casa: false
+RegExp nativo: false
+--- clientSecretX (falso) | esperado casa = false
+attributes = [{"name":"changedConfigurationPropertyKeys","new":"Description, clientSecretX, etag"}]
+eventType= configuration.changed operationType= Update objectStatus= END success= true isSystemUser= false loggedBy= com.sap.cloud.cf.destinations.audit.AuditLogOperationHelper category= audit.configuration
+regra inteira casa: false | so a folha regex casa: false
+RegExp nativo: false

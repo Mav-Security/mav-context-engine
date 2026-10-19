@@ -1,0 +1,202 @@
+[
+  {
+    "nome": "A-mesma-janela-5m",
+    "evaluated": 3,
+    "porRegra": {
+      "mass-user-delete": {
+        "simulado": {
+          "matched": 0,
+          "notified": 0,
+          "suppressed": 0
+        },
+        "motor": {
+          "findings": 0
+        },
+        "estadoMotor": [
+          {
+            "count": 2,
+            "fired": false,
+            "windowStart": "2026-09-16T12:00:00.000Z"
+          }
+        ]
+      },
+      "mass-role-revoke": {
+        "simulado": {
+          "matched": 1,
+          "notified": 1,
+          "suppressed": 0
+        },
+        "motor": {
+          "findings": 0
+        },
+        "estadoMotor": [
+          {
+            "count": 1,
+            "fired": false,
+            "windowStart": "2026-09-16T12:00:00.000Z"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "nome": "B-controle-atores-distintos",
+    "evaluated": 3,
+    "porRegra": {
+      "mass-user-delete": {
+        "simulado": {
+          "matched": 0,
+          "notified": 0,
+          "suppressed": 0
+        },
+        "motor": {
+          "findings": 0
+        },
+        "estadoMotor": [
+          {
+            "count": 2,
+            "fired": false,
+            "windowStart": "2026-09-16T12:00:00.000Z"
+          }
+        ]
+      },
+      "mass-role-revoke": {
+        "simulado": {
+          "matched": 0,
+          "notified": 0,
+          "suppressed": 0
+        },
+        "motor": {
+          "findings": 0
+        },
+        "estadoMotor": [
+          {
+            "count": 1,
+            "fired": false,
+            "windowStart": "2026-09-16T12:00:00.000Z"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "nome": "C-janelas-5m-10m-alinhadas",
+    "evaluated": 3,
+    "porRegra": {
+      "mass-user-delete": {
+        "simulado": {
+          "matched": 0,
+          "notified": 0,
+          "suppressed": 0
+        },
+        "motor": {
+          "findings": 0
+        },
+        "estadoMotor": [
+          {
+            "count": 2,
+            "fired": false,
+            "windowStart": "2026-09-16T12:00:00.000Z"
+          }
+        ]
+      },
+      "mass-role-revoke": {
+        "simulado": {
+          "matched": 1,
+          "notified": 1,
+          "suppressed": 0
+        },
+        "motor": {
+          "findings": 0
+        },
+        "estadoMotor": [
+          {
+            "count": 1,
+            "fired": false,
+            "windowStart": "2026-09-16T12:00:00.000Z"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "nome": "D-fired-compartilhado",
+    "evaluated": 6,
+    "porRegra": {
+      "mass-user-delete": {
+        "simulado": {
+          "matched": 1,
+          "notified": 1,
+          "suppressed": 0
+        },
+        "motor": {
+          "findings": 1
+        },
+        "estadoMotor": [
+          {
+            "count": 3,
+            "fired": true,
+            "windowStart": "2026-09-16T12:00:00.000Z"
+          }
+        ]
+      },
+      "mass-role-revoke": {
+        "simulado": {
+          "matched": 0,
+          "notified": 0,
+          "suppressed": 0
+        },
+        "motor": {
+          "findings": 1
+        },
+        "estadoMotor": [
+          {
+            "count": 3,
+            "fired": true,
+            "windowStart": "2026-09-16T12:00:00.000Z"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "nome": "E-fired-compartilhado-fmw",
+    "evaluated": 6,
+    "porRegra": {
+      "mass-user-delete": {
+        "simulado": {
+          "matched": 1,
+          "notified": 1,
+          "suppressed": 0
+        },
+        "motor": {
+          "findings": 1
+        },
+        "estadoMotor": [
+          {
+            "count": 3,
+            "fired": true,
+            "windowStart": "2026-09-16T12:00:00.000Z"
+          }
+        ]
+      },
+      "mass-role-revoke": {
+        "simulado": {
+          "matched": 0,
+          "notified": 0,
+          "suppressed": 0
+        },
+        "motor": {
+          "findings": 1
+        },
+        "estadoMotor": [
+          {
+            "count": 3,
+            "fired": true,
+            "windowStart": "2026-09-16T12:00:00.000Z"
+          }
+        ]
+      }
+    }
+  }
+]

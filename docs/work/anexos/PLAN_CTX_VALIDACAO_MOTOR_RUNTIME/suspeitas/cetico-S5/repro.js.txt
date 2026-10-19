@@ -1,0 +1,32 @@
+'use strict';
+const net = require('net');
+const REPO = 'C:/Users/Vinicius/OneDrive - MAV Soluções/Projetos GIT - MAV/mav-context-engine';
+const { sendMail } = require(REPO + '/node_modules/@sap-cloud-sdk/mail-client');
+
+// servidor que aceita a conexao TCP e NUNCA manda greeting (socket pendurado)
+const sockets = [];
+const srv = net.createServer((s) => { sockets.push(s); });
+srv.listen(0, '127.0.0.1', async () => {
+  const port = srv.address().port;
+  const dest = {
+    type: 'MAIL',
+    originalProperties: {
+      'mail.smtp.host': '127.0.0.1', 'mail.smtp.port': String(port),
+      'mail.user': 'u', 'mail.password': 'p',
+    },
+  };
+  const mail = [{ from: 'a@b.c', to: 'x@y.z', subject: 's', text: 't' }];
+  async function run(label, opts) {
+    const t0 = Date.now();
+    try {
+      const r = await sendMail(dest, mail, opts);
+      console.log(label, 'resolveu em', Date.now() - t0, 'ms', JSON.stringify(r));
+    } catch (e) {
+      console.log(label, 'rejeitou em', Date.now() - t0, 'ms', e.message);
+    }
+  }
+  await run('A sdkOptions.timeout=1000 (como mail-channel.js:144):', { sdkOptions: { timeout: 1000 } });
+  await run('B greetingTimeout=1000 (opcao que o nodemailer le):', { greetingTimeout: 1000, connectionTimeout: 1000, socketTimeout: 1000 });
+  sockets.forEach((s) => s.destroy());
+  srv.close();
+});

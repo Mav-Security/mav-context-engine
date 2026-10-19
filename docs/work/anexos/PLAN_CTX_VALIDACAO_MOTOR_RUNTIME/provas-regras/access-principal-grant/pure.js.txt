@@ -1,0 +1,90 @@
+'use strict';
+// Prova pura: normalize real do AUDITLOG + compile/explain reais, definicao lida do pack JSON.
+const path = require('node:path');
+const R = 'C:/Users/Vinicius/OneDrive - MAV Soluções/Projetos GIT - MAV/mav-context-engine';
+const { normalize } = require(path.join(R, 'srv/connectors/normalize.js'));
+const { compile, explain } = require(path.join(R, 'srv/lib/rule-evaluator.js'));
+const ruleAttributes = require(path.join(R, 'srv/lib/rule-attributes.js'));
+const identity = require(path.join(R, 'srv/packs/btp-auditlog-identity.v1.json'));
+const corpusPack = require(path.join(R, 'srv/packs/btp-auditlog-corpus.v1.json'));
+const { casos } = require(path.join(R, 'test/fixtures/auditlog-payloads-referencia.json'));
+
+const vocab = ruleAttributes.catalogFields().map((f) => f.key);
+const rule = identity.rules.find((r) => r.ruleKey === 'access-principal-grant');
+const homon = corpusPack.rules.find((r) => r.ruleKey === 'access-principal-grant');
+console.log('regra identity:', JSON.stringify({ criticality: rule.criticality, cooldownMinutes: rule.cooldownMinutes, notify: rule.notify, def: rule.definition }));
+console.log('homonima corpus mesma definicao?', JSON.stringify(homon.definition) === JSON.stringify(rule.definition),
+  'crit/cool/notify corpus:', homon.criticality, homon.cooldownMinutes, homon.notify);
+const pred = compile(rule.definition, { knownKeys: vocab });
+
+const pos = casos.find((c) => c.ruleKey === 'access-principal-grant' && c.casa === true);
+const neg = casos.find((c) => c.ruleKey === 'access-principal-grant' && c.casa === false);
+const clone = (o) => JSON.parse(JSON.stringify(o));
+const norm = (raw) => normalize('AUDITLOG', raw);
+
+function caso(id, raw) {
+  const ev = norm(raw);
+  const n = JSON.parse(ev.normalized);
+  const ok = pred.test(n);
+  const ex = explain(rule.definition, n, { knownKeys: vocab });
+  const recusas = (ex.nodes || []).filter((x) => x.result === false && x.field).map((x) => `${x.field} ${x.op} ${JSON.stringify(x.value)} (visto ${JSON.stringify(x.actual ?? x.observed ?? n[x.field])})`);
+  console.log(`\n[${id}] casa=${ok} eventType=${ev.eventType} actorId=${ev.actorId} nativeEventId='${ev.nativeEventId}'`);
+  console.log('  normalized:', ev.normalized);
+  if (!ok) console.log('  folhas que recusam:', recusas.join(' | ') || JSON.stringify(ex).slice(0, 400));
+  return { ok, n };
+}
+
+console.log('\n=== AL-PG-P1 (positivo da fixture, origem:', pos.origem, ')');
+const P1 = caso('P1-fixture', pos.raw);
+
+console.log('\n=== Variante formato do Retrieval API (message string JSON, message_uuid, campos do registro real da probe) ===');
+const realLike = {
+  message_uuid: 'mce-teste-u1', time: '2026-10-18T12:00:00.000Z', tenant: 'tenant-uuid', org_id: 'org-uuid', space_id: '',
+  app_or_service_id: 'xsuaa', als_service_id: 'auditlog', format_version: '2.2',
+  user: 'user/sap.default/operador@mavhub.com', category: 'audit.configuration',
+  message: JSON.stringify({ object: { type: 'xs_rolecollection2user', id: { crudType: 'CREATE', user_id: 'mce.teste.u1@example.com', rolecollection_name: 'MCE_TESTE_RC' } }, success: true }),
+};
+caso('P1-formato-real', realLike);
+
+console.log('\n=== Sensibilidade ao formato do ATOR (isSystemUser deriva de raw.user via contaTecnica) ===');
+for (const u of ['user/sap.default/operador@mavhub.com', 'operador@mavhub.com', 'sb-clone-xyz!b123', 'client/cockpit',
+  '10767dad-6be5-4a9b-a9b7-4c4bf4cd5778', 'admin', '', undefined]) {
+  const r = clone(realLike); if (u === undefined) delete r.user; else r.user = u;
+  const n = JSON.parse(norm(r).normalized);
+  console.log(`  user=${JSON.stringify(u)} -> isSystemUser=${n.isSystemUser} casa=${pred.test(n)}`);
+}
+
+console.log('\n=== crudType so em attributes[operation] (sem object.id.crudType) ===');
+{ const r = clone(realLike); const m = JSON.parse(r.message); delete m.object.id.crudType; m.attributes = [{ name: 'operation', old: '', new: 'CREATE' }]; r.message = JSON.stringify(m); caso('P1-crud-em-attributes', r); }
+console.log('\n=== crudType minusculo no CRU (normalize faz toUpperCase) ===');
+{ const r = clone(realLike); const m = JSON.parse(r.message); m.object.id.crudType = 'create'; r.message = JSON.stringify(m); caso('P1-crud-minusculo-no-cru', r); }
+
+console.log('\n=== AL-PG-C1: 3 atribuicoes (u1,u2,u3) — avaliacao pura (cooldown so na prova integrada) ===');
+for (const u of ['u1', 'u2', 'u3']) { const r = clone(realLike); r.message_uuid = `mce-${u}`; const m = JSON.parse(r.message); m.object.id.user_id = `mce.teste.${u}@example.com`; r.message = JSON.stringify(m); const n = JSON.parse(norm(r).normalized); console.log(`  ${u} casa=${pred.test(n)}`); }
+
+console.log('\n=== AL-PG-N1: Unassign (crudType DELETE) ===');
+{ const r = clone(realLike); const m = JSON.parse(r.message); m.object.id.crudType = 'DELETE'; r.message = JSON.stringify(m); caso('N1-unassign', r); }
+console.log('\n=== negativo da fixture (', neg.origem.slice(0, 60), ') ===');
+caso('N-fixture-xs_rolecollection', neg.raw);
+
+console.log('\n=== AL-PG-X1: mutacoes de 1 campo sobre o NORMALIZED real (como dryRunRule recebe) ===');
+const mut = {
+  'isSystemUser=true': (n) => { n.isSystemUser = 'true'; },
+  "crudType='create'": (n) => { n.crudType = 'create'; },
+  "objectTypeNorm='xsrolecollections'": (n) => { n.objectTypeNorm = 'xsrolecollections'; },
+  'sem crudType': (n) => { delete n.crudType; },
+};
+console.log(`  original casa=${pred.test(P1.n)}`);
+for (const [k, f] of Object.entries(mut)) {
+  const n = clone(P1.n); f(n);
+  const ex = explain(rule.definition, n, { knownKeys: vocab });
+  console.log(`  ${k}: casa=${pred.test(n)} explain.result=${ex.result} nodes=${JSON.stringify(ex.nodes).slice(0, 600)}`);
+}
+
+console.log('\n=== Co-disparo: outras regras do pack identity que casam o P1 formato-real ===');
+const nReal = JSON.parse(norm(realLike).normalized);
+for (const r of identity.rules) {
+  if (r.connectorType && r.connectorType !== 'AUDITLOG') continue;
+  let p; try { p = compile(r.definition, { knownKeys: vocab }); } catch (e) { console.log('  compile falhou', r.ruleKey, e.message); continue; }
+  if (p.test(nReal)) console.log(`  casa: ${r.ruleKey} (${r.criticality}, kind=${p.kind ?? 'tree'})`);
+}

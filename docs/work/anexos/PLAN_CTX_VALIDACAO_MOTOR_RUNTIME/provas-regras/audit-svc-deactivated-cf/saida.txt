@@ -1,0 +1,53 @@
+[adapters] - [adapters] composição: AUDITLOG, S4_EVENTS, CF_EVENTS (contrato 1)
+== regra (pack) ==
+{"ruleKey":"audit-svc-deactivated-cf","criticality":"CRITICAL","cooldown":15,"notify":true,"baselineProtected":true,"suppressionKeyFields":null}
+posicao no arquivo compliance: 7 / mass-cf-cleanup no arquivo platform: 1
+
+== casos da fixture ==
+casa(fixture)=true medido=true :: cópia adaptada de um registro real de exclusão de instância de serviço
+casa(fixture)=false medido=false :: registro real do corpus, positivo de PLAT_ENV_CREATE/CF_EVENTS/base — 
+
+registro REAL de delete (mass-cf-cleanup fixture:990): {"eventType":"cf.service_instance.delete","category":"cf.audit","cfEventType":"audit.service_instance.delete","actorId":"vinicius.asada@mavhub.com","actorGuid":"2509d0f6-ce9b-4de2-8fb2-b3150acdcfea","actorType":"user","actorName":"vinicius.asada@mavhub.com","targetGuid":"595e3cdf-454f-4eed-913a-9be1e7edd4a6","targetType":"service_instance","targetName":"teste_cf","spaceGuid":"1d12c636-1f98-492c-8162-3a2fb06d9c1e","orgGuid":"20688f6b-a85a-459c-9dcb-c384c169df13","isSystemUser":"false"}
+audit-svc casa o REAL (teste_cf)? false
+
+== cenarios ==
+CF-AS-P1: esperado=true medido=true OK | cfEventType=audit.service_instance.delete eventType=cf.service_instance.delete category=cf.audit targetType=service_instance targetName=mce-teste-AuditLog spaceGuid=SPACE-mce-teste-motor isSystemUser=false | mass-cf-cleanup material=true
+CF-AS-N1 (audit--log): esperado=false medido=false OK | cfEventType=audit.service_instance.delete eventType=cf.service_instance.delete category=cf.audit targetType=service_instance targetName=mce-teste-audit--log spaceGuid=SPACE-mce-teste-motor isSystemUser=false | mass-cf-cleanup material=true
+extra: mce-teste-audit_log: esperado=true medido=true OK | cfEventType=audit.service_instance.delete eventType=cf.service_instance.delete category=cf.audit targetType=service_instance targetName=mce-teste-audit_log spaceGuid=SPACE-mce-teste-motor isSystemUser=false | mass-cf-cleanup material=true
+extra: mce-teste-auditlog: esperado=true medido=true OK | cfEventType=audit.service_instance.delete eventType=cf.service_instance.delete category=cf.audit targetType=service_instance targetName=mce-teste-auditlog spaceGuid=SPACE-mce-teste-motor isSystemUser=false | mass-cf-cleanup material=true
+extra: mav-ctx-auditlog (REAL, nunca tocar): esperado=true medido=true OK | cfEventType=audit.service_instance.delete eventType=cf.service_instance.delete category=cf.audit targetType=service_instance targetName=mav-ctx-auditlog spaceGuid=SPACE-mce-teste-motor isSystemUser=false | mass-cf-cleanup material=true
+extra: start_delete: esperado=false medido=false OK | cfEventType=audit.service_instance.start_delete eventType=cf.service_instance.start_delete category=cf.audit targetType=service_instance targetName=mce-teste-AuditLog spaceGuid=SPACE-mce-teste-motor isSystemUser=false | mass-cf-cleanup material=false
+extra: actor.type=system: esperado=false medido=false OK | cfEventType=audit.service_instance.delete eventType=cf.service_instance.delete category=cf.audit targetType=service_instance targetName=mce-teste-AuditLog spaceGuid=SPACE-mce-teste-motor isSystemUser=true | mass-cf-cleanup material=false
+extra: actor sb-xxx: esperado=false medido=false OK | cfEventType=audit.service_instance.delete eventType=cf.service_instance.delete category=cf.audit targetType=service_instance targetName=mce-teste-AuditLog spaceGuid=SPACE-mce-teste-motor isSystemUser=true | mass-cf-cleanup material=false
+extra: actor provisioned_user_operations: esperado=false medido=false OK | cfEventType=audit.service_instance.delete eventType=cf.service_instance.delete category=cf.audit targetType=service_instance targetName=mce-teste-AuditLog spaceGuid=SPACE-mce-teste-motor isSystemUser=true | mass-cf-cleanup material=false
+extra: sem target.name: esperado=false medido=false OK | cfEventType=audit.service_instance.delete eventType=cf.service_instance.delete category=cf.audit targetType=service_instance targetName=undefined spaceGuid=SPACE-mce-teste-motor isSystemUser=false | mass-cf-cleanup material=true
+
+normalizado P1 completo: {"eventType":"cf.service_instance.delete","category":"cf.audit","cfEventType":"audit.service_instance.delete","actorId":"vinicius.asada@mavhub.com","actorGuid":"2509d0f6-ce9b-4de2-8fb2-b3150acdcfea","actorType":"user","actorName":"vinicius.asada@mavhub.com","targetGuid":"595e3cdf-454f-4eed-913a-9be1e7edd4a6","targetType":"service_instance","targetName":"mce-teste-AuditLog","spaceGuid":"SPACE-mce-teste-motor","orgGuid":"20688f6b-a85a-459c-9dcb-c384c169df13","isSystemUser":"false"}
+explain N1: {"kind":"event","result":false,"nodes":[{"path":"when.all[0]","nodeType":"leaf","field":"category","op":"eq","present":true,"result":true},{"path":"when.all[1]","nodeType":"leaf","field":"cfEventType","op":"eq","present":true,"result":true},{"path":"when.all[2]","nodeType":"leaf","field":"targetName","op":"regex","present":true,"result":false},{"path":"when.all[3]","nodeType":"leaf","field":"isSystemUser","op":"eq","present":true,"result":true},{"path":"when","nodeType":"all","result":false}]}
+
+== travessia (matrices.matchesOf) ==
+mesma matriz [mass(sort menor), audit], firstMatchWins=false: ["mass","audit"]
+mesma matriz [mass(sort menor), audit], firstMatchWins=true: ["mass"]
+matrizes separadas (compliance / platform), cada uma firstMatchWins=true: compliance=["audit"] platform=["mass"]
+
+== supressao ==
+assertKeyFields(["targetName"]) -> ["targetName"]
+assertKeyFields(["targetNome"]) recusou: unknown
+create intermediario casa audit-svc? false / material mass? false
+politica efetiva c/ override: {"criticality":"MEDIUM","criticalitySource":"default","notify":true,"notifySource":"rule","cooldownMinutes":15,"cooldownMinutesSource":"rule","suppressionKeyFields":["targetName"],"suppressionKeyFieldsSource":"override"}
+politica efetiva legado:      {"criticality":"MEDIUM","criticalitySource":"default","notify":true,"notifySource":"rule","cooldownMinutes":15,"cooldownMinutesSource":"rule","suppressionKeyFields":[],"suppressionKeyFieldsSource":"default"}
+S1 mesma execucao, override targetName: ["mce-teste-AuditLog-1:NEW","mce-teste-AuditLog-2:NEW","mce-teste-AuditLog-1:SUPPRESSED"]
+S1 mesma execucao, legado:              ["mce-teste-AuditLog-1:NEW","mce-teste-AuditLog-2:SUPPRESSED","mce-teste-AuditLog-1:SUPPRESSED"]
+S1 ordem invertida, override:           ["mce-teste-AuditLog-1:NEW","mce-teste-AuditLog-2:NEW","mce-teste-AuditLog-1:SUPPRESSED"]
+S1 execucoes separadas 10 min (override): ["mce-teste-AuditLog-1:NEW","mce-teste-AuditLog-2:NEW","mce-teste-AuditLog-1:SUPPRESSED"]
+S1 execucoes separadas 16 min (override): ["mce-teste-AuditLog-1:NEW","mce-teste-AuditLog-2:NEW","mce-teste-AuditLog-1:NEW"]
+P1 legado e S1 legado 5 min depois:      ["mce-teste-AuditLog:NEW","mce-teste-AuditLog-1:SUPPRESSED","mce-teste-AuditLog-2:SUPPRESSED","mce-teste-AuditLog-1:SUPPRESSED"]
+P1 legado e S1 override 5 min depois:    ["mce-teste-AuditLog:NEW","mce-teste-AuditLog-1:NEW","mce-teste-AuditLog-2:NEW","mce-teste-AuditLog-1:SUPPRESSED"]
+hash targetName AuditLog-1 ev1 == ev3? true
+
+== mass-cf-cleanup (B3) ==
+aggregate: {"window":"30m","groupBy":["actorGuid"],"metric":"count","threshold":{"op":"gte","value":5}}
+grupos distintos em B3: 1 ; contagem=3 ; cruza gte 5? false ; cruza com 5? true
+actorGuid ausente vira grupo: undefined hash=e3b0c44298fc
+
+effectiveConnectorType audit-svc: CF_EVENTS

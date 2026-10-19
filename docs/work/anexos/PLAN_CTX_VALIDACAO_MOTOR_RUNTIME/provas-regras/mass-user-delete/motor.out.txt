@@ -1,0 +1,16 @@
+[adapters] - [adapters] composição: AUDITLOG, S4_EVENTS, CF_EVENTS (contrato 1)
+install identity: matrixId=d58b46b1-2d03-4a60-8730-c83c064021fd rulesCreated=20
+matriz: active=false firstMatchWins=false connectorType=null
+regras: ["btp-auditlog-identity/mass-user-delete","btp-auditlog-identity/user-deleted"]
+sortOrder mass=1 user-deleted=12
+M1 stats={"scanned":6,"matched":2,"suppressed":5,"matrices":1,"rules":13,"skippedByType":7,"aggregateFires":1}
+M1 findings={"unit:NEW:MEDIUM":1,"unit:SUPPRESSED:MEDIUM":5,"mass:NEW:MEDIUM":1} | mass.event_ID em B2? true em B1? false
+M1 evento-gatilho occurredAt=2026-10-20T14:06:30.000Z
+M2 (L1 isolado) findings={"unit:NEW:MEDIUM":1,"unit:SUPPRESSED:MEDIUM":1}
+M3 acumulação: após 2=0 após 3=1 (gatilho=3º? true) após 4=1
+M3 AggregateStates=[{"windowStart":"2026-10-20T14:05:00.000Z","count":4,"fired":true}]
+M4 fronteira findings={"unit:NEW:MEDIUM":1,"unit:SUPPRESSED:MEDIUM":2}
+M5 atores distintos findings={"unit:NEW:MEDIUM":1,"unit:SUPPRESSED:MEDIUM":2}
+M6 type=users findings={"unit:NEW:MEDIUM":1,"unit:SUPPRESSED:MEDIUM":2}
+M7 2 rajadas em 10 min findings={"unit:NEW:MEDIUM":1,"unit:SUPPRESSED:MEDIUM":5,"mass:NEW:MEDIUM":1,"mass:SUPPRESSED:MEDIUM":1}
+M8 matriz inativa findings={}

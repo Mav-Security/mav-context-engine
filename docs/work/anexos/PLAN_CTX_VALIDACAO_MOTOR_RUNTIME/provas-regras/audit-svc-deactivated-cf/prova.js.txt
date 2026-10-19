@@ -1,0 +1,148 @@
+'use strict';
+// Prova local de audit-svc-deactivated-cf com os modulos REAIS do repo.
+const path = require('node:path');
+const fs = require('node:fs');
+const REPO = 'C:/Users/Vinicius/OneDrive - MAV Soluções/Projetos GIT - MAV/mav-context-engine';
+const R = (p) => require(path.join(REPO, p));
+
+const { normalize } = R('srv/connectors/normalize.js');
+const { compile, explain } = R('srv/lib/rule-evaluator.js');
+const ruleAttributes = R('srv/lib/rule-attributes.js');
+const matrices = R('srv/lib/matrices.js');
+const supp = R('srv/lib/suppression.js');
+const agg = R('srv/lib/aggregate-matcher.js');
+const packs = R('srv/lib/content-packs.js');
+
+const vocab = ruleAttributes.catalogFields().map((f) => f.key);
+const compl = JSON.parse(fs.readFileSync(path.join(REPO, 'srv/packs/btp-auditlog-compliance.v1.json'), 'utf8'));
+const plat = JSON.parse(fs.readFileSync(path.join(REPO, 'srv/packs/btp-auditlog-platform.v1.json'), 'utf8'));
+const regra = compl.rules.find((r) => r.ruleKey === 'audit-svc-deactivated-cf');
+const mass = plat.rules.find((r) => r.ruleKey === 'mass-cf-cleanup');
+const { casos } = JSON.parse(fs.readFileSync(path.join(REPO, 'test/fixtures/auditlog-payloads-referencia.json'), 'utf8'));
+
+const pred = compile(regra.definition, { knownKeys: vocab });
+const predMass = compile(mass.definition, { knownKeys: vocab });
+const norm = (raw) => JSON.parse(normalize('CF_EVENTS', raw).normalized);
+const out = (s) => console.log(s);
+
+out('== regra (pack) ==');
+out(JSON.stringify({ ruleKey: regra.ruleKey, criticality: regra.criticality, cooldown: regra.cooldownMinutes, notify: regra.notify, baselineProtected: compl.baselineProtected, suppressionKeyFields: regra.suppressionKeyFields ?? null }));
+out('posicao no arquivo compliance: ' + compl.rules.indexOf(regra) + ' / mass-cf-cleanup no arquivo platform: ' + plat.rules.indexOf(mass));
+
+// 1. casos da fixture
+out('\n== casos da fixture ==');
+for (const c of casos.filter((x) => x.ruleKey === 'audit-svc-deactivated-cf')) {
+  const n = norm(c.raw);
+  out(`casa(fixture)=${c.casa} medido=${pred.test(n)} :: ${c.origem.slice(0, 70)}`);
+}
+const realDelete = casos.find((c) => c.ruleKey === 'mass-cf-cleanup' && c.casa && c.raw?.type === 'audit.service_instance.delete');
+out('\nregistro REAL de delete (mass-cf-cleanup fixture:990): ' + JSON.stringify(norm(realDelete.raw)));
+out('audit-svc casa o REAL (teste_cf)? ' + pred.test(norm(realDelete.raw)));
+
+// Base: o registro real com 1 diferenca (o nome), e o space do teste.
+const base = (over = {}) => {
+  const raw = structuredClone(realDelete.raw);
+  raw.space = { guid: 'SPACE-mce-teste-motor' };
+  Object.assign(raw, over);
+  return raw;
+};
+const comNome = (nome, extra = {}) => { const r = base(extra); r.target = { ...r.target, name: nome }; return r; };
+
+out('\n== cenarios ==');
+const cen = [
+  ['CF-AS-P1', comNome('mce-teste-AuditLog'), true],
+  ['CF-AS-N1 (audit--log)', comNome('mce-teste-audit--log'), false],
+  ['extra: mce-teste-audit_log', comNome('mce-teste-audit_log'), true],
+  ['extra: mce-teste-auditlog', comNome('mce-teste-auditlog'), true],
+  ['extra: mav-ctx-auditlog (REAL, nunca tocar)', comNome('mav-ctx-auditlog'), true],
+  ['extra: start_delete', (() => { const r = comNome('mce-teste-AuditLog'); r.type = 'audit.service_instance.start_delete'; return r; })(), false],
+  ['extra: actor.type=system', (() => { const r = comNome('mce-teste-AuditLog'); r.actor = { ...r.actor, type: 'system' }; return r; })(), false],
+  ['extra: actor sb-xxx', (() => { const r = comNome('mce-teste-AuditLog'); r.actor = { ...r.actor, name: 'sb-clone-xyz!b1|x' }; return r; })(), false],
+  ['extra: actor provisioned_user_operations', (() => { const r = comNome('mce-teste-AuditLog'); r.actor = { ...r.actor, name: 'provisioned_user_operations-abc@uaa.x' }; return r; })(), false],
+  ['extra: sem target.name', (() => { const r = comNome('x'); delete r.target.name; return r; })(), false],
+];
+for (const [id, raw, esp] of cen) {
+  const n = norm(raw);
+  const m = pred.test(n);
+  out(`${id}: esperado=${esp} medido=${m} ${m === esp ? 'OK' : 'DIVERGE'} | cfEventType=${n.cfEventType} eventType=${n.eventType} category=${n.category} targetType=${n.targetType} targetName=${n.targetName} spaceGuid=${n.spaceGuid} isSystemUser=${n.isSystemUser} | mass-cf-cleanup material=${predMass.test(n)}`);
+}
+const nP1 = norm(comNome('mce-teste-AuditLog'));
+out('\nnormalizado P1 completo: ' + JSON.stringify(nP1));
+try {
+  const ex = explain(regra.definition, norm(comNome('mce-teste-audit--log')), { knownKeys: vocab });
+  out('explain N1: ' + JSON.stringify(ex).slice(0, 900));
+} catch (e) { out('explain falhou: ' + e.message); }
+
+// 2. travessia por matriz (matchesOf real) — mesma matriz e matrizes separadas
+out('\n== travessia (matrices.matchesOf) ==');
+const eMass = { rule_ID: 'mass', predicate: predMass };
+const eAudit = { rule_ID: 'audit', predicate: pred };
+for (const fmw of [false, true]) {
+  const hits = matrices.matchesOf([eMass, eAudit], fmw, nP1).map((e) => e.rule_ID);
+  out(`mesma matriz [mass(sort menor), audit], firstMatchWins=${fmw}: ${JSON.stringify(hits)}`);
+}
+out('matrizes separadas (compliance / platform), cada uma firstMatchWins=true: compliance=' +
+  JSON.stringify(matrices.matchesOf([eAudit], true, nP1).map((e) => e.rule_ID)) + ' platform=' +
+  JSON.stringify(matrices.matchesOf([eMass], true, nP1).map((e) => e.rule_ID)));
+
+// 3. supressao: validacao da chave + replay com o livro real e a mesma decisao do classificador
+out('\n== supressao ==');
+try { out('assertKeyFields(["targetName"]) -> ' + JSON.stringify(supp.assertKeyFields('["targetName"]', vocab))); } catch (e) { out('assertKeyFields recusou: ' + e.reason); }
+try { supp.assertKeyFields('["targetNome"]', vocab); out('chave desconhecida ACEITA (defeito)'); } catch (e) { out('assertKeyFields(["targetNome"]) recusou: ' + e.reason); }
+const seq = [
+  comNome('mce-teste-AuditLog-1', { guid: 'ev1' }),
+  comNome('mce-teste-AuditLog-2', { guid: 'ev2' }),
+  comNome('mce-teste-AuditLog-1', { guid: 'ev3' }),
+];
+seq[0].target.guid = 'g-1a'; seq[1].target.guid = 'g-2'; seq[2].target.guid = 'g-1b';
+// o create no meio: confirma que nao casa
+const criar = comNome('mce-teste-AuditLog-1'); criar.type = 'audit.service_instance.create';
+out('create intermediario casa audit-svc? ' + pred.test(norm(criar)) + ' / material mass? ' + predMass.test(norm(criar)));
+
+function replay(entryPolicy, eventos, nowMs, ledger = new supp.SuppressionLedger()) {
+  // espelha classifier.js:1082-1134 (chave efetiva, isSuppressed(now), arm so em NEW notificavel)
+  const res = [];
+  for (const raw of eventos) {
+    const n = norm(raw);
+    for (const entry of matrices.matchesOf([{ ...entryPolicy, predicate: pred, rule_ID: 'audit' }], false, n)) {
+      const fields = matrices.effectiveSuppressionKeyFields(entry);
+      const h = fields.length ? supp.attributeHashOf(n, fields) : '';
+      const k = supp.ledgerKey('mx', entry.rule_ID, h);
+      const s = ledger.isSuppressed(k, nowMs);
+      res.push(`${n.targetName}:${s ? 'SUPPRESSED' : 'NEW'}`);
+      if (!s && matrices.effectiveNotify(entry)) ledger.arm(k, nowMs, matrices.effectiveCooldownMinutes(entry));
+    }
+  }
+  return { res, ledger };
+}
+const entryBase = { cooldownMinutes: regra.cooldownMinutes, notify: regra.notify, suppressionKeyFields: regra.suppressionKeyFields ?? null };
+const comOverride = { ...entryBase, suppressionKeyFieldsOverride: supp.parseKeyFields('["targetName"]') };
+out('politica efetiva c/ override: ' + JSON.stringify(matrices.effectivePolicy(comOverride)));
+out('politica efetiva legado:      ' + JSON.stringify(matrices.effectivePolicy(entryBase)));
+const t0 = Date.parse('2026-10-20T12:00:00Z');
+out('S1 mesma execucao, override targetName: ' + JSON.stringify(replay(comOverride, seq, t0).res));
+out('S1 mesma execucao, legado:              ' + JSON.stringify(replay(entryBase, seq, t0).res));
+// ordem invertida (SELECT de pendentes sem ORDER BY)
+out('S1 ordem invertida, override:           ' + JSON.stringify(replay(comOverride, [...seq].reverse(), t0).res));
+// execucoes separadas
+let r1 = replay(comOverride, seq.slice(0, 2), t0);
+out('S1 execucoes separadas 10 min (override): ' + JSON.stringify([...r1.res, ...replay(comOverride, seq.slice(2), t0 + 10 * 60000, r1.ledger).res]));
+r1 = replay(comOverride, seq.slice(0, 2), t0);
+out('S1 execucoes separadas 16 min (override): ' + JSON.stringify([...r1.res, ...replay(comOverride, seq.slice(2), t0 + 16 * 60000, r1.ledger).res]));
+// P1 arma a chave LEGADA; S1 sem override publicado dentro de 15 min sai tudo SUPPRESSED
+const p1 = replay(entryBase, [comNome('mce-teste-AuditLog')], t0);
+out('P1 legado e S1 legado 5 min depois:      ' + JSON.stringify([...p1.res, ...replay(entryBase, seq, t0 + 5 * 60000, p1.ledger).res]));
+const p1b = replay(entryBase, [comNome('mce-teste-AuditLog')], t0);
+out('P1 legado e S1 override 5 min depois:    ' + JSON.stringify([...p1b.res, ...replay(comOverride, seq, t0 + 5 * 60000, p1b.ledger).res]));
+// N1 antes de P1 na mesma janela nao arma nada
+out('hash targetName AuditLog-1 ev1 == ev3? ' + (supp.attributeHashOf(norm(seq[0]), ['targetName']) === supp.attributeHashOf(norm(seq[2]), ['targetName'])));
+
+// 4. mass-cf-cleanup em B3 (3 materiais, limiar gte 5, groupBy actorGuid)
+out('\n== mass-cf-cleanup (B3) ==');
+const a = mass.definition.aggregate;
+out('aggregate: ' + JSON.stringify(a));
+const grupos = new Set(seq.map((r) => agg.chaveDoGrupo(norm(r), a.groupBy)));
+out('grupos distintos em B3: ' + grupos.size + ' ; contagem=3 ; cruza gte 5? ' + agg.cruzaThreshold(3, a.threshold) + ' ; cruza com 5? ' + agg.cruzaThreshold(5, a.threshold));
+const semGuid = comNome('mce-teste-AuditLog'); delete semGuid.actor.guid;
+out('actorGuid ausente vira grupo: ' + JSON.stringify(norm(semGuid).actorGuid) + ' hash=' + agg.chaveDoGrupo(norm(semGuid), a.groupBy).slice(0, 12));
+out('\neffectiveConnectorType audit-svc: ' + packs.effectiveConnectorType(regra, compl));

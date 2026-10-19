@@ -1,0 +1,108 @@
+'use strict';
+// Prova integrada: cds.test em memoria (sqlite), install real do pack identity,
+// matriz dedicada USER, classifyPending real com relogio injetado.
+const path = require('node:path');
+const fs = require('node:fs');
+const R = 'C:/Users/Vinicius/OneDrive - MAV Soluções/Projetos GIT - MAV/mav-context-engine';
+const OUT = path.join(__dirname, 'integ.out.json');
+const log = [];
+const say = (...a) => { const s = a.map((x) => (typeof x === 'string' ? x : JSON.stringify(x))).join(' '); log.push(s); console.log(s); };
+
+(async () => {
+  const cds = require(path.join(R, 'node_modules/@sap/cds'));
+  const { normalize } = require(path.join(R, 'srv/connectors/normalize.js'));
+  try {
+    await Promise.race([cds.test(R), new Promise((_, rej) => setTimeout(() => rej(new Error('boot timeout')), 120000))]);
+  } catch (e) { say('BOOT FALHOU', e.stack || e.message); fs.writeFileSync(OUT, JSON.stringify(log, null, 1)); process.exit(1); }
+  const { classifyPending } = require(path.join(R, 'srv/lib/classifier.js'));
+  const { publishMatrixVersion } = require(path.join(R, 'srv/lib/pack-sync.js'));
+  const digest = require(path.join(R, 'srv/lib/notify/digest.js'));
+  const srv = await cds.connect.to('MainService');
+  const db = await cds.connect.to('db');
+  const { SELECT, INSERT, UPDATE } = cds.ql;
+  const as = (fn) => srv.tx({ user: new cds.User.Privileged() }, fn);
+  const call = (action, data) => as((tx) => tx.send(action, data));
+  const silent = { info() {}, warn: (m) => say('WARN', m), error: (m) => say('ERR', m), debug() {} };
+  const RM = 'mav.context.RuleMatrices', MR = 'mav.context.MatrixRules', MV = 'mav.context.MatrixVersions';
+  const EV = 'mav.context.Events', F = 'mav.context.Findings', RU = 'mav.context.Rules';
+
+  // 1. install real do pack
+  const inst = await call('installContentPack', { packId: 'btp-auditlog-identity' });
+  say('install:', { rulesCreated: inst.rulesCreated, matrixId: inst.matrixId });
+  const managed = await db.run(SELECT.one.from(RM).columns('active', 'publishedVersion').where({ ID: inst.matrixId }));
+  say('matriz gerenciada identity:', managed);
+  const rule = await db.run(SELECT.one.from(RU).columns('ID', 'ruleKey', 'pack_packId', 'criticality', 'cooldownMinutes', 'notify', 'currentVersionNo', 'enabled')
+    .where({ ruleKey: 'access-principal-grant', pack_packId: 'btp-auditlog-identity' }));
+  say('regra:', rule);
+
+  // 2. matriz dedicada USER com 1 vinculo
+  const mx = cds.utils.uuid();
+  await db.run(INSERT.into(RM).entries({ ID: mx, name: 'MCE_TESTE_MOTOR', active: false, status: 'draft', firstMatchWins: false, origin: 'USER', baselineProtected: false, notificationChannel: 'SMTP_CENTRAL' }));
+  await db.run(INSERT.into(MR).entries({ matrix_ID: mx, rule_ID: rule.ID, enabled: true, sortOrder: 0 }));
+  await publishMatrixVersion(db, cds, mx, { publishedBy: 'prova', comment: null, now: new Date().toISOString() });
+  try { await call('setMatrixActive', { matrix: mx, active: true }); say('setMatrixActive OK'); }
+  catch (e) { say('setMatrixActive recusou:', e.message, '— ativando por UPDATE'); await db.run(UPDATE(RM).set({ active: true }).where({ ID: mx })); }
+  const snap = await db.run(SELECT.one.from(MV).columns('version', 'snapshotRules').where({ matrix_ID: mx }));
+  const entry = JSON.parse(snap.snapshotRules)[0];
+  say('snapshot entry:', { version: snap.version, ruleKey: entry.ruleKey, versionNo: entry.versionNo, criticality: entry.criticality, cooldownMinutes: entry.cooldownMinutes, notify: entry.notify, connectorType: entry.connectorType });
+
+  // 3. fonte
+  await as((tx) => tx.run(INSERT.into(srv.entities.Sources).entries({ destinationName: 'Central_Audit_Log_Service', scanEveryMinutes: 15 })));
+  const src = (await as((tx) => tx.run(SELECT.one.from(srv.entities.Sources).where({ destinationName: 'Central_Audit_Log_Service' })))).ID;
+
+  const raw = (id, crud, target, time) => ({
+    message_uuid: id, time, tenant: 'tenant-uuid', org_id: 'org-uuid', space_id: '', app_or_service_id: 'xsuaa', als_service_id: 'auditlog', format_version: '2.2',
+    user: 'user/sap.default/operador@mavhub.com', category: 'audit.configuration',
+    message: JSON.stringify({ object: { type: 'xs_rolecollection2user', id: { crudType: crud, user_id: target, rolecollection_name: 'MCE_TESTE_RC' } }, success: true }),
+  });
+  const ids = {};
+  async function semear(tag, crud, target, time) {
+    const ev = normalize('AUDITLOG', raw(`mce-${tag}`, crud, target, time));
+    const ID = cds.utils.uuid(); ids[tag] = ID;
+    await db.run(INSERT.into(EV).entries({ ID, source_ID: src, nativeEventId: ev.nativeEventId, payloadHash: ev.payloadHash, occurredAt: ev.occurredAt, actorId: ev.actorId, normalized: ev.normalized }));
+  }
+  const tag = (id) => Object.keys(ids).find((k) => ids[k] === id);
+  const achados = async () => (await db.run(SELECT.from(F).columns('event_ID', 'status', 'criticality', 'versionNo', 'detectedAt', 'matrix_ID').where({ rule_ID: rule.ID, matrix_ID: mx })))
+    .map((f) => ({ ev: tag(f.event_ID), status: f.status, crit: f.criticality, v: f.versionNo, at: f.detectedAt }));
+  const pend = async () => (await db.run(SELECT.from(EV).columns('ID', 'classifiedAt').where({ source_ID: src }))).map((e) => `${tag(e.ID)}:${e.classifiedAt ? 'classif' : 'PENDENTE'}`);
+  const T0 = Date.parse('2026-10-18T12:00:00.000Z');
+  const MIN = 60000;
+  const run = (ms, rot) => classifyPending(db, { cds, sourceId: src, tenant: 't1', connectorType: 'AUDITLOG', now: ms, logger: silent }).then((s) => say(`classify ${rot} @T0+${(ms - T0) / MIN}min stats:`, s));
+
+  // P1 + C1 + N1 no mesmo lote
+  await semear('u1', 'CREATE', 'mce.teste.u1@example.com', '2026-10-18T11:50:00.000Z');
+  await semear('u2', 'CREATE', 'mce.teste.u2@example.com', '2026-10-18T11:51:00.000Z');
+  await semear('u3', 'CREATE', 'mce.teste.u3@example.com', '2026-10-18T11:52:00.000Z');
+  await semear('u1del', 'DELETE', 'mce.teste.u1@example.com', '2026-10-18T11:53:00.000Z');
+  await run(T0, 'lote A1');
+  say('achados apos A1:', await achados());
+  say('eventos apos A1:', await pend());
+  const claim = await digest.claimableFindings(db, cds, 100, { matrixId: mx });
+  say('claimableFindings (candidatos do digest):', claim.length);
+  const claimEv = await db.run(SELECT.from(F).columns('event_ID', 'status').where({ ID: { in: claim.map((c) => c.ID) } }));
+  say('candidatos do digest por evento/status:', claimEv.map((c) => `${tag(c.event_ID)}:${c.status}`));
+
+  // D1: desliga o vinculo pelo SERVICE (handler real)
+  const mvAntes = (await db.run(SELECT.from(MV).where({ matrix_ID: mx }))).length;
+  const stAntes = await db.run(SELECT.one.from(RM).columns('status', 'publishedVersion').where({ ID: mx }));
+  await as((tx) => tx.run(UPDATE(srv.entities.MatrixRules).set({ enabled: false }).where({ matrix_ID: mx, rule_ID: rule.ID })));
+  const mvDepois = (await db.run(SELECT.from(MV).where({ matrix_ID: mx }))).length;
+  const stDepois = await db.run(SELECT.one.from(RM).columns('status', 'publishedVersion').where({ ID: mx }));
+  say('D1 PATCH enabled=false: MatrixVersions', mvAntes, '->', mvDepois, 'status', stAntes, '->', stDepois);
+  await semear('u4', 'CREATE', 'mce.teste.u4@example.com', '2026-10-18T12:04:00.000Z');
+  await run(T0 + 5 * MIN, 'D1 desligado');
+  say('achados apos u4 (desligado):', await achados());
+  say('eventos apos u4:', await pend());
+  await as((tx) => tx.run(UPDATE(srv.entities.MatrixRules).set({ enabled: true }).where({ matrix_ID: mx, rule_ID: rule.ID })));
+  await run(T0 + 6 * MIN, 'religado sem evento novo');
+  say('achados apos religar (u4 nao volta?):', await achados());
+  await semear('u4b', 'CREATE', 'mce.teste.u4b@example.com', '2026-10-18T12:09:00.000Z');
+  await run(T0 + 10 * MIN, 'u4b dentro do cooldown');
+  await semear('u5', 'CREATE', 'mce.teste.u5@example.com', '2026-10-18T12:30:00.000Z');
+  await run(T0 + 31 * MIN, 'u5 apos cooldown');
+  say('achados finais:', await achados());
+  const cd = await db.run(SELECT.from('mav.context.CooldownStates').columns('rule_ID', 'matrix_ID', 'suppressUntil'));
+  say('CooldownStates:', cd.map((c) => ({ ...c, rule_ID: c.rule_ID === rule.ID ? 'access-principal-grant' : c.rule_ID, matrix_ID: c.matrix_ID === mx ? 'dedicada' : c.matrix_ID })));
+  fs.writeFileSync(OUT, JSON.stringify(log, null, 1));
+  process.exit(0);
+})().catch((e) => { say('ERRO', e.stack || e.message); fs.writeFileSync(OUT, JSON.stringify(log, null, 1)); process.exit(1); });

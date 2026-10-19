@@ -1,0 +1,22 @@
+[
+ "install: {\"rulesCreated\":20,\"matrixId\":\"54d54c84-2967-4c41-bd76-feaba02f0e8b\"}",
+ "matriz gerenciada identity: {\"active\":false,\"publishedVersion\":1}",
+ "regra: {\"ID\":\"fb96d95d-84e4-4b8c-b37a-ad03a9e8bd6e\",\"ruleKey\":\"access-principal-grant\",\"pack_packId\":\"btp-auditlog-identity\",\"criticality\":\"HIGH\",\"cooldownMinutes\":30,\"notify\":true,\"currentVersionNo\":1,\"enabled\":true}",
+ "setMatrixActive OK",
+ "snapshot entry: {\"version\":1,\"ruleKey\":\"access-principal-grant\",\"versionNo\":1,\"criticality\":\"HIGH\",\"cooldownMinutes\":30,\"notify\":true,\"connectorType\":\"AUDITLOG\"}",
+ "classify lote A1 @T0+0min stats: {\"scanned\":4,\"matched\":1,\"suppressed\":2,\"matrices\":1,\"rules\":1,\"skippedByType\":0}",
+ "achados apos A1: [{\"ev\":\"u1\",\"status\":\"NEW\",\"crit\":\"HIGH\",\"v\":1,\"at\":\"2026-10-18T12:00:00.000Z\"},{\"ev\":\"u2\",\"status\":\"SUPPRESSED\",\"crit\":\"HIGH\",\"v\":1,\"at\":\"2026-10-18T12:00:00.000Z\"},{\"ev\":\"u3\",\"status\":\"SUPPRESSED\",\"crit\":\"HIGH\",\"v\":1,\"at\":\"2026-10-18T12:00:00.000Z\"}]",
+ "eventos apos A1: [\"u1:classif\",\"u1del:classif\",\"u2:classif\",\"u3:classif\"]",
+ "claimableFindings (candidatos do digest): 1",
+ "candidatos do digest por evento/status: [\"u1:NEW\"]",
+ "D1 PATCH enabled=false: MatrixVersions 1 -> 1 status {\"status\":\"published\",\"publishedVersion\":1} -> {\"status\":\"published\",\"publishedVersion\":1}",
+ "classify D1 desligado @T0+5min stats: {\"scanned\":1,\"matched\":0,\"suppressed\":0,\"matrices\":0,\"rules\":0,\"skippedByType\":0}",
+ "achados apos u4 (desligado): [{\"ev\":\"u1\",\"status\":\"NEW\",\"crit\":\"HIGH\",\"v\":1,\"at\":\"2026-10-18T12:00:00.000Z\"},{\"ev\":\"u2\",\"status\":\"SUPPRESSED\",\"crit\":\"HIGH\",\"v\":1,\"at\":\"2026-10-18T12:00:00.000Z\"},{\"ev\":\"u3\",\"status\":\"SUPPRESSED\",\"crit\":\"HIGH\",\"v\":1,\"at\":\"2026-10-18T12:00:00.000Z\"}]",
+ "eventos apos u4: [\"u1:classif\",\"u1del:classif\",\"u2:classif\",\"u3:classif\",\"u4:classif\"]",
+ "classify religado sem evento novo @T0+6min stats: {\"scanned\":0,\"matched\":0,\"suppressed\":0,\"matrices\":1,\"rules\":1,\"skippedByType\":0}",
+ "achados apos religar (u4 nao volta?): [{\"ev\":\"u1\",\"status\":\"NEW\",\"crit\":\"HIGH\",\"v\":1,\"at\":\"2026-10-18T12:00:00.000Z\"},{\"ev\":\"u2\",\"status\":\"SUPPRESSED\",\"crit\":\"HIGH\",\"v\":1,\"at\":\"2026-10-18T12:00:00.000Z\"},{\"ev\":\"u3\",\"status\":\"SUPPRESSED\",\"crit\":\"HIGH\",\"v\":1,\"at\":\"2026-10-18T12:00:00.000Z\"}]",
+ "classify u4b dentro do cooldown @T0+10min stats: {\"scanned\":1,\"matched\":0,\"suppressed\":1,\"matrices\":1,\"rules\":1,\"skippedByType\":0}",
+ "classify u5 apos cooldown @T0+31min stats: {\"scanned\":1,\"matched\":1,\"suppressed\":0,\"matrices\":1,\"rules\":1,\"skippedByType\":0}",
+ "achados finais: [{\"ev\":\"u1\",\"status\":\"NEW\",\"crit\":\"HIGH\",\"v\":1,\"at\":\"2026-10-18T12:00:00.000Z\"},{\"ev\":\"u2\",\"status\":\"SUPPRESSED\",\"crit\":\"HIGH\",\"v\":1,\"at\":\"2026-10-18T12:00:00.000Z\"},{\"ev\":\"u3\",\"status\":\"SUPPRESSED\",\"crit\":\"HIGH\",\"v\":1,\"at\":\"2026-10-18T12:00:00.000Z\"},{\"ev\":\"u4b\",\"status\":\"SUPPRESSED\",\"crit\":\"HIGH\",\"v\":1,\"at\":\"2026-10-18T12:10:00.000Z\"},{\"ev\":\"u5\",\"status\":\"NEW\",\"crit\":\"HIGH\",\"v\":1,\"at\":\"2026-10-18T12:31:00.000Z\"}]",
+ "CooldownStates: [{\"rule_ID\":\"access-principal-grant\",\"matrix_ID\":\"dedicada\",\"suppressUntil\":\"2026-10-18T13:01:00.000Z\"}]"
+]

@@ -1,0 +1,19 @@
+'use strict';
+// B2 (P1 + N1) e B3 (S1: 3 deletes) do MESMO ator: a janela de mass-cf-cleanup e
+// tumbling de 30 min pelo created_at (aggregate-matcher.janelaDe). Mede quando somam.
+const path = require('node:path');
+const fs = require('node:fs');
+const REPO = 'C:/Users/Vinicius/OneDrive - MAV Soluções/Projetos GIT - MAV/mav-context-engine';
+const agg = require(path.join(REPO, 'srv/lib/aggregate-matcher.js'));
+const plat = JSON.parse(fs.readFileSync(path.join(REPO, 'srv/packs/btp-auditlog-platform.v1.json'), 'utf8'));
+const a = plat.rules.find((r) => r.ruleKey === 'mass-cf-cleanup').definition.aggregate;
+const w = agg.parseWindow(a.window);
+const conta = (tsList) => {
+  const porJanela = new Map();
+  for (const t of tsList) { const k = agg.janelaDe(t, w); porJanela.set(k, (porJanela.get(k) ?? 0) + 1); }
+  return [...porJanela.entries()].map(([k, n]) => `${new Date(k).toISOString()}=${n} cruza=${agg.cruzaThreshold(n, a.threshold)}`);
+};
+console.log('janela ms=' + w);
+console.log('B2 14:02,14:04 + B3 14:20,14:21,14:23 :', JSON.stringify(conta(['2026-10-20T14:02:00Z', '2026-10-20T14:04:00Z', '2026-10-20T14:20:00Z', '2026-10-20T14:21:00Z', '2026-10-20T14:23:00Z'])));
+console.log('B2 14:02,14:04 + B3 14:31,14:32,14:34 :', JSON.stringify(conta(['2026-10-20T14:02:00Z', '2026-10-20T14:04:00Z', '2026-10-20T14:31:00Z', '2026-10-20T14:32:00Z', '2026-10-20T14:34:00Z'])));
+console.log('B3 sozinho atravessando a borda 14:29,14:30,14:31 :', JSON.stringify(conta(['2026-10-20T14:29:00Z', '2026-10-20T14:30:00Z', '2026-10-20T14:31:00Z'])));

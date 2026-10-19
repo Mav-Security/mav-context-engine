@@ -1,0 +1,48 @@
+'use strict';
+process.env.NODE_ENV = 'test';
+const R = 'C:/Users/Vinicius/OneDrive - MAV Soluções/Projetos GIT - MAV/mav-context-engine';
+const packs = require(R + '/srv/lib/content-packs.js');
+const ruleAttributes = require(R + '/srv/lib/rule-attributes.js');
+const { normalize } = require(R + '/srv/connectors/normalize.js');
+const { compile } = require(R + '/srv/lib/rule-evaluator.js');
+const { casos } = require(R + '/test/fixtures/auditlog-payloads-referencia.json');
+const vocab = ruleAttributes.catalogFields().map((f) => f.key);
+
+const rule = packs.byId('btp-auditlog-security').rules.find((r) => r.ruleKey === 'cred-dest-secret-change');
+const regexLeaf = rule.definition.when.all.find((f) => f.field === 'attributes');
+console.log('regex value:', regexLeaf.value);
+const pred = compile(rule.definition, { knownKeys: vocab });
+
+// Leaf-only predicate to isolate the regex
+const leafOnly = compile({ when: regexLeaf }, { knownKeys: vocab });
+
+const run = (rotulo, raw, esperado) => {
+  const n = normalize('AUDITLOG', raw);
+  const ev = JSON.parse(n.normalized);
+  console.log('---', rotulo, '| esperado casa =', esperado);
+  console.log('attributes =', ev.attributes);
+  console.log('eventType=', ev.eventType, 'operationType=', ev.operationType, 'objectStatus=', ev.objectStatus, 'success=', ev.success, 'isSystemUser=', ev.isSystemUser, 'loggedBy=', ev.loggedBy, 'category=', ev.category);
+  console.log('regra inteira casa:', pred.test(ev), '| so a folha regex casa:', leafOnly.test(ev));
+  // raw JS regex sem flags
+  console.log('RegExp nativo:', new RegExp(regexLeaf.value).test(ev.attributes));
+};
+
+casos.filter((c) => c.ruleKey === 'cred-dest-secret-change').forEach((c, i) => run('fixture #' + i, c.raw, c.casa));
+
+// Forma "Retrieval API": message chega como STRING JSON (não objeto)
+const pos = casos.find((c) => c.ruleKey === 'cred-dest-secret-change' && c.casa).raw;
+const retrieval = { ...pos, message: JSON.stringify(pos.message) };
+run('retrieval (message string)', retrieval, true);
+
+// Variantes de ordem/forma do changedConfigurationPropertyKeys
+const variante = (newVal) => {
+  const r = structuredClone(pos);
+  r.message.attributes = [{ name: 'changedConfigurationPropertyKeys', new: newVal }];
+  return r;
+};
+run('so clientSecret (unica chave)', variante('clientSecret'), true);
+run('primeira chave clientSecret, depois etag', variante('clientSecret, etag'), true);
+run('ultima chave Password', variante('Description, Password'), true);
+run('sem espaco "Description,clientSecret"', variante('Description,clientSecret'), true);
+run('so Description, etag', variante('Description, etag'), false);
+run('clientSecretX (falso)', variante('Description, clientSecretX, etag'), false);

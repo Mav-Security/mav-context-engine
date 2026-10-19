@@ -1,0 +1,36 @@
+'use strict';
+// Simula a ordem de iteração de java.util.HashSet<String> (HashMap, capacidade 16, load 0.75)
+// para conferir se a ordem do CSV real bate com HashSet e prever a ordem de deltas menores.
+function jhash(s) { let h = 0; for (const ch of s) { h = (Math.imul(31, h) + ch.charCodeAt(0)) | 0; } return h; }
+function spread(h) { return (h ^ (h >>> 16)) | 0; }
+function order(keys) {
+  let cap = 16;
+  while (keys.length > cap * 0.75) cap *= 2;
+  const buckets = Array.from({ length: cap }, () => []);
+  for (const k of keys) buckets[spread(jhash(k)) & (cap - 1)].push(k);
+  return buckets.flat().join(', ');
+}
+const real = 'Description, clientId, User, clientSecret, tokenServiceURL, etag, Password';
+const simul = order(real.split(', '));
+console.log('real  :', real);
+console.log('simul :', simul, '| bate:', simul === real);
+// também testar com a ordem de inserção diferente (HashSet não depende dela salvo colisão de bucket)
+console.log('simul (inserção alfabética):', order(real.split(', ').sort()));
+
+const re = /(?:^|, )(?:clientSecret|Password|User|clientId|tokenServiceURL)(?:,|$)/;
+const cenarios = [
+  ['Password', 'etag'],
+  ['clientSecret', 'etag'],
+  ['clientId', 'clientSecret', 'etag'],
+  ['clientId', 'clientSecret', 'tokenServiceURL', 'etag'],
+  ['User', 'Password', 'etag'],
+  ['Description', 'Password', 'etag'],
+  ['tokenServiceURL', 'etag'],
+  ['User', 'etag'],
+  ['clientId', 'User', 'Password', 'tokenServiceURL', 'etag'],
+];
+for (const c of cenarios) {
+  const csv = order(c);
+  const flat = JSON.stringify([{ name: 'changedConfigurationPropertyKeys', new: csv }, { name: 'dest', old: '{...}', new: '{...}' }]);
+  console.log(JSON.stringify(c), '-> CSV previsto:', JSON.stringify(csv), '| regex casa o flat:', re.test(flat));
+}

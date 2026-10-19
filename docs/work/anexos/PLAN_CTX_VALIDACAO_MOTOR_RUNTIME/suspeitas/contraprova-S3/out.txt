@@ -1,0 +1,5 @@
+[1 tx] lancou=notification_delivery_failed
+[1 tx pos-falha] Notifications=[] Findings=["NEW"] Jobs.payload=[null]
+[2 autocommit] lancou=notification_delivery_failed
+[2 autocommit pos-falha] Notifications=["FAILED:SMTP recusou: 550 5.7.1 Sendin"] Findings=["NOTIFIED+fk"] Jobs.payload=["{\"notifications\":[\"8ba128dc-d68b-4fa3-80db-cbc9c54b0b66\"]}"]
+[3 tx sucesso] Notifications=["SENT:null"] Findings=["NOTIFIED+fk"] Jobs.payload=["{\"notifications\":[\"39aed470-4ec4-41b2-b335-58a157ba324b\"]}"]

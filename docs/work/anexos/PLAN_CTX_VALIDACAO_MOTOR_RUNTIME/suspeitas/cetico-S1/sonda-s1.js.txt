@@ -1,0 +1,127 @@
+#!/usr/bin/env node
+'use strict';
+// Sonda S1 — dryRunMatrix real (cds.test em memória) x classifyPending real,
+// matriz com DUAS regras de agregação de mesma janela e mesmo groupBy.
+process.env.NODE_ENV = 'test';
+const fs = require('node:fs');
+const path = require('node:path');
+const ROOT = 'C:/Users/Vinicius/OneDrive - MAV Soluções/Projetos GIT - MAV/mav-context-engine';
+const say = (s) => fs.writeSync(2, s + '\n');
+const OUT = path.join(__dirname, 'saida-s1.json');
+
+const cds = require(path.join(ROOT, 'node_modules/@sap/cds'));
+const classifier = require(path.join(ROOT, 'srv/lib/classifier.js'));
+const { publishMatrixVersion } = require(path.join(ROOT, 'srv/lib/pack-sync.js'));
+const { buildDefinition } = require(path.join(ROOT, 'srv/lib/rule-definition.js'));
+
+(async () => {
+  await cds.test(ROOT);
+  const srv = await cds.connect.to('MainService');
+  const db = await cds.connect.to('db');
+  const { SELECT, INSERT, UPDATE, DELETE } = cds.ql;
+  const S = 'mav.context.Sources', R = 'mav.context.Rules', RV = 'mav.context.RuleVersions';
+  const E = 'mav.context.Events', F = 'mav.context.Findings';
+  const C = 'mav.context.CooldownStates', SUP = 'mav.context.SuppressionStates';
+  const RM = 'mav.context.RuleMatrices', MR = 'mav.context.MatrixRules';
+  const MV = 'mav.context.MatrixVersions', MS = 'mav.context.MatrixSources';
+  const AGG = 'mav.context.AggregateStates', AGGC = 'mav.context.AggregateContributions';
+  const CP = 'mav.context.ContentPacks';
+  const as = (fn) => srv.tx({ user: new cds.User.Privileged() }, fn);
+  const call = (action, data) => as((tx) => tx.send(action, data));
+  const silent = { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} };
+
+  async function clear() {
+    for (const e of [F, C, SUP, AGGC, AGG, E, RV, MV, MR, MS, R, CP, RM, S]) await db.run(DELETE.from(e));
+  }
+  async function seedSource() {
+    const ID = cds.utils.uuid();
+    await db.run(INSERT.into(S).entries({ ID, destinationName: `d-${ID.slice(0, 8)}`, enabled: true }));
+    return ID;
+  }
+  async function seedAggRule(name, eventType, window, threshold) {
+    const ID = cds.utils.uuid();
+    const definition = JSON.stringify({
+      when: { field: 'eventType', op: 'eq', value: eventType },
+      aggregate: { metric: 'count', window, groupBy: ['actorId'], threshold: { op: 'gte', value: threshold } },
+    });
+    const linha = {
+      ID, name, field: null, operator: null, value: null, definition,
+      criticality: 'HIGH', cooldownMinutes: 0, notify: true,
+      suppressionKeyFields: null, origin: 'USER', currentVersionNo: 1, enabled: true,
+    };
+    await db.run(INSERT.into(R).entries(linha));
+    await db.run(INSERT.into(RV).entries({
+      rule_ID: ID, versionNo: 1, definition: JSON.stringify(buildDefinition(linha)),
+      publishedAt: new Date().toISOString(), publishedBy: 'sonda', origin: 'USER',
+    }));
+    return ID;
+  }
+  async function seedMatrix(firstMatchWins) {
+    const ID = cds.utils.uuid();
+    await db.run(INSERT.into(RM).entries({
+      ID, name: `m-${ID.slice(0, 8)}`, active: false, status: 'draft', firstMatchWins,
+      origin: 'USER', baselineProtected: false, notificationChannel: 'SMTP_CENTRAL',
+    }));
+    return ID;
+  }
+  const bind = (m, r, sortOrder) => db.run(INSERT.into(MR).entries({ matrix_ID: m, rule_ID: r, enabled: true, sortOrder }));
+  const publish = (m) => publishMatrixVersion(db, cds, m, { publishedBy: 'sonda', comment: null, now: new Date().toISOString() });
+  const setActive = (m) => db.run(UPDATE(RM).set({ active: true, activeChangedBy: 'sonda', activeChangedAt: new Date().toISOString() }).where({ ID: m }));
+  async function seedEvent(src, eventType, actorId, sec) {
+    const ID = cds.utils.uuid();
+    await db.run(INSERT.into(E).entries({
+      ID, source_ID: src, nativeEventId: `n-${ID.slice(0, 8)}`, payloadHash: `h-${ID.slice(0, 8)}`,
+      occurredAt: new Date(Date.UTC(2026, 8, 16, 12, 0, sec)).toISOString(),
+      actorId, normalized: JSON.stringify({ eventType, actorId }),
+    }));
+  }
+
+  async function cenario(nome, { w1, w2, fmw, eventos }) {
+    await clear();
+    const src = await seedSource();
+    const r1 = await seedAggRule('mass-user-delete', 'user.deleted', w1, 3);
+    const r2 = await seedAggRule('mass-role-revoke', 'role.revoked', w2, 3);
+    const m = await seedMatrix(fmw);
+    await bind(m, r1, 0); await bind(m, r2, 1);
+    await publish(m); await setActive(m);
+    let s = 0;
+    for (const [t, a] of eventos) await seedEvent(src, t, a, ++s);
+    const sim = await call('dryRunMatrix', { matrix: m, source: src });
+    await classifier.classifyPending(db, { cds, sourceId: src, logger: silent });
+    const achados = await db.run(SELECT.from(F).columns('rule_ID', 'status'));
+    const estados = await db.run(SELECT.from(AGG).columns('rule_ID', 'windowStart', 'groupHash', 'count', 'fired'));
+    const porRegra = {};
+    for (const [nomeR, id] of [['mass-user-delete', r1], ['mass-role-revoke', r2]]) {
+      const x = sim.rules.find((y) => y.rule === id);
+      porRegra[nomeR] = {
+        simulado: { matched: x.matched, notified: x.notified, suppressed: x.suppressed },
+        motor: { findings: achados.filter((f) => f.rule_ID === id).length },
+        estadoMotor: estados.filter((e) => e.rule_ID === id).map((e) => ({ count: e.count, fired: e.fired, windowStart: e.windowStart })),
+      };
+    }
+    return { nome, evaluated: sim.evaluated, porRegra };
+  }
+
+  const resultados = [];
+  // A: 2 user.deleted + 1 role.revoked (ana), 5m/5m, sem firstMatchWins. Motor: 0 disparo (2 e 1 < 3).
+  resultados.push(await cenario('A-mesma-janela-5m', { w1: '5m', w2: '5m', fmw: false,
+    eventos: [['user.deleted', 'ana@mav'], ['user.deleted', 'ana@mav'], ['role.revoked', 'ana@mav']] }));
+  // B: controle — atores diferentes; nao deve colidir.
+  resultados.push(await cenario('B-controle-atores-distintos', { w1: '5m', w2: '5m', fmw: false,
+    eventos: [['user.deleted', 'ana@mav'], ['user.deleted', 'ana@mav'], ['role.revoked', 'bob@mav']] }));
+  // C: janelas diferentes (5m e 10m) com windowStart alinhado em 12:00:00.
+  resultados.push(await cenario('C-janelas-5m-10m-alinhadas', { w1: '5m', w2: '10m', fmw: false,
+    eventos: [['user.deleted', 'ana@mav'], ['user.deleted', 'ana@mav'], ['role.revoked', 'ana@mav']] }));
+  // D: subcontagem — 3 user.deleted fazem a 1a regra disparar; depois 3 role.revoked: no motor a 2a dispara, na simulação o estado ja esta fired.
+  resultados.push(await cenario('D-fired-compartilhado', { w1: '5m', w2: '5m', fmw: false,
+    eventos: [['user.deleted', 'ana@mav'], ['user.deleted', 'ana@mav'], ['user.deleted', 'ana@mav'],
+      ['role.revoked', 'ana@mav'], ['role.revoked', 'ana@mav'], ['role.revoked', 'ana@mav']] }));
+  // E: o mesmo D com firstMatchWins=true (eventos distintos casam regras distintas).
+  resultados.push(await cenario('E-fired-compartilhado-fmw', { w1: '5m', w2: '5m', fmw: true,
+    eventos: [['user.deleted', 'ana@mav'], ['user.deleted', 'ana@mav'], ['user.deleted', 'ana@mav'],
+      ['role.revoked', 'ana@mav'], ['role.revoked', 'ana@mav'], ['role.revoked', 'ana@mav']] }));
+
+  fs.writeFileSync(OUT, JSON.stringify(resultados, null, 2));
+  say(JSON.stringify(resultados, null, 2));
+  process.exit(0);
+})().catch((e) => { say(`ERRO: ${e.stack || e.message}`); process.exit(1); });

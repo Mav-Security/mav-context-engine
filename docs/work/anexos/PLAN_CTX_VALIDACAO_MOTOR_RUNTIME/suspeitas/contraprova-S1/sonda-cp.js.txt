@@ -1,0 +1,126 @@
+#!/usr/bin/env node
+'use strict';
+// Contraprova S1 — outro caminho: regras de agregacao irmas sobre o MESMO eventType
+// (um unico evento alimenta as duas), e mistura count x distinctCount.
+// Tres oraculos: dryRunMatrix (suspeito), dryRunRule por regra (Map proprio), classifyPending (motor).
+process.env.NODE_ENV = 'test';
+const fs = require('node:fs');
+const path = require('node:path');
+const ROOT = 'C:/Users/Vinicius/OneDrive - MAV Soluções/Projetos GIT - MAV/mav-context-engine';
+const say = (s) => fs.writeSync(2, s + '\n');
+const OUT = path.join(__dirname, 'saida-cp.json');
+
+const cds = require(path.join(ROOT, 'node_modules/@sap/cds'));
+const classifier = require(path.join(ROOT, 'srv/lib/classifier.js'));
+const { publishMatrixVersion } = require(path.join(ROOT, 'srv/lib/pack-sync.js'));
+const { buildDefinition } = require(path.join(ROOT, 'srv/lib/rule-definition.js'));
+
+(async () => {
+  await cds.test(ROOT);
+  const srv = await cds.connect.to('MainService');
+  const db = await cds.connect.to('db');
+  const { SELECT, INSERT, UPDATE, DELETE } = cds.ql;
+  const S = 'mav.context.Sources', R = 'mav.context.Rules', RV = 'mav.context.RuleVersions';
+  const E = 'mav.context.Events', F = 'mav.context.Findings';
+  const C = 'mav.context.CooldownStates', SUP = 'mav.context.SuppressionStates';
+  const RM = 'mav.context.RuleMatrices', MR = 'mav.context.MatrixRules';
+  const MV = 'mav.context.MatrixVersions', MS = 'mav.context.MatrixSources';
+  const AGG = 'mav.context.AggregateStates', AGGC = 'mav.context.AggregateContributions';
+  const CP = 'mav.context.ContentPacks';
+  const as = (fn) => srv.tx({ user: new cds.User.Privileged() }, fn);
+  const call = (action, data) => as((tx) => tx.send(action, data));
+  const silent = { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} };
+
+  async function clear() {
+    for (const e of [F, C, SUP, AGGC, AGG, E, RV, MV, MR, MS, R, CP, RM, S]) await db.run(DELETE.from(e));
+  }
+  async function seedSource() {
+    const ID = cds.utils.uuid();
+    await db.run(INSERT.into(S).entries({ ID, destinationName: `d-${ID.slice(0, 8)}`, enabled: true }));
+    return ID;
+  }
+  async function seedAggRule(name, eventType, aggregate) {
+    const ID = cds.utils.uuid();
+    const definition = JSON.stringify({ when: { field: 'eventType', op: 'eq', value: eventType }, aggregate });
+    const linha = {
+      ID, name, field: null, operator: null, value: null, definition,
+      criticality: 'HIGH', cooldownMinutes: 0, notify: true,
+      suppressionKeyFields: null, origin: 'USER', currentVersionNo: 1, enabled: true,
+    };
+    await db.run(INSERT.into(R).entries(linha));
+    await db.run(INSERT.into(RV).entries({
+      rule_ID: ID, versionNo: 1, definition: JSON.stringify(buildDefinition(linha)),
+      publishedAt: new Date().toISOString(), publishedBy: 'sonda', origin: 'USER',
+    }));
+    return ID;
+  }
+  async function seedMatrix(firstMatchWins) {
+    const ID = cds.utils.uuid();
+    await db.run(INSERT.into(RM).entries({
+      ID, name: `m-${ID.slice(0, 8)}`, active: false, status: 'draft', firstMatchWins,
+      origin: 'USER', baselineProtected: false, notificationChannel: 'SMTP_CENTRAL',
+    }));
+    return ID;
+  }
+  const bind = (m, r, sortOrder) => db.run(INSERT.into(MR).entries({ matrix_ID: m, rule_ID: r, enabled: true, sortOrder }));
+  const publish = (m) => publishMatrixVersion(db, cds, m, { publishedBy: 'sonda', comment: null, now: new Date().toISOString() });
+  const setActive = (m) => db.run(UPDATE(RM).set({ active: true, activeChangedBy: 'sonda', activeChangedAt: new Date().toISOString() }).where({ ID: m }));
+  async function seedEvent(src, normalized, sec) {
+    const ID = cds.utils.uuid();
+    await db.run(INSERT.into(E).entries({
+      ID, source_ID: src, nativeEventId: `n-${ID.slice(0, 8)}`, payloadHash: `h-${ID.slice(0, 8)}`,
+      occurredAt: new Date(Date.UTC(2026, 9, 17, 9, 1, sec)).toISOString(),
+      actorId: normalized.actorId, normalized: JSON.stringify(normalized),
+    }));
+  }
+  const cnt = (v) => ({ metric: 'count', window: '5m', groupBy: ['actorId'], threshold: { op: 'gte', value: v } });
+  const dst = (v) => ({ metric: 'distinctCount', distinctField: 'targetUserId', window: '5m', groupBy: ['actorId'], threshold: { op: 'gte', value: v } });
+
+  async function cenario(nome, { aggX, aggY, typeX, typeY, fmw, eventos }) {
+    await clear();
+    const src = await seedSource();
+    const rx = await seedAggRule('X', typeX, aggX);
+    const ry = await seedAggRule('Y', typeY, aggY);
+    const m = await seedMatrix(fmw);
+    await bind(m, rx, 0); await bind(m, ry, 1);
+    await publish(m); await setActive(m);
+    let s = 0;
+    for (const n of eventos) await seedEvent(src, n, ++s);
+    const sim = await call('dryRunMatrix', { matrix: m, source: src });
+    const dX = await call('dryRunRule', { rule: rx, source: src });
+    const dY = await call('dryRunRule', { rule: ry, source: src });
+    await classifier.classifyPending(db, { cds, sourceId: src, logger: silent });
+    const achados = await db.run(SELECT.from(F).columns('rule_ID'));
+    const estados = await db.run(SELECT.from(AGG).columns('rule_ID', 'count', 'fired'));
+    const linha = (id, d) => ({
+      dryRunMatrix: sim.rules.find((y) => y.rule === id).matched,
+      dryRunRule: d.matched,
+      motorFindings: achados.filter((f) => f.rule_ID === id).length,
+      motorEstado: estados.filter((e) => e.rule_ID === id).map((e) => `count=${e.count} fired=${e.fired}`),
+    });
+    const r = { nome, fmw, evaluated: sim.evaluated, X: linha(rx, dX), Y: linha(ry, dY) };
+    say(`${nome} | X: matrix=${r.X.dryRunMatrix} rule=${r.X.dryRunRule} motor=${r.X.motorFindings} | Y: matrix=${r.Y.dryRunMatrix} rule=${r.Y.dryRunRule} motor=${r.Y.motorFindings}`);
+    return r;
+  }
+
+  const ev = (t, a, target) => ({ eventType: t, actorId: a, targetUserId: target });
+  const res = [];
+  // F: mesmo eventType, limiares 3 e 3, 2 eventos: cada evento soma 2 no Map compartilhado.
+  res.push(await cenario('F-mesmo-tipo-falso-positivo', { aggX: cnt(3), aggY: cnt(3), typeX: 'user.deleted', typeY: 'user.deleted', fmw: false,
+    eventos: [ev('user.deleted', 'ana', 't1'), ev('user.deleted', 'ana', 't2')] }));
+  // G: mesmo eventType, limiares 2 e 3, 3 eventos: o motor dispara as duas; fired compartilhado esconde Y.
+  res.push(await cenario('G-mesmo-tipo-falso-negativo', { aggX: cnt(2), aggY: cnt(3), typeX: 'user.deleted', typeY: 'user.deleted', fmw: false,
+    eventos: [ev('user.deleted', 'ana', 't1'), ev('user.deleted', 'ana', 't2'), ev('user.deleted', 'ana', 't3')] }));
+  // H: count gte 2 x distinctCount gte 2 sobre o mesmo tipo.
+  res.push(await cenario('H-count-x-distinct', { aggX: cnt(2), aggY: dst(2), typeX: 'user.deleted', typeY: 'user.deleted', fmw: false,
+    eventos: [ev('user.deleted', 'ana', 't1'), ev('user.deleted', 'ana', 't2')] }));
+  // I: controle — mesmo F com firstMatchWins=true: so X recebe cada evento, nao ha colisao.
+  res.push(await cenario('I-controle-fmw', { aggX: cnt(3), aggY: cnt(3), typeX: 'user.deleted', typeY: 'user.deleted', fmw: true,
+    eventos: [ev('user.deleted', 'ana', 't1'), ev('user.deleted', 'ana', 't2')] }));
+  // J: controle — tipos distintos, groupBy igual mas atores distintos.
+  res.push(await cenario('J-controle-atores', { aggX: cnt(2), aggY: cnt(2), typeX: 'user.deleted', typeY: 'role.revoked', fmw: false,
+    eventos: [ev('user.deleted', 'ana', 't1'), ev('role.revoked', 'bob', 't2')] }));
+
+  fs.writeFileSync(OUT, JSON.stringify(res, null, 2));
+  process.exit(0);
+})().catch((e) => { say(`ERRO: ${e.stack || e.message}`); process.exit(1); });
